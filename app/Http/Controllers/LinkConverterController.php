@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exceptions\ShopeeLinkException;
+use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
+use App\Models\ConvertedLink;
+use App\Services\ShopeeAffiliateService;
+use App\Services\ShopeeProductMetadataService;
+use App\Services\WalletService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class LinkConverterController extends Controller
+{
+    public function index(Request $request, WalletService $walletService): View
+    {
+        $settings = AppSetting::current();
+        $user = $request->user();
+        $activeAccount = AffiliateAccount::active();
+        $envAffiliateId = trim((string) config('shopee.affiliate_id', ''));
+        $affiliateIdLocked = $activeAccount !== null || $envAffiliateId !== '';
+
+        $defaultSubIds = [
+            $activeAccount?->default_sub1 ?? '',
+            $activeAccount?->default_sub2 ?? 'cb',
+            $activeAccount?->default_sub3 ?? 'web',
+            '',
+            '',
+        ];
+
+        $recentLinks = collect();
+        $eligibility = null;
+
+        if ($user !== null) {
+            $recentLinks = $user->convertedLinks()
+                ->latest('id')
+                ->limit(5)
+                ->get();
+            $eligibility = $walletService->getWithdrawalEligibility($user);
+        }
+
+        return view('converter', [
+            'appSetting' => $settings,
+            'affiliateIdLocked' => $affiliateIdLocked,
+            'activeAccountName' => $activeAccount?->name,
+            'defaultSubIds' => $defaultSubIds,
+            'effectiveCashbackRate' => $user ? $user->effectiveCashbackRate($settings) : (int) $settings->default_cashback_rate,
+            'recentLinks' => $recentLinks,
+            'eligibility' => $eligibility,
+            'telegramBotUsername' => $settings->effectiveTelegramBotUsername(),
+        ]);
+    }
+
+    public function recentLinks(Request $request): View
+    {
+        $recentLinks = $request->user()
+            ->convertedLinks()
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        return view('partials.recent-links', [
+            'recentLinks' => $recentLinks,
+            'isAdmin' => (bool) $request->user()->is_admin,
+        ]);
+    }
+
+    public function convert(Request $request, ShopeeAffiliateService $service): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'input' => ['required', 'string', 'max:2048'],
+            'affiliate_id' => ['nullable', 'string', 'max:32'],
+            'sub_ids' => ['nullable', 'array', 'max:5'],
+            'sub_ids.*' => ['nullable', 'string', 'max:64'],
+        ], [
+            'input.required' => 'Vui lòng dán link sản phẩm Shopee.',
+            'input.max' => 'Nội dung dán quá dài (tối đa 2048 ký tự).',
+        ]);
+
+        $user = $request->user();
+        $isAdmin = (bool) ($user?->is_admin ?? false);
+        $fallbackAffiliateId = $validated['affiliate_id'] ?? null;
+
+        // Check whether custom sub_ids were explicitly supplied (admins or legacy programmatic callers).
+        $rawSubs = is_array($validated['sub_ids'] ?? null) ? $validated['sub_ids'] : null;
+        $hasCustomSubIds = $rawSubs !== null && collect($rawSubs)->contains(fn ($v) => trim((string) ($v ?? '')) !== '');
+
+        try {
+            // Regular logged-in members can NEVER spoof sub_ids: always use convertForUser().
+            if ($user !== null && ! $isAdmin) {
+                $result = $service->convertForUser(
+                    input: $validated['input'],
+                    user: $user,
+                    source: ConvertedLink::SOURCE_WEB,
+                    ipAddress: $request->ip(),
+                    fallbackAffiliateId: $fallbackAffiliateId,
+                );
+            } elseif (! $hasCustomSubIds) {
+                $result = $service->convertForUser(
+                    input: $validated['input'],
+                    user: $user,
+                    source: ConvertedLink::SOURCE_WEB,
+                    ipAddress: $request->ip(),
+                    fallbackAffiliateId: $fallbackAffiliateId,
+                );
+            } else {
+                // Admin (or explicit API caller) supplied custom sub_ids: honor them while still locking active AffiliateAccount.
+                $resolvedAccount = $service->resolveActiveAffiliateAccount($fallbackAffiliateId);
+                $activeAccount = $resolvedAccount['account'];
+                $affiliateId = $resolvedAccount['affiliate_id'];
+
+                $subIds = [
+                    $rawSubs[0] ?? $activeAccount?->default_sub1 ?? '',
+                    $rawSubs[1] ?? $activeAccount?->default_sub2 ?? '',
+                    $rawSubs[2] ?? $activeAccount?->default_sub3 ?? '',
+                    $rawSubs[3] ?? '',
+                    $rawSubs[4] ?? '',
+                ];
+
+                $built = $service->convert($validated['input'], $affiliateId, $subIds);
+                $settings = AppSetting::current();
+                $rateSnapshot = $user !== null
+                    ? $user->effectiveCashbackRate($settings)
+                    : (int) $settings->default_cashback_rate;
+
+                $slugName = app(ShopeeProductMetadataService::class)->extractNameFromSlugUrl($service->extractUrl($validated['input']));
+                $metadata = app(ShopeeProductMetadataService::class)->resolveMetadata(
+                    country: $built['country'],
+                    shopId: $built['shop_id'],
+                    itemId: $built['item_id'],
+                    slugName: $slugName,
+                    rawInput: $validated['input'],
+                    userCashbackRate: $rateSnapshot,
+                );
+
+                $convertedLink = ConvertedLink::create([
+                    'user_id' => $user?->id,
+                    'affiliate_account_id' => $activeAccount?->id,
+                    'affiliate_id' => $built['affiliate_id'],
+                    'country' => $built['country'],
+                    'shop_id' => $built['shop_id'],
+                    'item_id' => $built['item_id'],
+                    'product_name' => $metadata['product_name'],
+                    'product_image' => $metadata['product_image'],
+                    'product_price_vnd' => $metadata['product_price_vnd'],
+                    'product_rating' => $metadata['product_rating'],
+                    'product_sales' => $metadata['product_sales'],
+                    'shop_name' => $metadata['shop_name'],
+                    'estimated_commission_rate' => $metadata['estimated_commission_rate'],
+                    'raw_input' => mb_substr(trim($validated['input']), 0, 2000),
+                    'clean_landing_url' => $built['clean_landing_url'],
+                    'affiliate_link' => $built['affiliate_link'],
+                    'sub_id' => $built['sub_id'] !== '' ? $built['sub_id'] : null,
+                    'source' => ConvertedLink::SOURCE_WEB,
+                    'cashback_rate_snapshot' => $rateSnapshot,
+                    'was_short_link' => $built['was_short_link'],
+                    'ip_address' => $request->ip(),
+                ]);
+
+                $result = [
+                    ...$built,
+                    ...$metadata,
+                    'source' => ConvertedLink::SOURCE_WEB,
+                    'cashback_rate_snapshot' => $rateSnapshot,
+                    'converted_link_id' => $convertedLink->id,
+                ];
+            }
+        } catch (ShopeeLinkException $e) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => false,
+                    'code' => $e->errorCode,
+                    'error' => $e->getMessage(),
+                ], 422);
+            }
+
+            return back()->withErrors(['input' => $e->getMessage()])->withInput();
+        }
+
+        // Build response payload; hide sub_id for non-admins.
+        $publicResult = [
+            'country' => $result['country'],
+            'shop_id' => $result['shop_id'],
+            'item_id' => $result['item_id'],
+            'product_name' => $result['product_name'] ?? null,
+            'product_image' => $result['product_image'] ?? null,
+            'product_price_vnd' => $result['product_price_vnd'] ?? null,
+            'product_rating' => $result['product_rating'] ?? null,
+            'product_sales' => $result['product_sales'] ?? null,
+            'shop_name' => $result['shop_name'] ?? null,
+            'estimated_commission_rate' => $result['estimated_commission_rate'] ?? null,
+            'estimated_cashback_vnd' => $result['estimated_cashback_vnd'] ?? null,
+            'metadata_source' => $result['metadata_source'] ?? 'id_only',
+            'clean_landing_url' => $result['clean_landing_url'],
+            'affiliate_id' => $result['affiliate_id'],
+            'affiliate_link' => $result['affiliate_link'],
+            'was_short_link' => (bool) ($result['was_short_link'] ?? false),
+            'cashback_rate_percent' => (int) ($result['cashback_rate_snapshot'] ?? AppSetting::current()->default_cashback_rate),
+            'converted_link_id' => $result['converted_link_id'] ?? null,
+        ];
+
+        if ($isAdmin) {
+            $publicResult['sub_id'] = $result['sub_id'] ?? '';
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, ...$publicResult]);
+        }
+
+        return redirect()
+            ->route('converter.index')
+            ->with('result', $publicResult)
+            ->withInput();
+    }
+}

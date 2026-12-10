@@ -1,0 +1,484 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\ImportShopeeReport;
+use App\Filament\Pages\ManageSettings;
+use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
+use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
+use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
+use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Resources\Users\Pages\EditUser;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
+use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
+use App\Filament\Resources\Withdrawals\Pages\ViewWithdrawal;
+use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Filament\Widgets\DashboardStatsOverview;
+use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
+use App\Models\CashbackOrder;
+use App\Models\ConvertedLink;
+use App\Models\ImportBatch;
+use App\Models\User;
+use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
+use App\Services\WalletService;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class FilamentAdminTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $member;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Queue::fake();
+
+        AppSetting::current(fresh: true);
+
+        $this->admin = User::factory()->create([
+            'name' => 'Admin Boss',
+            'email' => 'admin@example.test',
+            'is_admin' => true,
+        ]);
+
+        $this->member = User::factory()->create([
+            'name' => 'Nguyen Van A',
+            'email' => 'member@example.test',
+            'is_admin' => false,
+            'pending_balance' => 30000,
+            'available_balance' => 120000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '0123456789',
+            'bank_account_name' => 'NGUYEN VAN A',
+        ]);
+    }
+
+    public function test_non_admin_user_receives_403_on_admin_panel_and_all_resources_and_pages(): void
+    {
+        $batch = ImportBatch::create([
+            'filename' => 'sample.csv',
+            'uploaded_by' => $this->admin->id,
+            'total_rows' => 1,
+            'inserted_rows' => 1,
+        ]);
+
+        $order = CashbackOrder::create([
+            'unique_item_key' => 'ORD-403-1',
+            'user_id' => $this->member->id,
+            'import_batch_id' => $batch->id,
+            'order_id' => 'ORD403',
+            'item_id' => '111',
+            'item_name' => 'Tai nghe Bluetooth',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'order_amount_vnd' => 200000,
+            'net_commission_vnd' => 20000,
+            'cashback_rate_percent' => 70,
+            'cashback_amount_vnd' => 14000,
+            'unlocked_amount_vnd' => 0,
+            'has_clawback' => false,
+        ]);
+
+        $withdrawal = app(WalletService::class)->createWithdrawal($this->member, 60000);
+        $tx = WalletTransaction::query()->firstOrFail();
+
+        $urls = [
+            '/admin',
+            '/admin/manage-settings',
+            '/admin/import-shopee-report',
+            '/admin/affiliate-accounts',
+            '/admin/converted-links',
+            '/admin/users',
+            "/admin/users/{$this->member->id}/edit",
+            '/admin/cashback-orders',
+            "/admin/cashback-orders/{$order->id}",
+            '/admin/withdrawals',
+            "/admin/withdrawals/{$withdrawal->id}",
+            '/admin/wallet-transactions',
+            "/admin/wallet-transactions/{$tx->id}",
+            '/admin/import-batches',
+            "/admin/import-batches/{$batch->id}",
+        ];
+
+        $this->get('/admin')->assertRedirect('/admin/login');
+
+        foreach ($urls as $url) {
+            $this->actingAs($this->member)
+                ->get($url)
+                ->assertForbidden();
+        }
+    }
+
+    public function test_admin_can_access_dashboard_all_pages_resources_and_vietqr_withdrawal_view(): void
+    {
+        $account = AffiliateAccount::create([
+            'name' => 'Main Shopee Aff',
+            'affiliate_id' => '17312345678',
+            'is_active' => true,
+        ]);
+
+        $link = ConvertedLink::create([
+            'user_id' => $this->member->id,
+            'affiliate_account_id' => $account->id,
+            'affiliate_id' => '17312345678',
+            'country' => 'vn',
+            'shop_id' => '100',
+            'item_id' => '200',
+            'raw_input' => 'https://shopee.vn/product/100/200',
+            'clean_landing_url' => 'https://shopee.vn/product/100/200',
+            'affiliate_link' => 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F100%2F200&affiliate_id=17312345678',
+            'sub_id' => "u{$this->member->id}-cb-web",
+            'source' => ConvertedLink::SOURCE_WEB,
+            'cashback_rate_snapshot' => 70,
+            'was_short_link' => false,
+        ]);
+
+        $batch = ImportBatch::create([
+            'filename' => 'shopee_2026_12.csv',
+            'uploaded_by' => $this->admin->id,
+            'total_rows' => 2,
+            'inserted_rows' => 2,
+            'updated_rows' => 0,
+            'cancelled_rows' => 0,
+            'clawback_rows' => 1,
+            'skipped_rows' => 0,
+            'total_delta_vnd' => 14000,
+            'summary_json' => [
+                'detected_columns' => ['order_id' => 'Order ID', 'net_commission_vnd' => 'Net Commission'],
+                'errors' => [],
+            ],
+        ]);
+
+        $order = CashbackOrder::create([
+            'unique_item_key' => 'ORD-200-1',
+            'user_id' => $this->member->id,
+            'converted_link_id' => $link->id,
+            'import_batch_id' => $batch->id,
+            'order_id' => 'ORD200',
+            'item_id' => '200',
+            'item_name' => 'Bàn phím cơ không dây',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'order_amount_vnd' => 500000,
+            'net_commission_vnd' => 50000,
+            'cashback_rate_percent' => 70,
+            'cashback_amount_vnd' => 35000,
+            'unlocked_amount_vnd' => 0,
+            'has_clawback' => true,
+            'ordered_at' => now(),
+        ]);
+
+        $withdrawal = app(WalletService::class)->createWithdrawal($this->member, 60000);
+        $tx = WalletTransaction::query()->firstOrFail();
+
+        $this->actingAs($this->admin)->get('/admin')
+            ->assertOk()
+            ->assertSee('Lệnh rút chờ duyệt')
+            ->assertSee('Cảnh báo Clawback')
+            ->assertSee('/admin/withdrawals')
+            ->assertDontSee('FilamentInfoWidget');
+
+        Livewire::actingAs($this->admin)
+            ->test(DashboardStatsOverview::class)
+            ->assertSee('1 lệnh')
+            ->assertSee('1 đơn')
+            ->assertSee('15.000đ'); // Net profit = 50,000 - 35,000
+
+        $adminUrls = [
+            '/admin/manage-settings',
+            '/admin/import-shopee-report',
+            '/admin/affiliate-accounts',
+            '/admin/converted-links',
+            "/admin/converted-links/{$link->id}",
+            '/admin/users',
+            "/admin/users/{$this->member->id}/edit",
+            '/admin/cashback-orders',
+            "/admin/cashback-orders/{$order->id}",
+            '/admin/withdrawals',
+            '/admin/wallet-transactions',
+            "/admin/wallet-transactions/{$tx->id}",
+            '/admin/import-batches',
+            "/admin/import-batches/{$batch->id}",
+        ];
+
+        foreach ($adminUrls as $url) {
+            $this->actingAs($this->admin)->get($url)->assertOk();
+        }
+
+        // Withdrawal view page MUST render live VietQR URL & transfer details
+        $expectedQrUrl = $withdrawal->vietQrUrl('compact2');
+        $this->assertNotNull($expectedQrUrl);
+        $this->assertStringContainsString('970436-0123456789-compact2.png', $expectedQrUrl);
+
+        $this->actingAs($this->admin)
+            ->get("/admin/withdrawals/{$withdrawal->id}")
+            ->assertOk()
+            ->assertSee('https://img.vietqr.io/image/970436-0123456789-compact2.png')
+            ->assertSee($withdrawal->transfer_code)
+            ->assertSee('0123456789')
+            ->assertSee('NGUYEN VAN A');
+
+        // Verify read-only contracts on audit resources
+        $this->assertFalse(ConvertedLinkResource::canCreate());
+        $this->assertFalse(ConvertedLinkResource::canEdit($link));
+        $this->assertFalse(ConvertedLinkResource::canDelete($link));
+        $this->assertFalse(ConvertedLinkResource::canDeleteAny());
+        $this->assertFalse(WalletTransactionResource::canCreate());
+        $this->assertFalse(WalletTransactionResource::canEdit($tx));
+        $this->assertFalse(WalletTransactionResource::canDelete($tx));
+        $this->assertFalse(ImportBatchResource::canCreate());
+        $this->assertFalse(ImportBatchResource::canEdit($batch));
+        $this->assertFalse(ImportBatchResource::canDelete($batch));
+        $this->assertFalse(CashbackOrderResource::canCreate());
+        $this->assertFalse(CashbackOrderResource::canEdit($order));
+        $this->assertFalse(WithdrawalResource::canCreate());
+        $this->assertFalse(WithdrawalResource::canEdit($withdrawal));
+    }
+
+    public function test_manage_settings_page_persists_changes_to_app_settings(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(ManageSettings::class)
+            ->fillForm([
+                'brand_name' => 'HoanTienPro',
+                'brand_slogan' => 'Hoàn tiền siêu nhanh 24/7',
+                'support_url' => 'https://t.me/hoantienpro_support',
+                'telegram_bot_username' => '@HoanTienProBot',
+                'default_cashback_rate' => 75,
+                'auto_unlock_completed' => true,
+                'first_withdrawal_min_vnd' => 60000,
+                'subsequent_withdrawal_min_vnd' => 15000,
+                'withdrawal_fee_vnd' => 1100,
+                'bank_transfer_prefix' => 'htpro',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified();
+
+        $fresh = AppSetting::current(fresh: true);
+        $this->assertSame('HoanTienPro', $fresh->brand_name);
+        $this->assertSame('Hoàn tiền siêu nhanh 24/7', $fresh->brand_slogan);
+        $this->assertSame('https://t.me/hoantienpro_support', $fresh->support_url);
+        $this->assertSame('HoanTienProBot', $fresh->telegram_bot_username);
+        $this->assertSame(75, $fresh->default_cashback_rate);
+        $this->assertTrue($fresh->auto_unlock_completed);
+        $this->assertSame(60000, $fresh->first_withdrawal_min_vnd);
+        $this->assertSame(15000, $fresh->subsequent_withdrawal_min_vnd);
+        $this->assertSame(1100, $fresh->withdrawal_fee_vnd);
+        $this->assertSame('HTPRO', $fresh->bank_transfer_prefix);
+    }
+
+    public function test_user_resource_prevents_direct_balance_edit_and_adjusts_via_wallet_service(): void
+    {
+        Livewire::actingAs($this->admin)
+            ->test(EditUser::class, ['record' => $this->member->getKey()])
+            ->assertFormFieldExists('custom_cashback_rate')
+            ->assertFormFieldExists('withdrawal_locked')
+            ->assertFormFieldExists('is_admin')
+            ->assertFormFieldDoesNotExist('pending_balance')
+            ->assertFormFieldDoesNotExist('available_balance')
+            ->fillForm([
+                'custom_cashback_rate' => 85,
+                'withdrawal_locked' => true,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->member->refresh();
+        $this->assertSame(85, $this->member->custom_cashback_rate);
+        $this->assertTrue($this->member->withdrawal_locked);
+
+        Livewire::actingAs($this->admin)
+            ->test(ListUsers::class)
+            ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
+                'bucket' => WalletTransaction::BUCKET_AVAILABLE,
+                'amount_vnd' => 25000,
+                'note' => 'Bù thưởng sự kiện 12.12',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->member->refresh();
+        $this->assertSame(145000, $this->member->available_balance);
+        $this->assertDatabaseHas('wallet_transactions', [
+            'user_id' => $this->member->id,
+            'type' => WalletTransaction::TYPE_ADMIN_ADJUST,
+            'balance_bucket' => WalletTransaction::BUCKET_AVAILABLE,
+            'amount_vnd' => 25000,
+            'balance_before' => 120000,
+            'balance_after' => 145000,
+            'note' => 'Bù thưởng sự kiện 12.12',
+            'created_by' => $this->admin->id,
+        ]);
+    }
+
+    public function test_withdrawal_resource_approve_and_reject_actions_work_via_wallet_service(): void
+    {
+        $walletService = app(WalletService::class);
+
+        // 1. Test Approve on ViewWithdrawal
+        $w1 = $walletService->createWithdrawal($this->member, 50000);
+        $this->assertSame(70000, $this->member->fresh()->available_balance);
+
+        Livewire::actingAs($this->admin)
+            ->test(ViewWithdrawal::class, ['record' => $w1->getKey()])
+            ->callAction('approve', data: [
+                'admin_note' => 'Đã CK VCB mã FT999',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $w1->refresh();
+        $this->assertSame(Withdrawal::STATUS_PAID, $w1->status);
+        $this->assertSame($this->admin->id, $w1->processed_by);
+        $this->assertSame('Đã CK VCB mã FT999', $w1->admin_note);
+        $this->assertNotNull($w1->processed_at);
+
+        // 2. Test Reject & Refund on ViewWithdrawal (subsequent withdrawal >= 10,000đ)
+        $w2 = $walletService->createWithdrawal($this->member, 20000);
+        $this->assertSame(50000, $this->member->fresh()->available_balance);
+
+        Livewire::actingAs($this->admin)
+            ->test(ViewWithdrawal::class, ['record' => $w2->getKey()])
+            ->callAction('reject', data: [
+                'reason' => 'Sai số tài khoản ngân hàng',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $w2->refresh();
+        $this->assertSame(Withdrawal::STATUS_REJECTED, $w2->status);
+        $this->assertSame('Sai số tài khoản ngân hàng', $w2->admin_note);
+        $this->assertSame(70000, $this->member->fresh()->available_balance);
+        $this->assertDatabaseHas('wallet_transactions', [
+            'user_id' => $this->member->id,
+            'type' => WalletTransaction::TYPE_WITHDRAWAL_REFUND,
+            'amount_vnd' => 20000,
+        ]);
+
+        // 3. Test quick VietQR & Approve action on ListWithdrawals table
+        $w3 = $walletService->createWithdrawal($this->member, 15000);
+
+        Livewire::actingAs($this->admin)
+            ->test(ListWithdrawals::class)
+            ->callAction(TestAction::make('vietqrApprove')->table($w3), data: [
+                'admin_note' => 'Quét VietQR OK',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->assertSame(Withdrawal::STATUS_PAID, $w3->fresh()->status);
+    }
+
+    public function test_cashback_order_resource_unlock_record_and_bulk_actions(): void
+    {
+        $order1 = CashbackOrder::create([
+            'unique_item_key' => 'ORD-UNLOCK-1',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORDUNLOCK1',
+            'item_id' => '101',
+            'item_name' => 'Áo thun cotton',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'order_amount_vnd' => 100000,
+            'net_commission_vnd' => 10000,
+            'cashback_rate_percent' => 70,
+            'cashback_amount_vnd' => 7000,
+            'unlocked_amount_vnd' => 0,
+            'has_clawback' => false,
+        ]);
+
+        $order2 = CashbackOrder::create([
+            'unique_item_key' => 'ORD-UNLOCK-2',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORDUNLOCK2',
+            'item_id' => '102',
+            'item_name' => 'Chuột không dây',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'order_amount_vnd' => 200000,
+            'net_commission_vnd' => 20000,
+            'cashback_rate_percent' => 70,
+            'cashback_amount_vnd' => 14000,
+            'unlocked_amount_vnd' => 0,
+            'has_clawback' => false,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(ViewCashbackOrder::class, ['record' => $order1->getKey()])
+            ->callAction('unlockOrder')
+            ->assertNotified();
+
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order1->fresh()->payout_status);
+        $this->assertSame(23000, $this->member->fresh()->pending_balance);
+        $this->assertSame(127000, $this->member->fresh()->available_balance);
+
+        Livewire::actingAs($this->admin)
+            ->test(ListCashbackOrders::class)
+            ->selectTableRecords([$order2->getKey()])
+            ->callAction(TestAction::make('unlockOrders')->table()->bulk())
+            ->assertNotified();
+
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order2->fresh()->payout_status);
+        $this->assertSame(9000, $this->member->fresh()->pending_balance);
+        $this->assertSame(141000, $this->member->fresh()->available_balance);
+    }
+
+    public function test_import_shopee_report_page_dry_run_then_commit_workflow(): void
+    {
+        Storage::fake('local');
+
+        $csvContent = implode("\n", [
+            'Order ID,Item ID,Item Name,Order Status,Purchase Value,Net Affiliate Commission,Sub_id1',
+            "SP261210001,99001,Sạc dự phòng 20000mAh,Pending,300000,30000,u{$this->member->id}",
+            "SP261210002,99002,Cáp sạc Type-C,Completed,100000,10000,u{$this->member->id}",
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('shopee_report.csv', $csvContent);
+
+        $component = Livewire::actingAs($this->admin)
+            ->test(ImportShopeeReport::class)
+            ->set('data.report_file', $file)
+            ->call('runDryRun')
+            ->assertNotified();
+
+        // Dry-run MUST NOT write to DB
+        $this->assertSame(0, ImportBatch::count());
+        $this->assertSame(0, CashbackOrder::count());
+
+        $preview = $component->get('preview');
+        $this->assertIsArray($preview);
+        $this->assertSame(2, $preview['total_rows']);
+        $this->assertSame(2, $preview['inserted_rows']);
+        $this->assertSame(28000, $preview['total_delta_vnd']); // floor(30000*0.7) + floor(10000*0.7) = 21000 + 7000
+        $this->assertTrue($component->instance()->canCommit());
+
+        $stagedPath = $component->get('stagedRelativePath');
+        $this->assertNotNull($stagedPath);
+        Storage::disk('local')->assertExists($stagedPath);
+
+        // Step 2: Commit into DB
+        $component->call('commitImport')
+            ->assertNotified();
+
+        $this->assertSame(1, ImportBatch::count());
+        $this->assertSame(2, CashbackOrder::count());
+        $this->assertSame(58000, $this->member->fresh()->pending_balance); // 30000 + 28000
+        $this->assertNull($component->get('preview'));
+        Storage::disk('local')->assertMissing($stagedPath);
+    }
+}

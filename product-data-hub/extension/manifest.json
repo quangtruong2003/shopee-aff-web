@@ -1,0 +1,20 @@
+{
+    "manifest_version": 3,
+    "name": "Shopee Product Data Hub",
+    "description": "Đồng bộ sản phẩm Shopee Việt Nam từ tab đang mở vào Hub riêng.",
+    "version": "1.0.0",
+    "minimum_chrome_version": "120",
+    "permissions": ["storage"],
+    "host_permissions": ["https://shopee.vn/*", "https://www.shopee.vn/*"],
+    "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    "background": { "service_worker": "background.js" },
+    "action": { "default_popup": "popup.html" },
+    "options_ui": { "page": "options.html", "open_in_tab": true },
+    "content_scripts": [
+        {
+            "matches": ["https://shopee.vn/*", "https://www.shopee.vn/*"],
+            "js": ["product.js", "content.js"],
+            "run_at": "document_end"
+        }
+    ]
+}

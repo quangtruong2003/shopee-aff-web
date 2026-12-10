@@ -1,0 +1,49 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+
+const directory = mkdtempSync(join(tmpdir(), 'shopee-browser-'));
+const database = join(directory, 'smoke.sqlite');
+writeFileSync(database, '');
+process.on('exit', () => {
+    for (const extension of ['', '-journal', '-wal', '-shm']) rmSync(database + extension, { force: true });
+});
+
+const port = process.argv[2];
+const env = {
+    ...process.env,
+    APP_ENV: 'testing',
+    APP_DEBUG: 'false',
+    APP_KEY: 'base64:' + randomBytes(32).toString('base64'),
+    APP_URL: 'http://127.0.0.1:' + port,
+    APP_CONFIG_CACHE: join(directory, 'config.php'),
+    DB_CONNECTION: 'sqlite',
+    DB_DATABASE: database,
+    DB_URL: '',
+    CACHE_STORE: 'array',
+    SESSION_DRIVER: 'database',
+    SESSION_DOMAIN: '',
+    SESSION_SECURE_COOKIE: 'false',
+    SESSION_COOKIE: 'shopee_browser_fixture',
+    SHOPEE_OPEN_API_APP_ID: '',
+    SHOPEE_OPEN_API_SECRET: '',
+    SHOPEE_DATA_API_KEY: '',
+    TELEGRAM_BOT_TOKEN: '',
+};
+
+function artisan(args) {
+    const result = spawnSync('php', ['artisan', ...args], { env, stdio: 'inherit' });
+    if (result.status !== 0) throw new Error('Failed to prepare the disposable browser-test database.');
+}
+
+artisan(['migrate', '--force', '--no-interaction']);
+artisan(['tinker', '--execute', [
+    "App\\Models\\AffiliateAccount::create(['name' => 'Browser fixture', 'affiliate_id' => '17335480149', 'is_active' => true]);",
+    "foreach (['desktop', 'mobile'] as $device) { App\\Models\\User::factory()->create(['email' => \"browser-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']); }",
+].join(' ')]);
+
+const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + port, '--no-reload'], { env, stdio: 'inherit' });
+server.on('exit', (code) => { process.exitCode = code || 0; });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill());

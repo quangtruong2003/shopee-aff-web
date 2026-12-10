@@ -1,0 +1,67 @@
+<?php
+
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\SocialAuthController;
+use App\Http\Controllers\LinkConverterController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\WalletController;
+use Illuminate\Support\Facades\Route;
+
+// Public Link Converter (Home)
+Route::get('/', [LinkConverterController::class, 'index'])->name('converter.index');
+Route::post('/convert', [LinkConverterController::class, 'convert'])
+    ->middleware('throttle:60,1')
+    ->name('converter.convert');
+
+// Auth — Guest-only Email/Password pages
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:15,1')
+        ->name('login.store');
+
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware('throttle:15,1')
+        ->name('register.store');
+});
+
+// Social & Telegram Auth (supports both guest login and authenticated account linking)
+Route::get('/auth/google/redirect', [SocialAuthController::class, 'redirectToGoogle'])
+    ->name('auth.google.redirect');
+Route::get('/auth/google/callback', [SocialAuthController::class, 'handleGoogleCallback'])
+    ->name('auth.google.callback');
+
+Route::get('/auth/telegram/callback', [SocialAuthController::class, 'handleTelegramCallback'])
+    ->name('auth.telegram.callback');
+Route::get('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handleTelegramMagicLogin'])
+    ->middleware('throttle:20,1')
+    ->name('auth.telegram.magic');
+
+// Authenticated Customer Routes
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/recent-links', [LinkConverterController::class, 'recentLinks'])
+        ->name('converter.recent');
+
+    Route::get('/orders', [OrderController::class, 'index'])
+        ->name('orders.index');
+
+    Route::get('/wallet', [WalletController::class, 'index'])
+        ->name('wallet.index');
+    Route::post('/wallet/withdraw', [WalletController::class, 'storeWithdrawal'])
+        ->middleware('throttle:10,1')
+        ->name('wallet.withdraw');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])
+        ->name('profile.edit');
+    Route::put('/profile/bank', [ProfileController::class, 'updateBank'])
+        ->name('profile.bank.update');
+    Route::put('/profile/account', [ProfileController::class, 'updateAccount'])
+        ->name('profile.account.update');
+    Route::post('/profile/telegram-link', [ProfileController::class, 'generateTelegramLink'])
+        ->middleware('throttle:10,1')
+        ->name('profile.telegram.link');
+});

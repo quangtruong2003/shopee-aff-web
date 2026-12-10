@@ -1,0 +1,101 @@
+@php
+    $setting = $appSetting ?? \App\Models\AppSetting::current();
+    $brandName = $setting->brand_name ?: config('app.name', 'Shopee Hoàn Tiền');
+    $brandSlogan = $setting->brand_slogan ?: 'Đổi link Shopee, theo dõi đơn và rút tiền về ngân hàng.';
+    $supportUrl = $setting->support_url;
+    $authUser = auth()->user();
+    $availableBalance = (int) ($authUser?->available_balance ?? 0);
+    $navItems = [
+        ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
+        ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
+        ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
+        ['account', 'Tài khoản', $authUser ? route('profile.edit') : route('login'), request()->routeIs('profile.*', 'login', 'register')],
+    ];
+    $flashToasts = [];
+    foreach (['success' => 'success', 'status' => 'success', 'error' => 'error', 'warning' => 'warning', 'info' => 'info'] as $key => $tone) {
+        if (is_string(session($key))) {
+            $flashToasts[] = ['tone' => $tone, 'message' => session($key)];
+        }
+    }
+@endphp
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#ee4d2d">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('brand/apple-touch-icon.png') }}">
+    <meta property="og:image" content="{{ asset('brand/logo-512.png') }}">
+    <title>@yield('title', $brandName . ' | Hoàn tiền Shopee')</title>
+    <meta name="description" content="@yield('description', $brandSlogan)">
+    @fonts
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @stack('head')
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Chuyển đến nội dung chính</a>
+    <div id="nav-progress-bar" aria-hidden="true"></div>
+    <div id="toast-root" data-flash-toasts='@json($flashToasts)' class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+    <header class="site-header">
+        <div class="app-container site-header-inner">
+            <a href="{{ route('converter.index') }}" class="site-brand">
+                <img src="{{ asset('brand/logo-mark.svg') }}" alt="" width="34" height="34">
+                <span>{{ $brandName }}</span>
+            </a>
+            <nav aria-label="Điều hướng chính" class="desktop-nav">
+                @foreach ($navItems as [$icon, $label, $href, $active])
+                    <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+            <div class="site-header-actions">
+                @auth
+                    @if ($authUser->is_admin)
+                        <a href="{{ route('filament.admin.pages.dashboard') }}" class="header-link">Quản trị</a>
+                    @endif
+                    <a href="{{ route('wallet.index') }}" class="header-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
+                        <x-ui-icon name="wallet" />
+                        {{ number_format($availableBalance, 0, ',', '.') }}đ
+                    </a>
+                @else
+                    @if (request()->routeIs('login'))
+                        <a href="{{ route('register') }}" class="header-link">Đăng ký</a>
+                    @else
+                        @unless (request()->routeIs('register'))
+                            <a href="{{ route('register') }}" class="header-link desktop-register">Đăng ký</a>
+                        @endunless
+                        <a href="{{ route('login') }}" class="btn btn-primary header-login">Đăng nhập</a>
+                    @endif
+                @endauth
+            </div>
+        </div>
+    </header>
+
+    <main id="main-content" class="app-container site-main" tabindex="-1">
+        @yield('content')
+    </main>
+
+    <footer class="site-footer @if(! $supportUrl) site-footer-empty @endif">
+        @if ($supportUrl)
+            <div class="app-container site-footer-inner">
+                <span>{{ $brandName }}</span>
+                <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ</a>
+            </div>
+        @endif
+    </footer>
+
+    <nav aria-label="Điều hướng di động" class="mobile-nav bottom-nav-safe">
+        <div>
+            @foreach ($navItems as [$icon, $label, $href, $active])
+                <a href="{{ $href }}" @if ($active) aria-current="page" @endif>
+                    <span class="mobile-nav-icon"><x-ui-icon :name="$icon" /></span>
+                    <span>{{ $label }}</span>
+                </a>
+            @endforeach
+        </div>
+    </nav>
+    @stack('scripts')
+</body>
+</html>

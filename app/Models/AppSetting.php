@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+#[Fillable([
+    'brand_name',
+    'brand_slogan',
+    'support_url',
+    'telegram_bot_username',
+    'telegram_bot_token',
+    'telegram_webhook_secret',
+    'telegram_webhook_url',
+    'telegram_welcome_message',
+    'google_client_id',
+    'google_client_secret',
+    'google_redirect_uri',
+    'shopee_open_api_app_id',
+    'shopee_open_api_secret',
+    'shopee_data_api_url',
+    'shopee_data_api_key',
+    'default_cashback_rate',
+    'auto_unlock_completed',
+    'first_withdrawal_min_vnd',
+    'subsequent_withdrawal_min_vnd',
+    'withdrawal_fee_vnd',
+    'bank_transfer_prefix',
+    'last_reconciled_at',
+])]
+class AppSetting extends Model
+{
+    public const CACHE_KEY = 'app_settings.current.v2';
+
+    public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
+
+    protected function casts(): array
+    {
+        return [
+            'telegram_bot_token' => 'encrypted',
+            'telegram_webhook_secret' => 'encrypted',
+            'google_client_secret' => 'encrypted',
+            'shopee_open_api_secret' => 'encrypted',
+            'shopee_data_api_key' => 'encrypted',
+            'default_cashback_rate' => 'integer',
+            'auto_unlock_completed' => 'boolean',
+            'first_withdrawal_min_vnd' => 'integer',
+            'subsequent_withdrawal_min_vnd' => 'integer',
+            'withdrawal_fee_vnd' => 'integer',
+            'last_reconciled_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => static::clearCache());
+        static::deleted(static fn () => static::clearCache());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function defaults(): array
+    {
+        return [
+            'brand_name' => (string) config('app.name', 'Shopee Cashback'),
+            'brand_slogan' => 'Hoàn tiền Shopee minh bạch — rút tiền nhanh về ngân hàng',
+            'support_url' => null,
+            'telegram_bot_username' => config('services.telegram.bot_username') ?: null,
+            'telegram_bot_token' => null,
+            'telegram_webhook_secret' => null,
+            'telegram_webhook_url' => null,
+            'telegram_welcome_message' => null,
+            'google_client_id' => null,
+            'google_client_secret' => null,
+            'google_redirect_uri' => null,
+            'shopee_open_api_app_id' => null,
+            'shopee_open_api_secret' => null,
+            'shopee_data_api_url' => null,
+            'shopee_data_api_key' => null,
+            'default_cashback_rate' => 70,
+            'auto_unlock_completed' => false,
+            'first_withdrawal_min_vnd' => 50000,
+            'subsequent_withdrawal_min_vnd' => 10000,
+            'withdrawal_fee_vnd' => 0,
+            'bank_transfer_prefix' => 'HOANTIEN',
+            'last_reconciled_at' => null,
+        ];
+    }
+
+    /**
+     * Returns the singleton AppSetting model.
+     * Caches raw attribute arrays (keeps encrypted columns as ciphertext & Laravel 13 cache safe).
+     */
+    public static function current(bool $fresh = false): self
+    {
+        if ($fresh) {
+            static::clearCache();
+        }
+
+        $attributes = Cache::get(self::CACHE_KEY);
+
+        if (! is_array($attributes) || ! isset($attributes['id'])) {
+            $model = static::query()->orderBy('id')->first()
+                ?? static::query()->firstOrCreate(['id' => 1], static::defaults());
+
+            $attributes = $model->getAttributes();
+            Cache::put(self::CACHE_KEY, $attributes, 3600);
+
+            return $model;
+        }
+
+        $instance = new static();
+        $instance->setRawAttributes($attributes, true);
+        $instance->exists = true;
+
+        return $instance;
+    }
+
+    public static function clearCache(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+        Cache::forget('app_settings.current.v1');
+    }
+
+    public function effectiveTelegramBotUsername(): ?string
+    {
+        $raw = trim((string) ($this->telegram_bot_username ?: config('services.telegram.bot_username', '')));
+        $clean = ltrim($raw, '@');
+
+        return $clean !== '' ? $clean : null;
+    }
+
+    public function effectiveTelegramBotToken(): string
+    {
+        $dbToken = $this->safeDecrypted('telegram_bot_token');
+
+        return $dbToken !== '' ? $dbToken : trim((string) config('services.telegram.bot_token', ''));
+    }
+
+    public function effectiveTelegramWebhookSecret(): string
+    {
+        $dbSecret = $this->safeDecrypted('telegram_webhook_secret');
+
+        return $dbSecret !== '' ? $dbSecret : trim((string) config('services.telegram.webhook_secret', ''));
+    }
+
+    public function effectiveTelegramWebhookUrl(): string
+    {
+        $custom = trim((string) ($this->telegram_webhook_url ?? ''));
+        if ($custom !== '') {
+            return $custom;
+        }
+
+        return rtrim((string) config('app.url', ''), '/').'/api/telegram/webhook';
+    }
+
+    public function effectiveGoogleClientId(): string
+    {
+        $dbVal = trim((string) ($this->google_client_id ?? ''));
+
+        return $dbVal !== '' ? $dbVal : trim((string) config('services.google.client_id', ''));
+    }
+
+    public function effectiveGoogleClientSecret(): string
+    {
+        $dbVal = $this->safeDecrypted('google_client_secret');
+
+        return $dbVal !== '' ? $dbVal : trim((string) config('services.google.client_secret', ''));
+    }
+
+    public function effectiveGoogleRedirectUri(): string
+    {
+        $dbVal = trim((string) ($this->google_redirect_uri ?? ''));
+        if ($dbVal !== '') {
+            return $dbVal;
+        }
+
+        $envVal = trim((string) config('services.google.redirect', ''));
+
+        return $envVal !== '' ? $envVal : rtrim((string) config('app.url', ''), '/').'/auth/google/callback';
+    }
+
+    public function isTelegramConfigured(): bool
+    {
+        return $this->effectiveTelegramBotToken() !== '';
+    }
+
+    public function isTelegramWidgetEnabled(): bool
+    {
+        return $this->isTelegramConfigured() && $this->effectiveTelegramBotUsername() !== null;
+    }
+
+    public function isGoogleConfigured(): bool
+    {
+        return $this->effectiveGoogleClientId() !== '' && $this->effectiveGoogleClientSecret() !== '';
+    }
+
+    public function effectiveShopeeOpenApiAppId(): string
+    {
+        $dbVal = trim((string) ($this->shopee_open_api_app_id ?? ''));
+
+        return $dbVal !== '' ? $dbVal : trim((string) config('shopee.open_api_app_id', ''));
+    }
+
+    public function effectiveShopeeOpenApiSecret(): string
+    {
+        $dbVal = $this->safeDecrypted('shopee_open_api_secret');
+
+        return $dbVal !== '' ? $dbVal : trim((string) config('shopee.open_api_secret', ''));
+    }
+
+    public function isShopeeOpenApiConfigured(): bool
+    {
+        return $this->effectiveShopeeOpenApiAppId() !== '' && $this->effectiveShopeeOpenApiSecret() !== '';
+    }
+
+    public function effectiveShopeeDataApiUrl(): string
+    {
+        $dbVal = trim((string) ($this->shopee_data_api_url ?? ''));
+        if ($dbVal !== '') {
+            return $dbVal;
+        }
+
+        $envVal = trim((string) config('shopee.data_api_url', ''));
+
+        return $envVal !== '' ? $envVal : self::DEFAULT_SHOPEE_DATA_API_URL;
+    }
+
+    public function effectiveShopeeDataApiKey(): string
+    {
+        $dbVal = $this->safeDecrypted('shopee_data_api_key');
+
+        return $dbVal !== '' ? $dbVal : trim((string) config('shopee.data_api_key', ''));
+    }
+
+    public function isShopeeDataApiConfigured(): bool
+    {
+        return $this->effectiveShopeeDataApiKey() !== '' && $this->effectiveShopeeDataApiUrl() !== '';
+    }
+
+    public function sanitizedTransferPrefix(): string
+    {
+        $raw = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) ($this->bank_transfer_prefix ?? '')) ?? '');
+
+        return $raw !== '' ? substr($raw, 0, 16) : 'HOANTIEN';
+    }
+
+    private function safeDecrypted(string $attribute): string
+    {
+        try {
+            return trim((string) ($this->getAttribute($attribute) ?? ''));
+        } catch (Throwable) {
+            return '';
+        }
+    }
+}

@@ -1,0 +1,521 @@
+.account-screen {
+    --account-canvas: var(--color-canvas);
+    --account-paper: var(--color-surface);
+    --account-ink: var(--color-ink);
+    --account-muted: var(--color-ink-secondary);
+    --account-line: var(--color-line);
+    --account-green: #17543e;
+    --account-brand-hover: var(--color-brand-hover);
+    --account-green-soft: #e5eee5;
+    --account-danger: #842d24;
+    --account-danger-soft: #fbeee9;
+    --account-warning: #754a1d;
+    --account-warning-soft: #f8eee0;
+    position: relative;
+    isolation: isolate;
+    color: var(--account-ink);
+}
+
+.account-screen :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+}
+
+.account-screen ::selection {
+    background: var(--color-brand-soft);
+    color: var(--account-brand-hover);
+}
+
+.account-screen .text-slate-900,
+.account-screen .text-slate-800 {
+    color: var(--account-ink);
+}
+
+.account-screen .text-slate-700,
+.account-screen .text-slate-600,
+.account-screen .text-slate-500,
+.account-screen .text-slate-400 {
+    color: var(--account-muted);
+}
+
+.account-screen .account-page-header {
+    gap: 0.9rem;
+}
+
+.account-screen .account-page-title {
+    color: var(--account-ink);
+    font-size: clamp(1.45rem, 4vw, 1.8rem);
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+}
+
+.account-screen .account-page-intro {
+    max-width: 66ch;
+    color: var(--account-muted);
+    line-height: 1.65;
+}
+
+.account-screen .fintech-card {
+    min-width: 0;
+    border: 1px solid var(--account-line);
+    border-radius: 14px;
+    background: var(--account-paper);
+    box-shadow: none;
+}
+
+.account-screen .btn-primary,
+.account-screen .btn-cashback {
+    background: var(--color-brand);
+    color: var(--account-paper);
+}
+
+.account-screen .btn-secondary {
+    border-color: var(--account-line);
+    background: var(--account-paper);
+    color: var(--account-ink);
+}
+
+.account-screen .btn-ghost {
+    color: var(--account-muted);
+}
+
+.account-screen .btn-primary:hover:not(:disabled),
+.account-screen .btn-cashback:hover:not(:disabled) {
+    background: var(--account-brand-hover);
+}
+
+.account-screen .btn-secondary:hover:not(:disabled),
+.account-screen .btn-ghost:hover:not(:disabled) {
+    background: var(--color-brand-soft);
+    color: var(--color-brand);
+}
+
+.account-screen .field-input {
+    min-height: 46px;
+    border-color: var(--color-line-strong);
+    border-radius: 9px;
+    background: var(--account-paper);
+    color: var(--account-ink);
+}
+
+.account-screen .field-input::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 1;
+}
+
+.account-screen .field-input:focus {
+    border-color: var(--color-brand);
+    outline-color: var(--color-brand);
+}
+
+.account-screen .field-input[aria-invalid='true'] {
+    border-color: var(--account-danger);
+}
+
+.account-screen .field-input[aria-invalid='true']:focus {
+    outline-color: var(--account-danger);
+}
+
+.account-screen .field-input:disabled {
+    background: var(--color-surface-muted);
+    color: var(--account-muted);
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.account-screen .btn:disabled {
+    opacity: 0.58;
+}
+
+.account-screen input[type='checkbox'] {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    accent-color: var(--color-brand);
+}
+
+.account-screen a:not(.btn) {
+    color: var(--color-brand);
+    text-underline-offset: 3px;
+}
+
+.account-screen a:not(.btn):hover {
+    color: var(--account-brand-hover);
+}
+
+.account-screen--auth {
+    padding-block: clamp(1rem, 4vw, 2rem);
+}
+
+.account-screen--auth .account-auth-panel {
+    padding: clamp(1.25rem, 5vw, 1.75rem);
+}
+
+.account-screen--auth .account-auth-divider-label {
+    background: var(--account-paper);
+}
+
+.account-screen .account-form {
+    min-width: 0;
+}
+
+.account-screen .account-form-error {
+    display: block;
+    color: var(--account-danger);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.account-screen .account-bank-picker [data-bank-trigger] {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    border-radius: 9px;
+    background: var(--account-paper);
+}
+
+.account-screen .account-bank-picker,
+.account-screen .account-bank-picker > .relative {
+    width: 100%;
+    min-width: 0;
+}
+
+.account-screen .account-bank-picker [data-bank-trigger-label] {
+    min-width: 0;
+    flex: 1 1 0%;
+}
+
+.account-screen .account-bank-picker [data-bank-panel] {
+    border-color: var(--account-line);
+    border-radius: 12px;
+    background: var(--account-paper);
+    box-shadow: 0 12px 28px #17282320;
+}
+
+.account-screen .account-bank-picker [data-bank-search] {
+    min-height: 44px;
+    border-color: var(--account-line);
+    border-radius: 8px;
+    background: var(--account-canvas);
+    color: var(--account-ink);
+}
+
+.account-screen .account-bank-picker [data-bank-search]:focus {
+    border-color: var(--color-brand);
+    outline: 2px solid var(--color-brand);
+    outline-offset: 1px;
+}
+
+.account-screen .account-bank-picker [data-bank-list] [role='option'] {
+    min-height: 44px;
+    border-radius: 8px;
+}
+
+.account-screen .account-bank-picker [role='option'][data-active='true'] {
+    background: var(--color-brand-soft);
+    color: var(--color-brand);
+    outline: 2px solid var(--color-brand);
+    outline-offset: -2px;
+}
+
+.account-screen .account-empty {
+    border-color: var(--color-line-strong);
+    border-radius: 14px;
+    background: var(--account-paper);
+}
+
+.account-screen .account-status {
+    border-radius: 999px;
+    font-weight: 650;
+}
+
+.account-screen .account-status--pending,
+.account-screen .account-status--pending_add {
+    border-color: #e2c9a6;
+    background: var(--account-warning-soft);
+    color: var(--account-warning);
+}
+
+.account-screen .account-status--ready,
+.account-screen .account-status--pending_adjust,
+.account-screen .account-status--admin_adjust {
+    border-color: #c6d7d1;
+    background: #edf4f0;
+    color: #315c4b;
+}
+
+.account-screen .account-status--unlocked,
+.account-screen .account-status--paid,
+.account-screen .account-status--unlock_to_available,
+.account-screen .account-status--withdrawal_refund {
+    border-color: #c5d7c7;
+    background: var(--account-green-soft);
+    color: var(--account-green);
+}
+
+.account-screen .account-status--cancelled,
+.account-screen .account-status--clawback,
+.account-screen .account-status--rejected,
+.account-screen .account-status--clawback_deduct {
+    border-color: #e7c3b8;
+    background: var(--account-danger-soft);
+    color: var(--account-danger);
+}
+
+.account-screen .account-status--withdrawal_hold {
+    border-color: var(--account-line);
+    background: var(--color-surface-muted);
+    color: #45534b;
+}
+
+.account-screen .account-order-filters {
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: inline proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.account-screen .account-order-filters > a {
+    min-height: 44px;
+    flex: none;
+    scroll-snap-align: start;
+}
+
+.account-screen .account-order-filters > a[data-active='true'] {
+    border-color: var(--color-brand);
+    background: var(--color-brand);
+    color: var(--account-paper);
+}
+
+.account-screen .account-order-filters > a[data-active='false'] {
+    border-color: var(--account-line);
+    background: var(--account-paper);
+    color: var(--account-muted);
+}
+
+.account-screen .account-reconciliation {
+    border-color: var(--account-line);
+    border-radius: 12px;
+    background: var(--account-paper);
+    line-height: 1.6;
+}
+
+.account-screen .account-order {
+    padding: clamp(0.9rem, 3vw, 1.2rem);
+}
+
+.account-screen .account-order-metrics {
+    row-gap: 0.85rem;
+    line-height: 1.5;
+}
+
+.account-screen .account-order-metrics > div {
+    min-width: 0;
+}
+
+.account-screen .account-order-metrics dd {
+    overflow-wrap: anywhere;
+}
+
+.account-screen .account-balance {
+    padding: clamp(1rem, 3.5vw, 1.4rem);
+}
+
+.account-screen .account-balance--available {
+    border-color: #c5d7c7;
+    background: #f3f8f3;
+}
+
+.account-screen .account-balance--pending {
+    border-color: #e2c9a6;
+    background: #fbf6ee;
+}
+
+.account-screen .account-balance--available .text-\[\#059669\],
+.account-screen .account-balance--available .text-\[\#065F46\] {
+    color: var(--account-green);
+}
+
+.account-screen .account-balance--available .text-\[\#DC2626\],
+.account-screen .account-balance--available .text-\[\#991B1B\] {
+    color: var(--account-danger);
+}
+
+.account-screen .account-balance--pending .text-\[\#92400E\] {
+    color: var(--account-warning);
+}
+
+.account-screen .account-progress {
+    padding: clamp(1rem, 3.5vw, 1.35rem);
+}
+
+.account-screen .account-notice {
+    border-radius: 10px;
+    line-height: 1.6;
+}
+
+.account-screen .account-notice--danger {
+    border-color: #e7c3b8;
+    background: var(--account-danger-soft);
+    color: var(--account-danger);
+}
+
+.account-screen .account-notice--warning {
+    border-color: #e2c9a6;
+    background: var(--account-warning-soft);
+    color: var(--account-warning);
+}
+
+.account-screen .account-notice--info {
+    border-color: #c6d7d1;
+    background: #edf4f0;
+    color: #315c4b;
+}
+
+.account-screen .account-withdraw-panel,
+.account-screen .account-history-panel,
+.account-screen .account-profile-section,
+.account-screen .account-identity {
+    padding: clamp(1rem, 3.5vw, 1.35rem);
+}
+
+.account-screen .account-withdraw-form > label,
+.account-screen .account-form > label {
+    min-height: 44px;
+    align-items: center;
+    line-height: 1.5;
+}
+
+.account-screen [data-fill-max],
+.account-screen .account-copy-trigger,
+.account-screen .account-dialog-close {
+    min-height: 44px;
+}
+
+.account-screen .account-dialog-close {
+    min-width: 44px;
+}
+
+.account-screen .account-history-item,
+.account-screen .account-ledger-item,
+.account-screen .account-integration {
+    min-width: 0;
+    border-color: var(--account-line);
+    border-radius: 12px;
+    background: #f7f7f2;
+}
+
+.account-screen .account-history-item > *,
+.account-screen .account-ledger-item > * {
+    min-width: 0;
+}
+
+.account-screen .account-ajax-content {
+    min-width: 0;
+}
+
+.account-screen .ajax-feedback {
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--account-line);
+    border-radius: 10px;
+    background: var(--account-canvas);
+    color: var(--account-muted);
+}
+
+.account-screen .account-withdraw-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+    overflow: auto;
+    border: 0;
+    background: transparent;
+    color: var(--account-ink);
+}
+
+.account-screen .account-withdraw-dialog[open] {
+    display: grid;
+    place-items: end center;
+}
+
+.account-screen .account-withdraw-dialog::backdrop {
+    background: #17282382;
+}
+
+.account-screen .account-withdraw-dialog-backdrop {
+    position: fixed;
+    z-index: 0;
+    inset: 0;
+}
+
+.account-screen .account-withdraw-dialog-panel {
+    z-index: 1;
+    width: min(100%, 28rem);
+    margin-block: auto 0;
+    border-color: var(--account-line);
+    border-radius: 16px;
+    background: var(--account-paper);
+    box-shadow: 0 14px 38px #17282325;
+}
+
+@media (min-width: 640px) {
+    .account-screen .account-withdraw-dialog[open] {
+        place-items: center;
+    }
+
+    .account-screen .account-withdraw-dialog-panel {
+        margin: 0;
+    }
+}
+
+@media (max-width: 420px) {
+    .account-screen .account-page-header > div:last-child {
+        width: 100%;
+    }
+
+    .account-screen .account-page-header > div:last-child > .btn {
+        flex: 1 1 auto;
+    }
+
+    .account-screen .account-ledger-item {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .account-screen .account-ledger-item > div:last-child {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        text-align: left;
+    }
+}
+
+@media (max-width: 639px) {
+    .account-wallet-balances {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .account-screen .account-wallet-balances .account-balance {
+        padding: 0.75rem;
+    }
+
+    .account-wallet-balances .account-balance-header {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .account-wallet-balances .num-tabular {
+        font-size: clamp(1.15rem, 5vw, 1.5rem);
+        overflow-wrap: anywhere;
+    }
+
+    .account-wallet-balances .account-balance-note {
+        display: none;
+    }
+}

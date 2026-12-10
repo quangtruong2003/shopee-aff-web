@@ -1,0 +1,1756 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\ShopeeLinkException;
+use App\Models\AppSetting;
+use App\Models\CashbackOrder;
+use App\Models\ConvertedLink;
+use App\Models\TelegramLinkToken;
+use App\Models\User;
+use App\Models\Withdrawal;
+use App\Support\VietnamBanks;
+use DomainException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+class TelegramBotService
+{
+    private const URL_CANDIDATE_PATTERN = '/(?:https?:\/\/[^\s<>"\'`]+|(?<![\/\w@])(?:(?:www\.|m\.|s\.)?shopee\.[a-z.]+|(?:[a-z]{2}\.)?shp\.ee|shope\.ee|shopee\.ee)\/[^\s<>"\'`]+)/i';
+
+    private const MAX_TELEGRAM_MESSAGE_LENGTH = 4096;
+
+    public function __construct(
+        private readonly ShopeeAffiliateService $shopeeService,
+        private readonly WalletService $walletService,
+    ) {}
+
+    /**
+     * Entry point for both Webhook and Long-Polling Telegram updates.
+     *
+     * @param  array<string, mixed>  $update
+     */
+    public function handleUpdate(array $update): void
+    {
+        if (isset($update['callback_query']) && is_array($update['callback_query'])) {
+            $this->handleCallbackQuery($update['callback_query']);
+
+            return;
+        }
+
+        $message = $update['message'] ?? null;
+        if (! is_array($message)) {
+            return;
+        }
+
+        $chat = $message['chat'] ?? null;
+        $chatType = is_array($chat) ? ($chat['type'] ?? null) : null;
+        $chatId = is_array($chat) ? ($chat['id'] ?? null) : null;
+
+        // Strictly process private chats (DM) only; silently ignore groups/supergroups/channels.
+        if ($chatType !== 'private' || $chatId === null) {
+            return;
+        }
+
+        $from = $message['from'] ?? null;
+        if (! is_array($from) || empty($from['id']) || ! empty($from['is_bot'])) {
+            return;
+        }
+
+        $telegramId = (int) $from['id'];
+        if ($telegramId <= 0) {
+            return;
+        }
+
+        $telegramUsername = $this->normalizeUsername($from['username'] ?? null);
+        $displayName = $this->buildDisplayName($from, $telegramId);
+        $rawText = trim((string) ($message['text'] ?? $message['caption'] ?? ''));
+
+        $parsedCommand = $this->parseCommand($rawText);
+
+        // Handle `/start link_<token>` BEFORE auto-creating a Telegram stub user.
+        if ($parsedCommand !== null && $parsedCommand['command'] === 'start' && str_starts_with($parsedCommand['args'], 'link_')) {
+            $tokenString = trim(substr($parsedCommand['args'], 5));
+            $this->handleLinkToken($chatId, $telegramId, $telegramUsername, $tokenString);
+
+            return;
+        }
+
+        $user = $this->resolveOrCreateUser($telegramId, $telegramUsername, $displayName);
+
+        if ($parsedCommand !== null) {
+            match ($parsedCommand['command']) {
+                'start' => $this->handleStart($chatId, $user),
+                'help' => $this->handleHelp($chatId, $user),
+                'menu' => $this->handleReplyMenu($chatId, $user),
+                'vi' => $this->handleWallet($chatId, $user),
+                'don' => $this->handleOrders($chatId, $user),
+                'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
+                'lichsu' => $this->handleRecentLinks($chatId, $user),
+                'hotro' => $this->handleSupport($chatId, $user),
+                'web' => $this->handleWebMagicLogin($chatId, $user),
+                'myid' => $this->handleMyId($chatId, $user),
+                'thongke' => $this->handleAdminStats($chatId, $user),
+                'duyet' => $this->handleAdminPendingWithdrawals($chatId, $user),
+                'bulk' => $this->handleAdminBulkCommand($chatId, $user, $parsedCommand['args']),
+                default => $this->handleUnknownCommand($chatId, $user),
+            };
+
+            return;
+        }
+
+        // Match persistent quick-reply keyboard taps cleanly without requiring `/` typing.
+        if ($this->dispatchQuickButtonText($chatId, $user, $rawText)) {
+            return;
+        }
+
+        if ($rawText === '') {
+            $this->sendShopeeHint($chatId);
+
+            return;
+        }
+
+        $shopeeUrls = $this->extractShopeeUrls($rawText);
+
+        if ($shopeeUrls === []) {
+            $this->sendShopeeHint($chatId);
+
+            return;
+        }
+
+        $this->sendChatAction($chatId, 'typing');
+
+        // Admin sending a post with 2+ Shopee links automatically triggers bulk caption replacement.
+        if ($user->is_admin && count($shopeeUrls) >= 2) {
+            $this->processAdminBulkText($chatId, $user, $rawText, null);
+
+            return;
+        }
+
+        $this->handleSingleShopeeLink($chatId, $user, $rawText);
+    }
+
+    public function sendPhoto(
+        int|string $chatId,
+        string $photoUrl,
+        string $caption,
+        ?array $inlineKeyboard = null,
+    ): array {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'skipped' => true];
+        }
+
+        $payload = [
+            'chat_id' => $chatId,
+            'photo' => $photoUrl,
+            'caption' => mb_substr($caption, 0, 1024),
+            'parse_mode' => 'HTML',
+        ];
+
+        if (! empty($inlineKeyboard)) {
+            $payload['reply_markup'] = [
+                'inline_keyboard' => $inlineKeyboard,
+            ];
+        }
+
+        $response = Http::timeout(10)->post($this->apiUrl('sendPhoto'), $payload);
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => $response->successful(), 'status' => $response->status()];
+    }
+
+    /**
+     * @param  array<int, array<int, array<string, mixed>>>|null  $inlineKeyboard
+     * @return array<string, mixed>
+     */
+    public function sendMessage(
+        int|string $chatId,
+        string $text,
+        ?array $inlineKeyboard = null,
+        ?string $parseMode = 'HTML',
+        bool $disableWebPagePreview = true,
+    ): array {
+        $token = $this->botToken();
+        if ($token === '') {
+            Log::warning('Telegram bot_token is empty; skipping sendMessage.', ['chat_id' => $chatId]);
+
+            return ['ok' => false, 'skipped' => true];
+        }
+
+        $chunks = $this->splitMessageChunks($text);
+        $lastResult = ['ok' => false];
+
+        foreach ($chunks as $index => $chunk) {
+            $payload = [
+                'chat_id' => $chatId,
+                'text' => $chunk,
+                'disable_web_page_preview' => $disableWebPagePreview,
+            ];
+
+            if ($parseMode !== null && $parseMode !== '') {
+                $payload['parse_mode'] = $parseMode;
+            }
+
+            if ($index === count($chunks) - 1 && ! empty($inlineKeyboard)) {
+                $payload['reply_markup'] = [
+                    'inline_keyboard' => $inlineKeyboard,
+                ];
+            }
+
+            $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), $payload);
+
+            // Local dev fallback (e.g. APP_URL=http://localhost:8000): Telegram rejects localhost URLs inside inline_keyboard.
+            if (
+                $response->status() === 400
+                && ! empty($payload['reply_markup']['inline_keyboard'])
+                && str_contains(strtoupper((string) $response->body()), 'BUTTON_URL_INVALID')
+            ) {
+                $fallback = $this->downgradeLocalInlineButtons($chunk, $payload['reply_markup']['inline_keyboard']);
+                $retryPayload = $payload;
+                $retryPayload['text'] = $fallback['text'];
+                if ($fallback['keyboard'] !== []) {
+                    $retryPayload['reply_markup'] = ['inline_keyboard' => $fallback['keyboard']];
+                } else {
+                    unset($retryPayload['reply_markup']);
+                }
+                $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), $retryPayload);
+            }
+
+            if ($response->failed()) {
+                Log::warning('Telegram sendMessage failed', [
+                    'chat_id' => $chatId,
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            }
+
+            $json = $response->json();
+            $lastResult = is_array($json) ? $json : ['ok' => $response->successful(), 'status' => $response->status()];
+        }
+
+        return $lastResult;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getUpdates(int $offset = 0, int $timeout = 25, int $limit = 100): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
+        }
+
+        $safeTimeout = max(0, min(50, $timeout));
+        $payload = [
+            'timeout' => $safeTimeout,
+            'limit' => max(1, min(100, $limit)),
+            'allowed_updates' => ['message', 'callback_query'],
+        ];
+
+        if ($offset > 0) {
+            $payload['offset'] = $offset;
+        }
+
+        $response = Http::timeout($safeTimeout + 10)->post($this->apiUrl('getUpdates'), $payload);
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getWebhookInfo(): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
+        }
+
+        $response = Http::timeout(10)->get($this->apiUrl('getWebhookInfo'));
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function setWebhook(string $url, ?string $secretToken = null, bool $dropPendingUpdates = false): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
+        }
+
+        $payload = [
+            'url' => $url,
+            'allowed_updates' => ['message', 'callback_query'],
+            'drop_pending_updates' => $dropPendingUpdates,
+        ];
+
+        if ($secretToken !== null && trim($secretToken) !== '') {
+            $payload['secret_token'] = trim($secretToken);
+        }
+
+        $response = Http::timeout(15)->post($this->apiUrl('setWebhook'), $payload);
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deleteWebhook(bool $dropPendingUpdates = false): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
+        }
+
+        $response = Http::timeout(15)->post($this->apiUrl('deleteWebhook'), [
+            'drop_pending_updates' => $dropPendingUpdates,
+        ]);
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getMe(): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'Chưa cấu hình Telegram Bot Token.'];
+        }
+
+        $response = Http::timeout(10)->get($this->apiUrl('getMe'));
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    /**
+     * Registers the native Telegram slash-command menu for customers.
+     *
+     * @return array<string, mixed>
+     */
+    public function setMyCommands(): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'description' => 'Chưa cấu hình Telegram Bot Token.'];
+        }
+
+        $response = Http::timeout(10)->post($this->apiUrl('setMyCommands'), [
+            'commands' => [
+                ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
+                ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
+                ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
+                ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
+                ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
+                ['command' => 'lichsu', 'description' => 'Xem 5 link Shopee vừa đổi gần đây'],
+                ['command' => 'web', 'description' => 'Mở Website (tự đăng nhập 10 phút)'],
+                ['command' => 'hotro', 'description' => 'Liên hệ CSKH / báo thiếu đơn'],
+                ['command' => 'myid', 'description' => 'Xem Telegram ID & mã theo dõi'],
+                ['command' => 'help', 'description' => 'Xem danh sách lệnh hỗ trợ'],
+            ],
+        ]);
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
+    }
+
+    public function sendChatAction(int|string $chatId, string $action = 'typing'): void
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return;
+        }
+
+        try {
+            Http::timeout(4)->post($this->apiUrl('sendChatAction'), [
+                'chat_id' => $chatId,
+                'action' => $action,
+            ]);
+        } catch (Throwable) {
+            // Non-critical UX hint; never interrupt link conversion.
+        }
+    }
+
+    public function answerCallbackQuery(string $callbackQueryId, ?string $text = null, bool $showAlert = false): void
+    {
+        $token = $this->botToken();
+        if ($token === '' || $callbackQueryId === '') {
+            return;
+        }
+
+        $payload = ['callback_query_id' => $callbackQueryId];
+        if ($text !== null && $text !== '') {
+            $payload['text'] = mb_substr($text, 0, 190);
+            $payload['show_alert'] = $showAlert;
+        }
+
+        try {
+            Http::timeout(5)->post($this->apiUrl('answerCallbackQuery'), $payload);
+        } catch (Throwable) {
+            // Non-critical acknowledgement.
+        }
+    }
+
+    /**
+     * Sends a message with a persistent bottom Reply Keyboard (one-tap menu for customers).
+     *
+     * @param  array<int, array<int, string|array<string, mixed>>>  $keyboard
+     * @return array<string, mixed>
+     */
+    public function sendReplyKeyboardMessage(int|string $chatId, string $text, array $keyboard): array
+    {
+        $token = $this->botToken();
+        if ($token === '') {
+            return ['ok' => false, 'skipped' => true];
+        }
+
+        $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), [
+            'chat_id' => $chatId,
+            'text' => $text,
+            'parse_mode' => 'HTML',
+            'disable_web_page_preview' => true,
+            'reply_markup' => [
+                'keyboard' => $keyboard,
+                'resize_keyboard' => true,
+                'is_persistent' => true,
+            ],
+        ]);
+
+        $json = $response->json();
+
+        return is_array($json) ? $json : ['ok' => $response->successful(), 'status' => $response->status()];
+    }
+
+    public function botToken(): string
+    {
+        return AppSetting::current()->effectiveTelegramBotToken();
+    }
+
+    private function apiUrl(string $method): string
+    {
+        return "https://api.telegram.org/bot{$this->botToken()}/{$method}";
+    }
+
+    private function handleLinkToken(
+        int|string $chatId,
+        int $telegramId,
+        ?string $telegramUsername,
+        string $tokenString,
+    ): void {
+        $settings = AppSetting::current();
+
+        if ($tokenString === '') {
+            $this->sendInvalidLinkTokenMessage($chatId);
+
+            return;
+        }
+
+        $linkToken = TelegramLinkToken::findValid($tokenString, TelegramLinkToken::PURPOSE_LINK_TELEGRAM);
+        if ($linkToken === null) {
+            $this->sendInvalidLinkTokenMessage($chatId);
+
+            return;
+        }
+
+        /** @var array{status: string, user?: User, existing_user?: User, web_user?: User} $outcome */
+        $outcome = DB::transaction(function () use ($linkToken, $telegramId, $telegramUsername): array {
+            /** @var User|null $webUser */
+            $webUser = User::query()->whereKey($linkToken->user_id)->lockForUpdate()->first();
+            if ($webUser === null) {
+                return ['status' => 'invalid'];
+            }
+
+            if ($webUser->telegram_id !== null && (int) $webUser->telegram_id === $telegramId) {
+                if (! $linkToken->consume()) {
+                    return ['status' => 'invalid'];
+                }
+
+                if ($telegramUsername !== null && $webUser->telegram_username !== $telegramUsername) {
+                    $webUser->telegram_username = $telegramUsername;
+                    $webUser->save();
+                }
+
+                return ['status' => 'already_linked', 'user' => $webUser];
+            }
+
+            if ($webUser->telegram_id !== null && (int) $webUser->telegram_id !== $telegramId) {
+                return ['status' => 'web_already_bound', 'web_user' => $webUser];
+            }
+
+            /** @var User|null $existingTgUser */
+            $existingTgUser = User::query()
+                ->where('telegram_id', $telegramId)
+                ->where('id', '!=', $webUser->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingTgUser !== null) {
+                if (! $this->isEmptyAutoCreatedTelegramStub($existingTgUser)) {
+                    return [
+                        'status' => 'conflict_has_data',
+                        'existing_user' => $existingTgUser,
+                        'web_user' => $webUser,
+                    ];
+                }
+
+                // Safely transfer any harmless converted_links and remove the empty Telegram stub.
+                $existingTgUser->convertedLinks()->update(['user_id' => $webUser->id]);
+                $existingTgUser->telegramLinkTokens()->delete();
+                $existingTgUser->delete();
+            }
+
+            if (! $linkToken->consume()) {
+                return ['status' => 'invalid'];
+            }
+
+            $webUser->telegram_id = $telegramId;
+            $webUser->telegram_username = $telegramUsername;
+            $webUser->save();
+
+            return ['status' => 'linked', 'user' => $webUser->fresh()];
+        });
+
+        if ($outcome['status'] === 'invalid') {
+            $this->sendInvalidLinkTokenMessage($chatId);
+
+            return;
+        }
+
+        if ($outcome['status'] === 'web_already_bound') {
+            $supportHint = $this->buildSupportHint($settings);
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Không thể liên kết tài khoản</b>\n\n"
+                ."Tài khoản Website này đã được liên kết với một tài khoản Telegram khác.\n"
+                ."{$supportHint}",
+                [
+                    [['text' => '👤 Mở trang Tài khoản', 'url' => $this->appUrl('/profile')]],
+                ]
+            );
+
+            return;
+        }
+
+        if ($outcome['status'] === 'conflict_has_data') {
+            /** @var User $existing */
+            $existing = $outcome['existing_user'];
+            /** @var User $webUser */
+            $webUser = $outcome['web_user'];
+            $supportHint = $this->buildSupportHint($settings);
+
+            $this->sendMessage(
+                $chatId,
+                "⛔ <b>Không thể tự động gộp tài khoản Telegram này</b>\n\n"
+                ."Tài khoản Telegram hiện tại (mã <code>{$existing->trackingCode()}</code>) đã phát sinh đơn hàng, số dư hoặc giao dịch (hoặc đã có đăng nhập riêng), nên hệ thống từ chối ghi đè vào tài khoản Web (mã <code>{$webUser->trackingCode()}</code>) để bảo toàn tiền hoàn của bạn.\n\n"
+                ."{$supportHint}",
+                $this->supportOrWalletKeyboard($settings)
+            );
+
+            return;
+        }
+
+        /** @var User $linkedUser */
+        $linkedUser = $outcome['user'];
+        $brandName = $this->escapeHtml($settings->brand_name);
+        $nameEsc = $this->escapeHtml($linkedUser->name);
+        $emailLine = $linkedUser->email
+            ? "• Email: <code>{$this->escapeHtml($linkedUser->email)}</code>\n"
+            : '';
+        $rate = $linkedUser->effectiveCashbackRate($settings);
+        $headline = $outcome['status'] === 'already_linked'
+            ? "✅ <b>Tài khoản Telegram đã được liên kết với {$brandName}!</b>"
+            : "✅ <b>Liên kết Telegram với {$brandName} thành công!</b>";
+
+        $this->sendMessage(
+            $chatId,
+            "{$headline}\n\n"
+            ."• Thành viên: <b>{$nameEsc}</b>\n"
+            .$emailLine
+            ."• Mã theo dõi: <code>{$linkedUser->trackingCode()}</code>\n"
+            ."• Mức hoàn tiền: <b>{$rate}%</b>\n\n"
+            .'Từ bây giờ bạn có thể dán trực tiếp link sản phẩm Shopee vào đây để nhận link hoàn tiền và nhận thông báo khi đơn về ví!',
+            [
+                [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
+                [['text' => '🌐 Mở Website', 'url' => $this->appUrl()]],
+            ]
+        );
+    }
+
+    private function sendInvalidLinkTokenMessage(int|string $chatId): void
+    {
+        $this->sendMessage(
+            $chatId,
+            "⚠️ <b>Liên kết xác thực không hợp lệ hoặc đã hết hạn</b>\n\n"
+            .'Mã liên kết Telegram chỉ có hiệu lực trong <b>10 phút</b> và chỉ sử dụng được 1 lần. '
+            .'Vui lòng quay lại trang Tài khoản trên Website để tạo liên kết mới.',
+            [
+                [['text' => '🔗 Tạo lại liên kết trên Web', 'url' => $this->appUrl('/profile')]],
+            ]
+        );
+    }
+
+    private function isEmptyAutoCreatedTelegramStub(User $user): bool
+    {
+        if ($user->is_admin || $user->email !== null || $user->google_id !== null) {
+            return false;
+        }
+
+        if ((int) $user->pending_balance !== 0 || (int) $user->available_balance !== 0) {
+            return false;
+        }
+
+        if ($user->cashbackOrders()->exists()) {
+            return false;
+        }
+
+        if ($user->withdrawals()->exists()) {
+            return false;
+        }
+
+        if ($user->walletTransactions()->exists()) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function resolveOrCreateUser(int $telegramId, ?string $telegramUsername, string $displayName): User
+    {
+        $existing = User::query()->where('telegram_id', $telegramId)->first();
+        if ($existing !== null) {
+            if ($telegramUsername !== null && $existing->telegram_username !== $telegramUsername) {
+                $existing->telegram_username = $telegramUsername;
+                $existing->save();
+            }
+
+            return $existing;
+        }
+
+        try {
+            return User::create([
+                'name' => $displayName,
+                'email' => null,
+                'password' => null,
+                'is_admin' => false,
+                'telegram_id' => $telegramId,
+                'telegram_username' => $telegramUsername,
+            ]);
+        } catch (QueryException) {
+            /** @var User $concurrent */
+            $concurrent = User::query()->where('telegram_id', $telegramId)->firstOrFail();
+
+            return $concurrent;
+        }
+    }
+
+    private function handleStart(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        $brandName = $this->escapeHtml($settings->brand_name);
+        $rate = $user->effectiveCashbackRate($settings);
+
+        $adminLines = $user->is_admin
+            ? "\n\n🛠️ <b>Lệnh Quản trị:</b>\n"
+                ."• <code>/thongke</code> — Thống kê nhanh hệ thống\n"
+                ."• <code>/duyet</code> — Xem lệnh rút đang chờ duyệt VietQR\n"
+                ."• <code>/bulk &lt;sub2&gt; &lt;nội dung&gt;</code> — Đổi hàng loạt link giữ nguyên bài đăng"
+            : '';
+
+        $customWelcome = trim((string) ($settings->telegram_welcome_message ?? ''));
+        if ($customWelcome !== '') {
+            $rendered = strtr($this->escapeHtml($customWelcome), [
+                '{brand}' => "<b>{$brandName}</b>",
+                '{rate}' => "<b>{$rate}%</b>",
+                '{code}' => "<code>{$user->trackingCode()}</code>",
+                '{name}' => $this->escapeHtml((string) $user->name),
+            ]);
+            $text = $rendered.$adminLines;
+        } else {
+            $text = "👋 <b>Chào mừng bạn đến với {$brandName}!</b>\n\n"
+                ."📌 <b>Hướng dẫn nhận hoàn tiền ({$rate}%):</b>\n"
+                ."1. Mở ứng dụng Shopee → chọn sản phẩm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b>.\n"
+                ."2. Dán link trực tiếp vào khung chat này.\n"
+                ."3. Nhấn nút <b>🛒 Mở Shopee mua ngay</b> và thanh toán trong cùng phiên.\n\n"
+                ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n\n"
+                ."⚡ <b>Lệnh nhanh:</b>\n"
+                ."• <code>/menu</code> — Bật bàn phím nút bấm 1 chạm\n"
+                ."• <code>/vi</code> — Xem số dư Chờ duyệt & Khả dụng\n"
+                ."• <code>/don</code> — Xem 5 đơn hoàn tiền gần nhất\n"
+                ."• <code>/rut</code> — Kiểm tra điều kiện & rút tiền (hoặc <code>/rut 50000</code>)\n"
+                ."• <code>/lichsu</code> — 5 link vừa đổi gần đây\n"
+                ."• <code>/web</code> — Mở Website (tự đăng nhập 10 phút)\n"
+                .'• <code>/hotro</code> — Hỗ trợ CSKH / báo thiếu đơn'
+                .$adminLines;
+        }
+
+        $this->sendMessage($chatId, $text, [
+            [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
+            [['text' => '🌐 Mở Website', 'url' => $this->appUrl()]],
+            [
+                ['text' => '📱 Bật menu nhanh', 'callback_data' => 'menu:keyboard'],
+                ['text' => '💬 Hỗ trợ', 'callback_data' => 'nav:support'],
+            ],
+        ]);
+    }
+
+    private function handleMyId(int|string $chatId, User $user): void
+    {
+        $role = $user->is_admin ? 'Quản trị viên (Admin)' : 'Thành viên';
+        $username = $user->telegram_username ? '@'.$this->escapeHtml($user->telegram_username) : 'Chưa đặt';
+
+        $this->sendMessage(
+            $chatId,
+            "🆔 <b>Thông tin định danh Telegram</b>\n\n"
+            ."• Telegram ID: <code>{$user->telegram_id}</code>\n"
+            ."• Username: {$username}\n"
+            ."• Mã hoàn tiền: <code>{$user->trackingCode()}</code>\n"
+            ."• Vai trò: <b>{$role}</b>\n\n"
+            .'<i>Mẹo cho Admin: dán Telegram ID ở trên vào hồ sơ tài khoản Admin trong trang quản trị Filament để nhận thông báo lệnh rút tiền và dùng lệnh <code>/thongke</code>, <code>/bulk</code>.</i>'
+        );
+    }
+
+    private function handleHelp(int|string $chatId, User $user): void
+    {
+        $this->handleStart($chatId, $user);
+    }
+
+    private function handleUnknownCommand(int|string $chatId, User $user): void
+    {
+        $adminHint = $user->is_admin ? ', <code>/thongke</code>, <code>/bulk</code>' : '';
+
+        $this->sendMessage(
+            $chatId,
+            "❓ Không nhận diện được lệnh này.\n\n"
+            ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>, <code>/web</code>{$adminHint}.\n"
+            .'Hoặc dán trực tiếp link sản phẩm Shopee vào đây để đổi link hoàn tiền!'
+        );
+    }
+
+    private function handleWallet(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        $eligibility = $this->walletService->getWithdrawalEligibility($user);
+
+        $pendingFmt = $this->formatVnd((int) $user->pending_balance);
+        $availableFmt = $this->formatVnd((int) $user->available_balance);
+        $minFmt = $this->formatVnd($eligibility['min_amount_vnd']);
+        $subsequentFmt = $this->formatVnd((int) $settings->subsequent_withdrawal_min_vnd);
+
+        $tierLine = $eligibility['is_first_withdrawal']
+            ? "• Hạn mức rút lần đầu: <b>{$minFmt}</b> (từ lần 2 chỉ còn <b>{$subsequentFmt}</b>)"
+            : "• Hạn mức rút hiện tại (từ lần 2): <b>{$minFmt}</b>";
+
+        $statusLine = $this->formatEligibilityStatusLine($eligibility);
+
+        $text = "💰 <b>Ví hoàn tiền của bạn</b>\n\n"
+            ."• Chờ duyệt: <b>{$pendingFmt}</b>\n"
+            ."• Khả dụng: <b>{$availableFmt}</b>\n"
+            ."{$tierLine}\n"
+            ."• Mức hoàn tiền: <b>{$user->effectiveCashbackRate($settings)}%</b> · Mã: <code>{$user->trackingCode()}</code>\n\n"
+            .$statusLine;
+
+        $this->sendMessage($chatId, $text, [
+            [['text' => '💰 Xem ví & Rút tiền', 'url' => $this->appUrl('/wallet')]],
+            [
+                ['text' => '📦 Đơn hàng', 'callback_data' => 'nav:orders'],
+                ['text' => '🔄 Làm mới', 'callback_data' => 'nav:wallet'],
+            ],
+        ]);
+    }
+
+    private function handleOrders(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        $orders = CashbackOrder::query()
+            ->where('user_id', $user->id)
+            ->orderByDesc('ordered_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        $reconciledAt = $settings->last_reconciled_at !== null
+            ? $settings->last_reconciled_at->copy()->timezone(config('app.timezone', 'UTC'))->format('H:i d/m/Y')
+            : 'Chưa có kỳ đối soát';
+
+        if ($orders->isEmpty()) {
+            $this->sendMessage(
+                $chatId,
+                "📦 <b>Đơn hàng hoàn tiền gần đây</b>\n\n"
+                ."Bạn chưa có đơn hàng hoàn tiền nào được ghi nhận.\n"
+                ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n"
+                ."• Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
+                .'Hãy dán link sản phẩm Shopee vào đây và đặt hàng qua nút <b>🛒 Mở Shopee mua ngay</b> nhé!',
+                [
+                    [['text' => '📦 Xem trang Đơn hàng', 'url' => $this->appUrl('/orders')]],
+                ]
+            );
+
+            return;
+        }
+
+        $lines = ["📦 <b>5 đơn hàng hoàn tiền gần nhất</b>\n"];
+
+        foreach ($orders as $order) {
+            $emoji = $this->payoutStatusEmoji($order->payout_status);
+            $label = $this->escapeHtml($order->payoutStatusLabel());
+            $itemTitle = trim((string) ($order->item_name ?? ''));
+            if ($itemTitle === '') {
+                $itemTitle = $order->item_id ? "Sản phẩm #{$order->item_id}" : "Đơn #{$order->order_id}";
+            }
+            if (mb_strlen($itemTitle) > 60) {
+                $itemTitle = mb_substr($itemTitle, 0, 57).'...';
+            }
+
+            $itemEsc = $this->escapeHtml($itemTitle);
+            $orderIdEsc = $this->escapeHtml($order->order_id);
+            $cashbackFmt = $this->formatVnd((int) $order->cashback_amount_vnd);
+            $clawbackTag = $order->has_clawback ? ' ⚠️ <i>Truy thu</i>' : '';
+
+            $lines[] = "{$emoji} <b>{$label}</b> — <b>{$cashbackFmt}</b>{$clawbackTag}\n"
+                ."   {$itemEsc}\n"
+                ."   Mã đơn: <code>{$orderIdEsc}</code>";
+        }
+
+        $lines[] = "\n🕒 Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>";
+
+        $this->sendMessage($chatId, implode("\n", $lines), [
+            [['text' => '📦 Xem tất cả đơn hàng', 'url' => $this->appUrl('/orders')]],
+        ]);
+    }
+
+    private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void
+    {
+        $eligibility = $this->walletService->getWithdrawalEligibility($user);
+
+        // If user passed an explicit amount (`/rut 50000` or `/rut all`), open interactive 1-tap confirmation.
+        $cleanArgs = trim($args);
+        if ($cleanArgs !== '') {
+            $parsedAmount = strtolower($cleanArgs) === 'all' || strtolower($cleanArgs) === 'tatca'
+                ? (int) $eligibility['available_balance']
+                : (int) preg_replace('/[^\d]/', '', $cleanArgs);
+
+            $this->promptWithdrawalConfirmation($chatId, $user, $parsedAmount);
+
+            return;
+        }
+
+        $availableFmt = $this->formatVnd($eligibility['available_balance']);
+        $minFmt = $this->formatVnd($eligibility['min_amount_vnd']);
+        $feeFmt = $eligibility['fee_vnd'] > 0
+            ? $this->formatVnd($eligibility['fee_vnd'])
+            : 'Miễn phí (0đ)';
+        $tierLabel = $eligibility['is_first_withdrawal'] ? 'Lần rút đầu tiên' : 'Từ lần rút thứ 2 trở đi';
+        $statusLine = $this->formatEligibilityStatusLine($eligibility);
+
+        if ($user->hasBankInfo()) {
+            $bankLabel = $this->escapeHtml(VietnamBanks::labelFor($user->bank_code));
+            $accNo = $this->escapeHtml((string) $user->bank_account_number);
+            $accName = $this->escapeHtml((string) $user->bank_account_name);
+            $bankLine = "• Ngân hàng nhận: <b>{$bankLabel}</b> · <code>{$accNo}</code> ({$accName})";
+        } else {
+            $bankLine = '• Tài khoản ngân hàng: ⚠️ Chưa cài đặt (cập nhật 1 lần trên Website)';
+        }
+
+        $quickHint = $eligibility['can_withdraw'] && $user->hasBankInfo()
+            ? "\n💡 Bạn có thể bấm nút <b>rút nhanh ngay tại đây</b> hoặc gõ <code>/rut &lt;số_tiền&gt;</code> (VD: <code>/rut {$eligibility['min_amount_vnd']}</code>)."
+            : "\nNhấn nút bên dưới để tạo yêu cầu rút tiền trên Website.";
+
+        $text = "💸 <b>Thông tin rút tiền về ngân hàng</b>\n\n"
+            ."• Số dư khả dụng: <b>{$availableFmt}</b>\n"
+            ."• Hạn mức ({$tierLabel}): <b>{$minFmt}</b>\n"
+            ."• Phí rút tiền: <b>{$feeFmt}</b>\n"
+            ."{$bankLine}\n\n"
+            ."{$statusLine}"
+            .$quickHint;
+
+        $buttons = [
+            [['text' => '💸 Mở trang Rút tiền', 'url' => $this->appUrl('/wallet')]],
+        ];
+
+        if ($eligibility['can_withdraw'] && $user->hasBankInfo()) {
+            $avail = (int) $eligibility['available_balance'];
+            $buttons[] = [[
+                'text' => "⚡ Rút toàn bộ {$this->formatVnd($avail)} ngay",
+                'callback_data' => "withdraw:ask:{$avail}",
+            ]];
+        }
+
+        $this->sendMessage($chatId, $text, $buttons);
+    }
+
+    private function promptWithdrawalConfirmation(int|string $chatId, User $user, int $amountVnd): void
+    {
+        $eligibility = $this->walletService->getWithdrawalEligibility($user);
+
+        if (! $user->hasBankInfo()) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Bạn chưa cài đặt tài khoản ngân hàng nhận tiền.</b>\n\n"
+                .'Hãy vào trang <b>Tài khoản</b> trên Website lưu thông tin ngân hàng VietQR 1 lần, sau đó bạn có thể rút tiền chỉ với 1 chạm ngay trong Telegram!',
+                [
+                    [['text' => '🏦 Cài đặt ngân hàng trên Web', 'url' => $this->appUrl('/profile')]],
+                ]
+            );
+
+            return;
+        }
+
+        if (! $eligibility['can_withdraw']) {
+            $this->sendMessage($chatId, "⚠️ <b>Chưa thể tạo lệnh rút lúc này</b>\n\n".$this->formatEligibilityStatusLine($eligibility));
+
+            return;
+        }
+
+        if ($amountVnd < $eligibility['min_amount_vnd']) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ Số tiền rút tối thiểu hiện tại là <b>{$this->formatVnd($eligibility['min_amount_vnd'])}</b>."
+            );
+
+            return;
+        }
+
+        if ($amountVnd > $eligibility['available_balance']) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ Số dư khả dụng hiện tại chỉ có <b>{$this->formatVnd($eligibility['available_balance'])}</b>."
+            );
+
+            return;
+        }
+
+        $fee = (int) $eligibility['fee_vnd'];
+        $net = max(0, $amountVnd - $fee);
+        $bankLabel = $this->escapeHtml(VietnamBanks::labelFor($user->bank_code));
+        $accNo = $this->escapeHtml((string) $user->bank_account_number);
+        $accName = $this->escapeHtml((string) $user->bank_account_name);
+
+        $this->sendMessage(
+            $chatId,
+            "🧾 <b>Xác nhận lệnh rút tiền VietQR</b>\n\n"
+            ."• Số tiền rút: <b>{$this->formatVnd($amountVnd)}</b>\n"
+            ."• Phí rút: <b>{$this->formatVnd($fee)}</b>\n"
+            ."• Thực nhận: <b>{$this->formatVnd($net)}</b>\n"
+            ."• Ngân hàng: <b>{$bankLabel}</b>\n"
+            ."• Số tài khoản: <code>{$accNo}</code>\n"
+            ."• Chủ tài khoản: <b>{$accName}</b>\n\n"
+            .'Kiểm tra kỹ STK trước khi bấm xác nhận nhé!',
+            [
+                [
+                    ['text' => '✅ Xác nhận rút tiền', 'callback_data' => "withdraw:confirm:{$amountVnd}"],
+                    ['text' => '❌ Hủy', 'callback_data' => 'withdraw:cancel'],
+                ],
+            ]
+        );
+    }
+
+    private function handleReplyMenu(int|string $chatId, User $user): void
+    {
+        $keyboard = [
+            ['💰 Ví tiền', '📦 Đơn hàng'],
+            ['💸 Rút tiền', '🔗 Link gần đây'],
+            ['🌐 Mở Web', '💬 Hỗ trợ'],
+        ];
+
+        if ($user->is_admin) {
+            $keyboard[] = ['📊 Thống kê', '🏦 Duyệt rút'];
+        }
+
+        $this->sendReplyKeyboardMessage(
+            $chatId,
+            "📱 <b>Đã bật bàn phím thao tác nhanh!</b>\n"
+            .'Bạn chỉ cần dán link sản phẩm Shopee vào khung chat hoặc chạm các nút menu bên dưới.',
+            $keyboard
+        );
+    }
+
+    private function handleRecentLinks(int|string $chatId, User $user): void
+    {
+        $links = ConvertedLink::query()
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        if ($links->isEmpty()) {
+            $this->sendMessage(
+                $chatId,
+                "🔗 <b>Link Shopee vừa đổi gần đây</b>\n\n"
+                .'Bạn chưa đổi link sản phẩm nào. Hãy dán 1 link Shopee vào đây để bắt đầu tích lũy hoàn tiền nhé!'
+            );
+
+            return;
+        }
+
+        $countries = config('shopee.countries', []);
+        $lines = ["🔗 <b>5 sản phẩm bạn vừa đổi link gần đây</b>\n"];
+        $buttons = [];
+
+        foreach ($links as $idx => $link) {
+            $num = $idx + 1;
+            $time = $link->created_at?->copy()->timezone(config('app.timezone', 'Asia/Ho_Chi_Minh'))->format('H:i d/m') ?? '';
+            $rate = (int) ($link->cashback_rate_snapshot ?? 70);
+            $countryLabel = $countries[$link->country]['label'] ?? 'Việt Nam';
+            $rawName = trim((string) ($link->product_name ?? ''));
+            $hasRealName = $rawName !== '';
+
+            $displayName = $hasRealName
+                ? (mb_strlen($rawName) > 65 ? mb_substr($rawName, 0, 62).'...' : $rawName)
+                : "Sản phẩm Shopee ({$countryLabel})";
+
+            $priceChunk = $link->product_price_vnd
+                ? ' · ₫'.number_format((int) $link->product_price_vnd, 0, ',', '.')
+                : '';
+
+            $lines[] = "{$num}. <b>{$this->escapeHtml($displayName)}</b>\n"
+                ."   🎁 Hoàn <b>{$rate}%</b>{$priceChunk} · 🕒 {$time}";
+
+            $btnLabel = $hasRealName
+                ? '🛒 Mua lại #'.$num.' · '.(mb_strlen($rawName) > 26 ? mb_substr($rawName, 0, 24).'…' : $rawName)
+                : "🛒 Mở lại sản phẩm #{$num} ({$time})";
+
+            $buttons[] = [[
+                'text' => $btnLabel,
+                'url' => (string) $link->affiliate_link,
+            ]];
+        }
+
+        $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
+    }
+
+    private function handleSupport(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        $reconciledAt = $settings->last_reconciled_at !== null
+            ? $settings->last_reconciled_at->copy()->timezone(config('app.timezone', 'UTC'))->format('H:i d/m/Y')
+            : 'Chưa có kỳ đối soát';
+
+        $text = "💬 <b>Hỗ trợ CSKH &amp; Báo thiếu đơn</b>\n\n"
+            ."• Mã thành viên của bạn: <code>{$user->trackingCode()}</code>\n"
+            ."• Telegram ID: <code>{$user->telegram_id}</code>\n"
+            ."• Kỳ đối soát gần nhất: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
+            ."📌 Nếu đơn đã đặt qua link hoàn tiền nhưng sau kỳ đối soát vẫn chưa lên, hãy gửi kèm <b>Mã thành viên</b> <code>{$user->trackingCode()}</code> + <b>Mã đơn hàng Shopee</b> cho CSKH để kiểm tra ngay.\n"
+            .$this->buildSupportHint($settings);
+
+        $this->sendMessage($chatId, $text, $this->supportOrWalletKeyboard($settings));
+    }
+
+    private function handleAdminPendingWithdrawals(int|string $chatId, User $user): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/duyet</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        $pending = Withdrawal::query()
+            ->with('user')
+            ->where('status', Withdrawal::STATUS_PENDING)
+            ->oldest('id')
+            ->limit(5)
+            ->get();
+
+        if ($pending->isEmpty()) {
+            $this->sendMessage($chatId, "✅ <b>Hiện không có lệnh rút tiền nào đang chờ duyệt.</b>");
+
+            return;
+        }
+
+        $totalCount = Withdrawal::query()->where('status', Withdrawal::STATUS_PENDING)->count();
+        $lines = ["🏦 <b>Lệnh rút đang chờ duyệt ({$totalCount} lệnh)</b>\n"];
+        $buttons = [];
+
+        foreach ($pending as $w) {
+            $uName = $this->escapeHtml((string) ($w->user?->name ?? 'Thành viên'));
+            $uCode = $w->user?->trackingCode() ?? "u{$w->user_id}";
+            $bank = $this->escapeHtml(VietnamBanks::labelFor($w->bank_code));
+            $lines[] = "• <b>{$this->escapeHtml($w->transfer_code)}</b> — <b>{$this->formatVnd((int) $w->net_amount_vnd)}</b>\n"
+                ."  {$uName} (<code>{$uCode}</code>) · {$bank} <code>{$this->escapeHtml($w->bank_account_number)}</code> ({$this->escapeHtml($w->bank_account_name)})";
+            $buttons[] = [[
+                'text' => "🔍 Mở VietQR {$w->transfer_code} ({$this->formatVnd((int) $w->net_amount_vnd)})",
+                'url' => $this->appUrl("/admin/withdrawals/{$w->id}"),
+            ]];
+        }
+
+        $buttons[] = [['text' => '📋 Mở danh sách lệnh rút', 'url' => $this->appUrl('/admin/withdrawals')]];
+
+        $this->sendMessage($chatId, implode("\n", $lines), $buttons);
+    }
+
+    /**
+     * @param  array<string, mixed>  $callbackQuery
+     */
+    private function handleCallbackQuery(array $callbackQuery): void
+    {
+        $callbackId = (string) ($callbackQuery['id'] ?? '');
+        $data = trim((string) ($callbackQuery['data'] ?? ''));
+        $from = $callbackQuery['from'] ?? null;
+        $message = $callbackQuery['message'] ?? null;
+        $chat = is_array($message) ? ($message['chat'] ?? null) : null;
+        $chatType = is_array($chat) ? ($chat['type'] ?? null) : null;
+        $chatId = is_array($chat) ? ($chat['id'] ?? null) : null;
+
+        if ($chatType !== 'private' || $chatId === null || ! is_array($from) || empty($from['id']) || ! empty($from['is_bot'])) {
+            $this->answerCallbackQuery($callbackId);
+
+            return;
+        }
+
+        $telegramId = (int) $from['id'];
+        $user = $this->resolveOrCreateUser(
+            $telegramId,
+            $this->normalizeUsername($from['username'] ?? null),
+            $this->buildDisplayName($from, $telegramId),
+        );
+
+        if ($data === 'menu:keyboard') {
+            $this->answerCallbackQuery($callbackId, 'Đã bật bàn phím nhanh');
+            $this->handleReplyMenu($chatId, $user);
+
+            return;
+        }
+
+        if ($data === 'nav:wallet') {
+            $this->answerCallbackQuery($callbackId, 'Đang tải ví...');
+            $this->handleWallet($chatId, $user);
+
+            return;
+        }
+
+        if ($data === 'nav:orders') {
+            $this->answerCallbackQuery($callbackId, 'Đang tải đơn hàng...');
+            $this->handleOrders($chatId, $user);
+
+            return;
+        }
+
+        if ($data === 'nav:support') {
+            $this->answerCallbackQuery($callbackId);
+            $this->handleSupport($chatId, $user);
+
+            return;
+        }
+
+        if ($data === 'withdraw:cancel') {
+            $this->answerCallbackQuery($callbackId, 'Đã hủy yêu cầu');
+            $this->sendMessage($chatId, '❎ Đã hủy yêu cầu rút tiền. Số dư ví của bạn không thay đổi.');
+
+            return;
+        }
+
+        if (preg_match('/^withdraw:ask:(\d+)$/', $data, $m)) {
+            $this->answerCallbackQuery($callbackId);
+            $this->promptWithdrawalConfirmation($chatId, $user, (int) $m[1]);
+
+            return;
+        }
+
+        if (preg_match('/^withdraw:confirm:(\d+)$/', $data, $m)) {
+            $amount = (int) $m[1];
+            try {
+                $withdrawal = $this->walletService->createWithdrawal($user, $amount);
+                $this->answerCallbackQuery($callbackId, 'Tạo lệnh rút thành công!');
+                $this->sendMessage(
+                    $chatId,
+                    "✅ <b>Đã tạo lệnh rút tiền thành công!</b>\n\n"
+                    ."• Mã giao dịch: <code>{$this->escapeHtml($withdrawal->transfer_code)}</code>\n"
+                    ."• Số tiền thực nhận: <b>{$this->formatVnd((int) $withdrawal->net_amount_vnd)}</b>\n"
+                    ."• Ngân hàng: <b>{$this->escapeHtml($withdrawal->bankName())}</b> · <code>{$this->escapeHtml($withdrawal->bank_account_number)}</code>\n"
+                    ."• Trạng thái: 🟡 <b>Đang chờ Admin duyệt &amp; chuyển khoản</b>\n\n"
+                    .'Bot sẽ tự động báo ngay khi tiền được chuyển vào tài khoản của bạn!',
+                    [
+                        [['text' => '💰 Xem lịch sử rút tiền', 'url' => $this->appUrl('/wallet')]],
+                    ]
+                );
+            } catch (DomainException $e) {
+                $this->answerCallbackQuery($callbackId, $e->getMessage(), true);
+                $this->sendMessage($chatId, '⚠️ <b>Không thể tạo lệnh rút:</b> '.$this->escapeHtml($e->getMessage()));
+            }
+
+            return;
+        }
+
+        $this->answerCallbackQuery($callbackId);
+    }
+
+    private function dispatchQuickButtonText(int|string $chatId, User $user, string $rawText): bool
+    {
+        return match ($rawText) {
+            '💰 Ví tiền' => (function () use ($chatId, $user): bool {
+                $this->handleWallet($chatId, $user);
+
+                return true;
+            })(),
+            '📦 Đơn hàng' => (function () use ($chatId, $user): bool {
+                $this->handleOrders($chatId, $user);
+
+                return true;
+            })(),
+            '💸 Rút tiền' => (function () use ($chatId, $user): bool {
+                $this->handleWithdraw($chatId, $user);
+
+                return true;
+            })(),
+            '🔗 Link gần đây' => (function () use ($chatId, $user): bool {
+                $this->handleRecentLinks($chatId, $user);
+
+                return true;
+            })(),
+            '🌐 Mở Web' => (function () use ($chatId, $user): bool {
+                $this->handleWebMagicLogin($chatId, $user);
+
+                return true;
+            })(),
+            '💬 Hỗ trợ' => (function () use ($chatId, $user): bool {
+                $this->handleSupport($chatId, $user);
+
+                return true;
+            })(),
+            '📊 Thống kê' => (function () use ($chatId, $user): bool {
+                $this->handleAdminStats($chatId, $user);
+
+                return true;
+            })(),
+            '🏦 Duyệt rút' => (function () use ($chatId, $user): bool {
+                $this->handleAdminPendingWithdrawals($chatId, $user);
+
+                return true;
+            })(),
+            default => false,
+        };
+    }
+
+    private function handleWebMagicLogin(int|string $chatId, User $user): void
+    {
+        $token = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
+        $magicUrl = $this->appUrl('/auth/telegram/magic/'.$token->token);
+
+        $this->sendMessage(
+            $chatId,
+            "🔐 <b>Đăng nhập nhanh vào Website</b>\n\n"
+            ."Nhấn nút bên dưới để mở Website và tự động đăng nhập vào tài khoản <code>{$user->trackingCode()}</code> của bạn.\n"
+            ."• Hiệu lực: <b>10 phút</b> (dùng 1 lần).\n"
+            .'• Bạn có thể vào mục Tài khoản để thêm Email & mật khẩu nếu muốn đăng nhập trên thiết bị khác.',
+            [
+                [['text' => '🔐 Mở Web (tự đăng nhập 10 phút)', 'url' => $magicUrl]],
+            ]
+        );
+    }
+
+    private function handleSingleShopeeLink(int|string $chatId, User $user, string $rawText): void
+    {
+        try {
+            $result = $this->shopeeService->convertForUser(
+                input: $rawText,
+                user: $user,
+                source: ConvertedLink::SOURCE_TELEGRAM,
+            );
+        } catch (ShopeeLinkException $e) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Không thể đổi link Shopee này</b>\n\n"
+                .$this->escapeHtml($e->getMessage())."\n\n"
+                .'Mẹo: Mở trang sản phẩm trên app Shopee → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b> rồi dán lại vào đây.'
+            );
+
+            return;
+        }
+
+        $rate = (int) $result['cashback_rate_snapshot'];
+        $countries = config('shopee.countries', []);
+        $countryLabel = $countries[$result['country'] ?? 'vn']['label'] ?? 'Việt Nam';
+        $productName = trim((string) ($result['product_name'] ?? ''));
+        $displayTitle = $productName !== ''
+            ? $productName
+            : "Sản phẩm Shopee ({$countryLabel})";
+
+        $detailLines = ["🛍️ <b>{$this->escapeHtml($displayTitle)}</b>"];
+
+        if (! empty($result['shop_name'])) {
+            $detailLines[] = '🏪 Gian hàng: <b>'.$this->escapeHtml((string) $result['shop_name']).'</b>';
+        }
+
+        if (! empty($result['product_price_vnd'])) {
+            $priceLine = '💵 Giá bán: <b>₫'.number_format((int) $result['product_price_vnd'], 0, ',', '.').'</b>';
+            if (! empty($result['estimated_cashback_vnd'])) {
+                $priceLine .= ' · Hoàn dự kiến: <b>~'.$this->formatVnd((int) $result['estimated_cashback_vnd']).'</b>';
+            }
+            $detailLines[] = $priceLine;
+        }
+
+        if (! empty($result['product_rating']) || ! empty($result['product_sales'])) {
+            $meta = [];
+            if (! empty($result['product_rating'])) {
+                $meta[] = '⭐ '.number_format((float) $result['product_rating'], 1);
+            }
+            if (! empty($result['product_sales'])) {
+                $meta[] = 'Đã bán '.number_format((int) $result['product_sales'], 0, ',', '.');
+            }
+            $detailLines[] = implode(' · ', $meta);
+        }
+
+        $detailLines[] = "🎁 Mức hoàn tiền đã khóa: <b>{$rate}%</b> hoa hồng Shopee";
+
+        // Clean customer-facing Shopee product card — never exposes raw an_redir URL or robotic Shop/Item IDs.
+        $text = "✅ <b>Link hoàn tiền Shopee đã sẵn sàng!</b>\n\n"
+            .implode("\n", $detailLines)."\n\n"
+            .'💡 <i>Lưu ý: Bấm nút bên dưới để mở Shopee và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
+
+        $buttons = [
+            [['text' => '🛒 Mở Shopee mua ngay', 'url' => $result['affiliate_link']]],
+            [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
+        ];
+
+        $productImage = trim((string) ($result['product_image'] ?? ''));
+        if ($productImage !== '' && filter_var($productImage, FILTER_VALIDATE_URL)) {
+            $photoRes = $this->sendPhoto($chatId, $productImage, $text, $buttons);
+            if (! empty($photoRes['ok'])) {
+                return;
+            }
+        }
+
+        $this->sendMessage($chatId, $text, $buttons);
+    }
+
+    private function sendShopeeHint(int|string $chatId): void
+    {
+        $this->sendMessage(
+            $chatId,
+            "🛍️ <b>Hãy gửi link sản phẩm Shopee cho mình nhé!</b>\n\n"
+            ."Cách lấy link nhanh trên ứng dụng Shopee:\n"
+            ."1. Mở sản phẩm bạn muốn mua\n"
+            ."2. Nhấn nút <b>Chia sẻ</b> → chọn <b>Sao chép đường dẫn</b>\n"
+            ."3. Dán thẳng vào khung chat này\n\n"
+            .'Hoặc dùng các lệnh: <code>/vi</code> · <code>/don</code> · <code>/rut</code> · <code>/web</code>'
+        );
+    }
+
+    private function handleAdminStats(int|string $chatId, User $user): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/thongke</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        $todayStart = now()->startOfDay();
+        $sevenDaysStart = now()->subDays(6)->startOfDay();
+        $monthStart = now()->startOfMonth();
+
+        $todayWeb = ConvertedLink::query()
+            ->where('created_at', '>=', $todayStart)
+            ->where('source', ConvertedLink::SOURCE_WEB)
+            ->count();
+        $todayTg = ConvertedLink::query()
+            ->where('created_at', '>=', $todayStart)
+            ->where('source', ConvertedLink::SOURCE_TELEGRAM)
+            ->count();
+        $todayTotal = $todayWeb + $todayTg;
+
+        $sevenDayWeb = ConvertedLink::query()
+            ->where('created_at', '>=', $sevenDaysStart)
+            ->where('source', ConvertedLink::SOURCE_WEB)
+            ->count();
+        $sevenDayTg = ConvertedLink::query()
+            ->where('created_at', '>=', $sevenDaysStart)
+            ->where('source', ConvertedLink::SOURCE_TELEGRAM)
+            ->count();
+        $sevenDayTotal = $sevenDayWeb + $sevenDayTg;
+
+        $monthOrderTotals = CashbackOrder::query()
+            ->where('payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
+            ->where(function ($query) use ($monthStart): void {
+                $query->where('ordered_at', '>=', $monthStart)
+                    ->orWhere(function ($fallback) use ($monthStart): void {
+                        $fallback->whereNull('ordered_at')
+                            ->where('created_at', '>=', $monthStart);
+                    });
+            })
+            ->selectRaw('COALESCE(SUM(net_commission_vnd), 0) as total_net_commission, COALESCE(SUM(cashback_amount_vnd), 0) as total_user_cashback')
+            ->first();
+
+        $monthCommission = (int) ($monthOrderTotals->total_net_commission ?? 0);
+        $monthCashback = (int) ($monthOrderTotals->total_user_cashback ?? 0);
+        $monthNetProfit = $monthCommission - $monthCashback;
+
+        $pendingWithdrawals = Withdrawal::query()
+            ->where('status', Withdrawal::STATUS_PENDING)
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(amount_vnd), 0) as total_amount')
+            ->first();
+
+        $pendingWithdrawCount = (int) ($pendingWithdrawals->total_count ?? 0);
+        $pendingWithdrawAmount = (int) ($pendingWithdrawals->total_amount ?? 0);
+
+        $clawbackCount = CashbackOrder::query()
+            ->where('has_clawback', true)
+            ->count();
+
+        $text = "📊 <b>Thống kê hệ thống (Admin)</b>\n\n"
+            ."🔗 <b>Lượt đổi link:</b>\n"
+            ."• Hôm nay: <b>{$todayTotal}</b> (Web: {$todayWeb} · TG: {$todayTg})\n"
+            ."• 7 ngày qua: <b>{$sevenDayTotal}</b> (Web: {$sevenDayWeb} · TG: {$sevenDayTg})\n\n"
+            ."💵 <b>Tài chính tháng này:</b>\n"
+            ."• Hoa hồng ròng Shopee: <b>{$this->formatVnd($monthCommission)}</b>\n"
+            ."• Hoàn tiền cho khách: <b>{$this->formatVnd($monthCashback)}</b>\n"
+            ."• Lãi ròng ước tính: <b>{$this->formatVnd($monthNetProfit)}</b>\n\n"
+            ."🏦 <b>Lệnh rút chờ duyệt:</b> <b>{$pendingWithdrawCount}</b> lệnh · <b>{$this->formatVnd($pendingWithdrawAmount)}</b>\n"
+            ."🚨 <b>Cảnh báo Clawback:</b> <b>{$clawbackCount}</b> đơn";
+
+        $this->sendMessage($chatId, $text, [
+            [['text' => '🛠️ Mở trang Quản trị', 'url' => $this->appUrl('/admin')]],
+        ]);
+    }
+
+    private function handleAdminBulkCommand(int|string $chatId, User $user, string $args): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/bulk</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        if ($args === '') {
+            $this->sendMessage(
+                $chatId,
+                "📝 <b>Hướng dẫn dùng /bulk (Admin)</b>\n\n"
+                ."Cú pháp: <code>/bulk &lt;sub2&gt; &lt;nội dung bài đăng chứa link Shopee&gt;</code>\n"
+                ."Ví dụ:\n"
+                ."<code>/bulk flashsale Deal hot hôm nay:\nhttps://shopee.vn/product/123/456</code>\n\n"
+                .'Hoặc bạn có thể dán thẳng bài đăng chứa từ 2 link Shopee trở lên, Bot sẽ tự đổi toàn bộ link và giữ nguyên nội dung.'
+            );
+
+            return;
+        }
+
+        $campaign = null;
+        $bulkText = $args;
+
+        if (preg_match('/^([^\s]+)\s+([\s\S]+)$/', $args, $match)) {
+            $firstToken = trim($match[1]);
+            if (! $this->shopeeService->isShopeeUrl($firstToken) && ! preg_match('/^https?:\/\//i', $firstToken)) {
+                $campaign = $firstToken;
+                $bulkText = $match[2];
+            }
+        }
+
+        $this->processAdminBulkText($chatId, $user, $bulkText, $campaign);
+    }
+
+    private function processAdminBulkText(int|string $chatId, User $user, string $text, ?string $campaign): void
+    {
+        try {
+            $result = $this->shopeeService->convertBulkText(
+                text: $text,
+                user: $user,
+                source: ConvertedLink::SOURCE_TELEGRAM,
+                campaign: $campaign,
+            );
+        } catch (ShopeeLinkException $e) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Lỗi đổi link hàng loạt:</b>\n".$this->escapeHtml($e->getMessage())
+            );
+
+            return;
+        }
+
+        if ($result['converted_count'] === 0) {
+            $detail = '';
+            if ($result['failed_count'] > 0) {
+                $firstError = $result['failed'][0]['error'] ?? 'Link không hợp lệ';
+                $detail = "\n• Lý do: ".$this->escapeHtml($firstError);
+            }
+
+            $this->sendMessage(
+                $chatId,
+                "⚠️ Không tìm thấy link sản phẩm Shopee hợp lệ nào để chuyển đổi.{$detail}"
+            );
+
+            return;
+        }
+
+        // Send replaced caption verbatim in plain text (no parse_mode) so Admin can copy-paste straight to posts.
+        $this->sendMessage(
+            chatId: $chatId,
+            text: $result['text'],
+            inlineKeyboard: null,
+            parseMode: null,
+            disableWebPagePreview: true,
+        );
+
+        if ($result['failed_count'] > 0) {
+            $failedLines = array_map(
+                fn (array $item): string => '• '.$this->escapeHtml($item['url']).' — '.$this->escapeHtml($item['error']),
+                array_slice($result['failed'], 0, 5),
+            );
+
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Đã đổi {$result['converted_count']} link, bỏ qua {$result['failed_count']} link lỗi:</b>\n"
+                .implode("\n", $failedLines)
+            );
+        }
+    }
+
+    /**
+     * @return array{command: string, args: string}|null
+     */
+    private function parseCommand(string $text): ?array
+    {
+        if (! str_starts_with($text, '/')) {
+            return null;
+        }
+
+        if (! preg_match('/^\/([a-zA-Z0-9_]+)(?:@[a-zA-Z0-9_]+)?(?:\s+([\s\S]*))?$/', $text, $match)) {
+            return null;
+        }
+
+        return [
+            'command' => strtolower($match[1]),
+            'args' => trim((string) ($match[2] ?? '')),
+        ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function extractShopeeUrls(string $text): array
+    {
+        if (! preg_match_all(self::URL_CANDIDATE_PATTERN, $text, $matches)) {
+            return [];
+        }
+
+        $found = [];
+        foreach ($matches[0] as $raw) {
+            $cleaned = rtrim($raw, '),.;!?');
+            if ($this->shopeeService->isShopeeUrl($cleaned)) {
+                $found[] = $cleaned;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  array<string, mixed>  $eligibility
+     */
+    private function formatEligibilityStatusLine(array $eligibility): string
+    {
+        if ($eligibility['is_locked']) {
+            return '🔒 <b>Tài khoản đang tạm khóa rút tiền.</b> Vui lòng liên hệ CSKH để được hỗ trợ.';
+        }
+
+        if ($eligibility['has_pending_withdrawal']) {
+            return '⏳ Bạn đang có <b>1 lệnh rút tiền chờ duyệt</b>. Vui lòng đợi Admin xử lý xong.';
+        }
+
+        if ($eligibility['can_withdraw']) {
+            return '✅ <b>Đủ điều kiện rút tiền ngay!</b>';
+        }
+
+        if ($eligibility['available_balance'] < 0) {
+            return '⚠️ Số dư khả dụng đang âm do điều chỉnh truy thu đơn hàng.';
+        }
+
+        $shortfallFmt = $this->formatVnd((int) $eligibility['shortfall_vnd']);
+        $progress = (int) $eligibility['progress_percent'];
+
+        return "📈 Tiến độ mở khóa rút tiền: <b>{$progress}%</b> (cần thêm <b>{$shortfallFmt}</b> khả dụng).";
+    }
+
+    private function payoutStatusEmoji(string $status): string
+    {
+        return match ($status) {
+            CashbackOrder::PAYOUT_PENDING => '🟡',
+            CashbackOrder::PAYOUT_READY => '🔵',
+            CashbackOrder::PAYOUT_UNLOCKED => '🟢',
+            CashbackOrder::PAYOUT_CANCELLED => '⚪',
+            CashbackOrder::PAYOUT_CLAWBACK => '🔴',
+            default => '▫️',
+        };
+    }
+
+    private function buildSupportHint(AppSetting $settings): string
+    {
+        $supportUrl = trim((string) ($settings->support_url ?? ''));
+        if ($supportUrl !== '') {
+            return 'Vui lòng liên hệ CSKH để được hỗ trợ kiểm tra: '.$this->escapeHtml($supportUrl);
+        }
+
+        return 'Vui lòng liên hệ bộ phận CSKH của hệ thống để được hỗ trợ kiểm tra.';
+    }
+
+    /**
+     * @return array<int, array<int, array<string, string>>>
+     */
+    private function supportOrWalletKeyboard(AppSetting $settings): array
+    {
+        $rows = [];
+        $supportUrl = trim((string) ($settings->support_url ?? ''));
+        if ($supportUrl !== '' && preg_match('/^https?:\/\//i', $supportUrl)) {
+            $rows[] = [['text' => '💬 Liên hệ CSKH', 'url' => $supportUrl]];
+        }
+
+        $rows[] = [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]];
+
+        return $rows;
+    }
+
+    private function normalizeUsername(mixed $raw): ?string
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        $clean = ltrim(trim($raw), '@');
+
+        return $clean !== '' ? mb_substr($clean, 0, 64) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $from
+     */
+    private function buildDisplayName(array $from, int $telegramId): string
+    {
+        $parts = array_filter([
+            is_string($from['first_name'] ?? null) ? trim($from['first_name']) : '',
+            is_string($from['last_name'] ?? null) ? trim($from['last_name']) : '',
+        ], static fn (string $part): bool => $part !== '');
+
+        if ($parts !== []) {
+            return mb_substr(implode(' ', $parts), 0, 255);
+        }
+
+        $username = $this->normalizeUsername($from['username'] ?? null);
+        if ($username !== null) {
+            return '@'.$username;
+        }
+
+        return 'Telegram #'.$telegramId;
+    }
+
+    private function appUrl(string $path = ''): string
+    {
+        $base = rtrim((string) config('app.url', 'http://localhost'), '/');
+
+        if ($path === '' || $path === '/') {
+            return $base;
+        }
+
+        return $base.'/'.ltrim($path, '/');
+    }
+
+    private function formatVnd(int $amount): string
+    {
+        return number_format($amount, 0, ',', '.').'đ';
+    }
+
+    private function escapeHtml(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * Splits overly long responses cleanly on line boundaries to respect Telegram's 4096-char limit.
+     *
+     * @return array<int, string>
+     */
+    private function splitMessageChunks(string $text): array
+    {
+        if (mb_strlen($text) <= self::MAX_TELEGRAM_MESSAGE_LENGTH) {
+            return [$text];
+        }
+
+        $chunks = [];
+        $current = '';
+
+        foreach (explode("\n", $text) as $line) {
+            $candidate = $current === '' ? $line : $current."\n".$line;
+            if (mb_strlen($candidate) <= self::MAX_TELEGRAM_MESSAGE_LENGTH) {
+                $current = $candidate;
+
+                continue;
+            }
+
+            if ($current !== '') {
+                $chunks[] = $current;
+                $current = '';
+            }
+
+            while (mb_strlen($line) > self::MAX_TELEGRAM_MESSAGE_LENGTH) {
+                $chunks[] = mb_substr($line, 0, self::MAX_TELEGRAM_MESSAGE_LENGTH);
+                $line = mb_substr($line, self::MAX_TELEGRAM_MESSAGE_LENGTH);
+            }
+
+            $current = $line;
+        }
+
+        if ($current !== '') {
+            $chunks[] = $current;
+        }
+
+        return $chunks !== [] ? $chunks : [$text];
+    }
+
+    /**
+     * Keeps public HTTPS buttons (like Shopee an_redir) and moves local/invalid URLs into text lines.
+     *
+     * @param  array<int, array<int, array<string, mixed>>>  $keyboard
+     * @return array{text: string, keyboard: array<int, array<int, array<string, mixed>>>}
+     */
+    private function downgradeLocalInlineButtons(string $text, array $keyboard): array
+    {
+        $keptRows = [];
+        $fallbackLines = [];
+
+        foreach ($keyboard as $row) {
+            $keptRow = [];
+            foreach ($row as $button) {
+                $url = isset($button['url']) ? trim((string) $button['url']) : '';
+                $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+                $isLocal = $host === ''
+                    || $host === 'localhost'
+                    || $host === '127.0.0.1'
+                    || $host === '::1'
+                    || str_ends_with($host, '.test')
+                    || str_ends_with($host, '.local')
+                    || ! str_starts_with(strtolower($url), 'https://');
+
+                if ($url !== '' && $isLocal) {
+                    $label = $this->escapeHtml((string) ($button['text'] ?? 'Liên kết'));
+                    $fallbackLines[] = "• {$label}: <code>{$this->escapeHtml($url)}</code>";
+                } else {
+                    $keptRow[] = $button;
+                }
+            }
+
+            if ($keptRow !== []) {
+                $keptRows[] = $keptRow;
+            }
+        }
+
+        if ($fallbackLines !== []) {
+            $text .= "\n\n".implode("\n", $fallbackLines);
+        }
+
+        return [
+            'text' => $text,
+            'keyboard' => $keptRows,
+        ];
+    }
+}

@@ -1,0 +1,30 @@
+<?php
+
+return [
+    // Fallback Affiliate ID nếu chưa tạo tài khoản active trong Filament Admin.
+    'affiliate_id' => env('SHOPEE_AFFILIATE_ID'),
+
+    // Optional env fallbacks (ưu tiên cấu hình trong Filament Admin -> Cài đặt hệ thống).
+    'open_api_app_id' => env('SHOPEE_OPEN_API_APP_ID'),
+    'open_api_secret' => env('SHOPEE_OPEN_API_SECRET'),
+    'data_api_url' => env('SHOPEE_DATA_API_URL', 'https://data.addlivetag.com/product-data/product-data.php'),
+    'data_api_key' => env('SHOPEE_DATA_API_KEY'),
+
+    'resolve_timeout_seconds' => 8,
+    'max_redirect_hops' => 8,
+
+    // Domain an_redir chuẩn 2026 theo quốc gia.
+    'countries' => [
+        'vn' => ['storefront' => 'shopee.vn', 'redir' => 'https://s.shopee.vn/an_redir', 'label' => 'Việt Nam'],
+        'id' => ['storefront' => 'shopee.co.id', 'redir' => 'https://s.shopee.co.id/an_redir', 'label' => 'Indonesia'],
+        'th' => ['storefront' => 'shopee.co.th', 'redir' => 'https://s.shopee.co.th/an_redir', 'label' => 'Thái Lan'],
+        'my' => ['storefront' => 'shopee.com.my', 'redir' => 'https://s.shopee.com.my/an_redir', 'label' => 'Malaysia'],
+        'ph' => ['storefront' => 'shopee.ph', 'redir' => 'https://s.shopee.ph/an_redir', 'label' => 'Philippines'],
+        'sg' => ['storefront' => 'shopee.sg', 'redir' => 'https://s.shopee.sg/an_redir', 'label' => 'Singapore'],
+        'tw' => ['storefront' => 'shopee.tw', 'redir' => 'https://s.shopee.tw/an_redir', 'label' => 'Đài Loan'],
+        'br' => ['storefront' => 'shopee.com.br', 'redir' => 'https://s.shopee.com.br/an_redir', 'label' => 'Brazil'],
+        'mx' => ['storefront' => 'shopee.com.mx', 'redir' => 'https://s.shopee.com.mx/an_redir', 'label' => 'Mexico'],
+        'cl' => ['storefront' => 'shopee.cl', 'redir' => 'https://s.shopee.cl/an_redir', 'label' => 'Chile'],
+        'co' => ['storefront' => 'shopee.com.co', 'redir' => 'https://s.shopee.com.co/an_redir', 'label' => 'Colombia'],
+    ],
+];

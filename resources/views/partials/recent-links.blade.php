@@ -1,0 +1,24 @@
+@if ($recentLinks->isEmpty())
+    <p class="recent-empty">Link bạn tạo sau khi đăng nhập sẽ xuất hiện ở đây.</p>
+@else
+    <ul class="recent-links-list">
+        @foreach ($recentLinks as $link)
+            <li>
+                <div class="recent-link-image">
+                    @if ($link->product_image)
+                        <img src="{{ $link->product_image }}" alt="" width="48" height="48" loading="lazy" decoding="async">
+                    @else
+                        <x-ui-icon name="link" />
+                    @endif
+                </div>
+                <div class="recent-link-details">
+                    <a class="recent-link-title" href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>
+                    <p>SP #{{ $link->item_id }} · {{ $link->created_at?->diffForHumans() }}</p>
+                    @if ($isAdmin && $link->sub_id) <p class="break-all">{{ $link->sub_id }}</p> @endif
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm recent-link-copy" data-copy-text="{{ $link->affiliate_link }}"
+                    data-copy-toast="Đã sao chép link hoàn tiền." aria-label="Sao chép link {{ $link->product_name ?: $link->item_id }}"><x-ui-icon name="copy" /></button>
+            </li>
+        @endforeach
+    </ul>
+@endif

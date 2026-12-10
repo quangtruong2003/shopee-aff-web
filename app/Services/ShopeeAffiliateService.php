@@ -1,0 +1,700 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\ShopeeLinkException;
+use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
+use App\Models\ConvertedLink;
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+class ShopeeAffiliateService
+{
+    private const URL_IN_TEXT_PATTERN = '/https?:\/\/[^\s<>"\'`]+/i';
+
+    private const BULK_URL_PATTERN = '/(?:https?:\/\/[^\s<>"\'`]+|(?<![\/\w@])(?:(?:www\.|m\.|s\.)?shopee\.[a-z.]+|(?:[a-z]{2}\.)?shp\.ee|shope\.ee|shopee\.ee)\/[^\s<>"\'`]+)/i';
+
+    private const SUB_PART_PATTERN = '/^[a-zA-Z0-9_]*$/';
+
+    private const AFFILIATE_ID_PATTERN = '/^\d{5,20}$/';
+
+    /** @var array<string, array{storefront: string, redir: string, label: string}> */
+    private array $countries;
+
+    /** @var array<string, string> */
+    private array $storefrontToCountry = [];
+
+    /** @var array<string, true> */
+    private array $shortHosts = [
+        'shp.ee' => true,
+        'shope.ee' => true,
+        'shopee.ee' => true,
+    ];
+
+    /** @var array<string, true> */
+    private array $allowedHosts = [
+        'shp.ee' => true,
+        'shope.ee' => true,
+        'shopee.ee' => true,
+    ];
+
+    public function __construct()
+    {
+        $this->countries = config('shopee.countries', []);
+
+        foreach ($this->countries as $code => $cfg) {
+            $storefront = strtolower($cfg['storefront']);
+            foreach ([$storefront, "www.{$storefront}", "m.{$storefront}"] as $host) {
+                $this->storefrontToCountry[$host] = $code;
+                $this->allowedHosts[$host] = true;
+            }
+
+            foreach (["s.{$storefront}", "{$code}.shp.ee"] as $shortHost) {
+                $this->shortHosts[$shortHost] = true;
+                $this->allowedHosts[$shortHost] = true;
+            }
+        }
+    }
+
+    public function isShopeeUrl(string $rawUrl): bool
+    {
+        $candidate = preg_match('/^https?:\/\//i', $rawUrl) ? $rawUrl : 'https://'.$rawUrl;
+        $parts = parse_url($candidate);
+
+        if (! is_array($parts) || empty($parts['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if ($scheme !== 'https' && $scheme !== 'http') {
+            return false;
+        }
+
+        return isset($this->allowedHosts[strtolower($parts['host'])]);
+    }
+
+    public function extractUrl(string $rawInput): string
+    {
+        $trimmed = trim($rawInput);
+        if ($trimmed === '') {
+            throw new ShopeeLinkException('Vui lòng dán link sản phẩm Shopee.', 'EMPTY_INPUT');
+        }
+
+        if (preg_match(self::URL_IN_TEXT_PATTERN, $trimmed, $matches)) {
+            return rtrim($matches[0], '),.;!?');
+        }
+
+        // Allow pasting without scheme like "shopee.vn/product/123/456"
+        if (preg_match('/^(?:www\.|m\.|s\.)?shopee\.[a-z.]+\/|^(?:[a-z]{2}\.)?shp\.ee\//i', $trimmed)) {
+            $token = preg_split('/\s+/', $trimmed)[0] ?? '';
+
+            return 'https://'.rtrim($token, '),.;!?');
+        }
+
+        throw new ShopeeLinkException('Không tìm thấy URL hợp lệ trong nội dung đã dán.', 'NO_URL');
+    }
+
+    /**
+     * Parses and cleans a Shopee product URL into canonical https://shopee.<domain>/product/<shop_id>/<item_id>.
+     * Returns null if the URL is a valid Shopee short link that still requires redirect resolution.
+     *
+     * @return array{country: string, shop_id: string, item_id: string, clean_landing_url: string}|null
+     */
+    public function parseCleanProductUrl(string $rawUrl): ?array
+    {
+        $parts = $this->unwrapKnownRedirect($this->parseAllowedUrl($rawUrl));
+        $host = strtolower($parts['host']);
+        $country = $this->storefrontToCountry[$host] ?? null;
+
+        if ($country === null) {
+            if (isset($this->shortHosts[$host])) {
+                return null;
+            }
+
+            throw new ShopeeLinkException("Domain \"{$host}\" không được hỗ trợ.", 'UNSUPPORTED_DOMAIN');
+        }
+
+        $path = $parts['path'] ?? '/';
+        $matched = preg_match('/-i\.(\d+)\.(\d+)(?:\/|$)/', $path, $m)
+            || preg_match('/^\/(?:universal-link\/)?(?:product|opaanlp)\/(\d+)\/(\d+)(?:\/|$)/i', $path, $m);
+
+        if (! $matched) {
+            throw new ShopeeLinkException(
+                'Link này không phải link sản phẩm Shopee (cần dạng shopee.vn/...-i.shop_id.item_id hoặc shopee.vn/product/shop_id/item_id).',
+                'NOT_PRODUCT_URL'
+            );
+        }
+
+        [, $shopId, $itemId] = $m;
+        $storefront = $this->countries[$country]['storefront'];
+        $slugName = app(ShopeeProductMetadataService::class)->extractNameFromSlugUrl($this->rebuildUrl($parts));
+
+        return [
+            'country' => $country,
+            'shop_id' => $shopId,
+            'item_id' => $itemId,
+            'clean_landing_url' => "https://{$storefront}/product/{$shopId}/{$itemId}",
+            'product_slug_name' => $slugName,
+        ];
+    }
+
+    /**
+     * Resolves Shopee short links hop-by-hop while enforcing the Shopee host allowlist on every hop (anti-SSRF).
+     *
+     * @return array{country: string, shop_id: string, item_id: string, clean_landing_url: string, was_short_link: bool}
+     */
+    public function resolveUrl(string $rawUrl): array
+    {
+        $unwrapped = $this->unwrapKnownRedirect($this->parseAllowedUrl($rawUrl));
+        $currentUrl = $this->rebuildUrl($unwrapped);
+
+        $direct = $this->parseCleanProductUrl($currentUrl);
+        if ($direct !== null) {
+            return [...$direct, 'was_short_link' => false];
+        }
+
+        $maxHops = (int) config('shopee.max_redirect_hops', 8);
+        $timeout = (int) config('shopee.resolve_timeout_seconds', 8);
+
+        for ($hop = 0; $hop < $maxHops; $hop++) {
+            try {
+                $response = Http::withoutRedirecting()
+                    ->timeout($timeout)
+                    ->withHeaders([
+                        'User-Agent' => 'Mozilla/5.0 (compatible; ShopeeAffConverter/1.0)',
+                        'Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8',
+                    ])
+                    ->get($currentUrl);
+            } catch (ConnectionException) {
+                throw new ShopeeLinkException('Không thể kết nối hoặc quá thời gian giải mã link rút gọn Shopee.', 'RESOLVE_FAILED');
+            }
+
+            $status = $response->status();
+            $location = $response->header('Location');
+
+            if ($status >= 300 && $status < 400 && is_string($location) && $location !== '') {
+                $nextUrl = $this->resolveRelativeUrl($location, $currentUrl);
+                $nextParts = $this->unwrapKnownRedirect($this->parseAllowedUrl($nextUrl));
+                $nextUrlClean = $this->rebuildUrl($nextParts);
+
+                $parsed = $this->parseCleanProductUrl($nextUrlClean);
+                if ($parsed !== null) {
+                    return [...$parsed, 'was_short_link' => true];
+                }
+
+                $currentUrl = $nextUrlClean;
+
+                continue;
+            }
+
+            if ($status >= 200 && $status < 300) {
+                $fromHtml = $this->extractProductUrlFromHtml(substr($response->body(), 0, 32768));
+                if ($fromHtml !== null) {
+                    return [...$fromHtml, 'was_short_link' => true];
+                }
+            }
+
+            throw new ShopeeLinkException(
+                'Không giải mã được link rút gọn này sang trang sản phẩm Shopee (có thể link đã hết hạn hoặc không phải link sản phẩm).',
+                'UNRESOLVABLE_SHORT_LINK'
+            );
+        }
+
+        throw new ShopeeLinkException('Link rút gọn chuyển hướng quá nhiều lần.', 'TOO_MANY_REDIRECTS');
+    }
+
+    /**
+     * @param  array<int, string|null>  $subIds
+     */
+    public function formatSubId(array $subIds = []): string
+    {
+        if (count($subIds) > 5) {
+            throw new ShopeeLinkException('sub_id chỉ hỗ trợ tối đa 5 vị trí (sub1 đến sub5).', 'INVALID_SUB_ID');
+        }
+
+        $parts = [];
+        foreach (array_values($subIds) as $index => $raw) {
+            $val = trim((string) ($raw ?? ''));
+            if (str_contains($val, '-')) {
+                $slot = $index + 1;
+                throw new ShopeeLinkException("sub{$slot} không được chứa dấu \"-\" bên trong.", 'INVALID_SUB_ID');
+            }
+            if (! preg_match(self::SUB_PART_PATTERN, $val)) {
+                $slot = $index + 1;
+                throw new ShopeeLinkException("sub{$slot} chỉ nên dùng chữ không dấu, số và dấu gạch dưới (_).", 'INVALID_SUB_ID');
+            }
+            $parts[] = $val;
+        }
+
+        // Preserve empty middle slots for positional tracking; drop trailing empty slots.
+        while ($parts !== [] && end($parts) === '') {
+            array_pop($parts);
+        }
+
+        return implode('-', $parts);
+    }
+
+    /**
+     * Splits a combined Shopee sub_id string (e.g. "u12-cb-web-c55-note") into positional sub1..sub5.
+     *
+     * @return array{sub1: ?string, sub2: ?string, sub3: ?string, sub4: ?string, sub5: ?string}
+     */
+    public static function parseSubIds(?string $subId): array
+    {
+        $parts = $subId !== null && trim($subId) !== ''
+            ? explode('-', trim($subId), 5)
+            : [];
+
+        $result = [];
+        for ($i = 0; $i < 5; $i++) {
+            $val = isset($parts[$i]) ? trim($parts[$i]) : '';
+            $result['sub'.($i + 1)] = $val !== '' ? $val : null;
+        }
+
+        return $result;
+    }
+
+    public function validateAffiliateId(?string $affiliateId): string
+    {
+        $id = trim((string) ($affiliateId ?? ''));
+        if (! preg_match(self::AFFILIATE_ID_PATTERN, $id)) {
+            throw new ShopeeLinkException(
+                'Affiliate ID không hợp lệ (chỉ gồm chữ số, từ 5 đến 20 số). Sai/thiếu affiliate_id sẽ không ghi nhận hoa hồng.',
+                'INVALID_AFFILIATE_ID'
+            );
+        }
+
+        return $id;
+    }
+
+    /**
+     * Pure synchronous an_redir builder (Step 1 -> Step 4 of 2026 spec).
+     *
+     * @param  array<int, string|null>  $subIds
+     * @return array{country: string, shop_id: string, item_id: string, clean_landing_url: string, affiliate_id: string, sub_id: string, affiliate_link: string}
+     */
+    public function buildAffiliateLink(string $originUrl, ?string $affiliateId, array $subIds = []): array
+    {
+        $affId = $this->validateAffiliateId($affiliateId);
+        $parsed = $this->parseCleanProductUrl($originUrl);
+
+        if ($parsed === null) {
+            throw new ShopeeLinkException(
+                'Không được đưa link rút gọn vào origin_link — hãy giải mã sang link sản phẩm sạch trước.',
+                'SHORT_URL_NOT_ALLOWED'
+            );
+        }
+
+        $subId = $this->formatSubId($subIds);
+        $redirBase = $this->countries[$parsed['country']]['redir'];
+        $encodedLanding = rawurlencode($parsed['clean_landing_url']);
+
+        $affiliateLink = "{$redirBase}?origin_link={$encodedLanding}&affiliate_id={$affId}";
+        if ($subId !== '') {
+            $affiliateLink .= '&sub_id='.rawurlencode($subId);
+        }
+
+        return [
+            ...$parsed,
+            'affiliate_id' => $affId,
+            'sub_id' => $subId,
+            'affiliate_link' => $affiliateLink,
+        ];
+    }
+
+    /**
+     * End-to-end conversion accepting pasted share text, dirty UTM links, universal-links, or short links.
+     *
+     * @param  array<int, string|null>  $subIds
+     * @return array{country: string, shop_id: string, item_id: string, clean_landing_url: string, affiliate_id: string, sub_id: string, affiliate_link: string, was_short_link: bool}
+     */
+    public function convert(string $input, ?string $affiliateId, array $subIds = []): array
+    {
+        $affId = $this->validateAffiliateId($affiliateId);
+        $this->formatSubId($subIds); // Fail fast before any outbound HTTP request.
+
+        $extractedUrl = $this->extractUrl($input);
+        $resolved = $this->resolveUrl($extractedUrl);
+        $built = $this->buildAffiliateLink($resolved['clean_landing_url'], $affId, $subIds);
+
+        return [
+            ...$built,
+            'was_short_link' => $resolved['was_short_link'],
+        ];
+    }
+
+    /**
+     * Resolves the server-locked active AffiliateAccount or fallback affiliate ID.
+     *
+     * @return array{account: ?AffiliateAccount, affiliate_id: string}
+     */
+    public function resolveActiveAffiliateAccount(?string $fallbackAffiliateId = null): array
+    {
+        $activeAccount = AffiliateAccount::active();
+        $envAffiliateId = trim((string) config('shopee.affiliate_id', ''));
+
+        $affiliateId = $activeAccount?->affiliate_id
+            ?? ($envAffiliateId !== '' ? $envAffiliateId : $fallbackAffiliateId);
+
+        return [
+            'account' => $activeAccount,
+            'affiliate_id' => $this->validateAffiliateId($affiliateId),
+        ];
+    }
+
+    /**
+     * Converts a Shopee link for a user (or guest), locking cashback_rate_snapshot and assigning
+     * 5-slot tracking sub_id: sub1=u<user_id>|guest, sub2=<campaign|'cb'>, sub3=web|tg, sub4=c<converted_link_id>, sub5=<custom>.
+     *
+     * @return array{
+     *     country: string,
+     *     shop_id: string,
+     *     item_id: string,
+     *     clean_landing_url: string,
+     *     affiliate_id: string,
+     *     sub_id: string,
+     *     affiliate_link: string,
+     *     was_short_link: bool,
+     *     source: string,
+     *     cashback_rate_snapshot: int,
+     *     converted_link_id: int,
+     *     converted_link: ConvertedLink
+     * }
+     */
+    public function convertForUser(
+        string $input,
+        ?User $user = null,
+        string $source = ConvertedLink::SOURCE_WEB,
+        ?string $campaign = null,
+        ?string $sub5 = null,
+        ?string $ipAddress = null,
+        ?string $fallbackAffiliateId = null,
+    ): array {
+        $resolvedAccount = $this->resolveActiveAffiliateAccount($fallbackAffiliateId);
+        $activeAccount = $resolvedAccount['account'];
+        $affiliateId = $resolvedAccount['affiliate_id'];
+
+        $safeSource = in_array($source, [ConvertedLink::SOURCE_WEB, ConvertedLink::SOURCE_TELEGRAM], true)
+            ? $source
+            : ConvertedLink::SOURCE_WEB;
+
+        $sub1 = $user !== null ? $user->trackingCode() : 'guest';
+        $sub2 = $campaign !== null && trim($campaign) !== ''
+            ? trim($campaign)
+            : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: 'cb');
+        $sub3 = $safeSource;
+        $sub5Val = trim((string) ($sub5 ?? ''));
+
+        // Fail fast before outbound HTTP redirect resolution.
+        $this->formatSubId([$sub1, $sub2, $sub3, 'c0', $sub5Val]);
+
+        $extractedUrl = $this->extractUrl($input);
+        $resolved = $this->resolveUrl($extractedUrl);
+
+        $settings = AppSetting::current();
+        $rateSnapshot = $user !== null
+            ? $user->effectiveCashbackRate($settings)
+            : (int) $settings->default_cashback_rate;
+
+        $metadata = app(ShopeeProductMetadataService::class)->resolveMetadata(
+            country: $resolved['country'],
+            shopId: $resolved['shop_id'],
+            itemId: $resolved['item_id'],
+            slugName: $resolved['product_slug_name'] ?? null,
+            rawInput: $input,
+            userCashbackRate: $rateSnapshot,
+        );
+
+        $preliminary = $this->buildAffiliateLink(
+            $resolved['clean_landing_url'],
+            $affiliateId,
+            [$sub1, $sub2, $sub3, '', $sub5Val]
+        );
+
+        /** @var array{converted_link: ConvertedLink, built: array{country: string, shop_id: string, item_id: string, clean_landing_url: string, affiliate_id: string, sub_id: string, affiliate_link: string}} $persisted */
+        $persisted = DB::transaction(function () use (
+            $user,
+            $activeAccount,
+            $affiliateId,
+            $resolved,
+            $metadata,
+            $input,
+            $preliminary,
+            $safeSource,
+            $rateSnapshot,
+            $ipAddress,
+            $sub1,
+            $sub2,
+            $sub3,
+            $sub5Val
+        ): array {
+            $convertedLink = ConvertedLink::create([
+                'user_id' => $user?->id,
+                'affiliate_account_id' => $activeAccount?->id,
+                'affiliate_id' => $affiliateId,
+                'country' => $resolved['country'],
+                'shop_id' => $resolved['shop_id'],
+                'item_id' => $resolved['item_id'],
+                'product_name' => $metadata['product_name'],
+                'product_image' => $metadata['product_image'],
+                'product_price_vnd' => $metadata['product_price_vnd'],
+                'product_rating' => $metadata['product_rating'],
+                'product_sales' => $metadata['product_sales'],
+                'shop_name' => $metadata['shop_name'],
+                'estimated_commission_rate' => $metadata['estimated_commission_rate'],
+                'raw_input' => mb_substr(trim($input), 0, 2000),
+                'clean_landing_url' => $resolved['clean_landing_url'],
+                'affiliate_link' => $preliminary['affiliate_link'],
+                'sub_id' => $preliminary['sub_id'] !== '' ? $preliminary['sub_id'] : null,
+                'source' => $safeSource,
+                'cashback_rate_snapshot' => $rateSnapshot,
+                'was_short_link' => $resolved['was_short_link'],
+                'ip_address' => $ipAddress,
+            ]);
+
+            $finalBuilt = $this->buildAffiliateLink(
+                $resolved['clean_landing_url'],
+                $affiliateId,
+                [$sub1, $sub2, $sub3, 'c'.$convertedLink->id, $sub5Val]
+            );
+
+            $convertedLink->update([
+                'sub_id' => $finalBuilt['sub_id'] !== '' ? $finalBuilt['sub_id'] : null,
+                'affiliate_link' => $finalBuilt['affiliate_link'],
+            ]);
+
+            return [
+                'converted_link' => $convertedLink->fresh(),
+                'built' => $finalBuilt,
+            ];
+        });
+
+        return [
+            ...$persisted['built'],
+            ...$metadata,
+            'was_short_link' => $resolved['was_short_link'],
+            'source' => $safeSource,
+            'cashback_rate_snapshot' => $rateSnapshot,
+            'converted_link_id' => $persisted['converted_link']->id,
+            'converted_link' => $persisted['converted_link'],
+        ];
+    }
+
+    /**
+     * Replaces every Shopee product/short URL inside a multi-line post while preserving
+     * surrounding captions, emojis, formatting, and non-Shopee URLs verbatim.
+     *
+     * @return array{
+     *     text: string,
+     *     converted_count: int,
+     *     failed_count: int,
+     *     converted: array<int, array<string, mixed>>,
+     *     failed: array<int, array{url: string, code: string, error: string}>
+     * }
+     */
+    public function convertBulkText(
+        string $text,
+        ?User $user = null,
+        string $source = ConvertedLink::SOURCE_TELEGRAM,
+        ?string $campaign = null,
+        ?string $sub5 = null,
+        ?string $ipAddress = null,
+        ?string $fallbackAffiliateId = null,
+    ): array {
+        // Validate affiliate account & campaign/sub5 up front before scanning URLs.
+        $this->resolveActiveAffiliateAccount($fallbackAffiliateId);
+        if ($campaign !== null && trim($campaign) !== '') {
+            $this->formatSubId(['u0', trim($campaign), $source, 'c0', trim((string) ($sub5 ?? ''))]);
+        }
+
+        if (! preg_match_all(self::BULK_URL_PATTERN, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            return [
+                'text' => $text,
+                'converted_count' => 0,
+                'failed_count' => 0,
+                'converted' => [],
+                'failed' => [],
+            ];
+        }
+
+        $converted = [];
+        $failed = [];
+        $output = '';
+        $cursor = 0;
+
+        foreach ($matches[0] as [$rawMatch, $offset]) {
+            $output .= substr($text, $cursor, $offset - $cursor);
+
+            $cleanToken = rtrim($rawMatch, '),.;!?');
+            $trailingPunctuation = substr($rawMatch, strlen($cleanToken));
+
+            if (! $this->isShopeeUrl($cleanToken)) {
+                $output .= $rawMatch;
+                $cursor = $offset + strlen($rawMatch);
+
+                continue;
+            }
+
+            try {
+                $result = $this->convertForUser(
+                    input: $cleanToken,
+                    user: $user,
+                    source: $source,
+                    campaign: $campaign,
+                    sub5: $sub5,
+                    ipAddress: $ipAddress,
+                    fallbackAffiliateId: $fallbackAffiliateId,
+                );
+
+                $output .= $result['affiliate_link'].$trailingPunctuation;
+                $converted[] = $result;
+            } catch (ShopeeLinkException $e) {
+                $output .= $rawMatch;
+                $failed[] = [
+                    'url' => $cleanToken,
+                    'code' => $e->errorCode,
+                    'error' => $e->getMessage(),
+                ];
+            }
+
+            $cursor = $offset + strlen($rawMatch);
+        }
+
+        $output .= substr($text, $cursor);
+
+        return [
+            'text' => $output,
+            'converted_count' => count($converted),
+            'failed_count' => count($failed),
+            'converted' => $converted,
+            'failed' => $failed,
+        ];
+    }
+
+    /**
+     * @return array{scheme: string, host: string, path: string, query?: string}
+     */
+    private function parseAllowedUrl(string $rawUrl): array
+    {
+        $parts = parse_url($rawUrl);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            throw new ShopeeLinkException('URL không đúng định dạng.', 'BAD_URL');
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        if ($scheme !== 'https' && $scheme !== 'http') {
+            throw new ShopeeLinkException('Chỉ hỗ trợ URL http/https.', 'BAD_PROTOCOL');
+        }
+
+        $host = strtolower($parts['host']);
+        if (! isset($this->allowedHosts[$host])) {
+            throw new ShopeeLinkException(
+                "Domain \"{$host}\" không thuộc danh sách domain Shopee được hỗ trợ.",
+                'UNSUPPORTED_DOMAIN'
+            );
+        }
+
+        return [
+            'scheme' => $scheme,
+            'host' => $host,
+            'path' => $parts['path'] ?? '/',
+            ...(isset($parts['query']) ? ['query' => $parts['query']] : []),
+        ];
+    }
+
+    /**
+     * @param  array{scheme: string, host: string, path: string, query?: string}  $parts
+     * @return array{scheme: string, host: string, path: string, query?: string}
+     */
+    private function unwrapKnownRedirect(array $parts, int $maxDepth = 5): array
+    {
+        $current = $parts;
+        for ($i = 0; $i < $maxDepth; $i++) {
+            $path = strtolower($current['path']);
+            parse_str($current['query'] ?? '', $query);
+
+            if ($path === '/an_redir' || str_starts_with($path, '/an_redir/')) {
+                $origin = $query['origin_link'] ?? null;
+                if (! is_string($origin) || $origin === '') {
+                    break;
+                }
+                $current = $this->parseAllowedUrl($origin);
+
+                continue;
+            }
+
+            if ($path === '/universal-link' || str_starts_with($path, '/universal-link/')) {
+                $redir = $query['redir'] ?? $query['url'] ?? null;
+                if (! is_string($redir) || $redir === '') {
+                    break;
+                }
+                $current = $this->parseAllowedUrl($redir);
+
+                continue;
+            }
+
+            break;
+        }
+
+        return $current;
+    }
+
+    /**
+     * @param  array{scheme: string, host: string, path: string, query?: string}  $parts
+     */
+    private function rebuildUrl(array $parts): string
+    {
+        $url = "{$parts['scheme']}://{$parts['host']}{$parts['path']}";
+        if (isset($parts['query']) && $parts['query'] !== '') {
+            $url .= '?'.$parts['query'];
+        }
+
+        return $url;
+    }
+
+    private function resolveRelativeUrl(string $location, string $baseUrl): string
+    {
+        if (preg_match('/^https?:\/\//i', $location)) {
+            return $location;
+        }
+
+        $base = parse_url($baseUrl);
+        $scheme = $base['scheme'] ?? 'https';
+        $host = $base['host'] ?? '';
+
+        if (str_starts_with($location, '//')) {
+            return "{$scheme}:{$location}";
+        }
+
+        $path = str_starts_with($location, '/') ? $location : '/'.$location;
+
+        return "{$scheme}://{$host}{$path}";
+    }
+
+    /**
+     * @return array{country: string, shop_id: string, item_id: string, clean_landing_url: string}|null
+     */
+    private function extractProductUrlFromHtml(string $html): ?array
+    {
+        if (! preg_match_all('/https?:\/\/(?:www\.|m\.|s\.)?shopee\.[a-z.]+\/[^\s"\'<>\\\\]+/i', $html, $matches)) {
+            return null;
+        }
+
+        foreach ($matches[0] as $raw) {
+            $cleaned = html_entity_decode(str_ireplace('\\u002F', '/', $raw), ENT_QUOTES);
+            try {
+                $parsed = $this->parseCleanProductUrl($cleaned);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            } catch (ShopeeLinkException) {
+                // Keep scanning other candidates.
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sc-bg" x1="6" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6740"/>
+      <stop offset="52%" stop-color="#EE4D2D"/>
+      <stop offset="100%" stop-color="#D43314"/>
+    </linearGradient>
+    <linearGradient id="sc-bag" x1="32" y1="20" x2="32" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FFF5F2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#sc-bg)"/>
+  <path d="M23.5 23V18.5C23.5 13.8056 27.3056 10 32 10C36.6944 10 40.5 13.8056 40.5 18.5V23" stroke="#FFFFFF" stroke-width="3.75" stroke-linecap="round"/>
+  <path d="M16.4 23.4C16.6 21.7 18.0 20.5 19.7 20.5H44.3C46.0 20.5 47.4 21.7 47.6 23.4L50.1 47.2C50.4 50.2 48.1 52.8 45.1 52.8H18.9C15.9 52.8 13.6 50.2 13.9 47.2L16.4 23.4Z" fill="url(#sc-bag)"/>
+  <path d="M38.8 42.3 A8.6 8.6 0 1 1 38.6 31.5" stroke="#EE4D2D" stroke-width="3.1" stroke-linecap="round" fill="none"/>
+  <path d="M39.6 26.6 L39.2 32.1 L33.7 31.7" stroke="#EE4D2D" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="32" cy="37" r="3.25" fill="#059669"/>
+</svg>

@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Filament\Resources\CashbackOrders;
+
+use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
+use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
+use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
+use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
+use App\Models\CashbackOrder;
+use App\Models\User;
+use App\Services\WalletService;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+use UnitEnum;
+
+class CashbackOrderResource extends Resource
+{
+    protected static ?string $model = CashbackOrder::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Vận hành hoàn tiền';
+
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Đơn hoàn tiền';
+
+    protected static ?string $modelLabel = 'Đơn hoàn tiền';
+
+    protected static ?string $pluralModelLabel = 'Đơn hoàn tiền';
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return false;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
+    }
+
+    public static function getNavigationBadge(): ?string
+    {
+        $readyCount = CashbackOrder::query()
+            ->where('payout_status', CashbackOrder::PAYOUT_READY)
+            ->count();
+
+        return $readyCount > 0 ? (string) $readyCount : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'info';
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return CashbackOrderInfolist::configure($schema);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return CashbackOrdersTable::configure($table);
+    }
+
+    public static function makeUnlockOrderAction(): Action
+    {
+        return Action::make('unlockOrder')
+            ->label('Chốt kỳ & Mở khóa tiền')
+            ->icon(Heroicon::OutlinedLockOpen)
+            ->color('success')
+            ->visible(fn (CashbackOrder $record): bool => $record->payout_status === CashbackOrder::PAYOUT_READY && $record->user_id !== null)
+            ->requiresConfirmation()
+            ->modalHeading('Chốt kỳ & Mở khóa tiền hoàn')
+            ->modalDescription(function (CashbackOrder $record): string {
+                $remaining = max(0, (int) $record->cashback_amount_vnd - (int) $record->unlocked_amount_vnd);
+                $amtFmt = number_format($remaining, 0, ',', '.').'đ';
+                $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}";
+
+                return "Chuyển {$amtFmt} của đơn #{$record->order_id} từ ví Chờ duyệt sang ví Khả dụng cho {$member}?";
+            })
+            ->modalSubmitActionLabel('Xác nhận mở khóa')
+            ->action(function (CashbackOrder $record): void {
+                /** @var User|null $admin */
+                $admin = auth()->user();
+
+                $unlocked = app(WalletService::class)->unlockOrder($record, $admin);
+
+                if ($unlocked) {
+                    Notification::make()
+                        ->title('Đã mở khóa tiền hoàn thành công')
+                        ->body("Đơn #{$record->order_id} đã được chuyển sang ví Khả dụng.")
+                        ->success()
+                        ->send();
+                } else {
+                    Notification::make()
+                        ->title('Đơn không đủ điều kiện mở khóa')
+                        ->body("Đơn #{$record->order_id} đã được xử lý trước đó hoặc không ở trạng thái Chờ chốt kỳ.")
+                        ->warning()
+                        ->send();
+                }
+            });
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListCashbackOrders::route('/'),
+            'view' => ViewCashbackOrder::route('/{record}'),
+        ];
+    }
+}

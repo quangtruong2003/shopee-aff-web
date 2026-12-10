@@ -1,0 +1,589 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\SendTelegramMessageJob;
+use App\Models\AppSetting;
+use App\Models\CashbackOrder;
+use App\Models\User;
+use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
+use App\Support\VietnamBanks;
+use DomainException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+class WalletService
+{
+    /**
+     * Atomically updates a user's balance bucket and appends an immutable ledger entry.
+     */
+    public function recordLedgerEntry(
+        User|int $user,
+        string $type,
+        string $bucket,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd === 0) {
+            throw new InvalidArgumentException('Số tiền ghi sổ cái phải khác 0.');
+        }
+
+        if (! in_array($bucket, [WalletTransaction::BUCKET_PENDING, WalletTransaction::BUCKET_AVAILABLE], true)) {
+            throw new InvalidArgumentException("Loại ví không hợp lệ: {$bucket}");
+        }
+
+        $userId = $user instanceof User ? (int) $user->getKey() : $user;
+        $column = $bucket === WalletTransaction::BUCKET_PENDING ? 'pending_balance' : 'available_balance';
+
+        return DB::transaction(function () use ($userId, $type, $bucket, $column, $amountVnd, $reference, $note, $actor): WalletTransaction {
+            /** @var User $lockedUser */
+            $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+
+            $before = (int) $lockedUser->{$column};
+            $after = $before + $amountVnd;
+
+            $lockedUser->{$column} = $after;
+            $lockedUser->save();
+
+            return WalletTransaction::create([
+                'user_id' => $lockedUser->id,
+                'type' => $type,
+                'balance_bucket' => $bucket,
+                'amount_vnd' => $amountVnd,
+                'balance_before' => $before,
+                'balance_after' => $after,
+                'reference_type' => $reference?->getMorphClass(),
+                'reference_id' => $reference?->getKey(),
+                'note' => $note !== null ? mb_substr(trim($note), 0, 500) : null,
+                'created_by' => $actor?->id,
+            ]);
+        });
+    }
+
+    public function addPending(
+        User|int $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): ?WalletTransaction {
+        if ($amountVnd === 0) {
+            return null;
+        }
+
+        $type = $amountVnd > 0
+            ? WalletTransaction::TYPE_PENDING_ADD
+            : WalletTransaction::TYPE_PENDING_ADJUST;
+
+        return $this->recordLedgerEntry(
+            $user,
+            $type,
+            WalletTransaction::BUCKET_PENDING,
+            $amountVnd,
+            $reference,
+            $note,
+            $actor,
+        );
+    }
+
+    public function adjustPending(
+        User|int $user,
+        int $deltaVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): ?WalletTransaction {
+        if ($deltaVnd === 0) {
+            return null;
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_PENDING_ADJUST,
+            WalletTransaction::BUCKET_PENDING,
+            $deltaVnd,
+            $reference,
+            $note,
+            $actor,
+        );
+    }
+
+    /**
+     * Deducts clawback amount from available_balance (may result in a negative balance if already withdrawn).
+     */
+    public function deductClawback(
+        User|int $user,
+        int $deductAmountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): ?WalletTransaction {
+        if ($deductAmountVnd <= 0) {
+            return null;
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_CLAWBACK_DEDUCT,
+            WalletTransaction::BUCKET_AVAILABLE,
+            -$deductAmountVnd,
+            $reference,
+            $note,
+            $actor,
+        );
+    }
+
+    /**
+     * Manual Admin balance adjustment (note/reason is mandatory for auditability).
+     */
+    public function adjustBalance(
+        User|int $user,
+        string $bucket,
+        int $amountVnd,
+        string $note,
+        User $admin,
+    ): WalletTransaction {
+        $reason = trim($note);
+        if ($reason === '') {
+            throw new DomainException('Vui lòng nhập lý do điều chỉnh số dư.');
+        }
+
+        if ($amountVnd === 0) {
+            throw new DomainException('Số tiền điều chỉnh phải khác 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_ADMIN_ADJUST,
+            $bucket,
+            $amountVnd,
+            null,
+            $reason,
+            $admin,
+        );
+    }
+
+    /**
+     * Moves a 'ready' order's remaining cashback from pending_balance to available_balance.
+     * Idempotent: returns false if order is not ready or already fully unlocked.
+     */
+    public function unlockOrder(CashbackOrder $order, ?User $admin = null, bool $notifyTelegram = true): bool
+    {
+        $telegramNotification = null;
+
+        $unlocked = DB::transaction(function () use ($order, $admin, &$telegramNotification): bool {
+            /** @var CashbackOrder|null $lockedOrder */
+            $lockedOrder = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->first();
+            if ($lockedOrder === null || $lockedOrder->user_id === null) {
+                return false;
+            }
+
+            if ($lockedOrder->payout_status !== CashbackOrder::PAYOUT_READY) {
+                return false;
+            }
+
+            $remaining = (int) $lockedOrder->cashback_amount_vnd - (int) $lockedOrder->unlocked_amount_vnd;
+            if ($remaining <= 0) {
+                return false;
+            }
+
+            /** @var User|null $lockedUser */
+            $lockedUser = User::query()->whereKey($lockedOrder->user_id)->lockForUpdate()->first();
+            if ($lockedUser === null) {
+                return false;
+            }
+
+            $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
+                WalletTransaction::BUCKET_PENDING,
+                -$remaining,
+                $lockedOrder,
+                "Mở khóa hoàn tiền đơn #{$lockedOrder->order_id} sang ví Khả dụng",
+                $admin,
+            );
+
+            $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
+                WalletTransaction::BUCKET_AVAILABLE,
+                $remaining,
+                $lockedOrder,
+                "Nhận hoàn tiền khả dụng đơn #{$lockedOrder->order_id}",
+                $admin,
+            );
+
+            $lockedOrder->payout_status = CashbackOrder::PAYOUT_UNLOCKED;
+            $lockedOrder->unlocked_amount_vnd = (int) $lockedOrder->cashback_amount_vnd;
+            $lockedOrder->unlocked_at = now();
+            $lockedOrder->save();
+
+            $lockedUser->refresh();
+
+            if ($lockedUser->telegram_id) {
+                $telegramNotification = [
+                    'chat_id' => $lockedUser->telegram_id,
+                    'amount' => $remaining,
+                    'order_id' => $lockedOrder->order_id,
+                    'available' => (int) $lockedUser->available_balance,
+                ];
+            }
+
+            return true;
+        });
+
+        if ($unlocked && $notifyTelegram && $telegramNotification !== null) {
+            $amtFmt = number_format($telegramNotification['amount'], 0, ',', '.');
+            $availFmt = number_format($telegramNotification['available'], 0, ',', '.');
+            $orderIdEsc = htmlspecialchars((string) $telegramNotification['order_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+            SendTelegramMessageJob::dispatch(
+                $telegramNotification['chat_id'],
+                "✅ <b>Tiền hoàn đã về ví Khả dụng!</b>\n\n"
+                ."• Đơn hàng: <code>{$orderIdEsc}</code>\n"
+                ."• Mở khóa: <b>+{$amtFmt}đ</b>\n"
+                ."• Số dư khả dụng hiện tại: <b>{$availFmt}đ</b>\n\n"
+                .'Gõ /rut để tạo yêu cầu rút tiền về ngân hàng.'
+            );
+        }
+
+        return $unlocked;
+    }
+
+    /**
+     * Bulk-unlocks an iterable collection of CashbackOrder models.
+     *
+     * @param  iterable<CashbackOrder>  $orders
+     * @return array{unlocked_count: int, skipped_count: int, total_unlocked_vnd: int}
+     */
+    public function unlockOrders(iterable $orders, ?User $admin = null, bool $notifyTelegram = true): array
+    {
+        $unlockedCount = 0;
+        $skippedCount = 0;
+        $totalUnlockedVnd = 0;
+
+        foreach ($orders as $order) {
+            $beforeUnlocked = (int) $order->unlocked_amount_vnd;
+            $target = (int) $order->cashback_amount_vnd;
+            if ($this->unlockOrder($order, $admin, $notifyTelegram)) {
+                $unlockedCount++;
+                $totalUnlockedVnd += max(0, $target - $beforeUnlocked);
+            } else {
+                $skippedCount++;
+            }
+        }
+
+        return [
+            'unlocked_count' => $unlockedCount,
+            'skipped_count' => $skippedCount,
+            'total_unlocked_vnd' => $totalUnlockedVnd,
+        ];
+    }
+
+    /**
+     * Returns 2-tier withdrawal eligibility and progress bar metrics for UI / Bot.
+     *
+     * @return array{
+     *     can_withdraw: bool,
+     *     is_first_withdrawal: bool,
+     *     paid_withdrawals_count: int,
+     *     min_amount_vnd: int,
+     *     fee_vnd: int,
+     *     available_balance: int,
+     *     has_pending_withdrawal: bool,
+     *     is_locked: bool,
+     *     shortfall_vnd: int,
+     *     progress_percent: int
+     * }
+     */
+    public function getWithdrawalEligibility(User $user): array
+    {
+        $settings = AppSetting::current();
+        $paidCount = $user->withdrawals()->where('status', Withdrawal::STATUS_PAID)->count();
+        $isFirst = $paidCount === 0;
+        $minAmount = $isFirst
+            ? (int) $settings->first_withdrawal_min_vnd
+            : (int) $settings->subsequent_withdrawal_min_vnd;
+        $hasPending = $user->withdrawals()->where('status', Withdrawal::STATUS_PENDING)->exists();
+        $available = (int) $user->available_balance;
+        $fee = (int) $settings->withdrawal_fee_vnd;
+        $isLocked = (bool) $user->withdrawal_locked;
+
+        $canWithdraw = ! $isLocked
+            && ! $hasPending
+            && $available > 0
+            && $available >= $minAmount
+            && ($available - $fee) > 0;
+
+        $shortfall = max(0, $minAmount - max(0, $available));
+        $progress = $minAmount > 0
+            ? (int) min(100, floor(max(0, $available) * 100 / $minAmount))
+            : 100;
+
+        return [
+            'can_withdraw' => $canWithdraw,
+            'is_first_withdrawal' => $isFirst,
+            'paid_withdrawals_count' => $paidCount,
+            'min_amount_vnd' => $minAmount,
+            'fee_vnd' => $fee,
+            'available_balance' => $available,
+            'has_pending_withdrawal' => $hasPending,
+            'is_locked' => $isLocked,
+            'shortfall_vnd' => $shortfall,
+            'progress_percent' => $progress,
+        ];
+    }
+
+    /**
+     * Creates a withdrawal request with 2-tier limit enforcement, anti-abuse checks,
+     * VietQR bank normalization, and immediate balance hold.
+     */
+    public function createWithdrawal(
+        User|int $user,
+        int $amountVnd,
+        ?string $bankCode = null,
+        ?string $bankAccountNumber = null,
+        ?string $bankAccountName = null,
+    ): Withdrawal {
+        $userId = $user instanceof User ? (int) $user->getKey() : $user;
+        $settings = AppSetting::current();
+
+        /** @var Withdrawal $withdrawal */
+        $withdrawal = DB::transaction(function () use (
+            $userId,
+            $amountVnd,
+            $bankCode,
+            $bankAccountNumber,
+            $bankAccountName,
+            $settings
+        ): Withdrawal {
+            /** @var User $lockedUser */
+            $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->withdrawal_locked) {
+                throw new DomainException('Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.');
+            }
+
+            if ((int) $lockedUser->available_balance <= 0) {
+                throw new DomainException('Số dư khả dụng hiện không đủ để tạo lệnh rút tiền.');
+            }
+
+            $hasPending = Withdrawal::query()
+                ->where('user_id', $lockedUser->id)
+                ->where('status', Withdrawal::STATUS_PENDING)
+                ->lockForUpdate()
+                ->exists();
+
+            if ($hasPending) {
+                throw new DomainException('Bạn đang có một lệnh rút tiền chờ duyệt. Vui lòng đợi xử lý xong trước khi tạo lệnh mới.');
+            }
+
+            $paidCount = Withdrawal::query()
+                ->where('user_id', $lockedUser->id)
+                ->where('status', Withdrawal::STATUS_PAID)
+                ->count();
+
+            $minAmount = $paidCount === 0
+                ? (int) $settings->first_withdrawal_min_vnd
+                : (int) $settings->subsequent_withdrawal_min_vnd;
+
+            if ($amountVnd < $minAmount) {
+                $minFmt = number_format($minAmount, 0, ',', '.');
+                $tierNote = $paidCount === 0 ? 'lần đầu' : 'các lần tiếp theo';
+
+                throw new DomainException("Số tiền rút tối thiểu ({$tierNote}) là {$minFmt}đ.");
+            }
+
+            if ($amountVnd > (int) $lockedUser->available_balance) {
+                throw new DomainException('Số tiền rút vượt quá số dư khả dụng hiện tại.');
+            }
+
+            $resolvedBankCode = $bankCode ?? $lockedUser->bank_code;
+            $bank = VietnamBanks::find($resolvedBankCode);
+            if ($bank === null) {
+                throw new DomainException('Ngân hàng thụ hưởng không hợp lệ hoặc chưa được thiết lập.');
+            }
+
+            $resolvedAccountNo = VietnamBanks::normalizeAccountNumber((string) ($bankAccountNumber ?? $lockedUser->bank_account_number ?? ''));
+            if (strlen($resolvedAccountNo) < 4) {
+                throw new DomainException('Số tài khoản ngân hàng không hợp lệ.');
+            }
+
+            $resolvedAccountName = VietnamBanks::normalizeAccountName((string) ($bankAccountName ?? $lockedUser->bank_account_name ?? ''));
+            if ($resolvedAccountName === '') {
+                throw new DomainException('Vui lòng nhập đầy đủ tên chủ tài khoản ngân hàng.');
+            }
+
+            $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
+            $netAmountVnd = $amountVnd - $feeVnd;
+            if ($netAmountVnd <= 0) {
+                throw new DomainException('Số tiền thực nhận sau phí rút phải lớn hơn 0đ.');
+            }
+
+            $tempCode = 'TMP'.strtoupper(Str::random(16));
+            $withdrawal = Withdrawal::create([
+                'user_id' => $lockedUser->id,
+                'amount_vnd' => $amountVnd,
+                'fee_vnd' => $feeVnd,
+                'net_amount_vnd' => $netAmountVnd,
+                'bank_code' => $bank['code'],
+                'bank_account_number' => $resolvedAccountNo,
+                'bank_account_name' => $resolvedAccountName,
+                'transfer_code' => $tempCode,
+                'status' => Withdrawal::STATUS_PENDING,
+            ]);
+
+            $transferCode = $settings->sanitizedTransferPrefix().$withdrawal->id;
+            $withdrawal->update(['transfer_code' => $transferCode]);
+
+            $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_WITHDRAWAL_HOLD,
+                WalletTransaction::BUCKET_AVAILABLE,
+                -$amountVnd,
+                $withdrawal,
+                "Tạm giữ rút tiền mã {$transferCode}",
+                $lockedUser,
+            );
+
+            return $withdrawal->fresh();
+        });
+
+        $this->notifyAdminsNewWithdrawal($withdrawal);
+
+        return $withdrawal;
+    }
+
+    /**
+     * Marks a pending withdrawal as paid (funds were already held on creation).
+     */
+    public function approveWithdrawal(Withdrawal $withdrawal, User $admin, ?string $adminNote = null): Withdrawal
+    {
+        /** @var Withdrawal $processed */
+        $processed = DB::transaction(function () use ($withdrawal, $admin, $adminNote): Withdrawal {
+            /** @var Withdrawal $locked */
+            $locked = Withdrawal::query()->whereKey($withdrawal->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== Withdrawal::STATUS_PENDING) {
+                throw new DomainException('Lệnh rút tiền này đã được xử lý trước đó.');
+            }
+
+            $locked->status = Withdrawal::STATUS_PAID;
+            $locked->admin_note = $adminNote !== null && trim($adminNote) !== '' ? mb_substr(trim($adminNote), 0, 500) : null;
+            $locked->processed_by = $admin->id;
+            $locked->processed_at = now();
+            $locked->save();
+
+            return $locked->fresh('user');
+        });
+
+        if ($processed->user?->telegram_id) {
+            $netFmt = number_format((int) $processed->net_amount_vnd, 0, ',', '.');
+            $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $bankEsc = htmlspecialchars($processed->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $stkEsc = htmlspecialchars($processed->bank_account_number, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+            SendTelegramMessageJob::dispatch(
+                $processed->user->telegram_id,
+                "💸 <b>Lệnh rút tiền đã được chuyển khoản!</b>\n\n"
+                ."• Mã giao dịch: <code>{$codeEsc}</code>\n"
+                ."• Thực nhận: <b>{$netFmt}đ</b>\n"
+                ."• Ngân hàng: {$bankEsc} — <code>{$stkEsc}</code>\n"
+                .'Vui lòng kiểm tra tài khoản ngân hàng của bạn.'
+            );
+        }
+
+        return $processed;
+    }
+
+    /**
+     * Rejects a pending withdrawal and refunds the full held amount back to available_balance.
+     */
+    public function rejectWithdrawal(Withdrawal $withdrawal, User $admin, string $reason): Withdrawal
+    {
+        $cleanReason = trim($reason);
+        if ($cleanReason === '') {
+            throw new DomainException('Vui lòng nhập lý do từ chối lệnh rút tiền.');
+        }
+
+        /** @var Withdrawal $processed */
+        $processed = DB::transaction(function () use ($withdrawal, $admin, $cleanReason): Withdrawal {
+            /** @var Withdrawal $locked */
+            $locked = Withdrawal::query()->whereKey($withdrawal->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== Withdrawal::STATUS_PENDING) {
+                throw new DomainException('Lệnh rút tiền này đã được xử lý trước đó.');
+            }
+
+            $locked->status = Withdrawal::STATUS_REJECTED;
+            $locked->admin_note = mb_substr($cleanReason, 0, 500);
+            $locked->processed_by = $admin->id;
+            $locked->processed_at = now();
+            $locked->save();
+
+            $this->recordLedgerEntry(
+                $locked->user_id,
+                WalletTransaction::TYPE_WITHDRAWAL_REFUND,
+                WalletTransaction::BUCKET_AVAILABLE,
+                (int) $locked->amount_vnd,
+                $locked,
+                "Hoàn tiền lệnh rút bị từ chối #{$locked->transfer_code}: {$cleanReason}",
+                $admin,
+            );
+
+            return $locked->fresh('user');
+        });
+
+        if ($processed->user?->telegram_id) {
+            $amtFmt = number_format((int) $processed->amount_vnd, 0, ',', '.');
+            $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $reasonEsc = htmlspecialchars($cleanReason, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+            SendTelegramMessageJob::dispatch(
+                $processed->user->telegram_id,
+                "⚠️ <b>Lệnh rút tiền bị từ chối & đã hoàn số dư</b>\n\n"
+                ."• Mã giao dịch: <code>{$codeEsc}</code>\n"
+                ."• Số tiền hoàn lại ví Khả dụng: <b>+{$amtFmt}đ</b>\n"
+                ."• Lý do: {$reasonEsc}"
+            );
+        }
+
+        return $processed;
+    }
+
+    private function notifyAdminsNewWithdrawal(Withdrawal $withdrawal): void
+    {
+        $admins = User::query()
+            ->where('is_admin', true)
+            ->whereNotNull('telegram_id')
+            ->get(['id', 'telegram_id']);
+
+        if ($admins->isEmpty()) {
+            return;
+        }
+
+        $withdrawal->loadMissing('user');
+        $userName = htmlspecialchars((string) ($withdrawal->user?->name ?? "User #{$withdrawal->user_id}"), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $netFmt = number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.');
+        $codeEsc = htmlspecialchars($withdrawal->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $bankEsc = htmlspecialchars($withdrawal->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $stkEsc = htmlspecialchars($withdrawal->bank_account_number, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $holderEsc = htmlspecialchars($withdrawal->bank_account_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        $message = "🔔 <b>Có lệnh rút tiền mới cần duyệt!</b>\n\n"
+            ."• Thành viên: {$userName} (<code>u{$withdrawal->user_id}</code>)\n"
+            ."• Mã CK: <code>{$codeEsc}</code>\n"
+            ."• Thực chuyển: <b>{$netFmt}đ</b>\n"
+            ."• Ngân hàng: {$bankEsc}\n"
+            ."• STK: <code>{$stkEsc}</code> — {$holderEsc}";
+
+        foreach ($admins as $admin) {
+            SendTelegramMessageJob::dispatch($admin->telegram_id, $message);
+        }
+    }
+}

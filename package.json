@@ -1,0 +1,41 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite",
+        "lint": "eslint resources/js product-data-hub/extension product-data-hub/public/copy-key.js vite.config.js playwright.config.mjs tests/browser",
+        "typecheck": "tsc --noEmit",
+        "test:browser": "playwright test"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.65.2",
+        "@tailwindcss/vite": "^4.0.0",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "concurrently": "^10.0.3",
+        "eslint": "^10.16.0",
+        "globals": "^17.15.0",
+        "laravel-vite-plugin": "^3.1",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.75.0",
+        "vite": "^8.0.0"
+    },
+    "optionalDependencies": {
+        "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "@radix-ui/react-dialog": "^1.3.4",
+        "@radix-ui/react-slot": "^1.5.3",
+        "class-variance-authority": "^0.7.1",
+        "clsx": "^2.1.1",
+        "lucide-react": "^1.89.0",
+        "motion": "^15.0.2",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "tailwind-merge": "^3.7.3"
+    }
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cài đặt · Shopee Product Data Hub</title>
+    <link rel="stylesheet" href="extension.css">
+    <script src="options.js" defer></script>
+</head>
+<body>
+<main class="options-main">
+    <header class="options-header">
+        <p class="product-name">Shopee Product Data Hub</p>
+        <h1>Kết nối Hub</h1>
+        <p class="description">Lưu địa chỉ Hub và API Key dùng cho đồng bộ sản phẩm.</p>
+    </header>
+    <form id="settings">
+        <label>URL gốc của Hub <input type="url" id="base-url" placeholder="http://127.0.0.1:8083" aria-describedby="url-help" required><span class="help" id="url-help">Dùng HTTPS; HTTP chỉ được hỗ trợ cho localhost.</span></label>
+        <label>API Key có quyền ingest <input type="password" id="key" autocomplete="off" spellcheck="false" pattern="shub_[a-f0-9]{64}" title="Nhập API Key có dạng shub_ theo sau bởi 64 ký tự hex viết thường." aria-describedby="key-help"><span class="help" id="key-help">Để trống nếu muốn giữ key đã lưu cho cùng URL.</span></label>
+        <button type="submit" id="save">Lưu kết nối</button>
+    </form>
+    <p id="status" class="feedback" role="status" aria-live="polite"></p>
+</main>
+</body>
+</html>

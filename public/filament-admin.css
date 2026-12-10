@@ -1,0 +1,382 @@
+.fi-body.fi-panel-admin {
+    --shopee-paper: #f8f7f4;
+    --shopee-surface: #fffdf9;
+    --shopee-nav: #f1f0eb;
+    --shopee-ink: #1d2623;
+    --shopee-muted: #59625d;
+    --shopee-line: #e3e2dc;
+    --shopee-link: #bd361d;
+    --shopee-success-surface: #edf4ee;
+    --shopee-success-line: #c9dcca;
+    --shopee-error-surface: #fdf0ee;
+    --shopee-error-line: #edc9c4;
+    --shopee-error-ink: #a02c22;
+    --shopee-neutral-surface: #f5f1e8;
+    --shopee-neutral-line: #e5dac4;
+    --gray-50: var(--shopee-paper);
+    background-color: var(--shopee-paper);
+    color: var(--shopee-ink);
+}
+
+html.dark .fi-body.fi-panel-admin {
+    --shopee-paper: #111814;
+    --shopee-surface: #19211c;
+    --shopee-nav: #151d18;
+    --shopee-ink: #e6eee8;
+    --shopee-muted: #a7b2aa;
+    --shopee-line: #354139;
+    --shopee-link: #ffad97;
+    --shopee-success-surface: #1b2c21;
+    --shopee-success-line: #34533d;
+    --shopee-error-surface: #321f1d;
+    --shopee-error-line: #65403a;
+    --shopee-error-ink: #f0aaa0;
+    --shopee-neutral-surface: #29251d;
+    --shopee-neutral-line: #4d4535;
+    --gray-50: var(--shopee-paper);
+}
+
+.fi-panel-admin .fi-main-ctn,
+.fi-panel-admin .fi-topbar {
+    background-color: var(--shopee-paper);
+}
+
+.fi-panel-admin .fi-sidebar {
+    background-color: var(--shopee-nav);
+    border-color: var(--shopee-line);
+}
+
+.fi-panel-admin .fi-section {
+    border-color: var(--shopee-line);
+    background-color: var(--shopee-surface);
+}
+
+.fi-panel-admin .fi-wi-stats-overview-stat {
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.875rem;
+    background-color: var(--shopee-surface);
+    box-shadow: 0 1px 2px rgb(29 38 35 / 5%);
+}
+
+.shopee-admin-import,
+.shopee-admin-settings {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1.25rem;
+    color: var(--shopee-ink);
+}
+
+.shopee-admin-import {
+    gap: 1.5rem;
+}
+
+.shopee-admin-import__batch-summary {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--shopee-success-line);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-success-surface);
+}
+
+.shopee-admin-import__batch-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.shopee-admin-import__batch-title {
+    color: #17543e;
+    font-size: 1rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-import__batch-details {
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+html.dark .shopee-admin-import__batch-title {
+    color: #a8d1b2;
+}
+
+.shopee-admin-import__form {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.shopee-admin-import__form-actions,
+.shopee-admin-import__commit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.shopee-admin-import__commit-actions {
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--shopee-line);
+}
+
+.shopee-admin-import__summary-grid,
+.shopee-admin-import__totals-grid {
+    min-width: 0;
+}
+
+.shopee-admin-import__summary-grid > *,
+.shopee-admin-import__totals-grid > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-import__table-scroll {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+}
+
+.shopee-admin-import__preview-table {
+    min-width: 58rem;
+}
+
+.shopee-admin-settings__status {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-settings__status--success {
+    border-color: var(--shopee-success-line);
+    background-color: var(--shopee-success-surface);
+}
+
+.shopee-admin-settings__status--error {
+    border-color: var(--shopee-error-line);
+    background-color: var(--shopee-error-surface);
+}
+
+.shopee-admin-settings__status--neutral {
+    border-color: var(--shopee-neutral-line);
+    background-color: var(--shopee-neutral-surface);
+}
+
+.shopee-admin-settings__status-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.shopee-admin-settings__time {
+    color: var(--shopee-muted);
+}
+
+.shopee-admin-settings__status code {
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-settings__error {
+    color: var(--shopee-error-ink);
+}
+
+.shopee-admin-settings__form {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.shopee-admin-settings__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.75rem;
+}
+
+.shopee-admin-settings__tools {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.shopee-vietqr {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    align-items: start;
+    gap: 1.25rem;
+    padding: 0.25rem 0;
+    color: var(--shopee-ink);
+}
+
+.shopee-vietqr__qr-panel,
+.shopee-vietqr__details {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-surface);
+}
+
+.shopee-vietqr__qr-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.shopee-vietqr__image {
+    display: block;
+    width: 100%;
+    max-width: 17.5rem;
+    height: auto;
+    border-radius: 0.5rem;
+}
+
+.shopee-vietqr__link {
+    margin-top: 0.625rem;
+    color: var(--shopee-link);
+    font-size: 0.75rem;
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+.shopee-vietqr__link:focus-visible {
+    border-radius: 0.125rem;
+    outline: 2px solid var(--shopee-link);
+    outline-offset: 3px;
+}
+
+.shopee-vietqr__error {
+    padding: 1.5rem;
+    color: var(--shopee-error-ink);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.shopee-vietqr__details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    font-size: 0.875rem;
+}
+
+.shopee-vietqr__title {
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--shopee-line);
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.shopee-vietqr__row,
+.shopee-vietqr__transfer {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.shopee-vietqr__label {
+    flex: 0 0 auto;
+    color: var(--shopee-muted);
+}
+
+.shopee-vietqr__value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+}
+
+.shopee-vietqr__value--mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.95rem;
+}
+
+.shopee-vietqr__row--total {
+    padding-top: 0.5rem;
+    border-top: 1px dashed var(--shopee-line);
+}
+
+.shopee-vietqr__value--amount {
+    color: #17543e;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.shopee-vietqr__transfer {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--shopee-neutral-line);
+    border-radius: 0.5rem;
+    background-color: var(--shopee-neutral-surface);
+}
+
+.shopee-vietqr__value--transfer {
+    color: #17543e;
+}
+
+@media (max-width: 640px) {
+    .shopee-admin-import__summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .shopee-admin-import__form-actions,
+    .shopee-admin-import__commit-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .shopee-admin-import__form-actions > .fi-btn,
+    .shopee-admin-import__commit-actions > .fi-btn {
+        width: 100%;
+        justify-content: center;
+        white-space: normal;
+    }
+
+    .shopee-admin-settings__actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .shopee-admin-settings__tools {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .shopee-admin-settings__tools > .fi-btn {
+        min-height: 2.75rem;
+        justify-content: center;
+        white-space: normal;
+    }
+
+    .shopee-admin-settings__actions > .fi-btn {
+        min-height: 2.75rem;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 400px) {
+    .shopee-admin-settings__tools {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

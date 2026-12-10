@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Filament\Resources\CashbackOrders\Schemas;
+
+use App\Models\CashbackOrder;
+use Filament\Infolists\Components\IconEntry;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+
+class CashbackOrderInfolist
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Thông tin đơn hàng Shopee')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('order_id')
+                            ->label('Mã đơn hàng')
+                            ->copyable()
+                            ->weight('bold'),
+
+                        TextEntry::make('item_id')
+                            ->label('Mã sản phẩm (Item ID)')
+                            ->placeholder('—'),
+
+                        TextEntry::make('model_id')
+                            ->label('Mã phân loại (Model ID)')
+                            ->placeholder('—'),
+
+                        TextEntry::make('item_name')
+                            ->label('Tên sản phẩm')
+                            ->placeholder('—')
+                            ->columnSpanFull(),
+
+                        TextEntry::make('shopee_status')
+                            ->label('Trạng thái Shopee')
+                            ->badge()
+                            ->color('gray'),
+
+                        TextEntry::make('payout_status')
+                            ->label('Trạng thái hoàn tiền')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state, CashbackOrder $record): string => $record->payoutStatusLabel())
+                            ->color(fn (string $state): string => match ($state) {
+                                CashbackOrder::PAYOUT_PENDING => 'warning',
+                                CashbackOrder::PAYOUT_READY => 'info',
+                                CashbackOrder::PAYOUT_UNLOCKED => 'success',
+                                CashbackOrder::PAYOUT_CLAWBACK => 'danger',
+                                default => 'gray',
+                            }),
+
+                        IconEntry::make('has_clawback')
+                            ->label('Cảnh báo Clawback')
+                            ->boolean()
+                            ->trueColor('danger')
+                            ->falseColor('success'),
+                    ]),
+
+                Section::make('Kế toán hoàn tiền')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('order_amount_vnd')
+                            ->label('Giá trị đơn hàng')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+
+                        TextEntry::make('net_commission_vnd')
+                            ->label('Hoa hồng ròng Shopee')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->weight('bold'),
+
+                        TextEntry::make('cashback_rate_percent')
+                            ->label('Tỷ lệ hoàn đã khóa (Snapshot)')
+                            ->formatStateUsing(fn (int $state): string => "{$state}%")
+                            ->badge()
+                            ->color('primary'),
+
+                        TextEntry::make('cashback_amount_vnd')
+                            ->label('Tiền hoàn cho thành viên')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->color('success')
+                            ->weight('bold'),
+
+                        TextEntry::make('unlocked_amount_vnd')
+                            ->label('Đã mở khóa sang ví Khả dụng')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+
+                        TextEntry::make('unlocked_at')
+                            ->label('Thời điểm mở khóa')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('Chưa mở khóa'),
+                    ]),
+
+                Section::make('Gán thành viên & Tracking Sub ID')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('user.name')
+                            ->label('Thành viên')
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
+                            ->placeholder('Khách vãng lai'),
+
+                        TextEntry::make('converted_link_id')
+                            ->label('Link chuyển đổi #')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "#{$state}" : '—')
+                            ->placeholder('—'),
+
+                        TextEntry::make('import_batch_id')
+                            ->label('Đợt Import gần nhất')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "Đợt #{$state}" : '—')
+                            ->placeholder('—'),
+
+                        TextEntry::make('sub1')->label('sub1')->placeholder('—'),
+                        TextEntry::make('sub2')->label('sub2')->placeholder('—'),
+                        TextEntry::make('sub3')->label('sub3')->placeholder('—'),
+                        TextEntry::make('sub4')->label('sub4')->placeholder('—'),
+                        TextEntry::make('sub5')->label('sub5')->placeholder('—'),
+                        TextEntry::make('ordered_at')->label('Ngày đặt hàng')->dateTime('d/m/Y H:i:s')->placeholder('—'),
+                    ]),
+            ]);
+    }
+}
