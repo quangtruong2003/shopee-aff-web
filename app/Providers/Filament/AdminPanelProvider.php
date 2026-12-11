@@ -36,7 +36,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::hex('#ee4d2d'),
             ])
             ->assets([
-                Css::make('admin-panel')->relativePublicPath('filament-admin.css'),
+                Css::make('admin-panel', public_path('filament-admin.css'))->relativePublicPath('css/filament/admin-panel.css'),
             ])
             ->navigationGroups([
                 'Vận hành hoàn tiền',
