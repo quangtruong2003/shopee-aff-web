@@ -7,6 +7,7 @@ return [
     'product_sync_enabled' => env('SEO_PRODUCT_SYNC_ENABLED', false),
     'ga4_measurement_id' => env('GA4_MEASUREMENT_ID'),
     'ga4_enabled' => env('GA4_ENABLED', false),
+    'ga4_api_secret_file' => storage_path('app/private/ga4-api-secret'),
     'indexnow_key' => env('INDEXNOW_KEY'),
     'voucher_categories' => [
         'freeship' => ['category' => 'shipping', 'title' => 'Mã miễn phí vận chuyển Shopee', 'description' => 'Tra cứu mã freeship và điều kiện giảm phí vận chuyển khi mua sắm.', 'guide' => 'Kiểm tra mức giảm phí tối đa, giá trị đơn tối thiểu, địa chỉ giao hàng và phương thức vận chuyển. Mã có thể hết lượt trước hạn; hãy xem phí vận chuyển cuối cùng tại bước thanh toán.'],

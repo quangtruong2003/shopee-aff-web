@@ -720,6 +720,8 @@ function initConverter() {
         output.closest('details').hidden = false;
         field('openLink').href = data.affiliate_link;
         field('resultThumbLink').href = data.affiliate_link;
+        field('openLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
+        field('resultThumbLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
         text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : 'Hoàn tiền tự động');
         text('resultCountryBadge', String(data.country || 'VN').toUpperCase());
         text('resultShopName', data.shop_name || '', Boolean(data.shop_name));

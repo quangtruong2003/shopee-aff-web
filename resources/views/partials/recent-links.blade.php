@@ -12,7 +12,7 @@
                     @endif
                 </div>
                 <div class="recent-link-details">
-                    <a class="recent-link-title" href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>
+                    <a class="recent-link-title" data-analytics-link-id="{{ $link->id }}" href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>
                     <p>
                         SP #{{ $link->item_id }} · {{ $link->created_at?->diffForHumans() }}
                         @if ($link->is_xtra)

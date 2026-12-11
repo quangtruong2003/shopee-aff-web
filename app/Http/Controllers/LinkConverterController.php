@@ -6,6 +6,7 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
+use App\Services\SeoConversionTracker;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
 use App\Services\WalletService;
@@ -194,6 +195,11 @@ class LinkConverterController extends Controller
             }
 
             return back()->withErrors(['input' => $e->getMessage()])->withInput();
+        }
+
+        if (! empty($result['converted_link_id'])) {
+            $linkId = (int) $result['converted_link_id'];
+            app(SeoConversionTracker::class)->capture($request, 'affiliate_link_created', $linkId, $linkId);
         }
 
         // Build response payload; keep internal payout rate (%) and commission breakdown confidential to admins.

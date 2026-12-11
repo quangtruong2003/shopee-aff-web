@@ -96,7 +96,7 @@
         </div>
         @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
             <section data-analytics-consent hidden class="app-container py-3 space-y-2" aria-label="Cài đặt thống kê">
-                <p class="text-sm">Cho phép Google Analytics đo lượt xem các trang công khai? Không bắt buộc để dùng dịch vụ. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu</a>.</p>
+                <p class="text-sm">Cho phép Google Analytics đo lượt xem công khai và các mốc đăng ký, tạo link, nhấp link và hoàn tiền? Không bắt buộc để dùng dịch vụ. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu</a>.</p>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" class="btn btn-secondary" data-analytics-choice="denied">Không đồng ý</button>
                     <button type="button" class="btn btn-primary" data-analytics-choice="granted">Đồng ý</button>

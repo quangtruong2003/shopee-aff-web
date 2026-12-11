@@ -1,4 +1,7 @@
-const consentKey = 'seo-analytics-consent-v1';
+const consentKey = 'seo-analytics-consent-v2';
+let consentRequest = Promise.resolve();
+let consentRegistered = false;
+let clientIdRequested = false;
 let preference = null;
 let activeId = null;
 let previousPage = null;
@@ -10,7 +13,7 @@ function meta(name) {
 
 function readPreference() {
     try {
-        return localStorage.getItem(consentKey);
+        return localStorage.getItem(consentKey) || (localStorage.getItem('seo-analytics-consent-v1') === 'denied' ? 'denied' : null);
     } catch {
         return null;
     }
@@ -69,6 +72,39 @@ function startTag(id, page) {
     activeId = id;
 }
 
+function sendConversion(path, payload) {
+    const token = meta('csrf-token');
+    if (!token || !meta('analytics-id')) return Promise.resolve(false);
+    return fetch(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+        body: JSON.stringify(payload),
+    }).then(response => response.ok).catch(() => false);
+}
+
+function registerConversionConsent(id) {
+    if (consentRegistered || clientIdRequested) return;
+    clientIdRequested = true;
+    gtag('get', id, 'client_id', (clientId) => {
+        clientIdRequested = false;
+        if (preference !== 'granted' || !/^[0-9]{1,20}\.[0-9]{1,20}$/.test(String(clientId))) return;
+        consentRequest = consentRequest.then(async () => {
+            if (preference !== 'granted') return;
+            consentRegistered = await sendConversion('/analytics/consent', { granted: true, client_id: String(clientId) });
+        });
+    });
+}
+
+function revokeConversionConsent() {
+    consentRegistered = false;
+    consentRequest = consentRequest.then(async () => {
+        await sendConversion('/analytics/consent', { granted: false });
+        consentRegistered = false;
+    });
+}
+
 export function syncAnalytics() {
     updateConsentPanel();
     const id = meta('analytics-id');
@@ -92,6 +128,7 @@ export function syncAnalytics() {
     if (!activeId) startTag(id, page);
     window['ga-disable-' + id] = false;
     gtag('consent', 'update', { analytics_storage: 'granted' });
+    registerConversionConsent(id);
     if (previousPage === page) return;
     gtag('event', 'page_view', {
         send_to: id,
@@ -107,6 +144,10 @@ export function initAnalytics() {
     initialized = true;
     preference = readPreference();
     document.addEventListener('click', (event) => {
+        const link = event.target.closest('[data-analytics-link-id]');
+        if (link && preference === 'granted' && /^[1-9][0-9]*$/.test(link.dataset.analyticsLinkId || '')) {
+            void sendConversion('/analytics/click', { link_id: Number(link.dataset.analyticsLinkId) });
+        }
         const settings = event.target.closest('[data-analytics-preferences]');
         if (settings) {
             updateConsentPanel(true);
@@ -118,6 +159,7 @@ export function initAnalytics() {
         preference = choice;
         try { localStorage.setItem(consentKey, choice); } catch { /* Storage is optional. */ }
         if (choice === 'denied') {
+            revokeConversionConsent();
             pauseAnalytics();
             if (activeId) gtag('consent', 'update', { analytics_storage: 'denied' });
             previousPage = null;
@@ -132,6 +174,7 @@ export function initAnalytics() {
     window.addEventListener('storage', (event) => {
         if (event.key !== consentKey) return;
         preference = readPreference();
+        if (preference !== 'granted') revokeConversionConsent();
         syncAnalytics();
     });
     syncAnalytics();
