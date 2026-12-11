@@ -33,6 +33,7 @@ chmod 600 "$app/ops/"*
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan optimize --no-interaction
+php artisan seo:send-conversions --validate --no-interaction
 bash "$release/ops/activate-release.sh" "$release_id"
 touch "$release/.deployed"
 

@@ -7,6 +7,7 @@ return [
     'product_sync_enabled' => env('SEO_PRODUCT_SYNC_ENABLED', false),
     'ga4_measurement_id' => env('GA4_MEASUREMENT_ID'),
     'ga4_enabled' => env('GA4_ENABLED', false),
+    'ga4_dns_over_https' => env('GA4_DNS_OVER_HTTPS', false),
     'ga4_api_secret_file' => storage_path('app/private/ga4-api-secret'),
     'indexnow_key' => env('INDEXNOW_KEY'),
     'voucher_categories' => [

@@ -5,10 +5,12 @@ namespace App\Console\Commands;
 use App\Services\SeoConversionTracker;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Throwable;
 
 class SendSeoConversions extends Command
@@ -20,6 +22,12 @@ class SendSeoConversions extends Command
     public function handle(SeoConversionTracker $tracker): int
     {
         if (! app()->environment('production') || ! config('seo.ga4_enabled')) {
+            if ($this->option('validate')) {
+                $this->error('GA4 is disabled or environment is not production.');
+
+                return self::FAILURE;
+            }
+
             return self::SUCCESS;
         }
         if ($this->option('validate')) {
@@ -57,7 +65,7 @@ class SendSeoConversions extends Command
                 }
                 try {
                     $time = CarbonImmutable::parse($event->occurred_at);
-                    $response = Http::connectTimeout(3)->timeout(5)->withoutRedirecting()->post('https://www.google-analytics.com/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
+                    $response = $this->googleRequest(10)->post('https://www.google-analytics.com/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
                         'client_id' => Crypt::decryptString($consent->client_id),
                         'timestamp_micros' => (int) $time->format('Uu'),
                         'consent' => ['ad_user_data' => 'DENIED', 'ad_personalization' => 'DENIED'],
@@ -92,7 +100,7 @@ class SendSeoConversions extends Command
             return self::FAILURE;
         }
         try {
-            $response = Http::connectTimeout(3)->timeout(10)->withoutRedirecting()->post('https://www.google-analytics.com/debug/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
+            $response = $this->googleRequest(15)->post('https://www.google-analytics.com/debug/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
                 'client_id' => '123456789.123456789',
                 'validation_behavior' => 'ENFORCE_RECOMMENDATIONS',
                 'consent' => ['ad_user_data' => 'DENIED', 'ad_personalization' => 'DENIED'],
@@ -111,6 +119,20 @@ class SendSeoConversions extends Command
 
             return self::FAILURE;
         }
+    }
+
+    private function googleRequest(int $timeout): PendingRequest
+    {
+        $request = Http::connectTimeout(5)->timeout($timeout)->withoutRedirecting();
+        if (config('seo.ga4_dns_over_https')) {
+            if (! defined('CURLOPT_DOH_URL')) {
+                throw new RuntimeException('GA4 DNS-over-HTTPS requires libcurl support.');
+            }
+
+            $request->withOptions(['curl' => [CURLOPT_DOH_URL => 'https://dns.google/dns-query']]);
+        }
+
+        return $request;
     }
 
     private function state(int $id, string $state): void
