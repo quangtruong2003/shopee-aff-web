@@ -1,0 +1,185 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppSetting;
+use App\Models\Article;
+use App\Models\ArticleCategory;
+use App\Models\ProductSeoSnapshot;
+use App\Models\SeoMetadata;
+use App\Models\SeoRedirect;
+use App\Models\User;
+use App\Models\VoucherFeed;
+use Database\Seeders\ArticleSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class SeoExpansionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        AppSetting::current(fresh: true);
+        $this->app->instance('env', 'production');
+    }
+
+    public function test_override_controls_metadata_and_excludes_noindex_pages(): void
+    {
+        SeoMetadata::factory()->create(['title' => 'Tiêu đề quản trị', 'noindex' => true]);
+        $this->get('https://hoantienshopee.online/')->assertOk()->assertSee('Tiêu đề quản trị')->assertHeader('X-Robots-Tag', 'noindex, follow');
+        $this->get('https://hoantienshopee.online/sitemap-pages.xml')->assertOk()->assertDontSee('<loc>https://hoantienshopee.online/</loc>', false);
+    }
+
+    public function test_redirects_are_limited_to_known_public_routes(): void
+    {
+        SeoRedirect::factory()->create(['source_path' => '/old-guide', 'target_route' => 'articles.index']);
+        SeoRedirect::factory()->create(['source_path' => '/old-unsafe', 'target_route' => 'https://example.org']);
+        $this->get('/old-guide')->assertStatus(301)->assertRedirect(route('articles.index'));
+        $this->get('/old-unsafe')->assertNotFound();
+    }
+
+    public function test_verified_price_history_is_public_and_stale_products_are_excluded(): void
+    {
+        $p = ProductSeoSnapshot::factory()->create(['item_id' => '123456789', 'slug' => 'test-product']);
+        ProductSeoSnapshot::factory()->create(['item_id' => '999999999', 'observed_at' => now()->subDays(8)]);
+        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/test-product-123456789')->assertOk()->assertSee('180.000')->assertSee('200.000')->assertSee('rel="canonical" href="https://hoantienshopee.online/lich-su-gia-shopee/test-product-123456789"', false);
+        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/wrong-123456789')->assertStatus(301);
+        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/test-product-999999999')->assertNotFound();
+        $this->get('https://hoantienshopee.online/sitemap-products.xml')->assertOk()->assertSee($p->publicSlug())->assertDontSee('999999999');
+    }
+
+    public function test_admin_can_access_seo_center_and_non_admin_cannot(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => false]))->get('/admin/seo-center')->assertForbidden();
+        $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/admin/seo-center')->assertOk()->assertSee('URL sitemap');
+    }
+
+    public function test_article_changes_create_revision_and_require_review_again(): void
+    {
+        $category = ArticleCategory::factory()->create(['slug' => 'test-topic', 'name' => 'Chủ đề thực tế']);
+        $article = Article::factory()->published()->create(['slug' => 'reviewed-guide', 'article_category_id' => $category->id, 'title' => 'Bài gốc đã duyệt']);
+        $this->get('https://hoantienshopee.online/huong-dan/danh-muc/test-topic')->assertOk()->assertSee('Bài gốc đã duyệt');
+        $this->get('https://hoantienshopee.online/sitemap-categories.xml')->assertOk()->assertSee('/huong-dan/danh-muc/test-topic');
+        $this->get('https://hoantienshopee.online/rss.xml')->assertOk()->assertSee('Bài gốc đã duyệt');
+        $article->update(['title' => 'Bản sửa mới']);
+        $this->assertFalse($article->fresh()->reviewed);
+        $this->assertSame('Bài gốc đã duyệt', $article->revisions()->firstOrFail()->snapshot['title']);
+        $this->get('https://hoantienshopee.online/huong-dan/reviewed-guide')->assertNotFound();
+        $this->get('https://hoantienshopee.online/huong-dan/danh-muc/test-topic')->assertNotFound();
+        $article->update(['reviewed' => true]);
+        $this->get('https://hoantienshopee.online/huong-dan/reviewed-guide')->assertOk()->assertSee('Bản sửa mới');
+    }
+
+    public function test_voucher_landing_is_indexable_only_with_fresh_active_data(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => false]);
+        $url = 'https://hoantienshopee.online/ma-giam-gia-shopee/freeship';
+        $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
+        VoucherFeed::query()->create([
+            'source' => 'accesstrade',
+            'synced_at' => now(),
+            'items' => [[
+                'id' => 'ship-1', 'source' => 'accesstrade', 'title' => 'Freeship Shopee', 'description' => 'Giảm phí vận chuyển',
+                'code' => 'TESTSHIP', 'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHour()->timestamp,
+            ]],
+        ]);
+        $this->get($url)->assertOk()->assertSee('TESTSHIP')->assertHeaderMissing('X-Robots-Tag')->assertSee('rel="canonical" href="'.$url.'"', false);
+        $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertOk()->assertSee($url);
+        $this->travel(31)->minutes();
+        $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
+        $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertNotFound();
+    }
+
+    public function test_sync_only_persists_verified_public_price_fields(): void
+    {
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'SEO_TEST_KEY']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/offers/product-offer.php*' => Http::response(['status' => 'success', 'products' => [
+                ['itemId' => 123456789, 'shopId' => 123456, 'name' => 'Sản phẩm có dữ liệu', 'price' => 180000, 'commissionRate' => 0.15],
+                ['itemId' => 999999999, 'shopId' => 123456, 'name' => 'Sản phẩm thiếu lịch sử', 'price' => 180000],
+            ]]),
+            'https://data.addlivetag.com/price-tracking/history.php*' => fn ($request) => Http::response([
+                'items' => [[
+                    'status' => 'success',
+                    'price' => ['chart' => ['labels' => [now()->subDays(2)->toDateString(), now()->subDay()->toDateString()], 'price' => ($request['item_ids'] ?? null) === '999999999' ? [180000] : [200000, 180000]]],
+                    'commission' => ['confidential' => 'not-public'],
+                ]],
+            ]),
+        ]);
+        $this->artisan('seo:refresh-products', ['--limit' => 2])->assertSuccessful();
+        $this->assertDatabaseCount('product_seo_snapshots', 1);
+        $product = ProductSeoSnapshot::query()->firstOrFail();
+        $this->assertSame('123456789', $product->item_id);
+        $this->assertSame([200000, 180000], array_values($product->price_points));
+        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug())->assertOk()->assertDontSee('not-public');
+    }
+
+    public function test_analytics_is_opt_in_and_excludes_private_and_filtered_pages(): void
+    {
+        $origin = 'https://hoantienshopee.online';
+        $this->get($origin.'/')->assertOk()->assertDontSee('name="analytics-id"', false);
+        config(['seo.ga4_enabled' => true, 'seo.ga4_measurement_id' => 'G-SEO12345']);
+        $this->get($origin.'/')->assertOk()
+            ->assertSee('name="analytics-id" content="G-SEO12345"', false)
+            ->assertSee('name="analytics-page" content="'.$origin.'/"', false)
+            ->assertSee('data-analytics-consent hidden', false)
+            ->assertDontSee('googletagmanager.com/gtag/js', false);
+        $this->get($origin.'/login')->assertOk()->assertDontSee('name="analytics-page"', false);
+        $this->get($origin.'/ma-giam-gia-shopee?q=private')->assertOk()->assertDontSee('name="analytics-page"', false);
+        $this->get('https://preview.example.com/')->assertOk()->assertDontSee('name="analytics-id"', false);
+        $this->actingAs(User::factory()->create())->get($origin.'/')->assertOk()->assertDontSee('name="analytics-page"', false);
+        config(['seo.ga4_measurement_id' => 'not-a-measurement-id']);
+        $this->get($origin.'/')->assertOk()->assertDontSee('name="analytics-id"', false);
+    }
+
+    public function test_public_html_is_not_shared_cached_and_sitemaps_are_crawlable(): void
+    {
+        $origin = 'https://hoantienshopee.online';
+        $response = $this->get($origin.'/')->assertOk();
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->get($origin.'/sitemap.xml')->assertOk()->assertHeaderMissing('X-Robots-Tag');
+        $this->get($origin.'/sitemap-pages.xml')->assertOk()->assertHeaderMissing('X-Robots-Tag');
+    }
+
+    public function test_indexnow_submits_public_changes_only_and_retries_failed_submissions(): void
+    {
+        $origin = 'https://hoantienshopee.online';
+        $this->get($origin.'/indexnow-key.txt')->assertNotFound();
+        config(['seo.indexnow_key' => 'seo-test-key-123']);
+        $this->get($origin.'/indexnow-key.txt')->assertOk()->assertSee('seo-test-key-123');
+        $this->get('https://preview.example.com/indexnow-key.txt')->assertNotFound();
+        $article = Article::factory()->published()->create(['slug' => 'published-indexnow']);
+        Article::factory()->create(['slug' => 'private-indexnow']);
+        Http::preventStrayRequests();
+        Http::fake(['https://api.indexnow.org/indexnow' => Http::sequence()->push('', 429)->push('', 200)->push('', 202)]);
+        $this->artisan('seo:indexnow')->assertFailed();
+        $this->artisan('seo:indexnow')->assertSuccessful();
+        $this->artisan('seo:indexnow')->assertSuccessful();
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => in_array($origin.'/huong-dan/published-indexnow', $request['urlList'], true) && ! in_array($origin.'/huong-dan/private-indexnow', $request['urlList'], true) && $request['keyLocation'] === $origin.'/indexnow-key.txt');
+        $article->update(['status' => 'archived']);
+        $this->artisan('seo:indexnow')->assertSuccessful();
+        Http::assertSentCount(3);
+        $this->assertSame([$origin.'/huong-dan/published-indexnow'], Http::recorded()->last()[0]['urlList']);
+    }
+
+    public function test_deploy_article_seeder_is_idempotent_and_never_overwrites_reviewed_content(): void
+    {
+        $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
+        $this->assertDatabaseCount('articles', 10);
+        $this->assertDatabaseCount('article_categories', 3);
+        $this->assertSame(0, Article::query()->publiclyVisible()->count());
+        $article = Article::query()->where('slug', 'cach-tao-link-hoan-tien-shopee')->firstOrFail();
+        $article->update(['title' => 'Tiêu đề do quản trị chỉnh sửa', 'status' => 'published', 'reviewed' => true, 'published_at' => now()->subMinute()]);
+        $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
+        $this->assertDatabaseCount('articles', 10);
+        $this->assertSame('Tiêu đề do quản trị chỉnh sửa', $article->fresh()->title);
+        $this->assertSame(1, Article::query()->publiclyVisible()->count());
+    }
+}

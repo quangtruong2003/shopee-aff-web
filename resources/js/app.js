@@ -1,5 +1,6 @@
 import { animate } from 'motion/mini';
 import { renderHistoryView } from './price-history-chart';
+import { initAnalytics, pauseAnalytics } from './seo-analytics';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -385,7 +386,10 @@ export async function loadAjaxContainer(name, url, options = {}) {
         feedback.remove();
         if (container.dataset.syncUrl === 'true') {
             updateFilterTabs(container, target);
-            if (options.syncUrl && target.href !== location.href) history.pushState(null, '', target);
+            if (options.syncUrl && target.href !== location.href) {
+                pauseAnalytics();
+                history.pushState(null, '', target);
+            }
         }
         return true;
     } catch {
@@ -442,6 +446,7 @@ function initAjaxContainers() {
     });
 
     window.addEventListener('popstate', () => {
+        pauseAnalytics();
         for (const container of document.querySelectorAll('[data-ajax-container][data-sync-url="true"]')) {
             loadAjaxContainer(container.dataset.ajaxContainer, window.location.href);
         }
@@ -1487,6 +1492,7 @@ function initDealsWorkspace() {
 }
 
 function boot() {
+    initAnalytics();
     NavProgress.init();
     initFlashToasts();
     initCopyButtons();

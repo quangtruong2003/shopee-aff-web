@@ -42,6 +42,7 @@ class AdminPanelProvider extends PanelProvider
                 'Vận hành hoàn tiền',
                 'Thành viên & Ví',
                 'Cấu hình hệ thống',
+                'SEO & Nội dung',
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

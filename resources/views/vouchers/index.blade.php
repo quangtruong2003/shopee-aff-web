@@ -7,8 +7,13 @@
     <div class="voucher-page">
         <header class="voucher-page-head">
             <div>
-                <h1 class="page-title">Kho <span class="text-primary">voucher Shopee</span></h1>
-                <p class="page-description mt-2">Săn mã giảm giá và kiểm tra ưu đãi trước khi mua sắm.</p>
+                @if($landing ?? null)
+                    <h1 class="page-title">{{ $landing['title'] }}</h1>
+                    <p class="page-description mt-2">{{ $landing['guide'] }}</p>
+                @else
+                    <h1 class="page-title">Kho <span class="text-primary">voucher Shopee</span></h1>
+                    <p class="page-description mt-2">Săn mã giảm giá và kiểm tra ưu đãi trước khi mua sắm.</p>
+                @endif
             </div>
             <a class="btn btn-secondary" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kho mã trên Shopee <x-ui-icon name="external" /></a>
         </header>
@@ -154,6 +159,13 @@
                 <div class="voucher-pagination">{{ $vouchers->links() }}</div>
             @endif
         </section>
+
+        <nav class="flex flex-wrap gap-3 " aria-label="Hướng dẫn theo loại voucher">
+            <a class="text-link" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
+            @foreach(config('seo.voucher_categories') as $slug => $info)
+                <a class="text-link" href="{{ route('vouchers.category',['slug'=>$slug]) }}">{{ $info['title'] }}</a>
+            @endforeach
+        </nav>
 
         <aside class="voucher-note">
             <h2 class="font-semibold text-foreground">Lưu ý khi sử dụng voucher</h2>

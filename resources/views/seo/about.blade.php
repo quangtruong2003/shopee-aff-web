@@ -1,0 +1,24 @@
+@extends('layouts.app')
+@section('content')
+<article class="mx-auto max-w-3xl space-y-6 leading-relaxed">
+    <header>
+        <h1 class="page-title">Giới thiệu nền tảng Hoàn Tiền Shopee</h1>
+        <p class="page-description">Công cụ hỗ trợ mua sắm và theo dõi tiền hoàn từ đơn hàng đủ điều kiện.</p>
+    </header>
+    <section class="space-y-3">
+        <h2 class="section-title">Nền tảng hoạt động như thế nào?</h2>
+        <p>Chúng tôi cung cấp công cụ tạo liên kết tiếp thị, tra cứu ưu đãi, kiểm tra thông tin giá sản phẩm và theo dõi đơn hoàn tiền. Việc mua hàng, thanh toán và giao nhận diễn ra trên Shopee, không phải trên website này.</p>
+        <p>Website là nền tảng độc lập, không phải website chính thức của Shopee. Các liên kết có thể là liên kết tiếp thị; khi đơn hàng được ghi nhận đủ điều kiện, nền tảng có thể nhận hoa hồng và chia lại một phần theo chính sách hoàn tiền.</p>
+    </section>
+    <section class="space-y-3">
+        <h2 class="section-title">Minh bạch về ưu đãi</h2>
+        <p>Thông tin giá, voucher và hoàn tiền dự kiến có thể thay đổi theo dữ liệu từ nguồn cung cấp. Hãy kiểm tra giá cuối cùng và điều kiện áp dụng trên Shopee trước khi thanh toán.</p>
+        <p>Không cung cấp mật khẩu, OTP hoặc thông tin đăng nhập Shopee cho người khác để nhận hoàn tiền.</p>
+    </section>
+    <nav class="flex flex-wrap gap-3" aria-label="Tìm hiểu thêm">
+        <a class="btn btn-primary" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
+        <a class="btn btn-secondary" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
+        <a class="btn btn-secondary" href="{{ route('articles.index') }}">Hướng dẫn</a>
+    </nav>
+</article>
+@endsection
