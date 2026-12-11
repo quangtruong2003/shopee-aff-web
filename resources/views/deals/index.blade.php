@@ -9,14 +9,14 @@
             <div class="deals-intro-main">
                 <div class="deals-intro-copy">
                     <h1 class="page-title">Săn deal <span>hoàn tiền</span></h1>
-                    <p class="page-description">Khám phá sản phẩm và ưu đãi Shopee để nhận tiền hoàn khi mua sắm.</p>
+                    <p class="page-description">Khám phá sản phẩm và ưu đãi Shopee, kiểm tra giá và điều kiện nhận hoàn tiền trước khi mua sắm.</p>
                 </div>
                 <span class="deals-rate-pill num-tabular">
                     <x-ui-icon name="spark" />
                     @if ($isAdmin)
                         Admin · Hoàn <strong>{{ $cashbackRate }}%</strong> hoa hồng
                     @else
-                        Hoàn tiền tự động khi mở Shopee
+                        Hoàn tiền cho đơn đủ điều kiện
                     @endif
                 </span>
             </div>

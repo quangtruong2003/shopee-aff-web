@@ -40,6 +40,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --no-interaction
       - run: npm run build
+      - name: Enforce initial asset budgets
+        run: node .github/scripts/check-asset-budget.mjs
       - name: PHPUnit (SQLite)
         run: php artisan test --compact
       - run: npx playwright install --with-deps chromium

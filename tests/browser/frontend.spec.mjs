@@ -201,7 +201,7 @@ test('profile and wallet fit the viewport before a bank account is saved', async
 });
 
 test('renders rich AddLiveTag badges, breakdown, interactive price history chart, and Deals page without overflow', async ({ page, isMobile }) => {
-    await page.goto('/deals');
+    await page.goto('/san-deal-shopee');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Săn deal/i);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
@@ -243,7 +243,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
 
     let releaseDeals;
     const pendingDeals = new Promise((resolve) => { releaseDeals = resolve; });
-    await page.route(/\/deals\?.*tab=campaigns.*partial=1/, async (route) => {
+    await page.route(/\/san-deal-shopee\?.*tab=campaigns.*partial=1/, async (route) => {
         await pendingDeals;
         await route.fulfill({
             contentType: 'text/html; charset=utf-8',
@@ -251,7 +251,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
                 <div class="sp-storefront">
                     <aside class="sp-sidebar"><div class="sp-side-block"><h2 class="sp-side-heading">BỘ LỌC TÌM KIẾM</h2></div></aside>
                     <div class="sp-main">
-                        <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><div class="sp-sort-buttons"><a href="/deals" class="sp-sort-btn" data-active="true">Phổ Biến</a><a href="/deals?sort=2" class="sp-sort-btn">Hoa Hồng Cao</a></div></div>
+                        <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><div class="sp-sort-buttons"><a href="/san-deal-shopee" class="sp-sort-btn" data-active="true">Phổ Biến</a><a href="/san-deal-shopee?sort=2" class="sp-sort-btn">Hoa Hồng Cao</a></div></div>
                         <div class="sp-grid">${sampleCards}</div>
                     </div>
                 </div>`,

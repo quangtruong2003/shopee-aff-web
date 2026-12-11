@@ -1530,8 +1530,8 @@ class TelegramBotService
         }
 
         $dealsUrl = $keyword !== ''
-            ? $this->appUrl('/deals?tab=products&q='.rawurlencode($keyword))
-            : $this->appUrl('/deals');
+            ? $this->appUrl('/san-deal-shopee?tab=products&q='.rawurlencode($keyword))
+            : $this->appUrl('/san-deal-shopee');
         $buttons[] = [['text' => '🌐 Xem thêm trên Săn deal Web', 'url' => $dealsUrl]];
 
         $lines[] = "\n💡 <i>Bấm nút <b>Tạo link #1–#5</b> bên dưới để nhận ảnh và link hoàn tiền ngay.</i>";

@@ -29,9 +29,7 @@
     <meta name="theme-color" content="#fafaf9">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('brand/apple-touch-icon.png') }}">
-    <meta property="og:image" content="{{ asset('brand/logo-512.png') }}">
-    <title>@yield('title', $brandName . ' | Hoàn tiền Shopee')</title>
-    <meta name="description" content="@yield('description', $brandSlogan)">
+    <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền Shopee')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('head')
@@ -77,12 +75,33 @@
         @yield('content')
     </main>
 
-    <footer class="site-footer @if(! $supportUrl) site-footer-empty @endif">
-        @if ($supportUrl)
-            <div class="app-container site-footer-inner">
-                <span>{{ $brandName }}</span>
-                <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
-            </div>
+    <footer class="site-footer">
+        <div class="app-container site-footer-inner flex-wrap">
+            <span>{{ $brandName }}</span>
+            <nav aria-label="Thông tin và hỗ trợ" class="flex flex-wrap items-center gap-4">
+                <a href="{{ route('articles.index') }}">Hướng dẫn</a>
+                <a href="{{ route('seo.about') }}">Giới thiệu</a>
+                <a href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
+                <a href="{{ route('seo.price.index') }}">Lịch sử giá</a>
+                <a href="{{ route('seo.privacy') }}">Bảo mật</a>
+                <a href="{{ route('seo.terms') }}">Điều khoản</a>
+                <a href="{{ route('seo.contact') }}">Liên hệ</a>
+                @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
+                    <button type="button" class="text-link" data-analytics-preferences>Quyền riêng tư thống kê</button>
+                @endif
+                @if ($supportUrl)
+                    <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
+                @endif
+            </nav>
+        </div>
+        @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
+            <section data-analytics-consent hidden class="app-container py-3 space-y-2" aria-label="Cài đặt thống kê">
+                <p class="text-sm">Cho phép Google Analytics đo lượt xem các trang công khai? Không bắt buộc để dùng dịch vụ. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu</a>.</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-secondary" data-analytics-choice="denied">Không đồng ý</button>
+                    <button type="button" class="btn btn-primary" data-analytics-choice="granted">Đồng ý</button>
+                </div>
+            </section>
         @endif
     </footer>
 

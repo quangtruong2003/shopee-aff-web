@@ -14,3 +14,5 @@ jobs:
         with:
           persist-credentials: false
       - run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online
+      - name: Verify production SEO contracts
+        run: python3 .github/scripts/seo-smoke-test.py https://hoantienshopee.online

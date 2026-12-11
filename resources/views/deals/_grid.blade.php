@@ -368,7 +368,7 @@
                                     @if ($product['go_url'])
                                         <a href="{{ $product['go_url'] }}"
                                             target="_blank"
-                                            rel="noopener noreferrer nofollow"
+                                            rel="noopener noreferrer nofollow sponsored"
                                             class="sp-card-link"
                                             data-deal-go>
                                     @else
@@ -432,7 +432,7 @@
                                         <div class="sp-card-foot">
                                             <a href="{{ $product['go_url'] }}"
                                                 target="_blank"
-                                                rel="noopener noreferrer nofollow"
+                                                rel="noopener noreferrer nofollow sponsored"
                                                 class="sp-open-btn"
                                                 data-deal-go>
                                                 <span data-deal-go-label>Mở Shopee</span>
@@ -584,7 +584,7 @@
 
                                     @if ($targetUrl)
                                         <div class="sp-ticket-actions">
-                                            <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow" class="sp-ticket-open">
+                                            <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-ticket-open">
                                                 Mở Shopee <x-ui-icon name="external" />
                                             </a>
                                             <button type="button"
@@ -640,7 +640,7 @@
                                     </a>
                                 @endif
                                 @if ($shopOpenUrl)
-                                    <a href="{{ $shopOpenUrl }}" target="_blank" rel="noopener noreferrer nofollow" class="sp-open-btn sp-open-btn--standalone">
+                                    <a href="{{ $shopOpenUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn sp-open-btn--standalone">
                                         Mở Shopee <x-ui-icon name="external" />
                                     </a>
                                 @endif
