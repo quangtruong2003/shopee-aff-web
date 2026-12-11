@@ -1,0 +1,56 @@
+name: Backup production
+on:
+  schedule:
+    - cron: '17 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shopee-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Configure deploy SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/shopee_key"
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$HOME/.ssh/shopee_known_hosts"
+          cat > "$HOME/.ssh/shopee_config" <<EOF
+          Host shopee-vps
+              HostName $VPS_HOST
+              User $VPS_USER
+              Port $VPS_PORT
+              IdentityFile ~/.ssh/shopee_key
+              IdentitiesOnly yes
+              UserKnownHostsFile ~/.ssh/shopee_known_hosts
+              StrictHostKeyChecking yes
+              BatchMode yes
+              ConnectTimeout 20
+          EOF
+
+      - name: Backup MariaDB and verify integrity
+        run: |
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'flock -w 60 "$HOME/apps/shopee-aff-web/.deploy.lock" bash "$HOME/apps/shopee-aff-web/ops/backup-database.sh" "$HOME/apps/shopee-aff-web/current" daily'
+      - name: Public smoke test
+        run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online

@@ -1,62 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Shopee Aff Web
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Website hoàn tiền Shopee, chuyển đổi affiliate links, săn deal/voucher, ví hoàn tiền và quản trị Filament.
 
-## Shopee Product Data Hub
+Production: https://hoantienshopee.online
 
-Backend dữ liệu sản phẩm độc lập dành cho website hoàn tiền và Telegram Bot. Xem [hướng dẫn cài đặt, quản trị và tích hợp](product-data-hub/README.md).
+## Development
 
-## About Laravel
+Yêu cầu: PHP 8.5 (Laravel Herd trên Windows), Composer 2, Node.js 24, MariaDB/MySQL.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+1. Chạy `composer install` và `npm ci`.
+2. Sao chép `.env.example` thành `.env` nếu chưa tồn tại; chạy `php artisan key:generate` chỉ cho cài đặt mới.
+3. Tạo database local riêng, cấu hình `.env`, chạy `php artisan migrate` và `npm run build`.
+4. Herd phục vụ project tại https://shopee-aff-web.test; `npm run dev` chạy Vite.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+Nếu Windows CLI dùng sai PHP, đặt PATH cho terminal hiện tại:
+```powershell
+$env:PATH="$env:USERPROFILE\.config\herd\bin\php85;$env:PATH"
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Verification
 
-## Contributing
+```bash
+composer validate --strict --no-check-publish
+composer audit --locked
+vendor/bin/pint --test
+npm run lint
+npm run typecheck
+npm run build
+php artisan test --compact
+npx playwright install chromium
+npm run test:browser
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+PHPUnit mặc định dùng SQLite in-memory. CI cũng kiểm thử MariaDB 11.8 LTS độc lập; production đang chạy MariaDB 13.1. Browser tests dùng database SQLite tạm; không dùng production.
 
-## Code of Conduct
+## Production & recovery
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+GitHub Actions kiểm tra PR và main; chỉ deploy main sau khi toàn bộ CI thành công. LG Termux chạy Caddy, PHP-FPM, MariaDB, queue, scheduler và Cloudflare Tunnel. Tailscale chỉ dùng cho SSH/deployment.
 
-## Security Vulnerabilities
+- Shared data: `~/apps/shopee-aff-web/.env` và `storage/`.
+- Releases: `~/apps/shopee-aff-web/releases/`; `current` là symlink tới release đang chạy.
+- Database backup: `~/apps/shopee-aff-web/backups/`, gzip + SHA-256, giữ 30 ngày; chạy mỗi ngày qua GitHub Actions. Backup chứa dữ liệu nhạy cảm; cần bản sao mã hóa ngoài thiết bị.
+- Deploy: backup trước migration, kiểm tra origin và HTTPS public, rollback code nếu kích hoạt lỗi. Giữ tối đa 5 releases.
+- Manual rollback: workflow Rollback production, nhập release ID chính xác. Chỉ đổi code; migration và dữ liệu không tự rollback. Kiểm tra tương thích schema trước khi chạy. Phục hồi DB phải thực hiện riêng sau khi xác minh backup và lập kế hoạch tránh mất giao dịch mới.
+- Manual backup trên LG: `bash ~/apps/shopee-aff-web/ops/backup-database.sh`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Monitoring public chạy mỗi 6 giờ qua GitHub Actions; xem Actions khi có lỗi. GitHub schedule có thể trễ; không thay thế dịch vụ uptime realtime.
 
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Không commit `.env`, database dump, token hoặc private key. Cấu hình Google OAuth và Telegram theo domain production. Giữ `APP_DEBUG=false` và HTTPS cookie.

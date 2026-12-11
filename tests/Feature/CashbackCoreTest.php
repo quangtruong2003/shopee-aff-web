@@ -174,7 +174,7 @@ class CashbackCoreTest extends TestCase
             ."1. Áo khoác giảm 50%: https://shopee.vn/Ao-Khoac-i.111.222?utm_source=other\n"
             ."2. Tai nghe Bluetooth: https://vn.shp.ee/deal2!\n"
             ."3. Link trang chủ không phải SP: https://shopee.vn/flash_sale\n"
-            ."👉 Tham gia kênh Telegram: https://t.me/sandeal_demo";
+            .'👉 Tham gia kênh Telegram: https://t.me/sandeal_demo';
 
         $res = $service->convertBulkText($post, $admin, ConvertedLink::SOURCE_TELEGRAM, 'flash12');
 
@@ -571,7 +571,7 @@ class CashbackCoreTest extends TestCase
     private function makeTempXlsx(array $rows): string
     {
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'shopee_test_'.uniqid('', true).'.xlsx';
-        $writer = new XlsxWriter();
+        $writer = new XlsxWriter;
         $writer->openToFile($path);
         foreach ($rows as $row) {
             $writer->addRow(Row::fromValues($row));

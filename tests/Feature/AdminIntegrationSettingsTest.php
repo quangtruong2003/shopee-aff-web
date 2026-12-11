@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Filament\Pages\ManageSettings;
 use App\Models\AppSetting;
 use App\Models\User;
-use App\Services\TelegramBotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
