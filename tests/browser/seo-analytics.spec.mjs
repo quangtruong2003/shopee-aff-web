@@ -3,6 +3,16 @@ import { expect, test } from '@playwright/test';
 test('analytics requires consent, deduplicates page views, and stops on private pages', async ({ page }) => {
     let tagRequests = 0;
     const views = [];
+    const consentCalls = [];
+    const clicks = [];
+    await page.route('**/analytics/consent', async route => {
+        consentCalls.push(route.request().postDataJSON());
+        await route.fulfill({ status: 204 });
+    });
+    await page.route('**/analytics/click', async route => {
+        clicks.push(route.request().postDataJSON());
+        await route.fulfill({ status: 204 });
+    });
     await page.exposeFunction('recordSeoView', (event) => views.push(event));
     await page.addInitScript(() => {
         window.dataLayer = [];
@@ -15,7 +25,11 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     });
     await page.route('https://www.googletagmanager.com/**', async (route) => {
         tagRequests++;
-        await route.fulfill({ contentType: 'application/javascript', body: '' });
+        await route.fulfill({ contentType: 'application/javascript', body: `
+            for (const args of window.dataLayer) {
+                if (args[0] === 'get' && args[2] === 'client_id') args[3]('123456.789012');
+            }
+        ` });
     });
     // The local test environment intentionally has analytics disabled. Inject the
     // production metadata contract, without connecting to a real GA4 property.
@@ -37,9 +51,21 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.goto('/');
     await expect(page.locator('[data-analytics-consent]')).toBeVisible();
     expect(tagRequests).toBe(0);
+    expect(consentCalls).toHaveLength(0);
     await page.locator('[data-analytics-choice="granted"]').click();
     await expect.poll(() => tagRequests).toBe(1);
     await expect.poll(() => views.length).toBe(1);
+    await expect.poll(() => consentCalls[0]).toEqual({ granted: true, client_id: '123456.789012' });
+    await page.evaluate(() => {
+        const link = document.createElement('a');
+        link.dataset.analyticsLinkId = '123';
+        link.href = '#';
+        link.addEventListener('click', event => event.preventDefault());
+        document.body.append(link);
+        link.click();
+        link.remove();
+    });
+    await expect.poll(() => clicks).toEqual([{ link_id: 123 }]);
     await page.evaluate(() => window.dispatchEvent(new window.PageTransitionEvent('pageshow')));
     expect(views.length).toBe(1);
     await page.evaluate(() => document.querySelector('a[href$="/ma-giam-gia-shopee"]').click());
@@ -52,6 +78,7 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.goto('/');
     await page.locator('[data-analytics-preferences]').click();
     await page.locator('[data-analytics-choice="denied"]').click();
+    await expect.poll(() => consentCalls.at(-1)).toEqual({ granted: false });
     const count = tagRequests;
     await page.reload();
     expect(tagRequests).toBe(count);

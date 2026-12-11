@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
+use App\Services\SeoConversionTracker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -106,6 +107,9 @@ class SocialAuthController extends Controller
 
         Auth::login($user, true);
         $request->session()->regenerate();
+        if ($user->wasRecentlyCreated) {
+            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
+        }
 
         return redirect()
             ->intended(route('converter.index'))
@@ -191,6 +195,9 @@ class SocialAuthController extends Controller
 
         Auth::login($user, true);
         $request->session()->regenerate();
+        if ($user->wasRecentlyCreated) {
+            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
+        }
 
         return redirect()
             ->intended(route('converter.index'))

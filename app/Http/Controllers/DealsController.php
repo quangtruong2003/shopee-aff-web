@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
+use App\Services\SeoConversionTracker;
 use App\Services\ShopeeAffiliateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -402,6 +403,15 @@ class DealsController extends Controller
             }
 
             return redirect()->route('deals.index')->with('error', $e->getMessage());
+        }
+
+        if (! empty($result['converted_link_id'])) {
+            $linkId = (int) $result['converted_link_id'];
+            $tracker = app(SeoConversionTracker::class);
+            $tracker->capture($request, 'affiliate_link_created', $linkId, $linkId);
+            if (! $request->expectsJson() && $request->isMethod('GET')) {
+                $tracker->capture($request, 'affiliate_click', $linkId, $linkId);
+            }
         }
 
         $headers = [

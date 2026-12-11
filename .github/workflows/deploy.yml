@@ -63,6 +63,16 @@ jobs:
               ConnectTimeout 20
           EOF
 
+      - name: Provision GA4 server credential
+        env:
+          GA4_API_SECRET: ${{ secrets.GA4_API_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GA4_API_SECRET" ]]; then
+            echo "GA4_API_SECRET is not configured; refusing to overwrite the runtime credential." >&2
+            exit 1
+          fi
+          printf '%s' "$GA4_API_SECRET" | ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'set -eu; umask 077; dir="$HOME/apps/shopee-aff-web/storage/app/private"; mkdir -p "$dir"; tmp=$(mktemp "$dir/.ga4-secret.XXXXXX"); trap "rm -f -- \"$tmp\"" EXIT; cat > "$tmp"; test -s "$tmp"; chmod 600 "$tmp"; mv -f -- "$tmp" "$dir/ga4-api-secret"'
       - name: Install and activate release
         run: |
           release="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA"
@@ -78,6 +88,10 @@ jobs:
           rsync -az .github/scripts/ -e "ssh -F $HOME/.ssh/shopee_config" \
             "shopee-vps:apps/shopee-aff-web/releases/$release/ops/"
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash apps/shopee-aff-web/releases/$release/ops/deploy-termux.sh $release"
+
+      - name: Validate GA4 Measurement Protocol
+        run: |
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'cd "$HOME/apps/shopee-aff-web/current" && php artisan seo:send-conversions --validate --no-interaction'
 
       - name: Verify public site from GitHub runner
         run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online

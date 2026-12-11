@@ -10,4 +10,5 @@ Artisan::command('inspire', function () {
 
 Schedule::command('vouchers:sync')->everyTenMinutes()->withoutOverlapping(30);
 Schedule::command('seo:indexnow')->hourly()->environments(['production'])->withoutOverlapping(15);
+Schedule::command('seo:send-conversions')->everyFiveMinutes()->environments(['production'])->withoutOverlapping(10);
 Schedule::command('seo:refresh-products')->everySixHours()->withoutOverlapping(30)->when(fn (): bool => (bool) config('seo.product_sync_enabled'));

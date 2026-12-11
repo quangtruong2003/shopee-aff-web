@@ -67,7 +67,7 @@
         {{-- Left Column: Product Info + Highlighted Cashback Spotlight + Actions --}}
         <div class="result-col-product">
             <div class="result-product">
-                <a id="resultThumbLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
+                <a id="resultThumbLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
                     class="result-thumb" aria-label="Mở sản phẩm trên Shopee" tabindex="-1">
                     <img id="resultProductImage" @if($image) src="{{ $image }}" @endif alt="" width="104" height="104"
                         class="{{ $image ? '' : 'hidden' }}" decoding="async">
@@ -121,7 +121,7 @@
             @endif
 
             <div class="result-actions">
-                <a id="openLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                     Mở Shopee <x-ui-icon name="external" />
                 </a>
                 <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
