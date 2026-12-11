@@ -1,46 +1,104 @@
-@props([
-    'rows' => 4,
-    'variant' => 'order',
-])
+@props(['rows' => 4, 'variant' => 'order'])
 
-<div {{ $attributes->merge(['class' => 'space-y-3']) }} aria-hidden="true">
-    @for ($i = 0; $i < (int) $rows; $i++)
-        @if ($variant === 'compact')
-            <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 bg-white">
-                <div class="min-w-0 flex-1 space-y-2">
-                    <div class="shimmer h-4 w-3/4 max-w-[240px]"></div>
-                    <div class="shimmer-soft h-3 w-1/2 max-w-[160px]"></div>
-                </div>
-                <div class="shimmer h-9 w-24 rounded-lg shrink-0"></div>
-            </div>
-        @elseif ($variant === 'ledger')
-            <div class="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200/80 bg-white">
-                <div class="flex items-center gap-3 min-w-0 flex-1">
-                    <div class="shimmer w-9 h-9 rounded-xl shrink-0"></div>
-                    <div class="space-y-2 min-w-0 flex-1">
-                        <div class="shimmer h-4 w-48 max-w-full"></div>
-                        <div class="shimmer-soft h-3 w-32 max-w-full"></div>
+<div {{ $attributes->class('list-skeleton list-skeleton--'.$variant) }} aria-hidden="true">
+    @if ($variant === 'order')
+        <div class="sp-order-feed">
+            @for ($i = 0; $i < (int) $rows; $i++)
+                <div class="sp-order-card sp-order-card--skel">
+                    <div class="sp-order-head">
+                        <div class="sp-order-id-wrap">
+                            <div class="shimmer" style="height: 18px; width: 48px; border-radius: 2px;"></div>
+                            <div class="shimmer-soft" style="height: 14px; width: 108px;"></div>
+                            <div class="shimmer-soft" style="height: 12px; width: 86px;"></div>
+                        </div>
+                        <div class="shimmer-soft" style="height: 22px; width: 96px; border-radius: 999px;"></div>
+                    </div>
+                    <div class="sp-order-body">
+                        <div class="sp-order-thumb shimmer" style="border: 0;"></div>
+                        <div class="sp-order-info grid gap-2">
+                            <div class="shimmer" style="height: 15px; width: 86%; max-width: 340px;"></div>
+                            <div class="sp-order-pills">
+                                <div class="shimmer-soft" style="height: 18px; width: 108px; border-radius: 2px;"></div>
+                                <div class="shimmer-soft" style="height: 18px; width: 64px; border-radius: 2px;"></div>
+                            </div>
+                        </div>
+                        <div class="sp-order-price">
+                            <div class="shimmer-soft" style="height: 11px; width: 54px; margin-bottom: 4px;"></div>
+                            <div class="shimmer" style="height: 16px; width: 78px;"></div>
+                        </div>
+                    </div>
+                    <div class="sp-order-foot">
+                        <div class="sp-order-steps">
+                            <div class="shimmer-soft" style="height: 17px; width: 66px; border-radius: 999px;"></div>
+                            <div class="shimmer-soft" style="height: 17px; width: 68px; border-radius: 999px;"></div>
+                            <div class="shimmer-soft" style="height: 17px; width: 64px; border-radius: 999px;"></div>
+                        </div>
+                        <div class="sp-order-cashback">
+                            <div class="shimmer-soft" style="height: 13px; width: 52px;"></div>
+                            <div class="shimmer" style="height: 20px; width: 84px;"></div>
+                        </div>
                     </div>
                 </div>
-                <div class="space-y-2 text-right shrink-0">
-                    <div class="shimmer h-4 w-20 ml-auto"></div>
-                    <div class="shimmer-soft h-3 w-16 ml-auto"></div>
-                </div>
-            </div>
-        @else
-            <div class="p-4 rounded-xl border border-slate-200/80 bg-white space-y-3">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="space-y-2 min-w-0 flex-1">
-                        <div class="shimmer h-4 w-4/5 max-w-[300px]"></div>
-                        <div class="shimmer-soft h-3 w-36 max-w-full"></div>
+            @endfor
+        </div>
+    @elseif ($variant === 'withdrawals')
+        <div class="sp-wallet-feed">
+            @for ($i = 0; $i < (int) $rows; $i++)
+                <div class="sp-withdraw-item">
+                    <div class="sp-withdraw-head">
+                        <div class="sp-withdraw-code-wrap">
+                            <div class="shimmer" style="height: 18px; width: 46px; border-radius: 2px;"></div>
+                            <div class="shimmer-soft" style="height: 15px; width: 124px;"></div>
+                        </div>
+                        <div class="shimmer-soft" style="height: 22px; width: 102px; border-radius: 999px;"></div>
                     </div>
-                    <div class="shimmer h-6 w-24 rounded-full shrink-0"></div>
+                    <div class="shimmer-soft" style="height: 14px; width: 78%;"></div>
+                    <div class="sp-withdraw-metrics">
+                        <div class="grid gap-1.5">
+                            <div class="shimmer-soft" style="height: 11px; width: 62px;"></div>
+                            <div class="shimmer" style="height: 16px; width: 74px;"></div>
+                        </div>
+                        <div class="grid gap-1.5">
+                            <div class="shimmer-soft" style="height: 11px; width: 56px;"></div>
+                            <div class="shimmer" style="height: 16px; width: 78px;"></div>
+                        </div>
+                    </div>
+                    <div class="shimmer-soft" style="height: 12px; width: 92px;"></div>
                 </div>
-                <div class="flex items-center justify-between pt-2 border-t border-slate-100">
-                    <div class="shimmer-soft h-3.5 w-28"></div>
-                    <div class="shimmer h-4 w-24"></div>
+            @endfor
+        </div>
+    @elseif ($variant === 'ledger')
+        <div class="sp-ledger-feed">
+            @for ($i = 0; $i < (int) $rows; $i++)
+                <div class="sp-ledger-item">
+                    <div class="shimmer" style="width: 32px; height: 32px; border-radius: 999px;"></div>
+                    <div class="sp-ledger-main grid gap-1.5">
+                        <div class="sp-ledger-top">
+                            <div class="shimmer" style="height: 20px; width: 108px; border-radius: 999px;"></div>
+                            <div class="shimmer-soft" style="height: 17px; width: 72px; border-radius: 2px;"></div>
+                        </div>
+                        <div class="shimmer-soft" style="height: 13px; width: 82%; max-width: 240px;"></div>
+                        <div class="shimmer-soft" style="height: 11px; width: 92px;"></div>
+                    </div>
+                    <div class="sp-ledger-amount grid justify-items-end gap-1.5">
+                        <div class="shimmer" style="height: 16px; width: 72px;"></div>
+                        <div class="shimmer-soft" style="height: 11px; width: 62px;"></div>
+                    </div>
                 </div>
-            </div>
-        @endif
-    @endfor
+            @endfor
+        </div>
+    @else
+        <ul class="recent-links-list">
+            @for ($i = 0; $i < (int) $rows; $i++)
+                <li>
+                    <div class="recent-link-image shimmer" style="border: 0;"></div>
+                    <div class="recent-link-details grid gap-1.5">
+                        <div class="shimmer" style="height: 14px; width: 84%; max-width: 240px;"></div>
+                        <div class="shimmer-soft" style="height: 11px; width: 56%; max-width: 150px;"></div>
+                    </div>
+                    <div class="shimmer-soft" style="width: 34px; height: 34px; border-radius: 4px;"></div>
+                </li>
+            @endfor
+        </ul>
+    @endif
 </div>

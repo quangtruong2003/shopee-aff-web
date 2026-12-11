@@ -9,6 +9,8 @@ return [
     'open_api_secret' => env('SHOPEE_OPEN_API_SECRET'),
     'data_api_url' => env('SHOPEE_DATA_API_URL', 'https://data.addlivetag.com/product-data/product-data.php'),
     'data_api_key' => env('SHOPEE_DATA_API_KEY'),
+    'addlivetag_data_base_url' => env('ADDLIVETAG_DATA_BASE_URL', 'https://data.addlivetag.com'),
+    'addlivetag_api_base_url' => env('ADDLIVETAG_API_BASE_URL', 'https://addlivetag.com/api/v1'),
 
     'resolve_timeout_seconds' => 8,
     'max_redirect_hops' => 8,

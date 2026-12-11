@@ -20,6 +20,8 @@
                 'bin' => (string) ($bank['bin'] ?? ''),
                 'shortName' => (string) ($bank['shortName'] ?? $bank['short_name'] ?? $code),
                 'name' => (string) ($bank['name'] ?? $bank['shortName'] ?? $code),
+                'logo' => \App\Support\VietnamBanks::logoUrl($code),
+                'color' => \App\Support\VietnamBanks::brandColor($code),
             ];
         }
     }
@@ -30,11 +32,11 @@
     );
 @endphp
 
-<div class="account-bank-picker space-y-1.5" data-bank-picker data-placeholder="{{ $placeholder }}">
-    <label for="{{ $id }}_trigger" class="block text-sm font-semibold text-slate-800">
+<div class="bank-picker form-field" data-bank-picker data-placeholder="{{ $placeholder }}">
+    <label for="{{ $id }}_trigger">
         {{ $label }}
         @if ($required)
-            <span class="text-[#EE4D2D]" aria-hidden="true">*</span>
+            <span class="text-primary" aria-hidden="true">*</span>
         @endif
     </label>
 
@@ -61,44 +63,49 @@
             aria-invalid="{{ $error ? 'true' : 'false' }}"
             @if ($error) aria-describedby="{{ $id }}_error" @endif
             @disabled($disabled)
-            class="field-input flex items-center justify-between gap-2 text-left disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed {{ $error ? 'border-[#DC2626]' : '' }}"
+            class="field-input bank-trigger"
         >
-            <span
-                data-bank-trigger-label
-                class="truncate {{ $selectedBank ? 'text-slate-900 font-medium' : 'text-slate-400' }}"
-            >
-                @if ($selectedBank)
-                    {{ $selectedBank['shortName'] }} — {{ $selectedBank['name'] }}
-                @else
-                    {{ $placeholder }}
-                @endif
+            <span class="bank-trigger-main">
+                <span
+                    data-bank-trigger-logo
+                    class="bank-logo-box bank-logo-box--sm {{ $selectedBank ? '' : 'hidden' }}"
+                    @if ($selectedBank) style="--bank-brand: {{ $selectedBank['color'] }};" @endif
+                    aria-hidden="true"
+                >
+                    @if ($selectedBank)
+                        <img src="{{ $selectedBank['logo'] }}" alt="" class="bank-logo-img" loading="lazy" decoding="async"
+                            onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+                        <span class="bank-logo-fallback" hidden>{{ mb_substr($selectedBank['code'], 0, 4) }}</span>
+                    @endif
+                </span>
+                <span
+                    data-bank-trigger-label
+                    class="truncate {{ $selectedBank ? 'text-foreground font-medium' : 'text-muted-foreground' }}"
+                >
+                    @if ($selectedBank)
+                        {{ $selectedBank['shortName'] }} · {{ $selectedBank['name'] }}
+                    @else
+                        {{ $placeholder }}
+                    @endif
+                </span>
             </span>
 
-            <span class="inline-flex items-center gap-2 shrink-0">
+            <span class="inline-flex shrink-0 items-center gap-2 text-muted-foreground">
                 <span
                     data-bank-trigger-bin
-                    class="{{ $selectedBank ? '' : 'hidden' }} font-mono text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600"
+                    class="{{ $selectedBank ? '' : 'hidden' }} bank-bin num-tabular text-xs"
                 >
                     @if ($selectedBank)
                         BIN {{ $selectedBank['bin'] }}
                     @endif
                 </span>
-                <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                </svg>
+                <x-ui-icon name="chevron" />
             </span>
         </button>
 
-        {{-- Dropdown Panel --}}
-        <div
-            id="{{ $id }}_panel"
-            data-bank-panel
-            class="hidden absolute left-0 right-0 mt-1.5 z-30 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-2"
-        >
-            <div class="relative">
-                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
+        <div id="{{ $id }}_panel" data-bank-panel class="bank-panel hidden">
+            <div class="bank-search">
+                <x-ui-icon name="search" />
                 <input
                     type="search"
                     data-bank-search
@@ -107,15 +114,15 @@
                     aria-autocomplete="list"
                     aria-expanded="false"
                     aria-controls="{{ $id }}_list"
-                    placeholder="Gõ tên ngân hàng hoặc mã BIN..."
+                    placeholder="Tên ngân hàng hoặc mã BIN"
                     autocomplete="off"
-                    class="w-full min-h-[40px] pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#EE4D2D] focus:outline-none"
+                    class="field-input"
                 />
             </div>
 
-            <div id="{{ $id }}_list" data-bank-list role="listbox" aria-label="Ngân hàng phù hợp" class="max-h-60 overflow-y-auto space-y-0.5 pr-0.5"></div>
+            <div id="{{ $id }}_list" data-bank-list role="listbox" aria-label="Ngân hàng phù hợp" class="bank-list"></div>
 
-            <p data-bank-empty role="status" aria-live="polite" class="hidden py-4 text-center text-xs text-slate-500">
+            <p data-bank-empty role="status" aria-live="polite" class="field-hint hidden px-2 py-3">
                 Không tìm thấy ngân hàng phù hợp.
             </p>
         </div>
@@ -124,6 +131,6 @@
     <script type="application/json" data-banks-json>@json($normalizedBanks)</script>
 
     @if ($error)
-        <p id="{{ $id }}_error" class="account-form-error text-xs font-medium text-[#DC2626]" role="alert">{{ $error }}</p>
+        <p id="{{ $id }}_error" class="account-form-error" role="alert">{{ $error }}</p>
     @endif
 </div>

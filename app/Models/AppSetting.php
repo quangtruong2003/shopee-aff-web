@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -23,6 +24,11 @@ use Throwable;
     'shopee_open_api_secret',
     'shopee_data_api_url',
     'shopee_data_api_key',
+    'shopee_data_api_extra_keys',
+    'shopee_data_api_base_rate',
+    'shopee_data_api_cap_vnd',
+    'shopee_shortlink_enabled',
+    'shopee_shortlink_aff_id',
     'default_cashback_rate',
     'auto_unlock_completed',
     'first_withdrawal_min_vnd',
@@ -30,12 +36,15 @@ use Throwable;
     'withdrawal_fee_vnd',
     'bank_transfer_prefix',
     'last_reconciled_at',
+    'addlivetag_last_conversion_sync_at',
 ])]
 class AppSetting extends Model
 {
-    public const CACHE_KEY = 'app_settings.current.v2';
+    public const CACHE_KEY = 'app_settings.current.v3';
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
+
+    protected $hidden = ['shopee_data_api_key', 'shopee_data_api_extra_keys'];
 
     protected function casts(): array
     {
@@ -45,12 +54,17 @@ class AppSetting extends Model
             'google_client_secret' => 'encrypted',
             'shopee_open_api_secret' => 'encrypted',
             'shopee_data_api_key' => 'encrypted',
+            'shopee_data_api_extra_keys' => 'encrypted:array',
+            'shopee_data_api_base_rate' => 'float',
+            'shopee_data_api_cap_vnd' => 'integer',
+            'shopee_shortlink_enabled' => 'boolean',
             'default_cashback_rate' => 'integer',
             'auto_unlock_completed' => 'boolean',
             'first_withdrawal_min_vnd' => 'integer',
             'subsequent_withdrawal_min_vnd' => 'integer',
             'withdrawal_fee_vnd' => 'integer',
             'last_reconciled_at' => 'datetime',
+            'addlivetag_last_conversion_sync_at' => 'datetime',
         ];
     }
 
@@ -81,6 +95,10 @@ class AppSetting extends Model
             'shopee_open_api_secret' => null,
             'shopee_data_api_url' => null,
             'shopee_data_api_key' => null,
+            'shopee_data_api_base_rate' => null,
+            'shopee_data_api_cap_vnd' => null,
+            'shopee_shortlink_enabled' => false,
+            'shopee_shortlink_aff_id' => null,
             'default_cashback_rate' => 70,
             'auto_unlock_completed' => false,
             'first_withdrawal_min_vnd' => 50000,
@@ -88,6 +106,7 @@ class AppSetting extends Model
             'withdrawal_fee_vnd' => 0,
             'bank_transfer_prefix' => 'HOANTIEN',
             'last_reconciled_at' => null,
+            'addlivetag_last_conversion_sync_at' => null,
         ];
     }
 
@@ -113,7 +132,7 @@ class AppSetting extends Model
             return $model;
         }
 
-        $instance = new static();
+        $instance = new static;
         $instance->setRawAttributes($attributes, true);
         $instance->exists = true;
 
@@ -123,6 +142,7 @@ class AppSetting extends Model
     public static function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget('app_settings.current.v2');
         Cache::forget('app_settings.current.v1');
     }
 
@@ -237,9 +257,57 @@ class AppSetting extends Model
         return $dbVal !== '' ? $dbVal : trim((string) config('shopee.data_api_key', ''));
     }
 
+    /**
+     * @return list<string>
+     */
+    public function effectiveShopeeDataApiKeys(): array
+    {
+        try {
+            $extraKeys = $this->shopee_data_api_extra_keys ?? [];
+        } catch (DecryptException) {
+            $extraKeys = [];
+        }
+
+        $keys = array_map(trim(...), [$this->effectiveShopeeDataApiKey(), ...$extraKeys]);
+
+        return array_values(array_unique(array_filter($keys, fn (string $key): bool => $key !== '')));
+    }
+
     public function isShopeeDataApiConfigured(): bool
     {
-        return $this->effectiveShopeeDataApiKey() !== '' && $this->effectiveShopeeDataApiUrl() !== '';
+        return $this->effectiveShopeeDataApiKeys() !== [] && $this->effectiveShopeeDataApiUrl() !== '';
+    }
+
+    public function effectiveShopeeDataApiBaseRate(): ?float
+    {
+        $val = $this->shopee_data_api_base_rate;
+        if ($val === null || (float) $val <= 0) {
+            return null;
+        }
+
+        return round((float) $val, 2);
+    }
+
+    public function effectiveShopeeDataApiCapVnd(): ?int
+    {
+        $val = $this->shopee_data_api_cap_vnd;
+        if ($val === null || (int) $val <= 0) {
+            return null;
+        }
+
+        return (int) $val;
+    }
+
+    public function isShopeeShortlinkEnabled(): bool
+    {
+        return (bool) $this->shopee_shortlink_enabled && $this->effectiveShopeeDataApiKey() !== '';
+    }
+
+    public function effectiveShopeeShortlinkAffId(): ?string
+    {
+        $val = trim((string) ($this->shopee_shortlink_aff_id ?? ''));
+
+        return $val !== '' ? $val : null;
     }
 
     public function sanitizedTransferPrefix(): string

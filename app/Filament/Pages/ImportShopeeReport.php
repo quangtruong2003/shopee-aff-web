@@ -3,7 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Models\AppSetting;
+use App\Models\ImportBatch;
 use App\Models\User;
+use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeReportImportService;
 use BackedEnum;
 use DomainException;
@@ -25,9 +28,9 @@ class ImportShopeeReport extends Page
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Import báo cáo Shopee';
+    protected static ?string $navigationLabel = 'Import & Đồng bộ đơn';
 
-    protected static ?string $title = 'Import báo cáo Shopee (CSV / XLSX)';
+    protected static ?string $title = 'Import & Đồng bộ đơn Shopee';
 
     protected static ?string $slug = 'import-shopee-report';
 
@@ -43,6 +46,9 @@ class ImportShopeeReport extends Page
      */
     public ?array $preview = null;
 
+    /** @var 'file'|'api'|null */
+    public ?string $previewSource = null;
+
     public ?string $stagedRelativePath = null;
 
     public ?string $stagedOriginalName = null;
@@ -52,17 +58,47 @@ class ImportShopeeReport extends Page
      */
     public ?array $lastBatchSummary = null;
 
+    public string $syncFrom = '';
+
+    public string $syncTo = '';
+
+    public string $syncStatus = 'all';
+
+    public string $syncSubId = '';
+
+    public string $syncOrderId = '';
+
+    public bool $addLiveTagConfigured = false;
+
+    public ?string $lastApiSyncAt = null;
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    public ?array $apiSyncSummary = null;
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    public ?array $stagedApiFilters = null;
+
     public function mount(): void
     {
         $this->form->fill();
+
+        $settings = AppSetting::current(fresh: true);
+        $this->addLiveTagConfigured = $settings->effectiveShopeeDataApiKey() !== '';
+        $this->lastApiSyncAt = $settings->addlivetag_last_conversion_sync_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+        $this->syncFrom = now('Asia/Ho_Chi_Minh')->subDays(7)->format('Y-m-d');
+        $this->syncTo = now('Asia/Ho_Chi_Minh')->format('Y-m-d');
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema
             ->components([
-                Section::make('Bước 1: Tải lên báo cáo hoa hồng Shopee')
-                    ->description('Chấp nhận file .csv hoặc .xlsx xuất từ affiliate.shopee.vn (Tiếng Việt & Tiếng Anh). Hệ thống sẽ luôn chạy đối soát thử (Dry-run) trước khi ghi dữ liệu.')
+                Section::make('Cách 1: Tải lên tệp báo cáo hoa hồng Shopee (CSV / XLSX)')
+                    ->description('Chấp nhận file .csv hoặc .xlsx xuất từ affiliate.shopee.vn (Tiếng Việt & Tiếng Anh). Hệ thống luôn chạy đối soát thử (Dry-run) trước khi ghi dữ liệu.')
                     ->schema([
                         FileUpload::make('report_file')
                             ->label('Tệp báo cáo (.csv hoặc .xlsx)')
@@ -90,6 +126,8 @@ class ImportShopeeReport extends Page
     public function runDryRun(): void
     {
         $this->lastBatchSummary = null;
+        $this->apiSyncSummary = null;
+        $this->stagedApiFilters = null;
 
         $state = $this->form->getState();
         $rawPath = $state['report_file'] ?? null;
@@ -97,6 +135,7 @@ class ImportShopeeReport extends Page
 
         if ($relativePath === '' || ! Storage::disk('local')->exists($relativePath)) {
             $this->preview = null;
+            $this->previewSource = null;
 
             Notification::make()
                 ->title('Không tìm thấy tệp tải lên')
@@ -107,7 +146,6 @@ class ImportShopeeReport extends Page
             return;
         }
 
-        // Delete any previously staged file if a different one was uploaded
         if ($this->stagedRelativePath !== null && $this->stagedRelativePath !== $relativePath) {
             Storage::disk('local')->delete($this->stagedRelativePath);
         }
@@ -139,6 +177,7 @@ class ImportShopeeReport extends Page
             $result = $importService->dryRun($absolutePath, $originalName);
 
             $this->preview = $result;
+            $this->previewSource = 'file';
             $this->stagedRelativePath = $relativePath;
             $this->stagedOriginalName = $originalName;
 
@@ -158,6 +197,7 @@ class ImportShopeeReport extends Page
             }
         } catch (DomainException $e) {
             $this->preview = null;
+            $this->previewSource = null;
 
             Notification::make()
                 ->title('Không thể đọc báo cáo')
@@ -166,6 +206,7 @@ class ImportShopeeReport extends Page
                 ->send();
         } catch (Throwable $e) {
             $this->preview = null;
+            $this->previewSource = null;
 
             Notification::make()
                 ->title('Lỗi phân tích tệp báo cáo')
@@ -175,13 +216,65 @@ class ImportShopeeReport extends Page
         }
     }
 
-    public function canCommit(): bool
+    public function runApiSyncDryRun(): void
     {
-        if ($this->preview === null || $this->stagedRelativePath === null) {
-            return false;
+        $this->lastBatchSummary = null;
+
+        if (AppSetting::current(fresh: true)->effectiveShopeeDataApiKey() === '') {
+            Notification::make()
+                ->title('Chưa cấu hình AddLiveTag API Key chính')
+                ->body('Hãy dán API Key tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.')
+                ->warning()
+                ->send();
+
+            return;
         }
 
-        if (! Storage::disk('local')->exists($this->stagedRelativePath)) {
+        $filters = $this->buildApiSyncFilters();
+        $result = app(AddLiveTagConversionSyncService::class)->dryRun($filters);
+
+        if (! $result['ok'] || ! is_array($result['preview'])) {
+            $this->preview = null;
+            $this->previewSource = null;
+            $this->apiSyncSummary = null;
+            $this->stagedApiFilters = null;
+
+            Notification::make()
+                ->title('Không thể đồng bộ đơn từ AddLiveTag')
+                ->body($result['error'] ?? 'Lỗi không xác định khi gọi Conversion API.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if ($this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath)) {
+            Storage::disk('local')->delete($this->stagedRelativePath);
+        }
+
+        $this->stagedRelativePath = null;
+        $this->stagedOriginalName = null;
+        $this->preview = $result['preview'];
+        $this->previewSource = 'api';
+        $this->stagedApiFilters = $filters;
+        $this->apiSyncSummary = [
+            ...$result['summary'],
+            'fetched_pages' => $result['fetched_pages'],
+            'total_available' => $result['total_available'],
+            'truncated' => $result['truncated'],
+        ];
+
+        $p = $result['preview'];
+        Notification::make()
+            ->title('Xem trước đồng bộ AddLiveTag hoàn tất')
+            ->body("Lấy {$p['total_rows']} dòng đơn hàng (Mới: {$p['inserted_rows']}, Cập nhật: {$p['updated_rows']}, Clawback: {$p['clawback_rows']}).")
+            ->success()
+            ->send();
+    }
+
+    public function canCommit(): bool
+    {
+        if ($this->preview === null) {
             return false;
         }
 
@@ -189,7 +282,15 @@ class ImportShopeeReport extends Page
             return false;
         }
 
-        return empty($this->preview['errors'] ?? []);
+        if (! empty($this->preview['errors'] ?? [])) {
+            return false;
+        }
+
+        if ($this->previewSource === 'api') {
+            return is_array($this->stagedApiFilters);
+        }
+
+        return $this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath);
     }
 
     public function commitImport(): void
@@ -204,42 +305,43 @@ class ImportShopeeReport extends Page
             return;
         }
 
+        /** @var User|null $admin */
+        $admin = auth()->user();
+
+        if ($this->previewSource === 'api') {
+            $filters = $this->stagedApiFilters ?? $this->buildApiSyncFilters();
+            $res = app(AddLiveTagConversionSyncService::class)->commit($filters, $admin);
+
+            if (! $res['ok'] || $res['batch'] === null) {
+                Notification::make()
+                    ->title('Ghi đồng bộ đơn từ AddLiveTag thất bại')
+                    ->body($res['error'] ?? 'Lỗi không xác định.')
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+
+            $batch = $res['batch'];
+            $this->lastApiSyncAt = AppSetting::current(fresh: true)->addlivetag_last_conversion_sync_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+            $this->resetStagedState();
+            $this->recordLastBatchSummary($batch);
+
+            return;
+        }
+
         $relativePath = (string) $this->stagedRelativePath;
         $originalName = $this->stagedOriginalName ?? basename($relativePath);
         $absolutePath = Storage::disk('local')->path($relativePath);
 
         try {
-            /** @var User|null $admin */
-            $admin = auth()->user();
-
             /** @var ShopeeReportImportService $importService */
             $importService = app(ShopeeReportImportService::class);
             $batch = $importService->commit($absolutePath, $admin, $originalName);
 
             Storage::disk('local')->delete($relativePath);
             $this->resetStagedState();
-
-            $this->lastBatchSummary = [
-                'id' => $batch->id,
-                'filename' => $batch->filename,
-                'total_rows' => $batch->total_rows,
-                'inserted_rows' => $batch->inserted_rows,
-                'updated_rows' => $batch->updated_rows,
-                'cancelled_rows' => $batch->cancelled_rows,
-                'clawback_rows' => $batch->clawback_rows,
-                'skipped_rows' => $batch->skipped_rows,
-                'total_delta_vnd' => $batch->total_delta_vnd,
-                'url' => ImportBatchResource::getUrl('view', ['record' => $batch]),
-            ];
-
-            $deltaSign = $batch->total_delta_vnd >= 0 ? '+' : '';
-            $deltaFmt = $deltaSign.number_format($batch->total_delta_vnd, 0, ',', '.').'đ';
-
-            Notification::make()
-                ->title("Đã ghi báo cáo thành công — Đợt #{$batch->id}")
-                ->body("Tổng {$batch->total_rows} dòng · Mới: {$batch->inserted_rows} · Cập nhật: {$batch->updated_rows} · Hủy: {$batch->cancelled_rows} · Clawback: {$batch->clawback_rows} · Biến động: {$deltaFmt}")
-                ->success()
-                ->send();
+            $this->recordLastBatchSummary($batch);
         } catch (Throwable $e) {
             Notification::make()
                 ->title('Lỗi khi ghi báo cáo vào hệ thống')
@@ -258,11 +360,69 @@ class ImportShopeeReport extends Page
         $this->resetStagedState();
     }
 
+    /**
+     * @return array<string, string>
+     */
+    private function buildApiSyncFilters(): array
+    {
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncFrom))
+            ? trim($this->syncFrom)
+            : now('Asia/Ho_Chi_Minh')->subDays(7)->format('Y-m-d');
+        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncTo))
+            ? trim($this->syncTo)
+            : now('Asia/Ho_Chi_Minh')->format('Y-m-d');
+
+        $filters = [
+            'from' => $from,
+            'to' => $to,
+        ];
+
+        if ($this->syncStatus !== '' && $this->syncStatus !== 'all') {
+            $filters['status'] = $this->syncStatus;
+        }
+        if (trim($this->syncSubId) !== '') {
+            $filters['sub_id'] = trim($this->syncSubId);
+        }
+        if (trim($this->syncOrderId) !== '') {
+            $filters['order_id'] = trim($this->syncOrderId);
+        }
+
+        return $filters;
+    }
+
+    private function recordLastBatchSummary(ImportBatch $batch): void
+    {
+        $this->lastBatchSummary = [
+            'id' => $batch->id,
+            'filename' => $batch->filename,
+            'total_rows' => $batch->total_rows,
+            'inserted_rows' => $batch->inserted_rows,
+            'updated_rows' => $batch->updated_rows,
+            'cancelled_rows' => $batch->cancelled_rows,
+            'clawback_rows' => $batch->clawback_rows,
+            'skipped_rows' => $batch->skipped_rows,
+            'total_delta_vnd' => $batch->total_delta_vnd,
+            'url' => ImportBatchResource::getUrl('view', ['record' => $batch]),
+        ];
+
+        $deltaSign = $batch->total_delta_vnd >= 0 ? '+' : '';
+        $deltaFmt = $deltaSign.number_format($batch->total_delta_vnd, 0, ',', '.').'đ';
+
+        Notification::make()
+            ->title("Đã ghi đối soát thành công — Đợt #{$batch->id}")
+            ->body("Tổng {$batch->total_rows} dòng · Mới: {$batch->inserted_rows} · Cập nhật: {$batch->updated_rows} · Hủy: {$batch->cancelled_rows} · Clawback: {$batch->clawback_rows} · Biến động: {$deltaFmt}")
+            ->success()
+            ->send();
+    }
+
     private function resetStagedState(): void
     {
         $this->preview = null;
+        $this->previewSource = null;
         $this->stagedRelativePath = null;
         $this->stagedOriginalName = null;
+        $this->apiSyncSummary = null;
+        $this->stagedApiFilters = null;
         $this->data = [];
         $this->form->fill();
     }

@@ -52,6 +52,7 @@ class LinkConverterController extends Controller
             'recentLinks' => $recentLinks,
             'eligibility' => $eligibility,
             'telegramBotUsername' => $settings->effectiveTelegramBotUsername(),
+            'dataApiConfigured' => $settings->isShopeeDataApiConfigured(),
         ]);
     }
 
@@ -137,6 +138,16 @@ class LinkConverterController extends Controller
                     userCashbackRate: $rateSnapshot,
                 );
 
+                $finalAffiliateLink = $built['affiliate_link'];
+                $isShortAffiliateLink = false;
+                if ($settings->isShopeeShortlinkEnabled() && $built['country'] === 'vn') {
+                    $shortUrl = $service->tryShortenAffiliateLink($built['clean_landing_url'], $subIds, $settings);
+                    if ($shortUrl !== null) {
+                        $finalAffiliateLink = $shortUrl;
+                        $isShortAffiliateLink = true;
+                    }
+                }
+
                 $convertedLink = ConvertedLink::create([
                     'user_id' => $user?->id,
                     'affiliate_account_id' => $activeAccount?->id,
@@ -150,10 +161,12 @@ class LinkConverterController extends Controller
                     'product_rating' => $metadata['product_rating'],
                     'product_sales' => $metadata['product_sales'],
                     'shop_name' => $metadata['shop_name'],
+                    'category_name' => $metadata['category_name'] ?? null,
                     'estimated_commission_rate' => $metadata['estimated_commission_rate'],
+                    'is_xtra' => (bool) ($metadata['is_xtra'] ?? false),
                     'raw_input' => mb_substr(trim($validated['input']), 0, 2000),
                     'clean_landing_url' => $built['clean_landing_url'],
-                    'affiliate_link' => $built['affiliate_link'],
+                    'affiliate_link' => $finalAffiliateLink,
                     'sub_id' => $built['sub_id'] !== '' ? $built['sub_id'] : null,
                     'source' => ConvertedLink::SOURCE_WEB,
                     'cashback_rate_snapshot' => $rateSnapshot,
@@ -164,6 +177,8 @@ class LinkConverterController extends Controller
                 $result = [
                     ...$built,
                     ...$metadata,
+                    'affiliate_link' => $finalAffiliateLink,
+                    'is_short_affiliate_link' => $isShortAffiliateLink,
                     'source' => ConvertedLink::SOURCE_WEB,
                     'cashback_rate_snapshot' => $rateSnapshot,
                     'converted_link_id' => $convertedLink->id,
@@ -181,7 +196,7 @@ class LinkConverterController extends Controller
             return back()->withErrors(['input' => $e->getMessage()])->withInput();
         }
 
-        // Build response payload; hide sub_id for non-admins.
+        // Build response payload; keep internal payout rate (%) and commission breakdown confidential to admins.
         $publicResult = [
             'country' => $result['country'],
             'shop_id' => $result['shop_id'],
@@ -192,18 +207,29 @@ class LinkConverterController extends Controller
             'product_rating' => $result['product_rating'] ?? null,
             'product_sales' => $result['product_sales'] ?? null,
             'shop_name' => $result['shop_name'] ?? null,
-            'estimated_commission_rate' => $result['estimated_commission_rate'] ?? null,
+            'category_name' => $result['category_name'] ?? null,
+            'is_xtra' => (bool) ($result['is_xtra'] ?? false),
+            'data_warning' => $result['data_warning'] ?? null,
             'estimated_cashback_vnd' => $result['estimated_cashback_vnd'] ?? null,
             'metadata_source' => $result['metadata_source'] ?? 'id_only',
             'clean_landing_url' => $result['clean_landing_url'],
             'affiliate_id' => $result['affiliate_id'],
             'affiliate_link' => $result['affiliate_link'],
+            'is_short_affiliate_link' => (bool) ($result['is_short_affiliate_link'] ?? false),
             'was_short_link' => (bool) ($result['was_short_link'] ?? false),
-            'cashback_rate_percent' => (int) ($result['cashback_rate_snapshot'] ?? AppSetting::current()->default_cashback_rate),
             'converted_link_id' => $result['converted_link_id'] ?? null,
         ];
 
         if ($isAdmin) {
+            $publicResult['cashback_rate_percent'] = (int) ($result['cashback_rate_snapshot'] ?? AppSetting::current()->default_cashback_rate);
+            $publicResult['estimated_commission_rate'] = $result['estimated_commission_rate'] ?? null;
+            $publicResult['estimated_commission_vnd'] = $result['estimated_commission_vnd'] ?? null;
+            $publicResult['seller_rate_percent'] = $result['seller_rate_percent'] ?? null;
+            $publicResult['shopee_rate_percent'] = $result['shopee_rate_percent'] ?? null;
+            $publicResult['seller_com_vnd'] = $result['seller_com_vnd'] ?? null;
+            $publicResult['shopee_com_vnd'] = $result['shopee_com_vnd'] ?? null;
+            $publicResult['is_capped'] = (bool) ($result['is_capped'] ?? false);
+            $publicResult['data_source'] = $result['data_source'] ?? null;
             $publicResult['sub_id'] = $result['sub_id'] ?? '';
         }
 

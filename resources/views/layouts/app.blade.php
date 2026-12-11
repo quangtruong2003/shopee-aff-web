@@ -7,6 +7,7 @@
     $availableBalance = (int) ($authUser?->available_balance ?? 0);
     $navItems = [
         ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
+        ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
         ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
         ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
         ['account', 'Tài khoản', $authUser ? route('profile.edit') : route('login'), request()->routeIs('profile.*', 'login', 'register')],
@@ -24,7 +25,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#ee4d2d">
+    <meta name="theme-color" content="#fafaf9">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta property="og:image" content="{{ asset('brand/logo-512.png') }}">
@@ -42,8 +43,7 @@
     <header class="site-header">
         <div class="app-container site-header-inner">
             <a href="{{ route('converter.index') }}" class="site-brand">
-                <img src="{{ asset('brand/logo-mark.svg') }}" alt="" width="34" height="34">
-                <span>{{ $brandName }}</span>
+                <x-brand-logo size="sm" :name="$brandName" />
             </a>
             <nav aria-label="Điều hướng chính" class="desktop-nav">
                 @foreach ($navItems as [$icon, $label, $href, $active])
@@ -56,7 +56,6 @@
                         <a href="{{ route('filament.admin.pages.dashboard') }}" class="header-link">Quản trị</a>
                     @endif
                     <a href="{{ route('wallet.index') }}" class="header-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
-                        <x-ui-icon name="wallet" />
                         {{ number_format($availableBalance, 0, ',', '.') }}đ
                     </a>
                 @else
@@ -66,7 +65,7 @@
                         @unless (request()->routeIs('register'))
                             <a href="{{ route('register') }}" class="header-link desktop-register">Đăng ký</a>
                         @endunless
-                        <a href="{{ route('login') }}" class="btn btn-primary header-login">Đăng nhập</a>
+                        <a href="{{ route('login') }}" class="btn btn-secondary header-login">Đăng nhập</a>
                     @endif
                 @endauth
             </div>
@@ -81,7 +80,7 @@
         @if ($supportUrl)
             <div class="app-container site-footer-inner">
                 <span>{{ $brandName }}</span>
-                <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ</a>
+                <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
             </div>
         @endif
     </footer>

@@ -26,6 +26,8 @@ class TelegramBotService
     public function __construct(
         private readonly ShopeeAffiliateService $shopeeService,
         private readonly WalletService $walletService,
+        private readonly AddLiveTagClient $addLiveTag,
+        private readonly AddLiveTagConversionSyncService $conversionSync,
     ) {}
 
     /**
@@ -90,12 +92,17 @@ class TelegramBotService
                 'don' => $this->handleOrders($chatId, $user),
                 'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
                 'lichsu' => $this->handleRecentLinks($chatId, $user),
+                'deal' => $this->handleDeals($chatId, $user, $parsedCommand['args']),
+                'gia' => $this->handlePriceHistoryCommand($chatId, $user, $parsedCommand['args']),
                 'hotro' => $this->handleSupport($chatId, $user),
                 'web' => $this->handleWebMagicLogin($chatId, $user),
                 'myid' => $this->handleMyId($chatId, $user),
                 'thongke' => $this->handleAdminStats($chatId, $user),
                 'duyet' => $this->handleAdminPendingWithdrawals($chatId, $user),
                 'bulk' => $this->handleAdminBulkCommand($chatId, $user, $parsedCommand['args']),
+                'dongbo' => $this->handleAdminSyncCommand($chatId, $user, $parsedCommand['args']),
+                'thitruong' => $this->handleAdminMarketCommand($chatId, $user, $parsedCommand['args']),
+                'giolive' => $this->handleAdminLiveCartCommand($chatId, $user, $parsedCommand['args']),
                 default => $this->handleUnknownCommand($chatId, $user),
             };
 
@@ -158,6 +165,23 @@ class TelegramBotService
         }
 
         $response = Http::timeout(10)->post($this->apiUrl('sendPhoto'), $payload);
+
+        if (
+            $response->status() === 400
+            && ! empty($payload['reply_markup']['inline_keyboard'])
+            && str_contains(strtoupper((string) $response->body()), 'BUTTON_URL_INVALID')
+        ) {
+            $fallback = $this->downgradeLocalInlineButtons($payload['caption'], $payload['reply_markup']['inline_keyboard']);
+            $retryPayload = $payload;
+            $retryPayload['caption'] = mb_substr($fallback['text'], 0, 1024);
+            if ($fallback['keyboard'] !== []) {
+                $retryPayload['reply_markup'] = ['inline_keyboard' => $fallback['keyboard']];
+            } else {
+                unset($retryPayload['reply_markup']);
+            }
+            $response = Http::timeout(10)->post($this->apiUrl('sendPhoto'), $retryPayload);
+        }
+
         $json = $response->json();
 
         return is_array($json) ? $json : ['ok' => $response->successful(), 'status' => $response->status()];
@@ -353,6 +377,8 @@ class TelegramBotService
         $response = Http::timeout(10)->post($this->apiUrl('setMyCommands'), [
             'commands' => [
                 ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
+                ['command' => 'deal', 'description' => 'Săn deal Shopee hoàn tiền cao theo từ khóa'],
+                ['command' => 'gia', 'description' => 'Xem lịch sử biến động giá 90 ngày'],
                 ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
                 ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
                 ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
@@ -668,7 +694,10 @@ class TelegramBotService
             ? "\n\n🛠️ <b>Lệnh Quản trị:</b>\n"
                 ."• <code>/thongke</code> — Thống kê nhanh hệ thống\n"
                 ."• <code>/duyet</code> — Xem lệnh rút đang chờ duyệt VietQR\n"
-                ."• <code>/bulk &lt;sub2&gt; &lt;nội dung&gt;</code> — Đổi hàng loạt link giữ nguyên bài đăng"
+                ."• <code>/dongbo [ngày]</code> — Đồng bộ đơn từ AddLiveTag API\n"
+                ."• <code>/thitruong &lt;từ khóa&gt;</code> — Phân tích thị trường Shopee\n"
+                ."• <code>/giolive [hot|rising|commission]</code> — Gợi ý giỏ Shopee Live\n"
+                .'• <code>/bulk &lt;sub2&gt; &lt;nội dung&gt;</code> — Đổi hàng loạt link giữ nguyên bài đăng'
             : '';
 
         $customWelcome = trim((string) ($settings->telegram_welcome_message ?? ''));
@@ -688,6 +717,8 @@ class TelegramBotService
                 ."3. Nhấn nút <b>🛒 Mở Shopee mua ngay</b> và thanh toán trong cùng phiên.\n\n"
                 ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n\n"
                 ."⚡ <b>Lệnh nhanh:</b>\n"
+                ."• <code>/deal [từ khóa]</code> — Săn sản phẩm Shopee hoàn tiền cao\n"
+                ."• <code>/gia &lt;link/ID&gt;</code> — Xem lịch sử biến động giá 90 ngày\n"
                 ."• <code>/menu</code> — Bật bàn phím nút bấm 1 chạm\n"
                 ."• <code>/vi</code> — Xem số dư Chờ duyệt & Khả dụng\n"
                 ."• <code>/don</code> — Xem 5 đơn hoàn tiền gần nhất\n"
@@ -962,13 +993,15 @@ class TelegramBotService
     private function handleReplyMenu(int|string $chatId, User $user): void
     {
         $keyboard = [
-            ['💰 Ví tiền', '📦 Đơn hàng'],
-            ['💸 Rút tiền', '🔗 Link gần đây'],
-            ['🌐 Mở Web', '💬 Hỗ trợ'],
+            ['💰 Ví tiền', '🔥 Săn deal'],
+            ['📦 Đơn hàng', '💸 Rút tiền'],
+            ['🔗 Link gần đây', '🌐 Mở Web'],
+            ['💬 Hỗ trợ'],
         ];
 
         if ($user->is_admin) {
             $keyboard[] = ['📊 Thống kê', '🏦 Duyệt rút'];
+            $keyboard[] = ['🔄 Đồng bộ đơn'];
         }
 
         $this->sendReplyKeyboardMessage(
@@ -1016,9 +1049,10 @@ class TelegramBotService
             $priceChunk = $link->product_price_vnd
                 ? ' · ₫'.number_format((int) $link->product_price_vnd, 0, ',', '.')
                 : '';
+            $xtraTag = $link->is_xtra ? ' · ⚡Xtra' : '';
 
             $lines[] = "{$num}. <b>{$this->escapeHtml($displayName)}</b>\n"
-                ."   🎁 Hoàn <b>{$rate}%</b>{$priceChunk} · 🕒 {$time}";
+                ."   🎁 Hoàn <b>{$rate}%</b>{$priceChunk}{$xtraTag} · 🕒 {$time}";
 
             $btnLabel = $hasRealName
                 ? '🛒 Mua lại #'.$num.' · '.(mb_strlen($rawName) > 26 ? mb_substr($rawName, 0, 24).'…' : $rawName)
@@ -1066,7 +1100,7 @@ class TelegramBotService
             ->get();
 
         if ($pending->isEmpty()) {
-            $this->sendMessage($chatId, "✅ <b>Hiện không có lệnh rút tiền nào đang chờ duyệt.</b>");
+            $this->sendMessage($chatId, '✅ <b>Hiện không có lệnh rút tiền nào đang chờ duyệt.</b>');
 
             return;
         }
@@ -1185,12 +1219,51 @@ class TelegramBotService
             return;
         }
 
+        if (preg_match('/^price:(\d{5,20})$/', $data, $m)) {
+            $this->answerCallbackQuery($callbackId, 'Đang tải lịch sử giá 90 ngày...');
+            $this->sendPriceHistoryReport($chatId, $user, $m[1]);
+
+            return;
+        }
+
+        if (preg_match('/^deal:convert:(\d+):(\d+)$/', $data, $m)) {
+            $this->answerCallbackQuery($callbackId, 'Đang tạo link hoàn tiền...');
+            $this->sendChatAction($chatId, 'typing');
+            $this->handleSingleShopeeLink($chatId, $user, "https://shopee.vn/product/{$m[1]}/{$m[2]}");
+
+            return;
+        }
+
+        if ($data === 'sync:cancel') {
+            $this->answerCallbackQuery($callbackId, 'Đã hủy đồng bộ');
+            $this->sendMessage($chatId, '❎ Đã hủy thao tác đồng bộ đơn hàng.');
+
+            return;
+        }
+
+        if (preg_match('/^sync:confirm:(\d{1,2})$/', $data, $m)) {
+            if (! $user->is_admin) {
+                $this->answerCallbackQuery($callbackId, 'Chỉ dành cho Quản trị viên', true);
+
+                return;
+            }
+            $this->answerCallbackQuery($callbackId, 'Đang ghi đơn hàng vào sổ cái...');
+            $this->commitAdminSync($chatId, $user, max(1, min(30, (int) $m[1])));
+
+            return;
+        }
+
         $this->answerCallbackQuery($callbackId);
     }
 
     private function dispatchQuickButtonText(int|string $chatId, User $user, string $rawText): bool
     {
         return match ($rawText) {
+            '🔥 Săn deal' => (function () use ($chatId, $user): bool {
+                $this->handleDeals($chatId, $user, '');
+
+                return true;
+            })(),
             '💰 Ví tiền' => (function () use ($chatId, $user): bool {
                 $this->handleWallet($chatId, $user);
 
@@ -1228,6 +1301,11 @@ class TelegramBotService
             })(),
             '🏦 Duyệt rút' => (function () use ($chatId, $user): bool {
                 $this->handleAdminPendingWithdrawals($chatId, $user);
+
+                return true;
+            })(),
+            '🔄 Đồng bộ đơn' => (function () use ($chatId, $user): bool {
+                $this->handleAdminSyncCommand($chatId, $user, '7');
 
                 return true;
             })(),
@@ -1281,6 +1359,17 @@ class TelegramBotService
 
         $detailLines = ["🛍️ <b>{$this->escapeHtml($displayTitle)}</b>"];
 
+        if (! empty($result['is_xtra']) || ! empty($result['category_name'])) {
+            $badges = [];
+            if (! empty($result['is_xtra'])) {
+                $badges[] = '⚡ Hoa hồng Xtra';
+            }
+            if (! empty($result['category_name'])) {
+                $badges[] = '🏷️ '.$this->escapeHtml((string) $result['category_name']);
+            }
+            $detailLines[] = implode(' · ', $badges);
+        }
+
         if (! empty($result['shop_name'])) {
             $detailLines[] = '🏪 Gian hàng: <b>'.$this->escapeHtml((string) $result['shop_name']).'</b>';
         }
@@ -1291,6 +1380,18 @@ class TelegramBotService
                 $priceLine .= ' · Hoàn dự kiến: <b>~'.$this->formatVnd((int) $result['estimated_cashback_vnd']).'</b>';
             }
             $detailLines[] = $priceLine;
+        }
+
+        if (! empty($result['estimated_commission_rate']) && (! empty($result['seller_rate_percent']) || ! empty($result['shopee_rate_percent']))) {
+            $parts = [];
+            if (! empty($result['seller_rate_percent'])) {
+                $parts[] = 'Shop '.rtrim(rtrim(number_format((float) $result['seller_rate_percent'], 2, ',', ''), '0'), ',').'%';
+            }
+            if (! empty($result['shopee_rate_percent'])) {
+                $parts[] = 'Sàn '.rtrim(rtrim(number_format((float) $result['shopee_rate_percent'], 2, ',', ''), '0'), ',').'%';
+            }
+            $capTag = ! empty($result['is_capped']) ? ' (chạm trần Sàn)' : '';
+            $detailLines[] = '📊 Hoa hồng: <b>'.rtrim(rtrim(number_format((float) $result['estimated_commission_rate'], 2, ',', ''), '0'), ',').'%</b> ('.implode(' + ', $parts).')'.$capTag;
         }
 
         if (! empty($result['product_rating']) || ! empty($result['product_sales'])) {
@@ -1316,6 +1417,16 @@ class TelegramBotService
             [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
         ];
 
+        if (
+            AppSetting::current()->isShopeeDataApiConfigured()
+            && ($result['country'] ?? 'vn') === 'vn'
+            && ctype_digit((string) ($result['item_id'] ?? ''))
+        ) {
+            $buttons[] = [
+                ['text' => '📈 Lịch sử giá 90 ngày', 'callback_data' => "price:{$result['item_id']}"],
+            ];
+        }
+
         $productImage = trim((string) ($result['product_image'] ?? ''));
         if ($productImage !== '' && filter_var($productImage, FILTER_VALIDATE_URL)) {
             $photoRes = $this->sendPhoto($chatId, $productImage, $text, $buttons);
@@ -1325,6 +1436,386 @@ class TelegramBotService
         }
 
         $this->sendMessage($chatId, $text, $buttons);
+    }
+
+    private function handleDeals(int|string $chatId, User $user, string $args): void
+    {
+        $settings = AppSetting::current();
+        if (! $settings->isShopeeDataApiConfigured()) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Tính năng Săn deal chưa sẵn sàng</b>\n\nAdmin chưa cấu hình AddLiveTag API Key trong hệ thống."
+            );
+
+            return;
+        }
+
+        $this->sendChatAction($chatId, 'typing');
+        $keyword = trim($args);
+        $rate = $user->effectiveCashbackRate($settings);
+
+        $feed = $this->addLiveTag->getOffers('product', [
+            'keyword' => $keyword,
+            'sortType' => 2,
+            'page' => 1,
+            'limit' => 5,
+        ], $settings);
+
+        if (! $feed['ok']) {
+            $this->sendMessage($chatId, '⚠️ <b>Không tải được danh sách deal:</b> '.$this->escapeHtml((string) ($feed['error'] ?? 'Lỗi tạm thời.')));
+
+            return;
+        }
+
+        if ($feed['items'] === []) {
+            $this->sendMessage(
+                $chatId,
+                $keyword !== ''
+                    ? "🔍 Không tìm thấy sản phẩm hoàn cao cho từ khóa <b>{$this->escapeHtml($keyword)}</b>.\nThử từ khóa khác ngắn hơn như <code>/deal tai nghe</code> hoặc <code>/deal gia dụng</code>."
+                    : '🔍 Hiện chưa có sản phẩm ưu đãi nổi bật. Hãy thử tìm theo từ khóa như <code>/deal tai nghe</code>.'
+            );
+
+            return;
+        }
+
+        $header = $keyword !== ''
+            ? "🔥 <b>Top deal hoàn cao cho \"{$this->escapeHtml($keyword)}\"</b>"
+            : '🔥 <b>Top sản phẩm Shopee hoàn tiền cao</b>';
+        $lines = [$header."\n"];
+        $buttons = [];
+        $buttonRow = [];
+
+        foreach (array_slice($feed['items'], 0, 5) as $idx => $item) {
+            $num = $idx + 1;
+            $name = trim((string) ($item['name'] ?? 'Sản phẩm Shopee'));
+            if (mb_strlen($name) > 64) {
+                $name = mb_substr($name, 0, 61).'…';
+            }
+            $price = (int) ($item['price_vnd'] ?? 0);
+            $commRate = (float) ($item['commission_rate'] ?? 0);
+            $estCashback = ($price > 0 && $commRate > 0 && $rate > 0)
+                ? (int) floor($price * ($commRate / 100) * ($rate / 100))
+                : 0;
+
+            $meta = [];
+            if ($price > 0) {
+                $meta[] = '₫'.number_format($price, 0, ',', '.');
+            }
+            if ($commRate > 0) {
+                $meta[] = 'HH '.rtrim(rtrim(number_format($commRate, 2, ',', ''), '0'), ',').'%';
+            }
+            if ($estCashback > 0) {
+                $meta[] = 'Hoàn ~<b>'.$this->formatVnd($estCashback).'</b>';
+            }
+            if (! empty($item['rating'])) {
+                $meta[] = '⭐ '.number_format((float) $item['rating'], 1);
+            }
+
+            $lines[] = "{$num}. <b>{$this->escapeHtml($name)}</b>\n   ".implode(' · ', $meta);
+
+            if (! empty($item['shop_id']) && ! empty($item['item_id'])) {
+                $buttonRow[] = [
+                    'text' => "🛒 Tạo link #{$num}",
+                    'callback_data' => "deal:convert:{$item['shop_id']}:{$item['item_id']}",
+                ];
+                if (count($buttonRow) === 2) {
+                    $buttons[] = $buttonRow;
+                    $buttonRow = [];
+                }
+            }
+        }
+
+        if ($buttonRow !== []) {
+            $buttons[] = $buttonRow;
+        }
+
+        $dealsUrl = $keyword !== ''
+            ? $this->appUrl('/deals?tab=products&q='.rawurlencode($keyword))
+            : $this->appUrl('/deals');
+        $buttons[] = [['text' => '🌐 Xem thêm trên Săn deal Web', 'url' => $dealsUrl]];
+
+        $lines[] = "\n💡 <i>Bấm nút <b>Tạo link #1–#5</b> bên dưới để nhận ảnh và link hoàn tiền ngay.</i>";
+        $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
+    }
+
+    private function handlePriceHistoryCommand(int|string $chatId, User $user, string $args): void
+    {
+        $clean = trim($args);
+        if ($clean === '') {
+            $this->sendMessage(
+                $chatId,
+                "📈 <b>Tra cứu lịch sử biến động giá 90 ngày</b>\n\n"
+                ."Cú pháp: <code>/gia &lt;link Shopee hoặc item_id&gt;</code>\n"
+                .'Ví dụ: <code>/gia https://s.shopee.vn/5VXYfhicoc</code> hoặc <code>/gia 1589295236</code>'
+            );
+
+            return;
+        }
+
+        $this->sendChatAction($chatId, 'typing');
+        $itemId = '';
+
+        if (ctype_digit($clean) && strlen($clean) >= 5 && strlen($clean) <= 20) {
+            $itemId = $clean;
+        } else {
+            try {
+                $extracted = $this->shopeeService->extractUrl($clean);
+                $resolved = $this->shopeeService->resolveUrl($extracted);
+                $itemId = (string) ($resolved['item_id'] ?? '');
+            } catch (ShopeeLinkException $e) {
+                $this->sendMessage($chatId, '⚠️ <b>Không đọc được sản phẩm:</b> '.$this->escapeHtml($e->getMessage()));
+
+                return;
+            }
+        }
+
+        $this->sendPriceHistoryReport($chatId, $user, $itemId);
+    }
+
+    private function sendPriceHistoryReport(int|string $chatId, User $user, string $itemId): void
+    {
+        $settings = AppSetting::current();
+        if (! $settings->isShopeeDataApiConfigured()) {
+            $this->sendMessage($chatId, '⚠️ Hệ thống chưa cấu hình AddLiveTag API Key để tra cứu lịch sử giá.');
+
+            return;
+        }
+
+        $type = $user->is_admin ? 'both' : 'price';
+        $res = $this->addLiveTag->getPriceCommissionHistory($itemId, $type, 90, changesOnly: true, settings: $settings);
+
+        if (! $res['ok']) {
+            $this->sendMessage($chatId, '⚠️ <b>Không tải được lịch sử giá:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi tạm thời.')));
+
+            return;
+        }
+
+        $price = $res['price'] ?? null;
+        $chart = is_array($price['chart'] ?? null) ? $price['chart'] : null;
+        $labels = is_array($chart['labels'] ?? null) ? $chart['labels'] : [];
+        $prices = is_array($chart['price'] ?? null) ? $chart['price'] : [];
+        $stats = is_array($price['stats'] ?? null) ? $price['stats'] : [];
+        $allTime = is_array($price['allTime'] ?? null) ? $price['allTime'] : [];
+
+        if ($labels === [] || $prices === []) {
+            $this->sendMessage($chatId, "📈 Chưa có dữ liệu lịch sử giá 90 ngày cho sản phẩm <code>{$this->escapeHtml($itemId)}</code>.");
+
+            return;
+        }
+
+        $minPrice = (int) round((float) ($stats['min'] ?? min($prices)));
+        $maxPrice = (int) round((float) ($stats['max'] ?? max($prices)));
+        $avgPrice = (int) round((float) ($stats['avg'] ?? (array_sum($prices) / count($prices))));
+        $lastPrice = (int) round((float) ($stats['last'] ?? end($prices)));
+        $isLowest = ! empty($stats['isLowest']);
+
+        $lines = [
+            '📈 <b>Lịch sử giá 90 ngày</b>'.($isLowest ? ' · 🔥 <b>Đang giá thấp nhất!</b>' : ''),
+            "• Hiện tại: <b>{$this->formatVnd($lastPrice)}</b>",
+            "• Thấp nhất 90N: <b>{$this->formatVnd($minPrice)}</b>".(! empty($stats['minDate']) ? ' ('.$this->escapeHtml((string) $stats['minDate']).')' : ''),
+            "• Trung bình 90N: <b>{$this->formatVnd($avgPrice)}</b>",
+            "• Cao nhất 90N: <b>{$this->formatVnd($maxPrice)}</b>".(! empty($stats['maxDate']) ? ' ('.$this->escapeHtml((string) $stats['maxDate']).')' : ''),
+        ];
+
+        if (! empty($allTime['minPrice'])) {
+            $lines[] = '• Đáy mọi thời đại: <b>'.$this->formatVnd((int) round((float) $allTime['minPrice'])).'</b>';
+        }
+
+        $totalPoints = count($labels);
+        $startIdx = max(0, $totalPoints - 5);
+        $pointLines = [];
+        for ($i = $totalPoints - 1; $i >= $startIdx; $i--) {
+            $dt = $this->escapeHtml((string) $labels[$i]);
+            $pv = $this->formatVnd((int) round((float) ($prices[$i] ?? 0)));
+            $disc = (int) ($chart['discountPercent'][$i] ?? 0);
+            $pointLines[] = "  · {$dt}: <b>{$pv}</b>".($disc > 0 ? " (-{$disc}%)" : '');
+        }
+        $lines[] = "\n🗓️ <b>Mốc đổi giá gần nhất:</b>\n".implode("\n", $pointLines);
+
+        if ($user->is_admin && is_array($res['commission']['stats'] ?? null)) {
+            $cs = $res['commission']['stats'];
+            $cMin = rtrim(rtrim(number_format((float) ($cs['minTotalRatePercent'] ?? 0), 2, ',', ''), '0'), ',');
+            $cLast = rtrim(rtrim(number_format((float) ($cs['lastTotalRatePercent'] ?? 0), 2, ',', ''), '0'), ',');
+            $cMax = rtrim(rtrim(number_format((float) ($cs['maxTotalRatePercent'] ?? 0), 2, ',', ''), '0'), ',');
+            $lines[] = "\n🛠️ <b>Hoa hồng 90N (Admin):</b> Thấp <b>{$cMin}%</b> · Hiện tại <b>{$cLast}%</b> · Cao <b>{$cMax}%</b>";
+        }
+
+        $this->sendMessage($chatId, implode("\n", $lines));
+    }
+
+    private function handleAdminSyncCommand(int|string $chatId, User $user, string $args): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/dongbo</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        $days = ctype_digit(trim($args)) ? max(1, min(30, (int) trim($args))) : 7;
+        $from = now('Asia/Ho_Chi_Minh')->subDays($days)->format('Y-m-d');
+        $to = now('Asia/Ho_Chi_Minh')->format('Y-m-d');
+
+        $this->sendChatAction($chatId, 'typing');
+        $dry = $this->conversionSync->dryRun(['from' => $from, 'to' => $to]);
+        if (! $dry['ok'] || ! is_array($dry['preview'])) {
+            $this->sendMessage($chatId, '⚠️ <b>Không thể xem trước đồng bộ AddLiveTag:</b> '.$this->escapeHtml((string) ($dry['error'] ?? 'Lỗi không xác định.')));
+
+            return;
+        }
+
+        $p = $dry['preview'];
+        $s = $dry['summary'];
+        $delta = (int) ($p['total_delta_vnd'] ?? 0);
+        $deltaText = ($delta >= 0 ? '+' : '').$this->formatVnd($delta);
+
+        $text = "🔄 <b>Xem trước đồng bộ đơn AddLiveTag ({$days} ngày: {$from} → {$to})</b>\n\n"
+            .'• Tổng dòng đơn hàng: <b>'.number_format((int) $p['total_rows'])."</b>\n"
+            ."• Đơn mới: <b>{$p['inserted_rows']}</b> · Cập nhật: <b>{$p['updated_rows']}</b> · Hủy: <b>{$p['cancelled_rows']}</b> · Clawback: <b>{$p['clawback_rows']}</b>\n"
+            ."• Hoa hồng ròng (sau MCN): <b>{$this->formatVnd((int) $p['total_net_commission_vnd'])}</b>\n"
+            ."• Biến động tiền hoàn (Delta): <b>{$deltaText}</b>\n"
+            .'• GMV: <b>'.$this->formatVnd((int) round((float) ($s['gmv'] ?? 0))).'</b> · Click: <b>'.number_format((int) ($s['clicks'] ?? 0)).'</b>';
+
+        $buttons = [];
+        if ((int) $p['total_rows'] > 0 && empty($p['errors'])) {
+            $buttons[] = [
+                ['text' => "✅ Xác nhận ghi ({$days} ngày)", 'callback_data' => "sync:confirm:{$days}"],
+                ['text' => '❌ Hủy', 'callback_data' => 'sync:cancel'],
+            ];
+        }
+        $buttons[] = [['text' => '🛠️ Mở trang Import & Đồng bộ', 'url' => $this->appUrl('/admin/import-shopee-report')]];
+
+        $this->sendMessage($chatId, $text, $buttons);
+    }
+
+    private function commitAdminSync(int|string $chatId, User $admin, int $days): void
+    {
+        $from = now('Asia/Ho_Chi_Minh')->subDays($days)->format('Y-m-d');
+        $to = now('Asia/Ho_Chi_Minh')->format('Y-m-d');
+
+        $res = $this->conversionSync->commit(['from' => $from, 'to' => $to], $admin);
+        if (! $res['ok'] || $res['batch'] === null) {
+            $this->sendMessage($chatId, '⚠️ <b>Ghi đồng bộ thất bại:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi không xác định.')));
+
+            return;
+        }
+
+        $batch = $res['batch'];
+        $delta = (int) $batch->total_delta_vnd;
+        $deltaText = ($delta >= 0 ? '+' : '').$this->formatVnd($delta);
+
+        $this->sendMessage(
+            $chatId,
+            "✅ <b>Đồng bộ thành công — Đợt #{$batch->id}</b>\n\n"
+            ."• Khoảng ngày: <code>{$from} → {$to}</code>\n"
+            ."• Tổng: <b>{$batch->total_rows}</b> · Mới: <b>{$batch->inserted_rows}</b> · Cập nhật: <b>{$batch->updated_rows}</b> · Hủy: <b>{$batch->cancelled_rows}</b> · Clawback: <b>{$batch->clawback_rows}</b>\n"
+            ."• Biến động ví hoàn tiền: <b>{$deltaText}</b>",
+            [[['text' => '📋 Xem đợt Import', 'url' => $this->appUrl("/admin/import-batches/{$batch->id}")]]]
+        );
+    }
+
+    private function handleAdminMarketCommand(int|string $chatId, User $user, string $args): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/thitruong</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        $q = trim($args);
+        if ($q === '') {
+            $this->sendMessage($chatId, "🔍 <b>Phân tích thị trường Shopee (Admin)</b>\nCú pháp: <code>/thitruong &lt;từ khóa&gt;</code>\nVí dụ: <code>/thitruong kem chống nắng</code>");
+
+            return;
+        }
+
+        $this->sendChatAction($chatId, 'typing');
+        $res = $this->addLiveTag->searchMarket($q, ['limit' => 5, 'sort' => 'revenue_all']);
+        if (! $res['ok']) {
+            $this->sendMessage($chatId, '⚠️ <b>Phân tích thị trường thất bại:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi không xác định.')));
+
+            return;
+        }
+
+        $m = $res['market'] ?? [];
+        $hhi = (float) ($m['hhi'] ?? 0);
+        $hhiNote = $hhi < 0.15 ? 'phân tán' : ($hhi < 0.25 ? 'trung bình' : 'tập trung cao');
+
+        $lines = [
+            "🔍 <b>Thị trường: {$this->escapeHtml($q)}</b>",
+            '• Quy mô: <b>'.number_format((int) ($m['totalProducts'] ?? 0)).'</b> SP · <b>'.number_format((int) ($m['totalShops'] ?? 0)).'</b> shop · Có đơn: <b>'.number_format(((float) ($m['sellThroughRate'] ?? 0)) * 100, 1).'%</b>',
+            '• Doanh thu lũy kế: <b>'.$this->formatVnd((int) round((float) ($m['totalRevenue'] ?? 0))).'</b> ('.number_format((int) ($m['totalSold'] ?? 0)).' bán)',
+            '• Giá TB: <b>'.$this->formatVnd((int) round((float) ($m['avgPrice'] ?? 0))).'</b> · HH TB: <b>'.number_format(((float) ($m['avgCommissionRate'] ?? 0)) * 100, 1).'%</b> (Max '.number_format(((float) ($m['maxCommissionRate'] ?? 0)) * 100, 1).'%)',
+            '• HHI: <b>'.number_format($hhi, 4)."</b> ({$hhiNote}) · Blue Ocean: <b>".number_format((float) ($m['blueOceanScore'] ?? 0), 1).'/100</b>',
+        ];
+
+        $products = array_slice(is_array($res['products'] ?? null) ? $res['products'] : [], 0, 5);
+        if ($products !== []) {
+            $lines[] = "\n🏆 <b>Top sản phẩm dẫn đầu:</b>";
+            foreach ($products as $i => $p) {
+                $name = mb_substr(trim((string) ($p['productName'] ?? '-')), 0, 52);
+                $priceFmt = $this->formatVnd((int) round((float) ($p['price'] ?? 0)));
+                $commFmt = number_format(((float) ($p['commissionRate'] ?? 0)) * 100, 1).'%';
+                $sold30 = number_format((int) ($p['sold30d'] ?? $p['sales'] ?? 0));
+                $lines[] = ($i + 1).". {$this->escapeHtml($name)} — {$priceFmt} · HH {$commFmt} · {$sold30} bán";
+            }
+        }
+
+        $this->sendMessage($chatId, implode("\n", $lines), [
+            [['text' => '🛠️ Mở Công cụ AddLiveTag', 'url' => $this->appUrl('/admin/addlivetag-tools')]],
+        ]);
+    }
+
+    private function handleAdminLiveCartCommand(int|string $chatId, User $user, string $args): void
+    {
+        if (! $user->is_admin) {
+            $this->sendMessage($chatId, '⛔ Lệnh <code>/giolive</code> chỉ dành cho Quản trị viên.');
+
+            return;
+        }
+
+        $tokens = preg_split('/\s+/', trim($args), 2) ?: [];
+        $first = strtolower(trim((string) ($tokens[0] ?? '')));
+        $mode = in_array($first, ['hot', 'rising', 'commission'], true) ? $first : 'hot';
+        $keyword = in_array($first, ['hot', 'rising', 'commission'], true)
+            ? trim((string) ($tokens[1] ?? ''))
+            : trim($args);
+
+        $this->sendChatAction($chatId, 'typing');
+        $res = $this->addLiveTag->suggestLiveCart([
+            'mode' => $mode,
+            'q' => $keyword,
+            'limit' => 5,
+        ]);
+
+        if (! $res['ok']) {
+            $this->sendMessage($chatId, '⚠️ <b>Lấy gợi ý giỏ Live thất bại:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi không xác định.')));
+
+            return;
+        }
+
+        $modeLabel = match ($mode) {
+            'rising' => 'Đang tăng tốc (rising)',
+            'commission' => 'Hoa hồng cao (commission)',
+            default => 'Bán chạy nhất (hot)',
+        };
+
+        $lines = [
+            "🎥 <b>Gợi ý giỏ Shopee Live — {$modeLabel}</b>".($keyword !== '' ? " ({$this->escapeHtml($keyword)})" : ''),
+            '• Kho mẫu: <b>'.number_format((int) ($res['poolSize'] ?? 0)).'</b> SP'.(! empty($res['dataAsOf']) ? ' · Mốc: '.$this->escapeHtml((string) $res['dataAsOf']) : ''),
+        ];
+
+        $items = array_slice(is_array($res['items'] ?? null) ? $res['items'] : [], 0, 5);
+        foreach ($items as $i => $item) {
+            $name = mb_substr(trim((string) ($item['name'] ?? '-')), 0, 52);
+            $priceFmt = $this->formatVnd((int) round((float) ($item['price'] ?? 0)));
+            $commFmt = number_format(((float) ($item['commissionRate'] ?? 0)) * 100, 1).'%';
+            $sold7 = number_format((int) ($item['sold7d'] ?? 0));
+            $lines[] = ($i + 1).". <b>{$this->escapeHtml($name)}</b>\n   {$priceFmt} · HH {$commFmt} · 7N: {$sold7} bán · Điểm ".number_format((float) ($item['score'] ?? 0), 1);
+        }
+
+        $this->sendMessage($chatId, implode("\n\n", $lines), [
+            [['text' => '🎥 Mở giỏ Live đầy đủ & Copy cụm link', 'url' => $this->appUrl('/admin/addlivetag-tools')]],
+        ]);
     }
 
     private function sendShopeeHint(int|string $chatId): void

@@ -42,7 +42,26 @@
                         @if (! empty($dataApiStatus['rating']))
                             · ★ {{ number_format((float) $dataApiStatus['rating'], 1) }}
                         @endif
+                        @if (! empty($dataApiStatus['is_xtra']))
+                            · <strong>⚡ Xtra</strong>
+                        @endif
                     </div>
+                    @if (! empty($dataApiStatus['commission_rate']) || ! empty($dataApiStatus['category_name']))
+                        <div>
+                            @if (! empty($dataApiStatus['commission_rate']))
+                                Hoa hồng: <strong>{{ $dataApiStatus['commission_rate'] }}%</strong>
+                                @if (! empty($dataApiStatus['seller_rate_percent']) || ! empty($dataApiStatus['shopee_rate_percent']))
+                                    (Shop {{ $dataApiStatus['seller_rate_percent'] ?? 0 }}% + Sàn {{ $dataApiStatus['shopee_rate_percent'] ?? 0 }}%)
+                                @endif
+                            @endif
+                            @if (! empty($dataApiStatus['category_name']))
+                                · Danh mục: <strong>{{ $dataApiStatus['category_name'] }}</strong>
+                            @endif
+                            @if (! empty($dataApiStatus['data_source']))
+                                · Nguồn: <code>{{ $dataApiStatus['data_source'] }}</code>
+                            @endif
+                        </div>
+                    @endif
                     <div>Endpoint: <code>{{ $dataApiStatus['endpoint'] ?? '' }}</code></div>
                 @else
                     <div class="shopee-admin-settings__error">Lỗi: {{ $dataApiStatus['error'] ?? 'Không kết nối được API.' }}</div>
@@ -69,9 +88,6 @@
                     </x-filament::button>
                     <x-filament::button type="button" color="danger" size="sm" outlined icon="heroicon-o-trash" wire:click="deleteTelegramWebhook">
                         Xóa Webhook (Polling)
-                    </x-filament::button>
-                    <x-filament::button type="button" color="success" size="sm" outlined icon="heroicon-o-shopping-bag" wire:click="testShopeeDataApi">
-                        Kiểm tra Data API sản phẩm
                     </x-filament::button>
                 </div>
 

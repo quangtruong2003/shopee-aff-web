@@ -3,10 +3,12 @@
 namespace App\Filament\Pages;
 
 use App\Models\AppSetting;
+use App\Services\AddLiveTagClient;
 use App\Services\ShopeeProductMetadataService;
 use App\Services\TelegramBotService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -16,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
 
@@ -51,6 +54,10 @@ class ManageSettings extends Page
      * @var array<string, mixed>|null
      */
     public ?array $dataApiStatus = null;
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $dataApiKeyChecks = [];
 
     public function mount(): void
     {
@@ -234,33 +241,91 @@ class ManageSettings extends Page
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Lấy Tên, Ảnh & Giá sản phẩm (Shopee Data API / Open API)')
-                    ->description('Để hiển thị đầy đủ Tên sản phẩm, Giá bán, Đánh giá sao & Hoa hồng dự kiến ngay cả khi khách dán link rút gọn s.shopee.vn trên Web & Telegram. Hệ thống ưu tiên Shopee Open API chính chủ (nếu có), sau đó tự động dùng Product Data API (addlivetag.com).')
+                Section::make('Dữ liệu sản phẩm & API Shopee (AddLiveTag + Open API)')
+                    ->description('Hệ thống ưu tiên Shopee Affiliate Open API chính chủ nếu đã cấu hình, sau đó tự động dùng trọn bộ API từ addlivetag.com (Product Data, Lịch sử giá, Săn deal Offers, Rút gọn link, Đồng bộ đơn hàng, Phân tích thị trường & Giỏ Live).')
                     ->columns(2)
                     ->schema([
-                        TextInput::make('shopee_data_api_key')
-                            ->label('Shopee Data API Key (addlivetag.com — Miễn phí, dùng ngay)')
-                            ->password()
-                            ->revealable()
-                            ->placeholder('Dán X-API-Key tạo miễn phí tại https://addlivetag.com')
-                            ->helperText('Chưa có Shopee Open API? Đăng nhập addlivetag.com → mục API Key để lấy key cá nhân miễn phí rồi dán vào đây, sau đó bấm "Kiểm tra Data API sản phẩm".')
-                            ->maxLength(255),
+                        Section::make('API Key AddLiveTag')
+                            ->description('Tất cả key hợp lệ chia đều lượt tra cứu dữ liệu (Round Robin). Key chính vẫn dùng riêng cho rút gọn link và đồng bộ đơn theo tài khoản Affiliate.')
+                            ->columns(1)
+                            ->columnSpanFull()
+                            ->schema([
+                                TextInput::make('shopee_data_api_key')
+                                    ->label('Key chính')
+                                    ->password()
+                                    ->revealable()
+                                    ->trim()
+                                    ->maxLength(255)
+                                    ->placeholder('Nhập X-API-Key')
+                                    ->suffixAction($this->dataKeyTestAction())
+                                    ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Dùng cho mọi chức năng AddLiveTag.')),
 
-                        TextInput::make('shopee_data_api_url')
-                            ->label('URL Product Data API (tùy chọn)')
-                            ->placeholder(AppSetting::DEFAULT_SHOPEE_DATA_API_URL)
-                            ->url()
-                            ->helperText('Để trống sẽ tự dùng mặc định: '.AppSetting::DEFAULT_SHOPEE_DATA_API_URL)
-                            ->maxLength(500),
+                                Repeater::make('shopee_data_api_extra_keys')
+                                    ->label('Key bổ sung')
+                                    ->simple(TextInput::make('key')
+                                        ->label('X-API-Key')
+                                        ->password()
+                                        ->revealable()
+                                        ->trim()
+                                        ->required()
+                                        ->regex('/\A[!-~]+\z/')
+                                        ->maxLength(255)
+                                        ->placeholder('Nhập X-API-Key bổ sung')
+                                        ->suffixAction($this->dataKeyTestAction())
+                                        ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Chưa kiểm tra')))
+                                    ->defaultItems(0)
+                                    ->maxItems(10)
+                                    ->reorderable(false)
+                                    ->addActionLabel('Thêm key bổ sung')
+                                    ->helperText('Mỗi key đang hoạt động nhận một lượt theo vòng. Key gặp HTTP 429 được tạm nghỉ theo Retry-After; các key còn lại chia đều lượt. Kiểm tra từng key không lưu cài đặt và có thể sử dụng hạn mức API.'),
+
+                                TextInput::make('shopee_data_api_url')
+                                    ->label('URL Product Data API (tùy chọn)')
+                                    ->placeholder(AppSetting::DEFAULT_SHOPEE_DATA_API_URL)
+                                    ->url()
+                                    ->helperText('Để trống để dùng endpoint mặc định.')
+                                    ->maxLength(500),
+                            ]),
+
+                        TextInput::make('shopee_data_api_base_rate')
+                            ->label('Tier % Hoa hồng Sàn của tài khoản (base_rate — tùy chọn)')
+                            ->numeric()
+                            ->minValue(0)
+                            ->maxValue(50)
+                            ->step('0.01')
+                            ->suffix('%')
+                            ->placeholder('VD: 8 hoặc 3.5')
+                            ->helperText('Giúp chuẩn hóa % hoa hồng Sàn trên thẻ sản phẩm & biểu đồ lịch sử hoa hồng theo đúng tier tài khoản affiliate của bạn.'),
+
+                        TextInput::make('shopee_data_api_cap_vnd')
+                            ->label('Trần Hoa hồng Sàn VNĐ (cap — tùy chọn)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(500000)
+                            ->suffix('VNĐ')
+                            ->placeholder('40000')
+                            ->helperText('Trần hoa hồng Sàn mỗi đơn (mặc định 40.000đ, ví dụ nhập 20000 nếu tier tài khoản trần 20k). Không ảnh hưởng HH Xtra.'),
+
+                        Toggle::make('shopee_shortlink_enabled')
+                            ->label('Tạo link rút gọn s.shopee.vn qua AddLiveTag')
+                            ->helperText('Cần gắn cookie affiliate trên addlivetag.com. Khi bật sẽ tự tạo link ngắn s.shopee.vn/xxxx kèm sub1..sub5 và tự động quay về link an_redir nếu cookie hết hạn hoặc gặp giới hạn 429.')
+                            ->inline(false),
+
+                        TextInput::make('shopee_shortlink_aff_id')
+                            ->label('Affiliate ID dùng cho link rút gọn (tùy chọn)')
+                            ->placeholder('Để trống = tài khoản còn cookie đầu tiên')
+                            ->helperText('Chỉ cần điền nếu tài khoản addlivetag.com có nhiều cookie affiliate và bạn muốn chỉ định 1 Affiliate ID cụ thể.')
+                            ->maxLength(32),
 
                         TextInput::make('shopee_open_api_app_id')
-                            ->label('Shopee Open API App ID (chính chủ — tùy chọn)')
+                            ->label('Shopee Open API App ID (Chính chủ — ưu tiên #1 khi có)')
                             ->placeholder('173xxxxxxx')
-                            ->helperText('Chỉ cần điền khi tài khoản đã được Shopee duyệt Affiliate Open API.')
+                            ->helperText('Dự phòng cho sau này khi tài khoản được Shopee duyệt Affiliate Open API.')
                             ->maxLength(64),
 
                         TextInput::make('shopee_open_api_secret')
-                            ->label('Shopee Open API Secret (chính chủ — tùy chọn)')
+                            ->label('Shopee Open API Secret (Chính chủ — tùy chọn)')
                             ->password()
                             ->revealable()
                             ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
@@ -268,6 +333,76 @@ class ManageSettings extends Page
                     ]),
             ])
             ->statePath('data');
+    }
+
+    private function dataKeyTestAction(): Action
+    {
+        return Action::make('testDataKey')
+            ->label('Kiểm tra')
+            ->icon(Heroicon::OutlinedSignal)
+            ->color('gray')
+            ->button()
+            ->outlined()
+            ->tooltip('Kiểm tra riêng key này, không lưu cấu hình')
+            ->action(function (Action $action): void {
+                $component = $action->getSchemaComponent();
+
+                if ($component instanceof TextInput) {
+                    $this->checkDataKey((string) $component->getState());
+                }
+            });
+    }
+
+    private function dataKeyCheckText(string $key, string $fallback): string
+    {
+        return $this->dataApiKeyChecks[$this->dataKeyCheckId($key)] ?? $fallback;
+    }
+
+    private function dataKeyCheckId(string $key): string
+    {
+        return hash('sha256', trim($key)."\0".trim((string) ($this->data['shopee_data_api_url'] ?? ''))."\0".(string) ($this->data['shopee_data_api_base_rate'] ?? '')."\0".(string) ($this->data['shopee_data_api_cap_vnd'] ?? ''));
+    }
+
+    private function checkDataKey(string $key): void
+    {
+        abort_unless(auth()->user()?->is_admin, 403);
+
+        $key = trim($key);
+        if ($key === '' || strlen($key) > 255 || ! preg_match('/\A[!-~]+\z/', $key)) {
+            Notification::make()->title('Nhập API key hợp lệ trước khi kiểm tra.')->warning()->send();
+
+            return;
+        }
+
+        $settings = new AppSetting([
+            'shopee_data_api_url' => trim((string) ($this->data['shopee_data_api_url'] ?? '')) ?: null,
+            'shopee_data_api_base_rate' => is_numeric($this->data['shopee_data_api_base_rate'] ?? null) ? (float) $this->data['shopee_data_api_base_rate'] : null,
+            'shopee_data_api_cap_vnd' => is_numeric($this->data['shopee_data_api_cap_vnd'] ?? null) ? (int) $this->data['shopee_data_api_cap_vnd'] : null,
+        ]);
+
+        $started = hrtime(true);
+        $result = app(AddLiveTagClient::class)->getProductData('1589295236', $settings, onlyApiKey: $key);
+        $elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
+        $status = $result['http_status'] ?? null;
+        $message = $result['ok'] ? 'Kết nối thành công' : match ($status) {
+            401, 403 => 'Key không hợp lệ hoặc thiếu quyền',
+            429 => 'Đã chạm giới hạn API',
+            200 => 'API phản hồi nhưng dữ liệu không hợp lệ',
+            null => 'Không kết nối được API',
+            default => 'API trả về lỗi',
+        };
+        $detail = $message.($status !== null ? " · HTTP {$status}" : '')." · {$elapsed} ms · ".now()->format('H:i:s d/m/Y');
+        $this->dataApiKeyChecks = array_slice([...$this->dataApiKeyChecks, $this->dataKeyCheckId($key) => $detail], -20, preserve_keys: true);
+
+        $notification = Notification::make()->title($message)->body($detail);
+        if ($result['ok']) {
+            $notification->success();
+        } elseif ($status === 429) {
+            $notification->warning();
+        } else {
+            $notification->danger();
+        }
+        $notification->send();
     }
 
     public function save(): void
@@ -373,7 +508,7 @@ class ManageSettings extends Page
         if (! empty($res['ok'])) {
             Notification::make()
                 ->title('Đã đồng bộ Menu lệnh Telegram')
-                ->body('Khách hàng đã có thể bấm nút Menu (/) để chọn nhanh /start, /vi, /don, /rut, /web, /myid.')
+                ->body('Khách hàng đã có thể bấm nút Menu (/) để chọn nhanh /start, /deal, /gia, /vi, /don, /rut, /web, /myid.')
                 ->success()
                 ->send();
 
@@ -574,7 +709,7 @@ class ManageSettings extends Page
         if (! $setting->isShopeeDataApiConfigured()) {
             Notification::make()
                 ->title('Chưa nhập Shopee Data API Key')
-                ->body('Hãy tạo API Key miễn phí tại addlivetag.com rồi dán vào ô "Shopee Data API Key" trước khi kiểm tra.')
+                ->body('Hãy tạo API Key tại addlivetag.com rồi nhập key chính hoặc key bổ sung trước khi kiểm tra.')
                 ->warning()
                 ->send();
 
@@ -612,6 +747,12 @@ class ManageSettings extends Page
             'price_formatted' => $priceFormatted,
             'rating' => $product['product_rating'] ?? null,
             'sales' => $product['product_sales'] ?? null,
+            'category_name' => $product['category_name'] ?? null,
+            'is_xtra' => (bool) ($product['is_xtra'] ?? false),
+            'commission_rate' => $product['estimated_commission_rate'] ?? null,
+            'seller_rate_percent' => $product['seller_rate_percent'] ?? null,
+            'shopee_rate_percent' => $product['shopee_rate_percent'] ?? null,
+            'data_source' => $product['data_source'] ?? null,
             'checked_at' => now()->format('H:i:s d/m/Y'),
         ];
 
@@ -701,6 +842,11 @@ class ManageSettings extends Page
             'shopee_open_api_secret' => filled($state['shopee_open_api_secret'] ?? null) ? trim((string) $state['shopee_open_api_secret']) : null,
             'shopee_data_api_url' => filled($state['shopee_data_api_url'] ?? null) ? trim((string) $state['shopee_data_api_url']) : null,
             'shopee_data_api_key' => filled($state['shopee_data_api_key'] ?? null) ? trim((string) $state['shopee_data_api_key']) : null,
+            'shopee_data_api_extra_keys' => array_values(array_unique($state['shopee_data_api_extra_keys'] ?? [])) ?: null,
+            'shopee_data_api_base_rate' => filled($state['shopee_data_api_base_rate'] ?? null) ? round((float) $state['shopee_data_api_base_rate'], 2) : null,
+            'shopee_data_api_cap_vnd' => filled($state['shopee_data_api_cap_vnd'] ?? null) ? (int) $state['shopee_data_api_cap_vnd'] : null,
+            'shopee_shortlink_enabled' => (bool) ($state['shopee_shortlink_enabled'] ?? false),
+            'shopee_shortlink_aff_id' => filled($state['shopee_shortlink_aff_id'] ?? null) ? trim((string) $state['shopee_shortlink_aff_id']) : null,
             'default_cashback_rate' => (int) $state['default_cashback_rate'],
             'auto_unlock_completed' => (bool) ($state['auto_unlock_completed'] ?? false),
             'first_withdrawal_min_vnd' => (int) $state['first_withdrawal_min_vnd'],
@@ -731,6 +877,11 @@ class ManageSettings extends Page
             'shopee_open_api_secret' => $setting->shopee_open_api_secret,
             'shopee_data_api_url' => $setting->shopee_data_api_url,
             'shopee_data_api_key' => $setting->shopee_data_api_key,
+            'shopee_data_api_extra_keys' => $setting->shopee_data_api_extra_keys ?? [],
+            'shopee_data_api_base_rate' => $setting->shopee_data_api_base_rate,
+            'shopee_data_api_cap_vnd' => $setting->shopee_data_api_cap_vnd,
+            'shopee_shortlink_enabled' => (bool) $setting->shopee_shortlink_enabled,
+            'shopee_shortlink_aff_id' => $setting->shopee_shortlink_aff_id,
             'default_cashback_rate' => $setting->default_cashback_rate,
             'auto_unlock_completed' => (bool) $setting->auto_unlock_completed,
             'first_withdrawal_min_vnd' => $setting->first_withdrawal_min_vnd,

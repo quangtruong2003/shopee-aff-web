@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
+use App\Models\User;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +97,8 @@ class ShopeeProductCardTest extends TestCase
         AppSetting::current(fresh: true)->update([
             'default_cashback_rate' => 70,
             'shopee_data_api_key' => 'ADDLIVETAG_KEY_SECRET_999',
+            'shopee_data_api_base_rate' => 8.0,
+            'shopee_data_api_cap_vnd' => 20000,
         ]);
 
         // Verify encrypted storage in DB.
@@ -110,6 +113,8 @@ class ShopeeProductCardTest extends TestCase
                 'status' => 'success',
                 'productInfo' => [
                     'itemId' => 45364504028,
+                    'catId' => 100635,
+                    'catName' => 'Thiết bị âm thanh',
                     'productName' => 'Tai Nghe Bluetooth Chống Ồn Chủ Động ANC Chính Hãng',
                     'image' => 'vn-11134207-7r98o-samplehash123',
                     'price' => 122200,
@@ -119,16 +124,22 @@ class ShopeeProductCardTest extends TestCase
                     'commission' => 21996,
                     'sellerComFinal' => 16497,
                     'shopeeComFinal' => 5499,
+                    'sellerRatePercent' => 13.5,
+                    'shopeeRatePercent' => 4.5,
+                    'totalRatePercent' => 18.0,
+                    'isXtra' => true,
+                    'isCapped' => false,
                     'dataSource' => 'db',
                 ],
             ], 200),
         ]);
 
-        $res = $this->postJson(route('converter.convert'), [
+        // 1. Guest/regular user receives estimated_cashback_vnd but NEVER internal rate/commission breakdown
+        $guestRes = $this->postJson(route('converter.convert'), [
             'input' => 'https://s.shopee.vn/5VXYfhicoc',
         ]);
 
-        $res->assertOk()
+        $guestRes->assertOk()
             ->assertJson([
                 'ok' => true,
                 'shop_id' => '1806348695',
@@ -139,56 +150,84 @@ class ShopeeProductCardTest extends TestCase
                 'product_rating' => 4.8,
                 'product_sales' => 990,
                 'shop_name' => 'Audio Official Mall',
-                'estimated_commission_rate' => 18.0,
+                'category_name' => 'Thiết bị âm thanh',
+                'is_xtra' => true,
                 // floor(21996 * 70%) = 15397
                 'estimated_cashback_vnd' => 15397,
                 'metadata_source' => 'data_api',
+            ])
+            ->assertJsonMissingPath('cashback_rate_percent')
+            ->assertJsonMissingPath('estimated_commission_rate')
+            ->assertJsonMissingPath('seller_rate_percent')
+            ->assertJsonMissingPath('shopee_rate_percent')
+            ->assertJsonMissingPath('seller_com_vnd')
+            ->assertJsonMissingPath('shopee_com_vnd');
+
+        // 2. Admin receives complete internal commission breakdown and payout rate
+        $admin = User::factory()->create(['is_admin' => true]);
+        $adminRes = $this->actingAs($admin)->postJson(route('converter.convert'), [
+            'input' => 'https://s.shopee.vn/5VXYfhicoc',
+        ]);
+
+        $adminRes->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'is_capped' => false,
+                'cashback_rate_percent' => 70,
+                'seller_rate_percent' => 13.5,
+                'shopee_rate_percent' => 4.5,
+                'seller_com_vnd' => 16497,
+                'shopee_com_vnd' => 5499,
+                'estimated_commission_rate' => 18.0,
+                'estimated_cashback_vnd' => 15397,
             ]);
 
         Http::assertSent(function ($request): bool {
             return str_starts_with($request->url(), 'https://data.addlivetag.com/product-data/product-data.php')
                 && $request->hasHeader('X-API-Key', 'ADDLIVETAG_KEY_SECRET_999')
-                && ($request['item_id'] ?? null) === '45364504028';
+                && ($request['item_id'] ?? null) === '45364504028'
+                && (string) ($request['base_rate'] ?? '') === '8'
+                && (string) ($request['cap'] ?? '') === '20000';
         });
 
         $this->assertDatabaseHas('converted_links', [
             'item_id' => '45364504028',
             'product_name' => 'Tai Nghe Bluetooth Chống Ồn Chủ Động ANC Chính Hãng',
             'product_price_vnd' => 122200,
+            'category_name' => 'Thiết bị âm thanh',
+            'is_xtra' => 1,
         ]);
     }
 
-    public function test_hub_commission_rate_is_already_a_percentage(): void
+    public function test_open_api_takes_priority_over_data_api_when_both_are_configured(): void
     {
         AppSetting::current(fresh: true)->update([
-            'shopee_data_api_url' => 'https://hub.example.test/api/v1/product',
-            'shopee_data_api_key' => 'hub-test-read-key',
+            'shopee_open_api_app_id' => '173999000',
+            'shopee_open_api_secret' => 'SECRET_KEY_123',
+            'shopee_data_api_key' => 'ADDLIVETAG_KEY',
         ]);
+
         Http::preventStrayRequests();
         Http::fake([
-            'https://hub.example.test/api/v1/product*' => Http::response([
-                'status' => 'success',
-                'productInfo' => [
-                    'itemId' => 45364504028,
-                    'shopId' => 1806348695,
-                    'productName' => 'Sản phẩm từ Hub',
-                    'price' => 100000,
-                    'commissionRate' => 0.5,
-                    'commission' => null,
-                    'dataSource' => 'cache',
-                    'stale' => false,
-                    'updatedAt' => '2026-12-10T16:30:00+07:00',
+            'https://open-api.affiliate.shopee.vn/graphql' => Http::response([
+                'data' => [
+                    'productOfferV2' => [
+                        'nodes' => [[
+                            'productName' => 'Sản phẩm từ Shopee Open API',
+                            'imageUrl' => 'https://cf.shopee.vn/file/open-api-img',
+                            'priceMin' => '250000',
+                            'commissionRate' => '0.06',
+                        ]],
+                    ],
                 ],
-            ]),
+            ], 200),
         ]);
 
         $metadata = app(ShopeeProductMetadataService::class)->resolveMetadata('vn', '1806348695', '45364504028');
 
-        $this->assertSame('Sản phẩm từ Hub', $metadata['product_name']);
-        $this->assertSame(0.5, $metadata['estimated_commission_rate']);
-        $this->assertSame(350, $metadata['estimated_cashback_vnd']);
-        Http::assertSent(fn ($request) => $request->hasHeader('X-API-Key', 'hub-test-read-key')
-            && ($request['item_id'] ?? null) === '45364504028');
+        $this->assertSame('open_api', $metadata['metadata_source']);
+        $this->assertSame('Sản phẩm từ Shopee Open API', $metadata['product_name']);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'addlivetag.com'));
     }
 
     public function test_data_api_connection_tester_handles_success_and_invalid_key(): void

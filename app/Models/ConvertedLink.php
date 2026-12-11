@@ -20,7 +20,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'product_rating',
     'product_sales',
     'shop_name',
+    'category_name',
     'estimated_commission_rate',
+    'is_xtra',
     'raw_input',
     'clean_landing_url',
     'affiliate_link',
@@ -45,6 +47,7 @@ class ConvertedLink extends Model
             'product_rating' => 'float',
             'product_sales' => 'integer',
             'estimated_commission_rate' => 'float',
+            'is_xtra' => 'boolean',
         ];
     }
 

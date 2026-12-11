@@ -13,7 +13,12 @@
                 </div>
                 <div class="recent-link-details">
                     <a class="recent-link-title" href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>
-                    <p>SP #{{ $link->item_id }} · {{ $link->created_at?->diffForHumans() }}</p>
+                    <p>
+                        SP #{{ $link->item_id }} · {{ $link->created_at?->diffForHumans() }}
+                        @if ($link->is_xtra)
+                            <span class="recent-link-xtra">Xtra</span>
+                        @endif
+                    </p>
                     @if ($isAdmin && $link->sub_id) <p class="break-all">{{ $link->sub_id }}</p> @endif
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm recent-link-copy" data-copy-text="{{ $link->affiliate_link }}"

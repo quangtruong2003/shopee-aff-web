@@ -1,49 +1,176 @@
 @php
     $link = $serverResult['affiliate_link'] ?? '';
-    $name = $serverResult['product_name'] ?? (! empty($serverResult['item_id']) ? 'Sản phẩm Shopee #'.$serverResult['item_id'] : 'Sản phẩm Shopee');
+    $itemId = $serverResult['item_id'] ?? '';
+    $name = $serverResult['product_name'] ?? (! empty($itemId) ? 'Sản phẩm Shopee #'.$itemId : 'Sản phẩm Shopee');
     $image = $serverResult['product_image'] ?? null;
     $price = (int) ($serverResult['product_price_vnd'] ?? 0);
     $estimate = (int) ($serverResult['estimated_cashback_vnd'] ?? 0);
     $shop = $serverResult['shop_name'] ?? null;
+    $category = $serverResult['category_name'] ?? null;
+    $isXtra = (bool) ($serverResult['is_xtra'] ?? false);
+    $isCapped = $isAdmin && (bool) ($serverResult['is_capped'] ?? false);
+    $isShortLink = (bool) ($serverResult['is_short_affiliate_link'] ?? false);
+    $commRate = $isAdmin ? ($serverResult['estimated_commission_rate'] ?? null) : null;
+    $sellerRate = $isAdmin ? ($serverResult['seller_rate_percent'] ?? null) : null;
+    $shopeeRate = $isAdmin ? ($serverResult['shopee_rate_percent'] ?? null) : null;
+    $sellerCom = $isAdmin ? ($serverResult['seller_com_vnd'] ?? null) : null;
+    $shopeeCom = $isAdmin ? ($serverResult['shopee_com_vnd'] ?? null) : null;
+    $dataWarning = $serverResult['data_warning'] ?? null;
     $country = strtoupper($serverResult['country'] ?? 'vn');
     $rate = (int) ($serverResult['cashback_rate_percent'] ?? $cashback);
     $rating = ! empty($serverResult['product_rating']) ? '★ '.number_format((float) $serverResult['product_rating'], 1) : null;
     $sales = ! empty($serverResult['product_sales']) ? 'Đã bán '.number_format((int) $serverResult['product_sales'], 0, ',', '.') : null;
+    $missingMetadata = array_filter([$price > 0 ? null : 'giá', $image ? null : 'ảnh']);
+
+    $breakdownParts = [];
+    if ($isAdmin) {
+        if ($sellerRate !== null && (float) $sellerRate > 0) {
+            $label = 'Shop '.rtrim(rtrim(number_format((float) $sellerRate, 2, ',', ''), '0'), ',').'%';
+            if ($sellerCom !== null && (int) $sellerCom > 0) {
+                $label .= ' ('.number_format((int) $sellerCom, 0, ',', '.').'đ)';
+            }
+            $breakdownParts[] = $label;
+        }
+        if ($shopeeRate !== null && (float) $shopeeRate > 0) {
+            $label = 'Sàn '.rtrim(rtrim(number_format((float) $shopeeRate, 2, ',', ''), '0'), ',').'%';
+            if ($shopeeCom !== null && (int) $shopeeCom > 0) {
+                $label .= ' ('.number_format((int) $shopeeCom, 0, ',', '.').'đ)';
+            }
+            $breakdownParts[] = $label;
+        }
+    }
+    $breakdownText = '';
+    if ($isAdmin && $commRate !== null && (float) $commRate > 0 && $breakdownParts !== []) {
+        $breakdownText = 'Hoa hồng '.rtrim(rtrim(number_format((float) $commRate, 2, ',', ''), '0'), ',').'% · '.implode(' + ', $breakdownParts);
+    }
+    $hasBadges = $isXtra || $category || $isCapped || $isShortLink;
+    $historyAvailable = ! empty($dataApiConfigured) && ! empty($itemId);
 @endphp
-<section id="resultBox" class="converter-result {{ $link ? '' : 'hidden' }}" aria-labelledby="result-heading" tabindex="-1">
+<section id="resultBox"
+    class="converter-result {{ $link ? '' : 'hidden' }}"
+    aria-labelledby="result-heading"
+    tabindex="-1"
+    data-item-id="{{ $itemId }}"
+    data-history-enabled="{{ ! empty($dataApiConfigured) ? '1' : '0' }}"
+    data-history-url-template="{{ route('product.history', ['itemId' => '__ITEM__']) }}"
+    data-can-view-commission="{{ $isAdmin ? '1' : '0' }}">
     <div class="result-heading">
         <h2 id="result-heading"><x-ui-icon name="check" /> Link hoàn tiền đã sẵn sàng</h2>
-        <span id="resultCashbackRate" class="num-tabular">Hoàn {{ $rate }}% hoa hồng</span>
+        @if ($isAdmin)
+            <span id="resultCashbackRate" class="num-tabular">Admin · Hoàn {{ $rate }}% hoa hồng</span>
+        @else
+            <span id="resultCashbackRate">Hoàn tiền tự động</span>
+        @endif
     </div>
-    <div class="result-product">
-        <a id="resultThumbLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
-            class="result-thumb" aria-label="Mở sản phẩm trên Shopee" tabindex="-1">
-            <img id="resultProductImage" @if($image) src="{{ $image }}" @endif alt="" width="112" height="112"
-                class="{{ $image ? '' : 'hidden' }}" decoding="async">
-            <div id="resultProductFallback" class="{{ $image ? 'hidden' : 'flex' }}">
-                <img src="{{ asset('brand/logo-mark.svg') }}" alt="" width="36" height="36">
+
+    <div class="result-split">
+        {{-- Left Column: Product Info + Highlighted Cashback Spotlight + Actions --}}
+        <div class="result-col-product">
+            <div class="result-product">
+                <a id="resultThumbLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
+                    class="result-thumb" aria-label="Mở sản phẩm trên Shopee" tabindex="-1">
+                    <img id="resultProductImage" @if($image) src="{{ $image }}" @endif alt="" width="104" height="104"
+                        class="{{ $image ? '' : 'hidden' }}" decoding="async">
+                    <div id="resultProductFallback" class="{{ $image ? 'hidden' : 'flex' }}">
+                        <img src="{{ asset('brand/logo-mark.svg') }}" alt="" width="34" height="34">
+                    </div>
+                </a>
+                <div class="result-details">
+                    <p class="result-market">
+                        <span class="result-market-tag">Shopee <span id="resultCountryBadge">{{ $country }}</span></span>
+                        <span id="resultShopName" class="{{ $shop ? '' : 'hidden' }}">{{ $shop }}</span>
+                    </p>
+                    <h3 id="resultProductName">{{ $name }}</h3>
+                    <div id="resultBadges" class="result-badges {{ $hasBadges ? '' : 'hidden' }}">
+                        <span id="resultXtraBadge" class="result-pill result-pill--xtra {{ $isXtra ? '' : 'hidden' }}">
+                            <x-ui-icon name="spark" /> Hoa hồng Xtra
+                        </span>
+                        <span id="resultCategoryBadge" class="result-pill result-pill--stone {{ $category ? '' : 'hidden' }}">{{ $category ?? '' }}</span>
+                        @if ($isAdmin)
+                            <span id="resultCappedBadge" class="result-pill result-pill--warn {{ $isCapped ? '' : 'hidden' }}">Chạm trần HH Sàn</span>
+                        @endif
+                        <span id="resultShortLinkBadge" class="result-pill result-pill--success {{ $isShortLink ? '' : 'hidden' }}">Link ngắn s.shopee.vn</span>
+                    </div>
+                    <p id="resultRatingSales" class="{{ ($rating || $sales) ? '' : 'hidden' }}">{{ implode(' · ', array_filter([$rating, $sales])) }}</p>
+                </div>
             </div>
-        </a>
-        <div class="result-details">
-            <p class="result-market">Shopee <span id="resultCountryBadge">{{ $country }}</span><span id="resultShopName" class="{{ $shop ? '' : 'hidden' }}">{{ $shop }}</span></p>
-            <h3 id="resultProductName">{{ $name }}</h3>
-            <div id="resultPriceRow" class="{{ $price ? 'flex' : 'hidden' }}">
-                <strong id="resultProductPrice" class="num-tabular">{{ $price ? number_format($price, 0, ',', '.').'đ' : '' }}</strong>
+
+            {{-- Highlighted Price & Cashback Spotlight --}}
+            <div id="resultPriceWrap" class="result-cashback-spotlight {{ ($price > 0 || $estimate > 0) ? '' : 'hidden' }}">
+                <div id="resultCashbackBlock" class="result-cashback-hero {{ $estimate ? '' : 'hidden' }}">
+                    <span class="result-spot-label">Hoàn tiền dự kiến</span>
+                    <p id="resultEstCashback" class="num-tabular">{{ number_format($estimate, 0, ',', '.') }}đ</p>
+                </div>
+                <div id="resultPriceRow" class="result-price-block {{ $price ? 'flex' : 'hidden' }}">
+                    <span class="result-spot-label">Giá sản phẩm</span>
+                    <strong id="resultProductPrice" class="num-tabular">{{ $price ? number_format($price, 0, ',', '.').'đ' : '' }}</strong>
+                </div>
             </div>
-            <p id="resultEstCashback" class="{{ $estimate ? '' : 'hidden' }} num-tabular">Hoàn dự kiến {{ number_format($estimate, 0, ',', '.') }}đ</p>
-            <p id="resultRatingSales" class="{{ ($rating || $sales) ? '' : 'hidden' }}">{{ implode(' · ', array_filter([$rating, $sales])) }}</p>
+
+            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Số tiền thực nhận phụ thuộc vào kết quả đối soát của Shopee.</p>
+
+            @if ($isAdmin)
+                <p id="resultCommissionBreakdown" class="result-breakdown num-tabular {{ $breakdownText !== '' ? '' : 'hidden' }}">{{ $breakdownText }}</p>
+            @endif
+            <p id="resultMetadataNotice" class="{{ $missingMetadata ? '' : 'hidden' }}">
+                @if ($missingMetadata) Chưa có {{ implode(' và ', $missingMetadata) }} của sản phẩm. @endif
+            </p>
+            <p id="resultDataWarning" class="result-warning {{ $dataWarning ? '' : 'hidden' }}">{{ $dataWarning ?? '' }}</p>
+            @if ($isAdmin)
+                <div id="metaInfo" class="result-meta"></div>
+            @endif
+
+            <div class="result-actions">
+                <a id="openLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                    Mở Shopee <x-ui-icon name="external" />
+                </a>
+                <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
+                    class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
+            </div>
+
+            <details class="result-url" @if(! $link) hidden @endif>
+                <summary>Xem đường dẫn</summary>
+                <input id="outputUrl" class="field-input" type="text" aria-label="Link hoàn tiền" readonly value="{{ $link }}">
+            </details>
+        </div>
+
+        {{-- Right Column: Price History Panel (OPEN BY DEFAULT, Commission tab Admin-only) --}}
+        <div id="resultHistoryWrap" class="result-col-history result-history-wrap {{ $historyAvailable ? '' : 'hidden' }}">
+            <button type="button" id="historyToggleBtn" class="result-history-toggle" aria-expanded="true" aria-controls="resultHistoryPanel">
+                <x-ui-icon name="chart" />
+                <span>Lịch sử biến động giá</span>
+                <x-ui-icon name="chevron" class="history-chevron" />
+            </button>
+            <div id="resultHistoryPanel" class="result-history-panel">
+                <div class="history-toolbar">
+                    <div class="history-ranges" role="group" aria-label="Khoảng thời gian">
+                        <button type="button" class="history-chip" data-history-days="30" aria-pressed="false">30 ngày</button>
+                        <button type="button" class="history-chip" data-history-days="90" aria-pressed="true">90 ngày</button>
+                        <button type="button" class="history-chip" data-history-days="180" aria-pressed="false">180 ngày</button>
+                    </div>
+                    @if ($isAdmin)
+                        <div class="history-metrics" role="group" aria-label="Loại dữ liệu">
+                            <button type="button" class="history-chip" data-history-metric="price" aria-pressed="true">Giá bán</button>
+                            <button type="button" class="history-chip" data-history-metric="commission" aria-pressed="false">Hoa hồng %</button>
+                        </div>
+                    @endif
+                </div>
+                <div id="historyLoading" class="history-loading" hidden>
+                    <div class="history-kpis">
+                        <div class="shimmer-soft h-12"></div>
+                        <div class="shimmer-soft h-12"></div>
+                        <div class="shimmer-soft h-12"></div>
+                    </div>
+                    <div class="shimmer-soft h-48"></div>
+                </div>
+                <div id="historyFeedback" class="history-empty" hidden></div>
+                <div id="historyContent" hidden>
+                    <div id="historyKpis" class="history-kpis"></div>
+                    <div id="historyReadout" class="history-readout num-tabular" aria-live="polite"></div>
+                    <div id="historyChartHost" class="history-chart-host" tabindex="0" role="img" aria-label="Biểu đồ lịch sử giá sản phẩm"></div>
+                    <p id="historyFootnote" class="history-footnote"></p>
+                </div>
+            </div>
         </div>
     </div>
-    <div id="metaInfo" class="result-meta" @if(! $isAdmin) hidden @endif></div>
-    <div class="result-actions">
-        <a id="openLink" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-            Mở Shopee <x-ui-icon name="external" />
-        </a>
-        <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
-            class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
-    </div>
-    <details class="result-url" @if(! $link) hidden @endif>
-        <summary>Xem đường dẫn</summary>
-        <input id="outputUrl" class="field-input" type="text" aria-label="Link hoàn tiền" readonly value="{{ $link }}">
-    </details>
 </section>

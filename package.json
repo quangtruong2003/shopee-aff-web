@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "lint": "eslint resources/js product-data-hub/extension product-data-hub/public/copy-key.js vite.config.js playwright.config.mjs tests/browser",
+        "lint": "eslint resources/js vite.config.js playwright.config.mjs tests/browser",
         "typecheck": "tsc --noEmit",
         "test:browser": "playwright test"
     },

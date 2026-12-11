@@ -60,6 +60,82 @@ final class VietnamBanks
         'SCVN' => ['code' => 'SCVN', 'bin' => '970410', 'short_name' => 'Standard Chartered', 'name' => 'Ngân hàng TNHH MTV Standard Chartered Việt Nam'],
     ];
 
+    /** @var array<string, string> */
+    private const LOGO_SLUGS = [
+        'STB' => 'SACOMBANK',
+        'LPB' => 'LPBANK',
+        'SGB' => 'SGICB',
+        'OJB' => 'MBV',
+        'VBB' => 'VIETBANK',
+        'CBB' => 'VCBNeo',
+        'UBANK' => 'Ubank',
+    ];
+
+    /** @var array<string, string> */
+    private const BRAND_COLORS = [
+        'VCB' => '#006838',
+        'TCB' => '#ed1c24',
+        'MB' => '#141ed2',
+        'BIDV' => '#005aab',
+        'ICB' => '#00529c',
+        'VBA' => '#ae1c3f',
+        'ACB' => '#0055a5',
+        'VPB' => '#00994c',
+        'TPB' => '#5c2d91',
+        'STB' => '#0068b7',
+        'HDB' => '#c8102e',
+        'VIB' => '#0066b3',
+        'SHB' => '#f36f21',
+        'MSB' => '#e4002b',
+        'OCB' => '#008c44',
+        'SEAB' => '#c8102e',
+        'LPB' => '#f58220',
+        'EIB' => '#0072bc',
+        'SCB' => '#004b93',
+        'NAB' => '#f5b400',
+        'BAB' => '#f26522',
+        'ABB' => '#008c99',
+        'BVB' => '#005a9c',
+        'VCCB' => '#0054a6',
+        'PGB' => '#f37021',
+        'KLB' => '#008b8b',
+        'SGB' => '#0054a6',
+        'VAB' => '#005baa',
+        'NCB' => '#005baa',
+        'OJB' => '#0072bc',
+        'GPB' => '#006838',
+        'VBB' => '#0054a6',
+        'CBB' => '#0072bc',
+        'PVCB' => '#f5b400',
+        'COOPBANK' => '#0054a6',
+        'CAKE' => '#ff2e93',
+        'UBANK' => '#f58220',
+        'TIMO' => '#6c3ce9',
+        'SHBVN' => '#0046ff',
+        'WVN' => '#0067ac',
+        'HSBC' => '#db0011',
+        'CIMB' => '#ec1c24',
+        'UOB' => '#00377b',
+        'PBVN' => '#d71920',
+        'HLBVN' => '#002d62',
+        'IVB' => '#0054a6',
+        'VRB' => '#005baa',
+        'SCVN' => '#0072aa',
+    ];
+
+    public static function logoUrl(string $code): string
+    {
+        $upper = strtoupper(trim($code));
+        $slug = self::LOGO_SLUGS[$upper] ?? $upper;
+
+        return "https://cdn.vietqr.io/img/{$slug}.png";
+    }
+
+    public static function brandColor(string $code): string
+    {
+        return self::BRAND_COLORS[strtoupper(trim($code))] ?? '#ee4d2d';
+    }
+
     /**
      * @return array<string, array{code: string, bin: string, short_name: string, name: string}>
      */

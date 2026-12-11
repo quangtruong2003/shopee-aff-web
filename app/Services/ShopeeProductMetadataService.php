@@ -9,6 +9,10 @@ use Throwable;
 
 class ShopeeProductMetadataService
 {
+    public function __construct(
+        private readonly AddLiveTagClient $addLiveTag,
+    ) {}
+
     /**
      * Extracts a human-readable Vietnamese product name from a Shopee slug URL
      * (e.g. `https://shopee.vn/T%E1%BB%A7-Nh%E1%BB%B1a-...-i.571893264.17447805763`).
@@ -65,10 +69,10 @@ class ShopeeProductMetadataService
     }
 
     /**
-     * Resolves product card metadata using:
+     * Resolves metadata using a clean 3-tier priority chain:
      *  1. Official Shopee Affiliate Open API (`productOfferV2`) when AppId & Secret are configured (cached 30 min).
-     *  2. Shopee Product Data API (e.g. `data.addlivetag.com/product-data/product-data.php`) when API Key is configured (cached 30 min).
-     *  3. Decoded URL slug / app share text fallback (instant, zero scraping).
+     *  2. AddLiveTag Product Data API (`data.addlivetag.com/product-data/product-data.php`) when API Key is configured (cached 30 min).
+     *  3. Decoded URL slug / app share text fallback (instant, zero outbound HTTP).
      *
      * @return array{
      *   product_name: ?string,
@@ -77,7 +81,19 @@ class ShopeeProductMetadataService
      *   product_rating: ?float,
      *   product_sales: ?int,
      *   shop_name: ?string,
+     *   category_name: ?string,
+     *   cat_id: ?int,
      *   estimated_commission_rate: ?float,
+     *   estimated_commission_vnd: ?int,
+     *   seller_rate_percent: ?float,
+     *   shopee_rate_percent: ?float,
+     *   seller_com_vnd: ?int,
+     *   shopee_com_vnd: ?int,
+     *   is_xtra: bool,
+     *   is_capped: bool,
+     *   price_statistics: ?array<string, mixed>,
+     *   data_source: ?string,
+     *   data_warning: ?string,
      *   estimated_cashback_vnd: ?int,
      *   metadata_source: string
      * }
@@ -99,7 +115,19 @@ class ShopeeProductMetadataService
             'product_rating' => null,
             'product_sales' => null,
             'shop_name' => null,
+            'category_name' => null,
+            'cat_id' => null,
             'estimated_commission_rate' => null,
+            'estimated_commission_vnd' => null,
+            'seller_rate_percent' => null,
+            'shopee_rate_percent' => null,
+            'seller_com_vnd' => null,
+            'shopee_com_vnd' => null,
+            'is_xtra' => false,
+            'is_capped' => false,
+            'price_statistics' => null,
+            'data_source' => null,
+            'data_warning' => null,
             'estimated_cashback_vnd' => null,
             'metadata_source' => $fallbackName !== null ? 'slug' : 'id_only',
         ];
@@ -109,37 +137,86 @@ class ShopeeProductMetadataService
         if ($settings->isShopeeOpenApiConfigured()) {
             $openApiData = $this->fetchFromOpenApi($country, $itemId, $settings);
             if ($openApiData !== null) {
-                return $this->buildResolvedPayload($openApiData, $fallbackName, $userCashbackRate, 'open_api');
+                return $this->buildResolvedPayload($openApiData + $base, $fallbackName, $userCashbackRate, 'open_api');
             }
         }
 
-        if ($settings->isShopeeDataApiConfigured()) {
-            $dataApiData = $this->fetchFromDataApi($country, $itemId, $settings);
-            if ($dataApiData !== null) {
-                return $this->buildResolvedPayload($dataApiData, $fallbackName, $userCashbackRate, 'data_api');
+        if ($settings->isShopeeDataApiConfigured() && $this->supportsDataApiForCountry($country, $settings)) {
+            $dataApiResult = $this->addLiveTag->getProductData($itemId, $settings);
+            if ($dataApiResult['ok'] && is_array($dataApiResult['data'])) {
+                return $this->buildResolvedPayload(
+                    $this->mapAddLiveTagData($dataApiResult['data']) + $base,
+                    $fallbackName,
+                    $userCashbackRate,
+                    'data_api',
+                );
             }
         }
 
-        return $base;
+        return $this->buildResolvedPayload($base, $fallbackName, $userCashbackRate, $base['metadata_source']);
     }
 
     /**
-     * Live connection test for the configured Product Data API (bypasses cache).
+     * Pre-warms product-data cache in a single Batch API request for bulk conversion workflows.
+     *
+     * @param  array<int, string>  $itemIds
+     */
+    public function prewarmBatchCache(array $itemIds, ?AppSetting $settings = null): void
+    {
+        $settings ??= AppSetting::current();
+        if (! $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured()) {
+            return;
+        }
+
+        $uniqueIds = array_values(array_unique(array_filter($itemIds, static fn (string $id): bool => ctype_digit($id))));
+        if (count($uniqueIds) < 2) {
+            return;
+        }
+
+        $batch = $this->addLiveTag->getProductDataBatch($uniqueIds, [], $settings);
+        if (! $batch['ok']) {
+            return;
+        }
+
+        $endpoint = $settings->effectiveShopeeDataApiUrl();
+        $baseRate = $settings->effectiveShopeeDataApiBaseRate();
+        $capVnd = $settings->effectiveShopeeDataApiCapVnd();
+
+        foreach ($batch['products'] as $entry) {
+            $itemId = $entry['item_id'] ?? null;
+            if (! is_string($itemId) || ! ctype_digit($itemId) || ! is_array($entry['product'] ?? null)) {
+                continue;
+            }
+            if (! in_array($entry['status'] ?? '', ['success', 'stale'], true)) {
+                continue;
+            }
+
+            $cacheKey = sprintf(
+                'addlivetag.product.v2.%s.%s.%s.%s',
+                md5($endpoint),
+                $itemId,
+                $baseRate !== null ? (string) $baseRate : 'auto',
+                $capVnd !== null ? (string) $capVnd : 'auto',
+            );
+
+            Cache::put($cacheKey, [
+                'ok' => true,
+                'data' => $entry['product'],
+                'error' => null,
+                'warning' => $entry['product']['warning'] ?? null,
+                'http_status' => 200,
+            ], 1800);
+        }
+    }
+
+    /**
+     * Live connection test for AddLiveTag Product Data API (bypasses cache).
      *
      * @return array{
      *   ok: bool,
      *   message: string,
      *   http_status: ?int,
-     *   data: ?array{
-     *     product_name: ?string,
-     *     product_image: ?string,
-     *     product_price_vnd: ?int,
-     *     product_rating: ?float,
-     *     product_sales: ?int,
-     *     shop_name: ?string,
-     *     estimated_commission_rate: ?float,
-     *     estimated_commission_vnd: ?int
-     *   }
+     *   data: ?array<string, mixed>
      * }
      */
     public function testDataApiConnection(string $sampleItemId = '1589295236', ?AppSetting $settings = null): array
@@ -149,7 +226,7 @@ class ShopeeProductMetadataService
         if (! $settings->isShopeeDataApiConfigured()) {
             return [
                 'ok' => false,
-                'message' => 'Chưa nhập Shopee Data API Key (addlivetag.com).',
+                'message' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.',
                 'http_status' => null,
                 'data' => null,
             ];
@@ -160,8 +237,8 @@ class ShopeeProductMetadataService
             $cleanItemId = '1589295236';
         }
 
-        $result = $this->requestDataApi('vn', $cleanItemId, $settings);
-        if (! $result['ok'] || $result['data'] === null) {
+        $result = $this->addLiveTag->getProductData($cleanItemId, $settings, bypassCache: true);
+        if (! $result['ok'] || ! is_array($result['data'])) {
             return [
                 'ok' => false,
                 'message' => $result['error'] ?? 'API không trả về thông tin sản phẩm.',
@@ -172,23 +249,53 @@ class ShopeeProductMetadataService
 
         return [
             'ok' => true,
-            'message' => 'Kết nối Product Data API thành công.',
+            'message' => 'Kết nối AddLiveTag Product Data API thành công.',
             'http_status' => $result['http_status'],
-            'data' => $result['data'],
+            'data' => $this->mapAddLiveTagData($result['data']),
         ];
     }
 
     /**
-     * @param  array{
-     *   product_name: ?string,
-     *   product_image: ?string,
-     *   product_price_vnd: ?int,
-     *   product_rating: ?float,
-     *   product_sales: ?int,
-     *   shop_name: ?string,
-     *   estimated_commission_rate: ?float,
-     *   estimated_commission_vnd?: ?int
-     * }  $apiData
+     * @param  array<string, mixed>  $raw
+     * @return array<string, mixed>
+     */
+    private function mapAddLiveTagData(array $raw): array
+    {
+        return [
+            'product_name' => $raw['product_name'] ?? null,
+            'product_image' => $raw['product_image'] ?? null,
+            'product_price_vnd' => $raw['product_price_vnd'] ?? null,
+            'product_rating' => $raw['product_rating'] ?? null,
+            'product_sales' => $raw['product_sales'] ?? null,
+            'shop_name' => $raw['shop_name'] ?? null,
+            'category_name' => $raw['cat_name'] ?? null,
+            'cat_id' => $raw['cat_id'] ?? null,
+            'estimated_commission_rate' => $raw['estimated_commission_rate'] ?? null,
+            'estimated_commission_vnd' => $raw['estimated_commission_vnd'] ?? null,
+            'seller_rate_percent' => $raw['seller_rate_percent'] ?? null,
+            'shopee_rate_percent' => $raw['shopee_rate_percent'] ?? null,
+            'seller_com_vnd' => $raw['seller_com_vnd'] ?? null,
+            'shopee_com_vnd' => $raw['shopee_com_vnd'] ?? null,
+            'is_xtra' => (bool) ($raw['is_xtra'] ?? false),
+            'is_capped' => (bool) ($raw['is_capped'] ?? false),
+            'price_statistics' => $raw['price_statistics'] ?? null,
+            'data_source' => $raw['data_source'] ?? null,
+            'data_warning' => $raw['warning'] ?? null,
+        ];
+    }
+
+    private function supportsDataApiForCountry(string $country, AppSetting $settings): bool
+    {
+        $host = strtolower((string) parse_url($settings->effectiveShopeeDataApiUrl(), PHP_URL_HOST));
+        if ($host === 'data.addlivetag.com' && $country !== 'vn') {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $apiData
      * @return array{
      *   product_name: ?string,
      *   product_image: ?string,
@@ -196,7 +303,19 @@ class ShopeeProductMetadataService
      *   product_rating: ?float,
      *   product_sales: ?int,
      *   shop_name: ?string,
+     *   category_name: ?string,
+     *   cat_id: ?int,
      *   estimated_commission_rate: ?float,
+     *   estimated_commission_vnd: ?int,
+     *   seller_rate_percent: ?float,
+     *   shopee_rate_percent: ?float,
+     *   seller_com_vnd: ?int,
+     *   shopee_com_vnd: ?int,
+     *   is_xtra: bool,
+     *   is_capped: bool,
+     *   price_statistics: ?array<string, mixed>,
+     *   data_source: ?string,
+     *   data_warning: ?string,
      *   estimated_cashback_vnd: ?int,
      *   metadata_source: string
      * }
@@ -231,7 +350,19 @@ class ShopeeProductMetadataService
             'product_rating' => $apiData['product_rating'],
             'product_sales' => $apiData['product_sales'],
             'shop_name' => $apiData['shop_name'],
+            'category_name' => $apiData['category_name'] ?? null,
+            'cat_id' => $apiData['cat_id'] ?? null,
             'estimated_commission_rate' => $commRate,
+            'estimated_commission_vnd' => $commVnd,
+            'seller_rate_percent' => $apiData['seller_rate_percent'] ?? null,
+            'shopee_rate_percent' => $apiData['shopee_rate_percent'] ?? null,
+            'seller_com_vnd' => $apiData['seller_com_vnd'] ?? null,
+            'shopee_com_vnd' => $apiData['shopee_com_vnd'] ?? null,
+            'is_xtra' => (bool) ($apiData['is_xtra'] ?? false),
+            'is_capped' => (bool) ($apiData['is_capped'] ?? false),
+            'price_statistics' => $apiData['price_statistics'] ?? null,
+            'data_source' => $apiData['data_source'] ?? null,
+            'data_warning' => $apiData['data_warning'] ?? null,
             'estimated_cashback_vnd' => $estimatedCashback,
             'metadata_source' => $source,
         ];
@@ -239,17 +370,9 @@ class ShopeeProductMetadataService
 
     /**
      * Calls official Shopee Affiliate GraphQL Open API `productOfferV2` with SHA256 signature.
+     * Kept as priority #1 so the site can upgrade seamlessly once Shopee Open API is approved.
      *
-     * @return array{
-     *   product_name: ?string,
-     *   product_image: ?string,
-     *   product_price_vnd: ?int,
-     *   product_rating: ?float,
-     *   product_sales: ?int,
-     *   shop_name: ?string,
-     *   estimated_commission_rate: ?float,
-     *   estimated_commission_vnd: ?int
-     * }|null
+     * @return array<string, mixed>|null
      */
     private function fetchFromOpenApi(string $country, string $itemId, AppSetting $settings): ?array
     {
@@ -284,7 +407,8 @@ class ShopeeProductMetadataService
         $authHeader = "SHA256 Credential={$appId}, Timestamp={$timestamp}, Signature={$signature}";
 
         try {
-            $response = Http::timeout(4)
+            $response = Http::connectTimeout(3)
+                ->timeout(4)
                 ->withHeaders([
                     'Authorization' => $authHeader,
                     'Content-Type' => 'application/json',
@@ -310,7 +434,6 @@ class ShopeeProductMetadataService
             $commPercent = null;
             if (is_numeric($rawComm)) {
                 $val = (float) $rawComm;
-                // Shopee returns decimal ratio (0.05 = 5%) or percentage (> 1).
                 $commPercent = $val > 0 && $val <= 1 ? round($val * 100, 2) : round($val, 2);
             }
 
@@ -318,7 +441,7 @@ class ShopeeProductMetadataService
                 'product_name' => isset($node['productName']) && trim((string) $node['productName']) !== ''
                     ? mb_substr(trim((string) $node['productName']), 0, 500)
                     : null,
-                'product_image' => $this->normalizeImageUrl($node['imageUrl'] ?? null),
+                'product_image' => $this->addLiveTag->normalizeImageUrl($node['imageUrl'] ?? null),
                 'product_price_vnd' => $priceVnd,
                 'product_rating' => isset($node['ratingStar']) && is_numeric($node['ratingStar'])
                     ? round((float) $node['ratingStar'], 2)
@@ -339,332 +462,5 @@ class ShopeeProductMetadataService
         } catch (Throwable) {
             return null;
         }
-    }
-
-    /**
-     * Fetches product metadata from the configured Product Data API (default: data.addlivetag.com) with 30-min cache.
-     *
-     * @return array{
-     *   product_name: ?string,
-     *   product_image: ?string,
-     *   product_price_vnd: ?int,
-     *   product_rating: ?float,
-     *   product_sales: ?int,
-     *   shop_name: ?string,
-     *   estimated_commission_rate: ?float,
-     *   estimated_commission_vnd: ?int
-     * }|null
-     */
-    private function fetchFromDataApi(string $country, string $itemId, AppSetting $settings): ?array
-    {
-        if (! ctype_digit($itemId)) {
-            return null;
-        }
-
-        $cacheKey = "shopee.data_api.item.v1.{$country}.{$itemId}";
-        $cached = Cache::get($cacheKey);
-        if (is_array($cached)) {
-            return $cached['found'] ? $cached['data'] : null;
-        }
-
-        $result = $this->requestDataApi($country, $itemId, $settings);
-        if ($result['ok'] && $result['data'] !== null) {
-            Cache::put($cacheKey, ['found' => true, 'data' => $result['data']], 1800);
-
-            return $result['data'];
-        }
-
-        // Only cache clean "not found" 200 responses briefly; never cache transient 429/5xx network errors.
-        if ($result['http_status'] === 200) {
-            Cache::put($cacheKey, ['found' => false, 'data' => null], 300);
-        }
-
-        return null;
-    }
-
-    /**
-     * @return array{
-     *   ok: bool,
-     *   data: ?array{
-     *     product_name: ?string,
-     *     product_image: ?string,
-     *     product_price_vnd: ?int,
-     *     product_rating: ?float,
-     *     product_sales: ?int,
-     *     shop_name: ?string,
-     *     estimated_commission_rate: ?float,
-     *     estimated_commission_vnd: ?int
-     *   },
-     *   error: ?string,
-     *   http_status: ?int
-     * }
-     */
-    private function requestDataApi(string $country, string $itemId, AppSetting $settings): array
-    {
-        $endpoint = $settings->effectiveShopeeDataApiUrl();
-        $apiKey = $settings->effectiveShopeeDataApiKey();
-
-        $parts = parse_url($endpoint);
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        $host = strtolower((string) ($parts['host'] ?? ''));
-
-        if (($scheme !== 'https' && $scheme !== 'http') || $host === '') {
-            return ['ok' => false, 'data' => null, 'error' => 'URL Shopee Data API không hợp lệ.', 'http_status' => null];
-        }
-
-        if ($host === 'data.addlivetag.com' && $country !== 'vn') {
-            return ['ok' => false, 'data' => null, 'error' => 'data.addlivetag.com chỉ hỗ trợ sản phẩm Shopee Việt Nam.', 'http_status' => null];
-        }
-
-        try {
-            $response = Http::timeout(5)
-                ->acceptJson()
-                ->withHeaders([
-                    'X-API-Key' => $apiKey,
-                ])
-                ->get($endpoint, [
-                    'item_id' => $itemId,
-                ]);
-        } catch (Throwable $e) {
-            return [
-                'ok' => false,
-                'data' => null,
-                'error' => 'Không kết nối được Data API: '.$e->getMessage(),
-                'http_status' => null,
-            ];
-        }
-
-        $status = $response->status();
-        $json = $response->json();
-
-        if ($response->failed()) {
-            $apiMsg = is_array($json) ? ($json['message'] ?? $json['error'] ?? null) : null;
-            $fallbackMsg = match ($status) {
-                401, 403 => 'API Key không hợp lệ hoặc đã hết hạn (HTTP '.$status.').',
-                429 => 'Đã vượt giới hạn gọi API tạm thời (HTTP 429).',
-                default => "Data API trả về lỗi HTTP {$status}.",
-            };
-
-            return [
-                'ok' => false,
-                'data' => null,
-                'error' => is_string($apiMsg) && trim($apiMsg) !== '' ? trim($apiMsg) : $fallbackMsg,
-                'http_status' => $status,
-            ];
-        }
-
-        if (! is_array($json)) {
-            return ['ok' => false, 'data' => null, 'error' => 'Data API không trả về JSON hợp lệ.', 'http_status' => $status];
-        }
-
-        if (isset($json['status']) && in_array(strtolower((string) $json['status']), ['error', 'fail', 'failed'], true)) {
-            return [
-                'ok' => false,
-                'data' => null,
-                'error' => trim((string) ($json['message'] ?? $json['error'] ?? 'Data API trả về trạng thái lỗi.')),
-                'http_status' => $status,
-            ];
-        }
-
-        if (isset($json['code']) && is_numeric($json['code']) && ! in_array((int) $json['code'], [0, 200], true)) {
-            return [
-                'ok' => false,
-                'data' => null,
-                'error' => trim((string) ($json['message'] ?? $json['error'] ?? 'Data API trả về mã lỗi '.$json['code'].'.')),
-                'http_status' => $status,
-            ];
-        }
-
-        $node = null;
-        if (isset($json['productInfo']) && is_array($json['productInfo'])) {
-            $node = $json['productInfo'];
-        } elseif (isset($json['data']['productInfo']) && is_array($json['data']['productInfo'])) {
-            $node = $json['data']['productInfo'];
-        } elseif (isset($json['data']) && is_array($json['data'])) {
-            $node = $json['data'];
-        } else {
-            $node = $json;
-        }
-
-        if (array_is_list($node)) {
-            $node = isset($node[0]) && is_array($node[0]) ? $node[0] : [];
-        }
-
-        $parsed = $this->parseDataApiNode($node);
-        if ($parsed === null) {
-            return [
-                'ok' => false,
-                'data' => null,
-                'error' => 'Không tìm thấy tên/giá sản phẩm trong phản hồi từ Data API.',
-                'http_status' => $status,
-            ];
-        }
-
-        return [
-            'ok' => true,
-            'data' => $parsed,
-            'error' => null,
-            'http_status' => $status,
-        ];
-    }
-
-    /**
-     * Defensively parses product fields from data.addlivetag.com (`productInfo`) or compatible JSON APIs.
-     *
-     * @param  array<string, mixed>  $node
-     * @return array{
-     *   product_name: ?string,
-     *   product_image: ?string,
-     *   product_price_vnd: ?int,
-     *   product_rating: ?float,
-     *   product_sales: ?int,
-     *   shop_name: ?string,
-     *   estimated_commission_rate: ?float,
-     *   estimated_commission_vnd: ?int
-     * }|null
-     */
-    private function parseDataApiNode(array $node): ?array
-    {
-        $productName = $this->firstNonEmptyString($node, ['productName', 'product_name', 'title', 'name', 'item_name'], 500);
-        $shopName = $this->firstNonEmptyString($node, ['shopName', 'shop_name', 'sellerName', 'seller_name'], 255);
-
-        $productImage = null;
-        foreach (['imageUrl', 'image_url', 'image', 'img', 'thumbnail', 'cover'] as $imgKey) {
-            if (isset($node[$imgKey]) && is_string($node[$imgKey])) {
-                $productImage = $this->normalizeImageUrl($node[$imgKey]);
-                if ($productImage !== null) {
-                    break;
-                }
-            }
-        }
-        if ($productImage === null) {
-            foreach (['images', 'imageList'] as $listKey) {
-                if (isset($node[$listKey]) && is_array($node[$listKey]) && isset($node[$listKey][0]) && is_string($node[$listKey][0])) {
-                    $productImage = $this->normalizeImageUrl($node[$listKey][0]);
-                    if ($productImage !== null) {
-                        break;
-                    }
-                }
-            }
-        }
-
-        $priceVnd = null;
-        foreach (['price', 'priceMin', 'price_min', 'salePrice', 'priceMax', 'price_max'] as $priceKey) {
-            if (isset($node[$priceKey]) && is_numeric($node[$priceKey]) && (float) $node[$priceKey] > 0) {
-                $priceVnd = (int) round((float) $node[$priceKey]);
-                break;
-            }
-        }
-
-        $rating = null;
-        foreach (['rating', 'ratingStar', 'rating_star', 'item_rating'] as $ratingKey) {
-            if (isset($node[$ratingKey]) && is_numeric($node[$ratingKey]) && (float) $node[$ratingKey] > 0) {
-                $rating = round((float) $node[$ratingKey], 2);
-                break;
-            }
-        }
-
-        $sales = null;
-        foreach (['sales', 'sold', 'historical_sold'] as $salesKey) {
-            if (isset($node[$salesKey]) && is_numeric($node[$salesKey]) && (int) $node[$salesKey] >= 0) {
-                $sales = (int) $node[$salesKey];
-                break;
-            }
-        }
-
-        $hubRate = $node['commissionRate'] ?? null;
-        $usesHubContract = is_bool($node['stale'] ?? null) && is_string($node['updatedAt'] ?? null)
-            && in_array($node['dataSource'] ?? null, ['cache', 'db', 'open_api', 'slug'], true);
-        $commPercent = $usesHubContract && is_numeric($hubRate) && $hubRate >= 0 && $hubRate <= 100
-            ? round((float) $hubRate, 2)
-            : null;
-        foreach ($commPercent === null ? ['totalRatePercent', 'commissionRatePercent', 'commission_rate', 'commissionRate'] : [] as $rateKey) {
-            if (isset($node[$rateKey]) && is_numeric($node[$rateKey]) && (float) $node[$rateKey] > 0) {
-                $val = (float) $node[$rateKey];
-                $commPercent = $val <= 1 ? round($val * 100, 2) : round($val, 2);
-                break;
-            }
-        }
-        if ($commPercent === null && (isset($node['sellerRatePercent']) || isset($node['shopeeRatePercent']))) {
-            $sumRate = (is_numeric($node['sellerRatePercent'] ?? null) ? (float) $node['sellerRatePercent'] : 0.0)
-                + (is_numeric($node['shopeeRatePercent'] ?? null) ? (float) $node['shopeeRatePercent'] : 0.0);
-            if ($sumRate > 0) {
-                $commPercent = round($sumRate, 2);
-            }
-        }
-
-        $commVnd = null;
-        foreach (['commission', 'commissionVnd', 'commission_vnd', 'estimatedCommission'] as $commKey) {
-            if (isset($node[$commKey]) && is_numeric($node[$commKey]) && (float) $node[$commKey] > 0) {
-                $commVnd = (int) round((float) $node[$commKey]);
-                break;
-            }
-        }
-        if ($commVnd === null && (isset($node['sellerComFinal']) || isset($node['shopeeComFinal']))) {
-            $sumCom = (is_numeric($node['sellerComFinal'] ?? null) ? (float) $node['sellerComFinal'] : 0.0)
-                + (is_numeric($node['shopeeComFinal'] ?? null) ? (float) $node['shopeeComFinal'] : 0.0);
-            if ($sumCom > 0) {
-                $commVnd = (int) round($sumCom);
-            }
-        }
-
-        if ($productName === null && $priceVnd === null && $productImage === null) {
-            return null;
-        }
-
-        return [
-            'product_name' => $productName,
-            'product_image' => $productImage,
-            'product_price_vnd' => $priceVnd,
-            'product_rating' => $rating,
-            'product_sales' => $sales,
-            'shop_name' => $shopName,
-            'estimated_commission_rate' => $commPercent,
-            'estimated_commission_vnd' => $commVnd,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $node
-     * @param  array<int, string>  $keys
-     */
-    private function firstNonEmptyString(array $node, array $keys, int $maxLength): ?string
-    {
-        foreach ($keys as $key) {
-            if (isset($node[$key]) && is_string($node[$key])) {
-                $trimmed = trim($node[$key]);
-                if ($trimmed !== '') {
-                    return mb_substr($trimmed, 0, $maxLength);
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private function normalizeImageUrl(mixed $raw): ?string
-    {
-        if (! is_string($raw)) {
-            return null;
-        }
-
-        $trimmed = trim($raw);
-        if ($trimmed === '') {
-            return null;
-        }
-
-        if (filter_var($trimmed, FILTER_VALIDATE_URL)) {
-            $scheme = strtolower((string) parse_url($trimmed, PHP_URL_SCHEME));
-            if ($scheme === 'https' || $scheme === 'http') {
-                return mb_substr($trimmed, 0, 500);
-            }
-        }
-
-        // Support bare Shopee CDN image hashes returned by some data APIs (e.g. vn-11134207-7r98o-...).
-        if (! str_contains($trimmed, '..') && preg_match('/^[A-Za-z0-9._-]{8,120}$/', $trimmed)) {
-            return 'https://cf.shopee.vn/file/'.$trimmed;
-        }
-
-        return null;
     }
 }

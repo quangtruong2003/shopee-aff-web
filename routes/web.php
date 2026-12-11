@@ -2,17 +2,31 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\SocialAuthController;
+use App\Http\Controllers\DealsController;
 use App\Http\Controllers\LinkConverterController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\ProductHistoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
-// Public Link Converter (Home)
+// Public Link Converter (Home) & Product History
 Route::get('/', [LinkConverterController::class, 'index'])->name('converter.index');
 Route::post('/convert', [LinkConverterController::class, 'convert'])
     ->middleware('throttle:60,1')
     ->name('converter.convert');
+Route::get('/product-history/{itemId}', [ProductHistoryController::class, 'show'])
+    ->where('itemId', '[0-9]{5,20}')
+    ->middleware('throttle:30,1')
+    ->name('product.history');
+
+// Public Cashback Deals Discovery (AddLiveTag Offers API)
+Route::get('/deals', [DealsController::class, 'index'])
+    ->middleware('throttle:45,1')
+    ->name('deals.index');
+Route::get('/deals/go', [DealsController::class, 'go'])
+    ->middleware('throttle:60,1')
+    ->name('deals.go');
 
 // Auth — Guest-only Email/Password pages
 Route::middleware('guest')->group(function (): void {

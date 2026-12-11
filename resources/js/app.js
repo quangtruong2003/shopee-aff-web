@@ -1,4 +1,5 @@
 import { animate } from 'motion/mini';
+import { renderHistoryView } from './price-history-chart';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -173,10 +174,10 @@ const NavProgress = (() => {
    ============================================================================ */
 
 const TOAST_ICONS = {
-    success: `<svg class="w-5 h-5 text-[#059669] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
-    error: `<svg class="w-5 h-5 text-[#dc2626] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>`,
-    warning: `<svg class="w-5 h-5 text-[#d97706] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>`,
-    info: `<svg class="w-5 h-5 text-[#0284c7] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg>`,
+    success: "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m16 9-5.5 5.5L8 12\" /></svg>",
+    error: "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" /><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\" /><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\" /></svg>",
+    warning: "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /><path d=\"M12 9v4\" /><path d=\"M12 17h.01\" /></svg>",
+    info: "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 16v-4\" /><path d=\"M12 8h.01\" /></svg>",
 };
 
 export function showToast(message, tone = 'info', duration = 3800) {
@@ -197,14 +198,14 @@ export function showToast(message, tone = 'info', duration = 3800) {
     iconWrap.innerHTML = TOAST_ICONS[tone] || TOAST_ICONS.info;
 
     const textWrap = document.createElement('p');
-    textWrap.className = 'text-sm font-medium text-slate-900 leading-snug flex-1';
+    textWrap.className = 'text-sm font-medium text-foreground leading-snug flex-1';
     textWrap.textContent = message;
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'toast-dismiss';
     closeBtn.setAttribute('aria-label', 'Đóng thông báo');
-    closeBtn.innerHTML = `<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+    closeBtn.innerHTML = "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" /></svg>";
 
     let dismissed = false;
     const dismiss = () => {
@@ -294,10 +295,11 @@ function ajaxContainer(name) {
 }
 
 function updateFilterTabs(container, url) {
-    const filter = container.dataset.ajaxContainer === 'orders' ? 'status' : 'tab';
-    const fallback = filter === 'status' ? 'all' : 'ledger';
+    const name = container.dataset.ajaxContainer;
+    const filter = name === 'orders' ? 'status' : 'tab';
+    const fallback = name === 'orders' ? 'all' : (name === 'deals' ? 'products' : 'ledger');
     const selected = url.searchParams.get(filter) || fallback;
-    for (const link of container.querySelectorAll('a[data-ajax-link]')) {
+    for (const link of container.querySelectorAll('[data-ajax-tabs] a[data-ajax-link]')) {
         const active = (new URL(link.href).searchParams.get(filter) || fallback) === selected;
         link.dataset.active = String(active);
         if (active) link.setAttribute('aria-current', 'page');
@@ -305,18 +307,38 @@ function updateFilterTabs(container, url) {
     }
 }
 
+function resolveAjaxSkeleton(stage, name, target) {
+    const skeletons = Array.from(stage?.querySelectorAll('[data-ajax-skeleton]') || []);
+    if (skeletons.length <= 1) return skeletons[0] || null;
+
+    let desired = '';
+    if (name === 'deals') {
+        const tab = target.searchParams.get('tab') || 'products';
+        const hasShopId = Number(target.searchParams.get('shop_id') || 0) > 0;
+        if (tab === 'campaigns') desired = 'campaigns';
+        else if (tab === 'shops' && !hasShopId) desired = 'shops';
+        else desired = 'products';
+    } else if (name === 'wallet') {
+        desired = (target.searchParams.get('tab') || 'ledger') === 'withdrawals' ? 'withdrawals' : 'ledger';
+    }
+
+    return skeletons.find((el) => el.dataset.skeletonVariant === desired) || skeletons[0];
+}
+
 export async function loadAjaxContainer(name, url, options = {}) {
     const container = ajaxContainer(name);
     const content = container?.querySelector('[data-ajax-content]');
     if (!content) return false;
     const stage = content.closest('[data-ajax-stage]');
-    const skeleton = stage?.querySelector('[data-ajax-skeleton]');
 
     const target = new URL(url, window.location.href);
     if (target.origin !== window.location.origin) return false;
     target.searchParams.delete('partial');
     const fetchUrl = new URL(target);
     fetchUrl.searchParams.set('partial', '1');
+
+    const allSkeletons = Array.from(stage?.querySelectorAll('[data-ajax-skeleton]') || []);
+    const skeleton = resolveAjaxSkeleton(stage, name, target);
 
     ajaxControllers.get(name)?.abort();
     const controller = new AbortController();
@@ -334,7 +356,7 @@ export async function loadAjaxContainer(name, url, options = {}) {
     content.setAttribute('aria-busy', 'true');
     const shimmerTimer = skeleton && setTimeout(() => {
         if (ajaxControllers.get(name) === controller) {
-            skeleton.hidden = false;
+            for (const el of allSkeletons) el.hidden = el !== skeleton;
             stage.setAttribute('data-loading', '');
         }
     }, shimmerDelay);
@@ -382,8 +404,8 @@ export async function loadAjaxContainer(name, url, options = {}) {
         if (ajaxControllers.get(name) === controller) {
             ajaxControllers.delete(name);
             content.removeAttribute('aria-busy');
-            if (skeleton) {
-                skeleton.hidden = true;
+            if (allSkeletons.length > 0) {
+                for (const el of allSkeletons) el.hidden = true;
                 stage.removeAttribute('data-loading');
             }
         }
@@ -528,9 +550,145 @@ function initConverter() {
 
     const text = (id, value, show = true) => {
         const element = field(id);
+        if (!element) return;
         element.textContent = value;
         element.classList.toggle('hidden', !show);
     };
+
+    const toggleEl = (id, show) => {
+        const element = field(id);
+        if (element) element.classList.toggle('hidden', !show);
+    };
+
+    // Price & Commission History panel state (lazy loaded per item_id)
+    const historyWrap = field('resultHistoryWrap');
+    const historyToggle = field('historyToggleBtn');
+    const historyPanel = field('resultHistoryPanel');
+    const historyLoading = field('historyLoading');
+    const historyFeedback = field('historyFeedback');
+    const historyContent = field('historyContent');
+    const historyKpis = field('historyKpis');
+    const historyReadout = field('historyReadout');
+    const historyChartHost = field('historyChartHost');
+    const historyFootnote = field('historyFootnote');
+    const historyCache = new Map();
+    let historyDays = 90;
+    let historyMetric = 'price';
+    let historyController = null;
+
+    function resetHistoryPanel(itemId, autoOpen = false) {
+        if (!historyWrap || !historyToggle || !historyPanel) return;
+        historyController?.abort();
+        historyController = null;
+        result.dataset.itemId = itemId ? String(itemId) : '';
+        const enabled = result.dataset.historyEnabled === '1' && Boolean(itemId);
+        historyWrap.classList.toggle('hidden', !enabled);
+        const shouldOpen = enabled && autoOpen;
+        historyPanel.hidden = !shouldOpen;
+        historyToggle.setAttribute('aria-expanded', String(shouldOpen));
+        if (shouldOpen) {
+            loadHistory();
+        }
+    }
+
+    async function loadHistory() {
+        const itemId = result.dataset.itemId;
+        const tpl = result.dataset.historyUrlTemplate;
+        if (!itemId || !tpl || !historyPanel) return;
+
+        const canComm = result.dataset.canViewCommission === '1';
+        const reqType = canComm && historyMetric === 'commission' ? 'both' : 'price';
+        const cacheKey = `${itemId}:${historyDays}:${reqType}`;
+
+        const renderPayload = (payload) => {
+            historyLoading.hidden = true;
+            if (!payload.ok) {
+                historyContent.hidden = true;
+                historyFeedback.hidden = false;
+                historyFeedback.textContent = payload.error || 'Chưa tải được dữ liệu lịch sử.';
+                return;
+            }
+            const rendered = renderHistoryView(
+                {
+                    kpisEl: historyKpis,
+                    readoutEl: historyReadout,
+                    chartHostEl: historyChartHost,
+                    footnoteEl: historyFootnote,
+                },
+                payload,
+                historyMetric,
+            );
+            if (!rendered) {
+                historyContent.hidden = true;
+                historyFeedback.hidden = false;
+                historyFeedback.textContent = historyMetric === 'commission'
+                    ? 'Chưa có dữ liệu lịch sử hoa hồng trong khoảng thời gian này.'
+                    : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.';
+                return;
+            }
+            historyFeedback.hidden = true;
+            historyContent.hidden = false;
+        };
+
+        if (historyCache.has(cacheKey)) {
+            renderPayload(historyCache.get(cacheKey));
+            return;
+        }
+
+        historyController?.abort();
+        const controller = new AbortController();
+        historyController = controller;
+        historyFeedback.hidden = true;
+        historyContent.hidden = true;
+        historyLoading.hidden = false;
+
+        try {
+            const url = new URL(tpl.replace('__ITEM__', encodeURIComponent(itemId)), window.location.origin);
+            url.searchParams.set('days', String(historyDays));
+            if (reqType === 'both') url.searchParams.set('type', 'both');
+            const res = await fetch(url, {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                signal: controller.signal,
+            });
+            const data = await res.json().catch(() => ({ ok: false, error: 'Phản hồi không hợp lệ.' }));
+            if (historyController !== controller) return;
+            if (data.ok) historyCache.set(cacheKey, data);
+            renderPayload(data);
+        } catch {
+            if (historyController !== controller || controller.signal.aborted) return;
+            historyLoading.hidden = true;
+            historyContent.hidden = true;
+            historyFeedback.hidden = false;
+            historyFeedback.textContent = 'Không thể tải lịch sử giá lúc này. Hãy thử lại sau.';
+        }
+    }
+
+    historyToggle?.addEventListener('click', () => {
+        const opening = historyPanel.hidden;
+        historyPanel.hidden = !opening;
+        historyToggle.setAttribute('aria-expanded', String(opening));
+        if (opening) loadHistory();
+    });
+
+    historyPanel?.querySelectorAll('[data-history-days]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            historyDays = Number(btn.dataset.historyDays || 90);
+            historyPanel.querySelectorAll('[data-history-days]').forEach((el) => {
+                el.setAttribute('aria-pressed', String(el === btn));
+            });
+            loadHistory();
+        });
+    });
+
+    historyPanel?.querySelectorAll('[data-history-metric]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            historyMetric = btn.dataset.historyMetric === 'commission' ? 'commission' : 'price';
+            historyPanel.querySelectorAll('[data-history-metric]').forEach((el) => {
+                el.setAttribute('aria-pressed', String(el === btn));
+            });
+            loadHistory();
+        });
+    });
 
     function showThumbnail(show) {
         thumb.classList.toggle('hidden', !show);
@@ -538,41 +696,102 @@ function initConverter() {
         placeholder.classList.toggle('flex', !show);
     }
 
+    function showMetadataNotice(hasPrice, hasImage) {
+        const missing = [hasPrice ? '' : 'giá', hasImage ? '' : 'ảnh'].filter(Boolean);
+        text('resultMetadataNotice', missing.length ? 'Chưa có ' + missing.join(' và ') + ' của sản phẩm.' : '', Boolean(missing.length));
+    }
+
+    function formatPctShort(value) {
+        const num = Number(value);
+        if (!Number.isFinite(num) || num <= 0) return '';
+        return `${num.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
+    }
+
     function render(data) {
+        const isAdmin = result.dataset.canViewCommission === '1';
         const title = data.product_name || (data.item_id ? 'Sản phẩm Shopee #' + data.item_id : 'Sản phẩm Shopee');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
         output.value = data.affiliate_link;
         output.closest('details').hidden = false;
         field('openLink').href = data.affiliate_link;
         field('resultThumbLink').href = data.affiliate_link;
-        text('resultCashbackRate', 'Hoàn ' + rate + '% hoa hồng');
+        text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : 'Hoàn tiền tự động');
         text('resultCountryBadge', String(data.country || 'VN').toUpperCase());
         text('resultShopName', data.shop_name || '', Boolean(data.shop_name));
         text('resultProductName', title);
-        field('resultPriceRow').classList.toggle('hidden', !(data.product_price_vnd > 0));
-        text('resultProductPrice', formatVnd(data.product_price_vnd));
-        text('resultEstCashback', 'Hoàn dự kiến ' + formatVnd(data.estimated_cashback_vnd), data.estimated_cashback_vnd > 0);
+
+        const isXtra = Boolean(data.is_xtra);
+        const hasCat = Boolean(data.category_name);
+        const isCapped = isAdmin && Boolean(data.is_capped);
+        const isShort = Boolean(data.is_short_affiliate_link);
+        toggleEl('resultXtraBadge', isXtra);
+        text('resultCategoryBadge', data.category_name || '', hasCat);
+        toggleEl('resultCappedBadge', isCapped);
+        toggleEl('resultShortLinkBadge', isShort);
+        toggleEl('resultBadges', isXtra || hasCat || isCapped || isShort);
+
+        const hasPrice = data.product_price_vnd > 0;
+        const hasEst = data.estimated_cashback_vnd > 0;
+        toggleEl('resultPriceWrap', hasPrice || hasEst);
+        field('resultPriceRow')?.classList.toggle('hidden', !hasPrice);
+        field('resultPriceRow')?.classList.toggle('flex', hasPrice);
+        text('resultProductPrice', hasPrice ? formatVnd(data.product_price_vnd) : '');
+        toggleEl('resultCashbackBlock', hasEst);
+        text('resultEstCashback', hasEst ? formatVnd(data.estimated_cashback_vnd) : '', hasEst);
+        toggleEl('resultEstimateNote', hasEst);
+
+        if (isAdmin) {
+            const breakdownParts = [];
+            if (data.seller_rate_percent > 0) {
+                const p = `Shop ${formatPctShort(data.seller_rate_percent)}`;
+                breakdownParts.push(data.seller_com_vnd > 0 ? `${p} (${formatVnd(data.seller_com_vnd)})` : p);
+            }
+            if (data.shopee_rate_percent > 0) {
+                const p = `Sàn ${formatPctShort(data.shopee_rate_percent)}`;
+                breakdownParts.push(data.shopee_com_vnd > 0 ? `${p} (${formatVnd(data.shopee_com_vnd)})` : p);
+            }
+            const breakdownText = (data.estimated_commission_rate > 0 && breakdownParts.length > 0)
+                ? `Hoa hồng ${formatPctShort(data.estimated_commission_rate)} · ${breakdownParts.join(' + ')}`
+                : '';
+            text('resultCommissionBreakdown', breakdownText, Boolean(breakdownText));
+            text('metaInfo', data.sub_id ? 'Sub ID · ' + data.sub_id : '', Boolean(data.sub_id));
+        } else {
+            text('resultCommissionBreakdown', '', false);
+            text('metaInfo', '', false);
+        }
+
+        text('resultDataWarning', data.data_warning || '', Boolean(data.data_warning));
+
         const metrics = [
             data.product_rating > 0 ? '★ ' + Number(data.product_rating).toFixed(1) : '',
             data.product_sales > 0 ? 'Đã bán ' + numberFormat.format(data.product_sales) : '',
         ].filter(Boolean);
         text('resultRatingSales', metrics.join(' · '), metrics.length > 0);
-        text('metaInfo', data.sub_id ? 'Sub ID · ' + data.sub_id : '', Boolean(data.sub_id));
         showThumbnail(Boolean(data.product_image));
+        showMetadataNotice(hasPrice, Boolean(data.product_image));
         if (data.product_image) thumb.src = data.product_image;
         else thumb.removeAttribute('src');
 
         result.classList.remove('hidden');
+        resetHistoryPanel(data.item_id || '', true);
         reveal(result);
         status.textContent = 'Link hoàn tiền đã sẵn sàng.';
-        result.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'nearest' });
+        // Keep the viewport where the user left it while the asynchronous result loads.
     }
 
     async function convert() {
         clearTimeout(pasteTimer);
         if (pending) return;
         if (hasResult) {
-            result.focus();
+            result.focus({ preventScroll: true });
+            const heading = field('result-heading');
+            const top = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+            const bottomNav = document.querySelector('.mobile-nav');
+            const bottom = bottomNav?.getClientRects().length ? bottomNav.getBoundingClientRect().top : window.innerHeight;
+            const bounds = heading.getBoundingClientRect();
+            if (bounds.top < top + 8 || bounds.bottom > bottom - 8) {
+                result.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
+            }
             return;
         }
         if (!form.reportValidity()) return;
@@ -632,7 +851,10 @@ function initConverter() {
     updateSubPreview();
     affiliate?.addEventListener('input', changed);
 
-    thumb.addEventListener('error', () => showThumbnail(false));
+    thumb.addEventListener('error', () => {
+        showThumbnail(false);
+        showMetadataNotice(!field('resultPriceRow').classList.contains('hidden'), false);
+    });
     if (thumb.hasAttribute('src') && thumb.complete && !thumb.naturalWidth) showThumbnail(false);
     form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -670,6 +892,10 @@ function initConverter() {
             input.focus();
         }
     });
+
+    if (hasResult && result.dataset.historyEnabled === '1' && result.dataset.itemId && historyPanel && !historyPanel.hidden) {
+        loadHistory();
+    }
 }
 
 function initCashbackGuide() {
@@ -698,6 +924,7 @@ function initBankPickers() {
 
         const hiddenInput = picker.querySelector('[data-bank-value]');
         const triggerBtn = picker.querySelector('[data-bank-trigger]');
+        const triggerLogo = picker.querySelector('[data-bank-trigger-logo]');
         const triggerText = picker.querySelector('[data-bank-trigger-label]');
         const triggerBin = picker.querySelector('[data-bank-trigger-bin]');
         const panel = picker.querySelector('[data-bank-panel]');
@@ -719,25 +946,65 @@ function initBankPickers() {
         let filtered = banks;
         let activeIndex = -1;
 
+        function buildBankLogoNode(bank, sizeClass = '') {
+            const box = document.createElement('span');
+            box.className = sizeClass ? `bank-logo-box ${sizeClass}` : 'bank-logo-box';
+            box.style.setProperty('--bank-brand', bank.color || '#ee4d2d');
+            box.setAttribute('aria-hidden', 'true');
+
+            const fallback = document.createElement('span');
+            fallback.className = 'bank-logo-fallback';
+            fallback.textContent = String(bank.code || '').slice(0, 4);
+
+            if (bank.logo) {
+                const img = document.createElement('img');
+                img.src = bank.logo;
+                img.alt = '';
+                img.className = 'bank-logo-img';
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                fallback.hidden = true;
+                img.addEventListener('error', () => {
+                    img.hidden = true;
+                    fallback.hidden = false;
+                });
+                box.append(img, fallback);
+            } else {
+                box.append(fallback);
+            }
+
+            return box;
+        }
+
         function findByCode(code) {
             return banks.find((b) => String(b.code).toUpperCase() === String(code || '').toUpperCase()) || null;
         }
 
         function syncTrigger(bank) {
             if (!bank) {
+                if (triggerLogo) {
+                    triggerLogo.classList.add('hidden');
+                    triggerLogo.replaceChildren();
+                }
                 if (triggerText) {
                     triggerText.textContent = picker.dataset.placeholder || 'Chọn ngân hàng nhận tiền...';
-                    triggerText.classList.add('text-slate-400');
-                    triggerText.classList.remove('text-slate-900', 'font-medium');
+                    triggerText.classList.add('text-muted-foreground');
+                    triggerText.classList.remove('text-foreground', 'font-medium');
                 }
                 if (triggerBin) triggerBin.classList.add('hidden');
                 return;
             }
 
+            if (triggerLogo) {
+                const logoNode = buildBankLogoNode(bank, 'bank-logo-box--sm');
+                triggerLogo.style.setProperty('--bank-brand', bank.color || '#ee4d2d');
+                triggerLogo.replaceChildren(...logoNode.childNodes);
+                triggerLogo.classList.remove('hidden');
+            }
             if (triggerText) {
-                triggerText.textContent = `${bank.shortName} — ${bank.name}`;
-                triggerText.classList.remove('text-slate-400');
-                triggerText.classList.add('text-slate-900', 'font-medium');
+                triggerText.textContent = `${bank.shortName} · ${bank.name}`;
+                triggerText.classList.remove('text-muted-foreground');
+                triggerText.classList.add('text-foreground', 'font-medium');
             }
             if (triggerBin) {
                 triggerBin.textContent = `BIN ${bank.bin}`;
@@ -771,9 +1038,14 @@ function initBankPickers() {
                 btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
                 btn.dataset.code = bank.code;
                 btn.className = [
-                    'w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between gap-3 transition-colors min-h-[44px]',
+                    'w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between gap-2.5 transition-colors min-h-[46px]',
                     isSelected ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted',
                 ].join(' ');
+
+                const lead = document.createElement('div');
+                lead.className = 'flex items-center gap-2.5 min-w-0';
+
+                const logo = buildBankLogoNode(bank);
 
                 const left = document.createElement('div');
                 left.className = 'min-w-0';
@@ -783,16 +1055,17 @@ function initBankPickers() {
                 top.textContent = `${bank.shortName} (${bank.code})`;
 
                 const sub = document.createElement('div');
-                sub.className = 'text-xs text-slate-500 truncate';
+                sub.className = 'text-xs text-muted-foreground truncate';
                 sub.textContent = bank.name;
 
                 left.append(top, sub);
+                lead.append(logo, left);
 
                 const binTag = document.createElement('span');
-                binTag.className = 'shrink-0 font-mono text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600';
+                binTag.className = 'shrink-0 font-mono text-[11px] font-medium px-2 py-0.5 rounded bg-muted text-muted-foreground';
                 binTag.textContent = bank.bin;
 
-                btn.append(left, binTag);
+                btn.append(lead, binTag);
                 btn.addEventListener('click', () => selectBank(bank));
                 fragment.appendChild(btn);
             });
@@ -991,6 +1264,15 @@ function initWithdrawalFlow() {
         amountInput.focus();
     });
 
+    form.querySelectorAll('[data-fill-amount]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            if (!amountInput || amountInput.disabled) return;
+            amountInput.value = String(chip.dataset.fillAmount || '');
+            updatePreview();
+            amountInput.focus();
+        });
+    });
+
     if (!modal || !reviewBtn) return;
 
     const nativeDialog = modal instanceof HTMLDialogElement;
@@ -1110,12 +1392,107 @@ window.AppUI = {
     formatVnd,
 };
 
+function initDealsWorkspace() {
+    const container = document.querySelector('[data-deals-root]');
+    if (!container) return;
+
+    container.addEventListener('submit', (event) => {
+        const form = event.target.closest('.sp-search-bar, .sp-price-form');
+        if (!form) return;
+        event.preventDefault();
+        const url = new URL(form.action, window.location.origin);
+        const fd = new FormData(form);
+        for (const [k, v] of fd.entries()) {
+            const val = String(v).trim();
+            if (val !== '' && !(k === 'sort' && val === '1')) {
+                url.searchParams.set(k, val);
+            }
+        }
+        loadAjaxContainer('deals', url.toString(), { syncUrl: true });
+    });
+
+    container.addEventListener('change', (event) => {
+        const select = event.target.closest('[data-deals-sort-select]');
+        if (!select || !select.value) return;
+        loadAjaxContainer('deals', select.value, { syncUrl: true });
+    });
+
+    // Direct "Mở Shopee": let native target="_blank" open /deals/go without popup-blocker issues,
+    // while giving instant tactile feedback that cashback conversion runs seamlessly in the background.
+    container.addEventListener('click', (event) => {
+        const goLink = event.target.closest('[data-deal-go]');
+        if (!goLink) return;
+
+        const card = goLink.closest('[data-deal-card]');
+        const label = card?.querySelector('[data-deal-go-label]');
+        if (card) {
+            card.classList.add('is-opening');
+            clearTimeout(card._openTimer);
+            if (label) {
+                const orig = label.dataset.origLabel || label.textContent || 'Mở Shopee';
+                label.dataset.origLabel = orig;
+                label.textContent = 'Đang mở…';
+            }
+            card._openTimer = setTimeout(() => {
+                card.classList.remove('is-opening');
+                if (label && label.dataset.origLabel) {
+                    label.textContent = label.dataset.origLabel;
+                }
+            }, 950);
+        }
+        showToast('Đang tạo link hoàn tiền và mở Shopee…', 'info', 2200);
+    });
+
+    // Quick 1-tap copy of the generated affiliate link directly from any Shopee product card.
+    container.addEventListener('click', async (event) => {
+        const copyBtn = event.target.closest('[data-deal-copy-go]');
+        if (!copyBtn || copyBtn.disabled) return;
+        const goUrl = copyBtn.dataset.dealCopyGo;
+        if (!goUrl) return;
+
+        copyBtn.disabled = true;
+        NavProgress.start();
+        try {
+            const response = await fetch(goUrl, {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.ok || !data.affiliate_link) {
+                showToast(data.error || 'Chưa tạo được link hoàn tiền cho sản phẩm này.', 'error');
+                return;
+            }
+
+            const copied = await copyToClipboard(data.affiliate_link);
+            if (!copied) {
+                showToast('Không thể sao chép tự động, vui lòng thử mở Shopee trực tiếp.', 'warning');
+                return;
+            }
+
+            copyBtn.dataset.copied = 'true';
+            clearTimeout(copyBtn._copiedTimer);
+            copyBtn._copiedTimer = setTimeout(() => {
+                delete copyBtn.dataset.copied;
+            }, 1600);
+            showToast('Đã sao chép link hoàn tiền Shopee!', 'success', 2400);
+        } catch {
+            showToast('Kết nối bị gián đoạn, vui lòng thử lại.', 'error');
+        } finally {
+            copyBtn.disabled = false;
+            NavProgress.done();
+        }
+    });
+}
+
 function boot() {
     NavProgress.init();
     initFlashToasts();
     initCopyButtons();
     initAjaxContainers();
     initConverter();
+    initDealsWorkspace();
     initCashbackGuide();
     initBankPickers();
     initAccountNameInputs();

@@ -42,11 +42,91 @@
                         color="gray"
                         wire:click="resetPreview"
                     >
-                        Hủy & Chọn tệp khác
+                        Hủy kết quả xem trước
                     </x-filament::button>
                 @endif
             </div>
         </form>
+
+        <x-filament::section
+            heading="Cách 2: Đồng bộ đơn hàng tự động từ AddLiveTag Conversion API"
+            description="Lấy trực tiếp đơn hàng affiliate Shopee (type=items, trừ phí MCN tự động) bằng API Key đã lưu. Có thể chạy tự động bằng lệnh php artisan addlivetag:sync-conversions."
+        >
+            @if ($lastApiSyncAt)
+                <p class="alt-muted-note">Đồng bộ AddLiveTag API gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
+            @endif
+
+            @if (! $addLiveTagConfigured)
+                <p class="alt-muted-note">Chưa cấu hình AddLiveTag API Key. Vào <strong>Cài đặt hệ thống</strong> để nhập Key trước khi đồng bộ.</p>
+            @else
+                <div class="alt-filter-grid">
+                    <label class="alt-field">
+                        <span>Từ ngày (giờ VN)</span>
+                        <input type="date" wire:model="syncFrom" class="alt-input">
+                    </label>
+                    <label class="alt-field">
+                        <span>Đến ngày (giờ VN)</span>
+                        <input type="date" wire:model="syncTo" class="alt-input">
+                    </label>
+                    <label class="alt-field">
+                        <span>Trạng thái đơn</span>
+                        <select wire:model="syncStatus" class="alt-input">
+                            <option value="all">Tất cả trạng thái</option>
+                            <option value="pending">Đang xử lý (pending)</option>
+                            <option value="paid">Đã thanh toán (paid)</option>
+                            <option value="completed">Hoàn thành (completed)</option>
+                            <option value="cancelled">Đã hủy (cancelled)</option>
+                        </select>
+                    </label>
+                    <label class="alt-field">
+                        <span>Lọc Sub ID (tùy chọn)</span>
+                        <input type="text" wire:model="syncSubId" placeholder="VD: u12 hoặc cb" class="alt-input">
+                    </label>
+                    <label class="alt-field">
+                        <span>Mã đơn hàng (tùy chọn)</span>
+                        <input type="text" wire:model="syncOrderId" placeholder="VD: 261210ABC..." class="alt-input">
+                    </label>
+                </div>
+
+                <div class="shopee-admin-import__form-actions" style="margin-top: 0.9rem;">
+                    <x-filament::button
+                        type="button"
+                        color="info"
+                        icon="heroicon-o-arrow-path"
+                        wire:click="runApiSyncDryRun"
+                        wire:loading.attr="disabled"
+                    >
+                        Xem trước đồng bộ API (Dry-run)
+                    </x-filament::button>
+                </div>
+
+                @if ($apiSyncSummary)
+                    <div class="alt-kpi-strip" style="margin-top: 1rem;">
+                        <div class="alt-kpi">
+                            <span>Tổng đơn (API)</span>
+                            <strong>{{ number_format((int) ($apiSyncSummary['orders'] ?? 0)) }}</strong>
+                        </div>
+                        <div class="alt-kpi">
+                            <span>GMV tổng</span>
+                            <strong>{{ number_format((float) ($apiSyncSummary['gmv'] ?? 0), 0, ',', '.') }}đ</strong>
+                        </div>
+                        <div class="alt-kpi">
+                            <span>HH ước tính (sau MCN)</span>
+                            <strong>{{ number_format((float) ($apiSyncSummary['estimated_total_commission'] ?? 0), 0, ',', '.') }}đ</strong>
+                        </div>
+                        <div class="alt-kpi">
+                            <span>Click / Tỷ lệ chuyển đổi</span>
+                            <strong>{{ number_format((int) ($apiSyncSummary['clicks'] ?? 0)) }} @if(isset($apiSyncSummary['conversion_rate']) && $apiSyncSummary['conversion_rate'] !== null) · {{ number_format((float) $apiSyncSummary['conversion_rate'], 1) }}% @endif</strong>
+                        </div>
+                    </div>
+                    @if (! empty($apiSyncSummary['truncated']))
+                        <p class="alt-warn-note" style="margin-top: 0.75rem;">
+                            Kết quả vượt giới hạn 5.000 dòng mỗi lượt ({{ number_format((int) ($apiSyncSummary['total_available'] ?? 0)) }} dòng). Hãy thu hẹp khoảng ngày để đồng bộ trọn vẹn.
+                        </p>
+                    @endif
+                @endif
+            @endif
+        </x-filament::section>
 
         @if ($preview !== null)
             @php

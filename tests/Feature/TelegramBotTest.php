@@ -877,4 +877,224 @@ class TelegramBotTest extends TestCase
             $sent[1]['reply_markup']['inline_keyboard'][0][0]['url']
         );
     }
+
+    public function test_bot_addlivetag_rich_product_photo_card_price_history_and_deals_commands(): void
+    {
+        AppSetting::current(true)->update([
+            'shopee_data_api_key' => 'BOT_ALT_KEY',
+            'shopee_data_api_base_rate' => 8,
+            'shopee_data_api_cap_vnd' => 20000,
+        ]);
+
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 200]], 200),
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response([
+                'status' => 'success',
+                'productInfo' => [
+                    'itemId' => 45364504028,
+                    'catName' => 'Thiết bị âm thanh',
+                    'productName' => 'Tai Nghe Bluetooth ANC Xtra',
+                    'shopName' => 'Audio Flagship',
+                    'imageUrl' => 'https://cf.shopee.vn/file/tg-sample-photo',
+                    'price' => 200000,
+                    'sales' => 1500,
+                    'rating' => 4.9,
+                    'commission' => 36000,
+                    'sellerComFinal' => 24000,
+                    'shopeeComFinal' => 12000,
+                    'sellerRatePercent' => 12,
+                    'shopeeRatePercent' => 6,
+                    'totalRatePercent' => 18,
+                    'isXtra' => true,
+                    'isCapped' => false,
+                ],
+            ], 200),
+            'https://data.addlivetag.com/price-tracking/history.php*' => Http::response([
+                'status' => 'success',
+                'type' => 'price',
+                'range' => ['days' => 90],
+                'items' => [[
+                    'itemId' => 45364504028,
+                    'status' => 'success',
+                    'price' => [
+                        'count' => 2,
+                        'chart' => [
+                            'labels' => ['2026-10-10', '2026-12-01'],
+                            'price' => [250000, 200000],
+                            'discountPercent' => [0, 20],
+                        ],
+                        'stats' => [
+                            'min' => 200000,
+                            'max' => 250000,
+                            'avg' => 225000,
+                            'last' => 200000,
+                            'minDate' => '2026-12-01',
+                            'maxDate' => '2026-10-10',
+                            'isLowest' => true,
+                        ],
+                        'allTime' => ['minPrice' => 195000],
+                    ],
+                ]],
+            ], 200),
+            'https://data.addlivetag.com/offers/product-offer.php*' => Http::response([
+                'status' => 'success',
+                'page' => 1,
+                'limit' => 5,
+                'hasNextPage' => false,
+                'count' => 1,
+                'products' => [[
+                    'itemId' => 45364504028,
+                    'shopId' => 1806348695,
+                    'name' => 'Tai Nghe Bluetooth ANC Xtra',
+                    'image' => 'https://cf.shopee.vn/file/tg-sample-photo',
+                    'link' => 'https://shopee.vn/product/1806348695/45364504028',
+                    'commissionRate' => 0.18,
+                    'price' => 200000,
+                    'rating' => 4.9,
+                ]],
+            ], 200),
+        ]);
+
+        // 1. Pasting Shopee link sends sendPhoto with Xtra, category, breakdown, and inline "📈 Lịch sử giá 90 ngày"
+        $this->postWebhook($this->privateMessageUpdate(880101, 'https://shopee.vn/product/1806348695/45364504028'))
+            ->assertOk();
+
+        $photos = [];
+        foreach (Http::recorded() as [$request]) {
+            if (str_ends_with($request->url(), '/sendPhoto')) {
+                $photos[] = $request->data();
+            }
+        }
+        $this->assertCount(1, $photos);
+        $this->assertSame('https://cf.shopee.vn/file/tg-sample-photo', $photos[0]['photo']);
+        $this->assertStringContainsString('Tai Nghe Bluetooth ANC Xtra', $photos[0]['caption']);
+        $this->assertStringContainsString('Hoa hồng Xtra', $photos[0]['caption']);
+        $this->assertStringContainsString('Thiết bị âm thanh', $photos[0]['caption']);
+        $this->assertStringContainsString('Shop 12% + Sàn 6%', $photos[0]['caption']);
+        $this->assertSame('price:45364504028', $photos[0]['reply_markup']['inline_keyboard'][2][0]['callback_data']);
+
+        // 2. Tapping price history callback sends 90-day report with "Đang giá thấp nhất"
+        $this->postWebhook([
+            'update_id' => 9101,
+            'callback_query' => [
+                'id' => 'cbq-price-1',
+                'from' => ['id' => 880101, 'is_bot' => false, 'first_name' => 'Minh'],
+                'message' => ['message_id' => 200, 'chat' => ['id' => 880101, 'type' => 'private']],
+                'data' => 'price:45364504028',
+            ],
+        ])->assertOk();
+
+        // 3. /deal tai nghe returns deal list with 1-tap callback button + tapping deal:convert creates cashback link
+        $this->postWebhook($this->privateMessageUpdate(880101, '/deal tai nghe'))->assertOk();
+        $this->postWebhook([
+            'update_id' => 9102,
+            'callback_query' => [
+                'id' => 'cbq-deal-1',
+                'from' => ['id' => 880101, 'is_bot' => false, 'first_name' => 'Minh'],
+                'message' => ['message_id' => 201, 'chat' => ['id' => 880101, 'type' => 'private']],
+                'data' => 'deal:convert:1806348695:45364504028',
+            ],
+        ])->assertOk();
+
+        // 4. /lichsu displays ⚡Xtra tag
+        $this->postWebhook($this->privateMessageUpdate(880101, '/lichsu'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertStringContainsString('Đang giá thấp nhất', $sent[0]['text']);
+        $this->assertStringContainsString('200.000đ', $sent[0]['text']);
+        $this->assertStringContainsString('Top deal hoàn cao', $sent[1]['text']);
+        $this->assertSame('deal:convert:1806348695:45364504028', $sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+        $this->assertStringContainsString('⚡Xtra', $sent[2]['text']);
+    }
+
+    public function test_bot_admin_addlivetag_commands_sync_market_and_live_cart_and_block_non_admins(): void
+    {
+        AppSetting::current(true)->update([
+            'shopee_data_api_key' => 'BOT_ADMIN_ALT_KEY',
+        ]);
+
+        $member = User::create(['name' => 'Member', 'telegram_id' => 880201, 'is_admin' => false]);
+        $admin = User::create([
+            'name' => 'Boss Admin',
+            'email' => 'boss-alt@example.test',
+            'password' => 'secret123',
+            'telegram_id' => 880202,
+            'is_admin' => true,
+        ]);
+
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 300]], 200),
+            'https://addlivetag.com/api/v1/conversions.php*' => Http::response([
+                'ok' => true,
+                'meta' => ['type' => 'items', 'page' => 1, 'page_size' => 200, 'total' => 1],
+                'summary' => ['orders' => 1, 'gmv' => 180000, 'estimated_total_commission' => 18000, 'clicks' => 12],
+                'data' => [[
+                    'order_sn' => 'ORD_TG_SYNC_01',
+                    'item_id' => '555666',
+                    'item_name' => 'Sản phẩm sync từ Telegram',
+                    'order_value' => '180000',
+                    'commission' => '20000',
+                    'mcn_fee' => '2000',
+                    'status_code' => 'pending',
+                    'utm' => "u{$member->id}-cb-tg-c1",
+                    'purchase_time' => 1796870400,
+                ]],
+            ], 200),
+            'https://data.addlivetag.com/search/market.php*' => Http::response([
+                'status' => 'success',
+                'market' => ['totalProducts' => 500, 'totalShops' => 120, 'totalRevenue' => 900000000, 'totalSold' => 6000, 'avgPrice' => 150000, 'avgCommissionRate' => 0.12, 'maxCommissionRate' => 0.25, 'hhi' => 0.05, 'blueOceanScore' => 48.2, 'sellThroughRate' => 0.25],
+                'products' => [['productName' => 'Áo mưa siêu nhẹ', 'price' => 139000, 'commissionRate' => 0.15, 'sold30d' => 320]],
+            ], 200),
+            'https://data.addlivetag.com/live/cart-suggest.php*' => Http::response([
+                'status' => 'success',
+                'mode' => 'rising',
+                'count' => 1,
+                'shops' => 1,
+                'poolSize' => 800,
+                'dataAsOf' => '2026-12-10',
+                'items' => [['name' => 'Quạt mini cầm tay', 'price' => 89000, 'commissionRate' => 0.14, 'sold7d' => 400, 'score' => 91.5]],
+            ], 200),
+        ]);
+
+        // Non-admin blocked from all 3 commands
+        $this->postWebhook($this->privateMessageUpdate($member->telegram_id, '/dongbo 7'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate($member->telegram_id, '/thitruong áo mưa'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate($member->telegram_id, '/giolive rising'))->assertOk();
+
+        // Admin uses /dongbo 7 -> dry-run preview -> confirms via callback sync:confirm:7
+        $this->postWebhook($this->privateMessageUpdate($admin->telegram_id, '/dongbo 7'))->assertOk();
+        $this->postWebhook([
+            'update_id' => 9201,
+            'callback_query' => [
+                'id' => 'cbq-sync-1',
+                'from' => ['id' => $admin->telegram_id, 'is_bot' => false, 'first_name' => 'Boss'],
+                'message' => ['message_id' => 300, 'chat' => ['id' => $admin->telegram_id, 'type' => 'private']],
+                'data' => 'sync:confirm:7',
+            ],
+        ])->assertOk();
+
+        // Admin uses /thitruong & /giolive
+        $this->postWebhook($this->privateMessageUpdate($admin->telegram_id, '/thitruong áo mưa'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate($admin->telegram_id, '/giolive rising'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertStringContainsString('Quản trị viên', $sent[0]['text']);
+        $this->assertStringContainsString('Quản trị viên', $sent[1]['text']);
+        $this->assertStringContainsString('Quản trị viên', $sent[2]['text']);
+        $this->assertStringContainsString('Xem trước đồng bộ đơn AddLiveTag', $sent[3]['text']);
+        $this->assertSame('sync:confirm:7', $sent[3]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+        // Customer receives real-time order notification via SendTelegramMessageJob
+        $this->assertSame($member->telegram_id, $sent[4]['chat_id']);
+        $this->assertStringContainsString('ORD_TG_SYNC_01', $sent[4]['text']);
+        $this->assertStringContainsString('+12.600đ', $sent[4]['text']);
+        // Admin receives sync completion summary, market report, and live cart list
+        $this->assertStringContainsString('Đồng bộ thành công', $sent[5]['text']);
+        $this->assertStringContainsString('48.2/100', $sent[6]['text']);
+        $this->assertStringContainsString('Áo mưa siêu nhẹ', $sent[6]['text']);
+        $this->assertStringContainsString('Quạt mini cầm tay', $sent[7]['text']);
+
+        // Pending balance credited for member: floor((20000 - 2000) * 70%) = 12,600đ
+        $this->assertSame(12600, $member->fresh()->pending_balance);
+        $this->assertDatabaseHas('cashback_orders', ['order_id' => 'ORD_TG_SYNC_01', 'net_commission_vnd' => 18000]);
+    }
 }

@@ -1,0 +1,753 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\AddLiveTagTools;
+use App\Filament\Pages\ImportShopeeReport;
+use App\Filament\Pages\ManageSettings;
+use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
+use App\Models\CashbackOrder;
+use App\Models\User;
+use App\Services\AddLiveTagClient;
+use App\Services\AddLiveTagConversionSyncService;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AddLiveTagIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_telegram_preview_routes_are_removed(): void
+    {
+        $this->get('/admin/telegram-preview')->assertNotFound();
+        $this->post('/admin/telegram-preview/send')->assertNotFound();
+        $this->get('/product-previews/telegram/'.str_repeat('a', 64).'.png')->assertNotFound();
+    }
+
+    public function test_admin_can_probe_each_key_without_saving_or_rotating(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $setting = AppSetting::current(fresh: true);
+        $setting->update([
+            'shopee_data_api_key' => 'SAVED_MAIN',
+            'shopee_data_api_extra_keys' => ['EXTRA_KEY'],
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::sequence()
+                ->push(['status' => 'success', 'productInfo' => ['itemId' => 1589295236, 'productName' => 'Probe product']])
+                ->pushStatus(429)
+                ->pushStatus(401),
+        ]);
+
+        $page = Livewire::test(ManageSettings::class)
+            ->set('data.shopee_data_api_key', 'UNSAVED_MAIN')
+            ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'))
+            ->assertSee('Kết nối thành công');
+        $extraId = array_key_first($page->get('data.shopee_data_api_extra_keys'));
+        $page->callAction(TestAction::make('testDataKey')->schemaComponent("shopee_data_api_extra_keys.{$extraId}.key"))
+            ->assertSee('Đã chạm giới hạn API')
+            ->callAction(TestAction::make('testDataKey')->schemaComponent("shopee_data_api_extra_keys.{$extraId}.key"))
+            ->assertSee('Key không hợp lệ hoặc thiếu quyền');
+
+        $keys = Http::recorded()->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->all();
+        $this->assertSame([['UNSAVED_MAIN'], ['EXTRA_KEY'], ['EXTRA_KEY']], $keys);
+        $this->assertSame('SAVED_MAIN', $setting->fresh()->shopee_data_api_key);
+        $this->assertSame(['EXTRA_KEY'], $setting->fresh()->shopee_data_api_extra_keys);
+        $this->assertNull(Cache::get('addlivetag.data.key_cursor.data.addlivetag.com'));
+    }
+
+    public function test_data_requests_rotate_distinct_addlivetag_keys_across_endpoints(): void
+    {
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_extra_keys' => ['ALT_ENV_KEY', 'ALT_EXTRA_KEY'],
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response([
+                'status' => 'success',
+                'productInfo' => ['itemId' => 123, 'productName' => 'Sản phẩm mẫu'],
+            ]),
+            'https://data.addlivetag.com/product-data/product-data-batch.php' => Http::response([
+                'status' => 'success',
+                'products' => [],
+            ]),
+        ]);
+
+        $this->assertTrue(app(AddLiveTagClient::class)->getProductData('123')['ok']);
+        $this->assertTrue(app(AddLiveTagClient::class)->getProductData('123')['ok']);
+        $this->assertTrue(app(AddLiveTagClient::class)->getProductDataBatch(['123'])['ok']);
+        $this->assertTrue(app(AddLiveTagClient::class)->getProductData('123', bypassCache: true)['ok']);
+
+        $keys = Http::recorded()->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->all();
+        $this->assertSame([['ALT_ENV_KEY'], ['ALT_EXTRA_KEY'], ['ALT_ENV_KEY']], $keys);
+    }
+
+    public function test_data_requests_are_balanced_over_all_available_keys(): void
+    {
+        config(['shopee.data_api_key' => null]);
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'KEY_A',
+            'shopee_data_api_extra_keys' => ['KEY_B', 'KEY_C', 'KEY_D', 'KEY_A'],
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response([
+                'status' => 'success',
+                'productInfo' => ['itemId' => 123, 'productName' => 'Probe product'],
+            ]),
+        ]);
+
+        for ($i = 0; $i < 12; $i++) {
+            $this->assertTrue(app(AddLiveTagClient::class)->getProductData('123', bypassCache: true)['ok']);
+        }
+
+        $keys = Http::recorded()->map(fn (array $exchange): string => $exchange[0]->header('X-API-Key')[0])->all();
+        $this->assertSame(array_merge(...array_fill(0, 3, ['KEY_A', 'KEY_B', 'KEY_C', 'KEY_D'])), $keys);
+    }
+
+    public function test_healthy_keys_remain_balanced_while_another_key_cools_down(): void
+    {
+        $this->freezeTime();
+        config(['shopee.data_api_key' => null]);
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'KEY_A',
+            'shopee_data_api_extra_keys' => ['KEY_B', 'KEY_C'],
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => function (Request $request) {
+                if ($request->hasHeader('X-API-Key', 'KEY_A')) {
+                    return Http::response([], 429, ['Retry-After' => '120']);
+                }
+
+                return Http::response([
+                    'status' => 'success',
+                    'productInfo' => ['itemId' => 123, 'productName' => 'Probe product'],
+                ]);
+            },
+        ]);
+
+        $client = app(AddLiveTagClient::class);
+        $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+        for ($i = 0; $i < 10; $i++) {
+            $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+        }
+
+        $keys = Http::recorded()->map(fn (array $exchange): string => $exchange[0]->header('X-API-Key')[0])->all();
+        $this->assertSame(['KEY_A', 'KEY_B'], array_slice($keys, 0, 2));
+        $this->assertSame(array_merge(...array_fill(0, 5, ['KEY_C', 'KEY_B'])), array_slice($keys, 2));
+    }
+
+    public function test_data_requests_skip_limited_keys_until_each_retry_after_expires(): void
+    {
+        $this->freezeTime();
+        config(['shopee.data_api_key' => null]);
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_extra_keys' => ['ALT_FIRST_KEY', 'ALT_SECOND_KEY'],
+        ]);
+
+        $product = ['status' => 'success', 'productInfo' => ['itemId' => 123, 'productName' => 'Sản phẩm mẫu']];
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::sequence()
+                ->pushStatus(429, ['Retry-After' => '120'])
+                ->push($product)
+                ->pushStatus(429, ['Retry-After' => now('UTC')->addSeconds(240)->toRfc7231String()])
+                ->push($product)
+                ->push($product)
+                ->push($product),
+        ]);
+
+        $client = app(AddLiveTagClient::class);
+        $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+        $this->assertSame(429, $client->getProductData('123', bypassCache: true)['http_status']);
+        $this->assertSame(429, $client->getProductData('123', bypassCache: true)['http_status']);
+        Http::assertSentCount(3);
+
+        $this->travel(121)->seconds();
+        $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+        $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+        $this->travel(120)->seconds();
+        $this->assertTrue($client->getProductData('123', bypassCache: true)['ok']);
+
+        $keys = Http::recorded()->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->all();
+        $this->assertSame([
+            ['ALT_FIRST_KEY'], ['ALT_SECOND_KEY'], ['ALT_SECOND_KEY'],
+            ['ALT_FIRST_KEY'], ['ALT_FIRST_KEY'], ['ALT_SECOND_KEY'],
+        ], $keys);
+    }
+
+    public function test_product_history_endpoint_restricts_commission_history_to_admins(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'ALT_KEY_123',
+            'shopee_data_api_base_rate' => 8.0,
+            'shopee_data_api_cap_vnd' => 20000,
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/price-tracking/history.php*' => Http::response([
+                'status' => 'success',
+                'type' => 'both',
+                'normalized' => true,
+                'range' => ['from' => '2026-09-12', 'to' => '2026-12-10', 'days' => 90],
+                'items' => [[
+                    'input' => '1589295236',
+                    'itemId' => 1589295236,
+                    'status' => 'success',
+                    'price' => [
+                        'count' => 2,
+                        'chart' => [
+                            'labels' => ['2026-10-01', '2026-11-15'],
+                            'price' => [199000, 149000],
+                            'originalPrice' => [220000, 220000],
+                            'discountPercent' => [10, 32],
+                        ],
+                        'stats' => [
+                            'min' => 149000,
+                            'max' => 199000,
+                            'avg' => 174000,
+                            'minDate' => '2026-11-15',
+                            'maxDate' => '2026-10-01',
+                            'isLowest' => true,
+                            'changeCount' => 1,
+                        ],
+                        'allTime' => ['minPrice' => 145000, 'maxPrice' => 220000],
+                    ],
+                    'commission' => [
+                        'count' => 2,
+                        'chart' => [
+                            'labels' => ['2026-10-01', '2026-11-15'],
+                            'totalRatePercent' => [6, 10],
+                            'sellerRatePercent' => [2, 6],
+                            'shopeeRatePercent' => [4, 4],
+                            'commission' => [11940, 14900],
+                        ],
+                        'stats' => [
+                            'minTotalRatePercent' => 6,
+                            'maxTotalRatePercent' => 10,
+                            'lastTotalRatePercent' => 10,
+                        ],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        // Guest requesting type=both only receives price history; commission is hidden.
+        $this->getJson(route('product.history', ['itemId' => '1589295236', 'days' => 90, 'type' => 'both']))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('price.stats.isLowest', true)
+            ->assertJsonPath('commission', null);
+
+        // Admin receives both price and normalized commission history with base_rate & cap sent.
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin)
+            ->getJson(route('product.history', ['itemId' => '1589295236', 'days' => 90, 'type' => 'both']))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('normalized', true)
+            ->assertJsonPath('commission.stats.maxTotalRatePercent', 10);
+
+        Http::assertSent(fn ($req) => str_contains($req->url(), 'price-tracking/history.php')
+            && ($req['type'] ?? null) === 'both'
+            && (string) ($req['base_rate'] ?? '') === '8'
+            && (string) ($req['cap'] ?? '') === '20000');
+    }
+
+    public function test_deals_page_handles_unconfigured_and_all_four_offers_endpoints(): void
+    {
+        // Unconfigured key renders clean empty state without outbound HTTP.
+        Http::preventStrayRequests();
+        $this->get(route('deals.index'))
+            ->assertOk()
+            ->assertSee('Tính năng Săn deal chưa được kích hoạt');
+
+        AppSetting::current(fresh: true)->update([
+            'default_cashback_rate' => 70,
+            'shopee_data_api_key' => 'ALT_DEALS_KEY',
+        ]);
+
+        Http::fake([
+            'https://data.addlivetag.com/offers/product-offer.php*' => Http::response([
+                'status' => 'success',
+                'dataSource' => 'db',
+                'page' => 1,
+                'limit' => 18,
+                'hasNextPage' => true,
+                'count' => 1,
+                'products' => [[
+                    'itemId' => 45364504028,
+                    'shopId' => 1806348695,
+                    'name' => 'Bình Giữ Nhiệt Inox 316 Cao Cấp',
+                    'shopName' => 'Home Official',
+                    'image' => 'https://cf.shopee.vn/file/sample-deal',
+                    'link' => 'https://shopee.vn/product/1806348695/45364504028',
+                    'commissionRate' => 0.15,
+                    'price' => 200000,
+                    'sales' => 1250,
+                    'rating' => 4.9,
+                ]],
+            ], 200),
+            'https://data.addlivetag.com/offers/shopee-offer.php*' => Http::response([
+                'status' => 'success',
+                'page' => 1,
+                'limit' => 18,
+                'hasNextPage' => false,
+                'count' => 1,
+                'offers' => [
+                    [
+                        'name' => 'Siêu Sale 12.12 Hoàn Tiền Cực Sốc',
+                        'commissionRate' => 0.12,
+                        'image' => 'https://cf.shopee.vn/file/banner-1212',
+                        'link' => 'https://shopee.vn/m/12-12',
+                        'endTime' => 1798761599,
+                    ],
+                    [
+                        'name' => 'Social media - Special commission rate during 01.12.2026 - 31.12.2026 - Health',
+                        'commissionRate' => 0.025,
+                        'image' => 'https://cf.shopee.vn/file/health-icon',
+                        'link' => 'https://shopee.vn/m/health',
+                        'endTime' => 1798761599,
+                    ],
+                ],
+            ], 200),
+            'https://data.addlivetag.com/offers/shop-offer.php*' => Http::response([
+                'status' => 'success',
+                'page' => 1,
+                'limit' => 18,
+                'hasNextPage' => false,
+                'count' => 1,
+                'shops' => [[
+                    'shopId' => 1608621545,
+                    'name' => 'Coolmate Official Store',
+                    'commissionRate' => 0.14,
+                    'rating' => 4.95,
+                    'remainingBudget' => 50000000,
+                    'image' => 'https://cf.shopee.vn/file/shop-logo',
+                    'link' => 'https://shopee.vn/shop/1608621545',
+                ]],
+            ], 200),
+            'https://data.addlivetag.com/offers/shop-products.php*' => Http::response([
+                'status' => 'success',
+                'shopId' => 1608621545,
+                'shopName' => 'Coolmate Official Store',
+                'page' => 1,
+                'limit' => 24,
+                'hasNextPage' => false,
+                'count' => 1,
+                'products' => [[
+                    'itemId' => 999888777,
+                    'shopId' => 1608621545,
+                    'name' => 'Áo Thun Cotton Compact Coolmate',
+                    'image' => 'https://cf.shopee.vn/file/coolmate-tee',
+                    'link' => 'https://shopee.vn/product/1608621545/999888777',
+                    'commissionRate' => 0.14,
+                    'price' => 199000,
+                    'sales' => 5200,
+                    'rating' => 4.9,
+                ]],
+            ], 200),
+        ]);
+
+        // Product offers tab: floor(200,000 * 15% * 70%) = 21,000đ, direct "Mở Shopee" link via /deals/go (DANH MỤC hidden)
+        $this->get(route('deals.index', ['tab' => 'products', 'q' => 'binh giu nhiet']))
+            ->assertOk()
+            ->assertDontSee('DANH MỤC')
+            ->assertDontSee('Tất Cả Danh Mục')
+            ->assertSee('BỘ LỌC TÌM KIẾM')
+            ->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')
+            ->assertSee('Hoàn ~21.000đ')
+            ->assertSee('Đã bán 1,2k')
+            ->assertSee('Mở Shopee')
+            ->assertDontSee('Tạo link hoàn tiền')
+            ->assertSee(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
+            ->assertSee('Trang sau');
+
+        // Local price/commission filters + price sort
+        $this->get(route('deals.index', [
+            'q' => 'binh giu nhiet',
+            'price_min' => 100000,
+            'price_max' => 300000,
+            'comm_min' => 10,
+            'sort' => 'price_asc',
+        ]))
+            ->assertOk()
+            ->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp');
+
+        // Filtering out of price range returns clean filtered empty state
+        $this->get(route('deals.index', ['price_min' => 500000]))
+            ->assertOk()
+            ->assertSee('Không tìm thấy sản phẩm phù hợp')
+            ->assertDontSee('Bình Giữ Nhiệt Inox 316 Cao Cấp');
+
+        // Campaigns tab: voucher ticket renders clean badge + affiliate tracking when account is active
+        AffiliateAccount::create(['name' => 'Campaign Aff', 'affiliate_id' => '17335480149', 'is_active' => true]);
+        $this->get(route('deals.index', ['tab' => 'campaigns']))
+            ->assertOk()
+            ->assertSee('Siêu Sale 12.12 Hoàn Tiền Cực Sốc')
+            ->assertSee('Ưu đãi hoa hồng đặc biệt ngành Sức khỏe')
+            ->assertSee('Mở Shopee')
+            ->assertSee('https://s.shopee.vn/an_redir?');
+
+        // Shops tab
+        $this->get(route('deals.index', ['tab' => 'shops']))
+            ->assertOk()
+            ->assertSee('Coolmate Official Store')
+            ->assertSee('Xem sản phẩm shop');
+
+        // Shop products drill-down (AJAX partial)
+        $this->get(route('deals.index', ['tab' => 'shops', 'shop_id' => 1608621545, 'partial' => 1]), [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])
+            ->assertOk()
+            ->assertSee('Áo Thun Cotton Compact Coolmate')
+            ->assertSee('Coolmate Official Store')
+            ->assertSee('Mở Shopee');
+    }
+
+    public function test_deals_go_converts_and_redirects_directly_to_shopee_and_rejects_invalid_ids(): void
+    {
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => '17335480149', 'is_active' => true]);
+        $member = User::factory()->create();
+
+        Http::preventStrayRequests();
+
+        // Direct browser click -> 302 redirect to affiliate link + persists ConvertedLink with user tracking code
+        $response = $this->actingAs($member)->get(route('deals.go', [
+            'shop_id' => '1806348695',
+            'item_id' => '45364504028',
+        ]));
+
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://s.shopee.vn/an_redir?', $location);
+        $this->assertStringContainsString('17335480149', $location);
+        $this->assertStringContainsString("u{$member->id}", $location);
+        $this->assertStringContainsString('noindex', (string) $response->headers->get('X-Robots-Tag'));
+
+        $this->assertDatabaseHas('converted_links', [
+            'user_id' => $member->id,
+            'shop_id' => '1806348695',
+            'item_id' => '45364504028',
+        ]);
+
+        // JSON mode (used by 1-tap copy icon on card) returns the affiliate_link directly
+        $this->actingAs($member)
+            ->getJson(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('shop_id', '1806348695')
+            ->assertJsonPath('item_id', '45364504028');
+
+        // Anti open-redirect / injection: non-numeric IDs are strictly rejected
+        $this->getJson(route('deals.go', ['shop_id' => 'https://evil.test', 'item_id' => '123']))
+            ->assertStatus(422)
+            ->assertJsonPath('ok', false);
+
+        $this->get(route('deals.go', ['shop_id' => '0', 'item_id' => 'abc']))
+            ->assertRedirect(route('deals.index'))
+            ->assertSessionHas('error');
+    }
+
+    public function test_shortlink_api_generates_short_url_when_enabled_and_falls_back_on_error_or_429(): void
+    {
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => '17335480149', 'is_active' => true]);
+        $user = User::factory()->create();
+
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'ALT_SHORT_KEY',
+            'shopee_data_api_extra_keys' => ['ALT_SHORT_EXTRA_KEY'],
+            'shopee_shortlink_enabled' => true,
+            'shopee_shortlink_aff_id' => '17335480149',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response([
+                'status' => 'success',
+                'productInfo' => ['itemId' => 45364504028, 'productName' => 'Sản phẩm Test Short', 'price' => 100000],
+            ], 200),
+            'https://addlivetag.com/api/v1/shopee-link.php*' => Http::sequence()
+                ->push([
+                    'ok' => true,
+                    'account' => ['id' => 1, 'aff_id' => '17335480149'],
+                    'data' => [[
+                        'input' => 'https://shopee.vn/product/1806348695/45364504028',
+                        'ok' => true,
+                        'short_link' => 'https://s.shopee.vn/ShortTest99',
+                        'long_link' => 'https://shopee.vn/product/1806348695/45364504028',
+                        'error' => '',
+                    ]],
+                ], 200)
+                ->push(['ok' => false, 'error' => 'rate_limited'], 429, ['Retry-After' => '60']),
+        ]);
+
+        // 1. Success -> returns short link
+        $this->actingAs($user)
+            ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
+            ->assertOk()
+            ->assertJsonPath('affiliate_link', 'https://s.shopee.vn/ShortTest99')
+            ->assertJsonPath('is_short_affiliate_link', true);
+
+        // 2. 429 -> gracefully falls back to an_redir and sets cooldown
+        $this->actingAs($user)
+            ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
+            ->assertOk()
+            ->assertJsonPath('is_short_affiliate_link', false);
+
+        $this->assertGreaterThan(0, app(AddLiveTagClient::class)->shortlinkCooldownRemainingSeconds());
+        Cache::forget(AddLiveTagClient::SHORTLINK_COOLDOWN_CACHE_KEY);
+
+        $shortlinkRequests = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/shopee-link.php'));
+        $this->assertSame([['ALT_SHORT_KEY'], ['ALT_SHORT_KEY']], $shortlinkRequests
+            ->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->values()->all());
+    }
+
+    public function test_conversion_api_sync_calculates_net_commission_keeps_paid_pending_and_commits_cleanly(): void
+    {
+        $member = User::factory()->create();
+        AppSetting::current(fresh: true)->update([
+            'default_cashback_rate' => 70,
+            'auto_unlock_completed' => true,
+            'shopee_data_api_key' => 'ALT_CONV_KEY',
+            'shopee_data_api_extra_keys' => ['ALT_CONV_EXTRA_KEY'],
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://addlivetag.com/api/v1/conversions.php*' => Http::response([
+                'ok' => true,
+                'meta' => ['type' => 'items', 'page' => 1, 'page_size' => 200, 'total' => 2],
+                'summary' => [
+                    'orders' => 2,
+                    'gmv' => 500000,
+                    'estimated_total_commission' => 45000,
+                    'clicks' => 25,
+                    'conversion_rate' => 8.0,
+                ],
+                'data' => [
+                    [
+                        'order_sn' => 'ORD_PAID_01',
+                        'checkout_id' => 'CHK1',
+                        'item_id' => '111222',
+                        'item_name' => 'Đơn đã thanh toán chưa hoàn thành',
+                        'price' => '200000',
+                        'order_value' => '200000',
+                        'commission' => '25000',
+                        'mcn_fee' => '5000', // net = 20,000 -> cashback 70% = 14,000 (MUST stay pending!)
+                        'status_code' => 'paid',
+                        'utm' => "u{$member->id}-cb-web-c1",
+                        'purchase_time' => 1796870400,
+                    ],
+                    [
+                        'order_sn' => 'ORD_DONE_02',
+                        'checkout_id' => 'CHK2',
+                        'item_id' => '333444',
+                        'item_name' => 'Đơn đã hoàn thành',
+                        'price' => '300000',
+                        'order_value' => '300000',
+                        'commission' => '30000',
+                        'mcn_fee' => '5000', // net = 25,000 -> cashback 70% = 17,500 (auto-unlocked!)
+                        'status_code' => 'completed',
+                        'utm' => "u{$member->id}-cb-web-c2",
+                        'purchase_time' => 1796874000,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $sync = app(AddLiveTagConversionSyncService::class);
+
+        $dry = $sync->dryRun(['from' => '2026-12-01', 'to' => '2026-12-10']);
+        $this->assertTrue($dry['ok']);
+        $this->assertSame(2, $dry['preview']['inserted_rows']);
+        $this->assertSame(45000, $dry['preview']['total_net_commission_vnd']);
+        $this->assertSame(31500, $dry['preview']['total_cashback_vnd']);
+
+        $committed = $sync->commit(['from' => '2026-12-01', 'to' => '2026-12-10']);
+        $this->assertTrue($committed['ok']);
+        $this->assertNotNull($committed['batch']);
+
+        $member->refresh();
+        $this->assertSame(14000, (int) $member->pending_balance);
+        $this->assertSame(17500, (int) $member->available_balance);
+
+        $this->assertDatabaseHas('cashback_orders', [
+            'order_id' => 'ORD_PAID_01',
+            'net_commission_vnd' => 20000,
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+        ]);
+        $this->assertDatabaseHas('cashback_orders', [
+            'order_id' => 'ORD_DONE_02',
+            'net_commission_vnd' => 25000,
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+        ]);
+
+        // Artisan command dry-run succeeds cleanly
+        $this->artisan('addlivetag:sync-conversions', ['--from' => '2026-12-01', '--to' => '2026-12-10', '--dry-run' => true])
+            ->assertExitCode(0);
+
+        $keys = Http::recorded()->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->all();
+        $this->assertSame([['ALT_CONV_KEY'], ['ALT_CONV_KEY'], ['ALT_CONV_KEY']], $keys);
+    }
+
+    public function test_filament_admin_pages_manage_addlivetag_settings_sync_and_tools(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin);
+
+        // 1. ManageSettings saves tier, cap, shortlink toggle & preserves Open API Option 3
+        Livewire::test(ManageSettings::class)
+            ->fillForm([
+                'brand_name' => 'Shopee Cashback',
+                'default_cashback_rate' => 70,
+                'first_withdrawal_min_vnd' => 50000,
+                'subsequent_withdrawal_min_vnd' => 10000,
+                'withdrawal_fee_vnd' => 0,
+                'bank_transfer_prefix' => 'HOANTIEN',
+                'shopee_data_api_key' => 'ALT_ADMIN_KEY',
+                'shopee_data_api_extra_keys' => [
+                    ['key' => ' ALT_ADMIN_EXTRA_KEY '],
+                    ['key' => 'ALT_ADMIN_EXTRA_KEY'],
+                ],
+                'shopee_data_api_base_rate' => 8,
+                'shopee_data_api_cap_vnd' => 20000,
+                'shopee_shortlink_enabled' => true,
+                'shopee_shortlink_aff_id' => '17335480149',
+                'shopee_open_api_app_id' => '173888999',
+                'shopee_open_api_secret' => 'OPEN_SECRET',
+            ])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $saved = AppSetting::current(fresh: true);
+        $this->assertSame(['ALT_ADMIN_KEY', 'ALT_ADMIN_EXTRA_KEY'], $saved->effectiveShopeeDataApiKeys());
+        $storedExtraKeys = DB::table('app_settings')->value('shopee_data_api_extra_keys');
+        $this->assertIsString($storedExtraKeys);
+        $this->assertStringNotContainsString('ALT_ADMIN_EXTRA_KEY', $storedExtraKeys);
+        $this->assertSame(8.0, $saved->effectiveShopeeDataApiBaseRate());
+        $this->assertSame(20000, $saved->effectiveShopeeDataApiCapVnd());
+        $this->assertTrue($saved->isShopeeShortlinkEnabled());
+        $this->assertSame('17335480149', $saved->effectiveShopeeShortlinkAffId());
+        $this->assertTrue($saved->isShopeeOpenApiConfigured());
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/search/market.php*' => Http::response([
+                'status' => 'success',
+                'query' => ['raw' => 'áo mưa', 'matchMode' => 'phrase'],
+                'market' => ['totalProducts' => 1200, 'totalShops' => 300, 'totalRevenue' => 500000000, 'avgPrice' => 150000, 'avgCommissionRate' => 0.12, 'maxCommissionRate' => 0.3, 'hhi' => 0.04, 'blueOceanScore' => 42.5, 'sellThroughRate' => 0.2],
+                'products' => [[
+                    'itemId' => 25171045245,
+                    'productName' => 'Áo mưa cánh dơi cao cấp',
+                    'shopName' => 'RainShop',
+                    'price' => 145000,
+                    'commissionRate' => 0.16,
+                    'sold7d' => 120,
+                    'sold30d' => 450,
+                    'growth' => 1.4,
+                    'revenue30d' => 65250000,
+                ]],
+            ], 200),
+            'https://data.addlivetag.com/live/cart-suggest.php*' => Http::response([
+                'status' => 'success',
+                'mode' => 'hot',
+                'count' => 1,
+                'shops' => 1,
+                'poolSize' => 1000,
+                'dataAsOf' => '2026-12-10',
+                'items' => [[
+                    'itemId' => 123456789,
+                    'name' => 'Khăn giấy treo tường Top Gia',
+                    'price' => 99000,
+                    'commissionRate' => 0.15,
+                    'estCommission' => 14850,
+                    'sold7d' => 500,
+                    'sold30d' => 2000,
+                    'score' => 95.2,
+                    'link' => 'https://shopee.vn/product/1/123456789',
+                ]],
+                'chunks' => [['https://shopee.vn/product/1/123456789']],
+            ], 200),
+            'https://data.addlivetag.com/product-data/product-data-batch.php*' => Http::response([
+                'status' => 'success',
+                'requested' => 2,
+                'returned' => 2,
+                'summary' => ['fromCache' => 1, 'fromApi' => 0, 'stale' => 1, 'skipped' => 0, 'notFound' => 0, 'invalid' => 0],
+                'limits' => ['apiRemaining' => 299, 'dbRemaining' => 1998, 'sourceRateLimited' => false, 'sourceCooldownSeconds' => 0],
+                'products' => [
+                    [
+                        'input' => '1589295236',
+                        'itemId' => 1589295236,
+                        'status' => 'success',
+                        'dataSource' => 'db',
+                        'productInfo' => ['productName' => 'SP Batch 1', 'price' => 120000, 'totalRatePercent' => 10, 'commission' => 12000, 'isXtra' => true],
+                    ],
+                    [
+                        'input' => '45364504028',
+                        'itemId' => 45364504028,
+                        'status' => 'stale',
+                        'reason' => 'cache_expired',
+                        'productInfo' => ['productName' => 'SP Batch 2', 'price' => 90000],
+                    ],
+                ],
+            ], 200),
+            'https://addlivetag.com/api/v1/conversions.php*' => Http::response([
+                'ok' => true,
+                'meta' => ['type' => 'items', 'page' => 1, 'page_size' => 200, 'total' => 1],
+                'summary' => ['orders' => 1, 'gmv' => 100000, 'estimated_total_commission' => 10000, 'clicks' => 5, 'conversion_rate' => 20.0],
+                'data' => [[
+                    'order_sn' => 'ORD_UI_SYNC',
+                    'item_id' => '999',
+                    'item_name' => 'SP Sync UI',
+                    'order_value' => '100000',
+                    'commission' => '10000',
+                    'mcn_fee' => '0',
+                    'status_code' => 'pending',
+                    'purchase_time' => 1796870400,
+                ]],
+            ], 200),
+        ]);
+
+        // 2. AddLiveTagTools: Market Search + Live Cart + Batch Lookup
+        Livewire::test(AddLiveTagTools::class)
+            ->set('marketQuery', 'áo mưa')
+            ->call('runMarketSearch')
+            ->assertSee('Áo mưa cánh dơi cao cấp')
+            ->assertSee('42.5 / 100')
+            ->call('setTab', 'live')
+            ->call('runLiveCartSuggest')
+            ->assertSee('Khăn giấy treo tường Top Gia')
+            ->assertSee('Copy cụm 1 (1 link)')
+            ->call('setTab', 'batch')
+            ->set('batchInput', "1589295236\n45364504028")
+            ->call('runBatchLookup')
+            ->assertSee('SP Batch 1')
+            ->assertSee('Quét lại 1 mục stale/skipped');
+
+        // 3. ImportShopeeReport: API Sync Dry-run + Commit
+        Livewire::test(ImportShopeeReport::class)
+            ->call('runApiSyncDryRun')
+            ->assertSet('previewSource', 'api')
+            ->assertSee('ORD_UI_SYNC')
+            ->call('commitImport')
+            ->assertNotSet('lastBatchSummary', null);
+
+        $this->assertDatabaseHas('cashback_orders', ['order_id' => 'ORD_UI_SYNC']);
+    }
+}

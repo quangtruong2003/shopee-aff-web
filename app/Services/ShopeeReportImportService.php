@@ -116,6 +116,32 @@ class ShopeeReportImportService
     public function dryRun(string $filePath, ?string $originalFilename = null): array
     {
         $parsed = $this->parseReportFile($filePath, $originalFilename);
+
+        return $this->dryRunParsed($parsed);
+    }
+
+    /**
+     * Simulates importing already-normalized report rows (from CSV/XLSX or AddLiveTag Conversion API).
+     *
+     * @param  array{filename: string, detected_columns: array<string, string>, rows: array<int, array<string, mixed>>}  $parsed
+     * @return array{
+     *     filename: string,
+     *     detected_columns: array<string, string>,
+     *     total_rows: int,
+     *     inserted_rows: int,
+     *     updated_rows: int,
+     *     cancelled_rows: int,
+     *     clawback_rows: int,
+     *     skipped_rows: int,
+     *     total_delta_vnd: int,
+     *     total_net_commission_vnd: int,
+     *     total_cashback_vnd: int,
+     *     errors: array<int, array{row: int, reason: string}>,
+     *     preview_rows: array<int, array<string, mixed>>
+     * }
+     */
+    public function dryRunParsed(array $parsed): array
+    {
         $settings = AppSetting::current();
 
         $insertedRows = 0;
@@ -321,6 +347,18 @@ class ShopeeReportImportService
     public function commit(string $filePath, ?User $admin = null, ?string $originalFilename = null): ImportBatch
     {
         $parsed = $this->parseReportFile($filePath, $originalFilename);
+
+        return $this->commitParsed($parsed, $admin);
+    }
+
+    /**
+     * Commits already-normalized report rows (from CSV/XLSX or AddLiveTag Conversion API)
+     * into the database with double-entry ledger, snapshot rate locking, clawback, and Telegram notifications.
+     *
+     * @param  array{filename: string, detected_columns: array<string, string>, rows: array<int, array<string, mixed>>}  $parsed
+     */
+    public function commitParsed(array $parsed, ?User $admin = null): ImportBatch
+    {
         $settings = AppSetting::current();
 
         $batch = ImportBatch::create([
@@ -1062,7 +1100,7 @@ class ShopeeReportImportService
      */
     private function readXlsxRows(string $filePath): array
     {
-        $reader = new XlsxReader();
+        $reader = new XlsxReader;
         $rows = [];
 
         try {

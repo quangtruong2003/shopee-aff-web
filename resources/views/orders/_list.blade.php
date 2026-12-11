@@ -1,95 +1,104 @@
 @if ($orders->isEmpty())
-    <x-empty-state
-        icon="box"
-        title="{{ $activeStatus === 'all' ? 'Chưa có đơn hàng hoàn tiền nào' : 'Không có đơn hàng ở trạng thái này' }}"
-        description="{{ $activeStatus === 'all'
-            ? 'Sau khi đổi link và đặt hàng trên Shopee, đơn sẽ xuất hiện tại đây sau đợt đối soát gần nhất (24–48 giờ).'
-            : 'Thử chọn trạng thái khác hoặc xem tất cả đơn hàng của bạn.' }}"
-    >
-        <x-slot:actions>
-            <a href="{{ route('converter.index') }}" class="btn btn-primary btn-sm">
-                Đổi link Shopee ngay
-            </a>
-            <button
-                type="button"
-                data-copy-text="{{ $trackingCode }}"
-                data-copy-toast="Đã sao chép mã {{ $trackingCode }} để gửi CSKH."
-                class="btn btn-secondary btn-sm"
-            >
-                <span data-copy-label>Sao chép mã {{ $trackingCode }}</span>
-            </button>
-            @if ($supportUrl)
-                <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
-                    Báo thiếu đơn
-                </a>
-            @endif
-        </x-slot:actions>
-    </x-empty-state>
+    <div class="sp-empty-card">
+        <x-empty-state
+            icon="box"
+            title="{{ $activeStatus === 'all' ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng ở trạng thái này' }}"
+            description="{{ $activeStatus === 'all'
+                ? 'Đơn đặt qua link hoàn tiền sẽ xuất hiện sau khi Shopee gửi báo cáo đối soát.'
+                : 'Thử chọn trạng thái khác hoặc xem tất cả đơn hàng.' }}"
+        >
+            <x-slot:actions>
+                <a href="{{ route('converter.index') }}" class="btn btn-primary btn-sm"><x-ui-icon name="link" /> Đổi link Shopee</a>
+                <a href="{{ route('deals.index') }}" class="btn btn-secondary btn-sm"><x-ui-icon name="spark" /> Săn deal hoàn cao</a>
+                <button type="button" class="btn btn-ghost btn-sm"
+                    data-copy-text="{{ $trackingCode }}" data-copy-toast="Đã sao chép mã {{ $trackingCode }}.">
+                    <x-ui-icon name="copy" /><span data-copy-label>Sao chép mã {{ $trackingCode }}</span>
+                </button>
+                @if ($supportUrl)
+                    <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Báo thiếu đơn</a>
+                @endif
+            </x-slot:actions>
+        </x-empty-state>
+    </div>
 @else
-    <div class="account-order-list space-y-3">
+    <div class="sp-order-feed">
         @foreach ($orders as $order)
-            <article class="account-order fintech-card p-4 sm:p-5 space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
-                    <div class="min-w-0 space-y-1">
-                        <div class="account-order-meta flex flex-wrap items-center gap-2">
-                            <span class="font-mono text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                                #{{ $order->order_id }}
-                            </span>
-                            @if ($order->ordered_at)
-                                <span class="text-xs text-slate-500">
-                                    {{ $order->ordered_at->format('d/m/Y H:i') }}
-                                </span>
+            @php
+                $status = strtolower((string) $order->payout_status);
+                $isVoid = in_array($status, ['cancelled', 'clawback'], true);
+                $stepStage = match ($status) {
+                    'unlocked' => 3,
+                    'ready' => 2,
+                    'pending' => 1,
+                    default => 0,
+                };
+            @endphp
+            <article class="sp-order-card {{ $isVoid ? 'sp-order-card--void' : '' }}">
+                <header class="sp-order-head">
+                    <div class="sp-order-id-wrap">
+                        <span class="sp-order-brand">Shopee</span>
+                        <span class="sp-order-code num-tabular">#{{ $order->order_id }}</span>
+                        <button type="button" class="sp-mini-copy" data-copy-text="{{ $order->order_id }}"
+                            data-copy-toast="Đã sao chép mã đơn {{ $order->order_id }}."
+                            aria-label="Sao chép mã đơn {{ $order->order_id }}" title="Sao chép mã đơn">
+                            <x-ui-icon name="copy" />
+                        </button>
+                        @if ($order->ordered_at)
+                            <time class="sp-order-time num-tabular" datetime="{{ $order->ordered_at->toIso8601String() }}">
+                                {{ $order->ordered_at->format('d/m/Y H:i') }}
+                            </time>
+                        @endif
+                    </div>
+                    <x-status-badge type="order" :status="$order->payout_status" />
+                </header>
+
+                <div class="sp-order-body">
+                    <div class="sp-order-thumb" aria-hidden="true">
+                        <x-ui-icon name="box" />
+                    </div>
+                    <div class="sp-order-info">
+                        <h2 class="sp-order-title">{{ $order->item_name ?: 'Sản phẩm Shopee #'.$order->item_id }}</h2>
+                        <div class="sp-order-pills">
+                            <span class="sp-order-pill">Shopee: {{ $order->shopee_status ?: 'Đang cập nhật' }}</span>
+                            @if (auth()->user()?->is_admin)
+                                <span class="sp-order-pill sp-order-pill--rate num-tabular">Hoàn {{ (int) $order->cashback_rate_percent }}%</span>
                             @endif
                             @if ($order->has_clawback)
-                                <span class="inline-flex items-center rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2 py-0.5 text-[11px] font-bold text-[#991B1B]">
-                                    Clawback
-                                </span>
+                                <span class="sp-order-pill sp-order-pill--danger">Đã ghi nhận truy thu</span>
                             @endif
                         </div>
-
-                        <h2 class="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug">
-                            {{ $order->item_name ?: 'Sản phẩm Shopee #' . $order->item_id }}
-                        </h2>
                     </div>
-
-                    <div class="shrink-0">
-                        <x-status-badge type="order" :status="$order->payout_status" />
+                    <div class="sp-order-price num-tabular">
+                        <span class="sp-order-price-label">Giá trị đơn</span>
+                        <strong>{{ number_format((int) $order->order_amount_vnd, 0, ',', '.') }}đ</strong>
                     </div>
                 </div>
 
-                <dl class="account-order-metrics grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 text-xs">
-                    <div>
-                        <dt class="text-slate-500">Giá trị đơn</dt>
-                        <dd class="mt-0.5 font-semibold text-slate-900 num-tabular">
-                            {{ number_format((int) $order->order_amount_vnd, 0, ',', '.') }}đ
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-slate-500">Tỷ lệ hoàn (đã khóa)</dt>
-                        <dd class="mt-0.5 font-semibold text-slate-900 num-tabular">
-                            {{ (int) $order->cashback_rate_percent }}%
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-slate-500">Trạng thái Shopee</dt>
-                        <dd class="mt-0.5 font-medium text-slate-700 truncate">
-                            {{ $order->shopee_status ?: 'Đang cập nhật' }}
-                        </dd>
-                    </div>
-                    <div class="sm:text-right">
-                        <dt class="text-slate-500">Tiền hoàn dự kiến / nhận</dt>
-                        <dd class="mt-0.5 text-sm font-bold num-tabular {{ in_array($order->payout_status, ['cancelled', 'clawback'], true) ? 'text-slate-400 line-through' : 'text-[#059669]' }}">
+                <footer class="sp-order-foot">
+                    @if (! $isVoid)
+                        <ol class="sp-order-steps" aria-label="Tiến độ hoàn tiền">
+                            <li class="{{ $stepStage >= 1 ? 'is-done' : '' }}"><span>1</span>Đặt đơn</li>
+                            <li class="{{ $stepStage >= 2 ? 'is-done' : ($stepStage === 1 ? 'is-current' : '') }}"><span>2</span>Đối soát</li>
+                            <li class="{{ $stepStage >= 3 ? 'is-done' : ($stepStage === 2 ? 'is-current' : '') }}"><span>3</span>Cộng ví</li>
+                        </ol>
+                    @else
+                        <span class="sp-order-void-note">
+                            {{ $status === 'clawback' ? 'Hoa hồng bị Shopee thu hồi sau đối soát' : 'Đơn đã hủy nên không phát sinh tiền hoàn' }}
+                        </span>
+                    @endif
+
+                    <div class="sp-order-cashback num-tabular">
+                        <span>Tiền hoàn</span>
+                        <strong class="{{ $isVoid ? 'is-void' : 'is-credit' }}">
                             +{{ number_format((int) $order->cashback_amount_vnd, 0, ',', '.') }}đ
-                        </dd>
+                        </strong>
                     </div>
-                </dl>
+                </footer>
             </article>
         @endforeach
     </div>
 
     @if ($orders->hasPages())
-        <div data-ajax-pagination class="pt-3">
-            {{ $orders->links() }}
-        </div>
+        <div data-ajax-pagination class="pt-4">{{ $orders->links() }}</div>
     @endif
 @endif

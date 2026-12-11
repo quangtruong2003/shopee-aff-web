@@ -306,6 +306,46 @@ class ShopeeAffiliateService
     }
 
     /**
+     * Wraps a general Shopee campaign/shop URL (e.g., https://shopee.vn/m/...) with an_redir tracking
+     * when an active affiliate account is configured. Returns the original URL if wrapping is unavailable.
+     */
+    public function buildGeneralAffiliateUrl(string $rawUrl, ?User $user = null, string $source = ConvertedLink::SOURCE_WEB): string
+    {
+        $trimmed = trim($rawUrl);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        try {
+            $resolvedAccount = $this->resolveActiveAffiliateAccount();
+            $parts = $this->parseAllowedUrl($trimmed);
+            $host = strtolower($parts['host']);
+            $country = $this->storefrontToCountry[$host] ?? null;
+            if ($country === null) {
+                return $trimmed;
+            }
+
+            $storefront = $this->countries[$country]['storefront'];
+            $path = $parts['path'] ?? '/';
+            $cleanUrl = "https://{$storefront}{$path}";
+
+            $sub1 = $user !== null ? $user->trackingCode() : 'guest';
+            $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: 'cb';
+            $sub3 = in_array($source, [ConvertedLink::SOURCE_WEB, ConvertedLink::SOURCE_TELEGRAM], true)
+                ? $source
+                : ConvertedLink::SOURCE_WEB;
+            $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
+
+            $redirBase = $this->countries[$country]['redir'];
+            $url = "{$redirBase}?origin_link=".rawurlencode($cleanUrl).'&affiliate_id='.$resolvedAccount['affiliate_id'];
+
+            return $subId !== '' ? $url.'&sub_id='.rawurlencode($subId) : $url;
+        } catch (ShopeeLinkException) {
+            return $trimmed;
+        }
+    }
+
+    /**
      * End-to-end conversion accepting pasted share text, dirty UTM links, universal-links, or short links.
      *
      * @param  array<int, string|null>  $subIds
@@ -444,7 +484,9 @@ class ShopeeAffiliateService
                 'product_rating' => $metadata['product_rating'],
                 'product_sales' => $metadata['product_sales'],
                 'shop_name' => $metadata['shop_name'],
+                'category_name' => $metadata['category_name'] ?? null,
                 'estimated_commission_rate' => $metadata['estimated_commission_rate'],
+                'is_xtra' => (bool) ($metadata['is_xtra'] ?? false),
                 'raw_input' => mb_substr(trim($input), 0, 2000),
                 'clean_landing_url' => $resolved['clean_landing_url'],
                 'affiliate_link' => $preliminary['affiliate_link'],
@@ -472,15 +514,54 @@ class ShopeeAffiliateService
             ];
         });
 
+        $finalAffiliateLink = $persisted['built']['affiliate_link'];
+        $isShortAffiliateLink = false;
+        if ($settings->isShopeeShortlinkEnabled() && $resolved['country'] === 'vn') {
+            $shortResult = $this->tryShortenAffiliateLink(
+                $resolved['clean_landing_url'],
+                [$sub1, $sub2, $sub3, 'c'.$persisted['converted_link']->id, $sub5Val],
+                $settings,
+            );
+            if ($shortResult !== null) {
+                $finalAffiliateLink = $shortResult;
+                $isShortAffiliateLink = true;
+                $persisted['converted_link']->update(['affiliate_link' => $shortResult]);
+                $persisted['converted_link']->refresh();
+            }
+        }
+
         return [
             ...$persisted['built'],
             ...$metadata,
+            'affiliate_link' => $finalAffiliateLink,
+            'is_short_affiliate_link' => $isShortAffiliateLink,
             'was_short_link' => $resolved['was_short_link'],
             'source' => $safeSource,
             'cashback_rate_snapshot' => $rateSnapshot,
             'converted_link_id' => $persisted['converted_link']->id,
             'converted_link' => $persisted['converted_link'],
         ];
+    }
+
+    /**
+     * Attempts to shorten a clean VN Shopee product URL via AddLiveTag Short Link API.
+     * Always returns null on any error/429 so the caller falls back cleanly to `an_redir`.
+     *
+     * @param  array<int, string|null>  $subIds
+     */
+    public function tryShortenAffiliateLink(string $cleanLandingUrl, array $subIds = [], ?AppSetting $settings = null): ?string
+    {
+        $settings ??= AppSetting::current();
+        if (! $settings->isShopeeShortlinkEnabled()) {
+            return null;
+        }
+
+        $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $subIds, $settings);
+        if (! $res['ok'] || empty($res['data'][0]['ok']) || empty($res['data'][0]['short_link'])) {
+            return null;
+        }
+
+        return $res['data'][0]['short_link'];
     }
 
     /**
@@ -524,6 +605,26 @@ class ShopeeAffiliateService
         $failed = [];
         $output = '';
         $cursor = 0;
+
+        // Pre-warm metadata cache in 1 Batch API request for direct VN product links in the post.
+        $directItemIds = [];
+        foreach ($matches[0] as [$rawToken]) {
+            $token = rtrim($rawToken, '),.;!?');
+            if (! $this->isShopeeUrl($token)) {
+                continue;
+            }
+            try {
+                $parsedDirect = $this->parseCleanProductUrl(preg_match('/^https?:\/\//i', $token) ? $token : 'https://'.$token);
+                if ($parsedDirect !== null && $parsedDirect['country'] === 'vn') {
+                    $directItemIds[] = $parsedDirect['item_id'];
+                }
+            } catch (ShopeeLinkException) {
+                // Handled per-item below.
+            }
+        }
+        if (count($directItemIds) >= 2) {
+            app(ShopeeProductMetadataService::class)->prewarmBatchCache($directItemIds);
+        }
 
         foreach ($matches[0] as [$rawMatch, $offset]) {
             $output .= substr($text, $cursor, $offset - $cursor);

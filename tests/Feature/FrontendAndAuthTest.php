@@ -66,9 +66,10 @@ class FrontendAndAuthTest extends TestCase
             ->assertSee('5 link đổi gần nhất')
             ->assertSee('62.000đ')
             ->assertSee('35.000đ')
+            ->assertDontSee('70%')
             ->assertDontSee('Tùy chỉnh Sub ID tracking');
 
-        // Member tries to spoof sub_ids; controller must ignore them, lock u<id>, and omit sub_id from JSON.
+        // Member tries to spoof sub_ids; controller must ignore them, lock u<id>, and omit internal rate/sub_id from JSON.
         $convertResponse = $this->actingAs($member)->postJson(route('converter.convert'), [
             'input' => 'https://shopee.vn/Ao-Thun-i.1608621545.43363310862?utm_source=fb',
             'sub_ids' => ['hacker99', 'evil'],
@@ -78,12 +79,14 @@ class FrontendAndAuthTest extends TestCase
             ->assertJson([
                 'ok' => true,
                 'affiliate_id' => '17300001111',
-                'cashback_rate_percent' => 70,
             ])
-            ->assertJsonMissingPath('sub_id');
+            ->assertJsonMissingPath('sub_id')
+            ->assertJsonMissingPath('cashback_rate_percent')
+            ->assertJsonMissingPath('estimated_commission_rate');
 
         $link = ConvertedLink::query()->latest('id')->firstOrFail();
         $this->assertSame($member->id, $link->user_id);
+        $this->assertSame(70, (int) $link->cashback_rate_snapshot);
         $this->assertSame("u{$member->id}-cb-web-c{$link->id}", $link->sub_id);
 
         // AJAX recent links partial works for member
@@ -521,6 +524,13 @@ class FrontendAndAuthTest extends TestCase
         $this->assertSame('MB', $tgUser->bank_code);
         $this->assertSame('8888999900', $tgUser->bank_account_number);
         $this->assertSame('TRAN THI HONG', $tgUser->bank_account_name);
+
+        // Profile page renders saved VietQR bank preview card cleanly
+        $this->actingAs($tgUser)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('MBBank (MB)')
+            ->assertSee('TRAN THI HONG');
 
         // Generate Telegram deep-link token
         $linkRes = $this->actingAs($tgUser)

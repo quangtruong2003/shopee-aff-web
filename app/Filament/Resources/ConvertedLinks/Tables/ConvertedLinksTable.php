@@ -54,6 +54,20 @@ class ConvertedLinksTable
                 TextColumn::make('item_id')
                     ->label('Item ID')
                     ->searchable(),
+                TextColumn::make('product_name')
+                    ->label('Sản phẩm')
+                    ->limit(36)
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
+                TextColumn::make('category_name')
+                    ->label('Danh mục')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('is_xtra')
+                    ->label('Xtra')
+                    ->boolean()
+                    ->toggleable(),
                 TextColumn::make('sub_id')
                     ->label('Sub ID')
                     ->placeholder('—')
