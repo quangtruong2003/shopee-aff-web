@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\SeoConversionTracker;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\TransferStats;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
@@ -33,57 +34,92 @@ class SendSeoConversions extends Command
         if ($this->option('validate')) {
             return $this->validateProtocol();
         }
-        $lock = Cache::lock('seo:send-conversions', 300);
+        $lock = Cache::lock('seo:send-conversions', 600);
         if (! $lock->get()) {
             return self::SUCCESS;
         }
         try {
-            DB::table('seo_analytics_consents')->where('expires_at', '<=', now())->whereNotNull('client_id')->update(['client_id' => null, 'updated_at' => now()]);
+            DB::table('seo_analytics_consents')->where('expires_at', '<=', now())->whereNotNull('client_id')->update(['client_id' => null, 'session_id' => null, 'session_observed_at' => null, 'updated_at' => now()]);
             $tracker->syncOrders();
-            DB::table('seo_conversion_events')->where('state', 'pending')->where('occurred_at', '<', now()->subHours(71))->update(['state' => 'expired', 'updated_at' => now()]);
-            DB::table('seo_conversion_events')->where('state', 'sending')->where('updated_at', '<', now()->subMinutes(10))->update(['state' => 'unknown', 'updated_at' => now()]);
+            DB::table('seo_conversion_events')->where('state', 'pending')->where('occurred_at', '<', now()->subHours(71))->update(['state' => 'expired', 'session_id' => null, 'updated_at' => now()]);
+            DB::table('seo_conversion_events')->where('state', 'sending')->where('updated_at', '<', now()->subMinutes(10))->update(['state' => 'unknown', 'session_id' => null, 'updated_at' => now()]);
             $secretFile = config('seo.ga4_api_secret_file');
             $secret = is_string($secretFile) && is_file($secretFile) && is_readable($secretFile) ? trim((string) file_get_contents($secretFile)) : null;
             $measurement = config('seo.ga4_measurement_id');
             if (! is_string($secret) || $secret === '' || ! is_string($measurement) || ! preg_match('/^G-[A-Z0-9]{4,20}$/D', $measurement)) {
                 $this->warn('GA4 Measurement Protocol chưa được cấu hình; sự kiện chỉ lưu nội bộ.');
 
-                return self::SUCCESS;
+                return self::FAILURE;
             }
             $events = DB::table('seo_conversion_events')->where('state', 'pending')->orderBy('id')->limit(30)->get();
+            if ($events->isEmpty()) {
+                return self::SUCCESS;
+            }
+            $transportError = null;
+            try {
+                $request = $this->googleRequest(10)->withOptions(['on_stats' => function (TransferStats $stats) use (&$transportError): void {
+                    $transportError = ! $stats->hasResponse() && $stats->getHandlerStat('size_upload') !== null
+                        && (float) $stats->getHandlerStat('size_upload') === 0.0 ? $stats->getHandlerErrorData() : null;
+                }]);
+            } catch (Throwable) {
+                $this->error('GA4 DNS resolution failed; pending events retained.');
+
+                return self::FAILURE;
+            }
             $accepted = 0;
+            $deliveryFailed = false;
             foreach ($events as $event) {
                 $consent = DB::table('seo_analytics_consents')->where('id', $event->consent_id)->whereNotNull('client_id')->where('expires_at', '>', now())->first();
                 if (! $consent || ! in_array($event->event_name, SeoConversionTracker::EVENTS, true)) {
-                    $this->state($event->id, 'revoked');
+                    DB::table('seo_conversion_events')->where('id', $event->id)->where('state', 'pending')->update(['state' => 'revoked', 'session_id' => null, 'updated_at' => now()]);
 
                     continue;
                 }
                 // Mark before sending. Ambiguous delivery is never blindly retried.
-                if (! DB::table('seo_conversion_events')->where('id', $event->id)->where('state', 'pending')->update(['state' => 'sending', 'updated_at' => now()])) {
+                if (! DB::table('seo_conversion_events')->where('id', $event->id)->where('state', 'pending')
+                    ->whereExists(function ($query): void {
+                        $query->selectRaw('1')->from('seo_analytics_consents')
+                            ->whereColumn('seo_analytics_consents.id', 'seo_conversion_events.consent_id')
+                            ->whereNotNull('client_id')->where('expires_at', '>', now());
+                    })->update(['state' => 'sending', 'updated_at' => now()])) {
                     continue;
                 }
+                $transportError = null;
                 try {
                     $time = CarbonImmutable::parse($event->occurred_at);
-                    $response = $this->googleRequest(10)->post('https://www.google-analytics.com/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
+                    $params = ['engagement_time_msec' => 1];
+                    if ($event->session_id !== null) {
+                        $sessionId = (int) Crypt::decryptString($event->session_id);
+                        if ($sessionId <= $time->timestamp && $sessionId > now()->subHours(24)->timestamp) {
+                            $params['session_id'] = $sessionId;
+                        }
+                    }
+                    $response = $request->post('https://www.google-analytics.com/mp/collect?'.http_build_query(['measurement_id' => $measurement, 'api_secret' => $secret]), [
                         'client_id' => Crypt::decryptString($consent->client_id),
                         'timestamp_micros' => (int) $time->format('Uu'),
                         'consent' => ['ad_user_data' => 'DENIED', 'ad_personalization' => 'DENIED'],
-                        'events' => [['name' => $event->event_name, 'params' => ['engagement_time_msec' => 1]]],
+                        'events' => [['name' => $event->event_name, 'params' => $params]],
                     ]);
                     if ($response->successful()) {
                         $this->state($event->id, 'accepted');
                         $accepted++;
                     } else {
-                        $this->state($event->id, 'failed');
+                        $this->state($event->id, $response->serverError() || in_array($response->status(), [408, 429], true) ? 'unknown' : 'failed');
+                        $deliveryFailed = true;
+
+                        break;
                     }
                 } catch (Throwable) {
-                    $this->state($event->id, 'unknown');
+                    // Only DNS/proxy resolution or connection establishment errors prove no delivery.
+                    $this->state($event->id, in_array($transportError, [5, 6, 7], true) ? 'pending' : 'unknown');
+                    $deliveryFailed = true;
+
+                    break;
                 }
             }
             $this->info("GA4 tiếp nhận {$accepted} sự kiện; cần đối chiếu báo cáo.");
 
-            return self::SUCCESS;
+            return $deliveryFailed ? self::FAILURE : self::SUCCESS;
         } finally {
             $lock->release();
         }
@@ -104,7 +140,7 @@ class SendSeoConversions extends Command
                 'client_id' => '123456789.123456789',
                 'validation_behavior' => 'ENFORCE_RECOMMENDATIONS',
                 'consent' => ['ad_user_data' => 'DENIED', 'ad_personalization' => 'DENIED'],
-                'events' => array_map(fn (string $name): array => ['name' => $name, 'params' => ['engagement_time_msec' => 1]], SeoConversionTracker::EVENTS),
+                'events' => array_map(fn (string $name): array => ['name' => $name, 'params' => ['engagement_time_msec' => 1] + (in_array($name, ['sign_up', 'affiliate_link_created', 'affiliate_click'], true) ? ['session_id' => now()->timestamp] : [])], SeoConversionTracker::EVENTS),
             ]);
             if (! $response->successful() || $response->json('validationMessages') !== []) {
                 $this->error('GA4 validation chưa đạt.');
@@ -124,12 +160,38 @@ class SendSeoConversions extends Command
     private function googleRequest(int $timeout): PendingRequest
     {
         $request = Http::connectTimeout(5)->timeout($timeout)->withoutRedirecting();
+        if (defined('CURLOPT_FRESH_CONNECT') && defined('CURLOPT_FORBID_REUSE')) {
+            // A fresh connection avoids implicit replays of a stale pooled connection.
+            $request->withOptions(['curl' => [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true]]);
+        }
         if (config('seo.ga4_dns_over_https')) {
-            if (! defined('CURLOPT_DOH_URL')) {
+            if (! defined('CURLOPT_RESOLVE')) {
                 throw new RuntimeException('GA4 DNS-over-HTTPS requires libcurl support.');
             }
 
-            $request->withOptions(['curl' => [CURLOPT_DOH_URL => 'https://dns.google/dns-query']]);
+            // Guzzle permits explicit host resolution, but rejects CURLOPT_DOH_URL.
+            // Resolve the fixed host over HTTPS without sending any event data or credentials.
+            $dns = Http::connectTimeout(5)->timeout(10)->withoutRedirecting()
+                ->get('https://dns.google/resolve', ['name' => 'www.google-analytics.com', 'type' => 'A']);
+            $answers = $dns->json('Answer');
+            $addresses = [];
+            if ($dns->successful() && $dns->json('Status') === 0 && is_array($answers)) {
+                foreach ($answers as $answer) {
+                    $ip = $answer['data'] ?? null;
+                    if (($answer['type'] ?? null) === 1 && is_string($ip)
+                        && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                        $addresses[] = $ip;
+                    }
+                }
+            }
+            if ($addresses === []) {
+                throw new RuntimeException('GA4 DNS-over-HTTPS returned no public IPv4 addresses.');
+            }
+            $request->withOptions(['curl' => [
+                CURLOPT_FRESH_CONNECT => true,
+                CURLOPT_FORBID_REUSE => true,
+                CURLOPT_RESOLVE => ['www.google-analytics.com:443:'.implode(',', array_unique($addresses))],
+            ]]);
         }
 
         return $request;
@@ -137,6 +199,10 @@ class SendSeoConversions extends Command
 
     private function state(int $id, string $state): void
     {
-        DB::table('seo_conversion_events')->where('id', $id)->update(['state' => $state, 'updated_at' => now()]);
+        $values = ['state' => $state, 'updated_at' => now()];
+        if ($state !== 'pending') {
+            $values['session_id'] = null;
+        }
+        DB::table('seo_conversion_events')->where('id', $id)->where('state', 'sending')->update($values);
     }
 }

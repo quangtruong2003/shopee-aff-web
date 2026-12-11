@@ -119,6 +119,104 @@ class SeoConversionTest extends TestCase
         }
     }
 
+    public function test_session_attribution_is_snapshotted_for_online_events_only(): void
+    {
+        $this->freezeTime();
+        $sessionId = (string) now()->subMinutes(2)->timestamp;
+        $this->postJson(self::ORIGIN.'/analytics/consent', ['granted' => true, 'client_id' => '123456.789012', 'session_id' => $sessionId])->assertNoContent();
+        $id = DB::table('seo_analytics_consents')->value('id');
+        $this->assertSame($sessionId, Crypt::decryptString(DB::table('seo_analytics_consents')->value('session_id')));
+        $tracker = app(SeoConversionTracker::class);
+        $tracker->capture($this->requestWithConsent($id), 'sign_up', 42);
+        $this->travel(31)->minutes();
+        $tracker->capture($this->requestWithConsent($id), 'sign_up', 43);
+        $file = tempnam(sys_get_temp_dir(), 'ga4-test-');
+        try {
+            file_put_contents($file, 'test-only-secret');
+            config(['seo.ga4_api_secret_file' => $file]);
+            Http::fake(['https://www.google-analytics.com/mp/collect*' => Http::response('', 204)]);
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+
+            $requests = Http::recorded();
+            $this->assertSame((int) $sessionId, $requests[0][0]['events'][0]['params']['session_id']);
+            $this->assertSame(['engagement_time_msec' => 1], $requests[1][0]['events'][0]['params']);
+            $this->assertSame(0, DB::table('seo_conversion_events')->whereNotNull('session_id')->count());
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_dns_failure_leaves_pending_events_and_recovery_does_not_duplicate(): void
+    {
+        $id = $this->consent();
+        app(SeoConversionTracker::class)->capture($this->requestWithConsent($id), 'sign_up', 42);
+        $file = tempnam(sys_get_temp_dir(), 'ga4-test-');
+        try {
+            file_put_contents($file, 'test-only-secret');
+            config(['seo.ga4_api_secret_file' => $file, 'seo.ga4_dns_over_https' => true]);
+            Http::fake([
+                'https://dns.google/resolve*' => Http::sequence()
+                    ->push(['Status' => 0, 'Answer' => [['type' => 1, 'data' => '0.0.0.0']]])
+                    ->push(['Status' => 0, 'Answer' => [['type' => 1, 'data' => '8.8.8.8']]]),
+                'https://www.google-analytics.com/mp/collect*' => Http::response('', 204),
+            ]);
+            $this->artisan('seo:send-conversions')->assertFailed();
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'pending']);
+            Http::assertSentCount(1);
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+            Http::assertSentCount(3);
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'accepted']);
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_ambiguous_delivery_is_not_retried_and_unattempted_events_remain_pending(): void
+    {
+        $id = $this->consent();
+        $tracker = app(SeoConversionTracker::class);
+        $tracker->capture($this->requestWithConsent($id), 'sign_up', 42);
+        $tracker->capture($this->requestWithConsent($id), 'affiliate_link_created', 43);
+        $file = tempnam(sys_get_temp_dir(), 'ga4-test-');
+        try {
+            file_put_contents($file, 'test-only-secret');
+            config(['seo.ga4_api_secret_file' => $file]);
+            Http::fake(['https://www.google-analytics.com/mp/collect*' => Http::sequence()->push('', 503)->push('', 204)]);
+            $this->artisan('seo:send-conversions')->assertFailed();
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'unknown']);
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'affiliate_link_created', 'state' => 'pending']);
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+            Http::assertSentCount(2);
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'unknown']);
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'affiliate_link_created', 'state' => 'accepted']);
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_connection_failure_and_stale_sending_events_are_not_blindly_retried(): void
+    {
+        $id = $this->consent();
+        $tracker = app(SeoConversionTracker::class);
+        $tracker->capture($this->requestWithConsent($id), 'sign_up', 42);
+        $tracker->capture($this->requestWithConsent($id), 'affiliate_link_created', 43);
+        DB::table('seo_conversion_events')->where('event_name', 'affiliate_link_created')->update(['state' => 'sending', 'updated_at' => now()->subMinutes(11)]);
+        $file = tempnam(sys_get_temp_dir(), 'ga4-test-');
+        try {
+            file_put_contents($file, 'test-only-secret');
+            config(['seo.ga4_api_secret_file' => $file]);
+            Http::fake(['https://www.google-analytics.com/mp/collect*' => Http::failedConnection()]);
+            $this->artisan('seo:send-conversions')->assertFailed();
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'unknown']);
+            $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'affiliate_link_created', 'state' => 'unknown']);
+            $this->artisan('seo:send-conversions')->assertSuccessful();
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_validation_fails_when_ga4_is_disabled(): void
     {
         config(['seo.ga4_enabled' => false]);

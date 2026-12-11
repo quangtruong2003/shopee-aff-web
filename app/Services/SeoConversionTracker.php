@@ -20,10 +20,17 @@ class SeoConversionTracker
 
     public function __construct(private SeoManager $seo) {}
 
-    public function grant(Request $request, string $clientId): void
+    public function grant(Request $request, string $clientId, ?string $sessionId = null): void
     {
         $consent = $this->currentConsent($request);
+        $validSession = $sessionId !== null && (int) $sessionId <= now()->timestamp && (int) $sessionId >= now()->subHours(24)->timestamp;
+        $session = [
+            'session_id' => $validSession ? Crypt::encryptString($sessionId) : null,
+            'session_observed_at' => $validSession ? now() : null,
+        ];
         if ($consent && Crypt::decryptString($consent->client_id) === $clientId) {
+            DB::table('seo_analytics_consents')->where('id', $consent->id)->whereNotNull('client_id')->update($session + ['updated_at' => now()]);
+
             return;
         }
         if ($consent) {
@@ -33,7 +40,7 @@ class SeoConversionTracker
         DB::table('seo_analytics_consents')->insert([
             'id' => $id, 'client_id' => Crypt::encryptString($clientId), 'expires_at' => now()->addDays(90),
             'created_at' => now(), 'updated_at' => now(),
-        ]);
+        ] + $session);
         Cookie::queue(self::COOKIE, $id, 90 * 24 * 60, '/', null, true, true, false, 'lax');
     }
 
@@ -41,8 +48,8 @@ class SeoConversionTracker
     {
         $id = $request->cookie(self::COOKIE);
         if (is_string($id) && Str::isUuid($id)) {
-            DB::table('seo_analytics_consents')->where('id', $id)->update(['client_id' => null, 'expires_at' => now(), 'updated_at' => now()]);
-            DB::table('seo_conversion_events')->where('consent_id', $id)->where('state', 'pending')->update(['state' => 'revoked', 'updated_at' => now()]);
+            DB::table('seo_analytics_consents')->where('id', $id)->update(['client_id' => null, 'session_id' => null, 'session_observed_at' => null, 'expires_at' => now(), 'updated_at' => now()]);
+            DB::table('seo_conversion_events')->where('consent_id', $id)->where('state', 'pending')->update(['state' => 'revoked', 'session_id' => null, 'updated_at' => now()]);
         }
         Cookie::queue(Cookie::forget(self::COOKIE, '/'));
     }
@@ -65,7 +72,9 @@ class SeoConversionTracker
             if (! $consent || $request->user()?->is_admin || ! in_array($event, ['sign_up', 'affiliate_link_created', 'affiliate_click'], true) || $entityId <= 0) {
                 return;
             }
-            $this->insert($event, (string) $entityId, $consent->id, $linkId, now());
+            $sessionId = $consent->session_id && $consent->session_observed_at && CarbonImmutable::parse($consent->session_observed_at)->gt(now()->subMinutes(30))
+                ? $consent->session_id : null;
+            $this->insert($event, (string) $entityId, $consent->id, $linkId, now(), $sessionId);
         } catch (Throwable) {
             Log::warning('SEO conversion capture failed.');
         }
@@ -83,12 +92,12 @@ class SeoConversionTracker
         }
     }
 
-    private function insert(string $event, string $subject, string $consentId, ?int $linkId, \DateTimeInterface $time): void
+    private function insert(string $event, string $subject, string $consentId, ?int $linkId, \DateTimeInterface $time, ?string $sessionId = null): void
     {
         DB::table('seo_conversion_events')->insertOrIgnore([
             'event_key' => hash_hmac('sha256', $event.':'.$subject, (string) config('app.key')),
             'event_name' => $event, 'consent_id' => $consentId, 'link_id' => $linkId,
-            'occurred_at' => $time, 'state' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            'occurred_at' => $time, 'session_id' => $sessionId, 'state' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 

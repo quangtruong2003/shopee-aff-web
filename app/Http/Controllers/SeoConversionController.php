@@ -15,10 +15,11 @@ class SeoConversionController extends Controller
         $input = $request->validate([
             'granted' => ['required', 'boolean'],
             'client_id' => ['required_if:granted,true', 'nullable', 'string', 'regex:/^[0-9]{1,20}\.[0-9]{1,20}$/D'],
+            'session_id' => ['nullable', 'string', 'regex:/^[1-9][0-9]{9}$/D'],
         ]);
         if ($request->boolean('granted')) {
             abort_unless($seo->analyticsId($request) && ! $request->user()?->is_admin, 404);
-            $tracker->grant($request, $input['client_id']);
+            $tracker->grant($request, $input['client_id'], $input['session_id'] ?? null);
         } else {
             $tracker->revoke($request);
         }
