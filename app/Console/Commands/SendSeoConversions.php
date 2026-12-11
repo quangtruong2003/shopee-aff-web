@@ -115,6 +115,6 @@ class SendSeoConversions extends Command
 
     private function state(int $id, string $state): void
     {
-        DB::table('seo_conversion_events')->where('id',$id)->update(['state' => $state, 'updated_at' => now()]);
+        DB::table('seo_conversion_events')->where('id', $id)->update(['state' => $state, 'updated_at' => now()]);
     }
 }

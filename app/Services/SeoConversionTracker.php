@@ -119,7 +119,7 @@ class SeoConversionTracker
                     if ($row->payout_status === CashbackOrder::PAYOUT_UNLOCKED && $row->unlocked_at && $row->unlocked_amount_vnd > 0) {
                         $unlocked = CarbonImmutable::parse($row->unlocked_at);
                         if ($unlocked->gte(now()->subHours(71))) {
-                            $this->insert('cashback_confirmed',$subject,$row->consent_id,null,$unlocked);
+                            $this->insert('cashback_confirmed', $subject, $row->consent_id, null, $unlocked);
                         }
                     }
                 }
