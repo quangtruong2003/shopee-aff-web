@@ -2,6 +2,7 @@
 @import "./converter.css";
 @import "./account.css";
 @import "./deals.css";
+@import "./vouchers.css";
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../views/**/*.blade.php';
@@ -176,7 +177,7 @@ progress::-moz-progress-bar { background: var(--primary); }
 .mobile-nav > div {
     display: grid;
     width: min(100%, 38rem);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     margin-inline: auto;
 }
 .mobile-nav a {
@@ -225,7 +226,7 @@ progress::-moz-progress-bar { background: var(--primary); }
     html { scroll-padding-bottom: 16px; }
     .site-header-inner { min-height: 68px; }
     .site-brand { font-size: 1rem; }
-    .desktop-nav { display: flex; min-height: 68px; align-items: stretch; gap: clamp(18px, 2.5vw, 32px); }
+    .desktop-nav { display: flex; min-height: 68px; align-items: stretch; gap: clamp(12px, 1.8vw, 26px); }
     .desktop-nav a {
         position: relative;
         display: flex;

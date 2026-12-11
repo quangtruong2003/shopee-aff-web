@@ -331,6 +331,24 @@ class ManageSettings extends Page
                             ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
                             ->maxLength(255),
                     ]),
+                Section::make('Kho voucher Shopee')
+                    ->description('Chỉ bật nguồn khi đã xác nhận quyền sử dụng dữ liệu. Không sử dụng affiliate link của nhà cung cấp voucher.')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('accesstrade_api_token')
+                            ->label('ACCESSTRADE API Access Token')
+                            ->password()
+                            ->maxLength(500)
+                            ->helperText('Token được mã hóa khi lưu. Để trống nếu chưa có.'),
+                        TextInput::make('accesstrade_shopee_merchant')
+                            ->label('Shopee Merchant ID (tùy chọn)')
+                            ->maxLength(100)
+                            ->helperText('Để trống để tự tìm Shopee trong danh sách nhà cung cấp.'),
+                        Toggle::make('addlivetag_vouchers_enabled')
+                            ->label('Bật nguồn voucher AddLiveTag')
+                            ->helperText('Chỉ bật khi được phép sử dụng. Nguồn chỉ có mã, không xác minh thời hạn.')
+                            ->inline(false),
+                    ]),
             ])
             ->statePath('data');
     }
@@ -842,6 +860,9 @@ class ManageSettings extends Page
             'shopee_open_api_secret' => filled($state['shopee_open_api_secret'] ?? null) ? trim((string) $state['shopee_open_api_secret']) : null,
             'shopee_data_api_url' => filled($state['shopee_data_api_url'] ?? null) ? trim((string) $state['shopee_data_api_url']) : null,
             'shopee_data_api_key' => filled($state['shopee_data_api_key'] ?? null) ? trim((string) $state['shopee_data_api_key']) : null,
+            'accesstrade_api_token' => filled($state['accesstrade_api_token'] ?? null) ? trim((string) $state['accesstrade_api_token']) : null,
+            'accesstrade_shopee_merchant' => filled($state['accesstrade_shopee_merchant'] ?? null) ? trim((string) $state['accesstrade_shopee_merchant']) : null,
+            'addlivetag_vouchers_enabled' => (bool) ($state['addlivetag_vouchers_enabled'] ?? false),
             'shopee_data_api_extra_keys' => array_values(array_unique($state['shopee_data_api_extra_keys'] ?? [])) ?: null,
             'shopee_data_api_base_rate' => filled($state['shopee_data_api_base_rate'] ?? null) ? round((float) $state['shopee_data_api_base_rate'], 2) : null,
             'shopee_data_api_cap_vnd' => filled($state['shopee_data_api_cap_vnd'] ?? null) ? (int) $state['shopee_data_api_cap_vnd'] : null,
@@ -878,6 +899,9 @@ class ManageSettings extends Page
             'shopee_data_api_url' => $setting->shopee_data_api_url,
             'shopee_data_api_key' => $setting->shopee_data_api_key,
             'shopee_data_api_extra_keys' => $setting->shopee_data_api_extra_keys ?? [],
+            'accesstrade_api_token' => $setting->accesstrade_api_token,
+            'accesstrade_shopee_merchant' => $setting->accesstrade_shopee_merchant,
+            'addlivetag_vouchers_enabled' => (bool) $setting->addlivetag_vouchers_enabled,
             'shopee_data_api_base_rate' => $setting->shopee_data_api_base_rate,
             'shopee_data_api_cap_vnd' => $setting->shopee_data_api_cap_vnd,
             'shopee_shortlink_enabled' => (bool) $setting->shopee_shortlink_enabled,

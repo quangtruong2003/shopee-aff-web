@@ -7,6 +7,7 @@ use App\Http\Controllers\LinkConverterController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductHistoryController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,8 @@ Route::get('/deals', [DealsController::class, 'index'])
 Route::get('/deals/go', [DealsController::class, 'go'])
     ->middleware('throttle:60,1')
     ->name('deals.go');
+
+Route::get('/vouchers', [VoucherController::class, 'index'])->middleware('throttle:60,1')->name('vouchers.index');
 
 // Auth — Guest-only Email/Password pages
 Route::middleware('guest')->group(function (): void {

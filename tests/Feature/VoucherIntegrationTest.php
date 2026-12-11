@@ -1,0 +1,140 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\VoucherFeed;
+use App\Services\VoucherSyncService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class VoucherIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_vouchers_sync_from_both_sources_and_do_not_redirect_affiliate_tracking(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => true]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/coupon*' => function ($request) {
+                $this->assertTrue($request->hasHeader('Authorization', 'Token test-key'));
+
+                return str_contains($request->url(), 'is_next_day_coupon=true') ? Http::response(['data' => []]) : Http::response(['data' => [
+                    ['id' => '1', 'name' => 'Giảm giá toàn sàn', 'domain' => 'shopee.vn', 'start_time' => now()->subHour()->toIso8601String(), 'end_time' => now()->addHour()->toIso8601String(), 'prod_link' => 'https://external.example/affiliate', 'coupons' => [['coupon_code' => 'SAVE10', 'discount_percentage' => 10]]],
+                    ['id' => '2', 'name' => 'Ưu đãi hết hạn', 'start_time' => now()->subDays(2)->toIso8601String(), 'end_time' => now()->subDay()->toIso8601String(), 'coupons' => [['coupon_code' => 'OLD10']]],
+                    ['id' => '3', 'name' => 'Ưu đãi sắp tới', 'start_time' => now()->addHour()->toIso8601String(), 'end_time' => now()->addDay()->toIso8601String(), 'coupons' => [['coupon_code' => 'NEXT10']]],
+                ]]);
+            },
+            VoucherSyncService::ALT_URL => Http::response(['vouchers' => [
+                ['voucher_promotion_id' => '100', 'voucher_code' => 'SAVE10', 'voucher_signature' => 'ignored'],
+                ['voucher_promotion_id' => '101', 'voucher_code' => 'UNKNOWN10'],
+            ], 'total' => 250]),
+        ]);
+
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $this->assertDatabaseCount('voucher_feeds', 2);
+        $this->get(route('vouchers.index'))->assertOk()->assertSee('SAVE10')->assertSee('NEXT10')->assertSee('UNKNOWN10')->assertDontSee('OLD10')->assertDontSee('external.example');
+        $this->get(route('vouchers.index', ['status' => 'active']))->assertOk()->assertSee('SAVE10')->assertDontSee('UNKNOWN10')->assertDontSee('NEXT10');
+        $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('UNKNOWN10')->assertDontSee('SAVE10');
+        $this->get(route('vouchers.index', ['status' => 'expired']))->assertOk()->assertSee('OLD10')->assertDontSee('SAVE10');
+        $this->get(route('vouchers.index', ['q' => 'NEXT10']))->assertOk()->assertSee('NEXT10')->assertDontSee('SAVE10');
+        Http::assertSentCount(3);
+    }
+
+    public function test_failed_sync_retains_snapshot_but_stale_data_is_not_active(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => null, 'vouchers.addlivetag_enabled' => true]);
+        Http::preventStrayRequests();
+        Http::fake([VoucherSyncService::ALT_URL => Http::sequence()
+            ->push(['vouchers' => [['voucher_promotion_id' => '123', 'voucher_code' => 'LAST10']]])
+            ->push(['error' => 'bad schema'])]);
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $first = VoucherFeed::findOrFail('addlivetag');
+        $this->travel(31)->minutes();
+        $this->artisan('vouchers:sync')->assertFailed();
+        $this->assertEquals($first->synced_at, $first->fresh()->synced_at);
+        $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('LAST10')->assertSee('Dữ liệu cũ');
+        $this->travel(25)->hours();
+        $this->get(route('vouchers.index'))->assertOk()->assertDontSee('LAST10');
+    }
+
+    public function test_access_trade_discovers_shopee_and_fetches_remaining_pages(): void
+    {
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => null, 'vouchers.addlivetag_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/merchant_list' => Http::response(['data' => [['id' => 'shop-id', 'display_name' => 'Shopee']]]),
+            VoucherSyncService::AT_URL.'/coupon*' => function ($request) {
+                parse_str(parse_url($request->url(), PHP_URL_QUERY), $params);
+                $this->assertSame('shop-id', $params['merchant']);
+                if ($params['is_next_day_coupon'] === 'true') {
+                    return Http::response(['data' => []]);
+                }
+
+                return Http::response(['total' => 2, 'data' => [[
+                    'id' => $params['page'], 'name' => 'Ưu đãi trang '.$params['page'],
+                    'start_time' => now()->subHour()->toIso8601String(), 'end_time' => now()->addHour()->toIso8601String(),
+                    'coupons' => [['coupon_code' => 'PAGE'.$params['page']]],
+                ]]]);
+            },
+        ]);
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $this->get(route('vouchers.index'))->assertOk()->assertSee('PAGE1')->assertSee('PAGE2');
+        Http::assertSentCount(4);
+    }
+
+    public function test_access_trade_falls_back_when_live_coupon_endpoint_fails(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => null, 'vouchers.addlivetag_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/merchant_list' => Http::response(['data' => [['id' => '123', 'display_name' => ['Shopee'], 'login_name' => 'shopee']]]),
+            VoucherSyncService::AT_URL.'/coupon*' => Http::response(['message' => 'Internal Server Error'], 500),
+            VoucherSyncService::AT_URL.'?*' => Http::response(['data' => [[
+                'id' => 'legacy-1', 'name' => 'Ưu đãi Shopee', 'domain' => 'shopee.vn',
+                'start_time' => now('Asia/Ho_Chi_Minh')->subDay()->format('Y-m-d'),
+                'end_time' => now('Asia/Ho_Chi_Minh')->addDay()->format('Y-m-d'),
+                'coupons' => [['coupon_code' => 'LEGACY10', 'coupon_desc' => 'Giảm 10.000đ cho đơn tối thiểu 50.000đ']],
+            ]]]),
+        ]);
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $this->get(route('vouchers.index', ['status' => 'active', 'type' => 'discount']))
+            ->assertOk()->assertSee('LEGACY10')->assertSee('Giảm 10.000đ cho đơn tối thiểu 50.000đ')->assertSee('Chưa rõ giờ');
+        $this->travelTo(now('Asia/Ho_Chi_Minh')->addDay()->startOfDay());
+        $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('LEGACY10');
+        Http::assertSentCount(3);
+    }
+
+    public function test_voucher_category_tabs_filter_source_labels_and_keep_unknown_codes_separate(): void
+    {
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => true]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/coupon*' => Http::response(['data' => [
+                ['id' => '1', 'name' => '[Test Store]-Giảm 10.000đ cho đơn tối thiểu 50.000đ', 'coupons' => [['coupon_code' => 'SHOP10']]],
+                ['id' => '2', 'name' => 'ShopeeVIP Giảm 20%', 'coupons' => [['coupon_code' => 'VIP20']]],
+                ['id' => '3', 'name' => 'Freeship toàn sàn', 'coupons' => [['coupon_code' => 'SHIP10']]],
+            ]]),
+            VoucherSyncService::ALT_URL => Http::response(['vouchers' => [['voucher_promotion_id' => '99', 'voucher_code' => 'SVIPUNKNOWN']]]),
+        ]);
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $this->get(route('vouchers.index', ['category' => 'shop']))->assertOk()->assertSee('SHOP10')->assertSee('Đơn tối thiểu 50.000đ')->assertDontSee('VIP20');
+        $this->get(route('vouchers.index', ['category' => 'vip']))->assertOk()->assertSee('VIP20')->assertDontSee('SVIPUNKNOWN');
+        $this->get(route('vouchers.index', ['category' => 'shipping']))->assertOk()->assertSee('SHIP10')->assertDontSee('SHOP10');
+        $this->get(route('vouchers.index', ['category' => 'other']))->assertOk()->assertSee('SVIPUNKNOWN')->assertDontSee('VIP20');
+    }
+
+    public function test_disabled_sources_do_not_make_requests_or_publish_old_snapshots(): void
+    {
+        config(['vouchers.accesstrade_token' => null, 'vouchers.addlivetag_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
+        $this->artisan('vouchers:sync')->assertSuccessful();
+        $this->get(route('vouchers.index'))->assertOk()->assertSee('Kho voucher chưa có dữ liệu');
+        Http::assertNothingSent();
+    }
+}

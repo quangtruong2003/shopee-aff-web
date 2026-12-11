@@ -8,6 +8,7 @@
     $navItems = [
         ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
         ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
+        ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
         ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
         ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
         ['account', 'Tài khoản', $authUser ? route('profile.edit') : route('login'), request()->routeIs('profile.*', 'login', 'register')],
