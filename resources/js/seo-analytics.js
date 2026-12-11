@@ -1,7 +1,8 @@
 const consentKey = 'seo-analytics-consent-v2';
+const revocationKey = 'seo-analytics-revocation-pending';
 let consentRequest = Promise.resolve();
-let consentRegistered = false;
 let clientIdRequested = false;
+let revocationQueued = false;
 let preference = null;
 let activeId = null;
 let previousPage = null;
@@ -74,7 +75,7 @@ function startTag(id, page) {
 
 function sendConversion(path, payload) {
     const token = meta('csrf-token');
-    if (!token || !meta('analytics-id')) return Promise.resolve(false);
+    if (!token || (!meta('analytics-id') && !(path === '/analytics/consent' && payload.granted === false))) return Promise.resolve(false);
     return fetch(path, {
         method: 'POST',
         credentials: 'same-origin',
@@ -85,23 +86,39 @@ function sendConversion(path, payload) {
 }
 
 function registerConversionConsent(id) {
-    if (consentRegistered || clientIdRequested) return;
+    if (clientIdRequested) return;
     clientIdRequested = true;
     gtag('get', id, 'client_id', (clientId) => {
-        clientIdRequested = false;
-        if (preference !== 'granted' || !/^[0-9]{1,20}\.[0-9]{1,20}$/.test(String(clientId))) return;
-        consentRequest = consentRequest.then(async () => {
+        if (preference !== 'granted' || !/^[0-9]{1,20}\.[0-9]{1,20}$/.test(String(clientId))) {
+            clientIdRequested = false;
+            return;
+        }
+        gtag('get', id, 'session_id', (sessionId) => {
+            clientIdRequested = false;
             if (preference !== 'granted') return;
-            consentRegistered = await sendConversion('/analytics/consent', { granted: true, client_id: String(clientId) });
+            const payload = { granted: true, client_id: String(clientId) };
+            if (/^[1-9][0-9]{9}$/.test(String(sessionId))) payload.session_id = String(sessionId);
+            if (hasPendingRevocation()) revokeConversionConsent();
+            consentRequest = consentRequest.then(async () => {
+                if (preference === 'granted' && !hasPendingRevocation()) await sendConversion('/analytics/consent', payload);
+            });
         });
     });
 }
 
+function hasPendingRevocation() {
+    try { return localStorage.getItem(revocationKey) === '1'; } catch { return false; }
+}
+
 function revokeConversionConsent() {
-    consentRegistered = false;
+    try { localStorage.setItem(revocationKey, '1'); } catch { /* Storage is optional. */ }
+    if (revocationQueued) return;
+    revocationQueued = true;
     consentRequest = consentRequest.then(async () => {
-        await sendConversion('/analytics/consent', { granted: false });
-        consentRegistered = false;
+        if (await sendConversion('/analytics/consent', { granted: false })) {
+            try { localStorage.removeItem(revocationKey); } catch { /* Storage is optional. */ }
+        }
+        revocationQueued = false;
     });
 }
 
@@ -128,7 +145,6 @@ export function syncAnalytics() {
     if (!activeId) startTag(id, page);
     window['ga-disable-' + id] = false;
     gtag('consent', 'update', { analytics_storage: 'granted' });
-    registerConversionConsent(id);
     if (previousPage === page) return;
     gtag('event', 'page_view', {
         send_to: id,
@@ -137,16 +153,21 @@ export function syncAnalytics() {
         page_title: document.title,
     });
     previousPage = page;
+    registerConversionConsent(id);
 }
 
 export function initAnalytics() {
     if (initialized) return;
     initialized = true;
     preference = readPreference();
+    if (hasPendingRevocation()) revokeConversionConsent();
     document.addEventListener('click', (event) => {
         const link = event.target.closest('[data-analytics-link-id]');
         if (link && preference === 'granted' && /^[1-9][0-9]*$/.test(link.dataset.analyticsLinkId || '')) {
-            void sendConversion('/analytics/click', { link_id: Number(link.dataset.analyticsLinkId) });
+            const linkId = Number(link.dataset.analyticsLinkId);
+            void consentRequest.then(() => {
+                if (preference === 'granted' && !hasPendingRevocation()) return sendConversion('/analytics/click', { link_id: linkId });
+            });
         }
         const settings = event.target.closest('[data-analytics-preferences]');
         if (settings) {
@@ -169,7 +190,11 @@ export function initAnalytics() {
     window.addEventListener('pagehide', pauseAnalytics);
     window.addEventListener('pageshow', () => {
         preference = readPreference() ?? preference;
+        if (hasPendingRevocation()) revokeConversionConsent();
         syncAnalytics();
+    });
+    window.addEventListener('online', () => {
+        if (hasPendingRevocation()) revokeConversionConsent();
     });
     window.addEventListener('storage', (event) => {
         if (event.key !== consentKey) return;

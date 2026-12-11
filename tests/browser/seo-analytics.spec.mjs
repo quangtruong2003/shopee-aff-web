@@ -5,8 +5,15 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     const views = [];
     const consentCalls = [];
     const clicks = [];
+    let failRevocation = true;
     await page.route('**/analytics/consent', async route => {
-        consentCalls.push(route.request().postDataJSON());
+        const payload = route.request().postDataJSON();
+        consentCalls.push(payload);
+        if (payload.granted === false && failRevocation) {
+            failRevocation = false;
+            await route.fulfill({ status: 503 });
+            return;
+        }
         await route.fulfill({ status: 204 });
     });
     await page.route('**/analytics/click', async route => {
@@ -26,9 +33,17 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.route('https://www.googletagmanager.com/**', async (route) => {
         tagRequests++;
         await route.fulfill({ contentType: 'application/javascript', body: `
-            for (const args of window.dataLayer) {
+            function process(args) {
                 if (args[0] === 'get' && args[2] === 'client_id') args[3]('123456.789012');
+                if (args[0] === 'get' && args[2] === 'session_id') args[3]('1760000000');
             }
+            for (const args of window.dataLayer) process(args);
+            const push = window.dataLayer.push;
+            window.dataLayer.push = function (...entries) {
+                const result = push.apply(this, entries);
+                entries.forEach(process);
+                return result;
+            };
         ` });
     });
     // The local test environment intentionally has analytics disabled. Inject the
@@ -55,7 +70,7 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.locator('[data-analytics-choice="granted"]').click();
     await expect.poll(() => tagRequests).toBe(1);
     await expect.poll(() => views.length).toBe(1);
-    await expect.poll(() => consentCalls[0]).toEqual({ granted: true, client_id: '123456.789012' });
+    await expect.poll(() => consentCalls[0]).toEqual({ granted: true, client_id: '123456.789012', session_id: '1760000000' });
     await page.evaluate(() => {
         const link = document.createElement('a');
         link.dataset.analyticsLinkId = '123';
@@ -71,6 +86,7 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.evaluate(() => document.querySelector('a[href$="/ma-giam-gia-shopee"]').click());
     await expect(page.locator('meta[name="analytics-page"]')).toHaveAttribute('content', /\/ma-giam-gia-shopee$/);
     await expect.poll(() => views.length).toBe(2);
+    await expect.poll(() => consentCalls.filter(call => call.granted).length).toBe(2);
     await page.evaluate(() => document.querySelector('a[href$="/login"]').click());
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('meta[name="analytics-page"]')).toHaveCount(0);
@@ -81,6 +97,8 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await expect.poll(() => consentCalls.at(-1)).toEqual({ granted: false });
     const count = tagRequests;
     await page.reload();
+    await expect.poll(() => consentCalls.filter(call => call.granted === false).length).toBe(2);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('seo-analytics-revocation-pending'))).toBe(null);
     expect(tagRequests).toBe(count);
     await expect(page.locator('[data-analytics-consent]')).toBeHidden();
 });
