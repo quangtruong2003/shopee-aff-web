@@ -119,6 +119,14 @@ class SeoConversionTest extends TestCase
         }
     }
 
+    public function test_validation_fails_when_ga4_is_disabled(): void
+    {
+        config(['seo.ga4_enabled' => false]);
+
+        $this->artisan('seo:send-conversions', ['--validate' => true])->assertFailed();
+        Http::assertNothingSent();
+    }
+
     public function test_validation_endpoint_does_not_record_real_events(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'ga4-test-');
