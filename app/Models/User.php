@@ -50,6 +50,8 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'admin_passkey_disabled_at' => 'datetime',
+            'admin_passkey_version' => 'integer',
             'legal_registration_pending' => 'boolean',
             'telegram_id' => 'integer',
             'pending_balance' => 'integer',
@@ -76,6 +78,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
                 }
             }
         });
+    }
+
+    public function adminPasskeysEnabled(): bool
+    {
+        return $this->is_admin && $this->admin_passkey_disabled_at === null && $this->hasPasskeysEnabled();
     }
 
     public function bankInCooldown(): bool

@@ -15,9 +15,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Colors\Color;
-use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
-use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -40,7 +38,6 @@ class AdminPanelProvider extends PanelProvider
             ->favicon(asset('favicon.svg'))
             ->authGuard('admin')
             ->login(AdminLogin::class)
-            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): View => view('filament.auth.passkey-login'))
             ->routes(function (): void {
                 Route::prefix('passkeys/login')->name('passkeys.')->middleware('throttle:10,1,admin-passkey-login')->group(function (): void {
                     Route::post('options', [AdminPasskeyController::class, 'loginOptions'])->block(10, 10)->name('login-options');
@@ -49,6 +46,8 @@ class AdminPanelProvider extends PanelProvider
             })
             ->authenticatedRoutes(function (): void {
                 Route::prefix('passkeys')->name('passkeys.')->middleware('throttle:12,1,admin-passkeys')->group(function (): void {
+                    Route::patch('cloudflare-access', [AdminPasskeyController::class, 'updateCloudflareAccess'])->block(10, 30)->name('cloudflare-access');
+                    Route::patch('status', [AdminPasskeyController::class, 'updateStatus'])->block(10, 10)->name('status');
                     Route::post('options', [AdminPasskeyController::class, 'registrationOptions'])->block(10, 10)->name('registration-options');
                     Route::post('/', [AdminPasskeyController::class, 'register'])->block(10, 10)->name('register');
                     Route::patch('{key}', [AdminPasskeyController::class, 'rename'])->whereNumber('key')->name('rename');

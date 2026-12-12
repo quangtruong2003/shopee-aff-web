@@ -92,6 +92,8 @@ class FilamentAdminTest extends TestCase
         $this->admin->saveAppAuthenticationSecret($secret);
         $component = Livewire::test(AdminLogin::class)
             ->set('data.email', $this->admin->email)
+            ->call('authenticate')
+            ->assertSet('stage', 'password')
             ->set('data.password', 'password')
             ->call('authenticate')
             ->assertHasNoErrors();

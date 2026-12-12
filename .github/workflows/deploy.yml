@@ -113,6 +113,8 @@ jobs:
         run: |
           set -euo pipefail
           page="$(ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'curl --fail --silent --show-error --max-time 15 -H "Host: hoantienshopee.online" http://127.0.0.1:8080/admin/login')"
-          [[ "$page" == *'data-admin-passkey="login"'* ]]
+          [[ "$page" == *'Tiếp tục'* ]]
+          [[ "$page" != *'data-admin-passkey="login"'* ]]
+          [[ "$page" != *'type="password"'* ]]
       - name: Verify production SEO contracts
         run: python3 .github/scripts/seo-smoke-test.py https://hoantienshopee.online
