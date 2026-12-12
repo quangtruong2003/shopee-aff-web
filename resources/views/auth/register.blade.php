@@ -11,10 +11,12 @@
         <x-auth-field id="register_email" name="email" label="Email" type="email" autocomplete="email" />
         <x-auth-field id="register_password" name="password" label="Mật khẩu" type="password" autocomplete="new-password" hint="Tối thiểu 15 ký tự. Có thể dùng một cụm từ dài dễ nhớ." :new-password="true" />
         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" autocomplete="new-password" />
+        <input type="hidden" name="document_id" value="{{ $terms->id }}">
+        <label class="flex items-start gap-2"><input type="checkbox" name="accept_terms" value="1" required @checked(old('accept_terms'))><span>Tôi đã đọc và đồng ý với <a class="text-link" href="{{ route('legal.version', ['kind' => 'terms', 'version' => $terms->version]) }}" target="_blank" rel="noopener">Điều khoản sử dụng {{ $terms->version }}</a>. Tôi đã được thông báo về <a class="text-link" href="{{ route('seo.privacy') }}" target="_blank" rel="noopener">Chính sách bảo mật</a>.</span></label>
+        @error('accept_terms')<p class="field-error" role="alert">{{ $message }}</p>@enderror
         <p data-auth-submit-error class="auth-notice" data-tone="error" role="alert" hidden tabindex="-1"></p>
         <button type="submit" class="btn btn-primary w-full" data-slot="button">Tạo tài khoản</button>
     </form>
-    <p class="field-hint text-center">Khi tạo tài khoản, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
     <p class="auth-switch">Đã có tài khoản? <a href="{{ route('login') }}" class="text-link" data-auth-switch>Đăng nhập</a></p>
 </section>
 @endsection

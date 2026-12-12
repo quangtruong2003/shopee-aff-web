@@ -303,6 +303,8 @@ class TelegramBotTest extends TestCase
             'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 20]], 200),
         ]);
 
+        User::factory()->acceptedTerms()->create(['telegram_id' => 700111222, 'email' => null, 'password' => null]);
+
         // 1. Mobile share text with Shopee short link
         $shareText = 'Áo thun cotton 100% siêu mát đang sale https://s.shopee.vn/xyz999 mua ngay!';
         $this->postWebhook($this->privateMessageUpdate(
@@ -954,6 +956,8 @@ class TelegramBotTest extends TestCase
                 ]],
             ], 200),
         ]);
+
+        User::factory()->acceptedTerms()->create(['telegram_id' => 880101, 'email' => null, 'password' => null]);
 
         // 1. Pasting Shopee link sends sendPhoto with Xtra, category, breakdown, and inline "📈 Lịch sử giá 90 ngày"
         $this->postWebhook($this->privateMessageUpdate(880101, 'https://shopee.vn/product/1806348695/45364504028'))

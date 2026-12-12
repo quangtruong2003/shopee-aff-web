@@ -77,7 +77,7 @@ class AuthPolicy
             $base = parse_url($request->root());
             if (is_array($parts) && ! isset($parts['user']) && ! isset($parts['pass']) && ! str_contains($url, '\\') && ! preg_match('/[\x00-\x20]/', $url)) {
                 $path = $parts['path'] ?? '';
-                $allowed = in_array($path, ['/', '/orders', '/wallet', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/verify-email', '/profile/email/verify'], true) || preg_match('~^/verify-email/[0-9]+/[a-f0-9]{64}$~D', $path);
+                $allowed = in_array($path, ['/', '/orders', '/wallet', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/verify-email', '/profile/email/verify', '/cai-dat-quyen-rieng-tu'], true) || preg_match('~^/verify-email/[0-9]+/[a-f0-9]{64}$~D', $path);
                 if ($allowed && ((! isset($parts['host']) && str_starts_with($url, '/') && ! str_starts_with($url, '//')) || (($parts['host'] ?? null) === ($base['host'] ?? null) && ($parts['scheme'] ?? null) === ($base['scheme'] ?? null) && ($parts['port'] ?? null) === ($base['port'] ?? null)))) {
                     return $url;
                 }

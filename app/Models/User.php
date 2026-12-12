@@ -18,6 +18,7 @@ use Illuminate\Notifications\Notifiable;
     'password',
     'is_admin',
     'google_id',
+    'legal_registration_pending',
     'telegram_id',
     'telegram_username',
     'pending_balance',
@@ -40,6 +41,7 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'legal_registration_pending' => 'boolean',
             'telegram_id' => 'integer',
             'pending_balance' => 'integer',
             'available_balance' => 'integer',
@@ -50,7 +52,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->is_admin;
+        return (bool) $this->is_admin;
     }
 
     public function convertedLinks(): HasMany

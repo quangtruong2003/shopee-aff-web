@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\WalletService;
 use DomainException;
@@ -21,7 +22,7 @@ class AuthJourneyTest extends TestCase
 
     public function test_registration_validates_server_side_and_normalizes_email_before_unique_check(): void
     {
-        $data = ['name' => 'Test member', 'email' => 'member@example.test', 'password' => self::SECRET, 'password_confirmation' => self::SECRET];
+        $data = ['accept_terms' => true, 'document_id' => LegalDocument::current('terms')->id, 'name' => 'Test member', 'email' => 'member@example.test', 'password' => self::SECRET, 'password_confirmation' => self::SECRET];
         $this->postJson(route('register.store'), array_replace($data, ['email' => 'member@example']))->assertUnprocessable()->assertJsonValidationErrors('email');
         $this->postJson(route('register.store'), array_replace($data, ['password' => 'short', 'password_confirmation' => 'short']))->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->postJson(route('register.store'), array_replace($data, ['password' => str_repeat('a', 15), 'password_confirmation' => str_repeat('a', 15)]))->assertUnprocessable()->assertJsonValidationErrors('password');
@@ -43,7 +44,7 @@ class AuthJourneyTest extends TestCase
 
     public function test_login_preserves_legacy_passwords_but_rejects_unsafe_redirects_and_throttles_failures(): void
     {
-        $user = User::factory()->create(['email' => 'legacy@example.test', 'password' => 'oldpass8']);
+        $user = User::factory()->acceptedTerms()->create(['email' => 'legacy@example.test', 'password' => 'oldpass8']);
         $this->withSession(['url.intended' => 'https://example.org/wallet'])->post(route('login.store'), ['email' => $user->email, 'password' => 'oldpass8'])->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
         $this->post(route('logout'));

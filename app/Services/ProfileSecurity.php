@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 
 class ProfileSecurity
 {
-    public const SCOPES = ['email', 'password', 'bank', 'connections'];
+    public const SCOPES = ['email', 'password', 'bank', 'connections', 'privacy'];
 
     public function fingerprint(User $user): string
     {
@@ -27,7 +27,7 @@ class ProfileSecurity
 
     public function authorized(Request $request, string $scope): bool
     {
-        if ($scope !== 'email' && AuthPolicy::verificationRequired($request->user()->fresh())) {
+        if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
             return false;
         }
         $grant = $request->session()->get('profile.reauth.'.$scope);
@@ -37,7 +37,7 @@ class ProfileSecurity
 
     public function require(Request $request, string $scope): void
     {
-        if ($scope !== 'email' && AuthPolicy::verificationRequired($request->user()->fresh())) {
+        if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
             throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
         }
         if (! $this->authorized($request, $scope)) {

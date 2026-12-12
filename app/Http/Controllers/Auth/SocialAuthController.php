@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
-use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,6 +93,10 @@ class SocialAuthController extends Controller
                 $request->session()->regenerate(true);
                 $security->grant($request, $challenge['scope']);
 
+                if ($challenge['scope'] === 'privacy') {
+                    return redirect()->route('seo.privacy-center')->with('success', 'Đã xác minh danh tính.');
+                }
+
                 return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
                     'password' => 'security','email' => 'personal',default => $challenge['scope']
                 }])->with('success', 'Đã xác minh danh tính qua Google.');
@@ -131,6 +135,7 @@ class SocialAuthController extends Controller
                     'email' => $verifiedEmail ? $email : null,
                     'google_id' => $googleId,
                     'password' => null,
+                    'legal_registration_pending' => true,
                 ]);
                 if ($user->wasRecentlyCreated && $verifiedEmail && $email !== null) {
                     $user->forceFill(['email_verified_at' => now()])->save();
@@ -142,11 +147,8 @@ class SocialAuthController extends Controller
 
         Auth::login($user, false);
         $request->session()->regenerate(true);
-        if ($user->wasRecentlyCreated) {
-            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
-        }
 
-        return redirect(AuthPolicy::intended($request))
+        return redirect(LegalDocument::hasAccepted($user) ? AuthPolicy::intended($request) : route('seo.privacy-center'))
             ->with('success', 'Đăng nhập bằng Google thành công!');
     }
 
@@ -223,6 +225,7 @@ class SocialAuthController extends Controller
                 'password' => null,
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
+                'legal_registration_pending' => true,
             ]);
         } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
             $user->update(['telegram_username' => $telegramUsername]);
@@ -230,11 +233,8 @@ class SocialAuthController extends Controller
 
         Auth::login($user, false);
         $request->session()->regenerate(true);
-        if ($user->wasRecentlyCreated) {
-            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
-        }
 
-        return redirect(AuthPolicy::intended($request))
+        return redirect(LegalDocument::hasAccepted($user) ? AuthPolicy::intended($request) : route('seo.privacy-center'))
             ->with('success', 'Đăng nhập bằng Telegram thành công!');
     }
 
@@ -261,6 +261,10 @@ class SocialAuthController extends Controller
             $request->session()->forget('profile.challenge');
             $request->session()->regenerate(true);
             app(ProfileSecurity::class)->grant($request, $challenge['scope']);
+
+            if ($challenge['scope'] === 'privacy') {
+                return redirect()->route('seo.privacy-center')->with('success', 'Đã xác minh danh tính.');
+            }
 
             return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
                 'password' => 'security','email' => 'personal',default => $challenge['scope']
@@ -289,7 +293,7 @@ class SocialAuthController extends Controller
             ? route('wallet.index')
             : ($request->query('to') === 'orders' ? route('orders.index') : AuthPolicy::intended($request));
 
-        return redirect($destination)
+        return redirect(LegalDocument::hasAccepted($user) ? $destination : route('seo.privacy-center'))
             ->with('success', 'Đăng nhập nhanh từ Bot Telegram thành công!');
     }
 

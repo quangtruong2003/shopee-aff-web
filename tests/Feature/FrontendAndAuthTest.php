@@ -6,6 +6,7 @@ use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\WalletTransaction;
@@ -53,7 +54,7 @@ class FrontendAndAuthTest extends TestCase
             'is_active' => true,
         ]);
 
-        $member = User::factory()->create([
+        $member = User::factory()->acceptedTerms()->create([
             'is_admin' => false,
             'pending_balance' => 35000,
             'available_balance' => 62000,
@@ -190,6 +191,8 @@ class FrontendAndAuthTest extends TestCase
     public function test_email_password_register_login_and_logout_flow(): void
     {
         $register = $this->post(route('register.store'), [
+            'accept_terms' => true,
+            'document_id' => LegalDocument::current('terms')->id,
             'name' => 'Nguyễn Minh Khôi',
             'email' => 'khoi@example.com',
             'password' => 'SecretPass123-Long',
@@ -238,7 +241,7 @@ class FrontendAndAuthTest extends TestCase
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
 
         $response = $this->get(route('auth.google.callback'));
-        $response->assertRedirect(route('converter.index'));
+        $response->assertRedirect(route('seo.privacy-center'));
         $this->assertAuthenticated();
 
         $this->assertDatabaseHas('users', [
@@ -278,7 +281,7 @@ class FrontendAndAuthTest extends TestCase
         $this->get(route('auth.telegram.callback', $validPayload))->assertOk()->assertSee('Xác nhận Telegram');
         $this->assertGuest();
         $intent = session('auth.telegram_payload.intent');
-        $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('converter.index'));
+        $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('seo.privacy-center'));
 
         $this->assertAuthenticated();
         $user = User::query()->where('telegram_id', 555000111)->firstOrFail();
@@ -290,7 +293,7 @@ class FrontendAndAuthTest extends TestCase
 
     public function test_telegram_magic_link_is_single_use_and_rejects_expired_or_wrong_purpose(): void
     {
-        $user = User::factory()->create([
+        $user = User::factory()->acceptedTerms()->create([
             'email' => null,
             'password' => null,
             'telegram_id' => 777123456,

@@ -113,8 +113,8 @@ class CashbackCoreTest extends TestCase
         ]);
 
         AppSetting::current()->update(['default_cashback_rate' => 70]);
-        $vipUser = User::factory()->create(['custom_cashback_rate' => 85]);
-        $normalUser = User::factory()->create();
+        $vipUser = User::factory()->acceptedTerms()->create(['custom_cashback_rate' => 85]);
+        $normalUser = User::factory()->acceptedTerms()->create();
 
         $service = app(ShopeeAffiliateService::class);
 
@@ -319,7 +319,7 @@ class CashbackCoreTest extends TestCase
         ]);
 
         $admin = User::factory()->create(['is_admin' => true]);
-        $user = User::factory()->create([
+        $user = User::factory()->acceptedTerms()->create([
             'telegram_id' => 555666777,
             'custom_cashback_rate' => 80,
         ]);

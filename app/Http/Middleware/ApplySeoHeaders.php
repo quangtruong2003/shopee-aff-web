@@ -27,7 +27,7 @@ class ApplySeoHeaders
             $response->headers->set('Cache-Control', 'private, no-store');
         }
 
-        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent');
+        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center');
         if (! $response->headers->has('Referrer-Policy') || $sensitive) {
             $response->headers->set('Referrer-Policy', $sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin');
         }

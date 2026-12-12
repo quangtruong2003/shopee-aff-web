@@ -14,6 +14,9 @@
         <h2 class="section-title">Theo dõi trạng thái và rút tiền</h2>
         <p>Tiền hoàn có thể ở trạng thái chờ xác nhận trước khi chuyển sang số dư khả dụng. Yêu cầu rút tiền phụ thuộc vào số dư và điều kiện được hiển thị trong ví tại thời điểm thực hiện.</p>
         <p>Thời điểm xác nhận phụ thuộc vào đối soát từ chương trình tiếp thị liên kết; không nên xem tiền hoàn đang chờ là số dư đã được xác nhận.</p>
+        @php($settings = \App\Models\AppSetting::current())
+        <p>Hạn mức đang áp dụng: lần rút đầu tối thiểu {{ number_format($settings->first_withdrawal_min_vnd, 0, ',', '.') }}đ, các lần sau tối thiểu {{ number_format($settings->subsequent_withdrawal_min_vnd, 0, ',', '.') }}đ. Phí rút đang cấu hình: {{ number_format($settings->withdrawal_fee_vnd, 0, ',', '.') }}đ. Kiểm tra số tiền thực nhận trước khi xác nhận.</p>
+        <p>Nếu có tranh chấp, bạn có thể yêu cầu kiểm tra tại <a class="text-link" href="{{ route('seo.privacy-center') }}">Trung tâm quyền riêng tư</a>. Xem thêm <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a>.</p>
         <a class="text-link" href="{{ route('orders.index') }}">Theo dõi đơn hàng</a> · <a class="text-link" href="{{ route('wallet.index') }}">Xem ví hoàn tiền</a>
     </section>
     <section class="space-y-3">

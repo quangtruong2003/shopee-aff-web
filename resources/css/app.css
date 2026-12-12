@@ -557,3 +557,15 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
     .field-input, .order-filters .field-input, .wallet-filter-form .field-input,
     .sp-search-input, .sp-price-inputs input, .sp-sort-select { font-size: 16px; }
 }
+
+/* Legal & Privacy Center */
+.legal-document-grid { display: grid; gap: 24px; }
+.legal-toc { min-width: 0; border: 1px solid var(--border); padding: 16px; border-radius: 4px; align-self: start; }
+.legal-toc ol { list-style: none; padding: 0; margin: 8px 0 0; }
+.legal-toc a { display: inline-flex; align-items: center; min-height: 44px; font-size: .875rem; }
+.legal-paragraph { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; }
+.legal-document section[id] { scroll-margin-top: 100px; }
+.legal-panel { border: 1px solid var(--border); padding: 20px; border-radius: 4px; min-width: 0; overflow-wrap: anywhere; }
+.site-footer-group img { flex: none; width: 20px; height: 20px; object-fit: contain; }
+@media (min-width: 1024px) { .legal-document-grid { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); } }
+@media print { .legal-document-grid { display: block; } .legal-toc, .site-header, .site-footer, .privacy-card { display: none !important; } }
