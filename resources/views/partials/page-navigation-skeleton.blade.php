@@ -6,15 +6,16 @@
             <header class="sp-conv-hero"><div class="sp-conv-hero-copy"><h1 class="page-title">Đổi link Shopee</h1><p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p></div></header>
             <section class="sp-conv-card"><div class="converter-surface">
                 <div class="commerce-form sp-conv-form"><div class="sp-input-block">
-                    <div class="converter-field-head"><span class="sp-input-label"><x-ui-icon name="link" /> Link sản phẩm</span><button class="sp-tool-btn" disabled><x-ui-icon name="clipboard" /> Dán link</button></div>
+                    <div class="converter-field-head"><span class="sp-input-label"><x-ui-icon name="link" /> Link sản phẩm</span><div class="sp-input-tools"><button type="button" class="sp-tool-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán link</button></div></div>
                     <div class="sp-input-action-row"><div class="sp-input-shell"><textarea rows="1" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee tại đây…"></textarea></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                     <div class="sp-hint-row"><p class="field-hint">Hỗ trợ link sản phẩm và link chia sẻ từ ứng dụng Shopee.</p></div>
-                </div>@if($authUser?->is_admin)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
-                @guest<p class="converter-account-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi tạo link để đơn đủ điều kiện được ghi nhận vào ví.</span></p>@endguest</div>
+                </div>@if($authUser?->is_admin || !($affiliateIdLocked ?? (trim((string) config('shopee.affiliate_id', '')) !== '' || \App\Models\AffiliateAccount::query()->where('is_active', true)->exists())))<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
+                @guest<p class="converter-account-note"><x-ui-icon name="info" /><span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> trước khi tạo link để đơn đủ điều kiện được ghi nhận vào ví.</span></p>@endguest</div>
             </div></section>
             @auth
                 <section class="converter-member"><section class="sp-panel-card member-links"><div class="sp-panel-head"><h2 class="section-title">Link gần đây</h2><button class="btn btn-ghost btn-sm" disabled><x-ui-icon name="refresh" /> Làm mới</button></div><x-shimmer-rows variant="compact" :rows="5" /></section></section>
             @endauth
+            @include('partials.converter-guide-sections', ['converterSettings' => $setting])
         </div>
         <div data-page-variant="deals" class="deals-page sp-deals-enhanced">
             <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><h1 class="page-title">Săn deal</h1><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
