@@ -57,14 +57,15 @@ test('legal table of contents stays below header and tracks the current section'
 
 test('public and legal page shells appear while network is deliberately blocked', async ({ page }) => {
     await page.goto('/');
+    const documentGrid = 'main > article.legal-document .legal-document-grid';
     const cases = [
         ['/dieu-khoan-su-dung','Điều khoản sử dụng','legal-terms','Mục lục','.legal-document-grid'],
         ['/chinh-sach-bao-mat','Chính sách bảo mật','legal-privacy','Mục lục','.legal-document-grid'],
         ['/cai-dat-quyen-rieng-tu','Cài đặt quyền riêng tư','privacy-center','Lựa chọn quyền riêng tư','.legal-panel'],
-        ['/chinh-sach-hoan-tien','Điều kiện hoàn tiền','cashback-policy','Ghi nhận đơn hàng','article'],
-        ['/gioi-thieu','Giới thiệu','about','Nền tảng hoạt động như thế nào?','article'],
-        ['/lien-he','Liên hệ hỗ trợ','contact','Thông tin liên hệ','main > section'],
-        ['/huong-dan','Hướng dẫn sử dụng','guides','Bắt đầu mua sắm','main > section'],
+        ['/chinh-sach-hoan-tien','Điều kiện hoàn tiền','cashback-policy','1. Ghi nhận đơn hàng',documentGrid],
+        ['/gioi-thieu','Giới thiệu','about','1. Nền tảng hoạt động như thế nào?',documentGrid],
+        ['/lien-he','Liên hệ hỗ trợ','contact','1. Thông tin liên hệ',documentGrid],
+        ['/huong-dan','Hướng dẫn sử dụng','guides','1. Bắt đầu mua sắm',documentGrid],
         ['/lich-su-gia-shopee','Lịch sử giá','price-index','Lịch sử giá Shopee','main > section'],
     ];
     for (const [path,label,type,known,actual] of cases) {
@@ -82,7 +83,11 @@ test('public and legal page shells appear while network is deliberately blocked'
             const shell=main.locator('[data-page-skeleton="'+type+'"]');
             await expect(shell).toBeVisible();
             await expect(main).toHaveAttribute('aria-busy','true');
-            await expect(shell.getByText(known,{exact:true}).first()).toBeVisible();
+            if (actual === documentGrid) {
+                await expect(shell.getByRole('heading', { name: known, exact: true })).toBeVisible();
+            } else {
+                await expect(shell.getByText(known,{exact:true}).first()).toBeVisible();
+            }
             expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
             release();
             await expect(shell).toHaveCount(0);
