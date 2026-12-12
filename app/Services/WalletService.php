@@ -374,7 +374,6 @@ class WalletService
             $bankAccountNumber,
             $bankAccountName,
             $confirmation,
-            $saveBankInfo,
             &$created
         ): Withdrawal {
             /** @var User $lockedUser */
@@ -458,6 +457,10 @@ class WalletService
                 throw new DomainException('Vui lòng nhập đầy đủ tên chủ tài khoản ngân hàng.');
             }
 
+            if (! $lockedUser->matchesBank($bank['code'], $resolvedAccountNo, $resolvedAccountName) || $lockedUser->bankInCooldown()) {
+                throw new DomainException('Chỉ rút về tài khoản ngân hàng đã lưu và đã qua thời gian chờ 24 giờ.');
+            }
+
             $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
             $netAmountVnd = $amountVnd - $feeVnd;
             if ($netAmountVnd <= 0) {
@@ -491,9 +494,6 @@ class WalletService
                 $lockedUser,
             );
 
-            if ($saveBankInfo) {
-                $lockedUser->update(['bank_code' => $bank['code'], 'bank_account_number' => $resolvedAccountNo, 'bank_account_name' => $resolvedAccountName]);
-            }
             $created = true;
 
             return $withdrawal->fresh();
@@ -541,14 +541,13 @@ class WalletService
             $netFmt = number_format((int) $processed->net_amount_vnd, 0, ',', '.');
             $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bankEsc = htmlspecialchars($processed->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $stkEsc = htmlspecialchars($processed->bank_account_number, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
             SendTelegramMessageJob::dispatch(
                 $processed->user->telegram_id,
                 "💸 <b>Lệnh rút tiền đã được chuyển khoản!</b>\n\n"
                 ."• Mã giao dịch: <code>{$codeEsc}</code>\n"
                 ."• Thực nhận: <b>{$netFmt}đ</b>\n"
-                ."• Ngân hàng: {$bankEsc} — <code>{$stkEsc}</code>\n"
+                ."• Ngân hàng: {$bankEsc}\n"
                 .'Vui lòng kiểm tra tài khoản ngân hàng của bạn.'
             );
         }
@@ -627,15 +626,13 @@ class WalletService
         $netFmt = number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.');
         $codeEsc = htmlspecialchars($withdrawal->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $bankEsc = htmlspecialchars($withdrawal->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $stkEsc = htmlspecialchars($withdrawal->bank_account_number, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $holderEsc = htmlspecialchars($withdrawal->bank_account_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         $message = "🔔 <b>Có lệnh rút tiền mới cần duyệt!</b>\n\n"
             ."• Thành viên: {$userName} (<code>u{$withdrawal->user_id}</code>)\n"
             ."• Mã CK: <code>{$codeEsc}</code>\n"
             ."• Thực chuyển: <b>{$netFmt}đ</b>\n"
             ."• Ngân hàng: {$bankEsc}\n"
-            ."• STK: <code>{$stkEsc}</code> — {$holderEsc}";
+            .'Xem thông tin nhận tiền trong trang quản trị.';
 
         foreach ($admins as $admin) {
             SendTelegramMessageJob::dispatch($admin->telegram_id, $message);

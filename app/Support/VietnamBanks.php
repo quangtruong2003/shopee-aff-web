@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use PragmaRX\Google2FAQRCode\QRCode\Chillerlan;
+
 final class VietnamBanks
 {
     /**
@@ -236,38 +238,34 @@ final class VietnamBanks
      * Builds the standard VietQR QuickLink image URL:
      * https://img.vietqr.io/image/<BIN>-<STK>-<template>.png?amount=<VND>&addInfo=<CODE>&accountName=<NAME>
      */
-    public static function buildVietQrUrl(
-        string $bankCodeOrBin,
-        string $accountNumber,
-        int $amountVnd,
-        string $transferInfo,
-        ?string $accountName = null,
-        string $template = 'compact2',
-    ): ?string {
+    public static function buildVietQrPayload(string $bankCodeOrBin, string $accountNumber, int $amountVnd, string $transferInfo): ?string
+    {
         $bank = self::find($bankCodeOrBin);
-        $accountNo = self::normalizeAccountNumber($accountNumber);
-
-        if ($bank === null || $accountNo === '') {
+        $account = self::normalizeAccountNumber($accountNumber);
+        if ($bank === null || ! preg_match('/^[0-9A-Z]{4,32}$/D', $account) || $amountVnd <= 0 || ! preg_match('/^[A-Z0-9 ]{1,25}$/D', $transferInfo)) {
             return null;
         }
 
-        $safeTemplate = in_array($template, ['compact', 'compact2', 'qr_only', 'print'], true)
-            ? $template
-            : 'compact2';
-
-        $query = [
-            'amount' => max(0, $amountVnd),
-            'addInfo' => trim($transferInfo),
-        ];
-
-        $normalizedName = $accountName !== null ? self::normalizeAccountName($accountName) : '';
-        if ($normalizedName !== '') {
-            $query['accountName'] = $normalizedName;
+        $tlv = static fn (string $tag, string $value): string => $tag.str_pad((string) strlen($value), 2, '0', STR_PAD_LEFT).$value;
+        $beneficiary = $tlv('00', $bank['bin']).$tlv('01', $account);
+        $merchant = $tlv('00', 'A000000727').$tlv('01', $beneficiary).$tlv('02', 'QRIBFTTA');
+        $payload = '000201010212'.$tlv('38', $merchant).'5303704'.$tlv('54', (string) $amountVnd).'5802VN'.$tlv('62', $tlv('08', $transferInfo)).'6304';
+        $crc = 0xFFFF;
+        foreach (str_split($payload) as $byte) {
+            $crc ^= ord($byte) << 8;
+            for ($i = 0; $i < 8; $i++) {
+                $crc = (($crc << 1) ^ (($crc & 0x8000) ? 0x1021 : 0)) & 0xFFFF;
+            }
         }
 
-        $qs = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        return $payload.sprintf('%04X', $crc);
+    }
 
-        return "https://img.vietqr.io/image/{$bank['bin']}-{$accountNo}-{$safeTemplate}.png?{$qs}";
+    public static function buildVietQrUrl(string $bankCodeOrBin, string $accountNumber, int $amountVnd, string $transferInfo, ?string $accountName = null, string $template = 'compact2'): ?string
+    {
+        $payload = self::buildVietQrPayload($bankCodeOrBin, $accountNumber, $amountVnd, $transferInfo);
+
+        return $payload === null ? null : (new Chillerlan)->getQRCodeInline($payload);
     }
 
     public static function stripVietnameseDiacritics(string $value): string

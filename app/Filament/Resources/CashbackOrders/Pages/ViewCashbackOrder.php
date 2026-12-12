@@ -12,6 +12,7 @@ class ViewCashbackOrder extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            CashbackOrderResource::makeReviewAttributionAction(),
             CashbackOrderResource::makeUnlockOrderAction(),
         ];
     }

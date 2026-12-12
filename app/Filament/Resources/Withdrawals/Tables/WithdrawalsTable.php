@@ -51,7 +51,7 @@ class WithdrawalsTable
                     ->label('Ngân hàng thụ hưởng')
                     ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
                     ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
-                    ->searchable(['bank_code', 'bank_account_number', 'bank_account_name']),
+                    ->searchable(['bank_code']),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')

@@ -7,6 +7,21 @@ require $argv[1].'/vendor/autoload.php';
 $app = require $argv[1].'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
+if (($argv[2] ?? null) === '--keys') {
+    $key = $app['config']->get('app.key');
+    if (! is_string($key) || $key === '') {
+        throw new RuntimeException('Application encryption key is unavailable.');
+    }
+
+    echo json_encode([
+        'key' => $key,
+        'previous_keys' => $app['config']->get('app.previous_keys', []),
+        'cipher' => $app['config']->get('app.cipher'),
+    ], JSON_THROW_ON_ERROR), PHP_EOL;
+
+    return;
+}
+
 $config = $app['db']->connection()->getConfig();
 if (! in_array($config['driver'], ['mysql', 'mariadb'], true)) {
     throw new RuntimeException('Expected a MySQL-compatible database.');

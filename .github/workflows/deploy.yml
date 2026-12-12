@@ -109,5 +109,10 @@ jobs:
 
       - name: Verify public site from GitHub runner
         run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online
+      - name: Verify production admin Access challenge
+        run: |
+          set -euo pipefail
+          redirect="$(curl --fail --silent --show-error --max-time 15 --output /dev/null --write-out '%{redirect_url}' https://hoantienshopee.online/admin/login)"
+          [[ "$redirect" == https://*.cloudflareaccess.com/cdn-cgi/access/login/* ]]
       - name: Verify production SEO contracts
         run: python3 .github/scripts/seo-smoke-test.py https://hoantienshopee.online

@@ -141,11 +141,11 @@ class ShopeeAffiliateTest extends TestCase
         $this->get('/admin')->assertRedirect('/admin/login');
 
         $member = User::factory()->create(['is_admin' => false]);
-        $this->actingAs($member)->get('/admin')->assertForbidden();
+        $this->actingAs($member, 'admin')->get('/admin')->assertForbidden();
 
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin)->get('/admin')->assertOk();
-        $this->actingAs($admin)->get('/admin/affiliate-accounts')->assertOk();
-        $this->actingAs($admin)->get('/admin/converted-links')->assertOk();
+        $this->actingAsVerifiedAdmin($admin)->get('/admin')->assertOk();
+        $this->actingAsVerifiedAdmin($admin)->get('/admin/affiliate-accounts')->assertOk();
+        $this->actingAsVerifiedAdmin($admin)->get('/admin/converted-links')->assertOk();
     }
 }

@@ -11,7 +11,6 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
-use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -64,7 +63,7 @@ class TelegramBotService
         }
 
         $telegramId = (int) $from['id'];
-        if ($telegramId <= 0) {
+        if ($telegramId <= 0 || (string) $chatId !== (string) $telegramId) {
             return;
         }
 
@@ -201,7 +200,7 @@ class TelegramBotService
     ): array {
         $token = $this->botToken();
         if ($token === '') {
-            Log::warning('Telegram bot_token is empty; skipping sendMessage.', ['chat_id' => $chatId]);
+            Log::warning('Telegram bot_token is empty; skipping sendMessage.');
 
             return ['ok' => false, 'skipped' => true];
         }
@@ -247,9 +246,7 @@ class TelegramBotService
 
             if ($response->failed()) {
                 Log::warning('Telegram sendMessage failed', [
-                    'chat_id' => $chatId,
                     'status' => $response->status(),
-                    'body' => $response->body(),
                 ]);
             }
 
@@ -319,9 +316,11 @@ class TelegramBotService
             'drop_pending_updates' => $dropPendingUpdates,
         ];
 
-        if ($secretToken !== null && trim($secretToken) !== '') {
-            $payload['secret_token'] = trim($secretToken);
+        if ($secretToken === null || trim($secretToken) === '') {
+            return ['ok' => false, 'description' => 'TELEGRAM_WEBHOOK_SECRET is required.'];
         }
+
+        $payload['secret_token'] = trim($secretToken);
 
         $response = Http::timeout(15)->post($this->apiUrl('setWebhook'), $payload);
         $json = $response->json();
@@ -873,126 +872,14 @@ class TelegramBotService
     private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void
     {
         $eligibility = $this->walletService->getWithdrawalEligibility($user);
-
-        // If user passed an explicit amount (`/rut 50000` or `/rut all`), open interactive 1-tap confirmation.
-        $cleanArgs = trim($args);
-        if ($cleanArgs !== '') {
-            $parsedAmount = strtolower($cleanArgs) === 'all' || strtolower($cleanArgs) === 'tatca'
-                ? (int) $eligibility['available_balance']
-                : (int) preg_replace('/[^\d]/', '', $cleanArgs);
-
-            $this->promptWithdrawalConfirmation($chatId, $user, $parsedAmount);
-
-            return;
-        }
-
-        $availableFmt = $this->formatVnd($eligibility['available_balance']);
-        $minFmt = $this->formatVnd($eligibility['min_amount_vnd']);
-        $feeFmt = $eligibility['fee_vnd'] > 0
-            ? $this->formatVnd($eligibility['fee_vnd'])
-            : 'Miễn phí (0đ)';
-        $tierLabel = $eligibility['is_first_withdrawal'] ? 'Lần rút đầu tiên' : 'Từ lần rút thứ 2 trở đi';
-        $statusLine = $this->formatEligibilityStatusLine($eligibility);
-
-        if ($user->hasBankInfo()) {
-            $bankLabel = $this->escapeHtml(VietnamBanks::labelFor($user->bank_code));
-            $accNo = $this->escapeHtml((string) $user->bank_account_number);
-            $accName = $this->escapeHtml((string) $user->bank_account_name);
-            $bankLine = "• Ngân hàng nhận: <b>{$bankLabel}</b> · <code>{$accNo}</code> ({$accName})";
-        } else {
-            $bankLine = '• Tài khoản ngân hàng: ⚠️ Chưa cài đặt (cập nhật 1 lần trên Website)';
-        }
-
-        $quickHint = $eligibility['can_withdraw'] && $user->hasBankInfo()
-            ? "\n💡 Bạn có thể bấm nút <b>rút nhanh ngay tại đây</b> hoặc gõ <code>/rut &lt;số_tiền&gt;</code> (VD: <code>/rut {$eligibility['min_amount_vnd']}</code>)."
-            : "\nNhấn nút bên dưới để tạo yêu cầu rút tiền trên Website.";
-
-        $text = "💸 <b>Thông tin rút tiền về ngân hàng</b>\n\n"
-            ."• Số dư khả dụng: <b>{$availableFmt}</b>\n"
-            ."• Hạn mức ({$tierLabel}): <b>{$minFmt}</b>\n"
-            ."• Phí rút tiền: <b>{$feeFmt}</b>\n"
-            ."{$bankLine}\n\n"
-            ."{$statusLine}"
-            .$quickHint;
-
-        $buttons = [
-            [['text' => '💸 Mở trang Rút tiền', 'url' => $this->appUrl('/wallet')]],
-        ];
-
-        if ($eligibility['can_withdraw'] && $user->hasBankInfo()) {
-            $avail = (int) $eligibility['available_balance'];
-            $buttons[] = [[
-                'text' => "⚡ Rút toàn bộ {$this->formatVnd($avail)} ngay",
-                'callback_data' => "withdraw:ask:{$avail}",
-            ]];
-        }
-
-        $this->sendMessage($chatId, $text, $buttons);
-    }
-
-    private function promptWithdrawalConfirmation(int|string $chatId, User $user, int $amountVnd): void
-    {
-        $eligibility = $this->walletService->getWithdrawalEligibility($user);
-
-        if (! $user->hasBankInfo()) {
-            $this->sendMessage(
-                $chatId,
-                "⚠️ <b>Bạn chưa cài đặt tài khoản ngân hàng nhận tiền.</b>\n\n"
-                .'Hãy vào trang <b>Tài khoản</b> trên Website lưu thông tin ngân hàng VietQR 1 lần, sau đó bạn có thể rút tiền chỉ với 1 chạm ngay trong Telegram!',
-                [
-                    [['text' => '🏦 Cài đặt ngân hàng trên Web', 'url' => $this->appUrl('/profile')]],
-                ]
-            );
-
-            return;
-        }
-
-        if (! $eligibility['can_withdraw']) {
-            $this->sendMessage($chatId, "⚠️ <b>Chưa thể tạo lệnh rút lúc này</b>\n\n".$this->formatEligibilityStatusLine($eligibility));
-
-            return;
-        }
-
-        if ($amountVnd < $eligibility['min_amount_vnd']) {
-            $this->sendMessage(
-                $chatId,
-                "⚠️ Số tiền rút tối thiểu hiện tại là <b>{$this->formatVnd($eligibility['min_amount_vnd'])}</b>."
-            );
-
-            return;
-        }
-
-        if ($amountVnd > $eligibility['available_balance']) {
-            $this->sendMessage(
-                $chatId,
-                "⚠️ Số dư khả dụng hiện tại chỉ có <b>{$this->formatVnd($eligibility['available_balance'])}</b>."
-            );
-
-            return;
-        }
-
-        $fee = (int) $eligibility['fee_vnd'];
-        $net = max(0, $amountVnd - $fee);
-        $bankLabel = $this->escapeHtml(VietnamBanks::labelFor($user->bank_code));
-        $accNo = $this->escapeHtml((string) $user->bank_account_number);
-        $accName = $this->escapeHtml((string) $user->bank_account_name);
-
         $this->sendMessage(
             $chatId,
-            "🧾 <b>Xác nhận lệnh rút tiền VietQR</b>\n\n"
-            ."• Số tiền rút: <b>{$this->formatVnd($amountVnd)}</b>\n"
-            ."• Phí rút: <b>{$this->formatVnd($fee)}</b>\n"
-            ."• Thực nhận: <b>{$this->formatVnd($net)}</b>\n"
-            ."• Ngân hàng: <b>{$bankLabel}</b>\n"
-            ."• Số tài khoản: <code>{$accNo}</code>\n"
-            ."• Chủ tài khoản: <b>{$accName}</b>\n\n"
-            .'Kiểm tra kỹ STK trước khi bấm xác nhận nhé!',
-            [
-                [
-                    ['text' => '✅ Xác nhận rút tiền', 'callback_data' => "withdraw:confirm:{$amountVnd}"],
-                    ['text' => '❌ Hủy', 'callback_data' => 'withdraw:cancel'],
-                ],
-            ]
+            "<b>Rút tiền an toàn trên Website</b>\n\n"
+            ."Số dư khả dụng: <b>{$this->formatVnd($eligibility['available_balance'])}</b>\n"
+            ."Hạn mức: <b>{$this->formatVnd($eligibility['min_amount_vnd'])}</b>\n"
+            .$this->formatEligibilityStatusLine($eligibility)
+            ."\n\nĐể bảo vệ tài khoản, vui lòng mở Website và xác nhận giao dịch tại Ví tiền.",
+            [[['text' => 'Mở trang Rút tiền', 'url' => $this->appUrl('/wallet')]]],
         );
     }
 
@@ -1120,7 +1007,7 @@ class TelegramBotService
             $uCode = $w->user?->trackingCode() ?? "u{$w->user_id}";
             $bank = $this->escapeHtml(VietnamBanks::labelFor($w->bank_code));
             $lines[] = "• <b>{$this->escapeHtml($w->transfer_code)}</b> — <b>{$this->formatVnd((int) $w->net_amount_vnd)}</b>\n"
-                ."  {$uName} (<code>{$uCode}</code>) · {$bank} <code>{$this->escapeHtml($w->bank_account_number)}</code> ({$this->escapeHtml($w->bank_account_name)})";
+                ."  {$uName} (<code>{$uCode}</code>) · {$bank}";
             $buttons[] = [[
                 'text' => "🔍 Mở VietQR {$w->transfer_code} ({$this->formatVnd((int) $w->net_amount_vnd)})",
                 'url' => $this->appUrl("/admin/withdrawals/{$w->id}"),
@@ -1152,6 +1039,10 @@ class TelegramBotService
         }
 
         $telegramId = (int) $from['id'];
+        if ($telegramId <= 0 || (string) $chatId !== (string) $telegramId) {
+            return;
+        }
+
         $user = $this->resolveOrCreateUser(
             $telegramId,
             $this->normalizeUsername($from['username'] ?? null),
@@ -1193,34 +1084,10 @@ class TelegramBotService
             return;
         }
 
-        if (preg_match('/^withdraw:ask:(\d+)$/', $data, $m)) {
+        // Legacy buttons must not authorize financial writes.
+        if (preg_match('/^withdraw:(?:ask|confirm):\d+$/', $data)) {
             $this->answerCallbackQuery($callbackId);
-            $this->promptWithdrawalConfirmation($chatId, $user, (int) $m[1]);
-
-            return;
-        }
-
-        if (preg_match('/^withdraw:confirm:(\d+)$/', $data, $m)) {
-            $amount = (int) $m[1];
-            try {
-                $withdrawal = $this->walletService->createWithdrawal($user, $amount);
-                $this->answerCallbackQuery($callbackId, 'Tạo lệnh rút thành công!');
-                $this->sendMessage(
-                    $chatId,
-                    "✅ <b>Đã tạo lệnh rút tiền thành công!</b>\n\n"
-                    ."• Mã giao dịch: <code>{$this->escapeHtml($withdrawal->transfer_code)}</code>\n"
-                    ."• Số tiền thực nhận: <b>{$this->formatVnd((int) $withdrawal->net_amount_vnd)}</b>\n"
-                    ."• Ngân hàng: <b>{$this->escapeHtml($withdrawal->bankName())}</b> · <code>{$this->escapeHtml($withdrawal->bank_account_number)}</code>\n"
-                    ."• Trạng thái: 🟡 <b>Đang chờ Admin duyệt &amp; chuyển khoản</b>\n\n"
-                    .'Bot sẽ tự động báo ngay khi tiền được chuyển vào tài khoản của bạn!',
-                    [
-                        [['text' => '💰 Xem lịch sử rút tiền', 'url' => $this->appUrl('/wallet')]],
-                    ]
-                );
-            } catch (DomainException $e) {
-                $this->answerCallbackQuery($callbackId, $e->getMessage(), true);
-                $this->sendMessage($chatId, '⚠️ <b>Không thể tạo lệnh rút:</b> '.$this->escapeHtml($e->getMessage()));
-            }
+            $this->handleWithdraw($chatId, $user);
 
             return;
         }
@@ -1247,14 +1114,17 @@ class TelegramBotService
             return;
         }
 
-        if (preg_match('/^sync:confirm:(\d{1,2})$/', $data, $m)) {
+        if (preg_match('/^sync:confirm:\d{1,2}$/', $data)) {
             if (! $user->is_admin) {
                 $this->answerCallbackQuery($callbackId, 'Chỉ dành cho Quản trị viên', true);
 
                 return;
             }
-            $this->answerCallbackQuery($callbackId, 'Đang ghi đơn hàng vào sổ cái...');
-            $this->commitAdminSync($chatId, $user, max(1, min(30, (int) $m[1])));
+
+            $this->answerCallbackQuery($callbackId);
+            $this->sendMessage($chatId, 'Vui lòng xác nhận đồng bộ đơn hàng trong trang quản trị.', [
+                [['text' => 'Mở trang Import & Đồng bộ', 'url' => $this->appUrl('/admin/import-shopee-report')]],
+            ]);
 
             return;
         }
@@ -1322,7 +1192,7 @@ class TelegramBotService
     private function handleWebMagicLogin(int|string $chatId, User $user): void
     {
         $token = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
-        $magicUrl = $this->appUrl('/auth/telegram/magic/'.$token->token);
+        $magicUrl = $this->appUrl('/auth/telegram/magic/'.$token->plainToken);
 
         $this->sendMessage(
             $chatId,
@@ -1681,42 +1551,9 @@ class TelegramBotService
             ."• Biến động tiền hoàn (Delta): <b>{$deltaText}</b>\n"
             .'• GMV: <b>'.$this->formatVnd((int) round((float) ($s['gmv'] ?? 0))).'</b> · Click: <b>'.number_format((int) ($s['clicks'] ?? 0)).'</b>';
 
-        $buttons = [];
-        if ((int) $p['total_rows'] > 0 && empty($p['errors'])) {
-            $buttons[] = [
-                ['text' => "✅ Xác nhận ghi ({$days} ngày)", 'callback_data' => "sync:confirm:{$days}"],
-                ['text' => '❌ Hủy', 'callback_data' => 'sync:cancel'],
-            ];
-        }
-        $buttons[] = [['text' => '🛠️ Mở trang Import & Đồng bộ', 'url' => $this->appUrl('/admin/import-shopee-report')]];
-
-        $this->sendMessage($chatId, $text, $buttons);
-    }
-
-    private function commitAdminSync(int|string $chatId, User $admin, int $days): void
-    {
-        $from = now('Asia/Ho_Chi_Minh')->subDays($days)->format('Y-m-d');
-        $to = now('Asia/Ho_Chi_Minh')->format('Y-m-d');
-
-        $res = $this->conversionSync->commit(['from' => $from, 'to' => $to], $admin);
-        if (! $res['ok'] || $res['batch'] === null) {
-            $this->sendMessage($chatId, '⚠️ <b>Ghi đồng bộ thất bại:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi không xác định.')));
-
-            return;
-        }
-
-        $batch = $res['batch'];
-        $delta = (int) $batch->total_delta_vnd;
-        $deltaText = ($delta >= 0 ? '+' : '').$this->formatVnd($delta);
-
-        $this->sendMessage(
-            $chatId,
-            "✅ <b>Đồng bộ thành công — Đợt #{$batch->id}</b>\n\n"
-            ."• Khoảng ngày: <code>{$from} → {$to}</code>\n"
-            ."• Tổng: <b>{$batch->total_rows}</b> · Mới: <b>{$batch->inserted_rows}</b> · Cập nhật: <b>{$batch->updated_rows}</b> · Hủy: <b>{$batch->cancelled_rows}</b> · Clawback: <b>{$batch->clawback_rows}</b>\n"
-            ."• Biến động ví hoàn tiền: <b>{$deltaText}</b>",
-            [[['text' => '📋 Xem đợt Import', 'url' => $this->appUrl("/admin/import-batches/{$batch->id}")]]]
-        );
+        $this->sendMessage($chatId, $text."\n\nXác nhận trên trang quản trị.", [
+            [['text' => 'Mở trang Import & Đồng bộ', 'url' => $this->appUrl('/admin/import-shopee-report')]],
+        ]);
     }
 
     private function handleAdminMarketCommand(int|string $chatId, User $user, string $args): void

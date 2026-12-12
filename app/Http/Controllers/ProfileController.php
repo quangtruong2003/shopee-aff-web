@@ -102,6 +102,7 @@ class ProfileController extends Controller
         }
         $request->user()->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
         $request->session()->forget('profile.reauth.bank');
+        $security->notifyBankChange($request->user());
 
         return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
     }
@@ -112,6 +113,7 @@ class ProfileController extends Controller
         $request->validate(['confirmed' => ['accepted']]);
         $request->user()->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
         $request->session()->forget('profile.reauth.bank');
+        $security->notifyBankChange($request->user());
 
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');
     }
@@ -195,7 +197,7 @@ class ProfileController extends Controller
 
             return TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_LINK_TELEGRAM, 10);
         });
-        $url = "https://t.me/{$bot}?start=link_{$token->token}";
+        $url = "https://t.me/{$bot}?start=link_{$token->plainToken}";
         $request->session()->forget('profile.reauth.connections');
         $request->session()->flash('telegram_link_url', $url);
         $request->session()->flash('telegram_link_expires_at', $token->expires_at->format('H:i'));

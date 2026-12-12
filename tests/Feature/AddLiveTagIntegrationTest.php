@@ -534,7 +534,7 @@ class AddLiveTagIntegrationTest extends TestCase
         $location = (string) $response->headers->get('Location');
         $this->assertStringStartsWith('https://s.shopee.vn/an_redir?', $location);
         $this->assertStringContainsString('17335480149', $location);
-        $this->assertStringContainsString("u{$member->id}", $location);
+        $this->assertStringContainsString($member->attribution_code, $location);
         $this->assertStringContainsString('noindex', (string) $response->headers->get('X-Robots-Tag'));
 
         $this->assertDatabaseHas('converted_links', [
@@ -649,7 +649,7 @@ class AddLiveTagIntegrationTest extends TestCase
                         'commission' => '25000',
                         'mcn_fee' => '5000', // net = 20,000 -> cashback 70% = 14,000 (MUST stay pending!)
                         'status_code' => 'paid',
-                        'utm' => "u{$member->id}-cb-web-c1",
+                        'utm' => "{$member->attribution_code}-cb-web",
                         'purchase_time' => 1796870400,
                     ],
                     [
@@ -662,7 +662,7 @@ class AddLiveTagIntegrationTest extends TestCase
                         'commission' => '30000',
                         'mcn_fee' => '5000', // net = 25,000 -> cashback 70% = 17,500 (auto-unlocked!)
                         'status_code' => 'completed',
-                        'utm' => "u{$member->id}-cb-web-c2",
+                        'utm' => "{$member->attribution_code}-cb-web",
                         'purchase_time' => 1796874000,
                     ],
                 ],
@@ -707,7 +707,7 @@ class AddLiveTagIntegrationTest extends TestCase
     public function test_filament_admin_pages_manage_addlivetag_settings_sync_and_tools(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin);
+        $this->actingAsVerifiedAdmin($admin);
 
         // 1. ManageSettings saves tier, cap, shortlink toggle & preserves Open API Option 3
         Livewire::test(ManageSettings::class)

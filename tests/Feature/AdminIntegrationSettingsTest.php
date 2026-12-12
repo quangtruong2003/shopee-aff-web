@@ -143,7 +143,7 @@ class AdminIntegrationSettingsTest extends TestCase
     public function test_filament_manage_settings_can_test_bot_sync_commands_and_manage_webhook(): void
     {
         $admin = User::factory()->create(['is_admin' => true, 'telegram_id' => 888999]);
-        $this->actingAs($admin);
+        $this->actingAsVerifiedAdmin($admin);
 
         Http::fake([
             'https://api.telegram.org/bot555:LIVE_TOKEN/getMe' => Http::response([

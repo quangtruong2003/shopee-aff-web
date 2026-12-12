@@ -31,6 +31,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'ordered_at',
     'unlocked_at',
     'raw_row_json',
+    'attribution_review',
+    'attribution_reviewed_by',
+    'attribution_reviewed_at',
+    'attribution_review_note',
 ])]
 class CashbackOrder extends Model
 {
@@ -56,6 +60,8 @@ class CashbackOrder extends Model
             'ordered_at' => 'datetime',
             'unlocked_at' => 'datetime',
             'raw_row_json' => 'array',
+            'attribution_review' => 'boolean',
+            'attribution_reviewed_at' => 'datetime',
         ];
     }
 

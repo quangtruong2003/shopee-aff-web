@@ -57,12 +57,14 @@ class TelegramSetWebhookCommand extends Command
 
         $secret = $settings->effectiveTelegramWebhookSecret();
         if ($secret === '') {
-            $this->warn('Warning: Webhook Secret chưa được đặt (nên tạo trong Cài đặt hệ thống hoặc TELEGRAM_WEBHOOK_SECRET).');
+            $this->error('Webhook secret is required before registration.');
+
+            return self::FAILURE;
         }
 
         $response = $botService->setWebhook(
             url: $webhookUrl,
-            secretToken: $secret !== '' ? $secret : null,
+            secretToken: $secret,
             dropPendingUpdates: $dropPending,
         );
 

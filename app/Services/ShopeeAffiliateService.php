@@ -329,7 +329,7 @@ class ShopeeAffiliateService
             $path = $parts['path'] ?? '/';
             $cleanUrl = "https://{$storefront}{$path}";
 
-            $sub1 = $user !== null ? $user->trackingCode() : 'guest';
+            $sub1 = $user !== null ? $user->attribution_code : 'guest';
             $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: 'cb';
             $sub3 = in_array($source, [ConvertedLink::SOURCE_WEB, ConvertedLink::SOURCE_TELEGRAM], true)
                 ? $source
@@ -387,7 +387,7 @@ class ShopeeAffiliateService
 
     /**
      * Converts a Shopee link for a user (or guest), locking cashback_rate_snapshot and assigning
-     * 5-slot tracking sub_id: sub1=u<user_id>|guest, sub2=<campaign|'cb'>, sub3=web|tg, sub4=c<converted_link_id>, sub5=<custom>.
+     * 5-slot tracking sub_id: opaque member and link codes for authenticated users; guest links retain their existing format.
      *
      * @return array{
      *     country: string,
@@ -420,7 +420,7 @@ class ShopeeAffiliateService
             ? $source
             : ConvertedLink::SOURCE_WEB;
 
-        $sub1 = $user !== null ? $user->trackingCode() : 'guest';
+        $sub1 = $user !== null ? $user->attribution_code : 'guest';
         $sub2 = $campaign !== null && trim($campaign) !== ''
             ? trim($campaign)
             : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: 'cb');
@@ -496,7 +496,7 @@ class ShopeeAffiliateService
             $finalBuilt = $this->buildAffiliateLink(
                 $resolved['clean_landing_url'],
                 $affiliateId,
-                [$sub1, $sub2, $sub3, 'c'.$convertedLink->id, $sub5Val]
+                [$sub1, $sub2, $sub3, $convertedLink->attribution_code ?? 'c'.$convertedLink->id, $sub5Val]
             );
 
             $convertedLink->update([
@@ -515,7 +515,7 @@ class ShopeeAffiliateService
         if ($settings->isShopeeShortlinkEnabled() && $resolved['country'] === 'vn') {
             $shortResult = $this->tryShortenAffiliateLink(
                 $resolved['clean_landing_url'],
-                [$sub1, $sub2, $sub3, 'c'.$persisted['converted_link']->id, $sub5Val],
+                [$sub1, $sub2, $sub3, $persisted['converted_link']->attribution_code ?? 'c'.$persisted['converted_link']->id, $sub5Val],
                 $settings,
             );
             if ($shortResult !== null) {

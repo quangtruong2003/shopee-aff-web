@@ -95,10 +95,10 @@ class ArticleSeoTest extends TestCase
 
     public function test_article_admin_is_restricted_to_admin_users(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => false]))
+        $this->actingAs(User::factory()->create(['is_admin' => false]), 'admin')
             ->get('/admin/articles')->assertForbidden();
 
-        $this->actingAs(User::factory()->create(['is_admin' => true]))
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]))
             ->get('/admin/articles/create')->assertOk()->assertSee('Nội dung Markdown');
     }
 }
