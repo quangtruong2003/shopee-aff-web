@@ -36,7 +36,7 @@ class ProfileController extends Controller
     {
         $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])]]);
         $user = $request->user();
-        if ($data['scope'] !== 'email' && AuthPolicy::verificationRequired($user)) {
+        if (! in_array($data['scope'], ['email', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
             throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
         }
         if (! empty($data['current_password'])) {
@@ -233,7 +233,7 @@ class ProfileController extends Controller
 
     private function result(Request $request, string $message, string $section, array $extra = []): JsonResponse|RedirectResponse
     {
-        $url = route('profile.edit', ['section' => $section]);
+        $url = $section === 'privacy' ? route('seo.privacy-center') : route('profile.edit', ['section' => $section]);
         if ($request->expectsJson()) {
             return response()->json(['message' => $message, 'url' => $url, 'csrf' => $request->session()->token(), ...$extra])->header('Cache-Control', 'private, no-store');
         }

@@ -6,6 +6,7 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -413,6 +414,9 @@ class ShopeeAffiliateService
         ?string $ipAddress = null,
         ?string $fallbackAffiliateId = null,
     ): array {
+        if ($user && ! LegalDocument::hasAccepted($user)) {
+            throw new ShopeeLinkException('Vui lòng xác nhận điều khoản tại '.rtrim(config('app.url'), '/').'/cai-dat-quyen-rieng-tu trước khi tạo link hoàn tiền.', 'LEGAL_ACCEPTANCE_REQUIRED');
+        }
         $resolvedAccount = $this->resolveActiveAffiliateAccount($fallbackAffiliateId);
         $activeAccount = $resolvedAccount['account'];
         $affiliateId = $resolvedAccount['affiliate_id'];

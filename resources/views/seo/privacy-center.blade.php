@@ -1,0 +1,100 @@
+@extends('layouts.app')
+@section('title', 'Trung tâm quyền riêng tư')
+@section('content')
+<section class="mx-auto max-w-3xl space-y-6">
+    <header class="space-y-2">
+        <h1 class="page-title">Trung tâm quyền riêng tư</h1>
+        <p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p>
+    </header>
+    <section class="legal-panel space-y-4">
+        <h2 class="section-title">Lựa chọn quyền riêng tư</h2>
+        <div class="privacy-setting"><div><strong>Cookie thiết yếu</strong><p>Duy trì phiên đăng nhập, bảo mật và vận hành.</p></div><span>Luôn bật</span></div>
+        <div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span>{{ config('internal-analytics.enabled') ? 'Đang bật' : 'Đã tắt' }}</span></div>
+        <div class="space-y-2">
+            <h3 class="font-semibold">Google Analytics tùy chọn</h3>
+            @if(auth()->user()?->is_admin)
+                <p>Analytics không áp dụng cho tài khoản quản trị.</p>
+            @else
+                <p>Lựa chọn áp dụng cho trình duyệt này. Từ chối không ảnh hưởng quyền hoàn tiền.</p>
+                <button type="button" class="btn btn-secondary" data-analytics-preferences>Quản lý lựa chọn Analytics</button>
+            @endif
+        </div>
+        <a class="text-link" href="{{ route('seo.privacy') }}">Đọc chính sách bảo mật</a>
+    </section>
+    @auth
+        <section class="legal-panel space-y-3">
+            <h2 class="section-title">Chấp thuận điều khoản</h2>
+            <p>Phiên bản hiện tại: {{ $terms->version }}. <a class="text-link" href="{{ route('seo.terms') }}">Đọc điều khoản</a></p>
+            @if($accepted->has($terms->id))
+                <p>Đã xác nhận phiên bản hiện tại.</p>
+            @else
+                <form method="post" action="{{ route('legal.accept') }}" data-no-progress class="space-y-3">
+                    @csrf
+                    <input type="hidden" name="document_id" value="{{ $terms->id }}">
+                    <label class="flex items-start gap-2"><input type="checkbox" name="accept_terms" value="1" required><span>Tôi đã đọc và đồng ý với điều khoản sử dụng phiên bản {{ $terms->version }}.</span></label>
+                    @error('accept_terms')<p role="alert">{{ $message }}</p>@enderror
+                    <button class="btn btn-primary" type="submit">Xác nhận điều khoản</button>
+                </form>
+            @endif
+            @if($accepted->isNotEmpty())
+                <h3 class="font-semibold">Lịch sử chấp thuận</h3>
+                @foreach($history as $item)
+                    <p><a class="text-link" href="{{ route('legal.version', ['kind' => $item->kind, 'version' => $item->version]) }}">Phiên bản {{ $item->version }}</a> · {{ \Illuminate\Support\Carbon::parse($accepted[$item->id])->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</p>
+                @endforeach
+            @endif
+        </section>
+        <section class="legal-panel space-y-4">
+            <h2 class="section-title">Tải bản sao dữ liệu</h2>
+            <p>Bản xuất tự phục vụ gồm hồ sơ tài khoản, đơn, ví, lệnh rút, link, yêu cầu và lịch sử chấp thuận. Nếu cần thông tin bổ sung, hãy gửi yêu cầu truy cập. Tệp có thông tin cá nhân; chỉ lưu trên thiết bị tin cậy.</p>
+            @if($exportAuthorized)
+                <nav class="flex flex-wrap gap-2" aria-label="Tải dữ liệu">
+                    @foreach(['json' => 'Dữ liệu JSON', 'orders' => 'Đơn hàng CSV', 'wallet' => 'Giao dịch CSV', 'withdrawals' => 'Rút tiền CSV'] as $format => $label)
+                        <a class="btn btn-secondary" data-no-progress href="{{ route('privacy.export', $format) }}">{{ $label }}</a>
+                    @endforeach
+                </nav>
+            @else
+                <p>Xác minh lại danh tính để tải dữ liệu. Phiên xác minh có hiệu lực 5 phút.</p>
+                @if(auth()->user()->getAuthPassword())
+                    <form method="post" action="{{ route('profile.reauth') }}" data-no-progress class="space-y-2">
+                        @csrf<input type="hidden" name="scope" value="privacy">
+                        <label class="field-label" for="privacy-password">Mật khẩu hiện tại</label>
+                        <input id="privacy-password" name="current_password" type="password" autocomplete="current-password" required class="field-input w-full">
+                        <button type="submit" class="btn btn-secondary">Xác minh</button>
+                    </form>
+                @endif
+                @if(auth()->user()->google_id && \App\Models\AppSetting::current()->isGoogleConfigured())
+                    <form method="post" action="{{ route('profile.reauth') }}" data-no-progress>@csrf<input type="hidden" name="scope" value="privacy"><input type="hidden" name="provider" value="google"><button type="submit" class="btn btn-secondary">Xác minh bằng Google</button></form>
+                @endif
+                @if(auth()->user()->telegram_id && \App\Models\AppSetting::current()->effectiveTelegramBotUsername())
+                    <form method="post" action="{{ route('profile.reauth') }}" data-no-progress>@csrf<input type="hidden" name="scope" value="privacy"><input type="hidden" name="provider" value="telegram"><button type="submit" class="btn btn-secondary">Bắt đầu xác minh Telegram</button></form>
+                    <p class="field-hint">Sau khi bắt đầu, mở Bot, gửi /web và xác nhận liên kết trên cùng trình duyệt.</p>
+                    <a class="text-link" href="https://t.me/{{ \App\Models\AppSetting::current()->effectiveTelegramBotUsername() }}" target="_blank" rel="noopener noreferrer">Mở Bot Telegram</a>
+                @endif
+                @error('current_password')<p role="alert">{{ $message }}</p>@enderror
+                @error('reauth')<p role="alert">{{ $message }}</p>@enderror
+            @endif
+        </section>
+        <section class="legal-panel space-y-4">
+            <h2 class="section-title">Gửi yêu cầu hoặc khiếu nại</h2>
+            <p>Chọn quyền cần thực hiện. Việc gửi yêu cầu xóa không tự động xóa tài khoản, số dư hoặc giao dịch. Chúng tôi sẽ xác minh danh tính và xử lý theo quy định áp dụng.</p>
+            <form method="post" action="{{ route('privacy.requests.store') }}" data-no-progress class="space-y-4">
+                @csrf
+                <div><label for="privacy-kind" class="field-label">Loại yêu cầu</label><select id="privacy-kind" class="field-input w-full" name="kind" required>@foreach(\App\Models\PrivacyRequest::KINDS as $key => $label)<option value="{{ $key }}" @selected(old('kind') === $key)>{{ $label }}</option>@endforeach</select>@error('kind')<p role="alert">{{ $message }}</p>@enderror</div>
+                <div><label for="privacy-message" class="field-label">Nội dung yêu cầu</label><textarea id="privacy-message" name="privacy_message" rows="5" maxlength="3000" required class="field-input w-full"></textarea><p class="field-hint">Không gửi mật khẩu, OTP, giấy tờ tùy thân hoặc toàn bộ số tài khoản ngân hàng.</p>@error('privacy_message')<p role="alert">{{ $message }}</p>@enderror</div>
+                <button type="submit" class="btn btn-primary">Gửi yêu cầu</button>
+            </form>
+        </section>
+        <section class="legal-panel space-y-3">
+            <h2 class="section-title">Yêu cầu của tôi</h2>
+            @forelse($requests as $record)
+                <a class="block border-b py-3 space-y-1 text-link" href="{{ route('privacy.requests.show', $record->reference) }}"><span>{{ \App\Models\PrivacyRequest::KINDS[$record->kind] }}</span><span class="block text-sm">{{ \App\Models\PrivacyRequest::STATUSES[$record->status] }} · {{ $record->created_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span></a>
+            @empty
+                <p>Chưa có yêu cầu nào.</p>
+            @endforelse
+            {{ $requests->links() }}
+        </section>
+    @else
+        <section class="legal-panel space-y-3"><h2 class="section-title">Quyền đối với dữ liệu cá nhân</h2><p>Đăng nhập để gửi và theo dõi yêu cầu truy cập, chỉnh sửa, cung cấp, xóa dữ liệu hoặc khiếu nại. Nếu không thể đăng nhập hoặc là người đại diện, liên hệ trực tiếp để được hướng dẫn xác minh.</p><a class="btn btn-primary" href="{{ route('login') }}">Đăng nhập</a> <a class="text-link" href="{{ route('seo.contact') }}">Liên hệ hỗ trợ</a></section>
+    @endauth
+</section>
+@endsection

@@ -168,6 +168,7 @@ test('stone auth validates touched fields, strength, password matching and serve
     await expect(password).toHaveAttribute('type','text');
     await main.getByRole('button',{name:'Ẩn mật khẩu',exact:true}).click();
     await expect(password).toHaveAttribute('type','password');
+    await main.locator('input[name="accept_terms"]').check();
     let release;
     const gate=new Promise(resolve=>{release=resolve;});
     await page.route('**/register',async route=>{

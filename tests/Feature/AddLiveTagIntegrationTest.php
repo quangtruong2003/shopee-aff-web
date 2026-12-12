@@ -461,7 +461,7 @@ class AddLiveTagIntegrationTest extends TestCase
     public function test_deals_go_converts_and_redirects_directly_to_shopee_and_rejects_invalid_ids(): void
     {
         AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => '17335480149', 'is_active' => true]);
-        $member = User::factory()->create();
+        $member = User::factory()->acceptedTerms()->create();
 
         Http::preventStrayRequests();
 
@@ -506,7 +506,7 @@ class AddLiveTagIntegrationTest extends TestCase
     public function test_shortlink_api_generates_short_url_when_enabled_and_falls_back_on_error_or_429(): void
     {
         AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => '17335480149', 'is_active' => true]);
-        $user = User::factory()->create();
+        $user = User::factory()->acceptedTerms()->create();
 
         AppSetting::current(fresh: true)->update([
             'shopee_data_api_key' => 'ALT_SHORT_KEY',

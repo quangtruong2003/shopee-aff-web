@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
@@ -13,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -71,12 +73,12 @@ class AuthController extends Controller
         RateLimiter::clear(array_key_first($keys));
         $request->session()->regenerate(true);
 
-        return $this->success($request, AuthPolicy::intended($request), 'Đăng nhập thành công!');
+        return $this->success($request, LegalDocument::hasAccepted($request->user()) ? AuthPolicy::intended($request) : route('seo.privacy-center'), 'Đăng nhập thành công!');
     }
 
     public function showRegister(): View
     {
-        return view('auth.register', $this->providerFlags());
+        return view('auth.register', $this->providerFlags() + ['terms' => LegalDocument::current('terms')]);
     }
 
     public function register(Request $request): RedirectResponse|JsonResponse
@@ -86,6 +88,8 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => [...AuthPolicy::emailRules(), 'unique:users,email'],
             'password' => AuthPolicy::passwordRules(),
+            'accept_terms' => ['accepted'],
+            'document_id' => ['required', 'integer'],
         ], [
             'name.required' => 'Vui lòng nhập họ tên hoặc tên hiển thị.',
             'name.min' => 'Tên hiển thị cần tối thiểu 2 ký tự.',
@@ -99,11 +103,16 @@ class AuthController extends Controller
         ]);
 
         try {
-            $user = User::create([
-                'name' => trim($validated['name']),
-                'email' => $validated['email'],
-                'password' => $validated['password'],
-            ]);
+            $user = DB::transaction(function () use ($validated): User {
+                $user = User::create([
+                    'name' => trim($validated['name']),
+                    'email' => $validated['email'],
+                    'password' => $validated['password'],
+                ]);
+                LegalDocument::recordAcceptance($user, (int) $validated['document_id']);
+
+                return $user;
+            });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy đăng nhập hoặc khôi phục mật khẩu.']);
         }

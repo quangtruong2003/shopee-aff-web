@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\SeoConversionTracker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,7 +91,7 @@ class SeoConversionTest extends TestCase
     public function test_registration_requires_consent_and_records_success_only(): void
     {
         $id = $this->consent();
-        $input = ['name' => 'Test Member', 'email' => 'member@example.com', 'password' => 'test-password-longer', 'password_confirmation' => 'test-password-longer'];
+        $input = ['accept_terms' => true, 'document_id' => LegalDocument::current('terms')->id, 'name' => 'Test Member', 'email' => 'member@example.com', 'password' => 'test-password-longer', 'password_confirmation' => 'test-password-longer'];
         $this->withCookie(SeoConversionTracker::COOKIE, $id)->post(self::ORIGIN.'/register', $input)->assertRedirect();
         $this->assertDatabaseCount('seo_conversion_events', 1);
         $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'consent_id' => $id]);

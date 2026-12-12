@@ -177,10 +177,10 @@
                         <h2>Kết nối</h2>
                         <ul>
                             @if($footerTelegram)
-                                <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><x-ui-icon name="send" /> Telegram</a></li>
+                                <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><img src="{{ asset('brand/telegram.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Telegram</a></li>
                             @endif
-                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><x-ui-icon name="message" /> Zalo</a></li>
-                            <li><a href="mailto:{{ config('seo.identity.email') }}"><x-ui-icon name="mail" /> Email</a></li>
+                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><img src="{{ asset('brand/zalo.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Zalo</a></li>
+                            <li><a href="mailto:{{ config('seo.identity.email') }}"><img src="{{ asset('brand/gmail.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Email</a></li>
                             @if($supportUrl && rtrim($supportUrl, '/') !== 'https://zalo.me/'.config('seo.identity.zalo_number') && rtrim($supportUrl, '/') !== 'https://t.me/'.$footerTelegram)
                                 <li><a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Kênh hỗ trợ khác <x-ui-icon name="external" /></a></li>
                             @endif
@@ -197,9 +197,7 @@
                     @endif
                     <a href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>
                     <a href="{{ route('seo.terms') }}">Điều khoản sử dụng</a>
-                    @if(app(\App\Services\SeoManager::class)->analyticsId(request()) && !$authUser?->is_admin)
-                        <button type="button" data-analytics-preferences>Cài đặt quyền riêng tư</button>
-                    @endif
+                    <a href="{{ route('seo.privacy-center') }}">Cài đặt quyền riêng tư</a>
                 </nav>
             </div>
         </div>
