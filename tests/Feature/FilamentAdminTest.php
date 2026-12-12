@@ -32,7 +32,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 
 class FilamentAdminTest extends TestCase
@@ -69,43 +68,50 @@ class FilamentAdminTest extends TestCase
         ]);
     }
 
-    public function test_web_login_cannot_access_admin_and_admin_requires_mfa_enrollment(): void
+    public function test_web_login_cannot_access_admin_and_verified_admin_session_expires(): void
     {
         $this->actingAs($this->admin, 'web')->get('/admin')->assertRedirect('/admin/login');
 
         $this->actingAs($this->admin, 'admin')->get('/admin')->assertRedirect('/admin/login');
-        $this->withSession(['admin.authentication' => [
-            'id' => $this->admin->id,
-            'password' => hash('sha256', (string) $this->admin->getAuthPassword()),
-            'expires' => now()->addMinutes(30)->timestamp,
-        ]])->actingAs($this->admin, 'admin')->get('/admin')
-            ->assertRedirect('/admin/multi-factor-authentication/set-up');
-
         $this->actingAsVerifiedAdmin($this->admin)->get('/admin')->assertOk();
         $this->travel(31)->minutes();
         $this->get('/admin')->assertRedirect('/admin/login');
     }
 
-    public function test_admin_password_login_requires_totp_before_session_is_authenticated(): void
+    public function test_admin_without_passkey_can_log_in_with_password_and_access_dashboard(): void
     {
-        $secret = 'JBSWY3DPEHPK3PXP';
-        $this->admin->saveAppAuthenticationSecret($secret);
-        $component = Livewire::test(AdminLogin::class)
+        Livewire::test(AdminLogin::class)
+            ->set('data.email', $this->admin->email)
+            ->call('authenticate')
+            ->assertSet('stage', 'password')
+            ->set('data.password', 'incorrect-password')
+            ->call('authenticate')
+            ->assertHasErrors('data.email');
+        $this->assertGuest('admin');
+
+        Livewire::test(AdminLogin::class)
             ->set('data.email', $this->admin->email)
             ->call('authenticate')
             ->assertSet('stage', 'password')
             ->set('data.password', 'password')
             ->call('authenticate')
             ->assertHasNoErrors();
+        $this->assertAuthenticatedAs($this->admin, 'admin');
+        $this->assertSame($this->admin->id, session('admin.authentication.id'));
+        $this->get('/admin')->assertOk();
+        $this->get('/admin/passkeys')->assertOk()->assertSee('Bật passkey')->assertSee('Đăng ký passkey');
+    }
 
-        $this->assertGuest('admin');
-        $component->assertSet('userUndertakingMultiFactorAuthentication', fn ($value) => filled($value));
-        $otp = app(Google2FA::class)->getCurrentOtp($secret);
-        $component->set('data.multiFactor.app.code', $otp)
+    public function test_existing_totp_configuration_does_not_force_an_otp_challenge(): void
+    {
+        $this->admin->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
+        Livewire::test(AdminLogin::class)
+            ->set('data.email', $this->admin->email)
+            ->call('authenticate')
+            ->set('data.password', 'password')
             ->call('authenticate')
             ->assertHasNoErrors();
         $this->assertAuthenticatedAs($this->admin, 'admin');
-        $this->assertSame($this->admin->id, session('admin.authentication.id'));
         $this->get('/admin')->assertOk();
     }
 

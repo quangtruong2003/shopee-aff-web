@@ -86,7 +86,7 @@ document.addEventListener('submit', async (event) => {
     const mode = form.dataset.adminPasskey;
     const revoke = button?.hasAttribute('data-revoke');
 
-    if (mode === 'status' && data.get('enabled') === '0' && !window.confirm('Tắt đăng nhập bằng passkey? Mật khẩu và TOTP vẫn bắt buộc. Các phiên passkey sẽ hết hiệu lực.')) return;
+    if (mode === 'status' && data.get('enabled') === '0' && !window.confirm('Tắt đăng nhập bằng passkey? Bạn vẫn có thể đăng nhập bằng mật khẩu. Các phiên passkey sẽ hết hiệu lực.')) return;
 
     if (mode === 'access' && !window.confirm(data.get('enabled') === '0' ? 'Tắt Cloudflare Access cho toàn bộ admin? Lớp xác thực Laravel vẫn bắt buộc.' : 'Bật lại Cloudflare Access? Hãy chắc chắn bạn còn quyền truy cập Cloudflare.')) return;
 

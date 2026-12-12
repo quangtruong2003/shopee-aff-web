@@ -121,7 +121,7 @@ class AdminLogin extends Login
             session()->forget(['admin.passkey_account', 'admin.passkey_login_expires', 'passkey.verification_options']);
 
             $user = User::query()->where('email', $this->selectedEmail)->where('is_admin', true)->first();
-            if ($user && $user->adminPasskeysEnabled() && filled($user->getAppAuthenticationSecret())) {
+            if ($user && $user->adminPasskeysEnabled()) {
                 session()->put('admin.passkey_account', [
                     'id' => $user->id,
                     'version' => (int) $user->admin_passkey_version,

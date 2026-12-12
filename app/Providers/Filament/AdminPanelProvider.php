@@ -5,7 +5,6 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\AdminLogin;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Middleware\AdminSessionSecurity;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -54,7 +53,6 @@ class AdminPanelProvider extends PanelProvider
                     Route::delete('{key}', [AdminPasskeyController::class, 'revoke'])->whereNumber('key')->name('revoke');
                 });
             })
-            ->multiFactorAuthentication(AppAuthentication::make()->recoverable(), isRequired: true)
             ->colors([
                 'primary' => Color::hex('#ee4d2d'),
             ])

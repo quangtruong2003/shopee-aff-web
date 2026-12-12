@@ -22,6 +22,7 @@ use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Http\Requests\PasskeyRegistrationRequest;
 use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
+use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Support\WebAuthn;
 use RuntimeException;
 use Webauthn\Exception\WebauthnException;
@@ -48,7 +49,7 @@ class AdminPasskeyController extends Controller
         $passkey = $verify($request->credential(), $request->verificationOptions(), $selected);
         $account = $request->session()->get('admin.passkey_account');
         $user = $selected->fresh();
-        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentPanel()) || blank($user->getAppAuthenticationSecret())
+        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentPanel())
             || ! $user->adminPasskeysEnabled() || $user->id !== ($account['id'] ?? null)
             || (int) $user->admin_passkey_version !== ($account['version'] ?? null)) {
             throw ValidationException::withMessages(['credential' => 'Không thể đăng nhập bằng passkey này.']);
@@ -83,7 +84,20 @@ class AdminPasskeyController extends Controller
         $request->validate(['name' => ['required', 'string', 'max:80']]);
 
         try {
-            $passkey = $store($user, $request->string('name')->toString(), $request->credential(), $request->registrationOptions());
+            $passkey = DB::transaction(function () use ($user, $request, $store): Passkey {
+                $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                $firstPasskey = ! $locked->passkeys()->exists();
+                $passkey = $store($locked, $request->string('name')->toString(), $request->credential(), $request->registrationOptions());
+
+                if ($firstPasskey && $locked->admin_passkey_disabled_at !== null) {
+                    $locked->forceFill([
+                        'admin_passkey_disabled_at' => null,
+                        'admin_passkey_version' => (int) $locked->admin_passkey_version + 1,
+                    ])->save();
+                }
+
+                return $passkey;
+            });
         } catch (WebauthnException|UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['credential' => 'Không thể đăng ký passkey. Vui lòng thử lại.']);
         }
@@ -193,7 +207,7 @@ class AdminPasskeyController extends Controller
         $account = $request->session()->get('admin.passkey_account');
         $this->requireChallenge($account['expires'] ?? null);
         $user = User::query()->whereKey($account['id'] ?? null)->where('is_admin', true)->first();
-        if (! $user || ! $user->adminPasskeysEnabled() || blank($user->getAppAuthenticationSecret())
+        if (! $user || ! $user->adminPasskeysEnabled()
             || (int) $user->admin_passkey_version !== ($account['version'] ?? null)) {
             throw ValidationException::withMessages(['credential' => 'Yêu cầu passkey đã hết hạn. Vui lòng đăng nhập lại.']);
         }
@@ -204,7 +218,7 @@ class AdminPasskeyController extends Controller
     private function managementUser(): User
     {
         $user = Filament::auth()->user();
-        abort_unless($user instanceof User && filled($user->getAppAuthenticationSecret()), 403);
+        abort_unless($user instanceof User && $user->is_admin, 403);
 
         return $user;
     }
