@@ -302,7 +302,7 @@ const ajaxControllers = new Map();
 const dealsSnapshots = new Map();
 let dealsViewUrl = '';
 
-const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 500px)');
+const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 420px), (min-width: 640px) and (min-height: 420px) and (pointer: fine)');
 function sizeDealCatalog(root) {
     const storefront = root.querySelector('.sp-storefront:has(> .sp-main > [data-deals-results])');
     if (!storefront) return;
@@ -3198,14 +3198,12 @@ function initDealsWorkspace() {
         if (!catalogPaneMedia.matches || event.defaultPrevented || event.ctrlKey || event.shiftKey || !event.deltaY
             || document.querySelector('dialog[open], .site-menu[data-open]')) return;
         const results = container.querySelector('[data-deals-catalog-pane] [data-deals-results]');
-        if (!results || event.target.closest?.('.site-footer') || results.contains(event.target)) return;
-        const bounds = results.getBoundingClientRect();
-        if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+        if (!results || results.contains(event.target)) return;
         if (!event.cancelable) return;
         event.preventDefault();
         const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? results.clientHeight : 1;
         results.scrollTop += event.deltaY * multiplier;
-    }, { passive: false, signal: pageLifecycle.signal });
+    }, { capture: true, passive: false, signal: pageLifecycle.signal });
     function cancelMore() {
         autoPagination?.disconnect();
         autoPagination = null;

@@ -1098,6 +1098,31 @@ test('catalog keeps search and filter controls accessible while browsing a long 
             expect((await sidebar.boundingBox()).y).toBeCloseTo(filterTop, 0);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);
         }
+        // Desktop browser zoom / narrower windows still route the first wheel from the header or gutter.
+        for (const [width, height] of [[1194, 768], [1024, 768], [1366, 480], [700, 650]]) {
+            await page.setViewportSize({ width, height });
+            await results.evaluate(el => { el.scrollTop = 0; });
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await expect.poll(() => results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('auto');
+            const searchY = (await search.boundingBox()).y;
+            const sortY = (await sort.boundingBox()).y;
+            await page.mouse.move(1, 1);
+            await page.mouse.wheel(0, 350);
+            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+            const firstScroll = await results.evaluate(el => el.scrollTop);
+            await page.mouse.move(width - 2, Math.floor(height / 2));
+            await page.mouse.wheel(0, 350);
+            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(firstScroll);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+            expect((await search.boundingBox()).y).toBeCloseTo(searchY, 0);
+            expect((await sort.boundingBox()).y).toBeCloseTo(sortY, 0);
+            if (width < 1280) {
+                await root.locator('[data-deals-filter-open]').click();
+                await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
+                await page.keyboard.press('Escape');
+                await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeHidden();
+            }
+        }
         await page.setViewportSize({ width: 1440, height: 720 });
     } else {
         await root.locator('[data-deals-filter-open]').click();
