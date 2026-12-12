@@ -842,6 +842,7 @@ test('profile and wallet fit the viewport before a bank account is saved', async
     await page.locator('[name=email]').fill('new-' + testInfo.project.name + '@example.test');
     await page.locator('[name=password]').fill('browser-fixture-123');
     await page.locator('[name=password_confirmation]').fill('browser-fixture-123');
+    await page.locator('input[name="accept_terms"]').check();
     await Promise.all([
         page.waitForURL('**/'),
         page.getByRole('main').getByRole('button', { name: /Đăng ký|Tạo tài khoản/i }).click(),
