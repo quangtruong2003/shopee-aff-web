@@ -36,7 +36,6 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.25rem')
             ->favicon(asset('favicon.svg'))
             ->authGuard('admin')
-            ->strictAuthorization()
             ->login(AdminLogin::class)
             ->routes(function (): void {
                 Route::prefix('passkeys/login')->name('passkeys.')->middleware('throttle:10,1,admin-passkey-login')->group(function (): void {
