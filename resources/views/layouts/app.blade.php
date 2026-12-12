@@ -134,24 +134,74 @@
         @yield('content')
     </main>
 
-    <footer class="site-footer">
-        <div class="app-container site-footer-inner flex-wrap">
-            <span>{{ $brandName }}</span>
-            <nav aria-label="Thông tin và hỗ trợ" class="flex flex-wrap items-center gap-4">
-                <a href="{{ route('articles.index') }}">Hướng dẫn</a>
-                <a href="{{ route('seo.about') }}">Giới thiệu</a>
-                <a href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
-                <a href="{{ route('seo.price.index') }}">Lịch sử giá</a>
-                <a data-auth-legal href="{{ route('seo.privacy') }}">Bảo mật</a>
-                <a data-auth-legal href="{{ route('seo.terms') }}">Điều khoản</a>
-                <a href="{{ route('seo.contact') }}">Liên hệ</a>
-                @if(app(\App\Services\SeoManager::class)->analyticsId(request()) && !auth()->user()?->is_admin)
-                    <button type="button" class="text-link" data-auth-legal data-analytics-preferences>Cài đặt quyền riêng tư</button>
-                @endif
-                @if ($supportUrl)
-                    <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
-                @endif
-            </nav>
+    @php
+        $compactFooter = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
+        $footerTelegram = $setting->isTelegramConfigured() ? $setting->effectiveTelegramBotUsername() : null;
+        $footerGroups = [
+            'Khám phá' => [
+                ['Đổi link hoàn tiền', route('converter.index')],
+                ['Săn deal Shopee', route('deals.index')],
+                ['Mã giảm giá', route('vouchers.index')],
+                ['Lịch sử giá', route('seo.price.index')],
+            ],
+            'Hỗ trợ' => [
+                ['Hướng dẫn sử dụng', route('articles.index')],
+                ['Điều kiện hoàn tiền', route('seo.cashback-policy')],
+                ['Liên hệ hỗ trợ', route('seo.contact')],
+            ],
+            'Về chúng tôi' => [
+                ['Giới thiệu', route('seo.about')],
+                ['Người vận hành', route('seo.about').'#nguoi-phu-trach'],
+            ],
+        ];
+    @endphp
+    <footer class="site-footer" data-footer-variant="{{ $compactFooter ? 'compact' : 'full' }}">
+        <div class="app-container site-footer-inner">
+            @unless($compactFooter)
+                <div class="site-footer-grid">
+                    <div class="site-footer-brand">
+                        <a class="site-footer-brand-link" href="{{ route('converter.index') }}"><x-brand-logo :name="$brandName" /></a>
+                        <p>Mua sắm thông minh, tiết kiệm hơn với hoàn tiền, voucher và công cụ theo dõi giá Shopee.</p>
+                    </div>
+                    @foreach($footerGroups as $heading => $links)
+                        <nav class="site-footer-group" aria-label="{{ $heading }}">
+                            <h2>{{ $heading }}</h2>
+                            <ul>
+                                @foreach($links as [$label, $href])
+                                    <li><a href="{{ $href }}">{{ $label }}</a></li>
+                                @endforeach
+                            </ul>
+                        </nav>
+                    @endforeach
+                    <nav class="site-footer-group" aria-label="Kênh kết nối">
+                        <h2>Kết nối</h2>
+                        <ul>
+                            @if($footerTelegram)
+                                <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><x-ui-icon name="send" /> Telegram</a></li>
+                            @endif
+                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><x-ui-icon name="message" /> Zalo</a></li>
+                            <li><a href="mailto:{{ config('seo.identity.email') }}"><x-ui-icon name="mail" /> Email</a></li>
+                            @if($supportUrl && rtrim($supportUrl, '/') !== 'https://zalo.me/'.config('seo.identity.zalo_number') && rtrim($supportUrl, '/') !== 'https://t.me/'.$footerTelegram)
+                                <li><a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Kênh hỗ trợ khác <x-ui-icon name="external" /></a></li>
+                            @endif
+                        </ul>
+                    </nav>
+                </div>
+                <p class="site-footer-disclosure">Nền tảng độc lập, không phải website chính thức của Shopee. Website có sử dụng liên kết tiếp thị và có thể nhận hoa hồng từ giao dịch đủ điều kiện.</p>
+            @endunless
+            <div class="site-footer-bottom">
+                <p class="site-footer-copyright">© {{ now()->year }} {{ $brandName }}</p>
+                <nav class="site-footer-legal" aria-label="Pháp lý và quyền riêng tư">
+                    @if($compactFooter)
+                        <a href="{{ route('seo.contact') }}">Hỗ trợ</a>
+                    @endif
+                    <a href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>
+                    <a href="{{ route('seo.terms') }}">Điều khoản sử dụng</a>
+                    @if(app(\App\Services\SeoManager::class)->analyticsId(request()) && !$authUser?->is_admin)
+                        <button type="button" data-analytics-preferences>Cài đặt quyền riêng tư</button>
+                    @endif
+                </nav>
+            </div>
         </div>
     </footer>
     @if(!auth()->user()?->is_admin)

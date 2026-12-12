@@ -31,7 +31,7 @@ class VoucherController extends Controller
         $items = $snapshot['items'];
         $sources = $snapshot['sources'];
 
-        $items = $items->unique('id')->filter(function (array $item) use ($search, $type): bool {
+        $items = $items->filter(function (array $item) use ($search, $type): bool {
             $matchSearch = $search === '' || $this->matchesSearch($item, $search);
             $matchType = match ($type) {
                 'discount' => ($item['discount_value'] ?? 0) > 0 || ($item['discount_percentage'] ?? 0) > 0 || str_contains(mb_strtolower($item['title'].' '.($item['description'] ?? '')), 'giảm'),

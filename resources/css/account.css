@@ -1485,11 +1485,12 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 @media(prefers-reduced-motion:reduce) { .auth-loading-spinner { animation:none; } }
 /* Keep the header DOM compatible with soft navigation; minimize it visually on auth pages. */
 body:has(#main-content .stone-auth) .site-header :is(.desktop-nav,.site-header-actions,.site-menu,.site-menu-fallback) { display:none!important; }
-body:has(#main-content .stone-auth) .site-footer-inner nav > :not([data-auth-legal]) { display:none!important; }
-body:has(#main-content .stone-auth) .site-footer [data-auth-legal] { display:inline-flex; }
+/* Auth header stays in normal document flow so short iOS viewports never overlay the form. */
+body:has(#main-content .stone-auth) .site-header { position: relative; }
+body:has(#main-content .stone-auth) .site-main { padding-block: 16px 32px; }
 body:has(#main-content .stone-auth) .auth-header-help { display:inline-flex; align-items:center; gap:4px; min-height:44px; font-size:.8rem; color:var(--muted-foreground); }
 .auth-header-help { display:none; }
-@media(max-width:639px) { .auth-layout { margin:12px auto 26px; } .auth-layout .commerce-form { gap:13px; } }
+@media(max-width:639px) { .auth-layout { margin:12px auto 16px; } .auth-layout .commerce-form { gap:13px; } }
 
 .auth-field .field-input { font-size:16px; min-height:44px; }
 

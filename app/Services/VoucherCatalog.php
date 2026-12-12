@@ -16,6 +16,7 @@ class VoucherCatalog
         $feeds = VoucherFeed::query()->whereIn('source', $sync->enabledSources())->get()->keyBy('source');
         $items = collect();
         $knownCodes = [];
+        $knownIds = [];
         $sources = [];
         foreach (['accesstrade', 'addlivetag'] as $source) {
             $feed = $feeds->get($source);
@@ -62,26 +63,32 @@ class VoucherCatalog
                 $item['retain_until'] = $retainUntil;
                 $item['stale'] = $stale;
                 $item['category'] = $this->category($item);
-                $items->push($item);
+                if (! isset($knownIds[$item['id']])) {
+                    $knownIds[$item['id']] = true;
+                    $items->push($item);
+                }
             }
         }
 
-        $items = $items->unique('id')->sortBy(fn (array $item): array => [
+        $seenOffers = [];
+        $items = $items->sortBy(fn (array $item): array => [
             $item['stale'] ? 1 : 0,
             -$item['fresh_until'],
             array_search($item['status'], ['expired', 'unknown', 'upcoming', 'active'], true),
             $item['source'] === 'accesstrade' ? 0 : 1,
-        ])->unique(function (array $item): string {
-            if (empty($item['code'])) {
-                return $item['id'];
-            }
-
-            return hash('sha256', json_encode([
+        ])->filter(function (array $item) use (&$seenOffers): bool {
+            $key = empty($item['code']) ? $item['id'] : hash('sha256', json_encode([
                 mb_strtoupper($item['code']), $item['title'], $item['description'], $item['category'],
                 $item['starts_at'], $item['ends_at'], $item['start_date_only'] ?? false, $item['end_date_only'] ?? false,
                 $item['discount_value'] ?? null, $item['discount_percentage'] ?? null,
                 $item['coin_cap'] ?? null, $item['coin_percentage'] ?? null,
             ], JSON_THROW_ON_ERROR));
+            if (isset($seenOffers[$key])) {
+                return false;
+            }
+            $seenOffers[$key] = true;
+
+            return true;
         })->values();
 
         $conflicts = [];

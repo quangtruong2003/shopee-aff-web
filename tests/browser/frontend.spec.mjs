@@ -57,6 +57,37 @@ test('final quality audit captures customer pages and checks document integrity'
     expect(failures).toEqual([]);
 });
 
+test('footer adapts to viewport and auth layout without hiding legal links', async ({ page }) => {
+    const original = page.viewportSize();
+    await page.goto('/');
+    const footer = page.locator('footer.site-footer');
+    await expect(footer).toHaveAttribute('data-footer-variant', 'full');
+    const groups = footer.locator('.site-footer-group');
+    await expect(groups).toHaveCount(4);
+    for (const width of [320, 375, 390, 640, 820, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const boxes = await groups.evaluateAll(elements => elements.map(el => ({ x: el.getBoundingClientRect().x, y: el.getBoundingClientRect().y })));
+        expect(new Set(boxes.map(box => Math.round(box.x))).size).toBe(width < 360 ? 1 : width < 640 ? 2 : 4);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const targets = await footer.locator('a,button').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
+        expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
+        await expect(footer.getByRole('link', { name: 'Chính sách bảo mật' })).toBeVisible();
+    }
+    await page.setViewportSize({ width: 390, height: 650 });
+    await page.goto('/login');
+    await expect(footer).toHaveAttribute('data-footer-variant', 'compact');
+    await expect(footer.locator('.site-footer-grid')).toHaveCount(0);
+    const title = page.locator('main h1');
+    expect((await title.boundingBox()).y).toBeGreaterThanOrEqual((await page.locator('.site-header').boundingBox()).height);
+    await expect(page.locator('.site-header')).toHaveCSS('position', 'relative');
+    await footer.scrollIntoViewIfNeeded();
+    await expect(footer.getByRole('link', { name: 'Chính sách bảo mật' })).toBeVisible();
+    await page.goto('/forgot-password');
+    await expect(footer).toHaveAttribute('data-footer-variant', 'compact');
+    expect(await footer.evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(649);
+    await page.setViewportSize(original);
+});
+
 test('social login has matching primary controls and loads Telegram only on demand', async ({ page }) => {
     let widgetRequests = 0;
     await page.route('https://telegram.org/js/telegram-widget.js*', async route => {
