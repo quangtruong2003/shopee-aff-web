@@ -2,12 +2,13 @@
     $stateLabel = $voucher['status'] === 'expired' ? (($voucher['expired_reason'] ?? '') === 'usage' ? 'Hết lượt' : 'Hết hạn') : $stateLabels[$voucher['status']];
     $compact = $voucher['source'] === 'addlivetag' && $voucher['code'] && ! $discount && ! $minimum && ! $voucher['starts_at'] && ! $voucher['ends_at'];
     $icon = match($voucher['category']) {'shop'=>'store', 'shipping'=>'truck', 'vip'=>'crown', default=>($voucher['coin_percentage'] ?? 0) > 0 ? 'coins' : 'tag'};
-    $validity = null;
-    if ($voucher['status'] === 'upcoming' && $voucher['starts_at']) {
-        $validity = 'Bắt đầu '.\Illuminate\Support\Carbon::createFromTimestamp($voucher['starts_at'], 'Asia/Ho_Chi_Minh')->format(($voucher['start_date_only'] ?? false) ? 'd/m/Y' : 'H:i d/m/Y').(($voucher['start_date_only'] ?? false) ? ' · Chưa rõ giờ' : '');
-    } elseif ($voucher['ends_at']) {
-        $validity = 'Hết hạn '.\Illuminate\Support\Carbon::createFromTimestamp($voucher['ends_at'], 'Asia/Ho_Chi_Minh')->format(($voucher['end_date_only'] ?? false) ? 'd/m/Y' : 'H:i d/m/Y').(($voucher['end_date_only'] ?? false) ? ' · Chưa rõ giờ' : '');
-    }
+    $formatTime = static fn (?int $timestamp, bool $dateOnly): ?string => $timestamp
+        ? \Illuminate\Support\Carbon::createFromTimestamp($timestamp, 'Asia/Ho_Chi_Minh')->format($dateOnly ? 'd/m/Y' : 'H:i d/m/Y').($dateOnly ? ' · Chưa rõ giờ' : '')
+        : null;
+    $startTime = $formatTime($voucher['starts_at'], $voucher['start_date_only'] ?? false);
+    $endTime = $formatTime($voucher['ends_at'], $voucher['end_date_only'] ?? false);
+    $validity = $voucher['status'] === 'upcoming' && $startTime
+        ? 'Bắt đầu '.$startTime : ($endTime ? 'Hết hạn '.$endTime : null);
     $noCodeRequired = ! $voucher['code'] && preg_match('/(?:không cần (?:nhập )?mã|không yêu cầu mã)/iu', $voucher['title'].' '.($voucher['description'] ?? '')) === 1;
     $expiresAt = $voucher['ends_at'] && ($voucher['end_date_only'] ?? false)
         ? \Illuminate\Support\Carbon::createFromTimestamp($voucher['ends_at'], 'Asia/Ho_Chi_Minh')->addDay()->startOfDay()->timestamp
@@ -50,15 +51,10 @@
             <div class="voucher-usage"><span>{{ $used >= 100 ? 'Đã hết lượt theo nguồn' : 'Đã sử dụng theo nguồn: '.number_format($used,0,',','.').'%' }}</span><progress max="100" value="{{ $used }}" aria-label="Tỷ lệ sử dụng theo nguồn"></progress></div>
         @endif
         @unless ($compact)
-            <details class="voucher-terms">
+            <button type="button" class="voucher-terms-trigger" data-voucher-terms-open aria-haspopup="dialog" aria-controls="voucher-terms-dialog">Điều kiện <x-ui-icon name="chevron" /></button>
+            <details class="voucher-terms" data-voucher-terms>
                 <summary>Điều kiện <x-ui-icon name="chevron" /></summary>
-                <div class="voucher-terms-body">
-                    @if($shop)<p><strong>Shop:</strong> {{ $shop }}</p>@endif
-                    <p>{{ $voucher['title'] }}</p>
-                    @if($voucher['description'] && $voucher['description'] !== $voucher['title'])<p>{{ $voucher['description'] }}</p>@endif
-                    <p>Nguồn: {{ $voucher['source'] === 'accesstrade' ? 'ACCESSTRADE' : 'AddLiveTag' }}</p>
-                    <p>Kiểm tra điều kiện và lượt sử dụng trên Shopee trước khi đặt hàng.</p>
-                </div>
+                @include('vouchers._terms')
             </details>
         @endunless
     </div>

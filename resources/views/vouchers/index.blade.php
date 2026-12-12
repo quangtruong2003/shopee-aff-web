@@ -124,6 +124,16 @@
             @endif
             </div>
         </section>
+        <dialog id="voucher-terms-dialog" class="voucher-terms-dialog" data-voucher-terms-dialog aria-labelledby="voucher-terms-title">
+            <header class="voucher-terms-dialog-head">
+                <h2 id="voucher-terms-title">Điều kiện voucher</h2>
+                <form method="dialog">
+                    <button type="submit" class="btn btn-ghost btn-icon" aria-label="Đóng điều kiện voucher" autofocus><x-ui-icon name="close" /></button>
+                </form>
+            </header>
+            <div class="voucher-terms-dialog-scroll" data-voucher-terms-content></div>
+            <footer class="voucher-terms-dialog-actions" data-voucher-terms-actions></footer>
+        </dialog>
         <template data-voucher-loading><x-voucher-loading /></template>
 
         <nav class="flex flex-wrap gap-3 " aria-label="Hướng dẫn theo loại voucher">

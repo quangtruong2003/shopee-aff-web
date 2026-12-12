@@ -255,9 +255,12 @@ function initCopyButtons() {
     document.addEventListener('click', async (event) => {
         const btn = event.target.closest('[data-copy-text], [data-copy-target]');
         if (!btn) return;
-        if (btn.hasAttribute('data-voucher-copy') && (btn.disabled || voucherNeedsRefresh(btn.closest('[data-voucher-id]')))) {
-            showToast('Thông tin voucher đã thay đổi. Hãy cập nhật danh sách trước khi sao chép.', 'warning');
-            return;
+        if (btn.hasAttribute('data-voucher-copy')) {
+            const card = btn.closest('[data-voucher-id]') ?? btn.closest('[data-voucher-terms-dialog]')?.voucherCard;
+            if (btn.disabled || !card?.isConnected || voucherNeedsRefresh(card)) {
+                showToast('Thông tin voucher đã thay đổi. Hãy cập nhật danh sách trước khi sao chép.', 'warning');
+                return;
+            }
         }
 
         let text = btn.getAttribute('data-copy-text') || '';
@@ -810,6 +813,13 @@ function initVoucherWorkspace() {
     if (!root) { voucherWorkspace = null; return; }
     root.setAttribute('data-voucher-enhanced', '');
     const board = root.querySelector('[data-voucher-board]');
+    const termsDialog = root.querySelector('[data-voucher-terms-dialog]');
+    const termsContent = termsDialog.querySelector('[data-voucher-terms-content]');
+    const termsActions = termsDialog.querySelector('[data-voucher-terms-actions]');
+    if (typeof termsDialog.showModal === 'function') root.setAttribute('data-voucher-terms-enhanced', '');
+    termsDialog.addEventListener('click', event => {
+        if (event.target === termsDialog) termsDialog.close();
+    });
     let viewUrl = location.href;
     let committedHtml = board.innerHTML;
     let request = null;
@@ -874,6 +884,8 @@ function initVoucherWorkspace() {
             const button = card.querySelector('[data-voucher-copy]');
             if (button) button.disabled = true;
         }
+        const modalCopy = termsActions.querySelector('[data-voucher-copy]');
+        if (termsDialog.open && modalCopy && voucherNeedsRefresh(termsDialog.voucherCard)) modalCopy.disabled = true;
         const future = cards.flatMap(card => [Number(card.dataset.voucherRefreshAt || 0), Number(card.dataset.voucherExpiresAt || 0), Number(card.dataset.voucherRetainUntil || 0)]).filter(v => v > now);
         if (future.length) refreshTimer = setTimeout(scheduleRefresh, Math.max(50, (Math.min(...future) - now) * 1000 + 50));
         if (cards.some(voucherNeedsRefresh) && !board.querySelector('[data-voucher-refresh]')) {
@@ -899,6 +911,7 @@ function initVoucherWorkspace() {
     async function load(url, { more = false, pop = false, replace = false } = {}) {
         if (more && request) return;
         if (!more) {
+            if (termsDialog.open) termsDialog.close();
             const wasPending = Boolean(request);
             cancel();
             if (wasPending) { board.innerHTML = committedHtml; }
@@ -1011,6 +1024,26 @@ function initVoucherWorkspace() {
     });
     root.addEventListener('click', event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const termsTrigger = event.target.closest('[data-voucher-terms-open]');
+        if (termsTrigger) {
+            const card = termsTrigger.closest('[data-voucher-id]');
+            const content = card.querySelector('[data-voucher-terms] .voucher-terms-body');
+            const copy = card.querySelector('[data-voucher-copy]')?.cloneNode(true);
+            termsDialog.voucherCard = card;
+            termsContent.replaceChildren(content.cloneNode(true));
+            termsActions.replaceChildren();
+            if (copy) {
+                copy.className = 'btn btn-primary';
+                const label = copy.querySelector('[data-copy-label]');
+                label.textContent = 'Sao chép mã';
+                label.setAttribute('aria-live', 'polite');
+                delete label.dataset.originalLabel;
+                termsActions.append(copy);
+            }
+            termsDialog.showModal();
+            termsContent.scrollTop = 0;
+            return;
+        }
         const link = event.target.closest('[data-voucher-nav], [data-voucher-more]');
         if (!link) return;
         const url = new URL(link.href);
