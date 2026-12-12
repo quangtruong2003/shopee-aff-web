@@ -342,6 +342,7 @@ class FilamentAdminTest extends TestCase
             ->fillForm([
                 'custom_cashback_rate' => 85,
                 'withdrawal_locked' => true,
+                'confirmation_password' => 'password',
             ])
             ->call('save')
             ->assertHasNoFormErrors();
