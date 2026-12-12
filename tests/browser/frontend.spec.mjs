@@ -494,6 +494,59 @@ test('voucher requests ignore stale responses and keep the last valid list on fa
     await expect(page).toHaveURL(/category=shipping/);
 });
 
+test('guest home shell includes the complete readable guidance and preserves FAQ state', async ({ page }) => {
+    await page.goto('/');
+    const selectors = ['.sp-conv-hero', '.sp-conv-card', '.how-to', '.telegram-row', '.cashback-faq'];
+    const snapshot = async (root) => {
+        const result = [];
+        for (const selector of selectors) {
+            const node = root.locator(selector);
+            await expect(node).toBeVisible();
+            result.push({ text: await node.innerText(), box: await node.boundingBox() });
+        }
+        return result;
+    };
+    const before = await snapshot(page.locator('main'));
+    await chooseNavigation(page, 'Voucher');
+    await expect(page.locator('[data-voucher-root]')).toBeVisible();
+    const url = new URL('/', page.url()).href;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const handler = async route => { await gate; await route.continue().catch(() => {}); };
+    await page.route(url, handler);
+    try {
+        const started = page.waitForRequest(url);
+        await chooseNavigation(page, 'Đổi link');
+        await started;
+        const shell = page.locator('[data-page-skeleton="converter"]');
+        await expect(shell).toBeVisible();
+        await expect(shell.locator('.how-to-steps > li')).toHaveCount(3);
+        await expect(shell.locator('.faq-item')).toHaveCount(5);
+        await expect(shell.locator('.telegram-row a')).toHaveAttribute('href', /^https:\/\/t\.me\//);
+        await expect(shell.locator('.shimmer, .shimmer-soft')).toHaveCount(0);
+        const during = await snapshot(shell);
+        for (let i = 0; i < before.length; i++) {
+            expect(during[i].text).toBe(before[i].text);
+            expect(Math.abs(during[i].box.x - before[i].box.x)).toBeLessThan(3);
+            expect(Math.abs(during[i].box.y - before[i].box.y)).toBeLessThan(3);
+            expect(Math.abs(during[i].box.width - before[i].box.width)).toBeLessThan(3);
+            expect(Math.abs(during[i].box.height - before[i].box.height)).toBeLessThan(3);
+        }
+        const faq = shell.locator('.faq-item').first();
+        await faq.locator('summary').click();
+        await expect(faq).toHaveAttribute('open', '');
+        await faq.locator('summary').focus();
+        const scrollBefore = await page.evaluate(() => window.scrollY);
+        release();
+        await expect(shell).toHaveCount(0);
+        const actualFaq = page.locator('main .faq-item').first();
+        await expect(actualFaq).toHaveAttribute('open', '');
+        await expect(actualFaq.locator('summary')).toBeFocused();
+        expect(Math.abs(await page.evaluate(() => window.scrollY) - scrollBefore)).toBeLessThan(3);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { release(); await page.unroute(url, handler); }
+});
+
 test('converter page skeleton aligns with the utility form and recent links', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
     await page.goto('/profile');

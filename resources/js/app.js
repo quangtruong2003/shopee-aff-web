@@ -776,7 +776,12 @@ function showPageSkeleton(main, target, label = '') {
             form.querySelector('.order-date-fields').hidden = form.elements.range.value !== 'custom';
         }
     }
+    if (type === 'converter') {
+        const paste = shell.querySelector('[data-shell-converter-paste]');
+        if (paste) paste.hidden = !navigator.clipboard?.readText;
+    }
     main.replaceChildren(shell);
+    if (type === 'converter') initCashbackGuide();
     main.setAttribute('aria-busy', 'true');
     main.focus({ preventScroll: true });
 }
@@ -1652,7 +1657,13 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
             if (current && replacement) current.replaceWith(document.importNode(replacement, true));
         }
         syncSiteMenuTrigger();
+        // Public home guidance is already readable during navigation. Keep its open FAQ and reading position.
+        const homeShell = destination.pathname === '/' && main.querySelector('[data-page-skeleton="converter"]');
+        const openFaq = homeShell ? Array.from(homeShell.querySelectorAll('.faq-item'), item => item.open) : [];
+        const focusedFaq = homeShell ? Array.from(homeShell.querySelectorAll('.faq-item summary')).indexOf(document.activeElement) : -1;
+        if (homeShell && historyMode === 'push') scroll = window.scrollY;
         main.replaceChildren(...Array.from(nextMain.childNodes, (node) => document.importNode(node, true)));
+        if (homeShell) main.querySelectorAll('.faq-item').forEach((item, index) => { item.open = openFaq[index] === true; });
         const nextTemplate = next.getElementById('page-navigation-template');
         if (nextTemplate) document.getElementById('page-navigation-template')?.replaceWith(document.importNode(nextTemplate, true));
         main.removeAttribute('aria-busy');
@@ -1673,7 +1684,8 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
         initPageContent();
         if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
-        main.focus({ preventScroll: true });
+        if (focusedFaq >= 0) main.querySelectorAll('.faq-item summary')[focusedFaq]?.focus({ preventScroll: true });
+        else main.focus({ preventScroll: true });
         const anchor = target.hash && destination.pathname === target.pathname ? document.getElementById(decodeHash(target.hash)) : null;
         if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
         else window.scrollTo({ top: scroll, behavior: 'instant' });
