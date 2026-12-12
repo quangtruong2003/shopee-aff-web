@@ -15,6 +15,11 @@
         <p>Thông tin giá, voucher và hoàn tiền dự kiến có thể thay đổi theo dữ liệu từ nguồn cung cấp. Hãy kiểm tra giá cuối cùng và điều kiện áp dụng trên Shopee trước khi thanh toán.</p>
         <p>Không cung cấp mật khẩu, OTP hoặc thông tin đăng nhập Shopee cho người khác để nhận hoàn tiền.</p>
     </section>
+    <section class="space-y-3">
+        <h2 class="section-title">Nguyên tắc nội dung</h2>
+        <p>Hướng dẫn trên website giải thích cách sử dụng công cụ, đọc dữ liệu giá và kiểm tra ưu đãi. Ví dụ tính tiền chỉ để minh họa; không phải giao dịch hoặc tỷ lệ hoàn tiền thực tế. Các bài được công bố sau bước kiểm tra nội dung và có ngày cập nhật.</p>
+        <p>Giá và voucher có thể thiếu hoặc chậm cập nhật. Nếu thông tin chưa xác minh, không nên xem là ưu đãi chắc chắn. Khi phát hiện nội dung sai, hãy báo qua <a class="text-link" href="{{ route('seo.contact') }}">trang liên hệ</a> để kiểm tra và hiệu chỉnh.</p>
+    </section>
     <nav class="flex flex-wrap gap-3" aria-label="Tìm hiểu thêm">
         <a class="btn btn-primary" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
         <a class="btn btn-secondary" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>

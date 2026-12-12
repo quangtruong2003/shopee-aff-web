@@ -1,4 +1,3 @@
-import { animate } from 'motion/mini';
 import { renderHistoryView } from './price-history-chart';
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
@@ -9,7 +8,7 @@ const shimmerDelay = 140;
 
 function reveal(element) {
     if (!reducedMotion.matches) {
-        animate(element, { opacity: [0, 1], transform: ['translateY(6px)', 'translateY(0)'] }, { duration: .16, ease: 'easeOut' });
+        element.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160, easing: 'ease-out' });
     }
 }
 
@@ -214,7 +213,9 @@ export function showToast(message, tone = 'info', duration = 3800) {
         if (dismissed) return;
         dismissed = true;
         if (reducedMotion.matches) { item.remove(); return; }
-        animate(item, { opacity: [1, 0] }, { duration: .13 }).then(() => item.remove());
+        const animation = item.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 130 });
+        if (animation) animation.finished.then(() => item.remove(), () => item.remove());
+        else item.remove();
     };
 
     closeBtn.addEventListener('click', dismiss);

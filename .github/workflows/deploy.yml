@@ -63,17 +63,19 @@ jobs:
               ConnectTimeout 20
           EOF
 
-      - name: Configure GA4 runtime settings
+      - name: Configure GA4 and SEO runtime settings
         env:
           GA4_ENABLED: ${{ vars.GA4_ENABLED }}
           GA4_MEASUREMENT_ID: ${{ vars.GA4_MEASUREMENT_ID }}
           GA4_DNS_OVER_HTTPS: ${{ vars.GA4_DNS_OVER_HTTPS }}
+          SEO_PRODUCT_SYNC_ENABLED: ${{ vars.SEO_PRODUCT_SYNC_ENABLED || 'false' }}
         run: |
           set -euo pipefail
           [[ "$GA4_ENABLED" == true ]]
           [[ "$GA4_MEASUREMENT_ID" =~ ^G-[A-Z0-9]{4,20}$ ]]
           [[ "$GA4_DNS_OVER_HTTPS" =~ ^(true|false)$ ]]
-          ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash -s -- '$GA4_ENABLED' '$GA4_MEASUREMENT_ID' '$GA4_DNS_OVER_HTTPS'" < .github/scripts/configure-ga4-runtime.sh
+          [[ "$SEO_PRODUCT_SYNC_ENABLED" =~ ^(true|false)$ ]]
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash -s -- '$GA4_ENABLED' '$GA4_MEASUREMENT_ID' '$GA4_DNS_OVER_HTTPS' '$SEO_PRODUCT_SYNC_ENABLED'" < .github/scripts/configure-ga4-runtime.sh
 
       - name: Provision GA4 server credential
         env:

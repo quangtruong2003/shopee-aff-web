@@ -9,6 +9,10 @@ class VoucherCatalog
     public function snapshot(VoucherSyncService $sync): array
     {
         $now = now();
+        $timestamp = $now->timestamp;
+        $dayStart = $now->copy()->timezone('Asia/Ho_Chi_Minh')->startOfDay()->timestamp;
+        $freshMinutes = config('vouchers.fresh_minutes');
+        $retentionHours = config('vouchers.retention_hours');
         $feeds = VoucherFeed::query()->whereIn('source', $sync->enabledSources())->get()->keyBy('source');
         $items = collect();
         $knownCodes = [];
@@ -18,9 +22,12 @@ class VoucherCatalog
             if (! $feed) {
                 continue;
             }
-            $stale = $feed->synced_at->lt($now->copy()->subMinutes(config('vouchers.fresh_minutes')));
-            $tooOld = $feed->synced_at->lt($now->copy()->subHours(config('vouchers.retention_hours')));
-            $sources[] = ['name' => $source, 'time' => $feed->synced_at, 'stale' => $stale, 'too_old' => $tooOld];
+            $syncedAt = $feed->synced_at;
+            $freshUntil = $syncedAt->copy()->addMinutes($freshMinutes)->timestamp;
+            $retainUntil = $syncedAt->copy()->addHours($retentionHours)->timestamp;
+            $stale = $syncedAt->lt($now->copy()->subMinutes($freshMinutes));
+            $tooOld = $syncedAt->lt($now->copy()->subHours($retentionHours));
+            $sources[] = ['name' => $source, 'time' => $syncedAt, 'stale' => $stale, 'too_old' => $tooOld];
             if ($tooOld) {
                 continue;
             }
@@ -35,11 +42,10 @@ class VoucherCatalog
                 }
                 $endDateOnly = $item['end_date_only'] ?? false;
                 $startDateOnly = $item['start_date_only'] ?? false;
-                $dayStart = $now->copy()->timezone('Asia/Ho_Chi_Minh')->startOfDay()->timestamp;
                 $state = match (true) {
-                    $item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $now->timestamp) => 'expired',
+                    $item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $timestamp) => 'expired',
                     $stale => 'unknown',
-                    $item['starts_at'] !== null && $item['starts_at'] > $now->timestamp => 'upcoming',
+                    $item['starts_at'] !== null && $item['starts_at'] > $timestamp => 'upcoming',
                     ($endDateOnly && $item['ends_at'] === $dayStart) || ($startDateOnly && $item['starts_at'] === $dayStart) => 'unknown',
                     $item['starts_at'] !== null && $item['ends_at'] !== null => 'active',
                     default => 'unknown',
@@ -51,9 +57,9 @@ class VoucherCatalog
                     $knownCodes[$code] = true;
                 }
                 $item['status'] = $state;
-                $item['expired_reason'] = $state === 'expired' ? (($item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $now->timestamp)) ? 'time' : 'usage') : null;
-                $item['fresh_until'] = $feed->synced_at->copy()->addMinutes(config('vouchers.fresh_minutes'))->timestamp;
-                $item['retain_until'] = $feed->synced_at->copy()->addHours(config('vouchers.retention_hours'))->timestamp;
+                $item['expired_reason'] = $state === 'expired' ? (($item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $timestamp)) ? 'time' : 'usage') : null;
+                $item['fresh_until'] = $freshUntil;
+                $item['retain_until'] = $retainUntil;
                 $item['stale'] = $stale;
                 $item['category'] = $this->category($item);
                 $items->push($item);

@@ -41,6 +41,7 @@ class VoucherController extends Controller
 
             return $matchSearch && $matchType;
         });
+        $activeCategoryCounts = $items->where('status', 'active')->countBy('category');
         $categoryCounts = $items->filter(fn (array $item): bool => $status === 'all' ? $item['status'] !== 'expired' : $item['status'] === $status)->countBy('category');
         $categoryCounts['all'] = $categoryCounts->sum();
         if ($category !== 'all') {
@@ -60,7 +61,7 @@ class VoucherController extends Controller
 
         return view('vouchers.index', [
             'landing' => $landing, 'vouchers' => $vouchers, 'counts' => $counts, 'search' => $search, 'status' => $status,
-            'type' => $type, 'category' => $category, 'categories' => $categories, 'categoryCounts' => $categoryCounts, 'sources' => $sources, 'enabledSources' => $sync->enabledSources(),
+            'type' => $type, 'category' => $category, 'categories' => $categories, 'categoryCounts' => $categoryCounts, 'activeCategoryCounts' => $activeCategoryCounts, 'sources' => $sources, 'enabledSources' => $sync->enabledSources(),
         ]);
     }
 
