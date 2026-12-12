@@ -12,7 +12,7 @@
         <h2 class="section-title">Người vận hành và phụ trách nội dung</h2>
         <dl class="space-y-2">
             <div><dt class="font-semibold">Đơn vị vận hành</dt><dd>{{ config('seo.identity.operator') }}</dd></div>
-            <div><dt class="font-semibold">Tác giả và người phụ trách nội dung</dt><dd>{{ config('seo.identity.author') }}</dd></div>
+            <div><dt class="font-semibold">Tác giả và người phụ trách nội dung</dt><dd>@if($shell ?? false)<span class="shimmer-soft page-skel-time" aria-hidden="true"></span>@else{{ config('seo.identity.author') }}@endif</dd></div>
             <div><dt class="font-semibold">Email hỗ trợ</dt><dd class="break-all"><a class="text-link" href="mailto:{{ config('seo.identity.email') }}">{{ config('seo.identity.email') }}</a></dd></div>
             <div><dt class="font-semibold">Zalo hỗ trợ</dt><dd><a class="text-link" href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer">{{ config('seo.identity.zalo_number') }}</a></dd></div>
         </dl>
