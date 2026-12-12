@@ -20,15 +20,27 @@ test('admin registers a passkey after TOTP, then signs in with the device', asyn
         options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
 
+    if (testInfo.project.name === 'tablet') {
+        await page.addInitScript(() => {
+            Object.defineProperty(globalThis.PublicKeyCredential, 'parseCreationOptionsFromJSON', { value: undefined, configurable: true });
+            Object.defineProperty(globalThis.PublicKeyCredential, 'parseRequestOptionsFromJSON', { value: undefined, configurable: true });
+            Object.defineProperty(globalThis.PublicKeyCredential.prototype, 'toJSON', { value: undefined, configurable: true });
+        });
+    }
+
     await page.goto(adminPage('/login'));
     const login = page.locator('form').filter({ has: page.locator('input[type=email]') });
     await login.locator('input[type=email]').fill(`browser-admin-${testInfo.project.name}@example.test`);
+    await expect(login.locator('input[type=password]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
+    await login.getByRole('button', { name: 'Tiếp tục' }).click();
     await login.locator('input[type=password]').fill('browser-fixture-123');
     await login.locator('button[type=submit]').first().click();
     const totp = page.locator('input[autocomplete=one-time-code]');
     await expect(totp).toBeVisible();
     await totp.fill(fixtureTotp(testInfo.project.name));
     await expect(page).toHaveURL(/\/admin\/?$/);
+    await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toBeVisible();
 
     await page.goto(adminPage('/passkeys'));
     const registration = page.locator('[data-admin-passkey=register]');
@@ -45,6 +57,9 @@ test('admin registers a passkey after TOTP, then signs in with the device', asyn
     const logout = await page.request.post(adminPage('/logout'), { headers: { 'X-CSRF-TOKEN': csrf }, maxRedirects: 0 });
     expect(logout.status()).toBe(302);
     await page.goto(adminPage('/login'));
+    await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
+    await login.locator('input[type=email]').fill(`browser-admin-${testInfo.project.name}@example.test`);
+    await login.getByRole('button', { name: 'Tiếp tục' }).click();
     await page.getByRole('button', { name: 'Đăng nhập bằng passkey' }).click();
     await expect(page).toHaveURL(/\/admin\/?$/);
     await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);

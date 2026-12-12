@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Filament\Pages\AdminPasskeys;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\User;
+use App\Services\CloudflareAdminAccess;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,13 +23,16 @@ use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Http\Requests\PasskeyRegistrationRequest;
 use Laravel\Passkeys\Http\Requests\PasskeyVerificationRequest;
 use Laravel\Passkeys\Support\WebAuthn;
+use RuntimeException;
 use Webauthn\Exception\WebauthnException;
 
 class AdminPasskeyController extends Controller
 {
     public function loginOptions(Request $request, GenerateVerificationOptions $generate): JsonResponse
     {
-        $options = $generate();
+        $user = $this->selectedLoginUser($request);
+
+        $options = $generate($user);
         $request->session()->put([
             'passkey.verification_options' => WebAuthn::toJson($options),
             'admin.passkey_login_expires' => now()->addMinute()->timestamp,
@@ -38,15 +44,19 @@ class AdminPasskeyController extends Controller
     public function login(PasskeyVerificationRequest $request, VerifyPasskey $verify): JsonResponse
     {
         $this->requireChallenge($request->session()->pull('admin.passkey_login_expires'));
-        $passkey = $verify($request->credential(), $request->verificationOptions());
-        $user = $passkey->user;
-        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentPanel()) || blank($user->getAppAuthenticationSecret())) {
+        $selected = $this->selectedLoginUser($request);
+        $passkey = $verify($request->credential(), $request->verificationOptions(), $selected);
+        $account = $request->session()->get('admin.passkey_account');
+        $user = $selected->fresh();
+        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentPanel()) || blank($user->getAppAuthenticationSecret())
+            || ! $user->adminPasskeysEnabled() || $user->id !== ($account['id'] ?? null)
+            || (int) $user->admin_passkey_version !== ($account['version'] ?? null)) {
             throw ValidationException::withMessages(['credential' => 'Không thể đăng nhập bằng passkey này.']);
         }
 
         Filament::auth()->login($user, false);
         $request->session()->regenerate(true);
-        $request->session()->forget(['admin.passkey_registration', 'passkey.registration_options']);
+        $request->session()->forget(['admin.passkey_registration', 'passkey.registration_options', 'passkey.verification_options', 'admin.passkey_account']);
         AdminSessionSecurity::record($request->session(), $user, (int) $passkey->getKey());
 
         return response()->json(['redirect' => Filament::getUrl()]);
@@ -101,7 +111,7 @@ class AdminPasskeyController extends Controller
         DB::transaction(function () use ($user, $key, $delete): void {
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $passkey = $locked->passkeys()->findOrFail($key);
-            if ($locked->passkeys()->count() <= 1) {
+            if ($locked->adminPasskeysEnabled() && $locked->passkeys()->count() <= 1) {
                 throw ValidationException::withMessages(['credential' => 'Hãy thêm passkey dự phòng trước khi thu hồi khóa cuối cùng.']);
             }
             $delete($locked, $passkey);
@@ -109,6 +119,86 @@ class AdminPasskeyController extends Controller
         Log::notice('Admin passkey revoked.', ['admin_id' => $user->id, 'passkey_id' => $key]);
 
         return response()->json(['redirect' => AdminPasskeys::getUrl()]);
+    }
+
+    public function updateStatus(Request $request): JsonResponse
+    {
+        $user = $this->managementUser();
+        $this->confirmPassword($request);
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        $enabled = $request->boolean('enabled');
+
+        DB::transaction(function () use ($request, $user, $enabled): void {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ($enabled && ! $locked->passkeys()->exists()) {
+                throw ValidationException::withMessages(['enabled' => 'Hãy thêm ít nhất một passkey trước khi bật.']);
+            }
+
+            if (($locked->admin_passkey_disabled_at === null) === $enabled) {
+                return;
+            }
+
+            // Recovery sessions cannot downgrade an active passkey requirement.
+            if (! $enabled && $locked->adminPasskeysEnabled()
+                && (! $request->session()->has('admin.authentication.passkey')
+                    || $request->session()->get('admin.authentication.expires', 0) <= now()->addMinutes(25)->timestamp)) {
+                throw ValidationException::withMessages(['enabled' => 'Đăng nhập lại bằng passkey trong vòng 5 phút trước khi tắt.']);
+            }
+
+            $locked->forceFill([
+                'admin_passkey_disabled_at' => $enabled ? null : now(),
+                'admin_passkey_version' => (int) $locked->admin_passkey_version + 1,
+            ])->save();
+        });
+
+        Log::notice('Admin passkey policy changed.', ['admin_id' => $user->id, 'enabled' => $enabled]);
+
+        if (! $enabled && $request->session()->has('admin.authentication.passkey')) {
+            Filament::auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return response()->json(['redirect' => Filament::getLoginUrl()]);
+        }
+
+        return response()->json(['redirect' => AdminPasskeys::getUrl()]);
+    }
+
+    public function updateCloudflareAccess(Request $request, CloudflareAdminAccess $access): JsonResponse
+    {
+        $user = $this->managementUser();
+        abort_unless($access->canManage($user), 403);
+        $this->confirmPassword($request);
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        if (! $user->adminPasskeysEnabled()
+            || ! $request->session()->has('admin.authentication.passkey')
+            || $request->session()->get('admin.authentication.expires', 0) <= now()->addMinutes(25)->timestamp) {
+            throw ValidationException::withMessages(['enabled' => 'Đăng nhập lại bằng passkey trong vòng 5 phút để thay đổi Cloudflare Access.']);
+        }
+
+        $enabled = $request->boolean('enabled');
+        try {
+            $access->setEnabled($user, $enabled);
+        } catch (RuntimeException|ConnectionException|LockTimeoutException) {
+            throw ValidationException::withMessages(['enabled' => 'Không thể xác minh thay đổi Cloudflare Access. Kiểm tra trạng thái tại Cloudflare Zero Trust.']);
+        }
+
+        Log::notice('Admin Cloudflare Access policy changed.', ['admin_id' => $user->id, 'enabled' => $enabled]);
+
+        return response()->json(['redirect' => AdminPasskeys::getUrl()]);
+    }
+
+    private function selectedLoginUser(Request $request): User
+    {
+        $account = $request->session()->get('admin.passkey_account');
+        $this->requireChallenge($account['expires'] ?? null);
+        $user = User::query()->whereKey($account['id'] ?? null)->where('is_admin', true)->first();
+        if (! $user || ! $user->adminPasskeysEnabled() || blank($user->getAppAuthenticationSecret())
+            || (int) $user->admin_passkey_version !== ($account['version'] ?? null)) {
+            throw ValidationException::withMessages(['credential' => 'Yêu cầu passkey đã hết hạn. Vui lòng đăng nhập lại.']);
+        }
+
+        return $user;
     }
 
     private function managementUser(): User

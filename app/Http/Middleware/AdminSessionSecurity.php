@@ -19,6 +19,7 @@ class AdminSessionSecurity
             'password' => hash('sha256', (string) $user->getAuthPassword()),
             'expires' => now()->addMinutes(30)->timestamp,
             'passkey' => $passkeyId,
+            'passkey_version' => (int) $user->admin_passkey_version,
         ]);
     }
 
@@ -32,7 +33,9 @@ class AdminSessionSecurity
             || ($proof['id'] ?? null) !== $user->getAuthIdentifier()
             || ($proof['expires'] ?? 0) <= now()->timestamp
             || ! hash_equals(hash('sha256', (string) $user->getAuthPassword()), (string) ($proof['password'] ?? ''))
-            || (isset($proof['passkey']) && ! $user->passkeys()->whereKey($proof['passkey'])->exists())
+            || (isset($proof['passkey']) && ($user->admin_passkey_disabled_at !== null
+                || (int) ($proof['passkey_version'] ?? 0) !== (int) $user->admin_passkey_version
+                || ! $user->passkeys()->whereKey($proof['passkey'])->exists()))
             || $guard->viaRemember()) {
             $guard->logout();
             $request->session()->forget('admin.authentication');
@@ -40,7 +43,7 @@ class AdminSessionSecurity
             return redirect()->guest(Filament::getLoginUrl());
         }
 
-        if (! isset($proof['passkey']) && $user->hasPasskeysEnabled()
+        if (! isset($proof['passkey']) && $user->adminPasskeysEnabled()
             && ! $request->routeIs(AdminPasskeys::getRouteName(), 'filament.admin.passkeys.*', 'filament.admin.auth.logout')) {
             return redirect(AdminPasskeys::getUrl());
         }
