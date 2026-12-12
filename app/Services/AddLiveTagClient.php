@@ -115,6 +115,17 @@ class AddLiveTagClient
         $node = $this->extractProductNode($json);
         $parsed = $this->parseProductInfoNode($node, is_string($json['warning'] ?? null) ? trim($json['warning']) : null);
 
+        if ($parsed && (! empty($json['stale']) || ! empty($node['stale']))) {
+            $parsed['stale'] = true;
+        }
+
+        if (! $bypassCache && $parsed && self::isStaleProduct($parsed) && $this->sourceCooldownRemainingSeconds() === 0) {
+            $retry = $this->getProductData($cleanItemId, $settings, bypassCache: true);
+            if ($retry['ok'] && ! self::isStaleProduct($retry['data'])) {
+                $parsed = $retry['data'];
+            }
+        }
+
         if ($parsed === null) {
             $notFound = [
                 'ok' => false,
@@ -139,10 +150,21 @@ class AddLiveTagClient
         ];
 
         if (! $bypassCache) {
-            Cache::put($cacheKey, $result, 1800);
+            Cache::put($cacheKey, $result, self::productCacheSeconds($parsed));
         }
 
         return $result;
+    }
+
+    public static function isStaleProduct(array $product): bool
+    {
+        return ($product['stale'] ?? false)
+            || strcasecmp(trim($product['warning'] ?? ''), 'Using cached data - API fetch failed') === 0;
+    }
+
+    public static function productCacheSeconds(array $product): int
+    {
+        return self::isStaleProduct($product) ? 60 : 1800;
     }
 
     /**

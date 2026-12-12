@@ -199,13 +199,17 @@ class ShopeeProductMetadataService
                 $capVnd !== null ? (string) $capVnd : 'auto',
             );
 
+            $product = $entry['product'];
+            if ($entry['status'] === 'stale') {
+                $product['stale'] = true;
+            }
             Cache::put($cacheKey, [
                 'ok' => true,
-                'data' => $entry['product'],
+                'data' => $product,
                 'error' => null,
                 'warning' => $entry['product']['warning'] ?? null,
                 'http_status' => 200,
-            ], 1800);
+            ], AddLiveTagClient::productCacheSeconds($product));
         }
     }
 
@@ -280,7 +284,9 @@ class ShopeeProductMetadataService
             'is_capped' => (bool) ($raw['is_capped'] ?? false),
             'price_statistics' => $raw['price_statistics'] ?? null,
             'data_source' => $raw['data_source'] ?? null,
-            'data_warning' => $raw['warning'] ?? null,
+            'data_warning' => AddLiveTagClient::isStaleProduct($raw)
+                ? 'Giá và tiền hoàn đang dựa trên lần cập nhật trước. Bạn có thể thử lại sau 1 phút.'
+                : ($raw['warning'] ?? null),
         ];
     }
 

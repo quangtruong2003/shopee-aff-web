@@ -11,6 +11,7 @@ use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\AddLiveTagConversionSyncService;
+use App\Services\ShopeeProductMetadataService;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -63,6 +64,64 @@ class AddLiveTagIntegrationTest extends TestCase
         $this->assertSame('SAVED_MAIN', $setting->fresh()->shopee_data_api_key);
         $this->assertSame(['EXTRA_KEY'], $setting->fresh()->shopee_data_api_extra_keys);
         $this->assertNull(Cache::get('addlivetag.data.key_cursor.data.addlivetag.com'));
+    }
+
+    public function test_fresh_retry_replaces_stale_product_before_display(): void
+    {
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['productInfo' => ['price' => 44011000, 'warning' => 'Using cached data - API fetch failed']])
+            ->push(['productInfo' => ['price' => 43211000]]);
+
+        $service = app(ShopeeProductMetadataService::class);
+        $fresh = $service->resolveMetadata('vn', '1', '123');
+        $this->assertSame(43211000, $fresh['product_price_vnd']);
+        $this->assertNull($fresh['data_warning']);
+        $this->assertSame($fresh, $service->resolveMetadata('vn', '1', '123'));
+        Http::assertSentCount(2);
+    }
+
+    public function test_stale_product_retries_once_and_recovers_after_a_short_cache_window(): void
+    {
+        $this->freezeTime();
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['warning' => 'Using cached data - API fetch failed', 'productInfo' => ['price' => 44011000]])
+            ->pushStatus(503)
+            ->push(['productInfo' => ['price' => 43211000]]);
+
+        $service = app(ShopeeProductMetadataService::class);
+        $old = $service->resolveMetadata('vn', '1', '123');
+        $this->assertSame(44011000, $old['product_price_vnd']);
+        $this->assertStringContainsString('lần cập nhật trước', $old['data_warning']);
+        $this->assertSame($old, $service->resolveMetadata('vn', '1', '123'));
+        Http::assertSentCount(2);
+
+        $this->travel(61)->seconds();
+        $fresh = $service->resolveMetadata('vn', '1', '123');
+        $this->assertSame(43211000, $fresh['product_price_vnd']);
+        $this->assertNull($fresh['data_warning']);
+        $this->travel(2)->minutes();
+        $this->assertSame($fresh, $service->resolveMetadata('vn', '1', '123'));
+        Http::assertSentCount(3);
+    }
+
+    public function test_stale_batch_product_refreshes_on_the_next_lookup_after_one_minute(): void
+    {
+        $this->freezeTime();
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['products' => [['itemId' => 123, 'status' => 'stale', 'productInfo' => ['price' => 10000]]]])
+            ->push(['productInfo' => ['price' => 12000]]);
+
+        $service = app(ShopeeProductMetadataService::class);
+        $service->prewarmBatchCache(['123', '456']);
+        $this->assertNotNull($service->resolveMetadata('vn', '1', '123')['data_warning']);
+        $this->travel(61)->seconds();
+        $this->assertSame(12000, $service->resolveMetadata('vn', '1', '123')['product_price_vnd']);
     }
 
     public function test_data_requests_rotate_distinct_addlivetag_keys_across_endpoints(): void
