@@ -583,6 +583,8 @@
 }
 .history-lowest-badge { padding: 1px 5px; border-radius: 2px; background: var(--success); color: #fffffe; font-size: .62rem; font-weight: 650; }
 .history-readout {
+    min-height: 2.4em;
+    line-height: 1.2;
     margin-bottom: 8px;
     color: var(--sp-muted);
     font-size: .75rem;
@@ -596,6 +598,16 @@
     touch-action: pan-y;
 }
 .history-svg { display: block; width: 100%; height: auto; }
+.history-chart-host:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 3px; }
+.history-price-assessment { font-weight: 650; color: var(--sp-ink); }
+.history-price-assessment[data-tone="very-good"] { color: #166044; }
+.history-price-assessment[data-tone="good"] { color: var(--success); }
+.history-price-assessment[data-tone="warning"] { color: #a34b12; }
+.history-price-assessment[data-tone="high"] { color: #b42318; }
+.history-extreme, .history-latest, .history-latest-label { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+    .history-chip { transition: none; }
+}
 .history-footnote {
     margin-top: 8px;
     color: var(--sp-muted);
@@ -866,7 +878,7 @@
 
 .history-skel-number { height: 1.1rem; width: min(84px, 100%); margin-top: 5px; }
 .history-skel-date { height: .7rem; width: min(62px, 100%); margin-top: 3px; }
-.history-skel-readout { height: 1rem; width: min(220px, 80%); margin-bottom: 8px; }
+.history-skel-readout { height: 1.8rem; width: min(220px, 80%); margin-bottom: 8px; }
 .history-skel-chart { width: 100%; aspect-ratio: 560 / 232; }
 .converter-result--skeleton .result-details { min-width: 0; }
 

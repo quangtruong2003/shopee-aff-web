@@ -31,7 +31,7 @@ function createSvgElement(tag, attrs = {}) {
 }
 
 /**
- * Renders KPI summary tiles and an interactive, accessible stepped SVG chart
+ * Renders KPI summary tiles and an interactive, accessible time-based linear area SVG chart
  * from AddLiveTag `price-tracking/history.php?format=chart&changes_only=1` data.
  */
 export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }, payload, metric = 'price') {
@@ -45,14 +45,23 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         return false;
     }
 
-    const labels = chart.labels;
-    const series = isCommission
-        ? (chart.totalRatePercent || []).map(Number)
-        : (chart.price || []).map(Number);
+    const rawSeries = isCommission ? chart.totalRatePercent : chart.price;
+    if (!Array.isArray(rawSeries)) return false;
 
-    if (series.length === 0 || series.every((v) => !Number.isFinite(v))) {
-        return false;
-    }
+    // Preserve source indices for discounts and commission breakdowns; never invent observations.
+    const byTime = new Map();
+    chart.labels.forEach((label, sourceIndex) => {
+        const raw = rawSeries[sourceIndex];
+        const time = typeof label === 'string' && /^\d{4}-\d{2}-\d{2}/.test(label) ? Date.parse(label) : NaN;
+        const val = Number(raw);
+        if (!Number.isFinite(time) || !['number', 'string'].includes(typeof raw)
+            || String(raw).trim() === '' || !Number.isFinite(val) || val < 0) return;
+        byTime.set(time, { label, time, val, sourceIndex });
+    });
+    const points = [...byTime.values()].sort((a, b) => a.time - b.time);
+    if (!points.length) return false;
+    const labels = points.map(point => point.label);
+    const series = points.map(point => point.val);
 
     // 1. Render 3 KPI summary tiles
     const kpiItems = isCommission
@@ -132,7 +141,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     }
     kpisEl.replaceChildren(kpiFrag);
 
-    // 2. Build Stepped SVG Chart
+    // 2. Build Linear Area SVG Chart
     const width = 560;
     const height = 232;
     const pad = { top: 14, right: 14, bottom: 26, left: 62 };
@@ -146,11 +155,11 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     const yMax = span === 0 ? (maxVal > 0 ? maxVal * 1.15 : 10) : maxVal + span * 0.12;
     const yRange = Math.max(0.0001, yMax - yMin);
 
-    const xAt = (idx) => (
-        series.length === 1
-            ? pad.left + plotW / 2
-            : pad.left + (idx / (series.length - 1)) * plotW
-    );
+    const firstTime = points[0].time;
+    const lastTime = points.at(-1).time;
+    const xAt = (idx) => firstTime === lastTime
+        ? pad.left + plotW / 2
+        : pad.left + ((points[idx].time - firstTime) / (lastTime - firstTime)) * plotW;
     const yAt = (val) => pad.top + plotH - ((val - yMin) / yRange) * plotH;
 
     const strokeColor = isCommission ? '#166044' : '#d13d22';
@@ -188,17 +197,21 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         svg.append(label);
     }
 
-    // Stepped path (matching AddLiveTag `changes_only=1` stepped semantics)
-    const coords = series.map((val, idx) => ({ x: xAt(idx), y: yAt(val), val, idx }));
-    let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
-    for (let i = 1; i < coords.length; i++) {
-        lineD += ` H ${coords[i].x.toFixed(1)} V ${coords[i].y.toFixed(1)}`;
-    }
-    if (coords.length === 1) {
-        lineD = `M ${pad.left} ${coords[0].y.toFixed(1)} H ${width - pad.right}`;
+    const coords = points.map((point, idx) => ({ ...point, x: xAt(idx), y: yAt(point.val) }));
+    const lineD = coords.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(' ');
+    if (coords.length > 1) {
+        const bottom = pad.top + plotH;
+        svg.append(createSvgElement('path', {
+            class: 'history-area',
+            d: `${lineD} L ${coords.at(-1).x} ${bottom} L ${coords[0].x} ${bottom} Z`,
+            fill: strokeColor,
+            'fill-opacity': '0.075',
+            stroke: 'none',
+        }));
     }
 
     svg.append(createSvgElement('path', {
+        class: 'history-line',
         d: lineD,
         fill: 'none',
         stroke: strokeColor,
@@ -207,21 +220,24 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         'stroke-linecap': 'round',
     }));
 
-    // X-axis first, middle, last dates
-    const xIndices = series.length === 1
-        ? [0]
-        : (series.length === 2 ? [0, 1] : [0, Math.floor((series.length - 1) / 2), series.length - 1]);
-    for (const idx of xIndices) {
-        const anchor = idx === 0 ? 'start' : (idx === series.length - 1 ? 'end' : 'middle');
+    // Calendar ticks remain evenly spaced even when observations are not.
+    const dateTicks = firstTime === lastTime
+        ? [{ time: firstTime, x: pad.left + plotW / 2, anchor: 'middle' }]
+        : [0, 0.5, 1].map(ratio => ({
+            time: firstTime + (lastTime - firstTime) * ratio,
+            x: pad.left + plotW * ratio,
+            anchor: ratio === 0 ? 'start' : ratio === 1 ? 'end' : 'middle',
+        }));
+    for (const tick of dateTicks) {
         const label = createSvgElement('text', {
-            x: xAt(idx).toFixed(1),
+            x: tick.x.toFixed(1),
             y: (height - 6).toFixed(1),
-            'text-anchor': anchor,
+            'text-anchor': tick.anchor,
             fill: '#57534e',
             'font-size': '12',
             class: 'num-tabular',
         });
-        label.textContent = formatShortDate(labels[idx]);
+        label.textContent = formatShortDate(new Date(tick.time).toISOString());
         svg.append(label);
     }
 
@@ -244,20 +260,31 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         stroke: strokeColor,
         'stroke-width': '2.5',
     });
-    svg.append(crosshair, activeDot);
-
-    // Render small points on each change node (up to 30 points for visual clarity)
-    if (coords.length <= 30) {
-        for (const pt of coords) {
+    // Only mark genuine extremes and the latest observation, avoiding visual clutter.
+    if (!isCommission && span > 0) {
+        for (const [value, color, kind] of [[minVal, '#166044', 'min'], [maxVal, '#b42318', 'max']]) {
+            const pt = coords.find(point => point.val === value);
             svg.append(createSvgElement('circle', {
-                cx: pt.x.toFixed(1),
-                cy: pt.y.toFixed(1),
-                r: '2.5',
-                fill: strokeColor,
-                opacity: '0.7',
+                class: `history-extreme history-extreme-${kind}`,
+                cx: pt.x, cy: pt.y, r: 3.5, fill: color, stroke: '#fff', 'stroke-width': 1,
             }));
         }
     }
+    const latest = coords.at(-1);
+    svg.append(createSvgElement('circle', {
+        class: 'history-latest', cx: latest.x, cy: latest.y, r: 3.5,
+        fill: strokeColor, stroke: '#fff', 'stroke-width': 1,
+    }));
+    const latestLabel = createSvgElement('text', {
+        class: 'history-latest-label',
+        x: latest.x - 7,
+        y: latest.y < pad.top + 20 ? latest.y + 18 : latest.y - 9,
+        'text-anchor': 'end',
+        fill: strokeColor, 'font-size': 13, 'font-weight': 650,
+        stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke',
+    });
+    latestLabel.textContent = isCommission ? formatPct(latest.val) : formatVnd(latest.val);
+    svg.append(latestLabel, crosshair, activeDot);
 
     let activeIndex = coords.length - 1;
 
@@ -271,9 +298,9 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
 
         const dateText = formatFullDate(labels[activeIndex]);
         if (isCommission) {
-            const sellerP = chart.sellerRatePercent?.[activeIndex];
-            const shopeeP = chart.shopeeRatePercent?.[activeIndex];
-            const commVnd = chart.commission?.[activeIndex];
+            const sellerP = chart.sellerRatePercent?.[pt.sourceIndex];
+            const shopeeP = chart.shopeeRatePercent?.[pt.sourceIndex];
+            const commVnd = chart.commission?.[pt.sourceIndex];
             const parts = [formatPct(pt.val)];
             if (sellerP != null || shopeeP != null) {
                 parts.push(`Shop ${formatPct(sellerP ?? 0)} + Sàn ${formatPct(shopeeP ?? 0)}`);
@@ -281,9 +308,15 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             if (commVnd > 0) parts.push(formatVnd(commVnd));
             readoutEl.textContent = `${dateText} · ${parts.join(' · ')}`;
         } else {
-            const disc = Number(chart.discountPercent?.[activeIndex] || 0);
+            const disc = Number(chart.discountPercent?.[pt.sourceIndex] || 0);
             const parts = [formatVnd(pt.val)];
             if (disc > 0) parts.push(`Giảm ${disc}%`);
+            const previous = coords[activeIndex - 1];
+            if (previous) {
+                const change = pt.val - previous.val;
+                const signed = change > 0 ? '+' : change < 0 ? '−' : '';
+                parts.push(change === 0 ? 'Không đổi so với mốc trước' : `${signed}${formatVnd(Math.abs(change))} so với mốc trước`);
+            }
             readoutEl.textContent = `${dateText} · ${parts.join(' · ')}`;
         }
     }
@@ -304,7 +337,9 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         return closest;
     }
 
-    svg.addEventListener('pointermove', (event) => selectIndex(indexFromClientX(event.clientX)));
+    svg.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'mouse' || event.buttons) selectIndex(indexFromClientX(event.clientX));
+    });
     svg.addEventListener('pointerdown', (event) => selectIndex(indexFromClientX(event.clientX)));
     chartHostEl.onkeydown = (event) => {
         if (event.key === 'ArrowLeft') {
@@ -331,7 +366,21 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             ? `Chuỗi hoa hồng ${rangeDays} ngày đã chuẩn hóa theo tier tài khoản trong Cài đặt.`
             : (payload.notice || `Chuỗi hoa hồng ${rangeDays} ngày (nhập base_rate trong Cài đặt để chuẩn hóa theo tier).`);
     } else {
-        footnoteEl.textContent = `Hiển thị ${coords.length} mốc biến động giá trong ${rangeDays} ngày gần nhất. Di chuột hoặc bấm phím mũi tên để xem từng mốc.`;
+        const position = span > 0 ? (latest.val - minVal) / span : null;
+        const [status, tone] = coords.length === 1 ? ['Chưa đủ mốc để đánh giá', 'neutral']
+            : position === null ? ['Giá không đổi', 'neutral']
+            : position <= 0.15 ? ['Giá rất tốt', 'very-good']
+            : position <= 0.35 ? ['Giá tốt', 'good']
+            : position <= 0.65 ? ['Giá trung bình', 'neutral']
+            : position <= 0.85 ? ['Giá khá cao', 'warning'] : ['Giá cao', 'high'];
+        const badge = document.createElement('strong');
+        badge.className = 'history-price-assessment';
+        badge.dataset.tone = tone;
+        badge.textContent = status;
+        const detail = minVal > 0 && span > 0
+            ? ` · Cao hơn đáy ${formatPct((latest.val - minVal) / minVal * 100)}, thấp hơn đỉnh ${formatPct((maxVal - latest.val) / maxVal * 100)}.`
+            : '.';
+        footnoteEl.replaceChildren(badge, document.createTextNode(`${detail} Dựa trên ${coords.length} mốc ghi nhận trong ${rangeDays} ngày; không dự báo giá. Chạm, di chuột hoặc dùng phím mũi tên để xem từng mốc.`));
     }
 
     return true;

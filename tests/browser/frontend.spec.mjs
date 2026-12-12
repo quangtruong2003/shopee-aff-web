@@ -1221,9 +1221,25 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     expect(Math.abs(chartSkeleton.width - chart.width)).toBeLessThan(3);
     expect(Math.abs(chartSkeleton.height - chart.height)).toBeLessThan(3);
     await expect(page.locator('#historyReadout')).toContainText('01/12/2026');
+    await expect(page.locator('#historyReadout')).toContainText('−15.000đ');
+    await expect(page.locator('.history-price-assessment')).toHaveText('Giá rất tốt');
+    await expect(page.locator('.history-area')).toHaveCount(1);
+    await expect(page.locator('.history-extreme-min')).toHaveCount(1);
+    await expect(page.locator('.history-extreme-max')).toHaveCount(1);
+    const line = await page.locator('.history-line').getAttribute('d');
+    expect(line).not.toMatch(/[HV]/);
+    const x = [...line.matchAll(/[ML] ([\d.]+) [\d.]+/g)].map(match => Number(match[1]));
+    expect(x).toHaveLength(3);
+    // The second sample occurs 25 days into a 72-day observation span.
+    expect((x[1] - x[0]) / (x[2] - x[0])).toBeCloseTo(25 / 72, 3);
     await page.locator('#historyChartHost').focus();
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('#historyReadout')).toContainText('15/10/2026');
+    await expect(page.locator('#historyReadout')).toContainText('−24.000đ');
+    await page.keyboard.press('Home');
+    await expect(page.locator('#historyReadout')).toContainText('20/09/2026');
+    await page.keyboard.press('End');
+    await expect(page.locator('#historyReadout')).toContainText('01/12/2026');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
 });
 
