@@ -61,7 +61,7 @@ artisan(['tinker', '--execute', [
     "App\\Models\\AffiliateAccount::create(['name' => 'Browser fixture', 'affiliate_id' => '17335480149', 'is_active' => true]);",
     "foreach (['desktop', 'tablet', 'mobile'] as $device) {",
     "$admin = App\\Models\\User::factory()->create(['email' => \"browser-admin-{$device}@example.test\", 'password' => 'browser-fixture-123', 'is_admin' => true]);",
-    "$admin->saveAppAuthenticationSecret(ParagonIE\\ConstantTime\\Base32::encodeUpperUnpadded(substr(hash('sha256', 'browser-passkey-'.$device, true), 0, 20)));",
+    "if ($device === 'tablet') { $admin->forceFill(['admin_passkey_disabled_at' => now()])->save(); }",
     "$user = App\\Models\\User::factory()->acceptedTerms()->create(['email' => \"browser-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
     "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504028', 'item_name' => 'Bình giữ nhiệt inox 600 ml', 'payout_status' => 'pending', 'shopee_status' => 'Pending', 'order_amount_vnd' => 129000, 'cashback_rate_percent' => 70, 'cashback_amount_vnd' => 14000, 'ordered_at' => now()->subDay()]);",
     "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-SECOND-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504029', 'item_name' => 'Cáp sạc thử nghiệm', 'payout_status' => 'ready', 'shopee_status' => 'Completed', 'order_amount_vnd' => 90000, 'cashback_amount_vnd' => 9000, 'ordered_at' => now()->subDay()]);",

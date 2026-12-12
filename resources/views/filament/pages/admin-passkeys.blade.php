@@ -1,10 +1,6 @@
 <x-filament-panels::page>
     @vite('resources/js/admin-passkeys.js')
 
-    @if ($passkeysEnabled && ! $passkeySession)
-        <div class="admin-security-notice" role="status">Bạn đang ở phiên khôi phục bằng mật khẩu và TOTP. Hãy đăng xuất và xác minh bằng passkey để truy cập các chức năng quản trị khác.</div>
-    @endif
-
     <x-filament::section>
         <x-slot name="heading">Phương thức đăng nhập</x-slot>
         <x-slot name="description">Quản lý bảo mật riêng cho tài khoản quản trị này.</x-slot>
@@ -16,33 +12,34 @@
                 </div>
                 <span class="admin-security-badge" data-active="{{ $passkeysEnabled ? 'true' : 'false' }}">{{ $passkeysEnabled ? 'Đang bật' : 'Chưa bật' }}</span>
             </div>
-            @if ($passkeys->isNotEmpty() || ! $passkeysDisabled)
+            @if ($passkeys->isNotEmpty())
                 <form data-admin-passkey="status" action="{{ route('filament.admin.passkeys.status') }}" method="post" class="admin-security-form">
                     @csrf
                     <input type="hidden" name="enabled" value="{{ $passkeysDisabled ? '1' : '0' }}">
-                    @if ($passkeys->isNotEmpty())
-                        <label class="block space-y-2">
-                            <span>Mật khẩu quản trị hiện tại</span>
-                            <x-filament::input.wrapper>
-                                <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
-                            </x-filament::input.wrapper>
-                        </label>
-                        <x-filament::button type="submit" :color="$passkeysEnabled ? 'gray' : 'primary'" :disabled="$passkeysEnabled && ! $passkeySession">{{ $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey' }}</x-filament::button>
-                        @if ($passkeysEnabled)
-                            <p class="admin-security-muted">Để tắt, hãy xác minh bằng passkey trong vòng 5 phút và nhập mật khẩu. Mật khẩu và TOTP luôn được giữ lại.</p>
-                        @endif
-                        <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
-                    @else
-                        <p class="admin-security-muted">Đăng ký khóa đầu tiên bên dưới để bật passkey.</p>
+                    <label class="block space-y-2">
+                        <span>Mật khẩu quản trị hiện tại</span>
+                        <x-filament::input.wrapper>
+                            <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
+                        </x-filament::input.wrapper>
+                    </label>
+                    <x-filament::button type="submit" :color="$passkeysEnabled ? 'gray' : 'primary'" :disabled="$passkeysEnabled && ! $passkeySession">{{ $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey' }}</x-filament::button>
+                    @if ($passkeysEnabled)
+                        <p class="admin-security-muted">Để tắt, hãy xác minh bằng passkey trong vòng 5 phút và nhập mật khẩu. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
                     @endif
+                    <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
                 </form>
+            @else
+                <div>
+                    <x-filament::button tag="a" href="#register-passkey">Bật passkey</x-filament::button>
+                    <p class="admin-security-muted">Đăng ký passkey đầu tiên để bật. Bạn có thể bỏ qua và tiếp tục dùng mật khẩu.</p>
+                </div>
             @endif
             <div class="admin-security-row admin-security-divider">
                 <div>
-                    <strong>Mật khẩu và TOTP</strong>
-                    <p class="admin-security-muted">Phương thức dự phòng bắt buộc cho tài khoản quản trị.</p>
+                    <strong>Mật khẩu</strong>
+                    <p class="admin-security-muted">Luôn có thể đăng nhập bằng mật khẩu, kể cả khi đã bật passkey.</p>
                 </div>
-                <span class="admin-security-badge" data-active="true">Bắt buộc</span>
+                <span class="admin-security-badge" data-active="true">Khả dụng</span>
             </div>
             <div class="admin-security-row admin-security-divider">
                 <div>
@@ -76,9 +73,9 @@
 
     <x-filament::section>
         <x-slot name="heading">Thêm passkey</x-slot>
-        <x-slot name="description">Dùng Windows Hello, Touch ID hoặc khóa bảo mật. Nên đăng ký thêm một passkey trên thiết bị dự phòng.</x-slot>
+        <x-slot name="description">Dùng Windows Hello, Face ID, Touch ID, trình quản lý passkey của Chrome hoặc Android, hoặc khóa bảo mật. Trình duyệt sẽ mở hộp thoại xác thực của thiết bị.</x-slot>
 
-        <form data-admin-passkey="register"
+        <form id="register-passkey" data-admin-passkey="register"
             data-options-url="{{ route('filament.admin.passkeys.registration-options') }}"
             action="{{ route('filament.admin.passkeys.register') }}" method="post" class="space-y-4">
             @csrf

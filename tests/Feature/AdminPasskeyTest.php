@@ -18,7 +18,6 @@ class AdminPasskeyTest extends TestCase
             ->assertUnprocessable();
 
         $admin = User::factory()->create(['is_admin' => true]);
-        $admin->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
         $admin->passkeys()->create(['name' => 'Key', 'credential_id' => Base64UrlSafe::encodeUnpadded('fixture-key-one'), 'credential' => []]);
         $this->withSession(['admin.passkey_account' => ['id' => $admin->id, 'version' => 0, 'expires' => now()->addMinute()->timestamp]])
             ->postJson(route('filament.admin.passkeys.login-options'))
@@ -32,7 +31,7 @@ class AdminPasskeyTest extends TestCase
         $this->get('/user/passkeys/options')->assertNotFound();
     }
 
-    public function test_recovery_can_manage_own_credentials_after_reauthentication_but_cannot_access_dashboard(): void
+    public function test_password_session_can_access_dashboard_and_manage_only_own_credentials(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $other = User::factory()->create(['is_admin' => true]);
@@ -40,7 +39,7 @@ class AdminPasskeyTest extends TestCase
         $foreign = $other->passkeys()->create(['name' => 'Private key label', 'credential_id' => Base64UrlSafe::encodeUnpadded('fixture-key-two'), 'credential' => []]);
         $this->actingAsVerifiedAdmin($admin);
 
-        $this->get('/admin')->assertRedirect(route('filament.admin.pages.passkeys'));
+        $this->get('/admin')->assertOk();
         $this->get(route('filament.admin.pages.passkeys'))->assertOk()->assertDontSee($foreign->name);
 
         $this->postJson(route('filament.admin.passkeys.registration-options'), ['confirmation_password' => 'wrong'])
