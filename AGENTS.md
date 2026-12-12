@@ -163,3 +163,9 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+# Project CI/CD completion gate
+
+- After every push, monitor the exact commit's GitHub Actions checks until they reach a terminal state. Read failed job logs, fix the underlying issue, rerun relevant local checks, push the fix, and monitor the new run.
+- Do not merge a pull request with failed or pending required checks. After merging, monitor the deployment workflow and verify the active production release and relevant smoke tests before reporting deployment success.
+- Never disable, skip, weaken or bypass a failing check to obtain a green run. If an external blocker prevents completion, report the exact run and remaining blocker explicitly.

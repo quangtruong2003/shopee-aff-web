@@ -249,6 +249,10 @@ test('fullscreen navigation preserves scroll, traps focus and closes at the desk
     await expect(menu).toBeHidden();
     await expect(toggle).toBeHidden();
     await expect(page.locator('.desktop-nav')).toBeVisible();
+    // CSS can hide the menu before the breakpoint listener finishes restoring state.
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).not.toHaveAttribute('data-open', '');
+    await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
     await page.setViewportSize({ width: 1194, height: 834 });
     await expect(toggle).toBeVisible();
     await expect(page.locator('.desktop-nav')).toBeHidden();

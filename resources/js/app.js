@@ -641,8 +641,9 @@ function initSiteMenu() {
             first?.focus();
         }
     });
-    desktopNavigation.addEventListener('change', (event) => {
-        if (event.matches) closeSiteMenu({ instant: true, restoreFocus: false });
+    desktopNavigation.addEventListener('change', () => {
+        // A queued desktop transition may arrive after the viewport has returned to mobile.
+        if (desktopNavigation.matches) closeSiteMenu({ instant: true, restoreFocus: false });
     });
 }
 
