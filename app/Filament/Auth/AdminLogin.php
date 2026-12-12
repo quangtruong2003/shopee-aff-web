@@ -2,6 +2,7 @@
 
 namespace App\Filament\Auth;
 
+use App\Http\Middleware\AdminSessionSecurity;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
@@ -21,12 +22,7 @@ class AdminLogin extends Login
         $response = parent::authenticate();
 
         if ($response !== null) {
-            $user = Filament::auth()->user();
-            session()->put('admin.authentication', [
-                'id' => $user->getAuthIdentifier(),
-                'password' => hash('sha256', (string) $user->getAuthPassword()),
-                'expires' => now()->addMinutes(30)->timestamp,
-            ]);
+            AdminSessionSecurity::record(session()->driver(), Filament::auth()->user());
         }
 
         return $response;
