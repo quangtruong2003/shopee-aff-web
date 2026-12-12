@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\VoucherFeed;
+use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -153,6 +154,31 @@ class VoucherIntegrationTest extends TestCase
         $this->get(route('vouchers.index', ['status' => 'unknown', 'q' => 'CONFLICT']))->assertOk()->assertSee('Thời hạn giữa các bản ghi không thống nhất.')->assertSee('data-voucher-id="conflict-a"', false)->assertSee('data-voucher-id="conflict-b"', false);
         $this->get(route('vouchers.index', ['q' => '50k']))->assertOk()->assertSee('SAME50')->assertDontSee('LARGE');
         $this->get(route('vouchers.index', ['status' => 'expired']))->assertOk()->assertSee('Hết lượt')->assertSee('Hết hạn')->assertSee('USED50')->assertSee('TIME50')->assertDontSee('data-copy-text="USED50"', false);
+    }
+
+    public function test_large_catalog_preserves_first_id_and_offer_deduplication(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'fixture', 'vouchers.addlivetag_enabled' => false]);
+        $base = [
+            'title' => 'Giảm giá toàn sàn', 'description' => '',
+            'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHour()->timestamp,
+        ];
+        $items = [];
+        for ($i = 0; $i < 7000; $i++) {
+            $items[] = ['id' => 'offer-'.$i, 'code' => 'CODE'.$i, ...$base];
+        }
+        $items[] = ['id' => 'offer-0', 'code' => 'REPLACEMENT', ...$base];
+        $items[] = ['id' => 'duplicate-offer', 'code' => 'CODE0', ...$base];
+        VoucherFeed::create(['source' => 'accesstrade', 'synced_at' => now(), 'items' => $items]);
+
+        $catalog = app(VoucherCatalog::class)->snapshot(app(VoucherSyncService::class))['items'];
+        $this->assertCount(7000, $catalog);
+        $this->assertSame('CODE0', $catalog->firstWhere('id', 'offer-0')['code']);
+        $this->assertFalse($catalog->contains('id', 'duplicate-offer'));
+        $this->get(route('vouchers.index', ['q' => 'CODE6999']))->assertOk()->assertSee('CODE6999');
+        $this->travel(31)->minutes();
+        $this->assertSame('unknown', app(VoucherCatalog::class)->snapshot(app(VoucherSyncService::class))['items']->first()['status']);
     }
 
     public function test_disabled_sources_do_not_make_requests_or_publish_old_snapshots(): void
