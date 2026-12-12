@@ -7,6 +7,7 @@ use App\Models\ProductSeoSnapshot;
 use App\Services\AddLiveTagClient;
 use DateTimeImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class RefreshSeoProducts extends Command
@@ -30,14 +31,24 @@ class RefreshSeoProducts extends Command
 
             return self::FAILURE;
         }
+        $candidates = collect($feed['items'])->filter(fn (array $item): bool => preg_match('/^\d{5,20}$/D', (string) ($item['item_id'] ?? '')) === 1
+            && preg_match('/^\d{1,20}$/D', (string) ($item['shop_id'] ?? '')) === 1
+            && mb_strlen(trim((string) ($item['name'] ?? ''))) >= 5)->unique('item_id')->sortBy('item_id', SORT_STRING)->values();
+        if ($candidates->isEmpty()) {
+            $this->info('Không có sản phẩm đủ dữ liệu đầu vào.');
+
+            return self::SUCCESS;
+        }
+        $cursorKey = 'seo.product-refresh.cursor.v1';
+        $size = $candidates->count();
+        $offset = max(0, (int) Cache::get($cursorKey, 0)) % $size;
+        $candidates = $candidates->slice($offset)->concat($candidates->take($offset))->take($limit);
+        Cache::forever($cursorKey, ($offset + $candidates->count()) % $size);
         $count = 0;
-        foreach (array_slice($feed['items'], 0, $limit) as $item) {
+        foreach ($candidates as $item) {
             $id = (string) ($item['item_id'] ?? '');
             $shop = (string) ($item['shop_id'] ?? '');
             $name = trim((string) ($item['name'] ?? ''));
-            if (! preg_match('/^\d{5,20}$/D', $id) || ! preg_match('/^\d{1,20}$/D', $shop) || mb_strlen($name) < 5) {
-                continue;
-            }
             $result = $client->getPriceCommissionHistory($id, 'price', 90, changesOnly: true);
             if (! $result['ok'] || $result['status'] !== 'success') {
                 continue;

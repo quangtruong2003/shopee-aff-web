@@ -33,6 +33,25 @@ class SeoExpansionTest extends TestCase
         $this->get('https://hoantienshopee.online/sitemap-pages.xml')->assertOk()->assertDontSee('<loc>https://hoantienshopee.online/</loc>', false);
     }
 
+    public function test_dynamic_sitemap_groups_respect_noindex_overrides(): void
+    {
+        $category = ArticleCategory::factory()->create();
+        $article = Article::factory()->published()->create(['article_category_id' => $category->id]);
+        ProductSeoSnapshot::factory()->create();
+        $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()
+            ->assertSee('sitemap-articles.xml')->assertSee('sitemap-categories.xml')->assertSee('sitemap-products.xml');
+        foreach (['articles.show', 'articles.category', 'seo.price.show'] as $route) {
+            SeoMetadata::factory()->create(['route_name' => $route, 'noindex' => true]);
+        }
+        $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()
+            ->assertDontSee('sitemap-articles.xml')->assertDontSee('sitemap-categories.xml')->assertDontSee('sitemap-products.xml');
+        $this->get('https://hoantienshopee.online/huong-dan/'.$article->slug)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
+        $this->get('https://hoantienshopee.online/huong-dan/danh-muc/'.$category->slug)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
+        foreach (['articles', 'categories', 'products'] as $group) {
+            $this->get('https://hoantienshopee.online/sitemap-'.$group.'.xml')->assertNotFound();
+        }
+    }
+
     public function test_redirects_are_limited_to_known_public_routes(): void
     {
         SeoRedirect::factory()->create(['source_path' => '/old-guide', 'target_route' => 'articles.index']);
@@ -89,6 +108,7 @@ class SeoExpansionTest extends TestCase
         ]);
         $this->get($url)->assertOk()->assertSee('TESTSHIP')->assertHeaderMissing('X-Robots-Tag')->assertSee('rel="canonical" href="'.$url.'"', false);
         $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertOk()->assertSee($url);
+        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee')->assertOk()->assertSee('href="'.$url.'"', false);
         $this->travel(31)->minutes();
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
         $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertNotFound();
@@ -111,7 +131,10 @@ class SeoExpansionTest extends TestCase
                 ]],
             ]),
         ]);
-        $this->artisan('seo:refresh-products', ['--limit' => 2])->assertSuccessful();
+        $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
+        $this->assertDatabaseCount('product_seo_snapshots', 1);
+        $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/price-tracking/history.php') && ($request['item_ids'] ?? null) === '999999999');
         $this->assertDatabaseCount('product_seo_snapshots', 1);
         $product = ProductSeoSnapshot::query()->firstOrFail();
         $this->assertSame('123456789', $product->item_id);
@@ -169,16 +192,41 @@ class SeoExpansionTest extends TestCase
         $this->assertSame([$origin.'/huong-dan/published-indexnow'], Http::recorded()->last()[0]['urlList']);
     }
 
+    public function test_seeded_guide_publishing_requires_apply_and_preserves_edited_or_archived_content(): void
+    {
+        $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
+        $edited = Article::query()->where('slug', 'hoan-tien-shopee-la-gi')->firstOrFail();
+        $edited->update(['body' => 'Nội dung riêng của quản trị']);
+        $archived = Article::query()->where('slug', 'cach-mua-hang-shopee-duoc-hoan-tien')->firstOrFail();
+        $archived->update(['status' => 'archived']);
+        $this->artisan('seo:publish-seeded-guides')->assertSuccessful();
+        $this->assertSame(0, Article::query()->publiclyVisible()->count());
+        $this->artisan('seo:publish-seeded-guides', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(12, Article::query()->publiclyVisible()->count());
+        $this->assertSame('draft', $edited->fresh()->status);
+        $this->assertSame('Nội dung riêng của quản trị', $edited->fresh()->body);
+        $this->assertSame('archived', $archived->fresh()->status);
+        $this->get('https://hoantienshopee.online/sitemap-articles.xml')->assertOk()
+            ->assertSee('vi-sao-don-hang-khong-duoc-hoan-tien')->assertDontSee('hoan-tien-shopee-la-gi');
+        $published = Article::query()->where('slug', 'vi-sao-don-hang-khong-duoc-hoan-tien')->firstOrFail();
+        $this->assertTrue($published->reviewed);
+        $publishedAt = $published->published_at;
+        $this->travel(1)->hour();
+        $this->artisan('seo:publish-seeded-guides', ['--apply' => true])->assertSuccessful();
+        $this->assertSame(12, Article::query()->publiclyVisible()->count());
+        $this->assertTrue($publishedAt->eq($published->fresh()->published_at));
+    }
+
     public function test_deploy_article_seeder_is_idempotent_and_never_overwrites_reviewed_content(): void
     {
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
-        $this->assertDatabaseCount('articles', 10);
+        $this->assertDatabaseCount('articles', 20);
         $this->assertDatabaseCount('article_categories', 3);
         $this->assertSame(0, Article::query()->publiclyVisible()->count());
         $article = Article::query()->where('slug', 'cach-tao-link-hoan-tien-shopee')->firstOrFail();
         $article->update(['title' => 'Tiêu đề do quản trị chỉnh sửa', 'status' => 'published', 'reviewed' => true, 'published_at' => now()->subMinute()]);
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
-        $this->assertDatabaseCount('articles', 10);
+        $this->assertDatabaseCount('articles', 20);
         $this->assertSame('Tiêu đề do quản trị chỉnh sửa', $article->fresh()->title);
         $this->assertSame(1, Article::query()->publiclyVisible()->count());
     }

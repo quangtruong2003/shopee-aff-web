@@ -39,7 +39,7 @@ class SeoManager
     public function override(Request $request): ?SeoMetadata
     {
         $route = $request->route()?->getName();
-        if (! isset(config('seo.pages')[$route]['title'])) {
+        if (! isset(config('seo.pages')[$route])) {
             return null;
         }
         if (! $request->attributes->has('seo_override')) {
@@ -144,7 +144,7 @@ class SeoManager
         $schema = [];
         $article = $request->attributes->get('seo_article');
         $product = $request->attributes->get('seo_product');
-        $override = $this->override($request);
+        $override = isset($page['title']) ? $this->override($request) : null;
 
         if ($indexable && $request->routeIs('converter.index')) {
             $schema = [
@@ -166,6 +166,7 @@ class SeoManager
                 'dateModified' => $article->updated_at->toIso8601String(),
                 'mainEntityOfPage' => $this->canonical($request),
                 'inLanguage' => 'vi-VN',
+                'publisher' => ['@type' => 'Organization', '@id' => $this->origin().'/#organization', 'name' => $brand, 'url' => $this->origin().'/', 'logo' => $this->origin().'/brand/logo-512.png'],
                 ...($article->author_name ? ['author' => ['@type' => 'Person', 'name' => $article->author_name]] : []),
             ];
         }
@@ -221,19 +222,27 @@ class SeoManager
             'products' => [],
             'vouchers' => [],
         ];
-        foreach (Article::query()->publiclyVisible()->orderBy('id')->limit(50000)->get(['slug', 'updated_at']) as $article) {
-            $groups['articles'][] = ['url' => $this->origin().'/huong-dan/'.rawurlencode($article->slug), 'lastmod' => $article->updated_at->toAtomString()];
+        if (! in_array('articles.show', $excluded, true)) {
+            foreach (Article::query()->publiclyVisible()->orderBy('id')->limit(50000)->get(['slug', 'updated_at']) as $article) {
+                $groups['articles'][] = ['url' => $this->origin().'/huong-dan/'.rawurlencode($article->slug), 'lastmod' => $article->updated_at->toAtomString()];
+            }
         }
-        foreach (ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->limit(50000)->get(['slug', 'item_id', 'updated_at']) as $product) {
-            $groups['products'][] = ['url' => $this->origin().'/lich-su-gia-shopee/'.$product->publicSlug(), 'lastmod' => $product->updated_at->toAtomString()];
+        if (! in_array('seo.price.show', $excluded, true)) {
+            foreach (ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->limit(50000)->get(['slug', 'item_id', 'updated_at']) as $product) {
+                $groups['products'][] = ['url' => $this->origin().'/lich-su-gia-shopee/'.$product->publicSlug(), 'lastmod' => $product->updated_at->toAtomString()];
+            }
         }
-        foreach (ArticleCategory::query()->whereHas('articles', fn ($query) => $query->publiclyVisible())->orderBy('id')->limit(50000)->get(['slug', 'updated_at']) as $category) {
-            $groups['categories'][] = ['url' => $this->origin().'/huong-dan/danh-muc/'.rawurlencode($category->slug), 'lastmod' => null];
+        if (! in_array('articles.category', $excluded, true)) {
+            foreach (ArticleCategory::query()->whereHas('articles', fn ($query) => $query->publiclyVisible())->orderBy('id')->limit(50000)->get(['slug', 'updated_at']) as $category) {
+                $groups['categories'][] = ['url' => $this->origin().'/huong-dan/danh-muc/'.rawurlencode($category->slug), 'lastmod' => null];
+            }
         }
-        $eligible = app(VoucherCatalog::class)->eligibleCategories(app(VoucherSyncService::class));
-        foreach (config('seo.voucher_categories') as $slug => $landing) {
-            if (in_array($landing['category'], $eligible, true)) {
-                $groups['vouchers'][] = ['url' => $this->origin().'/ma-giam-gia-shopee/'.$slug, 'lastmod' => null];
+        if (! in_array('vouchers.category', $excluded, true)) {
+            $eligible = app(VoucherCatalog::class)->eligibleCategories(app(VoucherSyncService::class));
+            foreach (config('seo.voucher_categories') as $slug => $landing) {
+                if (in_array($landing['category'], $eligible, true)) {
+                    $groups['vouchers'][] = ['url' => $this->origin().'/ma-giam-gia-shopee/'.$slug, 'lastmod' => null];
+                }
             }
         }
 

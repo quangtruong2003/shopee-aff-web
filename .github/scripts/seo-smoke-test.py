@@ -6,7 +6,8 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
+from collections import defaultdict
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://hoantienshopee.online").rstrip("/")
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -30,12 +31,19 @@ class Head(HTMLParser):
     def __init__(self):
         super().__init__()
         self.canonical = []
+        self.links = set()
+        self.titles = []
+        self.in_title = False
         self.meta = {}
         self.schemas = []
         self.in_schema = False
         self.schema = ""
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "a" and attrs.get("href"):
+            self.links.add(attrs["href"])
+        if tag == "title":
+            self.in_title = True
         if tag == "link" and attrs.get("rel") == "canonical":
             self.canonical.append(attrs.get("href"))
         if tag == "meta":
@@ -44,9 +52,13 @@ class Head(HTMLParser):
             self.in_schema = True
             self.schema = ""
     def handle_data(self, data):
+        if self.in_title:
+            self.titles.append(data)
         if self.in_schema:
             self.schema += data
     def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
         if tag == "script" and self.in_schema:
             self.schemas.append(json.loads(self.schema))
             self.in_schema = False
@@ -57,6 +69,7 @@ def check_public(path):
     head = Head()
     head.feed(html)
     assert head.canonical == [BASE + path], (path, head.canonical)
+    assert "".join(head.titles).strip(), (path, "missing title")
     assert head.meta.get("description"), path
     assert "noindex" not in (head.meta.get("robots") or ""), path
     assert "noindex" not in headers.get("X-Robots-Tag", ""), path
@@ -78,6 +91,7 @@ def check():
     index = ET.fromstring(xml)
     children = [n.text for n in index.findall("s:sitemap/s:loc", NS)]
     assert BASE + "/sitemap-pages.xml" in children
+    all_locations = set()
     for url in children:
         assert url.startswith(BASE + "/sitemap-") and url.endswith(".xml"), url
         status, _, child_xml = fetch(url[len(BASE):])
@@ -85,10 +99,68 @@ def check():
         locations = [n.text for n in ET.fromstring(child_xml).findall("s:url/s:loc", NS)]
         assert len(locations) <= 50000 and len(locations) == len(set(locations)), url
         for location in locations:
+            assert location not in all_locations, (location, "duplicate across sitemaps")
+            all_locations.add(location)
             assert location.startswith(BASE + "/"), location
             assert not urlsplit(location).query and not urlsplit(location).fragment, location
             assert not urlsplit(location).path.startswith(("/admin", "/auth", "/api", "/wallet", "/orders", "/profile", "/login", "/register")), location
+    if "--crawl" in sys.argv[2:]:
+        audit(all_locations)
     print("SEO production smoke checks passed.")
+
+def audit(locations):
+    """Bounded public crawl: no auth, forms, queries or off-origin requests."""
+    limit = 60
+    ordered = sorted(locations)
+    # Always include the home page and fixed landing pages before dynamic URLs.
+    ordered.sort(key=lambda url: (urlsplit(url).path.count("/"), url))
+    sample = ordered[:limit]
+    titles = defaultdict(list)
+    descriptions = defaultdict(list)
+    graph = {}
+    for url in sample:
+        head = check_public(url[len(BASE):])
+        titles[" ".join("".join(head.titles).split()).casefold()].append(url)
+        descriptions[" ".join(head.meta["description"].split()).casefold()].append(url)
+        links = set()
+        for href in head.links:
+            absolute = urljoin(url, href)
+            parsed = urlsplit(absolute)
+            if parsed.scheme == "https" and parsed.netloc == urlsplit(BASE).netloc and not parsed.query:
+                links.add(parsed._replace(fragment="").geturl())
+        graph[url] = links
+    errors = []
+    for name, values in [("title", titles), ("description", descriptions)]:
+        errors.extend(f"Duplicate {name}: {', '.join(urls)}" for urls in values.values() if len(urls) > 1)
+    if len(sample) == len(locations):
+        reached = set()
+        pending = [BASE + "/"]
+        while pending:
+            url = pending.pop()
+            if url in reached or url not in graph:
+                continue
+            reached.add(url)
+            pending.extend(graph[url] & locations - reached)
+        errors.extend(f"Unreachable sitemap URL from home: {url}" for url in sorted(locations - reached))
+    else:
+        print(f"Orphan check skipped: only {len(sample)} of {len(locations)} URLs sampled.")
+    # Validate public editorial links that are not in the sitemap (e.g. removed article).
+    checked = set(locations)
+    for links in graph.values():
+        for url in sorted(links - checked):
+            path = urlsplit(url).path
+            if not path.startswith(("/huong-dan/", "/lich-su-gia-shopee/", "/ma-giam-gia-shopee/")):
+                continue
+            if len(checked - locations) >= limit:
+                break
+            checked.add(url)
+            status, headers, _ = fetch(path)
+            if status != 200 and not (status == 301 and headers.get("Location", "") in locations):
+                errors.append(f"Broken public editorial link ({status}): {url}")
+    print(f"SEO crawl checked {len(sample)}/{len(locations)} sitemap URLs and {len(checked - locations)} editorial links.")
+    if errors:
+        raise AssertionError("\n".join(errors))
+
 
 if __name__ == "__main__":
     check()

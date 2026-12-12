@@ -26,6 +26,15 @@
                     </a>
                 @endforeach
             </nav>
+            @if($search === '' && $type === 'all' && $status === 'all')
+                <nav class="flex flex-wrap gap-3 px-4 py-2 text-sm" aria-label="Chủ đề voucher">
+                    @foreach(config('seo.voucher_categories') as $slug => $topic)
+                        @if(($activeCategoryCounts[$topic['category']] ?? 0) > 0)
+                            <a class="text-link" href="{{ route('vouchers.category', ['slug' => $slug]) }}">{{ $topic['title'] }}</a>
+                        @endif
+                    @endforeach
+                </nav>
+            @endif
             <div class="voucher-toolbar">
                 <form action="{{ $landing ? route('vouchers.category', ['slug' => request()->route('slug')]) : route('vouchers.index') }}" method="GET" class="voucher-search">
                     <input type="hidden" name="category" value="{{ $category }}">
