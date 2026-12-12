@@ -26,6 +26,7 @@ const env = {
     CACHE_STORE: 'database',
     QUEUE_CONNECTION: 'sync',
     MAIL_MAILER: 'array',
+    WITHDRAWAL_OTP_FIXED_CODE: '123456',
     GOOGLE_CLIENT_ID: 'browser-fixture-client',
     GOOGLE_CLIENT_SECRET: 'browser-fixture-secret',
     TELEGRAM_BOT_USERNAME: 'BrowserFixtureBot',

@@ -133,7 +133,15 @@ class WalletController extends Controller
         }
         try {
             if (! $alreadyExists) {
-                $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, $validated['otp']);
+                try {
+                    $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, $validated['otp']);
+                } catch (DomainException $e) {
+                    // Concurrent duplicate submit: the twin request may have consumed
+                    // the OTP and created the withdrawal — replay it idempotently.
+                    if (! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
+                        throw $e;
+                    }
+                }
             }
             $withdrawal = $walletService->createWithdrawal(
                 $request->user(),

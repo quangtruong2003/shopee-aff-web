@@ -896,6 +896,10 @@ test('reviews a withdrawal before submission and restores focus on cancel', asyn
     await dialog.locator('#openWithdrawConfirmBtn').click();
     await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
     const confirm = dialog.locator('#confirmWithdrawSubmitBtn');
+    await dialog.getByRole('button', {name: 'Gửi mã', exact: true}).click();
+    await expect(dialog.locator('[data-wallet-otp-countdown]')).toContainText('Gửi lại mã sau');
+    await dialog.locator('#withdrawOtp').fill('123456');
+    await expect(confirm).toBeEnabled();
     let sends = 0;
     await page.route('**/wallet/withdraw', async route => {
         sends++;

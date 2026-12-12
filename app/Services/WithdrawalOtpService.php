@@ -36,7 +36,12 @@ class WithdrawalOtpService
             throw ValidationException::withMessages(['otp' => 'Chưa thể gửi mã xác thực qua email. Vui lòng thử lại sau.']);
         }
 
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        // Test seam for browser E2E (array mailer cannot deliver a real code):
+        // fixed code only honored in the testing environment.
+        $fixed = app()->environment('testing') ? (string) env('WITHDRAWAL_OTP_FIXED_CODE', '') : '';
+        $otp = preg_match('/^\d{6}$/', $fixed)
+            ? $fixed
+            : str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $sessionHash = hash('sha256', $request->session()->getId());
         $fingerprint = $this->profileSecurity->fingerprint($user->fresh());
         $payoutHash = $this->payoutHash($confirmation['bank'], $confirmation['number'], $confirmation['name'], $user->bank_changed_at?->timestamp);
