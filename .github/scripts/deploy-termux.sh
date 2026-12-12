@@ -36,8 +36,14 @@ if [[ -f "$release/$bank_migration" && ( -z "$previous" || ! -f "$previous/$bank
         printf 'A restore drill is required for the configured backup recipient before bank encryption\n' >&2
         exit 1
     }
+    services=("$PREFIX/var/service/php-fpm" "$PREFIX/var/service/shopee-queue" "$PREFIX/var/service/shopee-scheduler")
+    if ! sv -w 60 down "${services[@]}" || ! bash "$release/ops/backup-database.sh" "${previous:-$release}" "$release_id-quiesced"; then
+        if [[ -n "$previous" && ! -f "$app/.encrypted-bank-release-required" ]]; then
+            sv -w 60 up "${services[@]}"
+        fi
+        exit 1
+    fi
     touch "$app/.encrypted-bank-release-required"
-    sv -w 60 down "$PREFIX/var/service/php-fpm" "$PREFIX/var/service/shopee-queue" "$PREFIX/var/service/shopee-scheduler"
 fi
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction

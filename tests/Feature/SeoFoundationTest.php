@@ -45,15 +45,18 @@ class SeoFoundationTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'")
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
             ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only')
             ->assertHeaderMissing('Strict-Transport-Security');
         $this->production();
         $this->get('https://hoantienshopee.online/')->assertOk()
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
-        $this->get('https://hoantienshopee.online/login')->assertOk()
+        $response = $this->get('https://hoantienshopee.online/login')->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')
             ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+        $this->assertStringContainsString("default-src 'self'", $response->headers->get('Content-Security-Policy-Report-Only') ?? '');
     }
 
     public function test_local_and_unrecognized_hosts_are_noindex(): void

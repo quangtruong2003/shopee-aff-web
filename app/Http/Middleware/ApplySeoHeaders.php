@@ -34,11 +34,26 @@ class ApplySeoHeaders
         }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         if ($isHtml && ! $response->headers->has('Content-Security-Policy')) {
             $response->headers->set('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
         }
         if ($this->seo->isProductionHost($request) && $request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
+
+            if ($isHtml) {
+                $response->headers->set('Content-Security-Policy-Report-Only', implode('; ', [
+                    "default-src 'self'",
+                    "script-src 'self' https://www.googletagmanager.com https://telegram.org https://oauth.telegram.org",
+                    "style-src 'self' 'unsafe-inline'",
+                    "img-src 'self' data: https:",
+                    "font-src 'self' data:",
+                    "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com",
+                    'frame-src https://oauth.telegram.org',
+                    "form-action 'self'",
+                    "object-src 'none'",
+                ]));
+            }
         }
 
         return $response;

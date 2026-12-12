@@ -93,6 +93,17 @@ class TelegramBotTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
+    public function test_webhook_limits_requests_before_processing_updates(): void
+    {
+        Http::fake();
+        for ($request = 0; $request < 120; $request++) {
+            $this->postWebhook([])->assertUnprocessable();
+        }
+
+        $this->postWebhook([])->assertTooManyRequests();
+        Http::assertNothingSent();
+    }
+
     public function test_webhook_deduplicates_updates_and_rejects_mismatched_chat_identity(): void
     {
         Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
