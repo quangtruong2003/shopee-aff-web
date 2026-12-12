@@ -9,8 +9,9 @@
     </header>
     <div class="legal-document-grid">
         <nav aria-label="Mục lục" class="legal-toc">
-            <h2 class="section-title">Mục lục</h2>
-            <ol>
+            <h2 class="section-title legal-toc-heading">Mục lục</h2>
+            <button type="button" class="legal-toc-toggle" data-legal-toc-toggle aria-expanded="false" aria-controls="legal-toc-list"><span><strong>Mục lục</strong><span data-legal-current class="legal-current-label"></span></span><x-ui-icon name="chevron" /></button>
+            <ol id="legal-toc-list">
                 @foreach($document->sections as $section)
                     <li><a class="text-link" href="#section-{{ $loop->iteration }}">{{ $section['title'] }}</a></li>
                 @endforeach
