@@ -33,7 +33,8 @@ recover() {
     if (( status != 0 )); then
         if [[ -n "$previous" && ( ! -f "$app/.encrypted-bank-release-required" || -f "$previous/$bank_migration" ) ]]; then
             activate "$previous"
-            sv -w 30 restart "${workers[@]}" || printf 'Rollback worker restart failed\n' >&2
+            sv -w 30 restart "$PREFIX/var/service/shopee-queue" || printf 'Rollback queue restart failed\n' >&2
+            sv -w 180 restart "$PREFIX/var/service/shopee-scheduler" || printf 'Rollback scheduler restart failed\n' >&2
             bash "$ops/smoke-test.sh" http://127.0.0.1:8080 || printf 'Rollback origin health check failed\n' >&2
             bash "$ops/smoke-test.sh" https://hoantienshopee.online || printf 'Rollback public health check failed\n' >&2
         else
@@ -48,7 +49,10 @@ activate "$release"
 # Caddy resolves the document-root symlink for PHP-FPM.
 sv -w 30 up "$php_fpm"
 bash "$ops/smoke-test.sh" http://127.0.0.1:8080
-sv -w 30 restart "${workers[@]}"
+# The Termux scheduler can be mid schedule:run tick on TERM; give it a
+# longer window than the queue worker before declaring activation failed.
+sv -w 30 restart "$PREFIX/var/service/shopee-queue"
+sv -w 180 restart "$PREFIX/var/service/shopee-scheduler"
 bash "$ops/smoke-test.sh" https://hoantienshopee.online
 trap - EXIT
 printf 'Active release: %s\n' "$target"
