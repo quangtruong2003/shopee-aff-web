@@ -1040,16 +1040,25 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     const search = root.locator('.sp-search-bar');
     const sort = root.locator('.sp-sort-bar');
     const sidebar = root.locator('.sp-sidebar');
-    await page.evaluate(() => window.scrollTo(0, 450));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(450);
+    const results = root.locator('[data-deals-results]');
+    const scrollProducts = (top) => desktop ? results.evaluate((el, y) => { el.scrollTop = y; }, top) : page.evaluate(y => window.scrollTo(0, y), top);
+    const productScroll = () => desktop ? results.evaluate(el => el.scrollTop) : page.evaluate(() => window.scrollY);
+    await scrollProducts(450);
+    await expect.poll(productScroll).toBe(450);
     const before = await search.boundingBox();
+    expect(await search.evaluate(el => [window.getComputedStyle(el).borderTopWidth, window.getComputedStyle(el).borderBottomWidth, window.getComputedStyle(el, '::before').content])).toEqual(['1px', '1px', 'none']);
     const sortBefore = await sort.boundingBox();
     const cardBefore = await root.locator('.sp-card').nth(10).boundingBox();
     const headerBottom = await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().bottom);
     expect(before.y).toBeGreaterThanOrEqual(headerBottom - 1);
     expect(sortBefore.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
-    await page.evaluate(() => window.scrollTo(0, 750));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(750);
+    const sidebarScroll = desktop ? await sidebar.evaluate(el => el.scrollTop) : 0;
+    await scrollProducts(750);
+    await expect.poll(productScroll).toBe(750);
+    if (desktop) {
+        expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    }
     expect((await search.boundingBox()).y).toBeCloseTo(before.y, 0);
     expect((await sort.boundingBox()).y).toBeCloseTo(sortBefore.y, 0);
     expect((await root.locator('.sp-card').nth(10).boundingBox()).y).toBeLessThan(cardBefore.y - 250);
@@ -1057,6 +1066,14 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         const bounds = await sidebar.boundingBox();
         expect(bounds.y).toBeCloseTo(sortBefore.y, 0);
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
+        await results.hover();
+        await page.mouse.wheel(0, 3000);
+        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(750);
+        await results.evaluate(el => el.scrollTop = el.scrollHeight);
+        await page.mouse.wheel(0, 600);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        expect((await sidebar.boundingBox()).y).toBeCloseTo(bounds.y, 0);
+        expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
         await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
         await expect(sidebar.getByRole('button', { name: 'Áp dụng' })).toBeInViewport();
         await expect(sidebar.getByText('Mức 14')).toBeInViewport();
@@ -1073,6 +1090,46 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     });
 });
 
+test('product catalog automatically loads subsequent pages near the end and retries failures', async ({ page }, testInfo) => {
+    await page.goto('/san-deal-shopee');
+    const root = page.locator('[data-deals-root]');
+    const makeCards = (start, count) => Array.from({ length: count }, (_, i) => `<article class="sp-card" data-deal-card data-deal-key="1:${start+i}"><div class="sp-card-media"></div><div class="sp-card-body"><h3>Sản phẩm ${start+i}</h3></div></article>`).join('');
+    let page2Requests = 0;
+    let page3Requests = 0;
+    let fail = true;
+    await page.route(/\/san-deal-shopee\?.*partial=1/, route => {
+        const p = Number(new URL(route.request().url()).searchParams.get('page') || 1);
+        if (p === 2) { page2Requests++; if (fail) return route.fulfill({ status: 503 }); }
+        if (p === 3) page3Requests++;
+        const next = p < 3 ? `<a class="btn btn-secondary" data-deals-more data-deals-auto href="/san-deal-shopee?tab=products&amp;page=${p+1}">Xem thêm sản phẩm</a>` : '<span>Đã đến cuối danh sách</span>';
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<form class="sp-search-bar"><input class="sp-search-input"><button class="sp-search-btn">Tìm</button></form><div class="sp-storefront"><aside class="sp-sidebar">Bộ lọc</aside><div class="sp-main"><div class="sp-sort-bar">Sắp xếp</div><div class="deals-result-region" data-deals-results><div class="sp-grid">${makeCards(p === 1 ? 1 : p === 2 ? 50 : 99, 50)}</div><nav class="deals-pagination" data-ajax-pagination>${next}</nav></div></div></div>` });
+    });
+    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    const cards = root.locator('[data-deal-card]');
+    const results = root.locator('[data-deals-results]');
+    await expect(cards).toHaveCount(50);
+    await expect(root.getByText('Xem thêm sản phẩm', { exact: true })).toBeHidden();
+    expect(page2Requests).toBe(0);
+    const nearEnd = async () => {
+        if (testInfo.project.name === 'desktop') await results.evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight - 180; });
+        else await root.locator('[data-ajax-pagination]').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight - 180));
+    };
+    await nearEnd();
+    await expect(root.getByRole('link', { name: 'Thử lại', exact: true })).toBeVisible();
+    expect(page2Requests).toBe(1);
+    await expect(cards).toHaveCount(50);
+    fail = false;
+    await root.getByRole('link', { name: 'Thử lại', exact: true }).click();
+    await expect(cards).toHaveCount(99);
+    expect(page2Requests).toBe(2);
+    await expect(root.locator('[data-deal-key="1:50"]')).toHaveCount(1);
+    await nearEnd();
+    await expect(cards).toHaveCount(148);
+    await expect(root.getByText('Đã đến cuối danh sách')).toBeVisible();
+    expect(page3Requests).toBe(1);
+    await expect(root.locator('[data-deals-more]')).toHaveCount(0);
+});
+
 test('page entrance fades immediately and respects reduced motion', async ({ page }) => {
     await page.goto('/');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1082,7 +1139,7 @@ test('page entrance fades immediately and respects reduced motion', async ({ pag
         const animation = main.getAnimations()[0];
         return { busy: main.getAttribute('aria-busy'), keyframes: animation?.effect.getKeyframes().map(frame => Number(frame.opacity)), duration: animation?.effect.getTiming().duration };
     });
-    expect(entrance).toEqual({ busy: 'true', keyframes: [0.35, 1], duration: 260 });
+    expect(entrance).toEqual({ busy: 'true', keyframes: [0.04, 0.35, 1], duration: 440 });
     await expect(page.locator('[data-deals-root]')).toBeVisible();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const reduced = await page.evaluate(() => {

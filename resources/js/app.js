@@ -302,10 +302,25 @@ const ajaxControllers = new Map();
 const dealsSnapshots = new Map();
 let dealsViewUrl = '';
 
+const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 600px)');
+function sizeDealCatalog(root) {
+    const storefront = root.querySelector('.sp-storefront:has(> .sp-main > [data-deals-results])');
+    if (!storefront) return;
+    storefront.setAttribute('data-deals-catalog-pane', '');
+    const top = Math.ceil(storefront.getBoundingClientRect().top + window.scrollY);
+    storefront.style.setProperty('--deals-catalog-top', top + 'px');
+    const results = storefront.querySelector('[data-deals-results]');
+    if (root.hasAttribute('data-deals-root')) {
+        results.tabIndex = 0;
+        results.setAttribute('role', 'region');
+        results.setAttribute('aria-label', 'Danh sách sản phẩm');
+    }
+}
 function enhanceDeals() {
     const root = document.querySelector('[data-deals-root]');
     if (!root) return;
     root.classList.add('sp-deals-enhanced');
+    sizeDealCatalog(root);
     for (const img of root.querySelectorAll('.sp-card-img')) {
         if (img.complete && !img.naturalWidth) {
             img.hidden = true;
@@ -313,14 +328,15 @@ function enhanceDeals() {
         }
     }
     for (const node of root.querySelectorAll('[data-deal-preview], [data-deals-filter-open]')) { node.hidden = false; node.disabled = false; }
+    root.dispatchEvent(new Event('deals:rendered'));
 }
 
 function rememberDeals() {
     const root = document.querySelector('[data-deals-root]');
     const content = root?.querySelector('[data-ajax-content]');
-    if (!content || !dealsViewUrl || content.querySelector('[data-deals-pending], [data-deals-more-loading]') || content.getAttribute('aria-busy') === 'true') return;
+    if (!content || !dealsViewUrl || content.querySelector('[data-deals-pending], [data-deals-more-loading], [data-deals-loading-more]') || content.getAttribute('aria-busy') === 'true') return;
     dealsSnapshots.delete(dealsViewUrl);
-    dealsSnapshots.set(dealsViewUrl, { html: content.innerHTML, scroll: window.scrollY });
+    dealsSnapshots.set(dealsViewUrl, { html: content.innerHTML, scroll: window.scrollY, productScroll: content.querySelector('[data-deals-results]')?.scrollTop || 0 });
     while (dealsSnapshots.size > 6) dealsSnapshots.delete(dealsSnapshots.keys().next().value);
 }
 
@@ -338,6 +354,8 @@ function restoreDeals(url) {
     updateFilterTabs(container, url);
     dealsViewUrl = url.href;
     enhanceDeals();
+    const results = content.querySelector('[data-deals-results]');
+    if (results) results.scrollTop = snapshot.productScroll || 0;
     window.scrollTo({ top: snapshot.scroll, behavior: 'instant' });
     return true;
 }
@@ -553,7 +571,10 @@ export async function loadAjaxContainer(name, url, options = {}) {
         if (ajaxControllers.get(name) === controller) {
             ajaxControllers.delete(name);
             content.removeAttribute('aria-busy');
-            if (name === 'deals') rememberDeals();
+            if (name === 'deals') {
+                rememberDeals();
+                document.querySelector('[data-deals-root]')?.dispatchEvent(new Event('deals:rendered'));
+            }
             if (allSkeletons.length > 0) {
                 for (const el of allSkeletons) el.hidden = true;
                 stage.removeAttribute('data-loading');
@@ -794,9 +815,9 @@ function revealPageContent(main, pending = false) {
     // Fast responses share the running entrance animation instead of flashing twice.
     if (!pending && pageRevealAnimation?.playState === 'running') return;
     pageRevealAnimation?.cancel();
-    pageRevealAnimation = main.animate([{ opacity: pending ? 0.35 : 0.65 }, { opacity: 1 }], {
-        duration: pending ? 260 : 200,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    pageRevealAnimation = main.animate([{ opacity: 0.04 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1 }], {
+        duration: pending ? 440 : 320,
+        easing: 'cubic-bezier(0.33, 0, 0.25, 1)',
     });
 }
 
@@ -896,6 +917,7 @@ function showPageSkeleton(main, target, label = '') {
         if (paste) paste.hidden = !navigator.clipboard?.readText;
     }
     main.replaceChildren(shell);
+    if (type === 'deals') sizeDealCatalog(shell.querySelector('.deals-page'));
     revealPageContent(main, true);
     if (type === 'converter') initCashbackGuide();
     main.setAttribute('aria-busy', 'true');
@@ -3119,6 +3141,27 @@ function initDealsWorkspace() {
     let filterForm = null;
     let historyRequest = null;
     let moreRequest = null;
+    const supportsAutoPagination = typeof IntersectionObserver === 'function';
+    let autoPagination = null;
+    if (supportsAutoPagination) container.setAttribute('data-auto-pagination', '');
+    function observeMore() {
+        autoPagination?.disconnect();
+        autoPagination = null;
+        const link = container.querySelector('[data-deals-auto]:not([data-deals-retry])');
+        const pager = link?.closest('[data-ajax-pagination]');
+        if (!supportsAutoPagination || !pager || moreRequest || ajaxControllers.has('deals')) return;
+        const root = catalogPaneMedia.matches ? pager.closest('[data-deals-catalog-pane] [data-deals-results]') : null;
+        const observer = new IntersectionObserver(entries => {
+            if (autoPagination !== observer || moreRequest || ajaxControllers.has('deals')) return;
+            if (entries.some(entry => entry.isIntersecting) && link.isConnected) {
+                observer.disconnect();
+                loadMore(link);
+            }
+        }, { root, rootMargin: '0px 0px 400px 0px' });
+        autoPagination = observer;
+        observer.observe(pager);
+    }
+    container.addEventListener('deals:rendered', observeMore);
     let activePreview = null;
     let previewDays = 90;
     const historyCache = new Map();
@@ -3144,8 +3187,14 @@ function initDealsWorkspace() {
         if (desktop.matches && disclosure) disclosure.open = true;
     };
     desktop.addEventListener('change', onResize);
+    const resizeCatalog = () => { sizeDealCatalog(container); observeMore(); };
+    window.addEventListener('resize', resizeCatalog, { passive: true, signal: pageLifecycle.signal });
+    catalogPaneMedia.addEventListener('change', resizeCatalog, { signal: pageLifecycle.signal });
     function cancelMore() {
+        autoPagination?.disconnect();
+        autoPagination = null;
         moreRequest?.abort();
+        container.querySelector('[data-deals-results][data-deals-loading-more]')?.removeAttribute('data-deals-loading-more');
         moreRequest = null;
         container.querySelectorAll('[data-deals-more-loading]').forEach((element) => element.remove());
         const link = container.querySelector('[data-deals-more][aria-disabled="true"]');
@@ -3164,7 +3213,9 @@ function initDealsWorkspace() {
         closePreview();
         cancelMore();
         desktop.removeEventListener('change', onResize);
+        container.removeEventListener('deals:rendered', observeMore);
     }, { once: true });
+    observeMore();
 
     container.addEventListener('submit', (event) => {
         const form = event.target.closest('.sp-search-bar, .sp-price-form');
@@ -3292,9 +3343,12 @@ function initDealsWorkspace() {
                 loadingItems.push(loading);
             }
         }
+        const automatic = link.hasAttribute('data-deals-auto') && supportsAutoPagination;
         link.dataset.moreLabel = link.textContent.trim();
+        link.removeAttribute('data-deals-retry');
         link.textContent = 'Đang tải thêm…';
         link.setAttribute('aria-disabled', 'true');
+        region.setAttribute('data-deals-loading-more', '');
         region.querySelector('.sp-deals-more-status')?.remove();
         try {
             const response = await fetch(target, { signal: request.signal, headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' } });
@@ -3316,7 +3370,7 @@ function initDealsWorkspace() {
                     region.prepend(grid);
                 }
                 const keys = new Set([...grid.querySelectorAll('[data-deal-key]')].map((item) => item.dataset.dealKey));
-                for (const item of nextGrid.children) {
+                for (const item of [...nextGrid.children]) {
                     const key = item.dataset.dealKey;
                     if (key && keys.has(key)) continue;
                     if (key) keys.add(key);
@@ -3324,7 +3378,10 @@ function initDealsWorkspace() {
                 }
             }
             const nextPager = incoming.querySelector('[data-ajax-pagination]');
-            if (nextPager) pager.replaceWith(nextPager);
+            const nextLink = nextPager?.querySelector('[data-deals-more]');
+            const nextPage = nextLink ? Number(new URL(nextLink.getAttribute('href'), location.href).searchParams.get('page')) : 0;
+            const currentPage = Number(target.searchParams.get('page'));
+            if (nextPager && (!nextLink || (nextPage > currentPage && nextPage <= 50))) pager.replaceWith(nextPager);
             else {
                 const done = document.createElement('p');
                 done.className = 'sp-deals-more-status';
@@ -3337,15 +3394,18 @@ function initDealsWorkspace() {
             const error = document.createElement('p');
             error.className = 'sp-deals-more-status';
             error.setAttribute('role', 'status');
-            error.textContent = 'Chưa tải được dữ liệu tiếp theo. Nhấn Xem thêm để thử lại.';
+            error.textContent = automatic ? 'Chưa tải được dữ liệu tiếp theo. Nhấn Thử lại.' : 'Chưa tải được dữ liệu tiếp theo. Nhấn Xem thêm để thử lại.';
+            if (automatic) link.setAttribute('data-deals-retry', '');
             pager.before(error);
         } finally {
             if (moreRequest === request) {
                 moreRequest = null;
                 for (const item of loadingItems) item.remove();
                 link.removeAttribute('aria-disabled');
-                link.textContent = link.dataset.moreLabel;
+                region.removeAttribute('data-deals-loading-more');
+                link.textContent = link.hasAttribute('data-deals-retry') ? 'Thử lại' : link.dataset.moreLabel;
                 rememberDeals();
+                observeMore();
             }
         }
     }

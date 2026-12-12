@@ -265,7 +265,7 @@
                 @if ($feed['ok'])
                     <nav class="deals-pagination" data-ajax-pagination aria-label="Phân trang ưu đãi">
                         @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
-                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" class="btn btn-secondary" data-deals-more>Xem thêm {{ $isProductGrid ? 'sản phẩm' : 'ưu đãi' }}</a>
+                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" class="btn btn-secondary" data-deals-more data-deals-auto>Xem thêm sản phẩm</a>
                         @else<span class="deals-page-indicator">Đã đến cuối danh sách</span>@endif
                     </nav>
                 @endif
