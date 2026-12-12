@@ -39,11 +39,12 @@
     <div id="nav-progress-bar" aria-hidden="true"></div>
     <div id="toast-root" data-flash-toasts='@json($flashToasts)' class="toast-root" aria-live="polite" aria-atomic="false"></div>
 
-    <header class="site-header">
+    <header class="site-header" data-authenticated="{{ $authUser ? 'true' : 'false' }}">
         <div class="app-container site-header-inner">
             <a href="{{ route('converter.index') }}" class="site-brand">
                 <x-brand-logo size="sm" :name="$brandName" />
             </a>
+            <a class="auth-header-help" href="{{ $supportUrl ?: route('seo.contact') }}" @if($supportUrl) target="_blank" rel="noopener noreferrer" @endif>Hỗ trợ <x-ui-icon name="external" /></a>
             <nav aria-label="Điều hướng chính" class="desktop-nav">
                 @foreach ($navItems as [$icon, $label, $href, $active])
                     <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
@@ -52,10 +53,11 @@
             <div class="site-header-actions">
                 @auth
                     @if ($authUser->is_admin)
-                        <a href="{{ route('filament.admin.pages.dashboard') }}" class="header-link">Quản trị</a>
+                        <a href="{{ route('filament.admin.pages.dashboard') }}" class="header-link header-admin">Quản trị</a>
                     @endif
                     <a href="{{ route('wallet.index') }}" class="header-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
-                        {{ number_format($availableBalance, 0, ',', '.') }}đ
+                        <x-ui-icon name="wallet" />
+                        <span>{{ number_format($availableBalance, 0, ',', '.') }}đ</span>
                     </a>
                 @else
                     @if (request()->routeIs('login'))
@@ -67,8 +69,65 @@
                         <a href="{{ route('login') }}" class="btn btn-secondary header-login">Đăng nhập</a>
                     @endif
                 @endauth
+                <button type="button" class="site-menu-toggle" data-site-menu-open aria-label="Mở menu" aria-controls="site-menu" aria-expanded="false" hidden>
+                    <span class="site-menu-glyph" aria-hidden="true"><span></span><span></span></span>
+                </button>
             </div>
         </div>
+        <div id="site-menu" class="site-menu" aria-hidden="true" inert>
+            <div class="app-container site-menu-content">
+                <nav aria-label="Điều hướng di động" class="site-menu-nav">
+                    @foreach ($navItems as [$icon, $label, $href, $active])
+                        @continue(! $authUser && $label === 'Tài khoản')
+                        @if ($label === 'Tài khoản')
+                            <div class="site-menu-account-row">
+                                <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
+                                <a href="{{ route('wallet.index') }}" class="site-menu-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
+                                    <x-ui-icon name="wallet" />
+                                    <span>{{ number_format($availableBalance, 0, ',', '.') }}đ</span>
+                                </a>
+                            </div>
+                        @else
+                            <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
+                        @endif
+                    @endforeach
+                </nav>
+                <div class="site-menu-secondary">
+                    @guest
+                        <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Đăng nhập</a>
+                        <a href="{{ route('register') }}" @if(request()->routeIs('register')) aria-current="page" @endif>Đăng ký</a>
+                    @endguest
+                    @if ($authUser?->is_admin)
+                        <a href="{{ route('filament.admin.pages.dashboard') }}">Quản trị</a>
+                    @endif
+                    @if ($supportUrl)
+                        <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
+                    @endif
+                    @auth
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit" class="site-menu-logout">Đăng xuất</button>
+                        </form>
+                    @endauth
+                </div>
+            </div>
+        </div>
+        <noscript>
+            <details class="app-container site-menu-fallback">
+                <summary>Menu</summary>
+                <nav aria-label="Điều hướng di động" class="site-menu-nav">
+                    @foreach ($navItems as [$icon, $label, $href, $active])
+                        <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
+                    @endforeach
+                    @guest
+                        <a href="{{ route('register') }}">Đăng ký</a>
+                    @endguest
+                    @if ($authUser?->is_admin)
+                        <a href="{{ route('filament.admin.pages.dashboard') }}">Quản trị</a>
+                    @endif
+                </nav>
+            </details>
+        </noscript>
     </header>
 
     <main id="main-content" class="app-container site-main" tabindex="-1">
@@ -83,11 +142,11 @@
                 <a href="{{ route('seo.about') }}">Giới thiệu</a>
                 <a href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
                 <a href="{{ route('seo.price.index') }}">Lịch sử giá</a>
-                <a href="{{ route('seo.privacy') }}">Bảo mật</a>
-                <a href="{{ route('seo.terms') }}">Điều khoản</a>
+                <a data-auth-legal href="{{ route('seo.privacy') }}">Bảo mật</a>
+                <a data-auth-legal href="{{ route('seo.terms') }}">Điều khoản</a>
                 <a href="{{ route('seo.contact') }}">Liên hệ</a>
                 @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
-                    <button type="button" class="text-link" data-analytics-preferences>Quyền riêng tư thống kê</button>
+                    <button type="button" class="text-link" data-auth-legal data-analytics-preferences>Quyền riêng tư thống kê</button>
                 @endif
                 @if ($supportUrl)
                     <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
@@ -105,16 +164,20 @@
         @endif
     </footer>
 
-    <nav aria-label="Điều hướng di động" class="mobile-nav bottom-nav-safe">
-        <div>
-            @foreach ($navItems as [$icon, $label, $href, $active])
-                <a href="{{ $href }}" @if ($active) aria-current="page" @endif>
-                    <span class="mobile-nav-icon"><x-ui-icon :name="$icon" /></span>
-                    <span>{{ $label }}</span>
-                </a>
-            @endforeach
-        </div>
-    </nav>
+    @include('partials.page-navigation-skeleton')
+    <template id="page-navigation-error-template">
+        <section class="page-loading-shell">
+            <h1 class="page-title"></h1>
+            <div class="page-skel-panel page-navigation-error" role="alert">
+                <h2 class="section-title">Chưa tải được trang</h2>
+                <p class="page-description">Kiểm tra kết nối mạng rồi thử lại.</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary" data-page-retry>Thử lại</button>
+                    <a href="#" class="btn btn-secondary" data-page-full-reload>Tải lại trang</a>
+                </div>
+            </div>
+        </section>
+    </template>
     @stack('scripts')
 </body>
 </html>

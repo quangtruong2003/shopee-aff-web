@@ -23,6 +23,7 @@
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm recent-link-copy" data-copy-text="{{ $link->affiliate_link }}"
                     data-copy-toast="Đã sao chép link hoàn tiền." aria-label="Sao chép link {{ $link->product_name ?: $link->item_id }}"><x-ui-icon name="copy" /></button>
+                <a href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm recent-link-open" aria-label="Mở sản phẩm trên Shopee"><x-ui-icon name="external" /></a>
             </li>
         @endforeach
     </ul>

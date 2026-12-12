@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\RecoveryController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
 use App\Http\Controllers\LinkConverterController;
@@ -15,8 +16,8 @@ use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1')->name('analytics.consent');
-Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1')->name('analytics.click');
+Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
+Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
 
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
 Route::get('/indexnow-key.txt', [SeoController::class, 'indexNowKey'])->name('seo.indexnow.key');
@@ -36,49 +37,62 @@ Route::get('/huong-dan/{slug}', [ArticleController::class, 'show'])->where('slug
 // Public Link Converter (Home) & Product History
 Route::get('/', [LinkConverterController::class, 'index'])->name('converter.index');
 Route::post('/convert', [LinkConverterController::class, 'convert'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:60,1,converter-convert')
     ->name('converter.convert');
 Route::get('/product-history/{itemId}', [ProductHistoryController::class, 'show'])
     ->where('itemId', '[0-9]{5,20}')
-    ->middleware('throttle:30,1')
+    ->middleware('throttle:30,1,product-history')
     ->name('product.history');
 
 // Public Cashback Deals Discovery (AddLiveTag Offers API)
 Route::get('/deals', [SeoController::class, 'legacyDeals'])->name('seo.legacy.deals');
 Route::get('/san-deal-shopee', [DealsController::class, 'index'])
-    ->middleware('throttle:45,1')
+    ->middleware('throttle:45,1,deals-index')
     ->name('deals.index');
 Route::get('/deals/go', [DealsController::class, 'go'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:60,1,deals-go')
     ->name('deals.go');
 
 Route::get('/vouchers', [SeoController::class, 'legacyVouchers'])->name('seo.legacy.vouchers');
-Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1')->name('vouchers.index');
-Route::get('/ma-giam-gia-shopee/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('vouchers.category');
+Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');
+Route::get('/ma-giam-gia-shopee/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,vouchers-category')->name('vouchers.category');
 
 // Auth — Guest-only Email/Password pages
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])
-        ->middleware('throttle:15,1')
+        ->middleware('throttle:30,1,auth-login')
         ->name('login.store');
 
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])
-        ->middleware('throttle:15,1')
+        ->middleware('throttle:5,1,auth-register')
         ->name('register.store');
+    Route::get('/forgot-password', [RecoveryController::class, 'forgot'])->name('password.request');
+    Route::post('/forgot-password', [RecoveryController::class, 'sendReset'])->middleware('throttle:3,15,auth-forgot')->name('password.email');
+    Route::get('/reset-password/{token}', [RecoveryController::class, 'reset'])->middleware('throttle:30,1,auth-reset-view')->name('password.reset');
+    Route::post('/reset-password', [RecoveryController::class, 'updatePassword'])->middleware('throttle:5,1,auth-reset')->name('password.update');
+});
+
+Route::middleware('auth')->group(function (): void {
+    Route::get('/verify-email', [RecoveryController::class, 'verification'])->name('verification.notice');
+    Route::post('/email/verification-notification', [RecoveryController::class, 'sendVerification'])->middleware('throttle:1,1,auth-verification-send')->name('verification.send');
+    Route::get('/verify-email/{id}/{hash}', [RecoveryController::class, 'verify'])->whereNumber('id')->middleware('throttle:20,1,auth-verify-view')->name('verification.verify');
+    Route::post('/verify-email/{id}/{hash}', [RecoveryController::class, 'confirm'])->whereNumber('id')->middleware('throttle:5,1,auth-verify-confirm')->name('verification.confirm');
 });
 
 // Social & Telegram Auth (supports both guest login and authenticated account linking)
 Route::get('/auth/google/redirect', [SocialAuthController::class, 'redirectToGoogle'])
-    ->name('auth.google.redirect');
+    ->middleware('throttle:30,1,auth-google-start')->name('auth.google.redirect');
 Route::get('/auth/google/callback', [SocialAuthController::class, 'handleGoogleCallback'])
-    ->name('auth.google.callback');
+    ->middleware('throttle:30,1,auth-google-callback')->name('auth.google.callback');
 
 Route::get('/auth/telegram/callback', [SocialAuthController::class, 'handleTelegramCallback'])
-    ->name('auth.telegram.callback');
+    ->middleware('throttle:20,1,auth-telegram-callback')->name('auth.telegram.callback');
+Route::post('/auth/telegram/confirm', [SocialAuthController::class, 'handleTelegramCallback'])->middleware('throttle:10,1,auth-telegram-confirm')->name('auth.telegram.confirm');
+Route::post('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handleTelegramMagicLogin'])->middleware('throttle:10,1,auth-magic-confirm')->name('auth.telegram.magic.confirm');
 Route::get('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handleTelegramMagicLogin'])
-    ->middleware('throttle:20,1')
+    ->middleware('throttle:20,1,auth-telegram-magic')
     ->name('auth.telegram.magic');
 
 // Authenticated Customer Routes
@@ -89,21 +103,37 @@ Route::middleware('auth')->group(function (): void {
         ->name('converter.recent');
 
     Route::get('/orders', [OrderController::class, 'index'])
-        ->name('orders.index');
+        ->middleware('throttle:60,1,orders-index')->name('orders.index');
+    Route::get('/orders/detail', [OrderController::class, 'show'])->middleware('throttle:60,1,orders-show')->name('orders.show');
+    Route::get('/orders/export', [OrderController::class, 'export'])->middleware('throttle:5,1,orders-export')->name('orders.export');
 
     Route::get('/wallet', [WalletController::class, 'index'])
-        ->name('wallet.index');
+        ->middleware('throttle:90,1,wallet-index')->name('wallet.index');
+    Route::get('/wallet/withdraw/form', [WalletController::class, 'form'])->middleware('throttle:30,1,wallet-form')->name('wallet.form');
+    Route::post('/wallet/withdraw/preview', [WalletController::class, 'preview'])->middleware('throttle:30,1,wallet-preview')->name('wallet.preview');
+    Route::post('/wallet/withdrawal-status', [WalletController::class, 'status'])->middleware('throttle:30,1,wallet-status')->name('wallet.status');
+    Route::get('/wallet/withdrawals/{id}', [WalletController::class, 'withdrawal'])->whereNumber('id')->middleware('throttle:60,1,wallet-withdrawal')->name('wallet.withdrawal');
+    Route::get('/wallet/transactions/{id}', [WalletController::class, 'transaction'])->whereNumber('id')->middleware('throttle:60,1,wallet-transaction')->name('wallet.transaction');
+    Route::get('/wallet/export', [WalletController::class, 'export'])->middleware('throttle:5,1,wallet-export')->name('wallet.export');
     Route::post('/wallet/withdraw', [WalletController::class, 'storeWithdrawal'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:10,1,wallet-withdraw')
         ->name('wallet.withdraw');
 
     Route::get('/profile', [ProfileController::class, 'edit'])
-        ->name('profile.edit');
+        ->middleware('throttle:90,1,profile-index')->name('profile.edit');
+    Route::post('/profile/reauth', [ProfileController::class, 'reauth'])->middleware('throttle:8,1,profile-reauth')->name('profile.reauth');
+    Route::patch('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,profile-password')->name('profile.password.update');
+    Route::get('/profile/bank', [ProfileController::class, 'bank'])->middleware('throttle:30,1,profile-bank-read')->name('profile.bank');
+    Route::delete('/profile/bank', [ProfileController::class, 'deleteBank'])->middleware('throttle:6,1,profile-bank-delete')->name('profile.bank.delete');
+    Route::post('/profile/email/request', [ProfileController::class, 'requestEmail'])->middleware('throttle:3,1,profile-email')->name('profile.email.request');
+    Route::get('/profile/email/verify', [ProfileController::class, 'verifyEmail'])->middleware('throttle:20,1,profile-email-view')->name('profile.email.verify');
+    Route::post('/profile/email/verify', [ProfileController::class, 'confirmEmail'])->middleware('throttle:6,1,profile-email-confirm')->name('profile.email.confirm');
+    Route::delete('/profile/connections/{provider}', [ProfileController::class, 'unlink'])->whereIn('provider', ['google', 'telegram'])->middleware('throttle:6,1,profile-unlink')->name('profile.unlink');
     Route::put('/profile/bank', [ProfileController::class, 'updateBank'])
-        ->name('profile.bank.update');
+        ->middleware('throttle:6,1,profile-bank-write')->name('profile.bank.update');
     Route::put('/profile/account', [ProfileController::class, 'updateAccount'])
-        ->name('profile.account.update');
+        ->middleware('throttle:15,1,profile-personal')->name('profile.account.update');
     Route::post('/profile/telegram-link', [ProfileController::class, 'generateTelegramLink'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:10,1,profile-telegram-link')
         ->name('profile.telegram.link');
 });

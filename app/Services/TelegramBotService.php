@@ -2042,6 +2042,9 @@ class TelegramBotService
      */
     private function formatEligibilityStatusLine(array $eligibility): string
     {
+        if ($eligibility['needs_verification'] ?? false) {
+            return 'Vui lòng xác minh email tại Tài khoản trên website trước khi rút tiền.';
+        }
         if ($eligibility['is_locked']) {
             return '🔒 <b>Tài khoản đang tạm khóa rút tiền.</b> Vui lòng liên hệ CSKH để được hỗ trợ.';
         }

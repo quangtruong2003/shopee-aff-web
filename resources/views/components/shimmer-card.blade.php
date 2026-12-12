@@ -2,6 +2,7 @@
     'id' => null,
     'hidden' => false,
     'showHistory' => true,
+    'showCommission' => false,
 ])
 
 <div
@@ -11,8 +12,7 @@
     aria-hidden="true"
 >
     <div class="result-heading">
-        <span class="shimmer" style="height: 15px; width: 168px; max-width: 55%;"></span>
-        <span class="shimmer-soft" style="height: 20px; width: 112px; max-width: 36%;"></span>
+        <h2 class="text-muted-foreground">Đang tạo link hoàn tiền…</h2>
     </div>
 
     <div class="result-split">
@@ -20,70 +20,40 @@
             <div class="result-product">
                 <div class="result-thumb shimmer" style="border: 0;"></div>
                 <div class="result-details grid gap-2">
-                    <div class="flex items-center gap-2">
-                        <div class="shimmer" style="height: 17px; width: 62px; border-radius: 2px;"></div>
-                        <div class="shimmer-soft" style="height: 13px; width: 86px;"></div>
-                    </div>
+                    <p class="result-market"><span class="result-market-tag">Shopee</span><span class="shimmer-soft" style="height: 13px; width: 86px;"></span></p>
                     <div class="shimmer" style="height: 15px; width: 96%;"></div>
                     <div class="shimmer-soft" style="height: 15px; width: 72%;"></div>
-                    <div class="result-badges">
-                        <div class="shimmer" style="height: 19px; width: 88px; border-radius: 2px;"></div>
-                        <div class="shimmer-soft" style="height: 19px; width: 68px; border-radius: 2px;"></div>
-                        <div class="shimmer-soft" style="height: 19px; width: 94px; border-radius: 2px;"></div>
-                    </div>
                     <div class="shimmer-soft" style="height: 12px; width: 108px;"></div>
                 </div>
             </div>
 
             <div class="result-cashback-spotlight result-cashback-spotlight--skeleton">
-                <div class="grid gap-1.5">
-                    <div class="shimmer-soft" style="height: 11px; width: 68px;"></div>
-                    <div class="shimmer" style="height: 24px; width: 104px;"></div>
+                <div class="result-cashback-hero">
+                    <span class="result-spot-label">Hoàn tiền dự kiến</span>
+                    <div class="shimmer" style="height: 32px; width: 156px; max-width: 100%;"></div>
                 </div>
-                <div class="result-cashback-hero" style="border-color: var(--border); box-shadow: none;">
-                    <div class="shimmer-soft" style="height: 11px; width: 98px;"></div>
-                    <div class="shimmer" style="height: 22px; width: 156px; max-width: 100%;"></div>
+                <div class="result-price-block">
+                    <span class="result-spot-label">Giá sản phẩm</span>
+                    <div class="shimmer" style="height: 24px; width: 104px; max-width: 100%;"></div>
                 </div>
             </div>
-
+            <p class="result-estimate-note">Số tiền thực nhận phụ thuộc vào kết quả đối soát của Shopee.</p>
             <div class="result-actions">
-                <div class="shimmer" style="height: 44px; border-radius: 6px;"></div>
-                <div class="shimmer-soft" style="height: 44px; width: 104px; border-radius: 6px;"></div>
+                <button type="button" class="btn btn-primary" disabled>Mở Shopee <x-ui-icon name="external" /></button>
+                <button type="button" class="btn btn-secondary" disabled><x-ui-icon name="copy" /> Sao chép</button>
             </div>
+            <div class="result-url"><span>Link hoàn tiền của bạn</span><div class="field-input shimmer-soft" style="height:46px;"></div></div>
         </div>
 
         @if ($showHistory)
             <div class="result-col-history result-history-wrap">
-                <div class="result-history-toggle" style="cursor: default;">
-                    <div class="shimmer" style="height: 15px; width: 148px;"></div>
-                </div>
+                <div class="result-history-toggle"><x-ui-icon name="chart" /><span>Lịch sử biến động giá</span><x-ui-icon name="chevron" class="history-chevron" /></div>
                 <div class="result-history-panel">
                     <div class="history-toolbar">
-                        <div class="history-ranges">
-                            <div class="shimmer-soft" style="height: 29px; width: 58px; border-radius: 3px;"></div>
-                            <div class="shimmer" style="height: 29px; width: 58px; border-radius: 3px;"></div>
-                            <div class="shimmer-soft" style="height: 29px; width: 64px; border-radius: 3px;"></div>
-                        </div>
+                        <div class="history-ranges">@foreach([30,90,180] as $days)<button class="history-chip" disabled aria-pressed="{{ $days === 90 ? 'true' : 'false' }}">{{ $days }} ngày</button>@endforeach</div>
+                        @if($showCommission)<div class="history-metrics"><button class="history-chip" aria-pressed="true" disabled>Giá bán</button><button class="history-chip" aria-pressed="false" disabled>Hoa hồng %</button></div>@endif
                     </div>
-                    <div class="history-kpis">
-                        <div class="history-kpi grid gap-1.5">
-                            <div class="shimmer-soft" style="height: 10px; width: 54px;"></div>
-                            <div class="shimmer" style="height: 16px; width: 76px;"></div>
-                            <div class="shimmer-soft" style="height: 10px; width: 56px;"></div>
-                        </div>
-                        <div class="history-kpi grid gap-1.5">
-                            <div class="shimmer-soft" style="height: 10px; width: 60px;"></div>
-                            <div class="shimmer" style="height: 16px; width: 76px;"></div>
-                            <div class="shimmer-soft" style="height: 10px; width: 48px;"></div>
-                        </div>
-                        <div class="history-kpi grid gap-1.5">
-                            <div class="shimmer-soft" style="height: 10px; width: 52px;"></div>
-                            <div class="shimmer" style="height: 16px; width: 76px;"></div>
-                            <div class="shimmer-soft" style="height: 10px; width: 56px;"></div>
-                        </div>
-                    </div>
-                    <div class="shimmer-soft" style="height: 28px; width: 100%; margin-bottom: 6px;"></div>
-                    <div class="shimmer-soft" style="height: 138px; width: 100%; border-radius: 3px;"></div>
+                    <x-history-loading />
                 </div>
             </div>
         @endif

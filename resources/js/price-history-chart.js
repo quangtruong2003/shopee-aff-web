@@ -85,8 +85,8 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
                 tone: 'success',
             },
             {
-                label: 'Giá trung bình',
-                value: formatVnd(stats.avg ?? (series.reduce((a, b) => a + b, 0) / series.length)),
+                label: 'Giá gần nhất',
+                value: formatVnd(series.at(-1)),
                 sub: allTime?.minPrice ? `Đáy mọi lúc ${formatVnd(allTime.minPrice)}` : `${stats.changeCount ?? 0} lần đổi giá`,
                 tone: '',
             },
@@ -154,23 +154,12 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     const yAt = (val) => pad.top + plotH - ((val - yMin) / yRange) * plotH;
 
     const strokeColor = isCommission ? '#166044' : '#d13d22';
-    const fillColor = isCommission ? '#166044' : '#d13d22';
-    const gradId = `hist-grad-${isCommission ? 'comm' : 'price'}-${Math.random().toString(36).slice(2, 7)}`;
 
     const svg = createSvgElement('svg', {
         viewBox: `0 0 ${width} ${height}`,
         class: 'history-svg',
         role: 'presentation',
     });
-
-    const defs = createSvgElement('defs');
-    const grad = createSvgElement('linearGradient', { id: gradId, x1: '0', y1: '0', x2: '0', y2: '1' });
-    grad.append(
-        createSvgElement('stop', { offset: '0%', 'stop-color': fillColor, 'stop-opacity': '0.08' }),
-        createSvgElement('stop', { offset: '100%', 'stop-color': fillColor, 'stop-opacity': '0.01' }),
-    );
-    defs.append(grad);
-    svg.append(defs);
 
     // Horizontal reference gridlines (3 ticks: min, mid, max)
     const ticks = [yMin, (yMin + yMax) / 2, yMax];
@@ -209,12 +198,6 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         lineD = `M ${pad.left} ${coords[0].y.toFixed(1)} H ${width - pad.right}`;
     }
 
-    const baseLineY = (pad.top + plotH).toFixed(1);
-    const areaD = coords.length === 1
-        ? `${lineD} V ${baseLineY} H ${pad.left} Z`
-        : `${lineD} V ${baseLineY} H ${coords[0].x.toFixed(1)} Z`;
-
-    svg.append(createSvgElement('path', { d: areaD, fill: `url(#${gradId})` }));
     svg.append(createSvgElement('path', {
         d: lineD,
         fill: 'none',

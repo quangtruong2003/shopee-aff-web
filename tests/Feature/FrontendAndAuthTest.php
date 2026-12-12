@@ -13,7 +13,6 @@ use App\Models\Withdrawal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
-use Laravel\Socialite\Contracts\User as SocialiteUserContract;
 use Laravel\Socialite\Facades\Socialite;
 use Mockery;
 use Tests\TestCase;
@@ -41,10 +40,10 @@ class FrontendAndAuthTest extends TestCase
             ->assertSee('3 bước nhận hoàn tiền Shopee')
             ->assertSee('Câu hỏi thường gặp')
             ->assertSee('Mở Bot @ShopeeHoanTienBot')
-            ->assertDontSee('Tùy chỉnh Sub ID tracking');
+            ->assertDontSee('name="sub_ids[0]"', false);
     }
 
-    public function test_member_home_shows_wallet_summary_recent_links_and_hides_sub_ids(): void
+    public function test_member_home_shows_recent_links_without_wallet_summary_and_hides_sub_ids(): void
     {
         AffiliateAccount::create([
             'name' => 'Main Affiliate',
@@ -62,12 +61,12 @@ class FrontendAndAuthTest extends TestCase
 
         $home = $this->actingAs($member)->get(route('converter.index'));
         $home->assertOk()
-            ->assertSee('Tóm tắt ví hoàn tiền')
-            ->assertSee('5 link đổi gần nhất')
+            ->assertDontSee('Tóm tắt ví hoàn tiền')
+            ->assertSee('Link gần đây')
             ->assertSee('62.000đ')
-            ->assertSee('35.000đ')
+            ->assertDontSee('35.000đ')
             ->assertDontSee('70%')
-            ->assertDontSee('Tùy chỉnh Sub ID tracking');
+            ->assertDontSee('name="sub_ids[0]"', false);
 
         // Member tries to spoof sub_ids; controller must ignore them, lock u<id>, and omit internal rate/sub_id from JSON.
         $convertResponse = $this->actingAs($member)->postJson(route('converter.convert'), [
@@ -109,7 +108,8 @@ class FrontendAndAuthTest extends TestCase
         $this->actingAs($admin)
             ->get(route('converter.index'))
             ->assertOk()
-            ->assertSee('Tùy chỉnh Sub ID tracking');
+            ->assertSee('Tùy chọn nâng cao')
+            ->assertSee('name="sub_ids[0]"', false);
 
         $this->actingAs($admin)
             ->postJson(route('converter.convert'), [
@@ -140,7 +140,7 @@ class FrontendAndAuthTest extends TestCase
 
         $this->get(route('register'))
             ->assertOk()
-            ->assertDontSee('Đăng ký nhanh với Google')
+            ->assertDontSee('Tiếp tục với Google')
             ->assertDontSee('telegram-widget.js');
 
         // Enable both providers -> buttons/widget appear
@@ -155,6 +155,8 @@ class FrontendAndAuthTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('Tiếp tục với Google')
+            ->assertSee('brand/google-g.png')
+            ->assertSee('brand/telegram.svg')
             ->assertSee('data-telegram-login="HoanTienTestBot"', false);
     }
 
@@ -163,8 +165,8 @@ class FrontendAndAuthTest extends TestCase
         $register = $this->post(route('register.store'), [
             'name' => 'Nguyễn Minh Khôi',
             'email' => 'khoi@example.com',
-            'password' => 'SecretPass123',
-            'password_confirmation' => 'SecretPass123',
+            'password' => 'SecretPass123-Long',
+            'password_confirmation' => 'SecretPass123-Long',
         ]);
 
         $register->assertRedirect(route('converter.index'));
@@ -184,7 +186,7 @@ class FrontendAndAuthTest extends TestCase
         // Correct password logs in
         $this->post(route('login.store'), [
             'email' => 'khoi@example.com',
-            'password' => 'SecretPass123',
+            'password' => 'SecretPass123-Long',
         ])->assertRedirect(route('converter.index'));
         $this->assertAuthenticated();
     }
@@ -196,7 +198,8 @@ class FrontendAndAuthTest extends TestCase
             'services.google.client_secret' => 'test-google-secret',
         ]);
 
-        $socialiteUser = Mockery::mock(SocialiteUserContract::class);
+        $socialiteUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $socialiteUser->shouldReceive('getRaw')->andReturn(['email_verified' => true]);
         $socialiteUser->shouldReceive('getId')->andReturn('google-uid-999');
         $socialiteUser->shouldReceive('getEmail')->andReturn('google.buyer@example.com');
         $socialiteUser->shouldReceive('getName')->andReturn('Google Buyer');
@@ -245,8 +248,10 @@ class FrontendAndAuthTest extends TestCase
 
         // 3. Valid HMAC-SHA256 creates Telegram-first user and authenticates
         $validPayload = [...$authData, 'hash' => $this->signTelegramWidget($authData, $botToken)];
-        $this->get(route('auth.telegram.callback', $validPayload))
-            ->assertRedirect(route('converter.index'));
+        $this->get(route('auth.telegram.callback', $validPayload))->assertOk()->assertSee('Xác nhận Telegram');
+        $this->assertGuest();
+        $intent = session('auth.telegram_payload.intent');
+        $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('converter.index'));
 
         $this->assertAuthenticated();
         $user = User::query()->where('telegram_id', 555000111)->firstOrFail();
@@ -284,8 +289,10 @@ class FrontendAndAuthTest extends TestCase
 
         // Valid magic_login token logs in once and cannot be reused
         $valid = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
-        $this->get(route('auth.telegram.magic', $valid->token))
-            ->assertRedirect(route('converter.index'));
+        $this->get(route('auth.telegram.magic', $valid->token))->assertOk()->assertSee('Xác nhận Telegram');
+        $this->assertGuest();
+        $this->assertNull($valid->fresh()->used_at);
+        $this->post(route('auth.telegram.magic.confirm', $valid->token))->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
         $this->assertNotNull($valid->fresh()->used_at);
 
@@ -358,10 +365,11 @@ class FrontendAndAuthTest extends TestCase
             ->get(route('orders.index'))
             ->assertOk()
             ->assertSee('Cập nhật đối soát lúc')
-            ->assertSee("u{$alice->id}")
             ->assertSee('Tai nghe Bluetooth Alice')
             ->assertSee('Bàn phím cơ Alice')
             ->assertDontSee('Đơn bí mật của Bob');
+
+        $this->get(route('profile.edit', ['section' => 'personal']))->assertOk()->assertSee("u{$alice->id}");
 
         // AJAX partial filter for unlocked orders only
         $this->actingAs($alice)
@@ -404,25 +412,27 @@ class FrontendAndAuthTest extends TestCase
 
         // Attempt withdrawal below 50k first-withdrawal minimum -> rejected
         $this->actingAs($member)
-            ->post(route('wallet.withdraw'), [
+            ->postJson(route('wallet.preview'), [
                 'amount_vnd' => 20000,
                 'bank_code' => 'VCB',
                 'bank_account_number' => '0123456789',
                 'bank_account_name' => 'Nguyễn Văn An',
             ])
-            ->assertSessionHasErrors('amount_vnd');
+            ->assertUnprocessable()->assertJsonValidationErrors('amount_vnd');
 
+        // Saving a bank profile requires explicit scoped reauthentication.
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
         // Valid 50k withdrawal -> creates pending withdrawal, holds balance, normalizes name & saves bank info
-        $this->actingAs($member)
-            ->post(route('wallet.withdraw'), [
+        $preview = $this->actingAs($member)
+            ->postJson(route('wallet.preview'), [
                 'amount_vnd' => 50000,
                 'bank_code' => 'VCB',
                 'bank_account_number' => '0123 456 789',
                 'bank_account_name' => 'Nguyễn Văn Đạt',
                 'save_bank_info' => '1',
             ])
-            ->assertRedirect(route('wallet.index', ['tab' => 'withdrawals']))
-            ->assertSessionHas('success');
+            ->assertOk()->json();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk()->assertJsonPath('status', 'pending');
 
         $member->refresh();
         $this->assertSame(25000, (int) $member->available_balance);
@@ -453,7 +463,7 @@ class FrontendAndAuthTest extends TestCase
         $this->actingAs($member)
             ->get(route('wallet.index', ['tab' => 'withdrawals', 'partial' => 1]))
             ->assertOk()
-            ->assertSee('NGUYEN VAN DAT');
+            ->assertSee('•••• 6789')->assertDontSee('0123456789');
     }
 
     public function test_withdrawal_with_save_bank_info_unchecked_does_not_overwrite_saved_bank_profile(): void
@@ -465,16 +475,16 @@ class FrontendAndAuthTest extends TestCase
             'bank_account_name' => 'TRAN VAN A',
         ]);
 
-        $this->actingAs($member)
-            ->post(route('wallet.withdraw'), [
+        $preview = $this->actingAs($member)
+            ->postJson(route('wallet.preview'), [
                 'amount_vnd' => 50000,
                 'bank_code' => 'MB',
                 'bank_account_number' => '9988776655',
                 'bank_account_name' => 'Lê Thị B',
                 'save_bank_info' => '0',
             ])
-            ->assertRedirect(route('wallet.index', ['tab' => 'withdrawals']))
-            ->assertSessionHas('success');
+            ->assertOk()->json();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk()->assertJsonPath('status', 'pending');
 
         // Withdrawal uses the submitted bank details
         $this->assertDatabaseHas('withdrawals', [
@@ -491,101 +501,26 @@ class FrontendAndAuthTest extends TestCase
         $this->assertSame('TRAN VAN A', $member->bank_account_name);
     }
 
-    public function test_profile_updates_vietqr_bank_generates_telegram_deep_link_and_sets_credentials_for_telegram_first_user(): void
+    public function test_profile_bank_and_connections_require_scoped_reauthentication(): void
     {
         $this->get(route('profile.edit'))->assertRedirect(route('login'));
-
         AppSetting::current()->update(['telegram_bot_username' => 'HoanTienBot']);
-
-        // Telegram-first user with no email and no password
-        $tgUser = User::factory()->create([
-            'name' => 'Telegram User',
-            'email' => null,
-            'password' => null,
-            'telegram_id' => null,
-        ]);
-
-        $this->actingAs($tgUser)
-            ->get(route('profile.edit'))
-            ->assertOk()
-            ->assertSee('Thiết lập đăng nhập bằng Email');
-
-        // Update VietQR bank info
-        $this->actingAs($tgUser)
-            ->put(route('profile.bank.update'), [
-                'bank_code' => 'MB',
-                'bank_account_number' => '8888 9999 00',
-                'bank_account_name' => 'Trần Thị Hồng',
-            ])
-            ->assertRedirect(route('profile.edit'))
-            ->assertSessionHas('success');
-
-        $tgUser->refresh();
-        $this->assertSame('MB', $tgUser->bank_code);
-        $this->assertSame('8888999900', $tgUser->bank_account_number);
-        $this->assertSame('TRAN THI HONG', $tgUser->bank_account_name);
-
-        // Profile page renders saved VietQR bank preview card cleanly
-        $this->actingAs($tgUser)
-            ->get(route('profile.edit'))
-            ->assertOk()
-            ->assertSee('MBBank (MB)')
-            ->assertSee('TRAN THI HONG');
-
-        // Generate Telegram deep-link token
-        $linkRes = $this->actingAs($tgUser)
-            ->post(route('profile.telegram.link'));
-        $linkRes->assertRedirect(route('profile.edit'))
-            ->assertSessionHas('telegram_link_url');
-
-        $tokenRecord = TelegramLinkToken::query()
-            ->where('user_id', $tgUser->id)
-            ->where('purpose', TelegramLinkToken::PURPOSE_LINK_TELEGRAM)
-            ->firstOrFail();
-        $this->assertSame(
-            "https://t.me/HoanTienBot?start=link_{$tokenRecord->token}",
-            session('telegram_link_url')
-        );
-
-        // Set email & password without requiring current_password
-        $this->actingAs($tgUser)
-            ->put(route('profile.account.update'), [
-                'name' => 'Trần Thị Hồng',
-                'email' => 'hong@example.com',
-                'password' => 'MyNewPass123',
-                'password_confirmation' => 'MyNewPass123',
-            ])
-            ->assertRedirect(route('profile.edit'))
-            ->assertSessionHas('success');
-
-        $tgUser->refresh();
-        $this->assertSame('hong@example.com', $tgUser->email);
-        $this->assertTrue(Hash::check('MyNewPass123', (string) $tgUser->getAuthPassword()));
-
-        // Now user HAS a password -> changing password with wrong current_password must fail
-        $this->actingAs($tgUser)
-            ->put(route('profile.account.update'), [
-                'name' => 'Trần Thị Hồng',
-                'email' => 'hong@example.com',
-                'current_password' => 'WrongOldPass',
-                'password' => 'AnotherPass456',
-                'password_confirmation' => 'AnotherPass456',
-            ])
-            ->assertSessionHasErrors('current_password');
-
-        // Correct current_password succeeds
-        $this->actingAs($tgUser)
-            ->put(route('profile.account.update'), [
-                'name' => 'Trần Thị Hồng',
-                'email' => 'hong@example.com',
-                'current_password' => 'MyNewPass123',
-                'password' => 'AnotherPass456',
-                'password_confirmation' => 'AnotherPass456',
-            ])
-            ->assertRedirect(route('profile.edit'))
-            ->assertSessionHas('success');
-
-        $this->assertTrue(Hash::check('AnotherPass456', (string) $tgUser->fresh()->getAuthPassword()));
+        $user = User::factory()->create(['available_balance' => 100000]);
+        $this->actingAs($user)->get(route('profile.edit'))->assertOk()->assertSee('Hồ sơ cá nhân');
+        $bank = ['bank_code' => 'MB', 'bank_account_number' => '8888 9999 00', 'bank_account_name' => 'Trần Thị Hồng', 'confirmed' => true];
+        $this->putJson(route('profile.bank.update'), $bank)->assertUnprocessable()->assertJsonValidationErrors('reauth');
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $this->putJson(route('profile.bank.update'), $bank)->assertOk();
+        $this->assertSame('8888999900', $user->fresh()->bank_account_number);
+        $this->get(route('profile.edit', ['section' => 'bank']))->assertOk()->assertSee('MBBank (MB)')->assertSee('TRAN THI HONG')->assertDontSee('8888999900');
+        $this->postJson(route('profile.telegram.link'))->assertUnprocessable();
+        $this->postJson(route('profile.reauth'), ['scope' => 'connections', 'current_password' => 'password'])->assertOk();
+        $link = $this->postJson(route('profile.telegram.link'))->assertOk()->json('telegram_url');
+        $token = TelegramLinkToken::query()->where('user_id', $user->id)->where('purpose', TelegramLinkToken::PURPOSE_LINK_TELEGRAM)->firstOrFail();
+        $this->assertSame("https://t.me/HoanTienBot?start=link_{$token->token}", $link);
+        $this->putJson(route('profile.account.update'), ['name' => 'Tên mới', 'email' => 'other@example.com'])->assertUnprocessable();
+        $this->putJson(route('profile.account.update'), ['name' => 'Tên mới'])->assertOk();
+        $this->assertSame('Tên mới', $user->fresh()->name);
     }
 
     /**

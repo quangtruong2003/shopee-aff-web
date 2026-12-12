@@ -128,6 +128,33 @@ class VoucherIntegrationTest extends TestCase
         $this->get(route('vouchers.index', ['category' => 'other']))->assertOk()->assertSee('SVIPUNKNOWN')->assertDontSee('VIP20');
     }
 
+    public function test_voucher_search_deduplication_and_expiration_reasons(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'fixture', 'vouchers.addlivetag_enabled' => false]);
+        $base = [
+            'title' => '[Shop A] Giảm giá 50.000đ', 'code' => 'SAME50', 'description' => 'Đơn tối thiểu 200.000đ',
+            'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHour()->timestamp,
+            'discount_value' => 50000, 'source' => 'accesstrade', 'percentage_used' => 20,
+        ];
+        VoucherFeed::create(['source' => 'accesstrade', 'synced_at' => now(), 'items' => [
+            ['id' => 'a', ...$base],
+            ['id' => 'duplicate', ...$base],
+            ['id' => 'b', ...array_replace($base, ['title' => '[Shop B] Giảm giá 50.000đ'])],
+            ['id' => 'used', ...array_replace($base, ['code' => 'USED50', 'percentage_used' => 100])],
+            ['id' => 'expired', ...array_replace($base, ['code' => 'TIME50', 'ends_at' => now()->subSecond()->timestamp])],
+            ['id' => 'conflict-a', ...array_replace($base, ['code' => 'CONFLICT'])],
+            ['id' => 'conflict-b', ...array_replace($base, ['code' => 'CONFLICT', 'ends_at' => now()->addHours(2)->timestamp])],
+            ['id' => 'not50', ...array_replace($base, ['code' => 'LARGE', 'title' => 'Giảm giá 150.000đ', 'discount_value' => 150000])],
+        ]]);
+        $response = $this->get(route('vouchers.index', ['q' => 'giam gia', 'status' => 'active']))->assertOk();
+        $response->assertSee('data-voucher-id="a"', false)->assertSee('data-voucher-id="b"', false)->assertDontSee('data-voucher-id="duplicate"', false);
+        $response->assertDontSee('CONFLICT');
+        $this->get(route('vouchers.index', ['status' => 'unknown', 'q' => 'CONFLICT']))->assertOk()->assertSee('Thời hạn giữa các bản ghi không thống nhất.')->assertSee('data-voucher-id="conflict-a"', false)->assertSee('data-voucher-id="conflict-b"', false);
+        $this->get(route('vouchers.index', ['q' => '50k']))->assertOk()->assertSee('SAME50')->assertDontSee('LARGE');
+        $this->get(route('vouchers.index', ['status' => 'expired']))->assertOk()->assertSee('Hết lượt')->assertSee('Hết hạn')->assertSee('USED50')->assertSee('TIME50')->assertDontSee('data-copy-text="USED50"', false);
+    }
+
     public function test_disabled_sources_do_not_make_requests_or_publish_old_snapshots(): void
     {
         config(['vouchers.accesstrade_token' => null, 'vouchers.addlivetag_enabled' => false]);

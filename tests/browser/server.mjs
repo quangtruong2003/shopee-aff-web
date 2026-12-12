@@ -22,7 +22,17 @@ const env = {
     DB_CONNECTION: 'sqlite',
     DB_DATABASE: database,
     DB_URL: '',
-    CACHE_STORE: 'array',
+    CACHE_STORE: 'database',
+    QUEUE_CONNECTION: 'sync',
+    MAIL_MAILER: 'array',
+    GOOGLE_CLIENT_ID: '',
+    GOOGLE_CLIENT_SECRET: '',
+    TELEGRAM_BOT_USERNAME: '',
+    TELEGRAM_WEBHOOK_SECRET: '',
+    AUTH_REQUIRE_VERIFIED_EMAIL: 'false',
+    GA4_ENABLED: 'false',
+    SEO_PRODUCT_SYNC_ENABLED: 'false',
+    FILESYSTEM_DISK: 'local',
     SESSION_DRIVER: 'database',
     SESSION_DOMAIN: '',
     SESSION_SECURE_COOKIE: 'false',
@@ -31,6 +41,9 @@ const env = {
     SHOPEE_OPEN_API_SECRET: '',
     SHOPEE_DATA_API_KEY: '',
     TELEGRAM_BOT_TOKEN: '',
+    ACCESSTRADE_API_TOKEN: 'browser-fixture-token',
+    ACCESSTRADE_SHOPEE_MERCHANT: 'browser-fixture-merchant',
+    ADDLIVETAG_VOUCHERS_ENABLED: 'false',
 };
 
 function artisan(args) {
@@ -44,7 +57,9 @@ artisan(['tinker', '--execute', [
     "foreach (['desktop', 'tablet', 'mobile'] as $device) {",
     "$user = App\\Models\\User::factory()->create(['email' => \"browser-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
     "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504028', 'item_name' => 'Bình giữ nhiệt inox 600 ml', 'payout_status' => 'pending', 'shopee_status' => 'Pending', 'order_amount_vnd' => 129000, 'cashback_rate_percent' => 70, 'cashback_amount_vnd' => 14000, 'ordered_at' => now()->subDay()]);",
+    "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-SECOND-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504029', 'item_name' => 'Cáp sạc thử nghiệm', 'payout_status' => 'ready', 'shopee_status' => 'Completed', 'order_amount_vnd' => 90000, 'cashback_amount_vnd' => 9000, 'ordered_at' => now()->subDay()]);",
     "}",
+    "App\\Models\\VoucherFeed::create(['source' => 'accesstrade', 'synced_at' => now(), 'items' => array_map(fn ($i) => ['id' => 'browser-voucher-'.$i, 'code' => 'BROWSER'.str_pad((string)$i, 2, '0', STR_PAD_LEFT), 'title' => $i === 30 ? 'Freeship toàn sàn' : '[Shop thử nghiệm] Giảm 50.000đ cho đơn tối thiểu 200.000đ', 'description' => 'Điều kiện thử nghiệm', 'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHours(2)->timestamp + $i, 'discount_value' => 50000, 'percentage_used' => 20, 'source' => 'accesstrade'], range(1, 30))]);",
 ].join(' ')]);
 
 const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + port, '--no-reload'], { env, stdio: 'inherit' });

@@ -4,162 +4,240 @@ namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
+use App\Models\User;
+use App\Services\AuthPolicy;
+use App\Services\ProfileSecurity;
 use App\Support\VietnamBanks;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ProfileController extends Controller
 {
-    public function edit(Request $request): View
+    public function edit(Request $request, ProfileSecurity $security): Response
     {
         $user = $request->user();
         $settings = AppSetting::current();
-        $botUsername = $settings->effectiveTelegramBotUsername();
-        $googleEnabled = $settings->isGoogleConfigured();
-        $telegramEnabled = $settings->isTelegramWidgetEnabled();
+        $section = $request->query('section');
+        $section = in_array($section, ['personal', 'security', 'bank', 'connections'], true) ? $section : 'overview';
+        $data = ['appSetting' => $settings, 'user' => $user, 'section' => $section, 'googleEnabled' => $settings->isGoogleConfigured(), 'telegramBotUsername' => $settings->effectiveTelegramBotUsername(), 'hasPassword' => ! empty($user->getAuthPassword()), 'mailAvailable' => $security->mailAvailable(), 'pendingEmail' => DB::table('profile_email_changes')->where('user_id', $user->id)->where('identity', $security->fingerprint($user))->where('expires_at', '>', now())->value('email'), 'canUnlink' => ['google' => $security->canUnlink($user, 'google'), 'telegram' => $security->canUnlink($user, 'telegram')], 'grants' => collect(ProfileSecurity::SCOPES)->mapWithKeys(fn ($scope) => [$scope => $security->authorized($request, $scope)])->all(), 'telegramLinkUrl' => session('telegram_link_url'), 'telegramLinkExpiresAt' => session('telegram_link_expires_at')];
 
-        return view('profile.edit', [
-            'appSetting' => $settings,
-            'user' => $user,
-            'banks' => VietnamBanks::all(),
-            'googleEnabled' => $googleEnabled,
-            'telegramEnabled' => $telegramEnabled,
-            'telegramBotUsername' => $botUsername,
-            'telegramLinkUrl' => session('telegram_link_url'),
-            'telegramLinkExpiresAt' => session('telegram_link_expires_at'),
-            'hasPassword' => ! empty($user->getAuthPassword()),
-            'effectiveCashbackRate' => $user->effectiveCashbackRate($settings),
-        ]);
+        return response()->view($request->ajax() || $request->boolean('partial') ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
     }
 
-    public function updateBank(Request $request): RedirectResponse
+    public function reauth(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
-        $validated = $request->validate([
-            'bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))],
-            'bank_account_number' => ['required', 'string', 'min:4', 'max:40'],
-            'bank_account_name' => ['required', 'string', 'min:2', 'max:120'],
-        ], [
-            'bank_code.required' => 'Vui lòng chọn ngân hàng nhận tiền.',
-            'bank_code.in' => 'Ngân hàng không hợp lệ.',
-            'bank_account_number.required' => 'Vui lòng nhập số tài khoản.',
-            'bank_account_number.min' => 'Số tài khoản cần tối thiểu 4 ký tự.',
-            'bank_account_name.required' => 'Vui lòng nhập tên chủ tài khoản.',
-        ]);
-
-        $normalizedAccountNo = VietnamBanks::normalizeAccountNumber($validated['bank_account_number']);
-        $normalizedAccountName = VietnamBanks::normalizeAccountName($validated['bank_account_name']);
-
-        if (strlen($normalizedAccountNo) < 4) {
-            return back()
-                ->withErrors(['bank_account_number' => 'Số tài khoản ngân hàng không hợp lệ.'])
-                ->withInput();
-        }
-
-        if ($normalizedAccountName === '') {
-            return back()
-                ->withErrors(['bank_account_name' => 'Tên chủ tài khoản không hợp lệ (chỉ dùng chữ không dấu).'])
-                ->withInput();
-        }
-
-        $request->user()->update([
-            'bank_code' => strtoupper($validated['bank_code']),
-            'bank_account_number' => $normalizedAccountNo,
-            'bank_account_name' => $normalizedAccountName,
-        ]);
-
-        return redirect()
-            ->route('profile.edit')
-            ->with('success', 'Đã lưu thông tin ngân hàng nhận tiền VietQR.');
-    }
-
-    public function updateAccount(Request $request): RedirectResponse
-    {
+        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])]]);
         $user = $request->user();
-        $hasPassword = ! empty($user->getAuthPassword());
-
-        $rules = [
-            'name' => ['required', 'string', 'min:2', 'max:100'],
-            'email' => [
-                'nullable',
-                'string',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email')->ignore($user->id),
-            ],
-            'password' => ['nullable', 'string', 'confirmed', Password::min(8)],
-        ];
-
-        // Require current password only when user already has one AND wants to change it.
-        if ($hasPassword && $request->filled('password')) {
-            $rules['current_password'] = ['required', 'string'];
+        if ($data['scope'] !== 'email' && AuthPolicy::verificationRequired($user)) {
+            throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
         }
+        if (! empty($data['current_password'])) {
+            $security->verifyPassword($request, $data['scope'], $data['current_password']);
 
-        $validated = $request->validate($rules, [
-            'name.required' => 'Vui lòng nhập tên hiển thị.',
-            'email.email' => 'Địa chỉ email không đúng định dạng.',
-            'email.unique' => 'Email này đã được sử dụng bởi tài khoản khác.',
-            'current_password.required' => 'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu mới.',
-            'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
-            'password.min' => 'Mật khẩu mới cần tối thiểu 8 ký tự.',
-        ]);
+            return $this->result($request, 'Đã xác minh danh tính.', $this->sectionFor($data['scope']));
+        }
+        $provider = $data['provider'] ?? '';
+        if (($provider === 'google' && $user->google_id && AppSetting::current()->isGoogleConfigured()) || ($provider === 'telegram' && $user->telegram_id && AppSetting::current()->effectiveTelegramBotUsername())) {
+            $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp]);
 
-        if ($hasPassword && $request->filled('password')) {
-            if (! Hash::check((string) $request->input('current_password'), (string) $user->getAuthPassword())) {
-                return back()
-                    ->withErrors(['current_password' => 'Mật khẩu hiện tại không chính xác.'])
-                    ->withInput($request->except('current_password', 'password', 'password_confirmation'));
+            return $this->result($request, 'Tiếp tục xác minh qua phương thức đã liên kết.', $this->sectionFor($data['scope']), ['redirect' => $provider === 'google' ? route('auth.google.redirect') : null, 'telegram' => $provider === 'telegram']);
+        }
+        throw ValidationException::withMessages(['current_password' => 'Hãy xác minh bằng mật khẩu hoặc phương thức đã liên kết.']);
+    }
+
+    public function updateAccount(Request $request): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:100'], 'email' => ['prohibited'], 'password' => ['prohibited']]);
+        $request->user()->update(['name' => trim($data['name'])]);
+
+        return $this->result($request, 'Đã cập nhật tên hiển thị.', 'personal');
+    }
+
+    public function updatePassword(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    {
+        $security->require($request, 'password');
+        $data = $request->validate(['password' => AuthPolicy::passwordRules()], ['password.confirmed' => 'Mật khẩu xác nhận không khớp.', 'password.required' => 'Vui lòng nhập mật khẩu mới.']);
+        $user = $request->user();
+        if (! $user->email || ! $user->email_verified_at) {
+            if (! $user->getAuthPassword()) {
+                throw ValidationException::withMessages(['password' => 'Cần xác minh địa chỉ email trước khi thiết lập mật khẩu.']);
+            }
+        }
+        DB::transaction(function () use ($user, $data): void {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $locked->update(['password' => $data['password']]);
+            if ($locked->email) {
+                DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))->where('email', $locked->email)->delete();
+            }
+        });
+        $user->refresh();
+        $security->revokeOtherSessions($request);
+
+        return $this->result($request, 'Đã cập nhật mật khẩu.', 'security');
+    }
+
+    public function bank(Request $request, ProfileSecurity $security): Response
+    {
+        $security->require($request, 'bank');
+
+        return response()->view('profile._bank_form', ['user' => $request->user(), 'banks' => VietnamBanks::all()])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function updateBank(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    {
+        $security->require($request, 'bank');
+        $data = $request->validate(['bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))], 'bank_account_number' => ['required', 'string', 'min:4', 'max:40'], 'bank_account_name' => ['required', 'string', 'min:2', 'max:120'], 'confirmed' => ['accepted']]);
+        $number = VietnamBanks::normalizeAccountNumber($data['bank_account_number']);
+        $name = VietnamBanks::normalizeAccountName($data['bank_account_name']);
+        if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
+            throw ValidationException::withMessages(['bank_account_number' => 'Kiểm tra số tài khoản và tên chủ tài khoản.']);
+        }
+        $request->user()->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
+        $request->session()->forget('profile.reauth.bank');
+
+        return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
+    }
+
+    public function deleteBank(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    {
+        $security->require($request, 'bank');
+        $request->validate(['confirmed' => ['accepted']]);
+        $request->user()->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
+        $request->session()->forget('profile.reauth.bank');
+
+        return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');
+    }
+
+    public function requestEmail(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    {
+        $security->require($request, 'email');
+        if (! $security->mailAvailable()) {
+            throw ValidationException::withMessages(['email' => 'Hệ thống chưa cấu hình dịch vụ gửi email xác minh.']);
+        }
+        AuthPolicy::normalizeEmail($request);
+        $data = $request->validate(['email' => AuthPolicy::emailRules()]);
+        $email = strtolower(trim($data['email']));
+        $user = $request->user()->fresh();
+        if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists() || ($user->email === $email && $user->email_verified_at)) {
+            throw ValidationException::withMessages(['email' => 'Email này đã được sử dụng.']);
+        }
+        $token = Str::random(64);
+        DB::table('profile_email_changes')->upsert([['user_id' => $user->id, 'email' => $email, 'token_hash' => hash('sha256', $token), 'identity' => $security->fingerprint($user), 'expires_at' => now()->addMinutes(30)]], ['user_id'], ['email', 'token_hash', 'identity', 'expires_at']);
+        try {
+            $url = AuthPolicy::emailUrl(route('profile.email.verify', ['token' => $token], false));
+            Mail::raw("Xác minh địa chỉ email mới tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.", fn ($message) => $message->to($email)->subject('Xác minh email mới'));
+        } catch (Throwable) {
+            DB::table('profile_email_changes')->where('user_id', $user->id)->where('token_hash', hash('sha256', $token))->delete();
+            throw ValidationException::withMessages(['email' => 'Chưa gửi được email xác minh. Hãy thử lại sau.']);
+        }
+        $request->session()->forget('profile.reauth.email');
+
+        return $this->result($request, 'Đã gửi liên kết xác minh. Email hiện tại vẫn giữ nguyên.', 'personal');
+    }
+
+    public function verifyEmail(Request $request): Response
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
+        $change = DB::table('profile_email_changes')->where('user_id', $request->user()->id)->where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->first();
+        abort_unless($change, 404);
+
+        return response()->view('profile.verify-email', ['token' => $data['token'], 'email' => $change->email])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function confirmEmail(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
+        $oldEmail = DB::transaction(function () use ($request, $data, $security): ?string {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $change = DB::table('profile_email_changes')->where('user_id', $user->id)->where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->lockForUpdate()->first();
+            if (! $change || ! hash_equals($change->identity, $security->fingerprint($user)) || User::query()->where('email', $change->email)->whereKeyNot($user->id)->exists()) {
+                throw ValidationException::withMessages(['email' => 'Liên kết đã hết hạn hoặc email không còn khả dụng.']);
+            }
+            $old = $user->email;
+            DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))->whereIn('email', array_filter([$old, $change->email]))->delete();
+            $user->forceFill(['email' => $change->email, 'email_verified_at' => now()])->save();
+            DB::table('profile_email_changes')->where('user_id', $user->id)->delete();
+
+            return $old;
+        });
+        $request->user()->refresh();
+        $security->revokeOtherSessions($request);
+        if ($oldEmail && $oldEmail !== $request->user()->email && $security->mailAvailable()) {
+            try {
+                Mail::raw('Email đăng nhập của tài khoản đã được thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ.', fn ($message) => $message->to($oldEmail)->subject('Email tài khoản đã thay đổi'));
+            } catch (Throwable) {
+                // The verified email change must not be reverted because notification delivery fails.
             }
         }
 
-        $updates = [
-            'name' => trim($validated['name']),
-        ];
-
-        if ($request->filled('email')) {
-            $updates['email'] = strtolower(trim((string) $validated['email']));
-        }
-
-        if ($request->filled('password')) {
-            $updates['password'] = $validated['password'];
-        }
-
-        $user->update($updates);
-
-        return redirect()
-            ->route('profile.edit')
-            ->with('success', 'Đã cập nhật thông tin tài khoản.');
+        return $this->result($request, 'Đã xác minh và cập nhật email.', 'personal');
     }
 
-    /**
-     * Generates a 10-minute deep-link token so user can bind their Web account with the Telegram Bot.
-     */
-    public function generateTelegramLink(Request $request): RedirectResponse
+    public function generateTelegramLink(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
-        $settings = AppSetting::current();
-        $botUsername = $settings->effectiveTelegramBotUsername();
+        $security->require($request, 'connections');
+        $user = $request->user();
+        $bot = AppSetting::current()->effectiveTelegramBotUsername();
+        if (! $bot || $user->telegram_id) {
+            throw ValidationException::withMessages(['connection' => 'Không thể tạo liên kết Telegram mới.']);
+        }
+        $token = DB::transaction(function () use ($user): TelegramLinkToken {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $user->telegramLinkTokens()->where('purpose', TelegramLinkToken::PURPOSE_LINK_TELEGRAM)->whereNull('used_at')->update(['used_at' => now()]);
 
-        if ($botUsername === null) {
-            return redirect()
-                ->route('profile.edit')
-                ->with('warning', 'Bot Telegram chưa được cấu hình username trong Cài đặt hệ thống.');
+            return TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_LINK_TELEGRAM, 10);
+        });
+        $url = "https://t.me/{$bot}?start=link_{$token->token}";
+        $request->session()->forget('profile.reauth.connections');
+        $request->session()->flash('telegram_link_url', $url);
+        $request->session()->flash('telegram_link_expires_at', $token->expires_at->format('H:i'));
+
+        return $this->result($request, 'Đã tạo liên kết Telegram.', 'connections', ['telegram_url' => $url]);
+    }
+
+    public function unlink(Request $request, ProfileSecurity $security, string $provider): JsonResponse|RedirectResponse
+    {
+        $security->require($request, 'connections');
+        $request->validate(['confirmed' => ['accepted']]);
+        abort_unless(in_array($provider, ['google', 'telegram'], true), 404);
+        DB::transaction(function () use ($request, $provider, $security): void {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if (! $security->canUnlink($user, $provider)) {
+                throw ValidationException::withMessages(['connection' => 'Cần giữ ít nhất một phương thức đăng nhập đã xác minh.']);
+            }
+            $user->update($provider === 'google' ? ['google_id' => null] : ['telegram_id' => null, 'telegram_username' => null]);
+            if ($provider === 'telegram') {
+                $user->telegramLinkTokens()->whereNull('used_at')->update(['used_at' => now()]);
+            }
+        });
+        $request->user()->refresh();
+        $security->revokeOtherSessions($request);
+
+        return $this->result($request, 'Đã hủy liên kết.', 'connections');
+    }
+
+    private function sectionFor(string $scope): string
+    {
+        return match ($scope) {
+            'email' => 'personal','password' => 'security',default => $scope
+        };
+    }
+
+    private function result(Request $request, string $message, string $section, array $extra = []): JsonResponse|RedirectResponse
+    {
+        $url = route('profile.edit', ['section' => $section]);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'url' => $url, 'csrf' => $request->session()->token(), ...$extra])->header('Cache-Control', 'private, no-store');
         }
 
-        $token = TelegramLinkToken::issue(
-            $request->user(),
-            TelegramLinkToken::PURPOSE_LINK_TELEGRAM,
-            10,
-        );
-
-        $deepLink = "https://t.me/{$botUsername}?start=link_{$token->token}";
-
-        return redirect()
-            ->route('profile.edit')
-            ->with('telegram_link_url', $deepLink)
-            ->with('telegram_link_expires_at', $token->expires_at->format('H:i'))
-            ->with('success', 'Đã tạo liên kết Bot Telegram (hiệu lực 10 phút). Bấm nút mở Telegram bên dưới để hoàn tất.');
+        return redirect($extra['redirect'] ?? $url)->with('success', $message);
     }
 }

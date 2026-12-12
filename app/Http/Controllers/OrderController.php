@@ -3,76 +3,69 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
-use App\Models\CashbackOrder;
+use App\Services\OrderHistoryService;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
-    private const ALLOWED_STATUSES = [
-        'all',
-        CashbackOrder::PAYOUT_PENDING,
-        CashbackOrder::PAYOUT_READY,
-        CashbackOrder::PAYOUT_UNLOCKED,
-        CashbackOrder::PAYOUT_CANCELLED,
-        CashbackOrder::PAYOUT_CLAWBACK,
-    ];
-
-    public function index(Request $request): View
+    public function index(Request $request, OrderHistoryService $history): Response
     {
         $user = $request->user();
+        $filters = $history->filters($request);
         $settings = AppSetting::current();
-
-        $statusInput = $request->query('status');
-        $status = is_string($statusInput) ? strtolower($statusInput) : 'all';
-        if (! in_array($status, self::ALLOWED_STATUSES, true)) {
-            $status = 'all';
-        }
-
-        $query = $user->cashbackOrders()
-            ->orderByDesc('ordered_at')
-            ->orderByDesc('id');
-
-        if ($status !== 'all') {
-            $query->where('payout_status', $status);
-        }
-
-        $orders = $query->paginate(10)->appends(['status' => $status]);
-
-        if ($request->boolean('partial') || $request->ajax()) {
-            return view('orders._list', [
-                'orders' => $orders,
-                'activeStatus' => $status,
-                'trackingCode' => $user->trackingCode(),
-                'supportUrl' => $settings->support_url,
-            ]);
-        }
-
-        // Counts per status for filter badges
-        $rawCounts = $user->cashbackOrders()
-            ->selectRaw('payout_status, COUNT(*) as aggregate')
-            ->groupBy('payout_status')
-            ->pluck('aggregate', 'payout_status');
-
-        $counts = [
-            'all' => (int) $rawCounts->sum(),
-            CashbackOrder::PAYOUT_PENDING => (int) ($rawCounts[CashbackOrder::PAYOUT_PENDING] ?? 0),
-            CashbackOrder::PAYOUT_READY => (int) ($rawCounts[CashbackOrder::PAYOUT_READY] ?? 0),
-            CashbackOrder::PAYOUT_UNLOCKED => (int) ($rawCounts[CashbackOrder::PAYOUT_UNLOCKED] ?? 0),
-            CashbackOrder::PAYOUT_CANCELLED => (int) ($rawCounts[CashbackOrder::PAYOUT_CANCELLED] ?? 0),
-            CashbackOrder::PAYOUT_CLAWBACK => (int) ($rawCounts[CashbackOrder::PAYOUT_CLAWBACK] ?? 0),
-        ];
-
+        $counts = $history->counts($user);
+        $orders = $history->groups($user, $filters)->paginate(10)->appends(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
+        $items = $history->items($user, $orders->pluck('order_id')->all());
         $data = [
             'appSetting' => $settings,
             'orders' => $orders,
-            'activeStatus' => $status,
+            'items' => $items,
+            'filters' => $filters,
+            'activeStatus' => $filters['status'],
+            'tabs' => OrderHistoryService::TABS,
             'counts' => $counts,
-            'trackingCode' => $user->trackingCode(),
+            'summary' => $history->summary($user, $counts),
             'lastReconciledAt' => $settings->last_reconciled_at,
             'supportUrl' => $settings->support_url,
         ];
 
-        return view('orders.index', $data);
+        return response()->view($request->boolean('partial') || $request->ajax() ? 'orders._content' : 'orders.index', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function show(Request $request, OrderHistoryService $history): Response
+    {
+        $data = $request->validate(['order_id' => ['required', 'string', 'max:64']]);
+        $items = $history->items($request->user(), [$data['order_id']], true)->get($data['order_id']);
+        abort_if(! $items || $items->isEmpty(), 404);
+
+        return response()->view($request->ajax() ? 'orders._detail' : 'orders.show', ['orderId' => $data['order_id'], 'items' => $items, 'tabs' => OrderHistoryService::TABS, 'supportUrl' => AppSetting::current()->support_url])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function export(Request $request, OrderHistoryService $history): StreamedResponse
+    {
+        $user = $request->user();
+        $filters = $history->filters($request);
+
+        return response()->streamDownload(function () use ($history, $user, $filters): void {
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, ['Mã đơn', 'Sản phẩm', 'Ngày đặt (Việt Nam)', 'Giá trị sản phẩm (VND)', 'Trạng thái', 'Tiền hoàn hiện tại (VND)', 'Còn chờ (VND)', 'Đã cộng ròng theo bản ghi (VND)', 'Đã cộng lũy kế theo sổ ví (VND)', 'Thu hồi lũy kế theo sổ ví (VND)'], ',', '"', '');
+            $history->groups($user, $filters)->chunk(100, function ($groups) use ($history, $user, $output): void {
+                $items = $history->items($user, $groups->pluck('order_id')->all(), true);
+                foreach ($groups as $group) {
+                    foreach ($items->get($group->order_id, []) as $item) {
+                        fputcsv($output, [
+                            $history->csvCell($item->order_id), $history->csvCell($item->item_name),
+                            $item->ordered_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i'),
+                            $item->order_amount_vnd, OrderHistoryService::TABS[$item->payout_status] ?? 'Chưa xác định',
+                            $item->cashback_amount_vnd, $item->remaining, $item->unlocked_amount_vnd, $item->credited_total, $item->deducted_total,
+                        ], ',', '"', '');
+                    }
+                }
+            });
+            fclose($output);
+        }, 'don-hang-hoan-tien.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow']);
     }
 }

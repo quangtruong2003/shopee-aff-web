@@ -269,6 +269,28 @@ class AddLiveTagIntegrationTest extends TestCase
             && (string) ($req['cap'] ?? '') === '20000');
     }
 
+    public function test_deals_shell_renders_real_controls_without_calling_external_api(): void
+    {
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'SHELL_TEST_KEY']);
+        Http::preventStrayRequests();
+        Http::fake();
+
+        $this->get(route('deals.index'), ['X-Deals-Shell' => '1'])
+            ->assertOk()
+            ->assertSee('data-deferred-deals', false)
+            ->assertSee('Bộ lọc')
+            ->assertSee('Sắp xếp')
+            ->assertSee('data-skeleton-variant="products"', false);
+        $this->get(route('deals.index', ['tab' => 'campaigns', 'partial' => 1]), [
+            'X-Requested-With' => 'XMLHttpRequest',
+            'X-Deals-Shell' => '1',
+        ])->assertOk()->assertSee('data-skeleton-variant="campaigns"', false)->assertSee('sp-search-input', false);
+        $this->get(route('deals.index', ['tab' => 'shops']), ['Sec-Fetch-Mode' => 'navigate'])
+            ->assertOk()->assertSee('data-deferred-deals', false)->assertSee('data-skeleton-variant="shops"', false);
+
+        Http::assertNothingSent();
+    }
+
     public function test_deals_page_handles_unconfigured_and_all_four_offers_endpoints(): void
     {
         // Unconfigured key renders clean empty state without outbound HTTP.
@@ -365,18 +387,29 @@ class AddLiveTagIntegrationTest extends TestCase
         ]);
 
         // Product offers tab: floor(200,000 * 15% * 70%) = 21,000đ, direct "Mở Shopee" link via /deals/go (DANH MỤC hidden)
-        $this->get(route('deals.index', ['tab' => 'products', 'q' => 'binh giu nhiet']))
+        $products = $this->get(route('deals.index', ['tab' => 'products', 'q' => 'binh giu nhiet']))
             ->assertOk()
             ->assertDontSee('DANH MỤC')
-            ->assertDontSee('Tất Cả Danh Mục')
-            ->assertSee('BỘ LỌC TÌM KIẾM')
+            ->assertSee('Tất cả danh mục')
+            ->assertSee('Bộ lọc')
             ->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')
             ->assertSee('Hoàn ~21.000đ')
+            ->assertDontSee('data-commission=', false)
+            ->assertDontSee('HH 15%')
             ->assertSee('Đã bán 1,2k')
             ->assertSee('Mở Shopee')
-            ->assertDontSee('Tạo link hoàn tiền')
+            ->assertDontSee('id="convertForm"', false)
             ->assertSee(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
-            ->assertSee('Trang sau');
+            ->assertSee('Xem thêm sản phẩm');
+        // Other routes' loading shells live in inert templates outside the visible main.
+        $main = explode('</main>', explode('<main ', $products->getContent(), 2)[1] ?? '', 2)[0];
+        $this->assertStringNotContainsString('Tạo link hoàn tiền', $main);
+
+        $this->get(route('deals.index', ['tab' => 'products', 'q' => 'binh giu nhiet']), ['Sec-Fetch-Mode' => 'navigate'])
+            ->assertOk()
+            ->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')
+            ->assertDontSee('data-deferred-deals', false);
+        Http::assertSentCount(1);
 
         // Local price/commission filters + price sort
         $this->get(route('deals.index', [
@@ -388,6 +421,11 @@ class AddLiveTagIntegrationTest extends TestCase
         ]))
             ->assertOk()
             ->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp');
+
+        $this->get(route('deals.index', ['cashback_min' => 10]))
+            ->assertOk()->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp');
+        $this->get(route('deals.index', ['cashback_min' => 11]))
+            ->assertOk()->assertDontSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')->assertSee('Xem thêm sản phẩm');
 
         // Filtering out of price range returns clean filtered empty state
         $this->get(route('deals.index', ['price_min' => 500000]))
@@ -452,7 +490,8 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('shop_id', '1806348695')
-            ->assertJsonPath('item_id', '45364504028');
+            ->assertJsonPath('item_id', '45364504028')
+            ->assertJsonMissingPath('cashback_rate_percent');
 
         // Anti open-redirect / injection: non-numeric IDs are strictly rejected
         $this->getJson(route('deals.go', ['shop_id' => 'https://evil.test', 'item_id' => '123']))

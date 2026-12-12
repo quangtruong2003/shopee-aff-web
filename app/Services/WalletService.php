@@ -12,8 +12,10 @@ use App\Support\VietnamBanks;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Throwable;
 
 class WalletService
 {
@@ -28,6 +30,7 @@ class WalletService
         ?Model $reference = null,
         ?string $note = null,
         ?User $actor = null,
+        ?string $operationId = null,
     ): WalletTransaction {
         if ($amountVnd === 0) {
             throw new InvalidArgumentException('Số tiền ghi sổ cái phải khác 0.');
@@ -40,7 +43,7 @@ class WalletService
         $userId = $user instanceof User ? (int) $user->getKey() : $user;
         $column = $bucket === WalletTransaction::BUCKET_PENDING ? 'pending_balance' : 'available_balance';
 
-        return DB::transaction(function () use ($userId, $type, $bucket, $column, $amountVnd, $reference, $note, $actor): WalletTransaction {
+        return DB::transaction(function () use ($userId, $type, $bucket, $column, $amountVnd, $reference, $note, $actor, $operationId): WalletTransaction {
             /** @var User $lockedUser */
             $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
@@ -59,6 +62,7 @@ class WalletService
                 'balance_after' => $after,
                 'reference_type' => $reference?->getMorphClass(),
                 'reference_id' => $reference?->getKey(),
+                'operation_id' => $operationId,
                 'note' => $note !== null ? mb_substr(trim($note), 0, 500) : null,
                 'created_by' => $actor?->id,
             ]);
@@ -198,6 +202,7 @@ class WalletService
                 return false;
             }
 
+            $operationId = (string) Str::uuid();
             $this->recordLedgerEntry(
                 $lockedUser,
                 WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
@@ -206,6 +211,7 @@ class WalletService
                 $lockedOrder,
                 "Mở khóa hoàn tiền đơn #{$lockedOrder->order_id} sang ví Khả dụng",
                 $admin,
+                $operationId,
             );
 
             $this->recordLedgerEntry(
@@ -216,6 +222,7 @@ class WalletService
                 $lockedOrder,
                 "Nhận hoàn tiền khả dụng đơn #{$lockedOrder->order_id}",
                 $admin,
+                $operationId,
             );
 
             $lockedOrder->payout_status = CashbackOrder::PAYOUT_UNLOCKED;
@@ -311,16 +318,18 @@ class WalletService
             : (int) $settings->subsequent_withdrawal_min_vnd;
         $hasPending = $user->withdrawals()->where('status', Withdrawal::STATUS_PENDING)->exists();
         $available = (int) $user->available_balance;
-        $fee = (int) $settings->withdrawal_fee_vnd;
+        $fee = max(0, (int) $settings->withdrawal_fee_vnd);
+        $minAmount = max(1000, $minAmount, $fee + 1);
         $isLocked = (bool) $user->withdrawal_locked;
 
-        $canWithdraw = ! $isLocked
+        $needsVerification = AuthPolicy::verificationRequired($user);
+        $canWithdraw = ! $needsVerification && ! $isLocked
             && ! $hasPending
             && $available > 0
             && $available >= $minAmount
             && ($available - $fee) > 0;
 
-        $shortfall = max(0, $minAmount - max(0, $available));
+        $shortfall = max(0, $minAmount - $available);
         $progress = $minAmount > 0
             ? (int) min(100, floor(max(0, $available) * 100 / $minAmount))
             : 100;
@@ -334,6 +343,7 @@ class WalletService
             'available_balance' => $available,
             'has_pending_withdrawal' => $hasPending,
             'is_locked' => $isLocked,
+            'needs_verification' => $needsVerification,
             'shortfall_vnd' => $shortfall,
             'progress_percent' => $progress,
         ];
@@ -349,9 +359,12 @@ class WalletService
         ?string $bankCode = null,
         ?string $bankAccountNumber = null,
         ?string $bankAccountName = null,
+        ?array $confirmation = null,
+        bool $saveBankInfo = false,
     ): Withdrawal {
         $userId = $user instanceof User ? (int) $user->getKey() : $user;
-        $settings = AppSetting::current();
+        AppSetting::current();
+        $created = false;
 
         /** @var Withdrawal $withdrawal */
         $withdrawal = DB::transaction(function () use (
@@ -360,11 +373,31 @@ class WalletService
             $bankCode,
             $bankAccountNumber,
             $bankAccountName,
-            $settings
+            $confirmation,
+            $saveBankInfo,
+            &$created
         ): Withdrawal {
             /** @var User $lockedUser */
             $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
+            if ($confirmation !== null) {
+                $existing = Withdrawal::query()->where('user_id', $userId)->where('idempotency_key', $confirmation['key'])->first();
+                if ($existing) {
+                    if ($existing->amount_vnd !== $amountVnd || $existing->bank_code !== $bankCode || $existing->bank_account_number !== $bankAccountNumber || $existing->bank_account_name !== $bankAccountName) {
+                        throw new DomainException('Yêu cầu đã được sử dụng với thông tin khác.');
+                    }
+
+                    return $existing;
+                }
+                if ($confirmation['expires'] < now()->timestamp) {
+                    throw new DomainException('Xác nhận đã hết hạn. Vui lòng kiểm tra lại lệnh rút.');
+                }
+            }
+
+            $settings = AppSetting::query()->orderBy('id')->lockForUpdate()->firstOrFail();
+            if (AuthPolicy::verificationRequired($lockedUser)) {
+                throw new DomainException('Vui lòng xác minh email trước khi rút tiền.');
+            }
             if ($lockedUser->withdrawal_locked) {
                 throw new DomainException('Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.');
             }
@@ -392,6 +425,12 @@ class WalletService
                 ? (int) $settings->first_withdrawal_min_vnd
                 : (int) $settings->subsequent_withdrawal_min_vnd;
 
+            $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
+            $minAmount = max(1000, $minAmount, $feeVnd + 1);
+            if ($confirmation !== null && ($confirmation['balance'] !== (int) $lockedUser->available_balance || $confirmation['fee'] !== $feeVnd || $confirmation['minimum'] !== $minAmount)) {
+                throw new DomainException('Số dư, phí hoặc hạn mức đã thay đổi. Vui lòng kiểm tra lại lệnh rút.');
+            }
+
             if ($amountVnd < $minAmount) {
                 $minFmt = number_format($minAmount, 0, ',', '.');
                 $tierNote = $paidCount === 0 ? 'lần đầu' : 'các lần tiếp theo';
@@ -410,12 +449,12 @@ class WalletService
             }
 
             $resolvedAccountNo = VietnamBanks::normalizeAccountNumber((string) ($bankAccountNumber ?? $lockedUser->bank_account_number ?? ''));
-            if (strlen($resolvedAccountNo) < 4) {
+            if (strlen($resolvedAccountNo) < 4 || strlen($resolvedAccountNo) > 32) {
                 throw new DomainException('Số tài khoản ngân hàng không hợp lệ.');
             }
 
             $resolvedAccountName = VietnamBanks::normalizeAccountName((string) ($bankAccountName ?? $lockedUser->bank_account_name ?? ''));
-            if ($resolvedAccountName === '') {
+            if (strlen($resolvedAccountName) < 2 || strlen($resolvedAccountName) > 120) {
                 throw new DomainException('Vui lòng nhập đầy đủ tên chủ tài khoản ngân hàng.');
             }
 
@@ -435,6 +474,7 @@ class WalletService
                 'bank_account_number' => $resolvedAccountNo,
                 'bank_account_name' => $resolvedAccountName,
                 'transfer_code' => $tempCode,
+                'idempotency_key' => $confirmation['key'] ?? null,
                 'status' => Withdrawal::STATUS_PENDING,
             ]);
 
@@ -451,10 +491,25 @@ class WalletService
                 $lockedUser,
             );
 
+            if ($saveBankInfo) {
+                $lockedUser->update(['bank_code' => $bank['code'], 'bank_account_number' => $resolvedAccountNo, 'bank_account_name' => $resolvedAccountName]);
+            }
+            $created = true;
+
             return $withdrawal->fresh();
         });
 
-        $this->notifyAdminsNewWithdrawal($withdrawal);
+        if ($created) {
+            try {
+                $this->notifyAdminsNewWithdrawal($withdrawal);
+            } catch (Throwable $exception) {
+                // The withdrawal and balance hold are already committed.
+                Log::warning('Withdrawal notification dispatch failed.', [
+                    'withdrawal_id' => $withdrawal->id,
+                    'exception_class' => $exception::class,
+                ]);
+            }
+        }
 
         return $withdrawal;
     }

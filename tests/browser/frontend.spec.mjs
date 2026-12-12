@@ -19,10 +19,468 @@ async function signIn(page, project) {
     ]);
 }
 
+function navigation(page) {
+    return page.locator(page.viewportSize().width >= 1280 ? '.desktop-nav' : '#site-menu .site-menu-nav');
+}
+
+async function chooseNavigation(page, label) {
+    const toggle = page.locator('[data-site-menu-open]');
+    if (await toggle.isVisible() && !(await page.locator('#site-menu').evaluate((menu) => menu.hasAttribute('data-open')))) {
+        await toggle.click();
+    }
+    await navigation(page).getByRole('link', { name: label, exact: true, includeHidden: true }).click();
+}
+
+test('final quality audit captures customer pages and checks document integrity', async ({ page }, testInfo) => {
+    const failures = [];
+    const runtimeErrors = [];
+    page.on('pageerror', error => runtimeErrors.push(error.message));
+    const paths = ['/', '/san-deal-shopee', '/ma-giam-gia-shopee', '/login', '/register', '/forgot-password', '/orders', '/wallet', '/profile'];
+    for (const [index, path] of paths.entries()) {
+        if (path === '/orders') await signIn(page, testInfo.project.name);
+        const response = await page.goto(path);
+        expect(response.status(), path).toBe(200);
+        await expect(page.locator('main h1')).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const findings = await page.evaluate(() => {
+            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.getComputedStyle(el).visibility !== 'hidden';
+            const controls = [...document.querySelectorAll('main button:not([disabled]),main a[href],main input:not([type="hidden"]):not([disabled]),main select:not([disabled]),main textarea:not([disabled])')].filter(visible);
+            const unnamed = controls.filter(el => !(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.labels?.length || el.textContent.trim() || el.getAttribute('title') || el.querySelector('img[alt]:not([alt=""])'))).map(el => ({tag:el.tagName, id:el.id, name:el.getAttribute('name'), class:el.className}));
+            const ids = [...document.querySelectorAll('[id]')].map(el=>el.id);
+            return {overflow:document.documentElement.scrollWidth>innerWidth, headings:document.querySelectorAll('main h1').length, duplicateIds:[...new Set(ids.filter((id,i)=>ids.indexOf(id)!==i))], unnamed};
+        });
+        console.log('AUDIT', testInfo.project.name, path, JSON.stringify(findings));
+        if (findings.overflow || findings.headings!==1 || findings.duplicateIds.length || findings.unnamed.length) failures.push({path,...findings});
+        await page.screenshot({path:testInfo.outputPath(String(index+1).padStart(2,'0')+'-page.jpg'),type:'jpeg',quality:70});
+    }
+    expect(runtimeErrors).toEqual([]);
+    expect(failures).toEqual([]);
+});
+
+test('stone auth validates touched fields, strength, password matching and server errors', async ({ page }, testInfo) => {
+    await page.goto('/register');
+    const main=page.locator('#main-content');
+    const email=main.getByLabel('Email',{exact:true});
+    const name=main.getByLabel('Tên hiển thị',{exact:true});
+    const password=main.getByLabel('Mật khẩu',{exact:true});
+    const confirmation=main.getByLabel('Xác nhận mật khẩu',{exact:true});
+    const submit=main.locator('[data-auth-form] button[type="submit"]');
+    await expect(email).toHaveAttribute('aria-invalid','false');
+    await expect(page.locator('.desktop-nav')).toBeHidden();
+    await expect(page.locator('[data-site-menu-open]')).toBeHidden();
+    const viewport=page.viewportSize();
+    for(const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]){
+        await page.setViewportSize({width,height:800});
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect((await main.locator('.stone-auth').boundingBox()).width).toBeLessThanOrEqual(400);
+    }
+    await page.setViewportSize(viewport);
+    await email.fill('invalid');
+    await expect(email).toHaveAttribute('aria-invalid','false');
+    await name.click();
+    await expect(email).toHaveAttribute('aria-invalid','true');
+    await expect(main.getByText('Địa chỉ email không đúng định dạng.',{exact:true})).toBeVisible();
+    await email.fill('browser-'+testInfo.project.name+'@example.test');
+    await expect(email).toHaveAttribute('aria-invalid','false');
+    await submit.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAttribute('aria-invalid','true');
+    await name.fill('Auth browser');
+    await password.fill('123456789012345');
+    await confirmation.click();
+    await expect(password).toHaveAttribute('aria-invalid','true');
+    await expect(main.locator('[data-auth-strength]')).toBeVisible();
+    await password.fill('A long passphrase for browsers 42');
+    await expect(password).toHaveAttribute('aria-invalid','false');
+    await confirmation.fill('not matching');
+    await expect(confirmation).toHaveAttribute('aria-invalid','true');
+    await expect(main.getByText('Mật khẩu xác nhận không khớp.',{exact:true})).toBeVisible();
+    await confirmation.fill('A long passphrase for browsers 42');
+    await expect(confirmation).toHaveAttribute('aria-invalid','false');
+    await expect(main.getByText('Mật khẩu xác nhận trùng khớp.',{exact:true})).toBeVisible();
+    await password.fill('Another long passphrase 42');
+    await expect(confirmation).toHaveAttribute('aria-invalid','true');
+    await confirmation.fill('Another long passphrase 42');
+    await main.getByRole('button',{name:'Hiện mật khẩu',exact:true}).click();
+    await expect(password).toHaveAttribute('type','text');
+    await main.getByRole('button',{name:'Ẩn mật khẩu',exact:true}).click();
+    await expect(password).toHaveAttribute('type','password');
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    await page.route('**/register',async route=>{
+        if(route.request().method()==='POST')await gate;
+        await route.continue().catch(()=>{});
+    });
+    const sending=submit.click({noWaitAfter:true});
+    try {
+        await expect(submit).toBeDisabled();
+        await expect(submit).toHaveText('Đang tạo tài khoản…');
+    } finally { release(); }
+    await sending;
+    await expect(page.locator('#register_email')).toHaveAttribute('aria-invalid','true');
+    await expect(main.getByText(/Email này đã được đăng ký/)).toBeVisible();
+    await expect(password).toHaveValue('');
+    await expect(confirmation).toHaveValue('');
+    await page.unroute('**/register');
+    await main.getByRole('link',{name:'Đăng nhập',exact:true}).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(main.getByLabel('Email',{exact:true})).toHaveValue('browser-'+testInfo.project.name+'@example.test');
+    await expect(main.getByLabel('Mật khẩu',{exact:true})).toHaveValue('');
+    await main.getByLabel('Mật khẩu',{exact:true}).fill('browser-fixture-123');
+    await main.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('[data-profile-root]')).toHaveCount(0);
+    await expect(page.locator('.header-balance span')).toHaveText('90.000đ');
+});
+
+test('auth network failures retain editable form and never auto retry', async ({page},testInfo)=>{
+    await page.goto('/login');
+    const main=page.locator('#main-content');
+    await main.getByLabel('Email',{exact:true}).fill('browser-'+testInfo.project.name+'@example.test');
+    await main.getByLabel('Mật khẩu',{exact:true}).fill('browser-fixture-123');
+    let requests=0;
+    const fail=async route=>{if(route.request().method()==='POST'){requests++;await route.abort('failed');}else await route.continue();};
+    await page.route('**/login',fail);
+    await main.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+    await expect(main.getByRole('alert').filter({hasText:'Kết nối bị gián đoạn'})).toBeVisible();
+    await expect(main.getByRole('button',{name:'Đăng nhập',exact:true})).toBeEnabled();
+    expect(requests).toBe(1);
+    await expect(main.getByLabel('Email',{exact:true})).toHaveValue('browser-'+testInfo.project.name+'@example.test');
+    await page.unroute('**/login',fail);
+    await main.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+    await expect(page).toHaveURL(/\/$/);
+});
+
+test('synchronizes SEO metadata on soft navigation and removes private canonicals', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/');
+    await chooseNavigation(page, 'Voucher');
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/ma-giam-gia-shopee');
+    await expect(page.locator('head meta[property="og:url"]')).toHaveAttribute('content', 'https://hoantienshopee.online/ma-giam-gia-shopee');
+    await expect(page.locator('head meta[name="description"]')).toHaveAttribute('content', /Tra cứu voucher Shopee/);
+    await page.goBack();
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/');
+    await page.goto('/login');
+    await expect(page.locator('head link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+});
+
+test('fullscreen navigation preserves scroll, traps focus and closes at the desktop breakpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.goto('/');
+    const menu = page.locator('#site-menu');
+    const toggle = page.locator('[data-site-menu-open]');
+    const close = page.locator('[data-site-menu-open]');
+    const header = page.locator('.site-header');
+    const brand = header.locator('.site-brand');
+    await page.evaluate(() => window.scrollTo(0, 120));
+    const scroll = await page.evaluate(() => window.scrollY);
+    const headerBefore = await header.boundingBox();
+    const brandBefore = await brand.boundingBox();
+    const historyLength = await page.evaluate(() => window.history.length);
+    const triggerBounds = await toggle.boundingBox();
+    expect(triggerBounds.y).toBeGreaterThanOrEqual(0);
+    expect(triggerBounds.y + triggerBounds.height).toBeLessThan(480);
+    await page.mouse.click(triggerBounds.x + triggerBounds.width / 2, triggerBounds.y + triggerBounds.height / 2);
+    await expect(menu).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(close).toBeFocused();
+    await expect(menu.getByRole('link', { name: 'Đổi link' })).toHaveAttribute('aria-current', 'page');
+    await expect(menu.getByRole('link', { name: 'Đăng ký' })).toBeVisible();
+    const bounds = await menu.boundingBox();
+    expect(bounds.width).toBeCloseTo(await page.evaluate(() => innerWidth), 0);
+    const headerAfter = await header.boundingBox();
+    expect(headerAfter).toEqual(headerBefore);
+    expect(await brand.boundingBox()).toEqual(brandBefore);
+    expect(bounds.y).toBeCloseTo(headerAfter.y + headerAfter.height, 0);
+    expect(bounds.y + bounds.height).toBeCloseTo(await page.evaluate(() => window.innerHeight), 0);
+    await expect(page.locator('#main-content')).toHaveAttribute('inert', '');
+    expect(await page.evaluate(() => window.getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+    await brand.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu.locator('a[href], button').last()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(brand).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    expect(await page.evaluate(() => window.history.length)).toBe(historyLength);
+
+    await toggle.click();
+    await menu.getByRole('link', { name: 'Đổi link' }).click();
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/\/$/);
+    await toggle.click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(menu).toBeHidden();
+    await expect(toggle).toBeHidden();
+    await expect(page.locator('.desktop-nav')).toBeVisible();
+    await page.setViewportSize({ width: 1194, height: 834 });
+    await expect(toggle).toBeVisible();
+    await expect(page.locator('.desktop-nav')).toBeHidden();
+    await toggle.click();
+    await expect(menu).toBeVisible();
+    await close.click();
+    await expect(menu).toBeHidden();
+});
+
+test('authenticated menu keeps the header stationary and aligns the balance with the account', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    const header = page.locator('.site-header-inner');
+    const menu = page.locator('#site-menu');
+    const toggle = header.locator('[data-site-menu-open]');
+    const balance = menu.locator('.site-menu-balance');
+    const account = menu.getByRole('link', { name: 'Tài khoản', exact: true });
+    for (const width of [320, 375, 390, 430, 768, 834, 1024, 1194]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(header.locator('.header-balance')).toBeHidden();
+        await expect(header.locator('.header-account')).toHaveCount(0);
+        const before = await header.boundingBox();
+        await toggle.click();
+        await expect(menu).toBeVisible();
+        await expect(toggle).toHaveAccessibleName('Đóng menu');
+        await expect(balance).toBeVisible();
+        await expect(balance).toContainText('90.000đ');
+        expect(await header.boundingBox()).toEqual(before);
+        const balanceBounds = await balance.boundingBox();
+        const accountBounds = await account.boundingBox();
+        const rowBounds = await menu.locator('.site-menu-account-row').boundingBox();
+        expect(Math.abs(balanceBounds.y + balanceBounds.height / 2 - accountBounds.y - accountBounds.height / 2)).toBeLessThan(1);
+        expect(balanceBounds.x + balanceBounds.width).toBeCloseTo(rowBounds.x + rowBounds.width, 0);
+        expect(balanceBounds.x).toBeGreaterThan(accountBounds.x + accountBounds.width);
+        const links = menu.locator('.site-menu-nav > a');
+        const first = await links.nth(0).boundingBox();
+        const second = await links.nth(1).boundingBox();
+        expect(second.y - first.y).toBeGreaterThanOrEqual(60);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await toggle.click();
+        await expect(menu).toBeHidden();
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(header.locator('.header-balance')).toBeVisible();
+    await expect(header.locator('.header-balance')).toContainText('90.000đ');
+});
+
+test('switches pages and shows destination skeleton immediately while the server is pending', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    const nav = () => navigation(page);
+    const main = page.locator('#main-content');
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await page.route('**/san-deal-shopee', async (route) => {
+        await pending;
+        await route.continue().catch(() => {});
+    });
+
+    const started = page.waitForRequest('**/san-deal-shopee');
+    await chooseNavigation(page, 'Săn deal');
+    await expect(page.locator('#site-menu')).toBeHidden();
+    await started;
+    await expect(page).toHaveURL(/\/san-deal-shopee$/);
+    await expect(nav().getByRole('link', { name: 'Săn deal', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
+    await expect(main.locator('[data-page-skeleton="deals"]')).toBeVisible();
+    await expect(main).toHaveAttribute('aria-busy', 'true');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal');
+    await expect(main.getByText('Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.')).toBeVisible();
+    await expect(main.locator('.sp-sort-bar:visible')).toContainText('Sắp xếp');
+    await expect(main.locator('#convertForm')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // A second click must win even if the first request responds later.
+    await chooseNavigation(page, 'Ví tiền');
+    await expect(page).toHaveURL(/\/wallet$/);
+    await expect(main.locator('[data-wallet-root] [data-wallet-open]')).toBeVisible();
+    release();
+    await expect(main.locator('[data-page-skeleton]')).toHaveCount(0);
+    await expect(nav().getByRole('link', { name: 'Ví tiền', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/san-deal-shopee$/);
+    await expect(main.locator('[data-deals-root]')).toBeVisible();
+    await page.goBack();
+    await expect(main.locator('#convertForm')).toBeVisible();
+    // Converter listeners must be reinitialized after soft navigation.
+    await page.route('**/convert', (route) => route.fulfill({ json: mockedResult }));
+    await page.getByLabel('Link sản phẩm', { exact: true }).fill(inputUrl);
+    await page.getByRole('button', { name: 'Tạo link hoàn tiền' }).click();
+    await expect(main.locator('#resultProductName')).toHaveText(mockedResult.product_name);
+});
+
+test('shows known text and correctly positioned section skeletons on every customer page', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    const main = page.locator('#main-content');
+    const cases = [
+        ['/ma-giam-gia-shopee', 'Voucher', 'vouchers', 'Tìm mã giảm giá và ưu đãi trước khi mua sắm.', '.voucher-board', '.voucher-board'],
+        ['/orders', 'Đơn hàng', 'orders', 'Chờ đối soát', '.sp-orders-board', '.sp-orders-board'],
+        ['/wallet', 'Ví tiền', 'wallet', 'Số dư khả dụng', '.wallet-workspace', '.wallet-workspace'],
+        ['/profile', 'Tài khoản', 'profile', 'Hồ sơ cá nhân', '.profile-workspace', '.profile-workspace'],
+    ];
+
+    for (const [path, label, type, knownText, shellSelector, actualSelector] of cases) {
+        let release;
+        const pending = new Promise((resolve) => { release = resolve; });
+        const url = new URL(path, page.url()).href;
+        const handler = async (route) => {
+            await pending;
+            await route.continue().catch(() => {});
+        };
+        await page.route(url, handler);
+        const started = page.waitForRequest(url);
+        await chooseNavigation(page, label);
+        await started;
+        const shell = main.locator('[data-page-skeleton="' + type + '"]');
+        await expect(shell).toBeVisible();
+        await expect(shell.getByText(knownText, { exact: true }).filter({visible:true}).first()).toBeVisible();
+        await expect(shell.locator(shellSelector)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        const before = await shell.locator(shellSelector).boundingBox();
+        release();
+        await expect(shell).toHaveCount(0);
+        await expect(main.locator(actualSelector)).toBeVisible();
+        const after = await main.locator(actualSelector).boundingBox();
+        expect(Math.abs(before.x - after.x)).toBeLessThan(3);
+        expect(Math.abs(before.width - after.width)).toBeLessThan(3);
+        expect(Math.abs(before.y - after.y), 'Vertical shell alignment for ' + path).toBeLessThan(12);
+        await page.unroute(url, handler);
+    }
+});
+
+test('voucher filters, load more, copy and Back preserve state', async ({ page, context }) => {
+    await page.goto('/ma-giam-gia-shopee');
+    const root = page.locator('[data-voucher-root]');
+    const cards = root.locator('[data-voucher-id]');
+    await expect(cards).toHaveCount(24);
+    await expect(root.locator('.voucher-result-meta')).toContainText('30');
+    const first = cards.first();
+    await first.locator('summary').click();
+    await expect(first.locator('.voucher-terms-body')).toBeVisible();
+    await first.locator('summary').click();
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await first.locator('[data-voucher-copy]').click();
+    await expect(first.locator('[data-copy-label]')).toHaveText('Đã sao chép');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('BROWSER01');
+    await page.route(/ma-giam-gia-shopee\?page=2$/, route => route.fulfill({ status: 503 }));
+    await root.locator('[data-voucher-more]').click();
+    await expect(root.locator('.voucher-error')).toContainText('Thử lại');
+    await expect(cards).toHaveCount(24);
+    await page.unroute(/ma-giam-gia-shopee\?page=2$/);
+    await root.locator('[data-voucher-more]').click();
+    await expect(cards).toHaveCount(30);
+    expect(await cards.evaluateAll(nodes => new Set(nodes.map(n => n.dataset.voucherId)).size)).toBe(30);
+    const originalViewport = page.viewportSize();
+    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect(await root.locator('.voucher-grid').evaluate(n => window.getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(width < 640 ? 1 : width < 1024 ? 2 : 3);
+    }
+    await page.setViewportSize(originalViewport);
+    await root.locator('[data-voucher-category="shipping"]').click();
+    await expect(root.locator('[data-voucher-category="shipping"]')).toHaveAttribute('aria-current', 'page');
+    await expect(cards).toHaveCount(1);
+    await expect(page).toHaveURL(/category=shipping/);
+    await page.goBack();
+    await expect(cards).toHaveCount(30);
+    await root.locator('#voucher-search').fill('BROWSER03');
+    await root.getByRole('button', { name: 'Tìm mã', exact: true }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('BROWSER03');
+    await page.goBack();
+    await expect(cards).toHaveCount(30);
+    await chooseNavigation(page, 'Đổi link');
+    await expect(page.locator('#convertForm')).toBeVisible();
+    await page.goBack();
+    await expect(cards).toHaveCount(30);
+    await cards.first().locator('[data-voucher-copy]').evaluate(btn => {
+        btn.closest('[data-voucher-id]').dataset.voucherRefreshAt = String(Math.floor(Date.now() / 1000) - 1);
+    });
+    await cards.first().locator('[data-voucher-copy]').click();
+    await expect(page.getByText('Thông tin voucher đã thay đổi. Hãy cập nhật danh sách trước khi sao chép.')).toBeVisible();
+});
+
+test('voucher requests ignore stale responses and keep the last valid list on failure', async ({ page }) => {
+    await page.goto('/ma-giam-gia-shopee');
+    const root = page.locator('[data-voucher-root]');
+    const cards = root.locator('[data-voucher-id]');
+    const shippingUrl = /ma-giam-gia-shopee\\?.*category=shipping/;
+    const shopUrl = /ma-giam-gia-shopee\\?.*category=shop/;
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(shippingUrl, async route => { await pending; await route.continue().catch(() => {}); });
+    await page.route(shopUrl, route => route.fulfill({ status: 503 }));
+    const started = page.waitForRequest(shippingUrl);
+    await root.locator('[data-voucher-category="shipping"]').click();
+    await started;
+    await expect(root.locator('[data-voucher-skeleton]')).toBeVisible();
+    await root.locator('[data-voucher-category="shop"]').click();
+    await expect(root.locator('.voucher-error')).toContainText('Thử lại');
+    await expect(cards).toHaveCount(24);
+    await expect(root.locator('[data-voucher-category="all"]')).toHaveAttribute('aria-current', 'page');
+    release();
+    await page.unroute(shippingUrl);
+    await page.unroute(shopUrl);
+    await root.locator('[data-voucher-category="shipping"]').click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('BROWSER30');
+    await expect(page).toHaveURL(/category=shipping/);
+});
+
+test('converter page skeleton aligns with the utility form and recent links', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/profile');
+    const url = new URL('/', page.url()).href;
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await page.route(url, async (route) => {
+        await pending;
+        await route.continue().catch(() => {});
+    });
+    const started = page.waitForRequest(url);
+    await chooseNavigation(page, 'Đổi link');
+    await started;
+    const shell = page.locator('[data-page-skeleton]');
+    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Đổi link Shopee');
+    const before = await shell.locator('.sp-conv-card').boundingBox();
+    const recentBefore = await shell.locator('.member-links').boundingBox();
+    release();
+    await expect(shell).toHaveCount(0);
+    const after = await page.locator('.sp-conv-card').boundingBox();
+    const recentAfter = await page.locator('.member-links').boundingBox();
+    expect(Math.abs(before.x - after.x)).toBeLessThan(3);
+    expect(Math.abs(before.width - after.width)).toBeLessThan(3);
+    expect(Math.abs(before.y - after.y)).toBeLessThan(3);
+    expect(Math.abs(recentBefore.y - recentAfter.y)).toBeLessThan(3);
+    for (const width of [320, 375, 390, 430, 768, 834, 1024, 1194, 1280, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const form = await page.locator('#convertForm').boundingBox();
+        expect(form.width).toBeLessThanOrEqual(800);
+    }
+});
+
+test('keeps the destination selected on navigation failure and supports retry', async ({ page }) => {
+    await page.goto('/');
+    const nav = navigation(page);
+    const main = page.locator('#main-content');
+    const fail = (route) => route.fulfill({ status: 503, body: 'Unavailable' });
+    await page.route('**/ma-giam-gia-shopee', fail);
+    await chooseNavigation(page, 'Voucher');
+    await expect(page).toHaveURL(/\/ma-giam-gia-shopee$/);
+    await expect(main.getByRole('alert')).toContainText('Chưa tải được trang');
+    await expect(nav.getByRole('link', { name: 'Voucher', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
+    await page.unroute('**/ma-giam-gia-shopee', fail);
+    await main.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(main.locator('.voucher-board')).toBeVisible();
+    await expect(main.locator('[data-page-skeleton]')).toHaveCount(0);
+    await page.goBack();
+    await expect(main.locator('#convertForm')).toBeVisible();
+});
+
 test('converts a verified Shopee URL and opens an accessible help dialog', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Tạo link\s+hoàn tiền/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đổi link Shopee');
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toHaveCSS('background-color', 'rgb(209, 61, 34)');
     await expect(page.locator('#errorBox')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
@@ -71,14 +529,45 @@ test('pasting a Shopee link preserves the viewport and keeps the result below th
     expect(await page.evaluate(() => window.scrollY)).toBe(before);
 
     // The explicit second submit may navigate to an existing result, but its heading must stay clear of the header.
-    await page.getByRole('button', { name: 'Tạo link hoàn tiền' }).click();
+    await page.getByRole('button', { name: 'Xem kết quả' }).click();
     await expect.poll(() => page.evaluate(() => {
         const heading = document.getElementById('result-heading').getBoundingClientRect();
         const header = document.querySelector('.site-header').getBoundingClientRect();
-        const nav = document.querySelector('.mobile-nav');
-        const bottom = nav.getClientRects().length ? nav.getBoundingClientRect().top : window.innerHeight;
+        const bottom = window.innerHeight;
         return heading.top >= header.bottom && heading.bottom <= bottom;
     })).toBe(true);
+});
+
+test('validates shared links, requires a choice for multiple products and reuses a completed conversion', async ({ page }) => {
+    await page.goto('/');
+    let conversions = 0;
+    await page.route('**/convert', (route) => {
+        conversions++;
+        return route.fulfill({ json: { ...mockedResult, estimated_cashback_vnd: 0 } });
+    });
+    const input = page.getByLabel('Link sản phẩm', { exact: true });
+    const submit = page.locator('#submitBtn');
+    await expect(page.locator('#clearBtn')).toBeHidden();
+    await input.fill('https://example.com/product');
+    await submit.click();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(conversions).toBe(0);
+    await input.fill('Xem sản phẩm ' + inputUrl + ' và https://shopee.vn/product/100/200');
+    await input.dispatchEvent('paste');
+    const picker = page.locator('#converterLinkPicker');
+    await expect(picker).toBeVisible();
+    expect(conversions).toBe(0);
+    await picker.getByRole('button', { name: inputUrl, exact: true }).click();
+    await expect(input).toHaveValue(inputUrl);
+    await expect(page.locator('#resultEstCashback')).toHaveText('0đ');
+    await expect(page.locator('#outputUrl')).toBeVisible();
+    await expect(page.locator('#outputUrl')).toHaveValue(mockedResult.affiliate_link);
+    await expect(submit).toHaveText('Xem kết quả');
+    await submit.click();
+    expect(conversions).toBe(1);
+    await input.fill('https://shopee.vn/product/100/200');
+    await expect(submit).toHaveText('Tạo link hoàn tiền');
+    await expect(page.locator('#resultBox')).toBeHidden();
 });
 
 test('clearing a pending conversion prevents a late response from restoring the result', async ({ page }) => {
@@ -119,6 +608,7 @@ test('preserves the order filter on failure, supports retry and restores it on B
     const panel = page.locator('[data-ajax-container=orders]');
     const tab = (status) => panel.locator('a[data-ajax-link][href*="status=' + status + '"]');
     await tab('pending').click();
+    await expect(page).toHaveURL(/status=pending/);
     await expect(tab('pending')).toHaveAttribute('aria-current', 'page');
     await expect(panel.locator('[data-ajax-content]')).toContainText('Bình giữ nhiệt inox 600 ml');
     const before = await panel.locator('[data-ajax-content]').textContent();
@@ -148,25 +638,133 @@ test('preserves the order filter on failure, supports retry and restores it on B
     await expect(page).toHaveURL(/status=unlocked/);
     await page.goBack();
     await expect(tab('pending')).toHaveAttribute('aria-current', 'page');
+    await expect(panel.locator('[data-order-results]')).toContainText('Bình giữ nhiệt inox 600 ml');
+});
+
+test('order history groups items, supports detail, filters, export and responsive layout', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/orders');
+    const root = page.locator('[data-order-root]');
+    const rows = root.locator('[data-order-id]');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Nhiều trạng thái');
+    const trigger = rows.first().locator('[data-order-detail]');
+    await trigger.click();
+    const panel = root.getByRole('dialog', { name: 'Chi tiết đơn hàng' });
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.order-detail-item')).toHaveCount(2);
+    await expect(panel).toContainText('Cáp sạc thử nghiệm');
+    await expect(panel).toContainText('Chờ cộng ví');
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    const supportButton = root.getByRole('button', { name: 'Báo thiếu đơn' });
+    await supportButton.click();
+    const support = root.getByRole('dialog', { name: 'Báo thiếu đơn' });
+    await expect(support).toBeVisible();
+    await expect(support).toContainText('Không cung cấp mật khẩu');
+    await page.keyboard.press('Escape');
+    await expect(support).toBeHidden();
+
+    const viewport = page.viewportSize();
+    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const visible = await root.locator('[data-order-results] .order-table-head').isVisible();
+        expect(visible).toBe(width >= 1024);
+    }
+    await page.setViewportSize(viewport);
+    const search = root.getByRole('searchbox', { name: 'Tìm mã đơn hoặc tên sản phẩm' });
+    await search.fill('cap sac');
+    await root.getByRole('button', { name: 'Tìm', exact: true }).click();
+    await expect(page).toHaveURL(/q=cap\+sac/);
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Nhiều trạng thái');
+    await search.fill('not-found');
+    await root.getByRole('button', { name: 'Tìm', exact: true }).click();
+    await expect(root.getByText('Không có đơn hàng phù hợp')).toBeVisible();
+    await page.goBack();
+    await expect(rows).toHaveCount(1);
+    await root.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption('custom');
+    await expect(root.locator('input[name="from"]')).toBeVisible();
+    await expect(root.locator('input[name="to"]')).toBeEnabled();
+    await root.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption('all');
+    await expect(root.locator('input[name="from"]')).toBeHidden();
+    const download = page.waitForEvent('download');
+    await root.getByRole('link', { name: 'Xuất CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('don-hang-hoan-tien.csv');
 });
 
 test('reviews a withdrawal before submission and restores focus on cancel', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
     await page.goto('/wallet');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
-    await page.locator('#withdrawAmount').fill('50000');
-    const review = page.locator('#openWithdrawConfirmBtn');
-    await review.click();
+    const root = page.locator('[data-wallet-root]');
+    const open = root.getByRole('button', {name:'Rút tiền',exact:true});
+    await expect(root.locator('#withdrawForm')).toHaveCount(0);
+    await open.click();
     const dialog = page.locator('#withdrawConfirmModal');
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator('#modalNetAmount')).toContainText(/\d/);
+    const amount = dialog.locator('#withdrawAmount');
+    await expect(amount).toBeVisible();
+    await expect(amount).toHaveValue('');
+    await amount.fill('50001');
+    const review = dialog.locator('#openWithdrawConfirmBtn');
+    await review.click();
+    await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
+    await page.keyboard.press('Escape');
+    await expect(review).toBeVisible();
+    await expect(review).toBeFocused();
+    await expect(amount).toHaveValue('50001');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(review).toBeFocused();
-    await review.click();
-    await dialog.locator('#confirmWithdrawSubmitBtn').click();
+    await expect(open).toBeFocused();
+    await open.click();
+    await dialog.locator('#withdrawAmount').fill('50001');
+    await dialog.locator('#openWithdrawConfirmBtn').click();
+    await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
+    const confirm = dialog.locator('#confirmWithdrawSubmitBtn');
+    let sends = 0;
+    await page.route('**/wallet/withdraw', async route => {
+        sends++;
+        const responses = await Promise.all([route.fetch(), route.fetch()]);
+        expect(responses.every(response => response.ok())).toBe(true);
+        const [first, second] = await Promise.all(responses.map(response => response.json()));
+        expect(first.id).toBe(second.id);
+        await route.abort('failed');
+    });
+    await confirm.click();
+    await expect(dialog.getByText('Chưa xác định được kết quả gửi lệnh.',{exact:false})).toBeVisible();
+    expect(sends).toBe(1);
+    await dialog.getByRole('button',{name:'Kiểm tra trạng thái yêu cầu'}).click();
     await expect(page).toHaveURL(/\/wallet\?tab=withdrawals/);
-    await expect(page.locator('[data-ajax-content]')).toContainText('NGUYEN VAN AN');
+    await expect(root.getByText('Đã gửi yêu cầu rút tiền',{exact:true})).toBeVisible();
+    await expect(root.locator('[data-wallet-content]')).toHaveAttribute('data-wallet-balance','39999');
+    await expect(root.locator('[data-wallet-results] .finance-table')).toContainText('•••• 1234');
+    await expect(root.locator('[data-wallet-results] .finance-table')).not.toContainText('123400001234');
+    await root.getByRole('button',{name:'Xem lệnh rút'}).click();
+    await expect(root.locator('[data-wallet-detail-dialog]')).toContainText('NGUYEN VAN AN');
+    await page.keyboard.press('Escape');
+    await expect(root.locator('[data-wallet-detail-dialog]')).toBeHidden();
+    await expect(page.locator('.header-balance span')).toHaveText('39.999đ');
+    const viewport = page.viewportSize();
+    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+        await page.setViewportSize({width,height:800});
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect(await root.locator('[data-wallet-results] .finance-table-head').isVisible()).toBe(width>=1024);
+    }
+    await page.setViewportSize(viewport);
+    await root.getByRole('link',{name:'Giao dịch',exact:true}).click();
+    await expect(page).toHaveURL(/tab=ledger/);
+    await expect(root.locator('[data-wallet-results]')).toContainText('-50.001đ');
+    await root.getByRole('combobox',{name:'Loại giao dịch'}).selectOption('withdrawal_hold');
+    await expect(page).toHaveURL(/type=withdrawal_hold/);
+    const download = page.waitForEvent('download');
+    await root.getByRole('link',{name:'Xuất CSV'}).click();
+    expect((await download).suggestedFilename()).toBe('giao-dich-vi.csv');
+    await page.goBack();
+    await expect(root.getByRole('combobox',{name:'Loại giao dịch'})).toHaveValue('all');
 });
 
 test('profile and wallet fit the viewport before a bank account is saved', async ({ page, isMobile }, testInfo) => {
@@ -183,7 +781,8 @@ test('profile and wallet fit the viewport before a bank account is saved', async
 
     for (const route of ['/profile', '/wallet']) {
         await page.goto(route);
-        await expect(page.locator('[data-bank-trigger]')).toBeVisible();
+        if (route === '/profile') { await page.goto('/profile?section=bank'); await page.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123'); await page.getByRole('button',{name:'Xác minh',exact:true}).click(); await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click(); await expect(page.locator('[data-bank-trigger]')).toBeVisible(); }
+        else await expect(page.locator('[data-wallet-open]')).toBeDisabled();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
         if (route === '/profile') {
             const trigger = page.locator('[data-bank-trigger]');
@@ -198,6 +797,121 @@ test('profile and wallet fit the viewport before a bank account is saved', async
             await expect(trigger.locator('[data-bank-trigger-logo]')).toBeVisible();
         }
     }
+});
+
+test('account settings responsive navigation, dirty forms and protected bank details', async ({page},testInfo) => {
+    await signIn(page,testInfo.project.name);
+    await page.goto('/profile');
+    const root=page.locator('[data-profile-root]');
+    const workspace=root.locator('[data-profile-region]');
+    const viewport=page.viewportSize();
+    for(const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]){
+        await page.setViewportSize({width,height:800});
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect(await workspace.locator('.settings-content').isVisible()).toBe(width>=1024);
+    }
+    await page.setViewportSize(viewport);
+    await workspace.getByRole('link',{name:/Hồ sơ cá nhân/}).click();
+    await expect(page).toHaveURL(/section=personal/);
+    const name=workspace.getByLabel('Tên hiển thị',{exact:true});
+    const save=workspace.getByRole('button',{name:'Lưu thay đổi',exact:true});
+    await expect(save).toBeDisabled();
+    const original=await name.inputValue();
+    await name.fill(original+' Test');
+    await expect(save).toBeEnabled();
+    const exit=viewport.width<1024?workspace.getByRole('link',{name:/Tất cả cài đặt/}):workspace.getByRole('link',{name:/Bảo mật/});
+    page.once('dialog',dialog=>dialog.dismiss());
+    await exit.click();
+    await expect(name).toHaveValue(original+' Test');
+    await workspace.getByRole('button',{name:'Hủy thay đổi'}).click();
+    await expect(name).toHaveValue(original);
+    await name.fill(original+' Test');
+    await save.click();
+    await expect(root.getByText('Đã cập nhật tên hiển thị.',{exact:true})).toBeVisible();
+    await expect(name).toHaveValue(original+' Test');
+    if(viewport.width<1024)await workspace.getByRole('link',{name:/Tất cả cài đặt/}).click();
+    await workspace.getByRole('link',{name:/Tài khoản ngân hàng/}).click();
+    await expect(page).toHaveURL(/section=bank/);
+    await expect(workspace.locator('[name="bank_account_number"]')).toHaveCount(0);
+    await expect(workspace.locator('.settings-bank-preview')).toContainText('•••• 1234');
+    await workspace.getByLabel('Mật khẩu hiện tại').fill('wrong');
+    await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
+    await expect(workspace.getByText('Mật khẩu hiện tại không chính xác.',{exact:true})).toBeVisible();
+    await workspace.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123');
+    await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
+    await workspace.getByRole('button',{name:'Thay đổi tài khoản'}).click();
+    await expect(workspace.getByLabel('Số tài khoản',{exact:true})).toBeVisible();
+    await workspace.getByLabel('Số tài khoản',{exact:true}).fill('9876543210');
+    await workspace.getByRole('checkbox',{name:/Tôi đã kiểm tra ngân hàng/}).check();
+    await workspace.getByRole('button',{name:'Lưu thông tin ngân hàng'}).click();
+    await expect(workspace.locator('.settings-bank-preview')).toContainText('•••• 3210');
+    await expect(workspace.locator('[name="bank_account_number"]')).toHaveCount(0);
+    if(viewport.width<1024)await workspace.getByRole('link',{name:/Tất cả cài đặt/}).click();
+    await workspace.getByRole('link',{name:/Bảo mật/}).click();
+    await expect(workspace.getByRole('heading',{name:'Đổi mật khẩu'})).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/profile/);
+});
+
+test('deal preview, load more and restoration preserve product state', async ({ page }) => {
+    await page.goto('/san-deal-shopee');
+    const root = page.locator('[data-deals-root]');
+    const card = (id) => '<article class="sp-card" data-deal-card data-deal-key="123:' + id + '"><button type="button" data-deal-preview data-item-id="' + id + '" data-name="Sản phẩm ' + id + '" data-price="200000" data-cashback="21000" data-cashback-rate="10.5" data-image="" data-go="">Sản phẩm ' + id + '</button></article>';
+    let fail = true;
+    let historyRequests = 0;
+    await page.route('**/product-history/**', (route) => {
+        historyRequests++;
+        return route.fulfill({ json: { ok: true, price: { chart: { labels: ['2026-12-01','2026-12-10'], price: [210000,200000] } } } });
+    });
+    await page.route(/\/san-deal-shopee\?.*partial=1/, (route) => {
+        const next = new URL(route.request().url()).searchParams.get('page') === '2';
+        if (next && fail) return route.fulfill({ status: 503 });
+        const items = (next ? [123457,123458] : [123456,123457]).map(card).join('');
+        const pager = next ? '<span>Đã đến cuối danh sách</span>' : '<a data-deals-more href="/san-deal-shopee?tab=products&amp;page=2">Xem thêm sản phẩm</a>';
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form" action="/san-deal-shopee"><input type="hidden" name="tab" value="products"><label>Giá tối thiểu<input name="price_min" type="number"></label><button type="submit">Áp dụng</button></form></div></details></aside><div class="sp-main"><div class="sp-sort-bar"><button data-deals-filter-open hidden>Bộ lọc</button></div><div data-deals-results><div class="sp-grid">' + items + '</div><nav data-ajax-pagination>' + pager + '</nav></div></div></div>' });
+    });
+    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    const cards = root.locator('[data-deal-card]');
+    await expect(cards).toHaveCount(2);
+    expect(historyRequests).toBe(0);
+    await cards.first().locator('button').click();
+    const dialog = root.getByRole('dialog', { name: 'Thông tin sản phẩm' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-preview-name]')).toHaveText('Sản phẩm 123456');
+    await expect(dialog.locator('[data-preview-cashback]')).toContainText('21.000đ');
+    await expect(dialog.locator('[data-preview-chart] svg')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await root.locator('[data-deals-more]').click();
+    await expect(root.locator('.sp-deals-more-status')).toContainText('thử lại');
+    await expect(cards).toHaveCount(2);
+    fail = false;
+    await root.locator('[data-deals-more]').click();
+    await expect(cards).toHaveCount(3);
+    await expect(root.locator('[data-deal-key="123:123457"]')).toHaveCount(1);
+    const originalViewport = page.viewportSize();
+    for (const width of [320,375,390,430,768,834,1024,1194,1280,1440,1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const columns = await root.locator('.sp-grid').evaluate((grid) => window.getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+        expect(columns).toBe(width < 560 ? 2 : width < 840 ? 3 : width < 1280 ? 4 : 5);
+    }
+    await page.setViewportSize({ width: 390, height: 720 });
+    await root.locator('[data-deals-filter-open]').click();
+    const filter = root.getByRole('dialog', { name: 'Bộ lọc' });
+    await expect(filter).toBeVisible();
+    await filter.getByLabel('Giá tối thiểu').fill('50000');
+    await filter.getByRole('button', { name: 'Áp dụng' }).click();
+    await expect(filter).toBeHidden();
+    await expect(page).toHaveURL(/price_min=50000/);
+    await expect(cards).toHaveCount(2);
+    await page.goBack();
+    await expect(cards).toHaveCount(3);
+    await page.setViewportSize(originalViewport);
+    await chooseNavigation(page, 'Đổi link');
+    await expect(page.locator('#convertForm')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-deals-root] [data-deal-card]')).toHaveCount(3);
 });
 
 test('renders rich AddLiveTag badges, breakdown, interactive price history chart, and Deals page without overflow', async ({ page, isMobile }) => {
@@ -244,6 +958,14 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     let releaseDeals;
     const pendingDeals = new Promise((resolve) => { releaseDeals = resolve; });
     await page.route(/\/san-deal-shopee\?.*tab=campaigns.*partial=1/, async (route) => {
+        if (new URL(route.request().url()).searchParams.has('shell')) {
+            return route.fulfill({
+                contentType: 'text/html; charset=utf-8',
+                body: `<form class="sp-search-bar"><input class="sp-search-input" aria-label="Tìm kiếm ưu đãi Shopee"><button class="sp-search-btn">Tìm</button></form>
+                    <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><span>Phổ Biến</span></div>
+                    <div class="deals-result-region" data-deals-results><div data-deals-pending data-skeleton-variant="campaigns"><div class="sp-campaign-grid"><div class="sp-ticket"><div class="shimmer" style="height:100px"></div></div></div></div></div>`,
+            });
+        }
         await pendingDeals;
         await route.fulfill({
             contentType: 'text/html; charset=utf-8',
@@ -261,11 +983,14 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await page.locator('[data-ajax-tabs] a[href*="tab=campaigns"]').click();
     await expect(page.locator('[data-skeleton-variant="campaigns"]')).toBeVisible();
     await expect(page.locator('[data-skeleton-variant="products"]')).toBeHidden();
+    await expect(page.locator('[data-ajax-content] .sp-search-input')).toBeVisible();
+    await expect(page.locator('[data-ajax-content] .sp-sort-bar')).toContainText('Sắp xếp theo');
+    await expect(page.locator('[data-ajax-content] .sp-search-input')).toBeEnabled();
     releaseDeals();
     await expect(page.locator('[data-ajax-content] .sp-card[data-deal-card]')).toHaveCount(5);
     await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở Shopee');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
-    if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1140) {
+    if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1280) {
         const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
         expect(colCount).toBe(5);
     }
@@ -304,7 +1029,10 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
             },
         });
     });
+    let releaseHistory;
+    const pendingHistory = new Promise((resolve) => { releaseHistory = resolve; });
     await page.route('**/product-history/45364504028*', async (route) => {
+        await pendingHistory;
         await route.fulfill({
             json: {
                 ok: true,
@@ -334,8 +1062,8 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await page.getByRole('button', { name: 'Tạo link hoàn tiền' }).click();
 
     await expect(page.locator('#resultXtraBadge')).toBeVisible();
-    await expect(page.locator('#resultCategoryBadge')).toHaveText('Thiết bị âm thanh');
-    await expect(page.locator('#resultShortLinkBadge')).toBeVisible();
+    await expect(page.locator('#resultCategoryBadge')).toHaveCount(0);
+    await expect(page.locator('#resultShortLinkBadge')).toHaveCount(0);
     await expect(page.locator('#resultEstCashback')).toContainText('18.900đ');
     await expect(page.locator('#resultCashbackRate')).not.toContainText('70%');
     await expect(page.locator('#resultCommissionBreakdown')).toHaveCount(0);
@@ -344,8 +1072,16 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
 
     // Price history opens and loads automatically without extra click
     await expect(page.locator('#resultHistoryPanel')).toBeVisible();
+    await expect(page.locator('#historyLoading')).toBeVisible();
+    await expect(page.locator('#historyLoading')).toContainText('Giá thấp nhất');
+    await expect(page.locator('.history-ranges button').first()).toBeVisible();
+    const chartSkeleton = await page.locator('#historyLoading .history-skel-chart').boundingBox();
+    releaseHistory();
     await expect(page.locator('#historyKpis')).toContainText('Đang thấp nhất');
     await expect(page.locator('#historyChartHost svg')).toBeVisible();
+    const chart = await page.locator('#historyChartHost svg').boundingBox();
+    expect(Math.abs(chartSkeleton.width - chart.width)).toBeLessThan(3);
+    expect(Math.abs(chartSkeleton.height - chart.height)).toBeLessThan(3);
     await expect(page.locator('#historyReadout')).toContainText('01/12/2026');
     await page.locator('#historyChartHost').focus();
     await page.keyboard.press('ArrowLeft');

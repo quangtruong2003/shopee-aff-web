@@ -1,24 +1,16 @@
 @extends('layouts.app')
 
 @section('title', 'Săn deal hoàn tiền | ' . ($appSetting->brand_name ?: config('app.name')))
-@section('description', 'Tìm sản phẩm, chiến dịch và thương hiệu Shopee có hoa hồng cao — bấm mở Shopee là có ngay hoàn tiền.')
+@section('description', 'Tìm sản phẩm, chiến dịch và thương hiệu Shopee, xem mức hoàn tiền dự kiến trước khi mua sắm.')
 
 @section('content')
     <div class="deals-page" data-deals-root>
         <header class="deals-intro">
             <div class="deals-intro-main">
                 <div class="deals-intro-copy">
-                    <h1 class="page-title">Săn deal <span>hoàn tiền</span></h1>
-                    <p class="page-description">Khám phá sản phẩm và ưu đãi Shopee, kiểm tra giá và điều kiện nhận hoàn tiền trước khi mua sắm.</p>
+                    <h1 class="page-title">Săn deal</h1>
+                    <p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p>
                 </div>
-                <span class="deals-rate-pill num-tabular">
-                    <x-ui-icon name="spark" />
-                    @if ($isAdmin)
-                        Admin · Hoàn <strong>{{ $cashbackRate }}%</strong> hoa hồng
-                    @else
-                        Hoàn tiền cho đơn đủ điều kiện
-                    @endif
-                </span>
             </div>
             @guest
                 <p class="deals-guest-note">
@@ -28,185 +20,42 @@
             @endguest
         </header>
 
-        <section class="deals-workspace" data-ajax-container="deals" data-sync-url="true" aria-label="Danh sách ưu đãi Shopee">
+        <section class="deals-workspace" data-ajax-container="deals" data-sync-url="true" @if($feedPending ?? false) data-deferred-deals @endif aria-label="Danh sách ưu đãi Shopee">
             <div class="deals-header-bar">
                 <nav data-ajax-tabs class="stone-tabs" aria-label="Loại ưu đãi">
                     @foreach ([
-                        ['products', 'Sản phẩm hoàn cao', 'spark'],
-                        ['campaigns', 'Chiến dịch Shopee', 'tag'],
-                        ['shops', 'Shop / Brand', 'store'],
-                    ] as [$tabKey, $tabLabel, $tabIcon])
+                        ['products', 'Sản phẩm'],
+                        ['campaigns', 'Chiến dịch'],
+                        ['shops', 'Thương hiệu'],
+                    ] as [$tabKey, $tabLabel])
                         <a href="{{ route('deals.index', ['tab' => $tabKey]) }}"
                             data-ajax-link
                             data-active="{{ $tab === $tabKey ? 'true' : 'false' }}"
                             @if ($tab === $tabKey) aria-current="page" @endif>
-                            <x-ui-icon :name="$tabIcon" /> {{ $tabLabel }}
+                            {{ $tabLabel }}
                         </a>
                     @endforeach
                 </nav>
             </div>
 
             <div data-ajax-stage class="deals-stage">
+                @if ($feedPending ?? false)
+                    <noscript><p class="deals-stale-note">JavaScript đang tắt. <a class="text-link" href="{{ request()->fullUrlWithQuery(['eager' => 1]) }}">Tải danh sách ưu đãi</a>.</p></noscript>
+                @endif
                 <div data-ajax-content>
                     @include('deals._grid')
                 </div>
 
-                {{-- Variant 1: Products & Shop Products (exact Shopee Search + Sidebar + Sort Bar + 5-col Product Card) --}}
-                <div data-ajax-skeleton data-skeleton-variant="products" hidden class="sp-deals-skeleton" aria-hidden="true">
-                    <div class="sp-search-bar sp-skel-search">
-                        <div class="shimmer-soft sp-skel-search-input"></div>
-                        <div class="shimmer sp-skel-search-btn"></div>
-                    </div>
-
-                    <div class="sp-storefront">
-                        <aside class="sp-sidebar sp-skel-sidebar">
-                            <div class="sp-side-block">
-                                <div class="shimmer sp-skel-line" style="height: 15px; width: 74%; margin-bottom: 14px;"></div>
-                                <div class="shimmer-soft sp-skel-line" style="height: 12px; width: 52%; margin-bottom: 10px;"></div>
-                                <div class="sp-price-inputs" style="margin-bottom: 8px;">
-                                    <div class="shimmer-soft" style="height: 32px;"></div>
-                                    <span style="opacity: .4;">–</span>
-                                    <div class="shimmer-soft" style="height: 32px;"></div>
-                                </div>
-                                <div class="shimmer" style="height: 32px; margin-bottom: 10px;"></div>
-                                <div class="sp-price-presets" style="margin-bottom: 16px;">
-                                    <div class="shimmer-soft" style="height: 26px; width: 68px;"></div>
-                                    <div class="shimmer-soft" style="height: 26px; width: 78px;"></div>
-                                    <div class="shimmer-soft" style="height: 26px; width: 72px;"></div>
-                                    <div class="shimmer-soft" style="height: 26px; width: 62px;"></div>
-                                </div>
-                                <div class="shimmer-soft sp-skel-line" style="height: 12px; width: 58%; margin-bottom: 9px;"></div>
-                                <div class="grid gap-2">
-                                    <div class="shimmer-soft" style="height: 16px; width: 82%;"></div>
-                                    <div class="shimmer-soft" style="height: 16px; width: 86%;"></div>
-                                    <div class="shimmer-soft" style="height: 16px; width: 78%;"></div>
-                                </div>
-                            </div>
-                        </aside>
-
-                        <div class="sp-main">
-                            <div class="sp-sort-bar sp-skel-sort-bar">
-                                <div class="sp-sort-buttons">
-                                    <div class="shimmer" style="height: 34px; width: 82px;"></div>
-                                    <div class="shimmer-soft" style="height: 34px; width: 106px; background: #fff;"></div>
-                                    <div class="shimmer-soft" style="height: 34px; width: 86px; background: #fff;"></div>
-                                    <div class="shimmer-soft" style="height: 34px; width: 132px; background: #fff;"></div>
-                                </div>
-                                <div class="sp-mini-pager">
-                                    <div class="shimmer-soft" style="height: 16px; width: 52px;"></div>
-                                    <div class="sp-mini-arrows">
-                                        <div class="shimmer-soft" style="height: 34px; width: 34px; background: #fff;"></div>
-                                        <div class="shimmer-soft" style="height: 34px; width: 34px; background: #fff;"></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="sp-grid">
-                                @for ($i = 0; $i < 10; $i++)
-                                    <div class="sp-card sp-card--skel">
-                                        <div class="sp-card-media">
-                                            <div class="shimmer" style="width: 100%; height: 100%; border-radius: 0;"></div>
-                                            <span class="sp-skel-rate-corner shimmer-soft"></span>
-                                        </div>
-                                        <div class="sp-card-body">
-                                            <div class="sp-skel-title">
-                                                <div class="shimmer" style="height: 12px; width: 96%;"></div>
-                                                <div class="shimmer-soft" style="height: 12px; width: 70%;"></div>
-                                            </div>
-                                            <div class="sp-card-tags">
-                                                <div class="shimmer-soft" style="height: 18px; width: 82px; border-radius: 2px;"></div>
-                                            </div>
-                                            <div class="sp-card-meta">
-                                                <div class="shimmer" style="height: 16px; width: 68px;"></div>
-                                                <div class="shimmer-soft" style="height: 11px; width: 48px;"></div>
-                                            </div>
-                                        </div>
-                                        <div class="sp-card-foot sp-skel-card-foot">
-                                            <div class="shimmer-soft" style="height: 13px; width: 68px;"></div>
-                                            <div class="sp-copy-btn"><span class="shimmer-soft" style="width: 14px; height: 14px;"></span></div>
-                                        </div>
-                                    </div>
-                                @endfor
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Variant 2: Campaigns (exact Shopee Voucher-Ticket 3-col Grid) --}}
-                <div data-ajax-skeleton data-skeleton-variant="campaigns" hidden class="sp-deals-skeleton" aria-hidden="true">
-                    <div class="sp-search-bar sp-skel-search">
-                        <div class="shimmer-soft sp-skel-search-input"></div>
-                        <div class="shimmer sp-skel-search-btn"></div>
-                    </div>
-                    <div class="sp-sort-bar sp-sort-bar--standalone sp-skel-sort-bar">
-                        <div class="sp-sort-buttons">
-                            <div class="shimmer" style="height: 34px; width: 82px;"></div>
-                            <div class="shimmer-soft" style="height: 34px; width: 106px; background: #fff;"></div>
-                        </div>
-                    </div>
-                    <div class="sp-campaign-grid">
-                        @for ($i = 0; $i < 6; $i++)
-                            <div class="sp-ticket sp-ticket--skel">
-                                <div class="sp-ticket-stub">
-                                    <div class="sp-ticket-icon-box">
-                                        <div class="shimmer" style="width: 44px; height: 44px; border-radius: 6px;"></div>
-                                    </div>
-                                    <div class="shimmer" style="height: 17px; width: 64px; border-radius: 2px;"></div>
-                                </div>
-                                <div class="sp-ticket-body">
-                                    <div class="sp-ticket-top">
-                                        <div class="shimmer-soft" style="height: 18px; width: 86px; border-radius: 2px;"></div>
-                                        <div class="shimmer-soft" style="height: 12px; width: 72px;"></div>
-                                    </div>
-                                    <div class="grid gap-1.5" style="min-height: 2.35rem; align-content: start;">
-                                        <div class="shimmer" style="height: 13px; width: 94%;"></div>
-                                        <div class="shimmer-soft" style="height: 13px; width: 68%;"></div>
-                                    </div>
-                                    <div class="sp-ticket-foot">
-                                        <div class="shimmer-soft" style="height: 12px; width: 66px;"></div>
-                                        <div class="sp-ticket-actions">
-                                            <div class="shimmer" style="height: 30px; width: 88px; border-radius: 3px;"></div>
-                                            <div class="shimmer-soft" style="height: 30px; width: 30px; border-radius: 3px;"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        @endfor
-                    </div>
-                </div>
-
-                {{-- Variant 3: Shops / Brands (exact Shopee Brand 3-col Grid) --}}
-                <div data-ajax-skeleton data-skeleton-variant="shops" hidden class="sp-deals-skeleton" aria-hidden="true">
-                    <div class="sp-search-bar sp-skel-search">
-                        <div class="shimmer-soft sp-skel-search-input"></div>
-                        <div class="shimmer sp-skel-search-btn"></div>
-                    </div>
-                    <div class="sp-sort-bar sp-sort-bar--standalone sp-skel-sort-bar">
-                        <div class="sp-sort-buttons">
-                            <div class="shimmer" style="height: 34px; width: 82px;"></div>
-                            <div class="shimmer-soft" style="height: 34px; width: 106px; background: #fff;"></div>
-                        </div>
-                    </div>
-                    <div class="sp-shop-grid">
-                        @for ($i = 0; $i < 6; $i++)
-                            <div class="sp-shop-card">
-                                <div class="sp-shop-top">
-                                    <div class="sp-shop-avatar shimmer" style="border-radius: 999px; border: 0;"></div>
-                                    <div class="grid gap-1.5 min-w-0">
-                                        <div class="shimmer" style="height: 14px; width: 85%;"></div>
-                                        <div class="shimmer-soft" style="height: 11px; width: 64%;"></div>
-                                    </div>
-                                    <div class="shimmer-soft" style="height: 22px; width: 52px; border-radius: 2px;"></div>
-                                </div>
-                                <div class="sp-shop-foot">
-                                    <div class="shimmer" style="height: 34px; border-radius: 3px;"></div>
-                                    <div class="shimmer-soft" style="height: 34px; width: 96px; border-radius: 3px;"></div>
-                                </div>
-                            </div>
-                        @endfor
-                    </div>
-                </div>
             </div>
         </section>
+        <dialog class="sp-deals-dialog sp-filter-dialog" data-deals-filter-dialog aria-labelledby="deals-filter-title"><div class="sp-deals-dialog-head"><h2 id="deals-filter-title">Bộ lọc</h2><button type="button" class="btn btn-ghost btn-icon" data-deals-dialog-close aria-label="Đóng bộ lọc"><x-ui-icon name="close" /></button></div><div data-deals-filter-host></div></dialog>
+        <dialog class="sp-deals-dialog sp-preview-dialog" data-deals-preview-dialog data-history-url="{{ route('product.history', ['itemId'=>'__ITEM__']) }}" aria-labelledby="deals-preview-title">
+            <div class="sp-deals-dialog-head"><h2 id="deals-preview-title">Thông tin sản phẩm</h2><button type="button" class="btn btn-ghost btn-icon" data-deals-dialog-close aria-label="Đóng thông tin sản phẩm"><x-ui-icon name="close" /></button></div>
+            <div class="sp-preview-product"><div class="sp-preview-media"><img data-preview-image alt="" hidden><span data-preview-placeholder><x-ui-icon name="box" /></span></div><div class="sp-preview-details"><p data-preview-shop class="sp-filter-hint"></p><h3 data-preview-name></h3><strong data-preview-price class="num-tabular"></strong><p data-preview-cashback class="sp-preview-cashback num-tabular"></p><p data-preview-metrics class="sp-filter-hint"></p><p data-preview-commission class="sp-filter-hint" hidden></p></div></div>
+            <p class="sp-filter-hint">Tiền hoàn thực tế phụ thuộc kết quả đối soát của Shopee.</p><a data-preview-public-price class="text-link text-sm" hidden>Xem trang lịch sử giá sản phẩm</a>
+            <section class="sp-preview-history"><h3>Lịch sử giá</h3><div class="history-ranges" role="group" aria-label="Khoảng thời gian">@foreach([30,90,180] as $days)<button type="button" class="history-chip" data-preview-days="{{ $days }}" aria-pressed="{{ $days === 90 ? 'true' : 'false' }}">{{ $days }} ngày</button>@endforeach</div><div data-preview-loading hidden><x-history-loading /></div><p data-preview-feedback role="status" class="sp-filter-hint" hidden></p><div data-preview-history hidden><div class="history-kpis" data-preview-kpis></div><div class="history-readout num-tabular" data-preview-readout aria-live="polite"></div><div class="history-chart-host" data-preview-chart tabindex="0" role="img" aria-label="Biểu đồ lịch sử giá"></div><p class="history-footnote" data-preview-footnote></p></div></section>
+            <div class="sp-preview-actions" data-preview-actions><a class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở Shopee <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> Sao chép</button></div>
+        </dialog>
+        <template data-deals-more-template>@foreach(['products','campaigns','shops'] as $kind)<x-deals-loading :variant="$kind" />@endforeach</template>
     </div>
 @endsection

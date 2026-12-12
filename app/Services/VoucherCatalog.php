@@ -44,20 +44,73 @@ class VoucherCatalog
                     $item['starts_at'] !== null && $item['ends_at'] !== null => 'active',
                     default => 'unknown',
                 };
-                if ($state === 'active' && ($item['percentage_used'] ?? 0) >= 100) {
+                if (! $stale && in_array($state, ['active', 'unknown'], true) && ($item['percentage_used'] ?? 0) >= 100) {
                     $state = 'expired';
                 }
                 if ($source === 'accesstrade' && $code !== '' && in_array($state, ['active', 'upcoming'], true)) {
                     $knownCodes[$code] = true;
                 }
                 $item['status'] = $state;
+                $item['expired_reason'] = $state === 'expired' ? (($item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $now->timestamp)) ? 'time' : 'usage') : null;
+                $item['fresh_until'] = $feed->synced_at->copy()->addMinutes(config('vouchers.fresh_minutes'))->timestamp;
+                $item['retain_until'] = $feed->synced_at->copy()->addHours(config('vouchers.retention_hours'))->timestamp;
                 $item['stale'] = $stale;
                 $item['category'] = $this->category($item);
                 $items->push($item);
             }
         }
 
-        return ['items' => $items->unique('id'), 'sources' => $sources];
+        $items = $items->unique('id')->sortBy(fn (array $item): array => [
+            $item['stale'] ? 1 : 0,
+            -$item['fresh_until'],
+            array_search($item['status'], ['expired', 'unknown', 'upcoming', 'active'], true),
+            $item['source'] === 'accesstrade' ? 0 : 1,
+        ])->unique(function (array $item): string {
+            if (empty($item['code'])) {
+                return $item['id'];
+            }
+
+            return hash('sha256', json_encode([
+                mb_strtoupper($item['code']), $item['title'], $item['description'], $item['category'],
+                $item['starts_at'], $item['ends_at'], $item['start_date_only'] ?? false, $item['end_date_only'] ?? false,
+                $item['discount_value'] ?? null, $item['discount_percentage'] ?? null,
+                $item['coin_cap'] ?? null, $item['coin_percentage'] ?? null,
+            ], JSON_THROW_ON_ERROR));
+        })->values();
+
+        $conflicts = [];
+        $groups = $items->filter(fn (array $item): bool => filled($item['code']) && $item['starts_at'] !== null && $item['ends_at'] !== null)
+            ->groupBy(fn (array $item): string => hash('sha256', json_encode([
+                mb_strtoupper($item['code']), $item['title'], $item['description'], $item['category'],
+                $item['discount_value'] ?? null, $item['discount_percentage'] ?? null,
+                $item['coin_cap'] ?? null, $item['coin_percentage'] ?? null,
+            ], JSON_THROW_ON_ERROR)));
+        foreach ($groups as $group) {
+            $ordered = $group->sortBy('starts_at')->values();
+            $previous = null;
+            $previousEnd = 0;
+            foreach ($ordered as $item) {
+                $end = $item['ends_at'] + (($item['end_date_only'] ?? false) ? 86400 : 0);
+                if ($previous !== null && $item['starts_at'] < $previousEnd) {
+                    $conflicts[$previous['id']] = true;
+                    $conflicts[$item['id']] = true;
+                }
+                if ($end > $previousEnd) {
+                    $previous = $item;
+                    $previousEnd = $end;
+                }
+            }
+        }
+        $items = $items->map(function (array $item) use ($conflicts): array {
+            $item['conflicting_dates'] = isset($conflicts[$item['id']]);
+            if ($item['conflicting_dates'] && $item['status'] !== 'expired') {
+                $item['status'] = 'unknown';
+            }
+
+            return $item;
+        });
+
+        return ['items' => $items, 'sources' => $sources];
     }
 
     public function eligibleCategories(VoucherSyncService $sync): array

@@ -2,7 +2,7 @@
    Shopee-style 1-Screen Converter Homepage (/)
    ========================================================================== */
 
-.site-main:has(> .sp-converter-page) { padding-top: clamp(24px, 3vw, 40px); }
+.site-main:has(> .sp-converter-page), .site-main:has(> .page-loading-shell > .sp-converter-page) { padding-top: clamp(24px, 3vw, 40px); }
 
 .sp-converter-page {
     --sp-orange: var(--color-brand-accent, #ee4d2d);
@@ -411,9 +411,7 @@
     background: #f3f8f4;
 }
 .result-cashback-spotlight--skeleton {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    background: #fafafa;
-    border-color: var(--border);
+    /* Same responsive grid and surface as the real cashback values. */
 }
 .result-spot-label {
     display: inline-flex;
@@ -864,4 +862,49 @@
     .sp-input-shell, .sp-tool-btn, .sp-hero-cta, .result-thumb, .faq-chevron {
         transition: none;
     }
+}
+
+.history-skel-number { height: 1.1rem; width: min(84px, 100%); margin-top: 5px; }
+.history-skel-date { height: .7rem; width: min(62px, 100%); margin-top: 3px; }
+.history-skel-readout { height: 1rem; width: min(220px, 80%); margin-bottom: 8px; }
+.history-skel-chart { width: 100%; aspect-ratio: 560 / 232; }
+.converter-result--skeleton .result-details { min-width: 0; }
+
+/* Utility-first converter: one focused form, flat supporting content. */
+.sp-converter-page { gap: 32px; }
+.sp-conv-hero, .sp-conv-card, .converter-member, .how-to, .sp-converter-page > .telegram-row, .sp-converter-page > .cashback-faq, .converter-guide-link { width: min(100%, 800px); margin-inline: auto; }
+.sp-conv-hero { padding: 0; }
+.sp-conv-card { border: 0; background: transparent; }
+.converter-surface { padding: 0; }
+.sp-conv-card:has(.converter-result:not(.hidden):not([hidden])) { width: 100%; }
+.sp-conv-card .converter-error { width: min(100%, 800px); margin-inline: auto; }
+.sp-conv-form { width: min(100%, 800px); margin-inline: auto; }
+.sp-tool-btn { min-height: 44px; border: 0; background: transparent; }
+.sp-input-shell { gap: 4px; }
+.sp-input-shell:has([aria-invalid="true"]) { border-color: var(--destructive); }
+.converter-admin[open] { padding-bottom: 12px; }
+.converter-admin[open] .form-field { margin-bottom: 8px; }
+.sp-shopee-textarea { font-size: 1rem; }
+.sp-clear-input { display: grid; flex: none; width: 44px; min-height: 44px; place-items: center; color: var(--sp-muted); margin-inline-end: 4px; border-radius: 4px; }
+.sp-clear-input:hover { background: var(--muted); }
+.converter-account-note { background: transparent; border: 0; padding: 6px 0; align-items: flex-start; }
+.converter-result { margin-top: 28px; }
+.result-cashback-spotlight { background: transparent; border-block: 1px solid var(--border); border-radius: 0; padding: 16px 0; }
+#resultEstCashback { color: var(--primary); }
+.result-cashback-hero .result-spot-label { color: var(--muted-foreground); }
+.result-url { display: grid; gap: 6px; }
+.result-url input { width: 100%; font-size: .82rem; }
+.converter-member { grid-template-columns: minmax(0, 1fr); }
+.sp-converter-page .sp-panel-card { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; padding: 18px 0 0; }
+.recent-links-list li { grid-template-columns: 48px minmax(0, 1fr) 44px 44px; gap: 8px; padding-block: 12px; }
+.recent-link-image { width: 48px; height: 48px; }
+.recent-link-copy, .recent-link-open { min-width: 44px; min-height: 44px; padding: 0; }
+.how-to-steps { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.sp-step-card { grid-template-columns: 28px minmax(0, 1fr); align-items: start; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.sp-converter-page .cashback-faq { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.converter-guide-link { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .875rem; }
+.converter-link-picker { display: grid; gap: 8px; margin-top: 8px; font-size: .875rem; }
+.converter-link-picker button { min-height: 44px; text-align: left; overflow-wrap: anywhere; }
+@media (min-width: 920px) {
+    .sp-conv-hero { justify-content: center; text-align: center; padding-top: 12px; }
 }

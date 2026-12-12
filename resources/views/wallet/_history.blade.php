@@ -1,100 +1,23 @@
-@if ($activeTab === 'withdrawals')
-    @if ($withdrawals->isEmpty())
-        <x-empty-state icon="wallet" title="Chưa có lịch sử rút tiền"
-            description="Bạn có thể tạo lệnh rút khi số dư khả dụng đạt mức tối thiểu." />
-    @else
-        <div class="sp-wallet-feed">
-            @foreach ($withdrawals as $w)
-                <article class="sp-withdraw-item">
-                    <header class="sp-withdraw-head">
-                        <div class="sp-withdraw-code-wrap">
-                            <span class="sp-withdraw-badge">VietQR</span>
-                            <h3 class="num-tabular">{{ $w->transfer_code }}</h3>
-                            <button type="button" class="sp-mini-copy" data-copy-text="{{ $w->transfer_code }}"
-                                data-copy-toast="Đã sao chép mã lệnh {{ $w->transfer_code }}."
-                                aria-label="Sao chép mã lệnh {{ $w->transfer_code }}" title="Sao chép mã lệnh">
-                                <x-ui-icon name="copy" />
-                            </button>
-                        </div>
-                        <x-status-badge type="withdrawal" :status="$w->status" />
-                    </header>
-
-                    <p class="sp-withdraw-bank">
-                        <x-ui-icon name="bank" />
-                        <span>{{ $w->bankName() }} · <strong class="num-tabular">{{ $w->bank_account_number }}</strong> · {{ $w->bank_account_name }}</span>
-                    </p>
-
-                    <dl class="sp-withdraw-metrics">
-                        <div>
-                            <dt>Số tiền rút</dt>
-                            <dd class="num-tabular">{{ number_format((int) $w->amount_vnd, 0, ',', '.') }}đ</dd>
-                        </div>
-                        @if ((int) $w->fee_vnd > 0)
-                            <div>
-                                <dt>Phí</dt>
-                                <dd class="num-tabular">{{ number_format((int) $w->fee_vnd, 0, ',', '.') }}đ</dd>
-                            </div>
-                        @endif
-                        <div>
-                            <dt>Thực nhận</dt>
-                            <dd class="num-tabular text-success">{{ number_format((int) $w->net_amount_vnd, 0, ',', '.') }}đ</dd>
-                        </div>
-                    </dl>
-
-                    <div class="sp-withdraw-foot">
-                        @if ($w->created_at)
-                            <time class="num-tabular" datetime="{{ $w->created_at->toIso8601String() }}">
-                                {{ $w->created_at->format('d/m/Y H:i') }}
-                            </time>
-                        @endif
-                        @if ($w->admin_note)
-                            <p class="sp-withdraw-note"><strong>Ghi chú:</strong> {{ $w->admin_note }}</p>
-                        @endif
-                    </div>
-                </article>
-            @endforeach
-        </div>
-
-        @if ($withdrawals->hasPages())
-            <div data-ajax-pagination class="pt-4">{{ $withdrawals->links() }}</div>
-        @endif
-    @endif
-@elseif ($transactions->isEmpty())
-    <x-empty-state icon="wallet" title="Chưa có giao dịch"
-        description="Các khoản cộng hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện ở đây." />
+@php
+    $ledger = $activeTab === 'ledger';
+    $rows = $ledger ? $transactions : $withdrawals;
+    $money = fn($v) => number_format($v,0,',','.').'đ';
+@endphp
+@if($rows->isEmpty())
+    <x-empty-state icon="wallet" :title="$filters['q'] || $filters['range']!=='all' || $filters['bucket']!=='all' || $filters['type']!=='all' || $filters['status']!=='all' ? 'Không có giao dịch phù hợp' : ($ledger ? 'Chưa có giao dịch' : 'Chưa có lịch sử rút tiền')" :description="$ledger ? 'Các bút toán hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện tại đây.' : 'Bạn có thể yêu cầu rút khi số dư khả dụng đủ điều kiện.'" />
 @else
-    <div class="sp-ledger-feed">
-        @foreach ($transactions as $tx)
-            @php($isPositive = (int) $tx->amount_vnd > 0)
-            <article class="sp-ledger-item">
-                <span class="sp-ledger-icon {{ $isPositive ? 'is-in' : 'is-out' }}" aria-hidden="true">
-                    {{ $isPositive ? '+' : '−' }}
-                </span>
-                <div class="sp-ledger-main">
-                    <div class="sp-ledger-top">
-                        <x-status-badge type="transaction" :status="$tx->type" :label="$tx->typeLabel()" />
-                        <span class="sp-bucket-tag">{{ $tx->balance_bucket === 'available' ? 'Ví Khả dụng' : 'Ví Chờ duyệt' }}</span>
-                    </div>
-                    @if ($tx->note)
-                        <p class="sp-ledger-note">{{ $tx->note }}</p>
-                    @endif
-                    @if ($tx->created_at)
-                        <time class="sp-ledger-time num-tabular" datetime="{{ $tx->created_at->toIso8601String() }}">
-                            {{ $tx->created_at->format('d/m/Y H:i') }}
-                        </time>
-                    @endif
-                </div>
-                <div class="sp-ledger-amount num-tabular">
-                    <strong class="{{ $isPositive ? 'text-success' : 'text-destructive' }}">
-                        {{ $isPositive ? '+' : '' }}{{ number_format((int) $tx->amount_vnd, 0, ',', '.') }}đ
-                    </strong>
-                    <p>Còn {{ number_format((int) $tx->balance_after, 0, ',', '.') }}đ</p>
-                </div>
-            </article>
+    <div class="finance-table" role="table" aria-label="{{ $ledger?'Giao dịch ví':'Lịch sử rút tiền' }}">
+        <div class="finance-table-head" role="row"><span role="columnheader">{{ $ledger?'Giao dịch':'Mã lệnh / Ngân hàng' }}</span><span role="columnheader">{{ $ledger?'Loại số dư':'Trạng thái' }}</span><span role="columnheader">Thời gian</span><span role="columnheader">Số tiền</span><span role="columnheader"><span class="sr-only">Chi tiết</span></span></div>
+        @foreach($rows as $entry)
+            @php($paired = $ledger && (in_array($entry->operation_id,$pairIds ?? [],true) || in_array((int)$entry->id,$legacyIds ?? [],true)))
+            <div class="finance-table-row" role="row">
+                <div class="finance-row-main" role="cell"><strong>{{ $ledger ? $entry->typeLabel() : $entry->transfer_code }}</strong><small>{{ $ledger ? ($references[$entry->id] ?? 'Giao dịch ví') : $entry->bankName().' · '.\App\Services\WalletHistoryService::mask($entry->bank_account_number) }}</small></div>
+                <div class="finance-row-kind" role="cell">@if($ledger){{ $paired ? 'Chờ duyệt → Khả dụng' : ($entry->balance_bucket==='available'?'Khả dụng':'Chờ duyệt') }}@else<span class="order-status" data-status="{{ $entry->status==='paid'?'unlocked':($entry->status==='rejected'?'clawback':'pending') }}">{{ $entry->statusLabel() }}</span>@endif</div>
+                <div class="finance-row-date" role="cell">{{ $entry->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?? 'Chưa rõ' }}</div>
+                <div class="finance-row-amount num-tabular" role="cell"><strong class="{{ $ledger ? ($paired?'':($entry->amount_vnd>0?'order-positive':'order-negative')) : '' }}">{{ $ledger && !$paired && $entry->amount_vnd>0 ? '+' : '' }}{{ $money($paired ? abs($entry->amount_vnd) : $entry->amount_vnd) }}</strong><small>{{ $ledger ? ($paired?'Chuyển nội bộ':'Còn '.$money($entry->balance_after)) : ($entry->status==='paid'?'Đã chuyển ':($entry->status==='rejected'?'Bị từ chối · sau phí ':'Dự kiến nhận ')).$money($entry->net_amount_vnd) }}</small></div>
+                <div class="finance-row-action" role="cell"><button type="button" class="btn btn-ghost" data-wallet-detail="{{ $ledger ? route('wallet.transaction',$entry->id) : route('wallet.withdrawal',$entry->id) }}">Chi tiết <x-ui-icon name="arrow" /></button></div>
+            </div>
         @endforeach
     </div>
-
-    @if ($transactions->hasPages())
-        <div data-ajax-pagination class="pt-4">{{ $transactions->links() }}</div>
-    @endif
+    <div class="order-pagination"><p class="field-hint">{{ $rows->firstItem() }}–{{ $rows->lastItem() }} / {{ $rows->total() }} kết quả</p>@if($rows->hasPages())<div data-ajax-pagination>{{ $rows->onEachSide(1)->links() }}</div>@endif</div>
 @endif

@@ -6,16 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
+use App\Services\AuthPolicy;
+use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
 
 class SocialAuthController extends Controller
 {
-    public function redirectToGoogle(): RedirectResponse
+    public function redirectToGoogle(Request $request, ProfileSecurity $security): RedirectResponse
     {
         if (! $this->isGoogleConfigured()) {
             return redirect()
@@ -24,6 +31,18 @@ class SocialAuthController extends Controller
         }
 
         $this->applyGoogleConfig();
+
+        if ($request->user()) {
+            $challenge = $request->session()->get('profile.challenge');
+            $reauth = is_array($challenge) && ($challenge['user'] ?? null) === $request->user()->id && ($challenge['provider'] ?? null) === 'google' && ($challenge['expires'] ?? 0) > now()->timestamp;
+            if (! $reauth && (! $security->authorized($request, 'connections') || $request->user()->google_id)) {
+                return redirect()->route('profile.edit', ['section' => 'connections'])->with('warning', 'Vui lòng xác minh danh tính trước khi liên kết Google.');
+            }
+            $request->session()->put('profile.google_flow', ['user' => $request->user()->id, 'mode' => $reauth ? 'reauth' : 'link', 'expires' => now()->addMinutes(5)->timestamp]);
+
+            return Socialite::driver('google')->with(['prompt' => 'select_account'])->redirect();
+        }
+        $request->session()->forget('profile.google_flow');
 
         return Socialite::driver('google')->redirect();
     }
@@ -56,70 +75,85 @@ class SocialAuthController extends Controller
                 ->with('error', 'Google không trả về mã định danh tài khoản hợp lệ.');
         }
 
+        $raw = method_exists($googleUser, 'getRaw') ? $googleUser->getRaw() : [];
+        $verifiedEmail = ($raw['email_verified'] ?? $raw['verified_email'] ?? false) === true;
         // Case 1: Logged-in user linking Google from /profile
         if ($request->user() !== null) {
-            $currentUser = $request->user();
-            $existingOwner = User::query()
-                ->where('google_id', $googleId)
-                ->whereKeyNot($currentUser->id)
-                ->exists();
-
-            if ($existingOwner) {
-                return redirect()
-                    ->route('profile.edit')
-                    ->with('error', 'Tài khoản Google này đã được liên kết với một thành viên khác.');
+            $currentUser = $request->user()->fresh();
+            $security = app(ProfileSecurity::class);
+            $flow = $request->session()->pull('profile.google_flow');
+            if (! is_array($flow) || ($flow['user'] ?? null) !== $currentUser->id || ($flow['expires'] ?? 0) <= now()->timestamp) {
+                return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Yêu cầu xác thực đã hết hạn.');
             }
+            if ($flow['mode'] === 'reauth') {
+                $challenge = $request->session()->pull('profile.challenge');
+                if (! is_array($challenge) || $challenge['user'] !== $currentUser->id || $challenge['provider'] !== 'google' || $challenge['expires'] <= now()->timestamp || $currentUser->google_id !== $googleId) {
+                    return redirect()->route('profile.edit', ['section' => 'security'])->with('error', 'Google không khớp với tài khoản đã liên kết.');
+                }
+                $request->session()->regenerate(true);
+                $security->grant($request, $challenge['scope']);
 
-            $updates = ['google_id' => $googleId];
-            if ($currentUser->email === null && $email !== null && ! User::query()->where('email', $email)->exists()) {
-                $updates['email'] = $email;
-                $updates['email_verified_at'] = now();
+                return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
+                    'password' => 'security','email' => 'personal',default => $challenge['scope']
+                }])->with('success', 'Đã xác minh danh tính qua Google.');
             }
+            if (! $security->authorized($request, 'connections') || $currentUser->google_id) {
+                return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Không thể thay thế liên kết hiện tại.');
+            }
+            $linked = DB::transaction(function () use ($currentUser, $googleId): bool {
+                $owner = User::query()->whereKey($currentUser->id)->lockForUpdate()->firstOrFail();
+                if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
+                    return false;
+                }
+                $owner->update(['google_id' => $googleId]);
 
-            $currentUser->update($updates);
+                return true;
+            });
+            $request->session()->forget('profile.reauth.connections');
 
-            return redirect()
-                ->route('profile.edit')
-                ->with('success', 'Đã liên kết tài khoản Google thành công!');
+            return redirect()->route('profile.edit', ['section' => 'connections'])->with($linked ? 'success' : 'error', $linked ? 'Đã liên kết Google.' : 'Google đã thuộc tài khoản khác.');
+        }
+        if ($request->session()->pull('profile.google_flow')) {
+            return redirect()->route('login')->with('error', 'Phiên xác thực liên kết đã hết hạn.');
         }
 
         // Case 2: Guest login or auto-register via Google
         $user = User::query()->where('google_id', $googleId)->first();
 
-        if ($user === null && $email !== null) {
-            $user = User::query()->where('email', $email)->first();
-            if ($user !== null) {
-                $user->update(['google_id' => $googleId]);
-            }
+        if ($user === null && $email !== null && User::query()->where('email', $email)->exists()) {
+            return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
         }
 
         if ($user === null) {
-            $user = User::create([
-                'name' => $name,
-                'email' => $email,
-                'google_id' => $googleId,
-                'password' => null,
-            ]);
-            if ($email !== null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
+            try {
+                $user = User::query()->firstOrCreate(['google_id' => $googleId], [
+                    'name' => $name,
+                    'email' => $verifiedEmail ? $email : null,
+                    'google_id' => $googleId,
+                    'password' => null,
+                ]);
+                if ($user->wasRecentlyCreated && $verifiedEmail && $email !== null) {
+                    $user->forceFill(['email_verified_at' => now()])->save();
+                }
+            } catch (UniqueConstraintViolationException) {
+                return redirect()->route('login')->with('error', 'Không thể tạo tài khoản Google. Hãy đăng nhập bằng phương thức hiện tại.');
             }
         }
 
-        Auth::login($user, true);
-        $request->session()->regenerate();
+        Auth::login($user, false);
+        $request->session()->regenerate(true);
         if ($user->wasRecentlyCreated) {
             app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
         }
 
-        return redirect()
-            ->intended(route('converter.index'))
+        return redirect(AuthPolicy::intended($request))
             ->with('success', 'Đăng nhập bằng Google thành công!');
     }
 
     /**
      * Verifies Telegram Login Widget HMAC-SHA256 callback and logs in / registers / links the user.
      */
-    public function handleTelegramCallback(Request $request): RedirectResponse
+    public function handleTelegramCallback(Request $request): RedirectResponse|Response
     {
         $botToken = AppSetting::current()->effectiveTelegramBotToken();
         if ($botToken === '') {
@@ -138,10 +172,27 @@ class SocialAuthController extends Controller
             'hash',
         ]);
 
+        if ($request->isMethod('post')) {
+            $pending = $request->session()->pull('auth.telegram_payload', []);
+            if (! is_array($pending) || ! is_string($request->input('intent')) || ! isset($pending['intent'],$pending['payload']) || ! hash_equals($pending['intent'], $request->input('intent'))) {
+                return redirect()->route('login')->with('error', 'Yêu cầu xác thực Telegram đã hết hạn. Vui lòng thử lại.');
+            }
+            $payload = $pending['payload'];
+        }
         if (! $this->verifyTelegramWidgetHash($payload, $botToken)) {
             return redirect()
                 ->route(Auth::check() ? 'profile.edit' : 'login')
                 ->with('error', 'Xác thực Telegram không hợp lệ hoặc phiên đã hết hạn.');
+        }
+
+        if ($request->isMethod('get')) {
+            if ($request->user()) {
+                return redirect()->route('profile.edit', ['section' => 'connections']);
+            }
+            $intent = Str::random(48);
+            $request->session()->put('auth.telegram_payload', ['intent' => $intent, 'payload' => $payload]);
+
+            return response()->view('auth.telegram-confirm', ['name' => trim((string) ($payload['first_name'] ?? '').' '.(string) ($payload['last_name'] ?? '')), 'action' => route('auth.telegram.confirm'), 'intent' => $intent])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
         }
 
         $telegramId = (int) $payload['id'];
@@ -154,35 +205,19 @@ class SocialAuthController extends Controller
         ])));
         $displayName = $fullName !== '' ? $fullName : ($telegramUsername ? '@'.$telegramUsername : "Telegram #{$telegramId}");
 
-        // Case 1: Logged-in user linking Telegram from /profile
+        // Authenticated linking uses an explicitly authorized Bot deep link.
         if ($request->user() !== null) {
-            $currentUser = $request->user();
-            $existingOwner = User::query()
-                ->where('telegram_id', $telegramId)
-                ->whereKeyNot($currentUser->id)
-                ->exists();
-
-            if ($existingOwner) {
-                return redirect()
-                    ->route('profile.edit')
-                    ->with('error', 'Tài khoản Telegram này đã được liên kết với một thành viên khác.');
-            }
-
-            $currentUser->update([
-                'telegram_id' => $telegramId,
-                'telegram_username' => $telegramUsername,
-            ]);
-
-            return redirect()
-                ->route('profile.edit')
-                ->with('success', 'Đã liên kết tài khoản Telegram thành công!');
+            return redirect()->route('profile.edit', ['section' => 'connections'])->with('warning', 'Dùng liên kết Bot trong phần Tài khoản để kết nối Telegram.');
         }
 
+        if (! Cache::add('telegram-widget:'.hash('sha256', strtolower((string) $payload['hash'])), true, now()->addMinutes(6))) {
+            return redirect()->route('login')->with('error', 'Yêu cầu Telegram đã được sử dụng.');
+        }
         // Case 2: Guest login or create Telegram-first user
         $user = User::query()->where('telegram_id', $telegramId)->first();
 
         if ($user === null) {
-            $user = User::create([
+            $user = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
                 'name' => $displayName,
                 'email' => null,
                 'password' => null,
@@ -193,24 +228,47 @@ class SocialAuthController extends Controller
             $user->update(['telegram_username' => $telegramUsername]);
         }
 
-        Auth::login($user, true);
-        $request->session()->regenerate();
+        Auth::login($user, false);
+        $request->session()->regenerate(true);
         if ($user->wasRecentlyCreated) {
             app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
         }
 
-        return redirect()
-            ->intended(route('converter.index'))
+        return redirect(AuthPolicy::intended($request))
             ->with('success', 'Đăng nhập bằng Telegram thành công!');
     }
 
     /**
      * Consumes a 10-minute single-use Telegram /web magic-login token.
      */
-    public function handleTelegramMagicLogin(Request $request, string $token): RedirectResponse
+    public function handleTelegramMagicLogin(Request $request, string $token): RedirectResponse|Response
     {
         $record = TelegramLinkToken::findValid($token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
 
+        if ($request->isMethod('get') && $record?->user) {
+            if ($request->user() && $record->user_id !== $request->user()->id) {
+                return redirect()->route('profile.edit')->with('error', 'Đăng xuất trước khi chuyển tài khoản.');
+            }
+
+            return response()->view('auth.telegram-confirm', ['name' => $record->user->name, 'action' => route('auth.telegram.magic.confirm', ['token' => $token, 'to' => in_array($request->query('to'), ['wallet', 'orders'], true) ? $request->query('to') : null])])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        }
+
+        $challenge = $request->session()->get('profile.challenge');
+        if ($request->user() && is_array($challenge) && ($challenge['provider'] ?? null) === 'telegram') {
+            if (! $record || $record->user_id !== $request->user()->id || $challenge['user'] !== $request->user()->id || $challenge['expires'] <= now()->timestamp || $record->created_at?->timestamp < $challenge['created'] || ! $request->user()->telegram_id || ! $record->consume()) {
+                return redirect()->route('profile.edit', ['section' => 'security'])->with('error', 'Yêu cầu xác minh Telegram không hợp lệ. Hãy tạo link /web mới.');
+            }
+            $request->session()->forget('profile.challenge');
+            $request->session()->regenerate(true);
+            app(ProfileSecurity::class)->grant($request, $challenge['scope']);
+
+            return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
+                'password' => 'security','email' => 'personal',default => $challenge['scope']
+            }])->with('success', 'Đã xác minh danh tính qua Telegram.');
+        }
+        if ($request->user() && $record && $record->user_id !== $request->user()->id) {
+            return redirect()->route('profile.edit')->with('error', 'Đăng xuất trước khi chuyển sang tài khoản khác.');
+        }
         if ($record === null || ! $record->consume()) {
             return redirect()
                 ->route('login')
@@ -224,12 +282,12 @@ class SocialAuthController extends Controller
                 ->with('error', 'Không tìm thấy tài khoản tương ứng với liên kết này.');
         }
 
-        Auth::login($user, true);
-        $request->session()->regenerate();
+        Auth::login($user, false);
+        $request->session()->regenerate(true);
 
         $destination = $request->query('to') === 'wallet'
             ? route('wallet.index')
-            : ($request->query('to') === 'orders' ? route('orders.index') : route('converter.index'));
+            : ($request->query('to') === 'orders' ? route('orders.index') : AuthPolicy::intended($request));
 
         return redirect($destination)
             ->with('success', 'Đăng nhập nhanh từ Bot Telegram thành công!');
@@ -242,6 +300,11 @@ class SocialAuthController extends Controller
      */
     public function verifyTelegramWidgetHash(array $data, string $botToken): bool
     {
+        foreach ($data as $value) {
+            if (! is_scalar($value) && $value !== null) {
+                return false;
+            }
+        }
         $hash = strtolower(trim((string) ($data['hash'] ?? '')));
         $telegramId = (string) ($data['id'] ?? '');
         $authDate = (int) ($data['auth_date'] ?? 0);
@@ -250,8 +313,8 @@ class SocialAuthController extends Controller
             return false;
         }
 
-        // Reject auth payloads older than 24 hours (or far in the future) to prevent replay.
-        if (abs(time() - $authDate) > 86400) {
+        // Reject expired or future payloads before consuming the canonical HMAC.
+        if ($authDate > time() + 30 || time() - $authDate > 300) {
             return false;
         }
 

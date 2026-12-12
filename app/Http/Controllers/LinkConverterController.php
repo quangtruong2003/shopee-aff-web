@@ -87,21 +87,13 @@ class LinkConverterController extends Controller
         $isAdmin = (bool) ($user?->is_admin ?? false);
         $fallbackAffiliateId = $validated['affiliate_id'] ?? null;
 
-        // Check whether custom sub_ids were explicitly supplied (admins or legacy programmatic callers).
+        // Only authenticated administrators may override attribution fields.
         $rawSubs = is_array($validated['sub_ids'] ?? null) ? $validated['sub_ids'] : null;
         $hasCustomSubIds = $rawSubs !== null && collect($rawSubs)->contains(fn ($v) => trim((string) ($v ?? '')) !== '');
 
         try {
-            // Regular logged-in members can NEVER spoof sub_ids: always use convertForUser().
-            if ($user !== null && ! $isAdmin) {
-                $result = $service->convertForUser(
-                    input: $validated['input'],
-                    user: $user,
-                    source: ConvertedLink::SOURCE_WEB,
-                    ipAddress: $request->ip(),
-                    fallbackAffiliateId: $fallbackAffiliateId,
-                );
-            } elseif (! $hasCustomSubIds) {
+            // Guests and members always receive server-generated tracking identifiers.
+            if (! $isAdmin || ! $hasCustomSubIds) {
                 $result = $service->convertForUser(
                     input: $validated['input'],
                     user: $user,
@@ -110,7 +102,7 @@ class LinkConverterController extends Controller
                     fallbackAffiliateId: $fallbackAffiliateId,
                 );
             } else {
-                // Admin (or explicit API caller) supplied custom sub_ids: honor them while still locking active AffiliateAccount.
+                // Admin supplied custom sub_ids: honor them while still locking active AffiliateAccount.
                 $resolvedAccount = $service->resolveActiveAffiliateAccount($fallbackAffiliateId);
                 $activeAccount = $resolvedAccount['account'];
                 $affiliateId = $resolvedAccount['affiliate_id'];

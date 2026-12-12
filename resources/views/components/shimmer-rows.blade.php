@@ -7,14 +7,14 @@
                 <div class="sp-order-card sp-order-card--skel">
                     <div class="sp-order-head">
                         <div class="sp-order-id-wrap">
-                            <div class="shimmer" style="height: 18px; width: 48px; border-radius: 2px;"></div>
+                            <span class="sp-order-brand">Shopee</span>
                             <div class="shimmer-soft" style="height: 14px; width: 108px;"></div>
                             <div class="shimmer-soft" style="height: 12px; width: 86px;"></div>
                         </div>
                         <div class="shimmer-soft" style="height: 22px; width: 96px; border-radius: 999px;"></div>
                     </div>
                     <div class="sp-order-body">
-                        <div class="sp-order-thumb shimmer" style="border: 0;"></div>
+                        <div class="sp-order-thumb"><x-ui-icon name="box" /></div>
                         <div class="sp-order-info grid gap-2">
                             <div class="shimmer" style="height: 15px; width: 86%; max-width: 340px;"></div>
                             <div class="sp-order-pills">
@@ -23,18 +23,16 @@
                             </div>
                         </div>
                         <div class="sp-order-price">
-                            <div class="shimmer-soft" style="height: 11px; width: 54px; margin-bottom: 4px;"></div>
+                            <span class="sp-order-price-label">Giá trị đơn</span>
                             <div class="shimmer" style="height: 16px; width: 78px;"></div>
                         </div>
                     </div>
                     <div class="sp-order-foot">
-                        <div class="sp-order-steps">
-                            <div class="shimmer-soft" style="height: 17px; width: 66px; border-radius: 999px;"></div>
-                            <div class="shimmer-soft" style="height: 17px; width: 68px; border-radius: 999px;"></div>
-                            <div class="shimmer-soft" style="height: 17px; width: 64px; border-radius: 999px;"></div>
-                        </div>
+                        <ol class="sp-order-steps">
+                            <li><span>1</span>Đặt đơn</li><li><span>2</span>Đối soát</li><li><span>3</span>Cộng ví</li>
+                        </ol>
                         <div class="sp-order-cashback">
-                            <div class="shimmer-soft" style="height: 13px; width: 52px;"></div>
+                            <span>Tiền hoàn</span>
                             <div class="shimmer" style="height: 20px; width: 84px;"></div>
                         </div>
                     </div>
@@ -47,7 +45,7 @@
                 <div class="sp-withdraw-item">
                     <div class="sp-withdraw-head">
                         <div class="sp-withdraw-code-wrap">
-                            <div class="shimmer" style="height: 18px; width: 46px; border-radius: 2px;"></div>
+                            <span class="sp-withdraw-badge">VietQR</span>
                             <div class="shimmer-soft" style="height: 15px; width: 124px;"></div>
                         </div>
                         <div class="shimmer-soft" style="height: 22px; width: 102px; border-radius: 999px;"></div>
@@ -55,11 +53,11 @@
                     <div class="shimmer-soft" style="height: 14px; width: 78%;"></div>
                     <div class="sp-withdraw-metrics">
                         <div class="grid gap-1.5">
-                            <div class="shimmer-soft" style="height: 11px; width: 62px;"></div>
+                            <span class="text-muted-foreground text-xs">Số tiền rút</span>
                             <div class="shimmer" style="height: 16px; width: 74px;"></div>
                         </div>
                         <div class="grid gap-1.5">
-                            <div class="shimmer-soft" style="height: 11px; width: 56px;"></div>
+                            <span class="text-muted-foreground text-xs">Thực nhận</span>
                             <div class="shimmer" style="height: 16px; width: 78px;"></div>
                         </div>
                     </div>
@@ -96,7 +94,8 @@
                         <div class="shimmer" style="height: 14px; width: 84%; max-width: 240px;"></div>
                         <div class="shimmer-soft" style="height: 11px; width: 56%; max-width: 150px;"></div>
                     </div>
-                    <div class="shimmer-soft" style="width: 34px; height: 34px; border-radius: 4px;"></div>
+                    <button type="button" class="btn btn-ghost btn-sm recent-link-copy" disabled><x-ui-icon name="copy" /></button>
+                    <button type="button" class="btn btn-ghost btn-sm recent-link-open" disabled><x-ui-icon name="external" /></button>
                 </li>
             @endfor
         </ul>

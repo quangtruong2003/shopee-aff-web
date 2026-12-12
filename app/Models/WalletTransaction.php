@@ -10,6 +10,7 @@ use LogicException;
 
 #[Fillable([
     'user_id',
+    'operation_id',
     'type',
     'balance_bucket',
     'amount_vnd',
@@ -78,13 +79,13 @@ class WalletTransaction extends Model
     public function typeLabel(): string
     {
         return match ($this->type) {
-            self::TYPE_PENDING_ADD => 'Ghi nhận hoàn tiền',
-            self::TYPE_PENDING_ADJUST => 'Điều chỉnh chờ duyệt',
-            self::TYPE_UNLOCK_TO_AVAILABLE => 'Mở khóa khả dụng',
-            self::TYPE_CLAWBACK_DEDUCT => 'Truy thu (Clawback)',
-            self::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ rút tiền',
-            self::TYPE_WITHDRAWAL_REFUND => 'Hoàn tiền lệnh rút',
-            self::TYPE_ADMIN_ADJUST => 'Admin điều chỉnh',
+            self::TYPE_PENDING_ADD => 'Ghi nhận tiền hoàn',
+            self::TYPE_PENDING_ADJUST => 'Điều chỉnh tiền chờ duyệt',
+            self::TYPE_UNLOCK_TO_AVAILABLE => 'Cộng tiền hoàn khả dụng',
+            self::TYPE_CLAWBACK_DEDUCT => 'Thu hồi tiền hoàn',
+            self::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ lệnh rút',
+            self::TYPE_WITHDRAWAL_REFUND => 'Hoàn lại tiền rút',
+            self::TYPE_ADMIN_ADJUST => 'Điều chỉnh số dư',
             default => (string) $this->type,
         };
     }
