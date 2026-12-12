@@ -123,6 +123,27 @@ class FrontendAndAuthTest extends TestCase
             ]);
     }
 
+    public function test_footer_exposes_public_navigation_and_keeps_auth_pages_compact(): void
+    {
+        $this->get(route('converter.index'))->assertOk()
+            ->assertSee('data-footer-variant="full"', false)
+            ->assertSee('aria-label="Khám phá"', false)
+            ->assertSee('aria-label="Kênh kết nối"', false)
+            ->assertSee(route('seo.price.index'))
+            ->assertSee('mailto:'.config('seo.identity.email'), false)
+            ->assertSee('https://zalo.me/'.config('seo.identity.zalo_number'), false)
+            ->assertSee('Nền tảng độc lập')
+            ->assertSee('Website có sử dụng liên kết tiếp thị');
+        foreach (['login', 'register', 'password.request'] as $route) {
+            $this->get(route($route))->assertOk()
+                ->assertSee('data-footer-variant="compact"', false)
+                ->assertDontSee('class="site-footer-grid"', false)
+                ->assertSee('aria-label="Pháp lý và quyền riêng tư"', false)
+                ->assertSee(route('seo.privacy'))
+                ->assertSee(route('seo.terms'));
+        }
+    }
+
     public function test_login_and_register_auto_hide_unconfigured_social_providers(): void
     {
         config([
