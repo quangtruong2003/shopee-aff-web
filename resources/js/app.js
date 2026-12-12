@@ -784,7 +784,34 @@ function updatePageNavigation(url) {
     }
 }
 
+let pageRevealAnimation = null;
+
+function revealPageContent(main) {
+    pageRevealAnimation?.cancel();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) return;
+    // No exit animation or artificial wait: the destination stays interactive.
+    pageRevealAnimation = main.animate([{ opacity: 0.88 }, { opacity: 1 }], {
+        duration: 140, easing: 'ease-out',
+    });
+}
+
+function comparableHeader(header) {
+    const copy = header.cloneNode(true);
+    // A live document and DOMParser parse noscript differently.
+    copy.querySelector('noscript')?.remove();
+    copy.querySelector('[data-site-menu-open]')?.removeAttribute('hidden');
+    copy.querySelector('#site-menu')?.removeAttribute('data-instant');
+    const account = copy.querySelector('[data-account-open]');
+    if (account) account.setAttribute('aria-expanded', 'false');
+    const dialog = copy.querySelector('#header-account-dialog');
+    if (dialog) for (const attr of ['open', 'style', 'data-scrollbar-gutter']) dialog.removeAttribute(attr);
+    for (const image of copy.querySelectorAll('[data-user-avatar]')) image.removeAttribute('data-loaded');
+    for (const link of copy.querySelectorAll('.desktop-nav a, #site-menu a')) link.removeAttribute('aria-current');
+    return copy;
+}
+
 function showPageSkeleton(main, target, label = '') {
+    pageRevealAnimation?.cancel();
     const { type } = pageRoute(target.pathname);
     const template = document.getElementById('page-navigation-template');
     const source = template.content.querySelector('[data-page-skeleton]');
@@ -1776,7 +1803,22 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         for (const selector of ['.site-header', '.site-footer']) {
             const current = document.querySelector(selector);
             const replacement = next.querySelector(selector);
-            if (current && replacement) current.replaceWith(document.importNode(replacement, true));
+            if (!current || !replacement) continue;
+            // Keep persistent chrome (including loaded avatars) when server markup is unchanged.
+            const same = selector === '.site-header'
+                ? comparableHeader(current).isEqualNode(comparableHeader(replacement))
+                : current.isEqualNode(replacement);
+            if (!same) {
+                if (selector === '.site-header') closeAccountMenu();
+                current.replaceWith(document.importNode(replacement, true));
+            } else if (selector === '.site-header') {
+                const freshLinks = replacement.querySelectorAll('.desktop-nav a, #site-menu a');
+                current.querySelectorAll('.desktop-nav a, #site-menu a').forEach((link, index) => {
+                    const active = freshLinks[index]?.getAttribute('aria-current');
+                    if (active) link.setAttribute('aria-current', active);
+                    else link.removeAttribute('aria-current');
+                });
+            }
         }
         syncSiteMenuTrigger();
         // Public home guidance is already readable during navigation. Keep its open FAQ and reading position.
@@ -1812,6 +1854,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
         else window.scrollTo({ top: scroll, behavior: 'instant' });
         if (reopenMenu) openSiteMenu();
+        revealPageContent(main);
     } catch {
         if (pageRequest !== request) return;
         showPageError(main, target);

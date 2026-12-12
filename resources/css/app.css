@@ -168,7 +168,6 @@ progress::-moz-progress-bar { background: var(--primary); }
 .header-balance { white-space: nowrap; color: var(--foreground); font-size: .82rem; }
 .header-account { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 44px; height: 44px; padding: 3px; border-radius: var(--radius-md); }
 .header-account:hover, .header-account[aria-expanded="true"] { background: var(--muted); }
-.header-account-chevron { display: none; width: 14px; height: 14px; color: var(--muted-foreground); }
 .user-avatar { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--muted); color: var(--foreground); font-size: .95rem; font-weight: 650; }
 .user-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .user-avatar img[data-loaded] { opacity: 1; }
@@ -194,7 +193,6 @@ html:has(.header-account-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter
 .account-popover-logout { border-top: 1px solid var(--border); padding-top: 6px; }
 .account-popover-logout button { color: var(--destructive); }
 @media (min-width: 1280px) {
-    .header-account-chevron { display: block; }
     .header-account-dialog { inset: var(--account-top, 72px) var(--account-right, 16px) auto auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - var(--account-top, 72px) - 12px); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
     .header-account-dialog::backdrop { background: transparent; }
     .account-popover { padding: 8px; }
@@ -572,6 +570,8 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 
 /* Static page structure is visible immediately; skeletons occupy only unknown values. */
 .page-loading-shell { display: grid; min-width: 0; }
+/* Show structure immediately, but avoid a moving shimmer on fast responses. */
+.page-loading-shell .shimmer::after, .page-loading-shell .shimmer-soft::after { animation-delay: 150ms; }
 .page-loading-shell [hidden] { display: none !important; }
 .page-loading-shell :disabled { cursor: default; }
 .page-skel-line { height: 14px; width: 100%; }

@@ -362,6 +362,7 @@ test('switches pages and shows destination skeleton immediately while the server
     await signIn(page, testInfo.project.name);
     const nav = () => navigation(page);
     const main = page.locator('#main-content');
+    await expect(page.locator('[data-account-open] .ui-icon')).toHaveCount(0);
     let release;
     const pending = new Promise((resolve) => { release = resolve; });
     await page.route('**/san-deal-shopee', async (route) => {
@@ -384,9 +385,11 @@ test('switches pages and shows destination skeleton immediately while the server
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // A second click must win even if the first request responds later.
+    const persistentHeader = await page.locator('.site-header').elementHandle();
     await chooseNavigation(page, 'Ví tiền');
     await expect(page).toHaveURL(/\/wallet$/);
     await expect(main.locator('[data-wallet-root] [data-wallet-open]')).toBeVisible();
+    expect(await persistentHeader.evaluate(el => el === document.querySelector('.site-header'))).toBe(true);
     release();
     await expect(main.locator('[data-page-skeleton]')).toHaveCount(0);
     await expect(nav().getByRole('link', { name: 'Ví tiền', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');

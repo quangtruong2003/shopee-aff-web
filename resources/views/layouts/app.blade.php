@@ -57,7 +57,6 @@
                     </a>
                     <button type="button" class="header-account" data-account-open aria-label="Mở tài khoản" aria-haspopup="dialog" aria-expanded="false" aria-controls="header-account-dialog">
                         <x-user-avatar :user="$authUser" />
-                        <x-ui-icon name="chevron" class="header-account-chevron" />
                     </button>
                 @else
                     @if (request()->routeIs('login'))
