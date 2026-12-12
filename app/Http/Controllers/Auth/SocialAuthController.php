@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
-use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
+use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,7 +135,6 @@ class SocialAuthController extends Controller
                     'email' => $verifiedEmail ? $email : null,
                     'google_id' => $googleId,
                     'password' => null,
-                    'legal_registration_pending' => true,
                 ]);
                 if ($user->wasRecentlyCreated && $verifiedEmail && $email !== null) {
                     $user->forceFill(['email_verified_at' => now()])->save();
@@ -148,8 +147,14 @@ class SocialAuthController extends Controller
         Auth::login($user, false);
         $request->session()->regenerate(true);
 
-        return redirect(LegalDocument::hasAccepted($user) ? AuthPolicy::intended($request) : route('seo.privacy-center'))
-            ->with('success', 'Đăng nhập bằng Google thành công!');
+        if ($user->wasRecentlyCreated) {
+            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
+        }
+        // Ordinary Google sign-in always opens the converter. Reauthentication and
+        // account linking above retain their explicitly requested destinations.
+        $request->session()->forget('url.intended');
+
+        return redirect()->route('converter.index')->with('success', 'Đăng nhập bằng Google thành công!');
     }
 
     /**
@@ -225,7 +230,6 @@ class SocialAuthController extends Controller
                 'password' => null,
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
-                'legal_registration_pending' => true,
             ]);
         } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
             $user->update(['telegram_username' => $telegramUsername]);
@@ -234,8 +238,11 @@ class SocialAuthController extends Controller
         Auth::login($user, false);
         $request->session()->regenerate(true);
 
-        return redirect(LegalDocument::hasAccepted($user) ? AuthPolicy::intended($request) : route('seo.privacy-center'))
-            ->with('success', 'Đăng nhập bằng Telegram thành công!');
+        if ($user->wasRecentlyCreated) {
+            app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
+        }
+
+        return redirect(AuthPolicy::intended($request))->with('success', 'Đăng nhập bằng Telegram thành công!');
     }
 
     /**
@@ -293,7 +300,7 @@ class SocialAuthController extends Controller
             ? route('wallet.index')
             : ($request->query('to') === 'orders' ? route('orders.index') : AuthPolicy::intended($request));
 
-        return redirect(LegalDocument::hasAccepted($user) ? $destination : route('seo.privacy-center'))
+        return redirect($destination)
             ->with('success', 'Đăng nhập nhanh từ Bot Telegram thành công!');
     }
 

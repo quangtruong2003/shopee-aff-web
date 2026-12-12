@@ -114,7 +114,7 @@ class CashbackCoreTest extends TestCase
 
         AppSetting::current()->update(['default_cashback_rate' => 70]);
         $vipUser = User::factory()->acceptedTerms()->create(['custom_cashback_rate' => 85]);
-        $normalUser = User::factory()->acceptedTerms()->create();
+        $normalUser = User::factory()->create(['legal_registration_pending' => true]);
 
         $service = app(ShopeeAffiliateService::class);
 
@@ -137,6 +137,8 @@ class CashbackCoreTest extends TestCase
             'source' => 'web',
             'cashback_rate_snapshot' => 85,
             'sub_id' => "u{$vipUser->id}-cb-web-c{$vipRes['converted_link_id']}",
+            'raw_input' => 'https://shopee.vn/product/1608621545/43363310862',
+            'ip_address' => null,
         ]);
 
         // Normal user gets default rate, guest gets sub1=guest

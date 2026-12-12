@@ -98,7 +98,6 @@ class LinkConverterController extends Controller
                     input: $validated['input'],
                     user: $user,
                     source: ConvertedLink::SOURCE_WEB,
-                    ipAddress: $request->ip(),
                     fallbackAffiliateId: $fallbackAffiliateId,
                 );
             } else {
@@ -157,14 +156,13 @@ class LinkConverterController extends Controller
                     'category_name' => $metadata['category_name'] ?? null,
                     'estimated_commission_rate' => $metadata['estimated_commission_rate'],
                     'is_xtra' => (bool) ($metadata['is_xtra'] ?? false),
-                    'raw_input' => mb_substr(trim($validated['input']), 0, 2000),
+                    'raw_input' => $built['clean_landing_url'],
                     'clean_landing_url' => $built['clean_landing_url'],
                     'affiliate_link' => $finalAffiliateLink,
                     'sub_id' => $built['sub_id'] !== '' ? $built['sub_id'] : null,
                     'source' => ConvertedLink::SOURCE_WEB,
                     'cashback_rate_snapshot' => $rateSnapshot,
                     'was_short_link' => $built['was_short_link'],
-                    'ip_address' => $request->ip(),
                 ]);
 
                 $result = [

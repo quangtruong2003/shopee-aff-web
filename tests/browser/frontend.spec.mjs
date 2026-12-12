@@ -1210,3 +1210,96 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.locator('#historyReadout')).toContainText('15/10/2026');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
 });
+
+test('guest protected navigation shows login immediately and preserves the email login destination', async ({ page }, testInfo) => {
+    await page.goto('/');
+    const url = new URL('/orders', page.url()).href;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const handler = async route => { await gate; await route.continue().catch(() => {}); };
+    await page.route(url, handler);
+    try {
+        const started = page.waitForRequest(url);
+        const navigating = chooseNavigation(page, 'Đơn hàng');
+        await started;
+        const shell = page.locator('main [data-page-skeleton="login"]');
+        await expect(shell).toBeVisible();
+        await expect(shell.locator('h1')).toHaveText('Đăng nhập');
+        await expect(page.locator('main [data-page-skeleton="orders"]')).toHaveCount(0);
+        release();
+        await navigating;
+        await expect(page).toHaveURL(/\/login$/);
+        await expect(page.locator('main [data-auth-form]')).toBeVisible();
+        await page.locator('[name=email]').fill('browser-' + testInfo.project.name + '@example.test');
+        await page.locator('[name=password]').fill('browser-fixture-123');
+        await page.locator('main button[type=submit]').click();
+        await expect(page).toHaveURL(/\/orders$/);
+        await expect(page.locator('.sp-orders-board')).toBeVisible();
+    } finally { release(); await page.unroute(url, handler); }
+});
+
+test('customer navigation audit follows actual links and captures stable destination screens', async ({ page }, testInfo) => {
+    test.setTimeout(90000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let step = 0;
+    async function verify(path, selector) {
+        await expect(page).toHaveURL(url => url.pathname === path);
+        await expect(page.locator('main [data-page-skeleton]')).toHaveCount(0);
+        await expect(page.locator(selector).first()).toBeVisible();
+        await expect(page.locator('main h1')).toHaveCount(1);
+        await expect(page.locator('main [data-page-retry]')).toHaveCount(0);
+        await page.evaluate(() => document.fonts.ready);
+        const findings = await page.evaluate(() => {
+            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.getComputedStyle(el).visibility !== 'hidden';
+            const controls = [...document.querySelectorAll('main button:not([disabled]),main a[href],main input:not([type="hidden"]):not([disabled]),main select:not([disabled]),main textarea:not([disabled])')].filter(visible);
+            const ids = [...document.querySelectorAll('[id]')].map(el => el.id);
+            return { overflow: document.documentElement.scrollWidth > innerWidth, busy: document.querySelector('main').getAttribute('aria-busy'), duplicateIds: ids.filter((id,i)=>ids.indexOf(id)!==i), unnamed: controls.filter(el=>!(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.labels?.length||el.textContent.trim()||el.getAttribute('title')||el.querySelector('img[alt]:not([alt=""])'))).map(el=>el.className) };
+        });
+        expect(findings, path).toEqual({ overflow: false, busy: null, duplicateIds: [], unnamed: [] });
+        await page.screenshot({path:testInfo.outputPath(String(++step).padStart(2,'0')+'-'+(path.replaceAll('/','-').replace(/^-/,'')||'home')+'.jpg'),type:'jpeg',quality:65});
+    }
+    await page.goto('/');
+    await verify('/', '#convertForm');
+    for (const [label,path,selector] of [['Săn deal','/san-deal-shopee','[data-deals-root]'],['Voucher','/ma-giam-gia-shopee','[data-voucher-root]']]) {
+        await chooseNavigation(page,label);
+        await verify(path,selector);
+    }
+    for (const [label,path,selector] of [
+        ['Hướng dẫn sử dụng','/huong-dan','main h1'],
+        ['Lịch sử giá','/lich-su-gia-shopee','main h1'],
+        ['Giới thiệu','/gioi-thieu','main h1'],
+        ['Điều kiện hoàn tiền','/chinh-sach-hoan-tien','main h1'],
+        ['Liên hệ hỗ trợ','/lien-he','main h1'],
+        ['Chính sách bảo mật','/chinh-sach-bao-mat','.legal-toc'],
+        ['Điều khoản sử dụng','/dieu-khoan-su-dung','.legal-toc'],
+        ['Cài đặt quyền riêng tư','/cai-dat-quyen-rieng-tu','.legal-panel'],
+    ]) {
+        await page.locator('.site-footer').getByRole('link',{name:label,exact:true}).click();
+        await verify(path,selector);
+    }
+    await page.locator('main').getByRole('link',{name:'Đăng nhập',exact:true}).click();
+    await verify('/login','main [data-auth-form]');
+    await page.locator('main').getByRole('link',{name:'Đăng ký miễn phí',exact:true}).click();
+    await verify('/register','main [data-auth-form]');
+    await page.locator('main').getByRole('link',{name:'Đăng nhập',exact:true}).click();
+    await verify('/login','main [data-auth-form]');
+    await page.locator('main').getByRole('link',{name:'Quên mật khẩu?',exact:true}).click();
+    await verify('/forgot-password','main h1');
+    await page.locator('main').getByRole('link',{name:/đăng nhập/i}).first().click();
+    await verify('/login','main [data-auth-form]');
+    await page.locator('[name=email]').fill('browser-'+testInfo.project.name+'@example.test');
+    await page.locator('[name=password]').fill('browser-fixture-123');
+    await page.locator('main button[type=submit]').click();
+    await verify('/','#convertForm');
+    for (const [label,path,selector] of [
+        ['Đơn hàng','/orders','.sp-orders-board'],
+        ['Ví tiền','/wallet','.wallet-workspace'],
+        ['Tài khoản','/profile','[data-profile-root]'],
+        ['Đổi link','/','#convertForm'],
+    ]) {
+        await chooseNavigation(page,label);
+        await verify(path,selector);
+    }
+    expect(errors).toEqual([]);
+});

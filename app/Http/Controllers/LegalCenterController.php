@@ -7,7 +7,6 @@ use App\Models\PrivacyRequest;
 use App\Models\User;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
-use App\Services\SeoConversionTracker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,19 +58,13 @@ class LegalCenterController extends Controller
     public function accept(Request $request): RedirectResponse
     {
         $validated = $request->validate(['document_id' => ['required', 'integer'], 'accept_terms' => ['accepted']]);
-        $completedRegistration = DB::transaction(function () use ($request, $validated): bool {
+        DB::transaction(function () use ($request, $validated): void {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             LegalDocument::recordAcceptance($user, (int) $validated['document_id']);
-            if (! $user->legal_registration_pending) {
-                return false;
+            if ($user->legal_registration_pending) {
+                $user->update(['legal_registration_pending' => false]);
             }
-            $user->update(['legal_registration_pending' => false]);
-
-            return true;
         });
-        if ($completedRegistration) {
-            app(SeoConversionTracker::class)->capture($request, 'sign_up', $request->user()->id);
-        }
 
         return redirect()->route('seo.privacy-center')->with('success', 'Đã ghi nhận phiên bản điều khoản bạn chấp thuận.');
     }

@@ -4,8 +4,8 @@
 
 - Initial version 1.0 is installed by the legal center migration with the real deployment timestamp. Existing members are not marked as having accepted it.
 - Publish a new draft from Admin > Tài liệu pháp lý when the text changes. Published content cannot be edited in the application. Keep the historical versions available. Review draft content and version uniqueness before publishing.
-- Email registration requires the exact current terms. Google and Telegram authentication can create a minimal pending account before acceptance; authenticated members must accept the current version before generating new personalized links. Existing balances, order history, withdrawals and privacy rights remain accessible.
-- Analytics consent is a separate optional browser choice.
+- Email registration retains explicit acceptance of the current terms. Google and Telegram sign-in no longer force an intermediate privacy page; ordinary Google login lands on the converter. Social sign-in discloses the terms and privacy notice, but does not fabricate an acceptance record. Members may review or explicitly accept terms in the privacy center voluntarily. Existing balances, conversion, order history, withdrawals and privacy rights remain accessible. Analytics remains opt-in.
+- Analytics consent is a separate optional browser choice. New converted-link records contain only the normalized product URL in the legacy raw_input field, not the pasted message or tracking query, and do not persist the request IP. Essential session and security processing remain; historical records are not silently deleted.
 
 ## Privacy request operations
 

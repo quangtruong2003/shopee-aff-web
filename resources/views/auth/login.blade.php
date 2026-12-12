@@ -14,6 +14,6 @@
         <button type="submit" class="btn btn-primary w-full" data-slot="button">Đăng nhập</button>
     </form>
     <p class="auth-switch">Chưa có tài khoản? <a href="{{ route('register') }}" class="text-link" data-auth-switch>Đăng ký miễn phí</a></p>
-    @if($googleEnabled || $telegramBotUsername)<p class="field-hint text-center">Khi tạo tài khoản qua Google hoặc Telegram, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản</a> và <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>@endif
+    @if($googleEnabled || $telegramBotUsername)<p class="field-hint text-center">Khi tạo tài khoản qua Google hoặc Telegram, bạn sử dụng dịch vụ theo <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản</a>. Xem cách dữ liệu được xử lý tại <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>@endif
 </section>
 @endsection

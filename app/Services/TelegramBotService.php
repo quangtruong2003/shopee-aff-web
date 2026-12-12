@@ -6,7 +6,6 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
-use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
@@ -681,7 +680,6 @@ class TelegramBotService
                 'is_admin' => false,
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
-                'legal_registration_pending' => true,
             ]);
         } catch (QueryException) {
             /** @var User $concurrent */
@@ -1339,11 +1337,6 @@ class TelegramBotService
 
     private function handleSingleShopeeLink(int|string $chatId, User $user, string $rawText): void
     {
-        if (! LegalDocument::hasAccepted($user)) {
-            $this->sendMessage($chatId, 'Vui lòng đọc và xác nhận điều khoản sử dụng trên website trước khi tạo link hoàn tiền. Gửi /web để đăng nhập.');
-
-            return;
-        }
         try {
             $result = $this->shopeeService->convertForUser(
                 input: $rawText,

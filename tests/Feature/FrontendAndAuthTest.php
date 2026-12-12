@@ -236,18 +236,28 @@ class FrontendAndAuthTest extends TestCase
         $socialiteUser->shouldReceive('getNickname')->andReturn('gbuyer');
 
         $provider = Mockery::mock(SocialiteProvider::class);
-        $provider->shouldReceive('user')->once()->andReturn($socialiteUser);
+        $provider->shouldReceive('user')->twice()->andReturn($socialiteUser);
 
-        Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
+        Socialite::shouldReceive('driver')->with('google')->twice()->andReturn($provider);
 
-        $response = $this->get(route('auth.google.callback'));
-        $response->assertRedirect(route('seo.privacy-center'));
+        $response = $this->withSession(['url.intended' => route('seo.privacy-center')])->get(route('auth.google.callback'));
+        $response->assertRedirect(route('converter.index'));
+        $response->assertSessionMissing('url.intended');
+        $this->assertDatabaseCount('legal_acceptances', 0);
         $this->assertAuthenticated();
 
         $this->assertDatabaseHas('users', [
             'email' => 'google.buyer@example.com',
             'google_id' => 'google-uid-999',
         ]);
+        $user = User::query()->where('google_id', 'google-uid-999')->firstOrFail();
+        $this->assertFalse($user->legal_registration_pending);
+        $user->update(['legal_registration_pending' => true]);
+        $this->post(route('logout'));
+        $this->withSession(['url.intended' => route('wallet.index')])->get(route('auth.google.callback'))->assertRedirect(route('converter.index'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseCount('legal_acceptances', 0);
+        $this->assertSame(1, User::query()->where('google_id', 'google-uid-999')->count());
     }
 
     public function test_telegram_login_widget_hmac_sha256_valid_and_invalid_signatures(): void
@@ -281,7 +291,8 @@ class FrontendAndAuthTest extends TestCase
         $this->get(route('auth.telegram.callback', $validPayload))->assertOk()->assertSee('Xác nhận Telegram');
         $this->assertGuest();
         $intent = session('auth.telegram_payload.intent');
-        $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('seo.privacy-center'));
+        $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('converter.index'));
+        $this->assertDatabaseCount('legal_acceptances', 0);
 
         $this->assertAuthenticated();
         $user = User::query()->where('telegram_id', 555000111)->firstOrFail();
@@ -293,7 +304,7 @@ class FrontendAndAuthTest extends TestCase
 
     public function test_telegram_magic_link_is_single_use_and_rejects_expired_or_wrong_purpose(): void
     {
-        $user = User::factory()->acceptedTerms()->create([
+        $user = User::factory()->create([
             'email' => null,
             'password' => null,
             'telegram_id' => 777123456,

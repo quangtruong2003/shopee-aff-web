@@ -44,7 +44,7 @@ class AuthJourneyTest extends TestCase
 
     public function test_login_preserves_legacy_passwords_but_rejects_unsafe_redirects_and_throttles_failures(): void
     {
-        $user = User::factory()->acceptedTerms()->create(['email' => 'legacy@example.test', 'password' => 'oldpass8']);
+        $user = User::factory()->create(['email' => 'legacy@example.test', 'password' => 'oldpass8']);
         $this->withSession(['url.intended' => 'https://example.org/wallet'])->post(route('login.store'), ['email' => $user->email, 'password' => 'oldpass8'])->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
         $this->post(route('logout'));

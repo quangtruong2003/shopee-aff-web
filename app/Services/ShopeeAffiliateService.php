@@ -6,7 +6,6 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
-use App\Models\LegalDocument;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
@@ -411,12 +410,8 @@ class ShopeeAffiliateService
         string $source = ConvertedLink::SOURCE_WEB,
         ?string $campaign = null,
         ?string $sub5 = null,
-        ?string $ipAddress = null,
         ?string $fallbackAffiliateId = null,
     ): array {
-        if ($user && ! LegalDocument::hasAccepted($user)) {
-            throw new ShopeeLinkException('Vui lòng xác nhận điều khoản tại '.rtrim(config('app.url'), '/').'/cai-dat-quyen-rieng-tu trước khi tạo link hoàn tiền.', 'LEGAL_ACCEPTANCE_REQUIRED');
-        }
         $resolvedAccount = $this->resolveActiveAffiliateAccount($fallbackAffiliateId);
         $activeAccount = $resolvedAccount['account'];
         $affiliateId = $resolvedAccount['affiliate_id'];
@@ -465,11 +460,9 @@ class ShopeeAffiliateService
             $affiliateId,
             $resolved,
             $metadata,
-            $input,
             $preliminary,
             $safeSource,
             $rateSnapshot,
-            $ipAddress,
             $sub1,
             $sub2,
             $sub3,
@@ -491,14 +484,13 @@ class ShopeeAffiliateService
                 'category_name' => $metadata['category_name'] ?? null,
                 'estimated_commission_rate' => $metadata['estimated_commission_rate'],
                 'is_xtra' => (bool) ($metadata['is_xtra'] ?? false),
-                'raw_input' => mb_substr(trim($input), 0, 2000),
+                'raw_input' => $resolved['clean_landing_url'],
                 'clean_landing_url' => $resolved['clean_landing_url'],
                 'affiliate_link' => $preliminary['affiliate_link'],
                 'sub_id' => $preliminary['sub_id'] !== '' ? $preliminary['sub_id'] : null,
                 'source' => $safeSource,
                 'cashback_rate_snapshot' => $rateSnapshot,
                 'was_short_link' => $resolved['was_short_link'],
-                'ip_address' => $ipAddress,
             ]);
 
             $finalBuilt = $this->buildAffiliateLink(
@@ -586,7 +578,6 @@ class ShopeeAffiliateService
         string $source = ConvertedLink::SOURCE_TELEGRAM,
         ?string $campaign = null,
         ?string $sub5 = null,
-        ?string $ipAddress = null,
         ?string $fallbackAffiliateId = null,
     ): array {
         // Validate affiliate account & campaign/sub5 up front before scanning URLs.
@@ -650,7 +641,6 @@ class ShopeeAffiliateService
                     source: $source,
                     campaign: $campaign,
                     sub5: $sub5,
-                    ipAddress: $ipAddress,
                     fallbackAffiliateId: $fallbackAffiliateId,
                 );
 
