@@ -1263,14 +1263,30 @@ function initProfileWorkspace() {
 let authEmailDraft = '';
 let authSubmitting = false;
 function initAuthForms(root = document) {
-    for(const widget of root.querySelectorAll('[data-telegram-widget]')){
-        const template=widget.querySelector('[data-telegram-widget-template]');
-        if(!template)continue;
-        const original=template.content.querySelector('script');
-        if(!original)continue;
-        const script=document.createElement('script');
-        for(const attr of original.attributes)script.setAttribute(attr.name,attr.value);
-        template.remove();widget.append(script);
+    for (const options of root.querySelectorAll('[data-telegram-options]')) {
+        if (options.dataset.telegramInitialized) continue;
+        options.dataset.telegramInitialized = 'true';
+        const mountWidget = () => {
+            if (!options.open) return;
+            const widget = options.querySelector('[data-telegram-widget]');
+            const template = widget?.querySelector('[data-telegram-widget-template]');
+            const original = template?.content.querySelector('script');
+            if (!original) return;
+            const status = widget.querySelector('[data-telegram-status]');
+            const script = document.createElement('script');
+            for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
+            status.textContent = 'Đang tải Telegram…';
+            status.hidden = false;
+            script.addEventListener('load', () => { status.hidden = true; }, { once: true });
+            script.addEventListener('error', () => {
+                status.textContent = 'Không tải được Telegram. Vui lòng sử dụng Bot bên dưới.';
+                script.remove();
+            }, { once: true });
+            template.remove();
+            widget.append(script);
+        };
+        options.addEventListener('toggle', mountWidget);
+        mountWidget();
     }
     for (const form of root.querySelectorAll('[data-auth-form]')) {
         if (form.dataset.authInitialized) continue;
