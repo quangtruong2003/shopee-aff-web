@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Schemas\UserForm;
@@ -75,6 +76,7 @@ class UserResource extends Resource
             ->modalDescription(fn (User $record): string => 'Số dư hiện tại — Chờ duyệt: '.number_format((int) $record->pending_balance, 0, ',', '.').'đ · Khả dụng: '.number_format((int) $record->available_balance, 0, ',', '.').'đ. Mọi thao tác đều được ghi vào sổ cái bất biến.')
             ->modalSubmitActionLabel('Xác nhận điều chỉnh')
             ->schema([
+                AdminStepUp::passwordField(),
                 Select::make('bucket')
                     ->label('Loại ví cần điều chỉnh')
                     ->options([

@@ -345,6 +345,7 @@ class FilamentAdminTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListUsers::class)
             ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
+                'confirmation_password' => 'password',
                 'bucket' => WalletTransaction::BUCKET_AVAILABLE,
                 'amount_vnd' => 25000,
                 'note' => 'Bù thưởng sự kiện 12.12',
@@ -376,7 +377,14 @@ class FilamentAdminTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewWithdrawal::class, ['record' => $w1->getKey()])
+            ->callAction('approve', data: ['confirmation_password' => 'incorrect-password'])
+            ->assertHasActionErrors(['confirmation_password' => 'current_password']);
+        $this->assertSame(Withdrawal::STATUS_PENDING, $w1->fresh()->status);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ViewWithdrawal::class, ['record' => $w1->getKey()])
             ->callAction('approve', data: [
+                'confirmation_password' => 'password',
                 'admin_note' => 'Đã CK VCB mã FT999',
             ])
             ->assertHasNoActionErrors()
@@ -395,6 +403,7 @@ class FilamentAdminTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewWithdrawal::class, ['record' => $w2->getKey()])
             ->callAction('reject', data: [
+                'confirmation_password' => 'password',
                 'reason' => 'Sai số tài khoản ngân hàng',
             ])
             ->assertHasNoActionErrors()
@@ -416,6 +425,7 @@ class FilamentAdminTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListWithdrawals::class)
             ->callAction(TestAction::make('vietqrApprove')->table($w3), data: [
+                'confirmation_password' => 'password',
                 'admin_note' => 'Quét VietQR OK',
             ])
             ->assertHasNoActionErrors()

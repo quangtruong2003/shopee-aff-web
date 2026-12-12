@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CashbackOrders;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
@@ -128,6 +129,7 @@ class CashbackOrderResource extends Resource
             ->color('warning')
             ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
             ->schema([
+                AdminStepUp::passwordField(),
                 TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
                 Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
             ])

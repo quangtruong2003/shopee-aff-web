@@ -234,10 +234,7 @@ final class VietnamBanks
         return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($number))) ?? '';
     }
 
-    /**
-     * Builds the standard VietQR QuickLink image URL:
-     * https://img.vietqr.io/image/<BIN>-<STK>-<template>.png?amount=<VND>&addInfo=<CODE>&accountName=<NAME>
-     */
+    /** Builds the local EMV payload for a NAPAS account transfer. */
     public static function buildVietQrPayload(string $bankCodeOrBin, string $accountNumber, int $amountVnd, string $transferInfo): ?string
     {
         $bank = self::find($bankCodeOrBin);

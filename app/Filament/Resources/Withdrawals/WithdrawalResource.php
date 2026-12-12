@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Withdrawals;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
 use App\Filament\Resources\Withdrawals\Pages\ViewWithdrawal;
 use App\Filament\Resources\Withdrawals\Schemas\WithdrawalInfolist;
@@ -94,6 +95,7 @@ class WithdrawalResource extends Resource
             ->modalContent(fn (Withdrawal $record): View => view('filament.partials.vietqr-preview', ['record' => $record]))
             ->modalSubmitActionLabel('Đã chuyển khoản')
             ->schema([
+                AdminStepUp::passwordField(),
                 Textarea::make('admin_note')
                     ->label('Ghi chú chuyển khoản (không bắt buộc)')
                     ->placeholder('Ví dụ: Đã chuyển VCB mã giao dịch FT2612...')
@@ -115,6 +117,7 @@ class WithdrawalResource extends Resource
             ->modalDescription(fn (Withdrawal $record): string => 'Xác nhận bạn đã chuyển '.number_format((int) $record->net_amount_vnd, 0, ',', '.')."đ tới {$record->bankName()} — {$record->bank_account_number} ({$record->bank_account_name}). Hệ thống sẽ gửi thông báo Telegram tới thành viên nếu đã liên kết.")
             ->modalSubmitActionLabel('Xác nhận đã chuyển khoản')
             ->schema([
+                AdminStepUp::passwordField(),
                 Textarea::make('admin_note')
                     ->label('Ghi chú chuyển khoản (không bắt buộc)')
                     ->placeholder('Ví dụ: Đã chuyển VCB thành công')
@@ -136,6 +139,7 @@ class WithdrawalResource extends Resource
             ->modalDescription(fn (Withdrawal $record): string => 'Hệ thống sẽ tự động hoàn lại '.number_format((int) $record->amount_vnd, 0, ',', '.').'đ về ví Khả dụng của thành viên và ghi nhận vào sổ cái bất biến.')
             ->modalSubmitActionLabel('Xác nhận từ chối & Hoàn tiền')
             ->schema([
+                AdminStepUp::passwordField(),
                 Textarea::make('reason')
                     ->label('Lý do từ chối (bắt buộc)')
                     ->placeholder('Ví dụ: Sai tên chủ tài khoản ngân hàng, vui lòng cập nhật lại và gửi yêu cầu mới.')

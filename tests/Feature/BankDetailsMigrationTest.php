@@ -25,24 +25,29 @@ class BankDetailsMigrationTest extends TestCase
         $existing = User::factory()->create();
         $noBank = User::factory()->create();
         $legacy = ['bank_account_number' => '0001234567', 'bank_account_name' => 'SYNTHETIC ACCOUNT'];
-        $row = DB::table('users')->where('id', $existing->id);
-        $row->update($legacy);
+        try {
+            $row = DB::table('users')->where('id', $existing->id);
+            $row->update($legacy);
 
-        $migration = require database_path('migrations/2026_12_12_232048_encrypt_bank_details_and_track_changes.php');
-        $migration->up();
+            $migration = require database_path('migrations/2026_12_12_232048_encrypt_bank_details_and_track_changes.php');
+            $migration->up();
 
-        $encrypted = (array) $row->first(array_keys($legacy));
-        foreach ($legacy as $field => $plaintext) {
-            $this->assertNotSame($plaintext, $encrypted[$field]);
-            $this->assertSame($plaintext, $existing->fresh()->getAttribute($field));
-            $this->assertArrayNotHasKey($field, $existing->fresh()->toArray());
-            $this->assertNull($noBank->fresh()->getAttribute($field));
+            $encrypted = (array) $row->first(array_keys($legacy));
+            foreach ($legacy as $field => $plaintext) {
+                $this->assertNotSame($plaintext, $encrypted[$field]);
+                $this->assertSame($plaintext, $existing->fresh()->getAttribute($field));
+                $this->assertArrayNotHasKey($field, $existing->fresh()->toArray());
+                $this->assertNull($noBank->fresh()->getAttribute($field));
+            }
+            $this->assertFalse($existing->fresh()->bankInCooldown());
+            $migration->up();
+            $this->assertSame($encrypted, (array) $row->first(array_keys($legacy)));
+
+            $this->expectException(\RuntimeException::class);
+            $migration->down();
+        } finally {
+            $existing->delete();
+            $noBank->delete();
         }
-        $this->assertFalse($existing->fresh()->bankInCooldown());
-        $migration->up();
-        $this->assertSame($encrypted, (array) $row->first(array_keys($legacy)));
-
-        $this->expectException(\RuntimeException::class);
-        $migration->down();
     }
 }
