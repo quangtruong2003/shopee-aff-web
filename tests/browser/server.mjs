@@ -31,6 +31,7 @@ const env = {
     TELEGRAM_WEBHOOK_SECRET: '',
     AUTH_REQUIRE_VERIFIED_EMAIL: 'false',
     GA4_ENABLED: 'false',
+    INTERNAL_ANALYTICS_ENABLED: 'true',
     SEO_PRODUCT_SYNC_ENABLED: 'false',
     FILESYSTEM_DISK: 'local',
     SESSION_DRIVER: 'database',

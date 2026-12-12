@@ -1,5 +1,9 @@
 @props(['seo', 'brand'])
 <title data-seo>{{ $seo['title'] }}</title>
+@if(app(\App\Services\InternalAnalyticsService::class)->eligible(request()) && ($group=\App\Services\InternalAnalyticsService::PAGES[request()->route()?->getName()] ?? null))
+    <meta data-seo name="internal-analytics-page" content="{{ $group }}">
+    <meta data-seo name="internal-analytics-enabled" content="1">
+@endif
 @if($analyticsId = app(\App\Services\SeoManager::class)->analyticsId(request()))
     <meta data-seo name="analytics-id" content="{{ $analyticsId }}">
     @if(!auth()->check() && $seo['canonical'] && str_starts_with($seo['robots'], 'index,'))

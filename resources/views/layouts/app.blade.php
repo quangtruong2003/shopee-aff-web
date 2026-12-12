@@ -145,24 +145,18 @@
                 <a data-auth-legal href="{{ route('seo.privacy') }}">Bảo mật</a>
                 <a data-auth-legal href="{{ route('seo.terms') }}">Điều khoản</a>
                 <a href="{{ route('seo.contact') }}">Liên hệ</a>
-                @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
-                    <button type="button" class="text-link" data-auth-legal data-analytics-preferences>Quyền riêng tư thống kê</button>
+                @if(app(\App\Services\SeoManager::class)->analyticsId(request()) && !auth()->user()?->is_admin)
+                    <button type="button" class="text-link" data-auth-legal data-analytics-preferences>Cài đặt quyền riêng tư</button>
                 @endif
                 @if ($supportUrl)
                     <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
                 @endif
             </nav>
         </div>
-        @if(app(\App\Services\SeoManager::class)->analyticsId(request()))
-            <section data-analytics-consent hidden class="app-container py-3 space-y-2" aria-label="Cài đặt thống kê">
-                <p class="text-sm">Cho phép Google Analytics đo lượt xem công khai và các mốc đăng ký, tạo link, nhấp link và hoàn tiền? Không bắt buộc để dùng dịch vụ. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu</a>.</p>
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-secondary" data-analytics-choice="denied">Không đồng ý</button>
-                    <button type="button" class="btn btn-primary" data-analytics-choice="granted">Đồng ý</button>
-                </div>
-            </section>
-        @endif
     </footer>
+    @if(!auth()->user()?->is_admin)
+        <x-privacy-consent />
+    @endif
 
     @include('partials.page-navigation-skeleton')
     <template id="page-navigation-error-template">

@@ -8,6 +8,7 @@ use App\Models\ConvertedLink;
 use App\Models\ProductSeoSnapshot;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
+use App\Services\InternalAnalyticsService;
 use App\Services\SeoConversionTracker;
 use App\Services\ShopeeAffiliateService;
 use Illuminate\Http\JsonResponse;
@@ -439,6 +440,7 @@ class DealsController extends Controller
             $tracker->capture($request, 'affiliate_link_created', $linkId, $linkId);
             if (! $request->expectsJson() && $request->isMethod('GET')) {
                 $tracker->capture($request, 'affiliate_click', $linkId, $linkId);
+                app(InternalAnalyticsService::class)->record($request, 'affiliate_click', 'deals');
             }
         }
 

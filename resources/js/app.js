@@ -1,6 +1,7 @@
 import { animate } from 'motion/mini';
 import { renderHistoryView } from './price-history-chart';
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
+import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1539,6 +1540,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         initFlashToasts();
         renderedPath = destination.pathname;
         syncAnalytics();
+        syncInternalAnalytics();
         if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
         initPageContent();
         if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
@@ -3142,6 +3144,7 @@ function boot() {
         }
     });
     initAnalytics();
+    initInternalAnalytics();
     initSiteMenu();
     initPageNavigation();
     NavProgress.init();

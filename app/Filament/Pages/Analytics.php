@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Services\InternalAnalyticsService;
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Filament\Pages\Page;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use UnitEnum;
+
+class Analytics extends Page
+{
+    protected string $view = 'filament.pages.analytics';
+
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar';
+
+    protected static ?string $navigationLabel = 'Analytics';
+
+    protected static ?string $title = 'Thống kê tăng trưởng';
+
+    public string $fromDate = '';
+
+    public string $toDate = '';
+
+    #[Locked]
+    public string $appliedFrom = '';
+
+    #[Locked]
+    public string $appliedTo = '';
+
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
+    public function mount(): void
+    {
+        $this->preset(7);
+    }
+
+    public function preset(int $days): void
+    {
+        abort_unless(static::canAccess(), 403);
+        abort_unless(in_array($days, [1, 7, 30, 90], true), 422);
+        $today = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
+        $this->fromDate = $today->subDays($days - 1)->toDateString();
+        $this->toDate = $today->toDateString();
+        $this->applyRange();
+    }
+
+    public function applyRange(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->validate(['fromDate' => ['required', 'date_format:Y-m-d'], 'toDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:fromDate', 'before_or_equal:'.now('Asia/Ho_Chi_Minh')->toDateString()]]);
+        $from = CarbonImmutable::parse($this->fromDate, 'Asia/Ho_Chi_Minh');
+        $to = CarbonImmutable::parse($this->toDate, 'Asia/Ho_Chi_Minh');
+        if ($from->diffInDays($to) > 365 || $from->lt(CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfMonth()->subMonthsNoOverflow(24))) {
+            throw ValidationException::withMessages(['fromDate' => 'Chọn tối đa 366 ngày trong 24 tháng gần nhất. Dữ liệu cũ xem trong báo cáo tháng.']);
+        }
+        $this->appliedFrom = $this->fromDate;
+        $this->appliedTo = $this->toDate;
+    }
+
+    protected function getViewData(): array
+    {
+        abort_unless(static::canAccess(), 403);
+        $from = CarbonImmutable::parse($this->appliedFrom, 'Asia/Ho_Chi_Minh');
+        $to = CarbonImmutable::parse($this->appliedTo, 'Asia/Ho_Chi_Minh');
+        $length = (int) $from->diffInDays($to) + 1;
+        $analytics = app(InternalAnalyticsService::class);
+
+        return ['report' => $analytics->report($from, $to), 'previous' => $analytics->report($from->subDays($length), $from->subDay()), 'labels' => InternalAnalyticsService::LABELS, 'archive' => $analytics->monthlyReport(), 'enabled' => (bool) config('internal-analytics.enabled')];
+    }
+
+    public function export(): StreamedResponse
+    {
+        abort_unless(static::canAccess(), 403);
+        $data = $this->getViewData();
+
+        return response()->streamDownload(function () use ($data): void {
+            $stream = fopen('php://output', 'w');
+            fwrite($stream, "\xEF\xBB\xBF");
+            fputcsv($stream, ['from', 'to', 'metric', 'count'], ',', '"', '');
+            foreach (['views', 'clicks', 'registrations', 'links', 'orders', 'paid', 'credited'] as $key) {
+                fputcsv($stream, [$this->appliedFrom, $this->appliedTo, $key, $data['report'][$key]], ',', '"', '');
+            }
+            fputcsv($stream, ['date', 'page_views', 'affiliate_clicks', 'links_created', 'registrations'], ',', '"', '');
+            foreach ($data['report']['days'] as $date => $row) {
+                fputcsv($stream, [$date, $row['views'], $row['clicks'], $row['links'], $row['registrations']], ',', '"', '');
+            }
+            fputcsv($stream, ['month', 'metric', 'count'], ',', '"', '');
+            foreach ($data['archive'] as $period => $rows) {
+                foreach ($rows as $row) {
+                    fputcsv($stream, [$period, $row->metric, $row->total], ',', '"', '');
+                }
+            }
+            fclose($stream);
+        }, 'analytics-'.$this->appliedFrom.'-'.$this->appliedTo.'.csv', ['Cache-Control' => 'private, no-store']);
+    }
+}
