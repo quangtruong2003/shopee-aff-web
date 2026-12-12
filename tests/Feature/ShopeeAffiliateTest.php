@@ -95,7 +95,7 @@ class ShopeeAffiliateTest extends TestCase
         $service->convert('https://s.shopee.vn/evil', '12345678901');
     }
 
-    public function test_convert_endpoint_locks_active_account_and_logs_history(): void
+    public function test_convert_endpoint_locks_active_account_and_prevents_guest_tracking_spoofing(): void
     {
         $first = AffiliateAccount::create([
             'name' => 'Old Acc',
@@ -115,14 +115,14 @@ class ShopeeAffiliateTest extends TestCase
         $response = $this->postJson(route('converter.convert'), [
             'input' => 'https://shopee.vn/San-Pham-i.1608621545.43363310862?utm_source=spoof',
             'affiliate_id' => '99999999999', // must be ignored
-            'sub_ids' => ['user99', 'cb'],
+            'sub_ids' => ['u99', 'cb', 'tg', 'c999'], // must be ignored
         ]);
 
         $response->assertOk()
             ->assertJson([
                 'ok' => true,
                 'affiliate_id' => '17300001111',
-                'affiliate_link' => 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id=user99-cb-web',
+                'affiliate_link' => 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id=guest-cb-web-c'.$response->json('converted_link_id'),
             ]);
 
         $this->assertDatabaseHas('converted_links', [
@@ -130,7 +130,8 @@ class ShopeeAffiliateTest extends TestCase
             'affiliate_id' => '17300001111',
             'shop_id' => '1608621545',
             'item_id' => '43363310862',
-            'sub_id' => 'user99-cb-web',
+            'user_id' => null,
+            'sub_id' => 'guest-cb-web-c'.$response->json('converted_link_id'),
         ]);
         $this->assertSame(1, ConvertedLink::count());
     }

@@ -1,6 +1,6 @@
 import { animate } from 'motion/mini';
 import { renderHistoryView } from './price-history-chart';
-import { initAnalytics, pauseAnalytics } from './seo-analytics';
+import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -253,6 +253,10 @@ function initCopyButtons() {
     document.addEventListener('click', async (event) => {
         const btn = event.target.closest('[data-copy-text], [data-copy-target]');
         if (!btn) return;
+        if (btn.hasAttribute('data-voucher-copy') && (btn.disabled || voucherNeedsRefresh(btn.closest('[data-voucher-id]')))) {
+            showToast('Thông tin voucher đã thay đổi. Hãy cập nhật danh sách trước khi sao chép.', 'warning');
+            return;
+        }
 
         let text = btn.getAttribute('data-copy-text') || '';
         if (!text && btn.hasAttribute('data-copy-target')) {
@@ -269,7 +273,7 @@ function initCopyButtons() {
         }
 
         const successMsg = btn.getAttribute('data-copy-toast') || 'Đã sao chép vào bộ nhớ tạm.';
-        showToast(successMsg, 'success', 2400);
+        if (!btn.hasAttribute('data-voucher-copy')) showToast(successMsg, 'success', 2400);
 
         const labelEl = btn.querySelector('[data-copy-label]');
         if (labelEl) {
@@ -279,7 +283,7 @@ function initCopyButtons() {
             clearTimeout(btn._copyTimer);
             btn._copyTimer = setTimeout(() => {
                 labelEl.textContent = original;
-            }, 1600);
+            }, btn.hasAttribute('data-voucher-copy') ? 2000 : 1600);
         }
     });
 }
@@ -290,6 +294,48 @@ function initCopyButtons() {
 
 
 const ajaxControllers = new Map();
+const dealsSnapshots = new Map();
+let dealsViewUrl = '';
+
+function enhanceDeals() {
+    const root = document.querySelector('[data-deals-root]');
+    if (!root) return;
+    root.classList.add('sp-deals-enhanced');
+    for (const img of root.querySelectorAll('.sp-card-img')) {
+        if (img.complete && !img.naturalWidth) {
+            img.hidden = true;
+            img.nextElementSibling?.removeAttribute('hidden');
+        }
+    }
+    for (const node of root.querySelectorAll('[data-deal-preview], [data-deals-filter-open]')) { node.hidden = false; node.disabled = false; }
+}
+
+function rememberDeals() {
+    const root = document.querySelector('[data-deals-root]');
+    const content = root?.querySelector('[data-ajax-content]');
+    if (!content || !dealsViewUrl || content.querySelector('[data-deals-pending], [data-deals-more-loading]') || content.getAttribute('aria-busy') === 'true') return;
+    dealsSnapshots.delete(dealsViewUrl);
+    dealsSnapshots.set(dealsViewUrl, { html: content.innerHTML, scroll: window.scrollY });
+    while (dealsSnapshots.size > 6) dealsSnapshots.delete(dealsSnapshots.keys().next().value);
+}
+
+function restoreDeals(url) {
+    const snapshot = dealsSnapshots.get(url.href);
+    const container = ajaxContainer('deals');
+    const content = container?.querySelector('[data-ajax-content]');
+    if (!snapshot || !content) return false;
+    ajaxControllers.get('deals')?.abort();
+    ajaxControllers.delete('deals');
+    content.innerHTML = snapshot.html;
+    content.removeAttribute('aria-busy');
+    container.removeAttribute('data-deferred-deals');
+    container.querySelector('[data-ajax-feedback]')?.remove();
+    updateFilterTabs(container, url);
+    dealsViewUrl = url.href;
+    enhanceDeals();
+    window.scrollTo({ top: snapshot.scroll, behavior: 'instant' });
+    return true;
+}
 
 function ajaxContainer(name) {
     return Array.from(document.querySelectorAll('[data-ajax-container]')).find((element) => element.dataset.ajaxContainer === name);
@@ -330,14 +376,41 @@ export async function loadAjaxContainer(name, url, options = {}) {
     const container = ajaxContainer(name);
     const content = container?.querySelector('[data-ajax-content]');
     if (!content) return false;
-    const stage = content.closest('[data-ajax-stage]');
+    const stage = content.closest('[data-ajax-stage]') || content.querySelector('[data-ajax-stage]');
 
     const target = new URL(url, window.location.href);
     if (target.origin !== window.location.origin) return false;
     target.searchParams.delete('partial');
+    target.searchParams.delete('shell');
+    target.searchParams.delete('eager');
+    if (name === 'deals') {
+        document.querySelector('[data-deals-root]')?.dispatchEvent(new Event('deals:changing'));
+        rememberDeals();
+        if (options.restore && restoreDeals(target)) return true;
+        updateFilterTabs(container, target);
+        if (!options.deferred && target.href !== dealsViewUrl) {
+            const tab = target.searchParams.get('tab') || 'products';
+            const kind = tab === 'shops' && !target.searchParams.get('shop_id') ? 'shops' : tab === 'campaigns' ? 'campaigns' : 'products';
+            const region = content.querySelector('[data-deals-results]');
+            const skeleton = container.closest('[data-deals-root]')?.querySelector('template[data-deals-more-template]')?.content.querySelector('[data-skeleton-variant="' + kind + '"]')?.cloneNode(true);
+            if (region && skeleton) {
+                region.replaceChildren(skeleton);
+                dealsViewUrl = '';
+            }
+        }
+    }
     const fetchUrl = new URL(target);
     fetchUrl.searchParams.set('partial', '1');
 
+    if (name === 'wallet') {
+        container.closest('[data-wallet-root]')?.dispatchEvent(new Event('wallet:changing'));
+        updateFilterTabs(container, target);
+    }
+    if (name === 'orders') {
+        container.closest('[data-order-root]')?.dispatchEvent(new Event('orders:changing'));
+        updateFilterTabs(container, target);
+        revealOrderTab(container);
+    }
     const allSkeletons = Array.from(stage?.querySelectorAll('[data-ajax-skeleton]') || []);
     const skeleton = resolveAjaxSkeleton(stage, name, target);
 
@@ -353,9 +426,9 @@ export async function loadAjaxContainer(name, url, options = {}) {
     status.setAttribute('role', 'status');
     status.textContent = 'Đang tải…';
     feedback.append(status);
-    (stage ?? content).before(feedback);
+    (['orders','wallet'].includes(name) ? content : (stage ?? content)).before(feedback);
     content.setAttribute('aria-busy', 'true');
-    const shimmerTimer = skeleton && setTimeout(() => {
+    const shimmerTimer = name !== 'deals' && skeleton && setTimeout(() => {
         if (ajaxControllers.get(name) === controller) {
             for (const el of allSkeletons) el.hidden = el !== skeleton;
             stage.setAttribute('data-loading', '');
@@ -364,9 +437,33 @@ export async function loadAjaxContainer(name, url, options = {}) {
     NavProgress.start();
 
     try {
+        // Render the real filter/search layout first; only the result region waits for AddLiveTag.
+        if (name === 'deals' && !options.deferred) {
+            const shellUrl = new URL(fetchUrl);
+            shellUrl.searchParams.set('shell', '1');
+            const shell = await fetch(shellUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Deals-Shell': '1', Accept: 'text/html' },
+                signal: controller.signal,
+                cache: 'no-store',
+            });
+            if (ajaxControllers.get(name) !== controller) return false;
+            if (!shell.ok || shell.redirected) throw new Error('Shell request failed');
+            const markup = await shell.text();
+            if (ajaxControllers.get(name) !== controller) return false;
+            dealsViewUrl = '';
+            content.innerHTML = markup;
+            enhanceDeals();
+            updateFilterTabs(container, target);
+            if (options.syncUrl && target.href !== location.href) {
+                pauseAnalytics();
+                history.pushState(null, '', target);
+            }
+        }
+
         const response = await fetch(fetchUrl, {
             headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/json' },
             signal: controller.signal,
+            ...(['orders','wallet'].includes(name) ? { cache: 'no-store' } : {}),
         });
         if (!response.ok) throw new Error('Request failed');
         if (ajaxControllers.get(name) !== controller) return false;
@@ -382,20 +479,63 @@ export async function loadAjaxContainer(name, url, options = {}) {
         if (ajaxControllers.get(name) !== controller) return false;
         if (typeof data !== 'string') throw new Error('Invalid partial response');
 
-        content.innerHTML = data;
+        if (name === 'deals' && content.querySelector('[data-deals-pending]')) {
+            const next = document.createElement('template');
+            next.innerHTML = data;
+            const incoming = next.content.querySelector('[data-deals-results]');
+            const current = content.querySelector('[data-deals-results]');
+            if (incoming && current) {
+                current.replaceWith(incoming);
+                for (const selector of ['[data-deals-pager]', '[data-deals-shop-name]']) {
+                    const old = content.querySelector(selector);
+                    const fresh = next.content.querySelector(selector);
+                    if (old && fresh) old.replaceWith(fresh);
+                }
+            } else {
+                content.innerHTML = data;
+            }
+        } else {
+            content.innerHTML = data;
+        }
         feedback.remove();
+        if (name === 'deals') { dealsViewUrl = target.href; enhanceDeals(); }
         if (container.dataset.syncUrl === 'true') {
             updateFilterTabs(container, target);
             if (options.syncUrl && target.href !== location.href) {
                 pauseAnalytics();
-                history.pushState(null, '', target);
+                if (['orders','wallet'].includes(name)) {
+                    if (name === 'orders') rememberOrderScroll();
+                    else rememberWalletScroll();
+                    history.replaceState({ ...history.state, pageScroll: window.scrollY }, '', location.href);
+                    history.pushState({ pageScroll: window.scrollY }, '', target);
+                } else history.pushState(null, '', target);
             }
+        }
+        if (name === 'wallet') {
+            walletViewUrl = target.href;
+            syncWalletBalance();
+            if (options.restore) window.scrollTo({top:walletScrolls.get(target.href) ?? options.scroll ?? 0,behavior:'instant'});
+        }
+        if (name === 'orders') {
+            orderViewUrl = target.href;
+            revealOrderTab(container);
+            if (options.restore) window.scrollTo({ top: orderScrolls.get(target.href) ?? options.scroll ?? 0, behavior: 'instant' });
         }
         return true;
     } catch {
         if (ajaxControllers.get(name) !== controller || controller.signal.aborted) return false;
         feedback.classList.remove('sr-only');
-        status.textContent = 'Chưa tải được dữ liệu. Nội dung trước vẫn đang hiển thị.';
+        if (name === 'wallet') updateFilterTabs(container, new URL(walletViewUrl || location.href));
+        if (name === 'orders') {
+            updateFilterTabs(container, new URL(orderViewUrl || location.href));
+            revealOrderTab(container);
+        }
+        if (name === 'deals') {
+            content.querySelector('[data-deals-pending]')?.remove();
+            status.textContent = 'Chưa tải được danh sách ưu đãi.';
+        } else {
+            status.textContent = 'Chưa tải được dữ liệu. Nội dung trước vẫn đang hiển thị.';
+        }
         const retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'btn btn-secondary btn-sm';
@@ -408,6 +548,7 @@ export async function loadAjaxContainer(name, url, options = {}) {
         if (ajaxControllers.get(name) === controller) {
             ajaxControllers.delete(name);
             content.removeAttribute('aria-busy');
+            if (name === 'deals') rememberDeals();
             if (allSkeletons.length > 0) {
                 for (const el of allSkeletons) el.hidden = true;
                 stage.removeAttribute('data-loading');
@@ -415,6 +556,1057 @@ export async function loadAjaxContainer(name, url, options = {}) {
         }
         NavProgress.done();
     }
+}
+
+/* Header-anchored navigation is delegated so it survives soft header replacement. */
+const desktopNavigation = window.matchMedia('(min-width: 1280px)');
+let siteMenuScroll = null;
+let siteMenuBackground = [];
+
+function syncSiteMenuTrigger() {
+    const trigger = document.querySelector('[data-site-menu-open]');
+    if (trigger) trigger.hidden = false;
+}
+
+function openSiteMenu() {
+    const menu = document.getElementById('site-menu');
+    const trigger = document.querySelector('[data-site-menu-open]');
+    if (!menu || menu.hasAttribute('data-open') || desktopNavigation.matches) return;
+    siteMenuScroll = { x: window.scrollX, y: window.scrollY };
+    menu.removeAttribute('data-instant');
+    menu.setAttribute('data-open', '');
+    menu.removeAttribute('aria-hidden');
+    menu.inert = false;
+    siteMenuBackground = Array.from(document.querySelectorAll('body > main, body > footer, .skip-link'))
+        .filter((element) => !element.inert);
+    for (const element of siteMenuBackground) element.inert = true;
+    menu.scrollTop = 0;
+    trigger?.setAttribute('aria-expanded', 'true');
+    trigger?.setAttribute('aria-label', 'Đóng menu');
+    trigger?.focus({ preventScroll: true });
+}
+
+function closeSiteMenu({ instant = false, restoreFocus = true } = {}) {
+    const menu = document.getElementById('site-menu');
+    const trigger = document.querySelector('[data-site-menu-open]');
+    if (!menu?.hasAttribute('data-open')) return false;
+    if (instant) menu.setAttribute('data-instant', '');
+    trigger?.setAttribute('aria-expanded', 'false');
+    trigger?.setAttribute('aria-label', 'Mở menu');
+    if (restoreFocus && !desktopNavigation.matches) trigger?.focus({ preventScroll: true });
+    else if (menu.contains(document.activeElement)) document.activeElement.blur();
+    menu.inert = true;
+    menu.setAttribute('aria-hidden', 'true');
+    menu.removeAttribute('data-open');
+    for (const element of siteMenuBackground) element.inert = false;
+    siteMenuBackground = [];
+    if (siteMenuScroll) {
+        window.scrollTo({ left: siteMenuScroll.x, top: siteMenuScroll.y, behavior: 'instant' });
+        siteMenuScroll = null;
+    }
+    return true;
+}
+
+function initSiteMenu() {
+    syncSiteMenuTrigger();
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-site-menu-open]')) {
+            if (!closeSiteMenu()) openSiteMenu();
+        } else if (event.target.closest('.site-header a[href]') && event.button === 0
+            && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            closeSiteMenu({ instant: true });
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        const menu = document.getElementById('site-menu');
+        if (!menu?.hasAttribute('data-open')) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSiteMenu();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const header = menu.closest('.site-header');
+        const focusable = Array.from(header.querySelectorAll('a[href], button:not([disabled])'))
+            .filter((element) => element.getClientRects().length && window.getComputedStyle(element).visibility === 'visible');
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+        }
+    });
+    desktopNavigation.addEventListener('change', (event) => {
+        if (event.matches) closeSiteMenu({ instant: true, restoreFocus: false });
+    });
+}
+
+/* Page navigation: the destination shell is available before the network response. */
+const pageRoutes = {
+    '/': { title: 'Đổi link Shopee', type: 'converter' },
+    '/san-deal-shopee': { title: 'Săn deal', type: 'deals' },
+    '/ma-giam-gia-shopee': { title: 'Voucher Shopee', type: 'vouchers' },
+    '/orders': { title: 'Đơn hàng', type: 'orders' },
+    '/wallet': { title: 'Ví tiền', type: 'wallet' },
+    '/profile': { title: 'Tài khoản', type: 'profile' },
+    '/login': { title: 'Đăng nhập', type: 'login' },
+    '/register': { title: 'Tạo tài khoản', type: 'register' },
+    '/forgot-password': { title: 'Quên mật khẩu?', type: 'forgot' },
+};
+let pageLifecycle = new AbortController();
+let pageRequest = null;
+let renderedPath = location.pathname;
+
+function authDocument(path) {
+    return ['/login','/register','/forgot-password'].includes(path);
+}
+
+function supportedPage(url) {
+    return url.origin === location.origin && Object.hasOwn(pageRoutes, url.pathname) && !url.searchParams.has('partial');
+}
+
+function updatePageNavigation(url) {
+    for (const link of document.querySelectorAll('.desktop-nav a, #site-menu a[href]:not(.site-menu-balance)')) {
+        const destination = new URL(link.href);
+        const path = destination.pathname;
+        const active = destination.origin === url.origin && (path === url.pathname || (link.closest('.desktop-nav') && path === '/login' && url.pathname === '/register'));
+        if (active) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    }
+}
+
+function showPageSkeleton(main, target) {
+    const { type } = pageRoutes[target.pathname];
+    const template = document.getElementById('page-navigation-template');
+    const shell = template.content.cloneNode(true);
+    shell.querySelector('[data-page-skeleton]').dataset.pageSkeleton = type;
+    for (const variant of shell.querySelectorAll('[data-page-variant]')) {
+        if (variant.dataset.pageVariant !== type) variant.remove();
+    }
+    if (type === 'deals') {
+        const tab = target.searchParams.get('tab') || 'products';
+        const kind = tab === 'shops' && Number(target.searchParams.get('shop_id')) > 0 ? 'products' : tab;
+        for (const el of shell.querySelectorAll('[data-shell-deals-kind]')) el.hidden = el.dataset.shellDealsKind !== kind;
+        for (const link of shell.querySelectorAll('[data-shell-deal-tab]')) link.dataset.active = String(link.dataset.shellDealTab === tab);
+        const search = shell.querySelector('[data-shell-deals-query]');
+        if (search) search.value = target.searchParams.get('q') || '';
+        for (const select of shell.querySelectorAll('[data-shell-deals-sort]')) select.value = target.searchParams.get('sort') || '1';
+    }
+    const query = target.searchParams;
+    for (const [selector, key, fallback, datasetKey] of [
+        ['[data-shell-category]', 'category', 'all', 'shellCategory'],
+        ['[data-shell-status]', 'status', 'all', 'shellStatus'],
+        ['[data-shell-order-status]', 'status', 'all', 'shellOrderStatus'],
+        ['[data-shell-wallet-tab]', 'tab', 'ledger', 'shellWalletTab'],
+    ]) {
+        for (const link of shell.querySelectorAll(selector)) {
+            const active = link.dataset[datasetKey] === (query.get(key) || fallback);
+            link.dataset.active = String(active);
+            if (active) link.setAttribute('aria-current', 'page');
+            else link.removeAttribute('aria-current');
+        }
+    }
+    for (const list of shell.querySelectorAll('[data-shell-wallet-list]')) list.hidden = list.dataset.shellWalletList !== (query.get('tab') === 'withdrawals' ? 'withdrawals' : 'ledger');
+    const search = shell.querySelector('[data-shell-query]');
+    if (search) search.value = query.get('q') || '';
+    const filter = shell.querySelector('[data-shell-type]');
+    if (filter) filter.value = query.get('type') || 'all';
+    const voucherStatus = shell.querySelector('[data-shell-voucher-status]');
+    if (voucherStatus) voucherStatus.value = query.get('status') || 'all';
+    if (type === 'orders') {
+        const form = shell.querySelector('.order-filters');
+        if (form) {
+            for (const key of ['q','status','range','sort','from','to']) {
+                const field = form.elements.namedItem(key);
+                if (field) field.value = query.get(key) || ({status:'all',range:'all',sort:'new'}[key] || '');
+            }
+            form.querySelector('.order-date-fields').hidden = form.elements.range.value !== 'custom';
+        }
+    }
+    if (type === 'profile') configureProfileSkeleton(shell,target);
+    if (type === 'wallet') {
+        for (const form of shell.querySelectorAll('.wallet-filter-form')) {
+            for (const key of ['q','type','bucket','status','range','from','to']) {
+                const field = form.elements.namedItem(key);
+                if (field) field.value = query.get(key) || (['q','from','to'].includes(key) ? '' : 'all');
+            }
+            form.querySelector('.order-date-fields').hidden = form.elements.range.value !== 'custom';
+        }
+    }
+    main.replaceChildren(shell);
+    main.setAttribute('aria-busy', 'true');
+    main.focus({ preventScroll: true });
+}
+
+function disposePage() {
+    pageLifecycle.abort();
+    pageLifecycle = new AbortController();
+    for (const controller of ajaxControllers.values()) controller.abort();
+    ajaxControllers.clear();
+    document.body.style.overflow = '';
+}
+
+const voucherSnapshots = new Map();
+let voucherWorkspace = null;
+
+function voucherNeedsRefresh(card) {
+    if (!card) return true;
+    const now = Date.now() / 1000;
+    const boundary = Number(card.dataset.voucherRefreshAt || 0);
+    const retention = Number(card.dataset.voucherRetainUntil || 0);
+    return (boundary > 0 && now >= boundary) || (retention > 0 && now >= retention);
+}
+
+function initVoucherWorkspace() {
+    const root = document.querySelector('[data-voucher-root]');
+    if (!root) { voucherWorkspace = null; return; }
+    root.setAttribute('data-voucher-enhanced', '');
+    const board = root.querySelector('[data-voucher-board]');
+    let viewUrl = location.href;
+    let committedHtml = board.innerHTML;
+    let request = null;
+    let generation = 0;
+    let refreshTimer;
+    const results = () => board.querySelector('[data-voucher-results]');
+    const loadingTemplate = () => root.querySelector('template[data-voucher-loading]')?.content.querySelector('[data-voucher-skeleton]')?.cloneNode(true);
+    const remember = () => {
+        if (!board.isConnected || results()?.getAttribute('aria-busy') === 'true' || board.querySelector('[data-voucher-skeleton], .voucher-error') || !viewUrl) return;
+        const copy = board.cloneNode(true);
+        for (const btn of copy.querySelectorAll('[data-copy-label]')) btn.textContent = 'Sao chép';
+        voucherSnapshots.delete(viewUrl);
+        voucherSnapshots.set(viewUrl, { html: copy.innerHTML, scroll: window.scrollY, at: Date.now(), title: document.title, seo: [...document.head.querySelectorAll('[data-seo]')].map(n => n.outerHTML).join('') });
+        while (voucherSnapshots.size > 6) voucherSnapshots.delete(voucherSnapshots.keys().next().value);
+    };
+    function updateSeo(next) {
+        for (const node of document.head.querySelectorAll('[data-seo]')) node.remove();
+        for (const node of next.querySelectorAll('[data-seo]')) document.head.append(document.importNode(node, true));
+    }
+    function restore(url) {
+        const snapshot = voucherSnapshots.get(url.href);
+        if (!snapshot || Date.now() - snapshot.at > 30000) return false;
+        const template = document.createElement('template');
+        template.innerHTML = snapshot.html;
+        if ([...template.content.querySelectorAll('[data-voucher-id]')].some(voucherNeedsRefresh)) return false;
+        board.innerHTML = snapshot.html;
+        committedHtml = snapshot.html;
+        viewUrl = url.href;
+        document.title = snapshot.title;
+        const metadata = new DOMParser().parseFromString('<head>' + snapshot.seo + '</head>', 'text/html');
+        updateSeo(metadata.head);
+        activeTab();
+        scheduleRefresh();
+        window.scrollTo({ top: snapshot.scroll, behavior: 'instant' });
+        return true;
+    }
+    function activeTab() {
+        const selected = board.querySelector('.voucher-category-nav [aria-current="page"]');
+        if (!selected) return;
+        const nav = selected.parentElement;
+        const start = selected.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+        if (start < nav.scrollLeft || start + selected.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, start - 12);
+    }
+    function scheduleRefresh() {
+        clearTimeout(refreshTimer);
+        const cards = [...board.querySelectorAll('[data-voucher-id]')];
+        const now = Date.now() / 1000;
+        for (const card of cards) {
+            if (!voucherNeedsRefresh(card)) continue;
+            const retention = Number(card.dataset.voucherRetainUntil || 0);
+            if (retention > 0 && now >= retention) { card.hidden = true; continue; }
+            const expiry = Number(card.dataset.voucherExpiresAt || 0);
+            if (expiry > 0 && now >= expiry) {
+                card.dataset.status = 'expired';
+                const label = card.querySelector('.voucher-state');
+                if (label) label.textContent = 'Hết hạn';
+            } else if (card.dataset.status !== 'expired') {
+                card.dataset.status = 'unknown';
+                const label = card.querySelector('.voucher-state');
+                if (label) label.textContent = 'Cần cập nhật';
+            }
+            const button = card.querySelector('[data-voucher-copy]');
+            if (button) button.disabled = true;
+        }
+        const future = cards.flatMap(card => [Number(card.dataset.voucherRefreshAt || 0), Number(card.dataset.voucherExpiresAt || 0), Number(card.dataset.voucherRetainUntil || 0)]).filter(v => v > now);
+        if (future.length) refreshTimer = setTimeout(scheduleRefresh, Math.max(50, (Math.min(...future) - now) * 1000 + 50));
+        if (cards.some(voucherNeedsRefresh) && !board.querySelector('[data-voucher-refresh]')) {
+            const notice = document.createElement('div');
+            notice.className = 'voucher-error';
+            notice.dataset.voucherRefresh = '';
+            const button = document.createElement('button');
+            button.className = 'btn btn-secondary btn-sm';
+            button.textContent = 'Cập nhật danh sách';
+            button.addEventListener('click', () => load(new URL(viewUrl), { replace: true }));
+            notice.append('Thông tin một số voucher đã thay đổi. ', button);
+            results()?.prepend(notice);
+        }
+    }
+    function cancel() {
+        generation++;
+        request?.abort();
+        request = null;
+        board.querySelectorAll('[data-voucher-more-loading]').forEach(node => node.remove());
+        const more = board.querySelector('[data-voucher-more][aria-disabled="true"]');
+        if (more) { more.removeAttribute('aria-disabled'); more.textContent = 'Xem thêm voucher'; }
+    }
+    async function load(url, { more = false, pop = false, replace = false } = {}) {
+        if (more && request) return;
+        if (!more) {
+            const wasPending = Boolean(request);
+            cancel();
+            if (wasPending) { board.innerHTML = committedHtml; }
+            remember();
+            if (pop && restore(url)) return;
+        }
+        const token = ++generation;
+        const controller = new AbortController();
+        request = controller;
+        const oldResults = results();
+        oldResults.querySelectorAll('.voucher-error:not([data-voucher-refresh])').forEach(node => node.remove());
+        const backup = oldResults.innerHTML;
+        oldResults.setAttribute('aria-busy', 'true');
+        const skeleton = loadingTemplate();
+        if (more) {
+            const grid = oldResults.querySelector('.voucher-grid');
+            if (skeleton && grid) for (const item of [...skeleton.children]) { item.dataset.voucherMoreLoading = ''; grid.append(item); }
+            const link = oldResults.querySelector('[data-voucher-more]');
+            if (link) { link.setAttribute('aria-disabled', 'true'); link.textContent = 'Đang tải thêm…'; }
+        } else {
+            for (const tab of board.querySelectorAll('[data-voucher-category]')) {
+                if (tab.dataset.voucherCategory === (url.searchParams.get('category') || 'all')) tab.setAttribute('aria-current', 'page');
+                else tab.removeAttribute('aria-current');
+            }
+            const form = board.querySelector('form.voucher-search');
+            for (const key of ['q', 'type', 'status', 'category']) {
+                const field = form?.elements.namedItem(key);
+                if (field) field.value = url.searchParams.get(key) || (key === 'q' ? '' : 'all');
+            }
+            activeTab();
+            const meta = oldResults.querySelector('.voucher-result-meta');
+            if (meta && skeleton) { oldResults.replaceChildren(meta.cloneNode(true), skeleton); oldResults.querySelector('.voucher-result-meta').innerHTML = '<span><span class="shimmer-soft page-skel-count"></span> ưu đãi phù hợp</span><span>Thông tin cập nhật</span>'; }
+            else if (skeleton) oldResults.replaceChildren(skeleton);
+        }
+        try {
+            const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'text/html' }, credentials: 'same-origin', cache: 'no-store' });
+            if (!response.ok || response.redirected) throw new Error('voucher');
+            const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (generation !== token || !board.isConnected) return;
+            const incoming = next.querySelector('[data-voucher-results]');
+            if (!incoming) throw new Error('voucher');
+            if (more) {
+                board.querySelectorAll('[data-voucher-more-loading]').forEach(node => node.remove());
+                const grid = oldResults.querySelector('.voucher-grid');
+                const keys = new Set([...grid.querySelectorAll('[data-voucher-id]')].map(n => n.dataset.voucherId));
+                for (const item of incoming.querySelectorAll('[data-voucher-id]')) {
+                    if (keys.has(item.dataset.voucherId)) continue;
+                    keys.add(item.dataset.voucherId);
+                    grid.append(document.importNode(item, true));
+                }
+                const pager = oldResults.querySelector('.voucher-pagination');
+                const nextPager = incoming.querySelector('.voucher-pagination');
+                if (nextPager) pager.replaceWith(document.importNode(nextPager, true));
+                else pager.remove();
+            } else {
+                oldResults.replaceWith(document.importNode(incoming, true));
+                for (const selector of ['.voucher-category-nav', '.voucher-toolbar']) {
+                    const fresh = next.querySelector(selector);
+                    if (fresh) board.querySelector(selector)?.replaceWith(document.importNode(fresh, true));
+                }
+                if (!pop && !replace && url.href !== location.href) {
+                    pauseAnalytics();
+                    history.replaceState({ ...history.state, pageScroll: window.scrollY }, '', location.href);
+                    history.pushState({ pageScroll: window.scrollY }, '', url);
+                }
+                viewUrl = url.href;
+                document.title = next.title;
+                updateSeo(next.head);
+                syncAnalytics();
+                activeTab();
+            }
+        } catch {
+            if (generation !== token || controller.signal.aborted) return;
+            if (!more) board.innerHTML = committedHtml;
+            else oldResults.innerHTML = backup;
+            const error = document.createElement('div');
+            error.className = 'voucher-error';
+            error.setAttribute('role', 'alert');
+            const retry = document.createElement('button');
+            retry.className = 'btn btn-secondary btn-sm';
+            retry.textContent = 'Thử lại';
+            retry.addEventListener('click', () => { error.remove(); load(url, { more, pop, replace }); });
+            error.append('Chưa tải được voucher. ', retry);
+            results()?.prepend(error);
+        } finally {
+            if (generation === token) {
+                request = null;
+                results()?.removeAttribute('aria-busy');
+                if (!board.querySelector('.voucher-error, [data-voucher-skeleton]')) committedHtml = board.innerHTML;
+                scheduleRefresh();
+                remember();
+            }
+        }
+    }
+    function submit(form) {
+        const url = new URL(form.action);
+        const query = new URLSearchParams(new FormData(form));
+        for (const [key, value] of [...query]) if (!value || value === 'all' && key !== 'q') query.delete(key);
+        url.search = query.toString();
+        if (url.pathname === location.pathname) load(url);
+        else navigatePage(url);
+    }
+    root.addEventListener('submit', event => {
+        if (!event.target.matches('form.voucher-search')) return;
+        event.preventDefault();
+        submit(event.target);
+    });
+    root.addEventListener('change', event => {
+        if (event.target.matches('.voucher-search select')) submit(event.target.form);
+    });
+    root.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('[data-voucher-nav], [data-voucher-more]');
+        if (!link) return;
+        const url = new URL(link.href);
+        if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+        event.preventDefault();
+        load(url, { more: link.hasAttribute('data-voucher-more') });
+    });
+    voucherWorkspace = { remember, pop: url => load(url, { pop: true }), restore };
+    pageLifecycle.signal.addEventListener('abort', () => { cancel(); clearTimeout(refreshTimer); voucherWorkspace = null; }, { once:true });
+    activeTab();
+    scheduleRefresh();
+}
+
+const orderScrolls = new Map();
+let orderViewUrl = '';
+function rememberOrderScroll() {
+    if (!document.querySelector('[data-order-root]') || !orderViewUrl) return;
+    orderScrolls.delete(orderViewUrl);
+    orderScrolls.set(orderViewUrl, window.scrollY);
+    while (orderScrolls.size > 12) orderScrolls.delete(orderScrolls.keys().next().value);
+}
+function revealOrderTab(container) {
+    const tab = container.querySelector('[data-order-tab][aria-current="page"]');
+    if (!tab) return;
+    const nav = tab.parentElement;
+    const start = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+    if (start < nav.scrollLeft || start + tab.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, start - 12);
+}
+
+function initOrderWorkspace() {
+    const root = document.querySelector('[data-order-root]');
+    if (!root) { orderViewUrl = ''; return; }
+    orderViewUrl = location.href;
+    const container = root.querySelector('[data-ajax-container="orders"]');
+    const dialog = root.querySelector('[data-order-dialog]');
+    const support = root.querySelector('[data-order-support-dialog]');
+    const body = root.querySelector('[data-order-detail-body]');
+    let request = null;
+    let trigger = null;
+    function cancelDetail() {
+        request?.abort();
+        request = null;
+    }
+    dialog.addEventListener('close', () => {
+        cancelDetail();
+        body.replaceChildren();
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        trigger = null;
+    });
+    function closePanels() {
+        cancelDetail();
+        if (dialog.open) dialog.close();
+        if (support.open) support.close();
+    }
+    root.addEventListener('orders:changing', closePanels);
+    pageLifecycle.signal.addEventListener('abort', closePanels, { once:true });
+    function submit(form) {
+        const url = new URL(form.action);
+        for (const [key, value] of new FormData(form)) {
+            const text = String(value).trim();
+            if (text && !((key === 'status' || key === 'range') && text === 'all') && !(key === 'sort' && text === 'new')) url.searchParams.set(key, text);
+        }
+        loadAjaxContainer('orders', url.href, { syncUrl: true });
+    }
+    root.addEventListener('submit', event => {
+        if (!event.target.matches('[data-order-filter-form]')) return;
+        event.preventDefault();
+        submit(event.target);
+    });
+    root.addEventListener('change', event => {
+        const select = event.target;
+        if (!select.matches('[data-order-filter-form] select')) return;
+        if (select.name === 'range') {
+            const fields = select.form.querySelector('.order-date-fields');
+            fields.hidden = select.value !== 'custom';
+            fields.querySelectorAll('input').forEach(input => input.disabled = fields.hidden);
+            if (!fields.hidden) return;
+        }
+        submit(select.form);
+    });
+    async function openDetail(link) {
+        cancelDetail();
+        trigger = link;
+        if (!dialog.open) dialog.showModal();
+        dialog.scrollTop = 0;
+        body.replaceChildren();
+        const loading = document.createElement('p');
+        loading.className = 'field-hint';
+        loading.setAttribute('role', 'status');
+        loading.textContent = 'Đang tải chi tiết đơn hàng…';
+        const identity = document.createElement('div');
+        identity.className = 'order-detail-id';
+        const label = document.createElement('strong');
+        label.textContent = '#' + (link.closest('[data-order-id]')?.dataset.orderId || '');
+        identity.append(label);
+        const skeleton = document.createElement('div');
+        skeleton.className = 'order-detail-item';
+        skeleton.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 4; i++) {
+            const line = document.createElement('div');
+            line.className = 'shimmer-soft order-skel-line';
+            line.style.width = i === 0 ? '60%' : '90%';
+            skeleton.append(line);
+        }
+        body.append(identity, loading, skeleton);
+        const controller = new AbortController();
+        request = controller;
+        try {
+            const response = await fetch(link.href, { signal:controller.signal, cache:'no-store', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest', Accept:'text/html'} });
+            if (!response.ok || response.redirected) throw new Error('detail');
+            const template = document.createElement('template');
+            template.innerHTML = await response.text();
+            const detail = template.content.querySelector('.order-detail-content');
+            if (!detail) throw new Error('detail');
+            if (request === controller && dialog.open) body.replaceChildren(detail);
+        } catch {
+            if (request !== controller || controller.signal.aborted) return;
+            skeleton.remove();
+            loading.textContent = 'Chưa tải được chi tiết đơn hàng.';
+            const retry = document.createElement('button');
+            retry.className = 'btn btn-secondary';
+            retry.textContent = 'Thử lại';
+            retry.addEventListener('click', () => openDetail(link));
+            body.append(retry);
+        } finally {
+            if (request === controller) request = null;
+        }
+    }
+    root.addEventListener('click', event => {
+        if (event.target.closest('[data-order-close]')) {
+            event.target.closest('dialog')?.close();
+            return;
+        }
+        if (event.target.closest('[data-order-support]')) { if (!support.open) support.showModal(); return; }
+        if (event.target.closest('[data-order-refresh]')) { loadAjaxContainer('orders', location.href, { syncUrl:false }); return; }
+        const link = event.target.closest('[data-order-detail]');
+        if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            openDetail(link);
+        }
+    });
+    revealOrderTab(container);
+}
+
+
+let profileWorkspace = null;
+function configureProfileSkeleton(shell, target) {
+    const section = target.searchParams.get('section') || 'overview';
+    const active = ['personal','security','bank','connections'].includes(section) ? section : 'overview';
+    const workspace = shell.querySelector('.settings-loading');
+    if (!workspace) return;
+    workspace.dataset.profileSection = active;
+    const selected = active === 'overview' ? 'personal' : active;
+    for (const link of workspace.querySelectorAll('[data-shell-profile-nav]')) {
+        if (link.dataset.shellProfileNav === selected) link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+    }
+    for (const content of workspace.querySelectorAll('[data-shell-profile-content]')) content.hidden = content.dataset.shellProfileContent !== selected;
+}
+function initProfileWorkspace() {
+    const root = document.querySelector('[data-profile-root]');
+    profileWorkspace = null;
+    if (!root) return;
+    const region = root.querySelector('[data-profile-region]');
+    const notice = root.querySelector('[data-profile-notice]');
+    const template = root.querySelector('[data-profile-loading]');
+    let current = location.href;
+    let request = null;
+    let bankRequest = null;
+    let pickerController = null;
+    let saving = false;
+    let snapshots = new WeakMap();
+    const signal = pageLifecycle.signal;
+    function showNotice(message, error = false) {
+        notice.textContent = message || '';
+        notice.hidden = !message;
+        notice.dataset.tone = error ? 'error' : 'success';
+    }
+    function serialize(form) {
+        return JSON.stringify([...new FormData(form)].filter(([name]) => name !== '_token'));
+    }
+    function syncForm(form) {
+        const dirty = serialize(form) !== snapshots.get(form);
+        for (const btn of form.querySelectorAll('button[type="submit"],button[type="reset"]')) {
+            btn.disabled = !dirty || (btn.type === 'submit' && !form.checkValidity());
+        }
+        return dirty;
+    }
+    function initForms() {
+        for (const form of region.querySelectorAll('[data-profile-dirty]')) {
+            if (!snapshots.has(form)) snapshots.set(form,serialize(form));
+            syncForm(form);
+        }
+    }
+    function dirty() { return [...region.querySelectorAll('[data-profile-dirty]')].some(form=>serialize(form)!==snapshots.get(form)); }
+    function allowLeave() { return !saving && (!dirty() || window.confirm('Anh có thay đổi chưa lưu. Rời khỏi mục cài đặt này?')); }
+    function resetBank() { bankRequest?.abort(); bankRequest=null; pickerController?.abort(); pickerController=null; }
+    async function navigate(target, {push=true,force=false,focus=true}={}) {
+        if (!force && !allowLeave()) return false;
+        resetBank();
+        request?.abort();
+        for (const stale of region.querySelectorAll('[data-profile-pending]')) stale.remove();
+        const controller = new AbortController();
+        request=controller;
+        const skeleton=template.content.cloneNode(true);
+        const wrap=document.createElement('div');
+        wrap.dataset.profilePending='';
+        wrap.append(skeleton);configureProfileSkeleton(wrap,target);
+        const previous=region.firstElementChild;
+        if(previous) previous.hidden=true;
+        region.append(wrap);
+        region.setAttribute('aria-busy','true');
+        const url=new URL(target);url.searchParams.set('partial','1');
+        try {
+            const response=await fetch(url,{cache:'no-store',signal:controller.signal,headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}});
+            if(response.redirected){window.location.assign(response.url);return false;}
+            if(!response.ok)throw new Error('Không tải được cài đặt.');
+            const doc=document.createElement('template');doc.innerHTML=await response.text();
+            const next=doc.content.querySelector('.settings-workspace');
+            if(request!==controller)return false;
+            if(!next)throw new Error('Invalid partial');
+            region.replaceChildren(next);snapshots=new WeakMap();initForms();initAuthForms(region);
+            if(push&&target.href!==location.href)history.pushState(null,'',target);
+            current=target.href;
+            if(focus){const heading=region.querySelector('.settings-section-heading h2');if(heading?.getClientRects().length){heading.tabIndex=-1;heading.focus({preventScroll:true});}else region.querySelector('.settings-nav a')?.focus({preventScroll:true});}
+            return true;
+        }catch{
+            if(controller.signal.aborted)return false;
+            if(previous)previous.hidden=false;
+            wrap.remove();
+            showNotice('Chưa tải được cài đặt. Hãy thử lại.',true);
+            if(!push && location.href!==current)history.replaceState(null,'',current);
+            return false;
+        }finally{if(request===controller){request=null;region.removeAttribute('aria-busy');}}
+    }
+    // Store only URL and form baselines in this live page, never in navigation caches.
+    profileWorkspace={allowLeave,currentUrl:()=>current,pop(target){if(!allowLeave()){history.pushState(null,'',current);return;}navigate(target,{push:false,force:true});}};
+    window.addEventListener('beforeunload',event=>{if(dirty()||saving){event.preventDefault();event.returnValue='';}},{signal});
+    signal.addEventListener('abort',()=>{request?.abort();resetBank();},{once:true});
+    root.addEventListener('input',event=>{const form=event.target.closest('[data-profile-dirty]');if(form)syncForm(form);});
+    root.addEventListener('change',event=>{const form=event.target.closest('[data-profile-dirty]');if(form)syncForm(form);if(event.target.matches('[data-profile-show-password]'))for(const input of form.querySelectorAll('[autocomplete="new-password"]'))input.type=event.target.checked?'text':'password';});
+    root.addEventListener('reset',event=>{const form=event.target;if(form.matches('[data-profile-dirty]'))setTimeout(()=>syncForm(form),0);});
+    root.addEventListener('click',async event=>{
+        const link=event.target.closest('[data-profile-nav]');
+        if(link&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();showNotice('');navigate(new URL(link.href));return;}
+        const refresh=event.target.closest('[data-profile-refresh]');
+        if(refresh){navigate(new URL(current),{force:true,focus:false});return;}
+        const edit=event.target.closest('[data-profile-bank-edit]');
+        if(!edit)return;
+        const host=region.querySelector('[data-profile-bank-form]');
+        resetBank();
+        const controller=new AbortController();bankRequest=controller;
+        edit.disabled=true;host.textContent='Đang tải thông tin…';
+        try {
+            const response=await fetch(root.dataset.bankUrl,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html, application/json','X-Requested-With':'XMLHttpRequest'}});
+            if(!response.ok||response.redirected)throw new Error('Xác minh đã hết hạn hoặc không tải được thông tin.');
+            const html=await response.text();if(bankRequest!==controller)return;
+            host.innerHTML=html;pickerController=new AbortController();initBankPickers(pickerController.signal);initAccountNameInputs();initForms();edit.hidden=true;host.querySelector('[data-bank-trigger]')?.focus();
+        }catch(error){if(!controller.signal.aborted){host.textContent=error.message;edit.disabled=false;}}
+    });
+    root.addEventListener('submit',async event=>{
+        const form=event.target.closest('[data-profile-form]');
+        if(!form)return;
+        event.preventDefault();
+        if(saving||!form.checkValidity())return;
+        saving=true;
+        const buttons=[...form.querySelectorAll('button[type="submit"]')];
+        buttons.forEach(btn=>btn.disabled=true);
+        showNotice('');
+        for(const field of form.querySelectorAll('[data-profile-error]')){field.hidden=true;field.textContent='';}
+        try{
+            const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:new FormData(form)});
+            const payload=await response.json();
+            if(!response.ok){
+                for(const [key,errors] of Object.entries(payload.errors||{})){const field=[...form.querySelectorAll('[data-profile-error]')].find(node=>node.dataset.profileError===key);if(field){field.textContent=errors[0];field.hidden=false;}else {const fieldName=key==='password' && errors[0].includes('khớp')?'password_confirmation':key;const input=[...form.querySelectorAll('[data-auth-field]')].find(node=>node.dataset.authField===fieldName);if(input){input.dataset.invalid='true';input.querySelector('input').setAttribute('aria-invalid','true');const msg=input.querySelector('[data-auth-error]');msg.textContent=errors[0];msg.hidden=false;}}}
+                throw new Error(Object.values(payload.errors||{}).flat()[0]||payload.message||'Không thể lưu thay đổi.');
+            }
+            if(payload.csrf){document.querySelector('meta[name="csrf-token"]').content=payload.csrf;for(const token of document.querySelectorAll('input[name="_token"]'))token.value=payload.csrf;}
+            for(const field of form.querySelectorAll('input[type="password"],input[autocomplete="new-password"]'))field.value='';
+            snapshots.set(form,serialize(form));
+            if(payload.redirect){window.location.assign(payload.redirect);return;}
+            if(payload.telegram){form.querySelector('[data-telegram-instructions]').hidden=false;showNotice(payload.message);return;}
+            if(payload.telegram_url){const box=region.querySelector('[data-profile-telegram-link]');box.hidden=false;box.querySelector('[data-profile-telegram-url]').href=payload.telegram_url;form.remove();showNotice(payload.message);return;}
+            showNotice(payload.message);
+            await navigate(new URL(payload.url),{force:true,focus:false});
+        }catch(error){showNotice(error.message||'Kết nối gián đoạn. Kiểm tra trạng thái trước khi thử lại.',true);}
+        finally{saving=false;if(form.isConnected){if(form.matches('[data-profile-dirty]'))syncForm(form);else buttons.forEach(btn=>btn.disabled=false);}}
+    });
+    initForms();
+}
+
+
+let authEmailDraft = '';
+let authSubmitting = false;
+function initAuthForms(root = document) {
+    for(const widget of root.querySelectorAll('[data-telegram-widget]')){
+        const template=widget.querySelector('[data-telegram-widget-template]');
+        if(!template)continue;
+        const original=template.content.querySelector('script');
+        if(!original)continue;
+        const script=document.createElement('script');
+        for(const attr of original.attributes)script.setAttribute(attr.name,attr.value);
+        template.remove();widget.append(script);
+    }
+    for (const form of root.querySelectorAll('[data-auth-form]')) {
+        if (form.dataset.authInitialized) continue;
+        form.dataset.authInitialized = 'true';
+        const fields = [...form.querySelectorAll('[data-auth-field]')];
+        const common = JSON.parse(form.dataset.passwordPolicy || '[]');
+        const password = form.elements.namedItem('password');
+        const confirmation = form.elements.namedItem('password_confirmation');
+        const email = form.elements.namedItem('email');
+        const touched = new Set();
+        let submitted = false;
+        let sending = false;
+        const check = (v) => {
+            const lower = v.toLowerCase();
+            const length = Array.from(v).length >= 15;
+            const bytes = new TextEncoder().encode(v).length <= 72 && !v.includes('\0');
+            const known = common.includes(lower) || /^(.{1,5})\1+$/us.test(lower) || '0123456789012345678901234567890123456789'.includes(lower) || '9876543210987654321098765432109876543210'.includes(lower);
+            return {length,bytes,common:!!v&&!known};
+        };
+        function errorFor(input) {
+            const value = input.name==='password'||input.name==='password_confirmation' ? input.value : input.value.trim();
+            if (!value) return {email:'Vui lòng nhập địa chỉ email.',name:'Vui lòng nhập tên hiển thị.',password:'Vui lòng nhập mật khẩu.',password_confirmation:'Vui lòng nhập lại mật khẩu.'}[input.name] || 'Vui lòng nhập thông tin.';
+            if (input.name==='email' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || value.length>255 || input.validity.typeMismatch)) return 'Địa chỉ email không đúng định dạng.';
+            if (input.name==='name' && (Array.from(value).length<2||Array.from(value).length>100)) return 'Tên hiển thị cần từ 2 đến 100 ký tự.';
+            if (input.hasAttribute('data-new-password')) {
+                const rules=check(value);
+                if(!rules.length)return 'Mật khẩu cần tối thiểu 15 ký tự.';
+                if(!rules.bytes)return 'Mật khẩu không được vượt quá 72 byte hoặc chứa ký tự không hợp lệ.';
+                if(!rules.common)return 'Mật khẩu quá dễ đoán. Hãy chọn cụm mật khẩu khác.';
+            }
+            if(input.name==='password_confirmation'&&value!==password?.value)return 'Mật khẩu xác nhận không khớp.';
+            return '';
+        }
+        function render(field,force=false) {
+            const input=field.querySelector('input');
+            const msg=errorFor(input);
+            const reveal=force||submitted||field.hasAttribute('data-invalid')||touched.has(input)||input.name==='password_confirmation'&&!!input.value;
+            const error=field.querySelector('[data-auth-error]');
+            if(reveal) {
+                field.toggleAttribute('data-invalid',!!msg);
+                if(msg)field.dataset.invalid='true';
+                input.setAttribute('aria-invalid',String(!!msg));
+                error.textContent=msg;error.hidden=!msg;
+            }
+            const match=field.querySelector('[data-auth-match]');
+            if(match)match.hidden=!input.value||!!msg;
+            const meter=field.querySelector('[data-auth-strength]');
+            if(meter){
+                const v=input.value;const rules=check(v);
+                meter.hidden=!v;
+                const score=!v?0:!rules.common?1:!rules.length?2:rules.bytes?(Array.from(v).length>=20?4:3):1;
+                meter.style.setProperty('--strength-color',['#dc2626','#dc2626','#b45309','#15803d','#15803d'][score]);
+                [...meter.querySelectorAll('i')].forEach((bar,i)=>bar.toggleAttribute('data-active',i<score));
+                meter.querySelector('[data-strength-label]').textContent=['','Yếu','Trung bình','Khá','Mạnh'][score]+' · Ước tính';
+                for(const key of ['length','bytes','common'])meter.querySelector('[data-strength-'+key+']').dataset.ok=String(rules[key]);
+            }
+            return msg;
+        }
+        for(const field of fields){
+            const input=field.querySelector('input');
+            if(field.dataset.invalid)touched.add(input);
+            input.addEventListener('blur',()=>{touched.add(input);if(!field.hasAttribute('data-server-error'))render(field);});
+            input.addEventListener('input',()=>{
+                field.removeAttribute('data-server-error');
+                render(field);
+                if(input===password&&confirmation?.value){const confirmField=confirmation.closest('[data-auth-field]');if(confirmField)render(confirmField,true);}
+            });
+            const toggle=field.querySelector('[data-auth-toggle]');
+            toggle?.addEventListener('click',()=>{
+                const shown=input.type==='password';input.type=shown?'text':'password';
+                toggle.setAttribute('aria-pressed',String(shown));toggle.setAttribute('aria-label',(shown?'Ẩn ':'Hiện ')+field.querySelector('label').textContent.toLowerCase());
+                toggle.querySelector('[data-eye-slash]').toggleAttribute('hidden',!shown);
+            });
+        }
+        if(email && !email.value && authEmailDraft && form.closest('.stone-auth'))email.value=authEmailDraft;
+        form.noValidate=true;
+        form.addEventListener('submit',async event=>{
+            if(sending){event.preventDefault();event.stopImmediatePropagation();return;}
+            submitted=true;
+            for(const field of fields)field.removeAttribute('data-server-error');
+            if(email)email.value=email.value.trim().toLowerCase();
+            const invalid=fields.filter(field=>render(field,true));
+            if(invalid.length||!form.checkValidity()){
+                event.preventDefault();event.stopImmediatePropagation();
+                (invalid[0]?.querySelector('input')||form.querySelector(':invalid'))?.focus();
+                return;
+            }
+            if(form.matches('[data-profile-form]'))return;
+            const asynchronous=form.hasAttribute('data-auth-async');
+            if(asynchronous)event.preventDefault();
+            sending=true;const btn=form.querySelector('button[type="submit"]');
+            const original=btn?.textContent;
+            if(btn){btn.disabled=true;const spin=document.createElement('span');spin.className='auth-loading-spinner';spin.setAttribute('aria-hidden','true');btn.replaceChildren(spin,document.createTextNode(form.dataset.loadingLabel||'Đang xử lý…'));}
+            form.setAttribute('aria-busy','true');
+            if(!asynchronous)return;
+            authSubmitting=true;
+            const notice=form.querySelector('[data-auth-submit-error]');
+            notice.hidden=true;
+            const data=new FormData(form);
+            const controller=new AbortController();
+            const timeout=setTimeout(()=>controller.abort(),30000);
+            let navigating=false;
+            try {
+                const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},body:data});
+                if(response.redirected){
+                    const destination=new URL(response.url);
+                    if(destination.origin!==location.origin)throw new Error('Invalid redirect');
+                    navigating=true;window.location.assign(destination.href);return;
+                }
+                const payload=await response.json().catch(()=>({}));
+                if(response.ok&&typeof payload.url==='string'){
+                    const destination=new URL(payload.url,location.origin);
+                    if(destination.origin!==location.origin)throw new Error('Invalid redirect');
+                    navigating=true;authEmailDraft='';window.location.assign(destination.href);return;
+                }
+                if(response.status===422||response.status===429){
+                    if(password)password.value='';
+                    if(confirmation)confirmation.value='';
+                    for(const field of fields){
+                        field.removeAttribute('data-invalid');field.querySelector('input').setAttribute('aria-invalid','false');field.querySelector('[data-auth-error]').hidden=true;
+                        if(field.querySelector('[data-auth-strength]'))field.querySelector('[data-auth-strength]').hidden=true;
+                        if(field.querySelector('[data-auth-match]'))field.querySelector('[data-auth-match]').hidden=true;
+                    }
+                    let first=null;
+                    for(const [key,messages] of Object.entries(payload.errors||{})){
+                        const msg=messages[0];
+                        const fieldName=key==='password'&&msg.includes('khớp')?'password_confirmation':key;
+                        const field=fields.find(node=>node.dataset.authField===fieldName);
+                        if(!field)continue;
+                        field.dataset.invalid='true';field.dataset.serverError='true';const input=field.querySelector('input');input.setAttribute('aria-invalid','true');
+                        const error=field.querySelector('[data-auth-error]');error.textContent=msg;error.hidden=false;first||=input;
+                    }
+                    if(first){first.focus();return;}
+                    const retry=response.headers.get('Retry-After');
+                    notice.textContent=response.status===429?'Quá nhiều yêu cầu. '+(retry?'Thử lại sau '+retry+' giây.':'Vui lòng thử lại sau.'):(payload.message||'Kiểm tra lại dữ liệu đã nhập.');
+                }else if(response.status===419){notice.textContent='Phiên xác thực đã hết hạn. Tải lại trang trước khi thử lại.';}
+                else {notice.textContent='Chưa xác định được kết quả. Hãy tải lại trang để kiểm tra trạng thái trước khi gửi lại.';}
+                notice.hidden=false;notice.focus();
+            }catch {
+                notice.textContent='Kết nối bị gián đoạn. Hãy tải lại trang để kiểm tra trạng thái trước khi gửi lại.';
+                notice.hidden=false;notice.focus();
+            }finally{
+                clearTimeout(timeout);
+                if(!navigating){sending=false;authSubmitting=false;form.removeAttribute('aria-busy');if(btn){btn.disabled=false;btn.textContent=original;}}
+            }
+        });
+        form.addEventListener('reset',()=>setTimeout(()=>{touched.clear();submitted=false;for(const field of fields){field.removeAttribute('data-invalid');field.querySelector('input').setAttribute('aria-invalid','false');field.querySelector('[data-auth-error]').hidden=true;render(field);}},0));
+        window.addEventListener('pageshow',event=>{if(event.persisted&&sending){sending=false;authSubmitting=false;form.removeAttribute('aria-busy');location.reload();}},{signal:pageLifecycle.signal});
+    }
+}
+
+function initPageContent() {
+    initConverter();
+    initDealsWorkspace();
+    initVoucherWorkspace();
+    initOrderWorkspace();
+    initCashbackGuide();
+    initBankPickers();
+    initAccountNameInputs();
+    initWithdrawalFlow();
+    initProfileWorkspace();
+    initAuthForms();
+    const deferred = document.querySelector('[data-deferred-deals]');
+    if (deferred) {
+        deferred.removeAttribute('data-deferred-deals');
+        loadAjaxContainer('deals', location.href, { deferred: true });
+    }
+}
+
+function showPageError(main, target) {
+    main.removeAttribute('aria-busy');
+    const template = document.getElementById('page-navigation-error-template');
+    main.replaceChildren(template.content.cloneNode(true));
+    main.querySelector('h1').textContent = pageRoutes[target.pathname].title;
+    main.querySelector('[data-page-retry]').addEventListener('click', () => navigatePage(target, { historyMode: 'none' }));
+    const fallback = main.querySelector('[data-page-full-reload]');
+    fallback.href = target.href;
+    main.focus({ preventScroll: true });
+}
+
+async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProfileGuard = false } = {}) {
+    const main = document.getElementById('main-content');
+    if (!main || !supportedPage(target) || authSubmitting) return;
+    if (!skipProfileGuard && profileWorkspace && !profileWorkspace.allowLeave()) return;
+    // A full document boundary prevents previously loaded third-party analytics
+    // or Telegram scripts from retaining access to credential entry fields.
+    if (authDocument(renderedPath) !== authDocument(target.pathname)) {
+        pauseAnalytics();
+        if (historyMode === 'none') window.location.replace(target.href);
+        else window.location.assign(target.href);
+        return;
+    }
+    if (['/login','/register','/forgot-password'].includes(location.pathname) && ['/login','/register','/forgot-password'].includes(target.pathname)) authEmailDraft=document.querySelector('.stone-auth input[name="email"]')?.value??authEmailDraft;
+    else authEmailDraft='';
+    pauseAnalytics();
+    document.querySelector('[data-deals-root]')?.dispatchEvent(new Event('deals:changing'));
+    rememberDeals();
+    voucherWorkspace?.remember();
+    rememberOrderScroll();
+    rememberWalletScroll();
+    closeSiteMenu({ instant: true, restoreFocus: false });
+    if (historyMode === 'push') {
+        history.replaceState({ ...history.state, pageScroll: window.scrollY }, '', location.href);
+        if (target.href !== location.href) history.pushState({ pageScroll: 0 }, '', target.href);
+    }
+
+    pageRequest?.abort();
+    const request = new AbortController();
+    pageRequest = request;
+    disposePage();
+    updatePageNavigation(target);
+    document.title = pageRoutes[target.pathname].title;
+    showPageSkeleton(main, target);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    NavProgress.start();
+    const timeout = setTimeout(() => request.abort('timeout'), 30000);
+
+    try {
+        const response = await fetch(target.href, {
+            headers: { Accept: 'text/html', ...(target.pathname === '/san-deal-shopee' ? { 'X-Deals-Shell': '1' } : {}) },
+            signal: request.signal,
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (pageRequest !== request) return;
+        const destination = new URL(response.url || target.href);
+        if (!response.ok) throw new Error('Navigation failed');
+        if (!supportedPage(destination) || authDocument(renderedPath) !== authDocument(destination.pathname)) {
+            window.location.replace(destination.origin === location.origin ? destination.href : target.href);
+            return;
+        }
+        const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (pageRequest !== request) return;
+        const nextMain = next.getElementById('main-content');
+        // Never transplant a different session's private DOM into the old document.
+        if (next.querySelector('.site-header')?.dataset.authenticated !== document.querySelector('.site-header')?.dataset.authenticated ||
+            next.querySelector('meta[name="csrf-token"]')?.content !== document.querySelector('meta[name="csrf-token"]')?.content) {
+            window.location.replace(destination.href);
+            return;
+        }
+        // Full navigation remains the fallback for pages with executable scripts (e.g. Telegram login).
+        if (!nextMain || !next.querySelector('.site-header') || Array.from(nextMain.querySelectorAll('script')).some((script) => script.type !== 'application/json')) {
+            window.location.replace(destination.href);
+            return;
+        }
+
+        if (destination.href !== location.href) history.replaceState(history.state, '', destination.href);
+        const reopenMenu = closeSiteMenu({ instant: true, restoreFocus: false });
+        for (const selector of ['.site-header', '.site-footer']) {
+            const current = document.querySelector(selector);
+            const replacement = next.querySelector(selector);
+            if (current && replacement) current.replaceWith(document.importNode(replacement, true));
+        }
+        syncSiteMenuTrigger();
+        main.replaceChildren(...Array.from(nextMain.childNodes, (node) => document.importNode(node, true)));
+        const nextTemplate = next.getElementById('page-navigation-template');
+        if (nextTemplate) document.getElementById('page-navigation-template')?.replaceWith(document.importNode(nextTemplate, true));
+        main.removeAttribute('aria-busy');
+        for (const node of document.head.querySelectorAll('[data-seo]')) node.remove();
+        for (const node of next.head.querySelectorAll('[data-seo]')) document.head.append(document.importNode(node, true));
+        document.title = next.title;
+        for (const selector of ['meta[name="csrf-token"]']) {
+            const value = next.querySelector(selector)?.getAttribute('content');
+            if (value !== null && value !== undefined) document.querySelector(selector)?.setAttribute('content', value);
+        }
+        const toastRoot = document.getElementById('toast-root');
+        if (toastRoot) toastRoot.dataset.flashToasts = next.getElementById('toast-root')?.dataset.flashToasts || '[]';
+        initFlashToasts();
+        renderedPath = destination.pathname;
+        syncAnalytics();
+        if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
+        initPageContent();
+        if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
+        main.focus({ preventScroll: true });
+        window.scrollTo({ top: scroll, behavior: 'instant' });
+        if (reopenMenu) openSiteMenu();
+    } catch {
+        if (pageRequest !== request) return;
+        showPageError(main, target);
+    } finally {
+        clearTimeout(timeout);
+        if (pageRequest === request) pageRequest = null;
+        NavProgress.done();
+    }
+}
+
+function initPageNavigation() {
+    if (!document.getElementById('page-navigation-template')) return;
+    document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest('a[href]');
+        if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') || link.closest('[data-ajax-pagination], [data-ajax-link], [data-no-progress], [data-cashback-guide], [data-page-full-reload]')) return;
+        const target = new URL(link.href);
+        if (!supportedPage(target) || target.hash) return;
+        if (target.href === location.href && !pageRequest && !document.querySelector('[data-page-retry]')) {
+            event.preventDefault();
+            return;
+        }
+        event.preventDefault();
+        navigatePage(target);
+    });
+
+    // The voucher search is a GET-only navigation. Mutating forms stay native.
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !form.matches('.voucher-search') || form.method.toLowerCase() !== 'get') return;
+        const target = new URL(form.action);
+        if (!supportedPage(target)) return;
+        target.search = new URLSearchParams(new FormData(form)).toString();
+        event.preventDefault();
+        navigatePage(target);
+    });
+}
+
+function handlePagePopstate(event) {
+    const target = new URL(location.href);
+    if (!pageRequest && profileWorkspace && renderedPath === target.pathname && target.pathname === '/profile') {profileWorkspace.pop(target);return true;}
+    if (!pageRequest && walletViewUrl && renderedPath === target.pathname && target.pathname === '/wallet') {
+        rememberWalletScroll();
+        loadAjaxContainer('wallet', target.href, {restore:true,scroll:event.state?.pageScroll});
+        return true;
+    }
+    if (!pageRequest && orderViewUrl && renderedPath === target.pathname && target.pathname === '/orders') {
+        rememberOrderScroll();
+        loadAjaxContainer('orders', target.href, { restore:true, scroll:event.state?.pageScroll });
+        return true;
+    }
+    if (!pageRequest && voucherWorkspace && renderedPath === target.pathname && target.pathname.startsWith('/ma-giam-gia-shopee')) {
+        voucherWorkspace.pop(target);
+        return true;
+    }
+    if (!document.getElementById('page-navigation-template') || !supportedPage(target)) return false;
+    const partial = document.querySelector('[data-ajax-container][data-sync-url="true"]');
+    if (!pageRequest && renderedPath === target.pathname && partial && !document.querySelector('[data-page-retry]')) return false;
+    if (target.hash && !pageRequest && renderedPath === target.pathname) return false;
+    if (profileWorkspace && !profileWorkspace.allowLeave()) { history.pushState(null,'',profileWorkspace.currentUrl()); return true; }
+    navigatePage(target, { historyMode: 'none', scroll: event.state?.pageScroll || 0, skipProfileGuard: true });
+    return true;
 }
 
 function initAjaxContainers() {
@@ -435,7 +1627,7 @@ function initAjaxContainers() {
         event.preventDefault();
         const paginated = link.closest('[data-ajax-pagination]') !== null;
         loadAjaxContainer(name, link.href, { syncUrl: true }).then((loaded) => {
-            if (!loaded || !paginated || !container) return;
+            if (!loaded || !paginated || !container || ['orders','wallet'].includes(name)) return;
             const heading = container.querySelector('h2, h3');
             if (heading) {
                 heading.tabIndex = -1;
@@ -445,31 +1637,35 @@ function initAjaxContainers() {
         });
     });
 
-    window.addEventListener('popstate', () => {
+    window.addEventListener('popstate', (event) => {
         pauseAnalytics();
+        closeSiteMenu({ instant: true, restoreFocus: false });
+        if (handlePagePopstate(event)) return;
         for (const container of document.querySelectorAll('[data-ajax-container][data-sync-url="true"]')) {
-            loadAjaxContainer(container.dataset.ajaxContainer, window.location.href);
+            loadAjaxContainer(container.dataset.ajaxContainer, window.location.href, { restore: true });
         }
     });
 }
 
-function looksLikeShopeeInput(text, hosts) {
+function shopeeInputLinks(text, hosts) {
     const links = Array.from(text.matchAll(/https?:\/\/[^\s<>"']+/gi), ([url]) => url);
     if (links.length === 0 && /^[a-z0-9.-]+\.[a-z]{2,}\//i.test(text)) {
         links.push('https://' + text.split(/\s+/, 1)[0]);
     }
-    for (const link of links) {
+    const valid = new Set();
+    for (const rawLink of links) {
         try {
+            const link = rawLink.replace(/[),.;!?\]…]+$/u, '');
             const host = new URL(link).hostname.toLowerCase().replace(/\.$/, '');
             if (hosts.some((domain) => host === domain || ['s.', 'm.', 'www.'].some((prefix) => host === prefix + domain))
                 || /^(?:[a-z]{2}\.)?(?:shp|shope)\.ee$/.test(host)) {
-                return true;
+                valid.add(link);
             }
         } catch {
             // Continue checking other links in the shared message.
         }
     }
-    return false;
+    return [...valid];
 }
 
 function initConverter() {
@@ -481,6 +1677,7 @@ function initConverter() {
     const submit = field('submitBtn');
     const paste = field('pasteBtn');
     const clear = field('clearBtn');
+    const picker = field('converterLinkPicker');
     const affiliate = field('affiliateId');
     const result = field('resultBox');
     const progress = field('converterShimmer');
@@ -509,7 +1706,7 @@ function initConverter() {
 
     function loading(busy) {
         submit.disabled = busy;
-        submit.querySelector('[data-submit-label]').textContent = busy ? 'Đang tạo link…' : 'Tạo link hoàn tiền';
+        submit.querySelector('[data-submit-label]').textContent = busy ? 'Đang tạo link…' : hasResult ? 'Xem kết quả' : 'Tạo link hoàn tiền';
         form.setAttribute('aria-busy', String(busy));
         clearTimeout(shimmerTimer);
         if (busy) {
@@ -548,6 +1745,12 @@ function initConverter() {
     function changed() {
         cancel();
         hasResult = false;
+        clear.hidden = !input.value;
+        picker.hidden = true;
+        picker.replaceChildren();
+        historyController?.abort();
+        historyController = null;
+        loading(false);
         status.textContent = '';
         result.classList.add('hidden');
         clearError();
@@ -635,17 +1838,20 @@ function initConverter() {
             historyContent.hidden = false;
         };
 
+        historyController?.abort();
+        historyController = null;
         if (historyCache.has(cacheKey)) {
             renderPayload(historyCache.get(cacheKey));
             return;
         }
 
-        historyController?.abort();
         const controller = new AbortController();
         historyController = controller;
         historyFeedback.hidden = true;
         historyContent.hidden = true;
         historyLoading.hidden = false;
+        const labels = historyMetric === 'commission' ? ['HH thấp nhất', 'HH hiện tại', 'HH cao nhất'] : ['Giá thấp nhất', 'Giá gần nhất', 'Giá cao nhất'];
+        historyLoading.querySelectorAll('[data-history-loading-label]').forEach((label, index) => { label.textContent = labels[index]; });
 
         try {
             const url = new URL(tpl.replace('__ITEM__', encodeURIComponent(itemId)), window.location.origin);
@@ -717,7 +1923,7 @@ function initConverter() {
         const title = data.product_name || (data.item_id ? 'Sản phẩm Shopee #' + data.item_id : 'Sản phẩm Shopee');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
         output.value = data.affiliate_link;
-        output.closest('details').hidden = false;
+        output.closest('.result-url').hidden = false;
         field('openLink').href = data.affiliate_link;
         field('resultThumbLink').href = data.affiliate_link;
         field('openLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
@@ -735,16 +1941,16 @@ function initConverter() {
         text('resultCategoryBadge', data.category_name || '', hasCat);
         toggleEl('resultCappedBadge', isCapped);
         toggleEl('resultShortLinkBadge', isShort);
-        toggleEl('resultBadges', isXtra || hasCat || isCapped || isShort);
+        toggleEl('resultBadges', isXtra || (isAdmin && (hasCat || isCapped || isShort)));
 
         const hasPrice = data.product_price_vnd > 0;
-        const hasEst = data.estimated_cashback_vnd > 0;
-        toggleEl('resultPriceWrap', hasPrice || hasEst);
-        field('resultPriceRow')?.classList.toggle('hidden', !hasPrice);
-        field('resultPriceRow')?.classList.toggle('flex', hasPrice);
-        text('resultProductPrice', hasPrice ? formatVnd(data.product_price_vnd) : '');
-        toggleEl('resultCashbackBlock', hasEst);
-        text('resultEstCashback', hasEst ? formatVnd(data.estimated_cashback_vnd) : '', hasEst);
+        const hasEst = data.estimated_cashback_vnd != null && Number.isFinite(Number(data.estimated_cashback_vnd));
+        toggleEl('resultPriceWrap', true);
+        field('resultPriceRow')?.classList.remove('hidden');
+        field('resultPriceRow')?.classList.add('flex');
+        text('resultProductPrice', hasPrice ? formatVnd(data.product_price_vnd) : 'Chưa có dữ liệu');
+        toggleEl('resultCashbackBlock', true);
+        text('resultEstCashback', hasEst ? formatVnd(data.estimated_cashback_vnd) : 'Chưa xác định');
         toggleEl('resultEstimateNote', hasEst);
 
         if (isAdmin) {
@@ -793,8 +1999,7 @@ function initConverter() {
             result.focus({ preventScroll: true });
             const heading = field('result-heading');
             const top = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
-            const bottomNav = document.querySelector('.mobile-nav');
-            const bottom = bottomNav?.getClientRects().length ? bottomNav.getBoundingClientRect().top : window.innerHeight;
+            const bottom = window.innerHeight;
             const bounds = heading.getBoundingClientRect();
             if (bounds.top < top + 8 || bounds.bottom > bottom - 8) {
                 result.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
@@ -802,6 +2007,35 @@ function initConverter() {
             return;
         }
         if (!form.reportValidity()) return;
+        const links = shopeeInputLinks(input.value.trim(), hosts);
+        if (!links.length) {
+            showError('Vui lòng nhập đường dẫn Shopee hợp lệ.', true);
+            return;
+        }
+        if (links.length > 1) {
+            picker.replaceChildren();
+            const label = document.createElement('p');
+            label.textContent = 'Chọn link Shopee cần chuyển đổi:';
+            picker.append(label);
+            for (const link of links) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-secondary';
+                button.textContent = link;
+                button.addEventListener('click', () => {
+                    input.value = link;
+                    changed();
+                    input.focus({ preventScroll: true });
+                    convert();
+                });
+                picker.append(button);
+            }
+            picker.hidden = false;
+            return;
+        }
+        picker.hidden = true;
+        input.value = links[0];
+        clear.hidden = false;
         clearError();
         const controller = new AbortController();
         pending = controller;
@@ -860,7 +2094,7 @@ function initConverter() {
 
     thumb.addEventListener('error', () => {
         showThumbnail(false);
-        showMetadataNotice(!field('resultPriceRow').classList.contains('hidden'), false);
+        showMetadataNotice(field('resultProductPrice').textContent !== 'Chưa có dữ liệu', false);
     });
     if (thumb.hasAttribute('src') && thumb.complete && !thumb.naturalWidth) showThumbnail(false);
     form.addEventListener('submit', (event) => {
@@ -870,8 +2104,9 @@ function initConverter() {
     input.addEventListener('input', changed);
     input.addEventListener('paste', () => {
         setTimeout(() => {
+            if (!form.isConnected) return;
             clearTimeout(pasteTimer);
-            if (looksLikeShopeeInput(input.value, hosts)) pasteTimer = setTimeout(convert, 100);
+            if (shopeeInputLinks(input.value, hosts).length) pasteTimer = setTimeout(convert, 100);
         }, 0);
     });
     clear.addEventListener('click', () => {
@@ -880,25 +2115,33 @@ function initConverter() {
         input.focus();
     });
 
+    clear.hidden = !input.value;
+    if (hasResult) loading(false);
     paste.hidden = !navigator.clipboard?.readText;
     paste.addEventListener('click', async () => {
         try {
             const original = input.value;
             const value = (await navigator.clipboard.readText()).trim();
-            if (input.value !== original) return;
+            if (!form.isConnected || input.value !== original) return;
             if (!value) {
                 showToast('Chưa có link trong bộ nhớ tạm.', 'warning');
                 return;
             }
             input.value = value;
             changed();
-            if (looksLikeShopeeInput(value, hosts)) convert();
+            if (shopeeInputLinks(value, hosts).length) convert();
             else input.focus();
         } catch {
             showToast('Bạn có thể nhấn giữ ô nhập để dán link.', 'info');
             input.focus();
         }
     });
+
+    pageLifecycle.signal.addEventListener('abort', () => {
+        cancel();
+        historyController?.abort();
+        historyController = null;
+    }, { once: true });
 
     if (hasResult && result.dataset.historyEnabled === '1' && result.dataset.itemId && historyPanel && !historyPanel.hidden) {
         loadHistory();
@@ -914,9 +2157,9 @@ function initCashbackGuide() {
             link.dataset.loading = 'true';
             try {
                 const { openCashbackGuide } = await import('./cashback-guide');
-                openCashbackGuide(link);
+                if (link.isConnected) openCashbackGuide(link);
             } catch {
-                window.location.hash = link.hash;
+                if (link.isConnected) window.location.hash = link.hash;
             } finally {
                 delete link.dataset.loading;
             }
@@ -924,7 +2167,7 @@ function initCashbackGuide() {
     }
 }
 
-function initBankPickers() {
+function initBankPickers(signal = pageLifecycle.signal) {
     document.querySelectorAll('[data-bank-picker]').forEach((picker) => {
         if (picker.dataset.initialized === '1') return;
         picker.dataset.initialized = '1';
@@ -1164,7 +2407,7 @@ function initBankPickers() {
             if (isOpen && !picker.contains(event.target)) {
                 closePanel();
             }
-        });
+        }, { signal });
         picker.addEventListener('focusout', (event) => {
             if (event.relatedTarget && !picker.contains(event.relatedTarget)) closePanel();
         });
@@ -1229,162 +2472,306 @@ function initAccountNameInputs() {
    9. Withdrawal Form + Live Summary + Confirmation Modal
    ============================================================================ */
 
+const walletScrolls = new Map();
+let walletViewUrl = '';
+function rememberWalletScroll() {
+    if (!document.querySelector('[data-wallet-root]') || !walletViewUrl) return;
+    walletScrolls.delete(walletViewUrl);
+    walletScrolls.set(walletViewUrl, window.scrollY);
+    while (walletScrolls.size > 12) walletScrolls.delete(walletScrolls.keys().next().value);
+}
+function syncWalletBalance() {
+    const data = document.querySelector('[data-wallet-content]');
+    if (!data) return;
+    const amount = Number(data.dataset.walletBalance);
+    if (!Number.isSafeInteger(amount)) return;
+    for (const link of document.querySelectorAll('.header-balance,.site-menu-balance')) {
+        const span = link.querySelector('span');
+        if (span) span.textContent = formatVnd(amount);
+        link.setAttribute('aria-label','Số dư khả dụng '+amount.toLocaleString('vi-VN')+' đồng');
+    }
+}
 function initWithdrawalFlow() {
-    const form = document.getElementById('withdrawForm');
-    const modal = document.getElementById('withdrawConfirmModal');
-    if (!form) return;
-
-    const amountInput = document.getElementById('withdrawAmount');
-    const amountPreview = document.getElementById('withdrawAmountPreview');
-    const fillMaxBtn = form.querySelector('[data-fill-max]');
-    const reviewBtn = document.getElementById('openWithdrawConfirmBtn');
-    const confirmSubmitBtn = document.getElementById('confirmWithdrawSubmitBtn');
-
-    const minVnd = Number(form.dataset.minVnd || 50000);
-    const availableVnd = Number(form.dataset.availableVnd || 0);
-    const feeVnd = Number(form.dataset.feeVnd || 0);
-
-    function parseAmount() {
-        const value = amountInput?.value.trim() || '';
-        const amount = /^\d+$/.test(value) ? Number(value) : 0;
-        return Number.isSafeInteger(amount) ? amount : 0;
+    const root = document.querySelector('[data-wallet-root]');
+    if (!root) { walletViewUrl = ''; return; }
+    walletViewUrl = location.href;
+    const panel = root.querySelector('#withdrawConfirmModal');
+    const formBody = root.querySelector('[data-wallet-form-body]');
+    const review = root.querySelector('[data-wallet-confirm]');
+    const confirmButton = root.querySelector('#confirmWithdrawSubmitBtn');
+    const editButton = root.querySelector('[data-wallet-edit]');
+    const panelCheck = root.querySelector('[data-wallet-panel-check]');
+    const confirmError = root.querySelector('[data-wallet-confirm-error]');
+    const recovery = root.querySelector('[data-wallet-recovery]');
+    const recoveryText = root.querySelector('[data-wallet-recovery-text]');
+    const detail = root.querySelector('[data-wallet-detail-dialog]');
+    const detailBody = root.querySelector('[data-wallet-detail-body]');
+    const storageKey = 'wallet-request:' + root.dataset.userId;
+    let pending = null;
+    let confirmation = null;
+    let sending = false;
+    let checking = false;
+    let formRequest = null;
+    let detailRequest = null;
+    let pickerController = null;
+    let openTrigger = null;
+    let detailTrigger = null;
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+        if (saved && typeof saved.key === 'string' && Number.isFinite(saved.expires)) pending = saved;
+    } catch { /* storage may be unavailable */ }
+    function rememberPending(value) {
+        pending = value;
+        try {
+            if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
+            else sessionStorage.removeItem(storageKey);
+        } catch { /* in-memory fallback */ }
+        recovery.hidden = !pending;
     }
-
-    function updatePreview() {
-        if (!amountPreview) return;
-        const val = parseAmount();
-        if (val <= 0) {
-            amountPreview.textContent = `Tối thiểu ${formatVnd(minVnd)} · Phí rút ${formatVnd(feeVnd)}`;
-            return;
-        }
-        const net = Math.max(0, val - feeVnd);
-        amountPreview.textContent = `Số tiền rút: ${formatVnd(val)} · Thực nhận: ${formatVnd(net)}`;
+    rememberPending(pending);
+    syncWalletBalance();
+    function errorText(element, message) {
+        element.textContent = message || '';
+        element.hidden = !message;
     }
-
-    amountInput?.addEventListener('input', updatePreview);
-    updatePreview();
-
-    fillMaxBtn?.addEventListener('click', () => {
-        if (!amountInput) return;
-        amountInput.value = String(Math.max(0, availableVnd));
-        updatePreview();
-        amountInput.focus();
-    });
-
-    form.querySelectorAll('[data-fill-amount]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-            if (!amountInput || amountInput.disabled) return;
-            amountInput.value = String(chip.dataset.fillAmount || '');
-            updatePreview();
-            amountInput.focus();
+    async function post(url, data, signal) {
+        const response = await fetch(url, {
+            method:'POST', credentials:'same-origin', cache:'no-store', signal,
+            headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''},
+            body:JSON.stringify(data),
         });
+        const payload = await response.json();
+        if (!response.ok) {
+            const error = new Error(payload.message || 'Không thể xử lý yêu cầu.');
+            error.status = response.status;
+            error.fields = payload.errors;
+            throw error;
+        }
+        return payload;
+    }
+    function toInput() {
+        confirmation = null;
+        review.hidden = true;
+        formBody.hidden = false;
+        root.querySelector('#wallet-panel-title').textContent = 'Rút tiền';
+        errorText(confirmError,'');
+        panelCheck.hidden = true;
+        confirmButton.disabled = false;
+        editButton.disabled = false;
+        confirmButton.textContent = 'Xác nhận rút';
+        formBody.querySelector('#openWithdrawConfirmBtn')?.focus({preventScroll:true});
+    }
+    function clearPanel() {
+        formRequest?.abort();
+        formRequest = null;
+        pickerController?.abort();
+        pickerController = null;
+        confirmation = null;
+        formBody.replaceChildren();
+        formBody.hidden = false;
+        review.hidden = true;
+        for (const node of review.querySelectorAll('dd,#modalNetAmount')) node.textContent = '';
+        errorText(confirmError,'');
+        panelCheck.hidden = true;
+        confirmButton.disabled = false;
+        editButton.disabled = false;
+        confirmButton.textContent = 'Xác nhận rút';
+    }
+    function closePanel() { if (!sending && panel.open) panel.close(); }
+    panel.addEventListener('cancel',event => {
+        if (sending || pending) {event.preventDefault(); return;}
+        if (!review.hidden) {event.preventDefault();toInput();}
     });
-
-    if (!modal || !reviewBtn) return;
-
-    const nativeDialog = modal instanceof HTMLDialogElement;
-    const closeModal = nativeDialog
-        ? () => modal.close()
-        : () => {
-            modal.classList.add('hidden');
-            document.body.style.overflow = '';
-            reviewBtn.focus();
-        };
-
-    const openModal = () => {
-        const amount = parseAmount();
-        const bankInput = form.querySelector('[name="bank_code"]');
-        const accountNumber = (form.querySelector('[name="bank_account_number"]')?.value || '').trim();
-        const accountNameEl = form.querySelector('[name="bank_account_name"]');
-        const accountName = normalizeBankAccountName(accountNameEl?.value || '');
-        if (accountNameEl) accountNameEl.value = accountName;
-
-        if (!bankInput?.value) {
-            showToast('Vui lòng chọn ngân hàng nhận tiền.', 'warning');
+    panel.addEventListener('close',() => {
+        clearPanel();
+        if(openTrigger?.isConnected) openTrigger.focus({preventScroll:true});
+    });
+    detail.addEventListener('close',() => {
+        detailRequest?.abort();
+        detailRequest = null;
+        detailBody.replaceChildren();
+        if(detailTrigger?.isConnected) detailTrigger.focus({preventScroll:true});
+    });
+    root.addEventListener('wallet:changing',() => {closePanel();if(detail.open)detail.close();});
+    pageLifecycle.signal.addEventListener('abort',() => {
+        formRequest?.abort();detailRequest?.abort();pickerController?.abort();
+        if (panel.open) panel.close();
+        if (detail.open) detail.close();
+    },{once:true});
+    function setupForm(form) {
+        const amount = form.querySelector('#withdrawAmount');
+        const min = Number(form.dataset.minVnd);
+        const available = Number(form.dataset.availableVnd);
+        const fee = Number(form.dataset.feeVnd);
+        const button = form.querySelector('#openWithdrawConfirmBtn');
+        let previewing = false;
+        function update(showValidation = true) {
+            const value = /^\d+$/.test(amount.value) ? Number(amount.value) : 0;
+            const valid = Number.isSafeInteger(value) && value >= min && value <= available && value > fee;
+            form.querySelector('[data-wallet-net]').textContent = valid ? formatVnd(value-fee) : '—';
+            form.querySelector('[data-wallet-after]').textContent = valid ? formatVnd(available-value) : '—';
+            if (showValidation) errorText(form.querySelector('[data-wallet-error="amount_vnd"]'),amount.value && !valid ? 'Kiểm tra số tiền rút tối thiểu và số dư khả dụng.' : '');
+            button.disabled = !valid || !!pending || previewing;
+        }
+        amount.addEventListener('input',update);
+        form.querySelectorAll('[data-fill-amount]').forEach(btn=>btn.addEventListener('click',()=>{amount.value=btn.dataset.fillAmount;update();amount.focus();}));
+        form.querySelector('[data-wallet-change-bank]')?.addEventListener('click',()=> {
+            form.querySelector('[data-wallet-saved]').hidden=true;
+            form.querySelector('[data-wallet-bank-fields]').hidden=false;
             form.querySelector('[data-bank-trigger]')?.focus();
-            return;
-        }
-        if (!accountNumber || accountNumber.length < 4) {
-            showToast('Vui lòng nhập số tài khoản ngân hàng hợp lệ.', 'warning');
-            form.querySelector('[name="bank_account_number"]')?.focus();
-            return;
-        }
-        if (!accountName || accountName.length < 2) {
-            showToast('Vui lòng nhập tên chủ tài khoản IN HOA không dấu.', 'warning');
-            accountNameEl?.focus();
-            return;
-        }
-        if (amount < minVnd) {
-            showToast(`Số tiền rút tối thiểu hiện tại là ${formatVnd(minVnd)}.`, 'warning');
-            amountInput?.focus();
-            return;
-        }
-        if (amount > availableVnd) {
-            showToast(`Số dư khả dụng chỉ còn ${formatVnd(availableVnd)}.`, 'warning');
-            amountInput?.focus();
-            return;
-        }
-
-        const net = Math.max(0, amount - feeVnd);
-        const setField = (id, text) => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = text;
-        };
-
-        setField('modalBankName', bankInput.dataset.bankLabel || bankInput.value);
-        setField('modalAccountNumber', accountNumber);
-        setField('modalAccountName', accountName);
-        setField('modalAmount', formatVnd(amount));
-        setField('modalFee', formatVnd(feeVnd));
-        setField('modalNetAmount', formatVnd(net));
-
-        if (nativeDialog) {
-            if (modal.open) return;
-            modal.showModal();
-            modal.querySelector('button[data-modal-close]')?.focus({ preventScroll: true });
-        } else {
-            modal.classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
-            modal.querySelector('button[data-modal-close]')?.focus({ preventScroll: true });
-        }
-        reveal(modal.querySelector('.account-withdraw-dialog-panel') || modal);
-    };
-
-    reviewBtn.addEventListener('click', (event) => {
-        event.preventDefault();
-        openModal();
-    });
-
-    modal.querySelectorAll('[data-modal-close]').forEach((btn) => {
-        btn.addEventListener('click', closeModal);
-    });
-
-    if (nativeDialog) {
-        modal.addEventListener('close', () => reviewBtn.focus({ preventScroll: true }));
-    } else {
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
         });
+        form.addEventListener('submit',async event=>{
+            event.preventDefault();
+            if(button.disabled || pending || sending || previewing) return;
+            if(!form.checkValidity()) {form.reportValidity();return;}
+            for(const node of form.querySelectorAll('[data-wallet-error],[data-wallet-form-error]'))errorText(node,'');
+            const data = Object.fromEntries(new FormData(form));
+            data.save_bank_info = data.save_bank_info === '1';
+            if(!data.bank_code){errorText(form.querySelector('[data-wallet-error="bank_code"]'),'Vui lòng chọn ngân hàng.');return;}
+            previewing=true;form.inert=true;form.setAttribute('aria-busy','true');
+            button.disabled=true;button.textContent='Đang kiểm tra…';
+            const controller=new AbortController();
+            formRequest=controller;
+            try {
+                const result=await post(root.dataset.previewUrl,data,controller.signal);
+                if(formRequest!==controller||!panel.open)return;
+                confirmation=result;
+                const fields={modalNetAmount:formatVnd(result.net),modalAmount:formatVnd(result.amount),modalFee:formatVnd(result.fee),modalBalanceAfter:formatVnd(result.balance_after),modalBankName:result.bank,modalAccountNumber:result.number,modalAccountName:result.name};
+                for(const [id,value] of Object.entries(fields))root.querySelector('#'+id).textContent=value;
+                formBody.hidden=true;review.hidden=false;
+                root.querySelector('#wallet-panel-title').textContent='Xác nhận lệnh rút';
+                panel.scrollTop=0;editButton.focus();
+            }catch(error){
+                if(controller.signal.aborted)return;
+                errorText(form.querySelector('[data-wallet-form-error]'),error.message || 'Không thể kiểm tra lệnh rút.');
+                for(const [name,messages] of Object.entries(error.fields||{})){
+                    const field=[...form.querySelectorAll('[data-wallet-error]')].find(n=>n.dataset.walletError===name);
+                    if(field)errorText(field,messages[0]);
+                    if(name.startsWith('bank_')){form.querySelector('[data-wallet-bank-fields]').hidden=false;const saved=form.querySelector('[data-wallet-saved]');if(saved)saved.hidden=true;}
+                }
+            }finally{
+                if(formRequest===controller)formRequest=null;
+                previewing=false;form.inert=false;form.removeAttribute('aria-busy');
+                button.textContent='Kiểm tra lệnh rút';update(false);
+            }
+        });
+        update();
     }
-
-    let confirmedSubmitting = false;
-    form.addEventListener('submit', (event) => {
-        if (confirmedSubmitting) return;
-        event.preventDefault();
-        openModal();
-    });
-    confirmSubmitBtn?.addEventListener('click', () => {
-        if (confirmedSubmitting) return;
-        if (!form.checkValidity()) {
-            closeModal();
-            form.reportValidity();
-            return;
+    async function openForm(trigger){
+        if(pending){recovery.hidden=false;recovery.querySelector('button').focus();return;}
+        clearPanel();openTrigger=trigger;
+        root.querySelector('#wallet-panel-title').textContent='Rút tiền';
+        panel.showModal();
+        formBody.innerHTML='<p class="field-hint" role="status">Đang tải thông tin rút tiền…</p>';
+        const controller=new AbortController();formRequest=controller;
+        try {
+            const response=await fetch(root.dataset.formUrl,{signal:controller.signal,cache:'no-store',headers:{Accept:'text/html'}});
+            if(!response.ok||response.redirected)throw new Error('form');
+            const html=await response.text();
+            if(formRequest!==controller||!panel.open)return;
+            formBody.innerHTML=html;
+            pickerController=new AbortController();
+            initBankPickers(pickerController.signal);initAccountNameInputs();
+            const form=formBody.querySelector('#withdrawForm');
+            if(form){setupForm(form);form.querySelector('#withdrawAmount')?.focus();}
+        }catch{
+            if(controller.signal.aborted)return;
+            formBody.textContent='Chưa tải được thông tin rút tiền. Đóng và thử lại.';
+        }finally{if(formRequest===controller)formRequest=null;}
+    }
+    function success(result){
+        rememberPending(null);
+        confirmation=null;
+        window.location.assign(result.url);
+    }
+    async function submitConfirmed(){
+        if(sending || !confirmation || (pending && pending.key!==confirmation.key))return;
+        if(Date.now()/1000 > confirmation.expires && !pending){errorText(confirmError,'Xác nhận đã hết hạn. Vui lòng chỉnh sửa và kiểm tra lại.');return;}
+        sending=true;
+        rememberPending({key:confirmation.key,expires:confirmation.expires});
+        confirmButton.disabled=true;editButton.disabled=true;confirmButton.textContent='Đang gửi yêu cầu…';
+        panelCheck.hidden=true;errorText(confirmError,'');
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),30000);
+        try {
+            const result=await post(root.dataset.submitUrl,{confirmation:confirmation.token},controller.signal);
+            success(result);
+        }catch(error){
+            if(error.status===409||error.status===422){
+                rememberPending(null);
+                errorText(confirmError,error.message);
+                confirmation=null;editButton.disabled=false;
+                confirmButton.textContent='Kiểm tra lại';
+            }else{
+                errorText(confirmError,'Chưa xác định được kết quả gửi lệnh. Kiểm tra trạng thái trước khi thử lại.');
+                panelCheck.hidden=false;confirmButton.textContent='Chưa xác định';
+            }
+        }finally{clearTimeout(timeout);sending=false;}
+    }
+    async function checkPending(){
+        if(!pending||checking||sending)return;
+        checking=true;
+        const buttons=[root.querySelector('[data-wallet-check]'),panelCheck];
+        buttons.forEach(btn=>btn.disabled=true);
+        try{
+            const result=await post(root.dataset.statusUrl,{key:pending.key});
+            if(result.found){success(result);return;}
+            if(Date.now()/1000 > pending.expires+60){
+                rememberPending(null);
+                errorText(confirmError,'Chưa tìm thấy yêu cầu sau khi xác nhận hết hạn. Hãy làm mới ví trước khi tạo lệnh mới.');
+                closePanel();
+                loadAjaxContainer('wallet',location.href,{syncUrl:false});
+            }else if(confirmation && confirmation.key===pending.key && Date.now()/1000 <= confirmation.expires){
+                errorText(confirmError,'Chưa tìm thấy lệnh. Nếu muốn gửi lại, chỉ gửi lại đúng yêu cầu này.');
+                confirmButton.textContent='Gửi lại yêu cầu này';confirmButton.disabled=false;
+            }else{
+                const message='Chưa tìm thấy lệnh. Không tạo lệnh mới cho đến khi xác nhận cũ hết hạn và kiểm tra lại.';
+                recoveryText.textContent=message;errorText(confirmError,message);
+            }
+        }catch{recoveryText.textContent='Chưa kiểm tra được trạng thái. Thử lại khi có kết nối.';errorText(confirmError,recoveryText.textContent);}
+        finally{checking=false;buttons.forEach(btn=>btn.disabled=false);}
+    }
+    editButton.addEventListener('click',()=>{if(!sending&&!pending)toInput();});
+    confirmButton.addEventListener('click',submitConfirmed);
+    panelCheck.addEventListener('click',checkPending);
+    root.querySelector('[data-wallet-check]').addEventListener('click',checkPending);
+    function filter(form){
+        const url=new URL(form.action);
+        for(const [key,value] of new FormData(form)){const str=String(value).trim();if(str && !(str==='all'&&key!=='q'))url.searchParams.set(key,str);}
+        loadAjaxContainer('wallet',url.href,{syncUrl:true});
+    }
+    root.addEventListener('submit',event=>{if(event.target.matches('[data-wallet-filter]')){event.preventDefault();filter(event.target);}});
+    root.addEventListener('change',event=>{
+        if(!event.target.matches('[data-wallet-filter] select'))return;
+        const form=event.target.form;
+        if(event.target.name==='range'){
+            const dates=form.querySelector('.order-date-fields');dates.hidden=event.target.value!=='custom';dates.querySelectorAll('input').forEach(n=>n.disabled=dates.hidden);if(!dates.hidden)return;
         }
-        confirmedSubmitting = true;
-        confirmSubmitBtn.disabled = true;
-        confirmSubmitBtn.textContent = 'Đang gửi lệnh rút...';
-        form.requestSubmit();
+        filter(form);
     });
+    async function openDetail(trigger){
+        detailTrigger=trigger;detailRequest?.abort();
+        if(!detail.open)detail.showModal();
+        detailBody.innerHTML='<p class="field-hint" role="status">Đang tải chi tiết…</p>';
+        const controller=new AbortController();detailRequest=controller;
+        try{
+            const response=await fetch(trigger.dataset.walletDetail,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html'}});
+            if(!response.ok||response.redirected)throw new Error('detail');
+            const template=document.createElement('template');template.innerHTML=await response.text();
+            const content=template.content.querySelector('.wallet-detail-content');
+            if(!content)throw new Error('detail');
+            if(detailRequest===controller&&detail.open)detailBody.replaceChildren(content);
+        }catch{if(controller.signal.aborted)return;detailBody.textContent='Chưa tải được chi tiết. ';const retry=document.createElement('button');retry.className='btn btn-secondary';retry.textContent='Thử lại';retry.addEventListener('click',()=>openDetail(trigger));detailBody.append(retry);}
+    }
+    root.addEventListener('click',event=>{
+        const open=event.target.closest('[data-wallet-open]');if(open&&!open.disabled){openForm(open);return;}
+        if(event.target.closest('[data-wallet-close]')){closePanel();return;}
+        if(event.target.closest('[data-wallet-detail-close]')){detail.close();return;}
+        if(event.target.closest('[data-wallet-refresh]')){loadAjaxContainer('wallet',location.href,{syncUrl:false});return;}
+        const trigger=event.target.closest('[data-wallet-detail]');if(trigger){openDetail(trigger);return;}
+        const reveal=event.target.closest('[data-wallet-reveal]');if(reveal){const shown=reveal.getAttribute('aria-expanded')==='true';reveal.setAttribute('aria-expanded',String(!shown));reveal.textContent=shown?'Hiện':'Ẩn';reveal.parentElement.querySelector('[data-wallet-masked]').hidden=!shown;reveal.parentElement.querySelector('[data-wallet-unmasked]').hidden=shown;}
+    });
+    if(pending)checkPending();
 }
 
 /* ============================================================================
@@ -1402,6 +2789,65 @@ window.AppUI = {
 function initDealsWorkspace() {
     const container = document.querySelector('[data-deals-root]');
     if (!container) return;
+    dealsViewUrl = location.href;
+    enhanceDeals();
+    container.addEventListener('error', (event) => {
+        if (!event.target.matches?.('.sp-card-img')) return;
+        event.target.hidden = true;
+        event.target.nextElementSibling?.removeAttribute('hidden');
+    }, true);
+    const filterDialog = container.querySelector('[data-deals-filter-dialog]');
+    const preview = container.querySelector('[data-deals-preview-dialog]');
+    let filterHome = null;
+    let filterForm = null;
+    let historyRequest = null;
+    let moreRequest = null;
+    let activePreview = null;
+    let previewDays = 90;
+    const historyCache = new Map();
+    const panel = (name) => preview?.querySelector('[data-preview-' + name + ']');
+    const closeFilter = () => {
+        if (filterForm && filterHome?.isConnected) filterHome.append(filterForm);
+        filterForm = null;
+        filterHome = null;
+        if (filterDialog?.open) filterDialog.close();
+    };
+    const closePreview = () => {
+        historyRequest?.abort();
+        historyRequest = null;
+        activePreview = null;
+        if (preview?.open) preview.close();
+    };
+    filterDialog?.addEventListener('close', closeFilter);
+    preview?.addEventListener('close', closePreview);
+    const desktop = window.matchMedia('(min-width: 1280px)');
+    const onResize = () => {
+        if (desktop.matches) closeFilter();
+        const disclosure = container.querySelector('.sp-filter-disclosure');
+        if (desktop.matches && disclosure) disclosure.open = true;
+    };
+    desktop.addEventListener('change', onResize);
+    function cancelMore() {
+        moreRequest?.abort();
+        moreRequest = null;
+        container.querySelectorAll('[data-deals-more-loading]').forEach((element) => element.remove());
+        const link = container.querySelector('[data-deals-more][aria-disabled="true"]');
+        if (link) {
+            link.removeAttribute('aria-disabled');
+            link.textContent = link.dataset.moreLabel || 'Xem thêm';
+        }
+    }
+    container.addEventListener('deals:changing', () => {
+        closeFilter();
+        closePreview();
+        cancelMore();
+    });
+    pageLifecycle.signal.addEventListener('abort', () => {
+        closeFilter();
+        closePreview();
+        cancelMore();
+        desktop.removeEventListener('change', onResize);
+    }, { once: true });
 
     container.addEventListener('submit', (event) => {
         const form = event.target.closest('.sp-search-bar, .sp-price-form');
@@ -1411,19 +2857,215 @@ function initDealsWorkspace() {
         const fd = new FormData(form);
         for (const [k, v] of fd.entries()) {
             const val = String(v).trim();
-            if (val !== '' && !(k === 'sort' && val === '1')) {
-                url.searchParams.set(k, val);
-            }
+            if (val !== '' && !(k === 'sort' && val === '1')) url.searchParams.set(k, val);
         }
+        closeFilter();
         loadAjaxContainer('deals', url.toString(), { syncUrl: true });
     });
 
     container.addEventListener('change', (event) => {
         const select = event.target.closest('[data-deals-sort-select]');
-        if (!select || !select.value) return;
-        loadAjaxContainer('deals', select.value, { syncUrl: true });
+        if (select?.value) loadAjaxContainer('deals', select.value, { syncUrl: true });
     });
 
+    async function loadPreviewHistory() {
+        historyRequest?.abort();
+        historyRequest = null;
+        const item = activePreview?.itemId;
+        const loading = panel('loading');
+        const feedback = panel('feedback');
+        const content = panel('history');
+        if (!item || !preview?.open) {
+            loading.hidden = true;
+            content.hidden = true;
+            feedback.hidden = false;
+            feedback.textContent = 'Chưa có mã sản phẩm để tải lịch sử giá.';
+            return;
+        }
+        const key = item + ':' + previewDays;
+        const render = (data) => {
+            loading.hidden = true;
+            const ok = data.ok && renderHistoryView({ kpisEl: panel('kpis'), readoutEl: panel('readout'), chartHostEl: panel('chart'), footnoteEl: panel('footnote') }, data, 'price');
+            content.hidden = !ok;
+            feedback.hidden = Boolean(ok);
+            feedback.textContent = ok ? '' : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.';
+        };
+        if (historyCache.has(key)) { render(historyCache.get(key)); return; }
+        loading.hidden = false;
+        content.hidden = true;
+        feedback.hidden = true;
+        const request = new AbortController();
+        historyRequest = request;
+        try {
+            const url = new URL(preview.dataset.historyUrl.replace('__ITEM__', encodeURIComponent(item)), location.origin);
+            url.searchParams.set('days', String(previewDays));
+            const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+            if (!response.ok) throw new Error('history');
+            const data = await response.json();
+            if (historyRequest !== request || request.signal.aborted) return;
+            if (data.ok) {
+                historyCache.set(key, data);
+                if (historyCache.size > 24) historyCache.delete(historyCache.keys().next().value);
+            }
+            render(data);
+        } catch {
+            if (historyRequest !== request || request.signal.aborted) return;
+            loading.hidden = true;
+            feedback.hidden = false;
+            feedback.textContent = 'Không thể tải lịch sử giá. Hãy chọn lại khoảng thời gian để thử lại.';
+        }
+    }
+
+    function openPreview(button) {
+        if (!preview || preview.open) return;
+        activePreview = button.dataset;
+        previewDays = 90;
+        for (const range of preview.querySelectorAll('[data-preview-days]')) range.setAttribute('aria-pressed', String(range.dataset.previewDays === '90'));
+        panel('name').textContent = activePreview.name;
+        panel('shop').textContent = activePreview.shop || 'Shopee';
+        panel('price').textContent = Number(activePreview.price) > 0 ? formatVnd(activePreview.price) : 'Chưa có thông tin giá';
+        panel('cashback').textContent = activePreview.cashback != null && activePreview.cashback !== '' ? 'Hoàn ~' + formatVnd(activePreview.cashback) : 'Hoàn tiền chưa xác định';
+        if (activePreview.cashbackRate != null && activePreview.cashbackRate !== '') panel('cashback').textContent += ' (' + Number(activePreview.cashbackRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%)';
+        panel('metrics').textContent = [Number(activePreview.rating) > 0 ? '★ ' + activePreview.rating : '', activePreview.sales ? 'Đã bán ' + activePreview.sales : ''].filter(Boolean).join(' · ');
+        panel('commission').hidden = !activePreview.commission;
+        panel('commission').textContent = activePreview.commission ? 'Hoa hồng gốc: ' + activePreview.commission : '';
+        const image = panel('image');
+        image.hidden = !activePreview.image;
+        panel('placeholder').hidden = Boolean(activePreview.image);
+        if (activePreview.image) image.src = activePreview.image; else image.removeAttribute('src');
+        image.onerror = () => { image.hidden = true; panel('placeholder').hidden = false; };
+        const publicPrice = panel('public-price');
+        if (publicPrice) {
+            publicPrice.hidden = !activePreview.publicPrice;
+            if (activePreview.publicPrice) publicPrice.href = activePreview.publicPrice;
+            else publicPrice.removeAttribute('href');
+        }
+        const actions = panel('actions');
+        actions.hidden = !activePreview.go;
+        actions.querySelector('[data-deal-go]').href = activePreview.go || '#';
+        actions.querySelector('[data-deal-copy-go]').dataset.dealCopyGo = activePreview.go || '';
+        preview.showModal();
+        preview.scrollTop = 0;
+        loadPreviewHistory();
+    }
+
+    async function loadMore(link) {
+        if (moreRequest || link.getAttribute('aria-disabled') === 'true') return;
+        const region = link.closest('[data-deals-results]');
+        const pager = link.closest('[data-ajax-pagination]');
+        if (!region || !pager) return;
+        const request = new AbortController();
+        moreRequest = request;
+        const target = new URL(link.href);
+        target.searchParams.set('partial', '1');
+        const tab = target.searchParams.get('tab') || 'products';
+        const kind = tab === 'shops' && !target.searchParams.get('shop_id') ? 'shops' : tab === 'campaigns' ? 'campaigns' : 'products';
+        const gridSelector = { products: '.sp-grid', campaigns: '.sp-campaign-grid', shops: '.sp-shop-grid' }[kind];
+        const loading = container.querySelector('template[data-deals-more-template]')?.content.querySelector('[data-skeleton-variant="' + kind + '"]')?.cloneNode(true);
+        const loadingItems = [];
+        if (loading) {
+            const grid = region.querySelector(gridSelector);
+            const loadingGrid = loading.querySelector(gridSelector);
+            if (grid && loadingGrid) {
+                for (const item of [...loadingGrid.children]) { item.setAttribute('data-deals-more-loading', ''); item.setAttribute('aria-hidden', 'true'); grid.append(item); loadingItems.push(item); }
+            } else {
+                loading.removeAttribute('data-deals-pending');
+                loading.setAttribute('data-deals-more-loading', '');
+                pager.before(loading);
+                loadingItems.push(loading);
+            }
+        }
+        link.dataset.moreLabel = link.textContent.trim();
+        link.textContent = 'Đang tải thêm…';
+        link.setAttribute('aria-disabled', 'true');
+        region.querySelector('.sp-deals-more-status')?.remove();
+        try {
+            const response = await fetch(target, { signal: request.signal, headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' } });
+            if (!response.ok || response.redirected) throw new Error('load more');
+            const markup = await response.text();
+            if (moreRequest !== request || !region.isConnected) return;
+            const template = document.createElement('template');
+            template.innerHTML = markup;
+            const incoming = template.content.querySelector('[data-deals-results]');
+            if (!incoming || incoming.querySelector('[role="alert"]')) throw new Error('feed');
+            for (const item of loadingItems) item.remove();
+            let grid = region.querySelector(gridSelector);
+            const nextGrid = incoming.querySelector(gridSelector);
+            if (nextGrid) {
+                if (!grid) {
+                    grid = document.createElement('div');
+                    grid.className = nextGrid.className;
+                    for (const node of [...region.children]) if (node !== pager && node !== loading) node.remove();
+                    region.prepend(grid);
+                }
+                const keys = new Set([...grid.querySelectorAll('[data-deal-key]')].map((item) => item.dataset.dealKey));
+                for (const item of nextGrid.children) {
+                    const key = item.dataset.dealKey;
+                    if (key && keys.has(key)) continue;
+                    if (key) keys.add(key);
+                    grid.append(item);
+                }
+            }
+            const nextPager = incoming.querySelector('[data-ajax-pagination]');
+            if (nextPager) pager.replaceWith(nextPager);
+            else {
+                const done = document.createElement('p');
+                done.className = 'sp-deals-more-status';
+                done.textContent = 'Đã đến cuối danh sách';
+                pager.replaceWith(done);
+            }
+            enhanceDeals();
+        } catch {
+            if (moreRequest !== request || request.signal.aborted) return;
+            const error = document.createElement('p');
+            error.className = 'sp-deals-more-status';
+            error.setAttribute('role', 'status');
+            error.textContent = 'Chưa tải được dữ liệu tiếp theo. Nhấn Xem thêm để thử lại.';
+            pager.before(error);
+        } finally {
+            if (moreRequest === request) {
+                moreRequest = null;
+                for (const item of loadingItems) item.remove();
+                link.removeAttribute('aria-disabled');
+                link.textContent = link.dataset.moreLabel;
+                rememberDeals();
+            }
+        }
+    }
+
+    container.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-deals-filter-open]');
+        if (trigger && filterDialog && !filterDialog.open) {
+            filterHome = container.querySelector('[data-deals-filter-home]');
+            filterForm = filterHome?.querySelector('form');
+            if (filterForm) {
+                filterDialog.querySelector('[data-deals-filter-host]').append(filterForm);
+                filterDialog.showModal();
+            }
+            return;
+        }
+        if (event.target.closest('[data-deals-dialog-close]')) {
+            if (filterDialog?.open) closeFilter();
+            if (preview?.open) closePreview();
+            return;
+        }
+        const reset = event.target.closest('.sp-filter-actions a');
+        if (reset && filterDialog?.open) { event.preventDefault(); closeFilter(); loadAjaxContainer('deals', reset.href, { syncUrl: true }); return; }
+        const card = event.target.closest('[data-deal-preview]');
+        if (card) { openPreview(card); return; }
+        const days = event.target.closest('[data-preview-days]');
+        if (days && preview?.open) {
+            previewDays = Number(days.dataset.previewDays);
+            for (const range of preview.querySelectorAll('[data-preview-days]')) range.setAttribute('aria-pressed', String(range === days));
+            loadPreviewHistory();
+            return;
+        }
+        const more = event.target.closest('[data-deals-more]');
+        if (more && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            loadMore(more);
+        }
+    });
     // Direct "Mở Shopee": let native target="_blank" open /deals/go without popup-blocker issues,
     // while giving instant tactile feedback that cashback conversion runs seamlessly in the background.
     container.addEventListener('click', (event) => {
@@ -1494,17 +3136,19 @@ function initDealsWorkspace() {
 }
 
 function boot() {
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && (authDocument(location.pathname) || /^\/(?:auth|reset-password|verify-email|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
+            window.location.reload();
+        }
+    });
     initAnalytics();
+    initSiteMenu();
+    initPageNavigation();
     NavProgress.init();
     initFlashToasts();
     initCopyButtons();
     initAjaxContainers();
-    initConverter();
-    initDealsWorkspace();
-    initCashbackGuide();
-    initBankPickers();
-    initAccountNameInputs();
-    initWithdrawalFlow();
+    initPageContent();
 }
 
 if (document.readyState === 'loading') {

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'user_id',
+    'idempotency_key',
     'amount_vnd',
     'fee_vnd',
     'net_amount_vnd',

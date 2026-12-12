@@ -17,9 +17,21 @@
             <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
             <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
             @break
+        @case('shield')
+            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" />
+            @break
         @case('account')
             <circle cx="12" cy="8" r="5" />
             <path d="M20 21a8 8 0 0 0-16 0" />
+            @break
+        @case('truck')
+            <path d="M1 3h14v13H1z M15 8h4l3 3v5h-7" /><circle cx="5.5" cy="18" r="2.5" /><circle cx="18.5" cy="18" r="2.5" />
+            @break
+        @case('crown')
+            <path d="m2 8 5 4 5-7 5 7 5-4-3 11H5z" />
+            @break
+        @case('coins')
+            <circle cx="9" cy="9" r="6" /><path d="M15 8a6 6 0 1 1-7 7 M9 6v6" />
             @break
         @case('clipboard')
             <path d="M12 14h8" />

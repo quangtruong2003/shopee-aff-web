@@ -17,23 +17,10 @@
         {{-- Page heading and secondary actions --}}
         <header class="sp-conv-hero">
             <div class="sp-conv-hero-copy">
-                <h1 class="page-title">Tạo link hoàn tiền <span>Shopee</span></h1>
-                <p class="sp-conv-subtitle">Dán link sản phẩm để xem tiền hoàn dự kiến và kiểm tra giá trước khi mua.</p>
+                <h1 class="page-title">Đổi link Shopee</h1>
+                <p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p>
             </div>
 
-            <div class="sp-conv-hero-actions">
-                @if ($isAdmin)
-                    <span class="sp-admin-rate-badge num-tabular">
-                        <x-ui-icon name="spark" /> Admin · Hoàn <strong>{{ $cashback }}%</strong>
-                    </span>
-                @endif
-                <a href="{{ route('deals.index') }}" class="sp-hero-cta sp-hero-cta--soft">
-                    <x-ui-icon name="spark" /> <span>Săn deal hoàn cao</span>
-                </a>
-                <a href="#how-to" data-cashback-guide class="sp-hero-cta">
-                    <x-ui-icon name="help" /><span>Cách nhận hoàn tiền</span>
-                </a>
-            </div>
         </header>
 
         {{-- Converter and product result --}}
@@ -45,14 +32,6 @@
                     data-shopee-hosts="{{ implode(',', array_column(config('shopee.countries', []), 'storefront')) }}"
                     data-recent-links-url="{{ $user ? route('converter.recent') : '' }}" class="commerce-form sp-conv-form">
                     @csrf
-                    @if (! $affiliateIdLocked)
-                        <div class="form-field">
-                            <label for="affiliateId">Shopee Affiliate ID</label>
-                            <input id="affiliateId" name="affiliate_id" type="text" inputmode="numeric"
-                                maxlength="32" value="{{ old('affiliate_id') }}" placeholder="Ví dụ: 17312345678" class="field-input">
-                        </div>
-                    @endif
-
                     <div class="sp-input-block">
                         <div class="converter-field-head">
                             <label for="shopeeInput" class="sp-input-label">
@@ -61,9 +40,6 @@
                             <div class="sp-input-tools">
                                 <button type="button" id="pasteBtn" class="sp-tool-btn" data-slot="button" hidden>
                                     <x-ui-icon name="clipboard" /> Dán link
-                                </button>
-                                <button type="button" id="clearBtn" class="sp-tool-btn sp-tool-btn--ghost" aria-label="Xóa link đã nhập">
-                                    <x-ui-icon name="close" /> Xóa
                                 </button>
                             </div>
                         </div>
@@ -75,6 +51,7 @@
                                     aria-describedby="converter-hint" @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
                                     placeholder="Dán link sản phẩm Shopee tại đây…"
                                     class="sp-shopee-textarea">{{ old('input') }}</textarea>
+                                <button type="button" id="clearBtn" class="sp-clear-input" aria-label="Xóa link đã nhập" hidden><x-ui-icon name="close" /></button>
                             </div>
                             <button type="submit" id="submitBtn" class="btn btn-primary sp-conv-submit" data-slot="button">
                                 <span data-submit-label>Tạo link hoàn tiền</span>
@@ -82,19 +59,20 @@
                             </button>
                         </div>
 
+                        <div id="converterLinkPicker" class="converter-link-picker" hidden aria-live="polite"></div>
                         <div class="sp-hint-row">
                             <p id="converter-hint" class="field-hint">Hỗ trợ link sản phẩm và link chia sẻ từ ứng dụng Shopee.</p>
-                            <div class="sp-domain-chips" aria-hidden="true">
-                                <span>shopee.vn</span>
-                                <span>s.shopee.vn</span>
-                                <span>shp.ee</span>
-                            </div>
                         </div>
                     </div>
 
-                    @if ($isAdmin)
+                    @if ($isAdmin || ! $affiliateIdLocked)
                         <details class="converter-admin">
-                            <summary><span>Tùy chỉnh Sub ID tracking (Admin)</span><span id="subPreviewVal">(mặc định hệ thống)</span></summary>
+                            <summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary>
+                            @if (! $affiliateIdLocked)
+                                <div class="form-field"><label for="affiliateId">Shopee Affiliate ID</label><input id="affiliateId" name="affiliate_id" type="text" inputmode="numeric" maxlength="32" value="{{ old('affiliate_id') }}" placeholder="Ví dụ: 17312345678" class="field-input"></div>
+                            @endif
+                            @if ($isAdmin)
+                            <p id="subPreviewVal" class="field-hint">(mặc định hệ thống)</p>
                             <div class="converter-sub-fields">
                                 @foreach (['User/KOL', 'Campaign', 'Source', 'Ref', 'Custom'] as $index => $label)
                                     <label class="form-field" for="sub{{ $index + 1 }}">
@@ -104,6 +82,7 @@
                                     </label>
                                 @endforeach
                             </div>
+                            @endif
                         </details>
                     @endif
 
@@ -116,7 +95,7 @@
                 </form>
 
                 <p id="converter-status" class="sr-only" role="status"></p>
-                <x-shimmer-card id="converterShimmer" :hidden="true" :show-history="(bool) $dataApiConfigured" />
+                <x-shimmer-card id="converterShimmer" :hidden="true" :show-history="(bool) $dataApiConfigured" :show-commission="$isAdmin" />
                 <div id="errorBox" role="alert" class="converter-error {{ $errors->any() ? '' : 'hidden' }}">
                     <x-ui-icon name="alert" /><span id="errorText">{{ $errors->first() }}</span>
                 </div>
@@ -126,65 +105,25 @@
 
         @auth
             <section class="converter-member" aria-label="Hoạt động của bạn">
-                <section class="sp-panel-card member-wallet" aria-labelledby="wallet-summary-heading">
-                    <div class="sp-panel-head">
-                        <h2 class="section-title" id="wallet-summary-heading">
-                            <x-ui-icon name="wallet" /> Tóm tắt ví hoàn tiền
-                        </h2>
-                        <a href="{{ route('wallet.index') }}" class="sp-panel-link">Mở ví →</a>
-                    </div>
-
-                    <dl class="member-balances">
-                        <div class="member-balance-tile member-balance-tile--available">
-                            <dt>Khả dụng</dt>
-                            <dd class="num-tabular">{{ number_format((int) $user->available_balance, 0, ',', '.') }}đ</dd>
-                        </div>
-                        <div class="member-balance-tile member-balance-tile--pending">
-                            <dt>Chờ đối soát</dt>
-                            <dd class="num-tabular">{{ number_format((int) $user->pending_balance, 0, ',', '.') }}đ</dd>
-                        </div>
-                    </dl>
-
-                    @if ($eligibility)
-                        <div class="member-eligibility">
-                            <label for="wallet-progress">{{ $eligibility['is_first_withdrawal'] ? 'Mốc rút lần đầu' : 'Mốc rút tiếp theo' }}</label>
-                            <span class="num-tabular">{{ number_format((int) $eligibility['min_amount_vnd'], 0, ',', '.') }}đ</span>
-                            <progress id="wallet-progress" max="100" value="{{ $eligibility['progress_percent'] }}"></progress>
-                        </div>
-                    @endif
-
-                    <div class="inline-actions">
-                        <a href="{{ route('wallet.index') }}" class="btn btn-secondary btn-sm">Mở ví <x-ui-icon name="arrow" /></a>
-                        <a href="{{ route('orders.index') }}" class="btn btn-ghost btn-sm">Xem đơn hàng</a>
-                    </div>
-
-                    <div class="tracking-code">
-                        <span>Mã theo dõi <strong>{{ $user->trackingCode() }}</strong></span>
-                        <button type="button" data-copy-text="{{ $user->trackingCode() }}" data-copy-toast="Đã sao chép mã theo dõi {{ $user->trackingCode() }}." class="btn btn-ghost btn-icon" aria-label="Sao chép mã theo dõi"><x-ui-icon name="copy" /></button>
-                    </div>
-                </section>
-
                 <section class="sp-panel-card member-links" data-ajax-container="recent-links" aria-labelledby="recent-links-heading">
                     <div class="sp-panel-head">
                         <h2 class="section-title" id="recent-links-heading">
-                            <x-ui-icon name="clock" /> 5 link đổi gần nhất
+                            Link gần đây
                         </h2>
                         <button type="button" data-ajax-retry="{{ route('converter.recent') }}" data-ajax-target="recent-links" class="btn btn-ghost btn-sm"><x-ui-icon name="refresh" /> Làm mới</button>
                     </div>
                     <div data-ajax-stage>
                         <div data-ajax-content>@include('partials.recent-links', ['recentLinks' => $recentLinks, 'isAdmin' => $isAdmin])</div>
-                        <x-shimmer-rows variant="compact" :rows="3" data-ajax-skeleton hidden />
+                        <x-shimmer-rows variant="compact" :rows="5" data-ajax-skeleton hidden />
                     </div>
                 </section>
             </section>
         @endauth
 
+        @guest
         <section class="how-to" id="how-to" aria-labelledby="how-to-heading">
             <div class="section-heading">
-                <div>
-                    <p class="sp-section-eyebrow">QUY TRÌNH HOÀN TIỀN</p>
-                    <h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2>
-                </div>
+                <div><h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2><a href="#how-to" data-cashback-guide class="text-link text-sm">Cách nhận hoàn tiền</a></div>
                 @guest <a class="text-link btn btn-ghost btn-sm" href="{{ route('register') }}">Tạo tài khoản <x-ui-icon name="arrow" /></a> @endguest
             </div>
             <ol class="how-to-steps">
@@ -196,19 +135,21 @@
                     <li class="sp-step-card">
                         <div class="sp-step-head">
                             <span class="step-index" aria-hidden="true">{{ $loop->iteration }}</span>
-                            <span class="sp-step-icon" aria-hidden="true"><x-ui-icon :name="$stepIcon" /></span>
+
                         </div>
                         <div><h3>{{ $step }}</h3><p>{{ $description }}</p></div>
                     </li>
                 @endforeach
             </ol>
         </section>
-
+        @else
+            <a href="#how-to" data-cashback-guide class="converter-guide-link text-link">Cách nhận hoàn tiền <x-ui-icon name="arrow" /></a>
+        @endguest
         @guest
             @if ($telegramBotUsername)
                 <section class="sp-panel-card telegram-row">
                     <div class="sp-telegram-copy">
-                        <span class="sp-telegram-badge" aria-hidden="true"><x-ui-icon name="send" /></span>
+
                         <div>
                             <h2 class="section-title">Đổi link &amp; săn deal trên Telegram</h2>
                             <p>Gửi link Shopee cho bot để nhận ảnh sản phẩm, lịch sử giá và thông báo hoàn tiền tự động.</p>
@@ -222,7 +163,7 @@
 
             <section class="sp-panel-card cashback-faq" aria-labelledby="faq-heading">
                 <div class="sp-faq-head">
-                    <p class="sp-section-eyebrow">HỖ TRỢ NHANH</p>
+
                     <h2 class="section-title" id="faq-heading">Câu hỏi thường gặp</h2>
                 </div>
                 <div class="sp-faq-list">

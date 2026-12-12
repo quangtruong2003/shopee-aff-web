@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
+use App\Models\ProductSeoSnapshot;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\SeoConversionTracker;
@@ -12,6 +13,7 @@ use App\Services\ShopeeAffiliateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class DealsController extends Controller
@@ -255,6 +257,7 @@ class DealsController extends Controller
 
         $commMin = $this->parseOptionalPositiveFloat($request->query('comm_min'), 80.0);
         $ratingMin = $this->parseOptionalPositiveFloat($request->query('rating_min'), 5.0);
+        $cashbackMin = $this->parseOptionalPositiveFloat($request->query('cashback_min'), 100.0);
 
         $isConfigured = $settings->isShopeeDataApiConfigured();
 
@@ -266,7 +269,7 @@ class DealsController extends Controller
         };
 
         $isProductGrid = in_array($effectiveKind, ['product', 'shop_products'], true);
-        $hasLocalFilters = $isProductGrid && ($priceMin !== null || $priceMax !== null || $commMin !== null || $ratingMin !== null);
+        $hasLocalFilters = $isProductGrid && ($priceMin !== null || $priceMax !== null || $commMin !== null || $cashbackMin !== null || $ratingMin !== null);
         $effectiveKeyword = $keyword !== ''
             ? $keyword
             : ($activeCategory['keyword'] ?? '');
@@ -293,14 +296,24 @@ class DealsController extends Controller
             'error' => null,
         ];
 
+        $browserNavigation = ! $request->boolean('partial')
+            && ! $request->boolean('eager')
+            && $request->header('Sec-Fetch-Mode') === 'navigate';
+        $feedPending = $isConfigured && ($request->header('X-Deals-Shell') === '1' || $browserNavigation);
+
         if ($isConfigured) {
-            $feed = $client->getOffers($effectiveKind, [
+            $loadedFeed = $client->getOffers($effectiveKind, [
                 'keyword' => $effectiveKeyword,
                 'sortType' => $upstreamSortType,
                 'page' => $page,
                 'limit' => $limit,
                 ...($shopId > 0 ? ['shopId' => $shopId] : []),
-            ], $settings);
+            ], $settings, cacheOnly: $feedPending);
+
+            if (! $feedPending || $loadedFeed['ok']) {
+                $feed = $loadedFeed;
+                $feedPending = false;
+            }
 
             if ($feed['ok']) {
                 $items = array_map(
@@ -316,9 +329,21 @@ class DealsController extends Controller
                         $priceMin,
                         $priceMax,
                         $commMin,
+                        $cashbackMin,
                         $ratingMin,
                         $sortKey,
                     );
+                }
+
+                if ($isProductGrid && $items !== [] && Schema::hasTable('product_seo_snapshots')) {
+                    $snapshots = ProductSeoSnapshot::query()->publiclyVisible()->whereIn('item_id', array_filter(array_column($items, 'item_id')))->get()->keyBy('item_id');
+                    foreach ($items as &$item) {
+                        $snapshot = $snapshots->get((string) ($item['item_id'] ?? ''));
+                        $item['public_price_url'] = $snapshot && (string) $snapshot->shop_id === (string) ($item['shop_id'] ?? '') && ! empty($snapshot->price_points)
+                            ? route('seo.price.show', ['slug' => $snapshot->slug, 'itemId' => $snapshot->item_id])
+                            : null;
+                    }
+                    unset($item);
                 }
 
                 $feed['items'] = $items;
@@ -335,6 +360,7 @@ class DealsController extends Controller
             'price_min' => $priceMin,
             'price_max' => $priceMax,
             'comm_min' => $commMin,
+            'cashback_min' => $cashbackMin,
             'rating_min' => $ratingMin,
         ], static fn (mixed $v): bool => $v !== null && $v !== '');
 
@@ -354,11 +380,13 @@ class DealsController extends Controller
             'priceMin' => $priceMin,
             'priceMax' => $priceMax,
             'commMin' => $commMin,
+            'cashbackMin' => $cashbackMin,
             'ratingMin' => $ratingMin,
             'hasAnyFilter' => $activeCategory !== null || $keyword !== '' || $hasLocalFilters,
             'activeFilters' => $activeFilters,
             'cashbackRate' => $cashbackRate,
             'feed' => $feed,
+            'feedPending' => $feedPending,
             'isAdmin' => (bool) ($user?->is_admin ?? false),
         ];
 
@@ -425,7 +453,7 @@ class DealsController extends Controller
                 'affiliate_link' => $result['affiliate_link'],
                 'shop_id' => $result['shop_id'],
                 'item_id' => $result['item_id'],
-                'cashback_rate_percent' => $result['cashback_rate_snapshot'],
+                ...($request->user()?->is_admin ? ['cashback_rate_percent' => $result['cashback_rate_snapshot']] : []),
             ], 200, $headers);
         }
 
@@ -491,10 +519,11 @@ class DealsController extends Controller
         ?int $priceMin,
         ?int $priceMax,
         ?float $commMin,
+        ?float $cashbackMin,
         ?float $ratingMin,
         string $sortKey,
     ): array {
-        $filtered = array_values(array_filter($items, static function (array $item) use ($priceMin, $priceMax, $commMin, $ratingMin): bool {
+        $filtered = array_values(array_filter($items, static function (array $item) use ($priceMin, $priceMax, $commMin, $cashbackMin, $ratingMin): bool {
             $price = isset($item['price_vnd']) && is_numeric($item['price_vnd']) ? (int) $item['price_vnd'] : null;
             if ($priceMin !== null && ($price === null || $price < $priceMin)) {
                 return false;
@@ -505,6 +534,10 @@ class DealsController extends Controller
 
             $rate = isset($item['commission_rate']) && is_numeric($item['commission_rate']) ? (float) $item['commission_rate'] : 0.0;
             if ($commMin !== null && $rate < $commMin) {
+                return false;
+            }
+
+            if ($cashbackMin !== null && ($item['estimated_cashback_rate'] === null || $item['estimated_cashback_rate'] < $cashbackMin)) {
                 return false;
             }
 
@@ -552,7 +585,7 @@ class DealsController extends Controller
         $rate = isset($item['commission_rate']) && is_numeric($item['commission_rate']) ? (float) $item['commission_rate'] : null;
 
         $estCashback = null;
-        if ($price !== null && $price > 0 && $rate !== null && $rate > 0 && $cashbackRate > 0) {
+        if ($price !== null && $price > 0 && $rate !== null && $rate >= 0 && $cashbackRate >= 0) {
             $estCashback = (int) floor($price * ($rate / 100) * ($cashbackRate / 100));
         }
 
@@ -591,6 +624,7 @@ class DealsController extends Controller
         return [
             ...$item,
             'estimated_cashback_vnd' => $estCashback,
+            'estimated_cashback_rate' => $rate !== null && $rate >= 0 ? $rate * $cashbackRate / 100 : null,
             'commission_label' => $rate !== null && $rate > 0
                 ? rtrim(rtrim(number_format($rate, 2, ',', ''), '0'), ',').'%'
                 : null,

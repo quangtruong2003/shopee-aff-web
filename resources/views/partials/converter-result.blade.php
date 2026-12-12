@@ -4,7 +4,7 @@
     $name = $serverResult['product_name'] ?? (! empty($itemId) ? 'Sản phẩm Shopee #'.$itemId : 'Sản phẩm Shopee');
     $image = $serverResult['product_image'] ?? null;
     $price = (int) ($serverResult['product_price_vnd'] ?? 0);
-    $estimate = (int) ($serverResult['estimated_cashback_vnd'] ?? 0);
+    $estimate = isset($serverResult['estimated_cashback_vnd']) ? (int) $serverResult['estimated_cashback_vnd'] : null;
     $shop = $serverResult['shop_name'] ?? null;
     $category = $serverResult['category_name'] ?? null;
     $isXtra = (bool) ($serverResult['is_xtra'] ?? false);
@@ -43,7 +43,7 @@
     if ($isAdmin && $commRate !== null && (float) $commRate > 0 && $breakdownParts !== []) {
         $breakdownText = 'Hoa hồng '.rtrim(rtrim(number_format((float) $commRate, 2, ',', ''), '0'), ',').'% · '.implode(' + ', $breakdownParts);
     }
-    $hasBadges = $isXtra || $category || $isCapped || $isShortLink;
+    $hasBadges = $isXtra || ($isAdmin && ($category || $isCapped || $isShortLink));
     $historyAvailable = ! empty($dataApiConfigured) && ! empty($itemId);
 @endphp
 <section id="resultBox"
@@ -77,7 +77,7 @@
                 </a>
                 <div class="result-details">
                     <p class="result-market">
-                        <span class="result-market-tag">Shopee <span id="resultCountryBadge">{{ $country }}</span></span>
+                        <span class="result-market-tag">Shopee @if($isAdmin)<span id="resultCountryBadge">{{ $country }}</span>@endif</span>
                         <span id="resultShopName" class="{{ $shop ? '' : 'hidden' }}">{{ $shop }}</span>
                     </p>
                     <h3 id="resultProductName">{{ $name }}</h3>
@@ -85,25 +85,25 @@
                         <span id="resultXtraBadge" class="result-pill result-pill--xtra {{ $isXtra ? '' : 'hidden' }}">
                             <x-ui-icon name="spark" /> Hoa hồng Xtra
                         </span>
-                        <span id="resultCategoryBadge" class="result-pill result-pill--stone {{ $category ? '' : 'hidden' }}">{{ $category ?? '' }}</span>
+                        @if ($isAdmin)<span id="resultCategoryBadge" class="result-pill result-pill--stone {{ $category ? '' : 'hidden' }}">{{ $category ?? '' }}</span>@endif
                         @if ($isAdmin)
                             <span id="resultCappedBadge" class="result-pill result-pill--warn {{ $isCapped ? '' : 'hidden' }}">Chạm trần HH Sàn</span>
                         @endif
-                        <span id="resultShortLinkBadge" class="result-pill result-pill--success {{ $isShortLink ? '' : 'hidden' }}">Link ngắn s.shopee.vn</span>
+                        @if ($isAdmin)<span id="resultShortLinkBadge" class="result-pill result-pill--success {{ $isShortLink ? '' : 'hidden' }}">Link ngắn s.shopee.vn</span>@endif
                     </div>
                     <p id="resultRatingSales" class="{{ ($rating || $sales) ? '' : 'hidden' }}">{{ implode(' · ', array_filter([$rating, $sales])) }}</p>
                 </div>
             </div>
 
             {{-- Highlighted Price & Cashback Spotlight --}}
-            <div id="resultPriceWrap" class="result-cashback-spotlight {{ ($price > 0 || $estimate > 0) ? '' : 'hidden' }}">
-                <div id="resultCashbackBlock" class="result-cashback-hero {{ $estimate ? '' : 'hidden' }}">
+            <div id="resultPriceWrap" class="result-cashback-spotlight">
+                <div id="resultCashbackBlock" class="result-cashback-hero">
                     <span class="result-spot-label">Hoàn tiền dự kiến</span>
-                    <p id="resultEstCashback" class="num-tabular">{{ number_format($estimate, 0, ',', '.') }}đ</p>
+                    <p id="resultEstCashback" class="num-tabular">{{ $estimate !== null ? number_format($estimate, 0, ',', '.').'đ' : 'Chưa xác định' }}</p>
                 </div>
-                <div id="resultPriceRow" class="result-price-block {{ $price ? 'flex' : 'hidden' }}">
+                <div id="resultPriceRow" class="result-price-block flex">
                     <span class="result-spot-label">Giá sản phẩm</span>
-                    <strong id="resultProductPrice" class="num-tabular">{{ $price ? number_format($price, 0, ',', '.').'đ' : '' }}</strong>
+                    <strong id="resultProductPrice" class="num-tabular">{{ $price ? number_format($price, 0, ',', '.').'đ' : 'Chưa có dữ liệu' }}</strong>
                 </div>
             </div>
 
@@ -128,10 +128,10 @@
                     class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
             </div>
 
-            <details class="result-url" @if(! $link) hidden @endif>
-                <summary>Xem đường dẫn</summary>
+            <div class="result-url" @if(! $link) hidden @endif>
+                <label for="outputUrl">Link hoàn tiền của bạn</label>
                 <input id="outputUrl" class="field-input" type="text" aria-label="Link hoàn tiền" readonly value="{{ $link }}">
-            </details>
+            </div>
         </div>
 
         {{-- Right Column: Price History Panel (OPEN BY DEFAULT, Commission tab Admin-only) --}}
@@ -155,13 +155,8 @@
                         </div>
                     @endif
                 </div>
-                <div id="historyLoading" class="history-loading" hidden>
-                    <div class="history-kpis">
-                        <div class="shimmer-soft h-12"></div>
-                        <div class="shimmer-soft h-12"></div>
-                        <div class="shimmer-soft h-12"></div>
-                    </div>
-                    <div class="shimmer-soft h-48"></div>
+                <div id="historyLoading" class="history-loading" hidden aria-hidden="true">
+                    <x-history-loading />
                 </div>
                 <div id="historyFeedback" class="history-empty" hidden></div>
                 <div id="historyContent" hidden>

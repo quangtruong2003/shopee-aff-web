@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(ApplySeoHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['bank_account_number', 'bank_account_name', 'confirmation', 'token']);
         $exceptions->render(fn (NotFoundHttpException $exception, Request $request) => app(SeoController::class)->redirectMissing($request));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

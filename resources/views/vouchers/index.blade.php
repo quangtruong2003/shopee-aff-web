@@ -4,61 +4,70 @@
 @section('description', 'Tra cứu mã giảm giá Shopee và kiểm tra điều kiện trước khi mua sắm.')
 
 @section('content')
-    <div class="voucher-page">
+    <div class="voucher-page" data-voucher-root>
         <header class="voucher-page-head">
             <div>
                 @if($landing ?? null)
                     <h1 class="page-title">{{ $landing['title'] }}</h1>
                     <p class="page-description mt-2">{{ $landing['guide'] }}</p>
                 @else
-                    <h1 class="page-title">Kho <span class="text-primary">voucher Shopee</span></h1>
-                    <p class="page-description mt-2">Săn mã giảm giá và kiểm tra ưu đãi trước khi mua sắm.</p>
+                    <h1 class="page-title">Voucher Shopee</h1>
+                    <p class="page-description mt-2">Tìm mã giảm giá và ưu đãi trước khi mua sắm.</p>
                 @endif
             </div>
-            <a class="btn btn-secondary" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kho mã trên Shopee <x-ui-icon name="external" /></a>
+            <a class="voucher-official text-link" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kho mã trên Shopee <x-ui-icon name="external" /></a>
         </header>
 
-        <section class="voucher-board" aria-label="Kho mã giảm giá">
+        <section class="voucher-board" data-voucher-board aria-label="Kho mã giảm giá">
             <nav class="voucher-category-nav" aria-label="Danh mục voucher">
                 @foreach ($categories as $key => $label)
-                    <a href="{{ route('vouchers.index', ['q' => $search, 'type' => $type, 'status' => $status, 'category' => $key]) }}" @if($category === $key) aria-current="page" @endif>
-                        {{ $label }} <span>({{ number_format($categoryCounts[$key] ?? 0, 0, ',', '.') }})</span>
+                    <a data-voucher-nav data-voucher-category="{{ $key }}" href="{{ route('vouchers.index', ['q' => $search, 'type' => $type, 'status' => $status, 'category' => $key]) }}" @if($category === $key) aria-current="page" @endif>
+                        {{ $label }}
                     </a>
                 @endforeach
             </nav>
             <div class="voucher-toolbar">
-                <form action="{{ route('vouchers.index') }}" method="GET" class="voucher-search">
+                <form action="{{ $landing ? route('vouchers.category', ['slug' => request()->route('slug')]) : route('vouchers.index') }}" method="GET" class="voucher-search">
                     <input type="hidden" name="category" value="{{ $category }}">
-                    <input type="hidden" name="status" value="{{ $status }}">
                     <label class="sr-only" for="voucher-search">Tìm mã hoặc tên ưu đãi</label>
-                    <input class="field-input" id="voucher-search" name="q" type="search" maxlength="100" value="{{ $search }}" placeholder="Tìm mã, tên shop hoặc ưu đãi…">
+                    <div class="voucher-search-field"><x-ui-icon name="search" /><input class="field-input" id="voucher-search" name="q" type="search" maxlength="100" value="{{ $search }}" placeholder="Tìm mã, tên shop hoặc ưu đãi…"></div>
                     <label class="sr-only" for="voucher-type">Loại ưu đãi</label>
                     <select id="voucher-type" name="type" class="field-input">
                         @foreach (['all' => 'Mọi ưu đãi', 'discount' => 'Giảm giá', 'coin' => 'Hoàn xu'] as $key => $label)
                             <option value="{{ $key }}" @selected($key === $type)>{{ $label }}</option>
                         @endforeach
                     </select>
+                    <label class="sr-only" for="voucher-status">Trạng thái</label>
+                    <select id="voucher-status" name="status" class="field-input">
+                        @foreach (['all' => 'Tất cả chưa hết hạn', 'active' => 'Trong thời hạn', 'upcoming' => 'Sắp diễn ra', 'unknown' => 'Chưa xác minh', 'expired' => 'Hết hạn / hết lượt'] as $key => $label)
+                            <option value="{{ $key }}" @selected($key === $status)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                     <button class="btn btn-primary" type="submit">Tìm mã</button>
                 </form>
-                <nav class="voucher-status-nav" aria-label="Trạng thái voucher">
-                    @foreach (['all' => 'Tất cả', 'active' => 'Trong thời hạn', 'upcoming' => 'Sắp diễn ra', 'unknown' => 'Chưa xác minh', 'expired' => 'Hết hạn / hết lượt'] as $key => $label)
-                        <a href="{{ route('vouchers.index', ['q' => $search, 'type' => $type, 'status' => $key, 'category' => $category]) }}" @if($status === $key) aria-current="page" @endif>{{ $label }} @if($key !== 'all') <span>{{ number_format($counts[$key] ?? 0, 0, ',', '.') }}</span> @endif</a>
-                    @endforeach
-                </nav>
             </div>
+            <div data-voucher-results aria-live="polite">
             <div class="voucher-result-meta">
                 <span><strong>{{ number_format($vouchers->total(), 0, ',', '.') }}</strong> ưu đãi phù hợp</span>
-                <div class="voucher-sources">
-                    @foreach ($sources as $source)
-                        <span>{{ $source['name'] === 'accesstrade' ? 'ACCESSTRADE' : 'AddLiveTag' }} · {{ $source['time']->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }} @if($source['stale']) · Dữ liệu cũ @endif</span>
-                    @endforeach
-                </div>
+                @if ($search !== '' || $type !== 'all' || $status !== 'all' || $category !== 'all')
+                    <a data-voucher-nav class="text-link" href="{{ route('vouchers.index') }}">Xóa bộ lọc</a>
+                @endif
+                @if ($sources !== [])
+                    <details class="voucher-sources"><summary>Thông tin cập nhật</summary>
+                        @foreach ($sources as $source)
+                            <p>{{ $source['name'] === 'accesstrade' ? 'ACCESSTRADE' : 'AddLiveTag' }} · {{ $source['time']->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }} @if($source['too_old'] ?? false) · Quá cũ, đã ẩn @elseif($source['stale']) · Dữ liệu cũ @endif</p>
+                        @endforeach
+                    </details>
+                @endif
             </div>
+            @if (collect($sources)->contains(fn ($source) => $source['stale']) || array_diff($enabledSources, array_column($sources, 'name')))
+                <p class="voucher-source-warning" role="status">Một số nguồn chưa được cập nhật. Kiểm tra điều kiện và lượt sử dụng trên Shopee.</p>
+            @endif
             @if ($vouchers->isEmpty())
                 <div class="voucher-empty">
                     <h2 class="section-title">{{ $sources === [] ? 'Kho voucher chưa có dữ liệu' : 'Không tìm thấy voucher phù hợp' }}</h2>
                     <p class="page-description mx-auto mt-2">{{ $sources === [] ? 'Danh sách sẽ xuất hiện sau khi nguồn dữ liệu được cấu hình và đồng bộ thành công.' : 'Thử đổi từ khóa, loại ưu đãi hoặc trạng thái. Dữ liệu quá cũ không được hiển thị.' }}</p>
-                    <a class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Xem tất cả</a>
+                    <a data-voucher-nav class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Xem tất cả</a>
                 </div>
             @else
                 <div class="voucher-grid">
@@ -71,11 +80,12 @@
                                 $shop = trim($parts[1]);
                                 $headline = trim($parts[2]);
                             }
+                            $formatPercent = static fn ($value) => rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');
                             $discount = ($voucher['discount_percentage'] ?? 0) > 0
-                                ? 'Giảm '.number_format($voucher['discount_percentage'], 0, ',', '.').'%'
+                                ? 'Giảm '.$formatPercent($voucher['discount_percentage']).'%'
                                 : (($voucher['discount_value'] ?? 0) > 0 ? 'Giảm '.number_format($voucher['discount_value'], 0, ',', '.').'đ' : null);
                             if (! $discount && ($voucher['coin_percentage'] ?? 0) > 0) {
-                                $discount = 'Hoàn '.number_format($voucher['coin_percentage'], 0, ',', '.').'% xu';
+                                $discount = 'Hoàn '.$formatPercent($voucher['coin_percentage']).'% xu';
                             }
                             $summary = $headline;
                             $minimum = null;
@@ -83,82 +93,26 @@
                                 $summary = trim($terms[1], " -–,");
                                 $minimum = trim($terms[2]);
                             }
+                            $termsText = $headline.' '.($voucher['description'] ?? '');
+                            if (! $minimum && preg_match('/(?:đơn(?: hàng)? tối thiểu|đơn từ)\s*[: ]?\s*[\d.,]+\s*(?:đồng|vnđ|vnd|đ|₫|k|triệu)\b/iu', $termsText, $explicitMinimum)) {
+                                $minimum = $explicitMinimum[0];
+                            }
                             $label = match($voucher['category']) {
                                 'vip' => 'ShopeeVIP', 'shipping' => 'Freeship', 'shop' => 'Voucher Shop',
                                 'scan' => 'Scan & Pay', 'service' => 'Dịch vụ', default => 'Shopee',
                             };
                         @endphp
-                        <article class="voucher-ticket" data-category="{{ $voucher['category'] }}" data-status="{{ $voucher['status'] }}">
-                            <div class="voucher-ticket-brand">
-                                <div class="voucher-brand-icon">
-                                    <x-ui-icon name="{{ $voucher['category'] === 'shop' ? 'store' : 'tag' }}" />
-                                </div>
-                                <strong>{{ $label }}</strong>
-                                @if($shop)
-                                    <span class="voucher-shop-name" title="{{ $shop }}">{{ $shop }}</span>
-                                @endif
-                            </div>
-                            <div class="voucher-ticket-main">
-                                <div class="voucher-ticket-content">
-                                    <div class="voucher-ticket-top">
-                                        <span class="voucher-state">{{ $stateLabels[$voucher['status']] }}</span>
-                                        @if($voucher['stale'])
-                                            <span class="voucher-stale">Dữ liệu cũ</span>
-                                        @endif
-                                    </div>
-                                    <h2 class="voucher-ticket-title">{{ $discount ?? $summary }}</h2>
-                                    @if ($discount && $summary !== $discount)
-                                        <p class="voucher-ticket-sub">{{ $summary }}</p>
-                                    @endif
-                                    @if ($minimum)
-                                        <p class="voucher-ticket-sub">{{ mb_strtoupper(mb_substr($minimum, 0, 1)).mb_substr($minimum, 1) }}</p>
-                                    @endif
-                                    @if (($voucher['coin_cap'] ?? 0) > 0)
-                                        <p class="voucher-ticket-sub">Hoàn xu tối đa: {{ number_format($voucher['coin_cap'], 0, ',', '.') }}</p>
-                                    @endif
-                                    @if ($voucher['code'])
-                                        <code class="voucher-code">{{ $voucher['code'] }}</code>
-                                    @endif
-                                </div>
-                                <div class="voucher-ticket-action">
-                                    @if ($voucher['code'] && $voucher['status'] !== 'expired')
-                                        <button type="button" class="voucher-copy-btn" data-copy-text="{{ $voucher['code'] }}" data-copy-done="Đã sao chép" data-copy-toast="Đã sao chép mã voucher." aria-label="Sao chép mã {{ $voucher['code'] }}"><span data-copy-label>Sao chép</span></button>
-                                    @elseif ($voucher['status'] === 'expired')
-                                        <span class="voucher-disabled">Hết hạn</span>
-                                    @else
-                                        <span class="voucher-disabled">Chưa có mã</span>
-                                    @endif
-                                </div>
-                                <div class="voucher-ticket-foot">
-                                    <div class="voucher-validity">
-                                        <x-ui-icon name="clock" />
-                                        @if ($voucher['status'] === 'upcoming' && $voucher['starts_at'])
-                                            <span>Bắt đầu {{ \Illuminate\Support\Carbon::createFromTimestamp($voucher['starts_at'], 'Asia/Ho_Chi_Minh')->format(($voucher['start_date_only'] ?? false) ? 'd/m/Y' : 'H:i d/m/Y') }}</span>
-                                        @elseif ($voucher['ends_at'])
-                                            <span>Hết hạn {{ \Illuminate\Support\Carbon::createFromTimestamp($voucher['ends_at'], 'Asia/Ho_Chi_Minh')->format(($voucher['end_date_only'] ?? false) ? 'd/m/Y' : 'H:i d/m/Y') }} @if($voucher['end_date_only'] ?? false) · Chưa rõ giờ @endif</span>
-                                        @else
-                                            <span>Chưa có thời hạn xác minh.</span>
-                                        @endif
-                                    </div>
-                                    <details class="voucher-terms">
-                                        <summary>Điều kiện</summary>
-                                        <div class="voucher-terms-body">
-                                            @if ($shop)<p><strong>Shop:</strong> {{ $shop }}</p>@endif
-                                            <p>{{ $voucher['title'] }}</p>
-                                            @if($voucher['description']) <p>{{ $voucher['description'] }}</p> @endif
-                                            @if($voucher['percentage_used'] !== null)<p>Đã sử dụng theo nguồn: {{ $voucher['percentage_used'] }}%</p>@endif
-                                            <p>Nguồn: {{ $voucher['source'] === 'accesstrade' ? 'ACCESSTRADE' : 'AddLiveTag' }}</p>
-                                            <p>Kiểm tra điều kiện và lượt sử dụng trên Shopee trước khi đặt hàng.</p>
-                                        </div>
-                                    </details>
-                                </div>
-                            </div>
-                        </article>
+                        @include('vouchers._ticket')
                     @endforeach
                 </div>
-                <div class="voucher-pagination">{{ $vouchers->links() }}</div>
+                <nav class="voucher-pagination" aria-label="Phân trang voucher">
+                    @if ($vouchers->previousPageUrl())<a class="btn btn-secondary voucher-prev" href="{{ $vouchers->previousPageUrl() }}" data-voucher-nav>Trang trước</a>@endif
+                    @if ($vouchers->hasMorePages())<a class="btn btn-secondary" href="{{ $vouchers->nextPageUrl() }}" data-voucher-more>Xem thêm voucher</a>@else<p>Đã đến cuối danh sách</p>@endif
+                </nav>
             @endif
+            </div>
         </section>
+        <template data-voucher-loading><x-voucher-loading /></template>
 
         <nav class="flex flex-wrap gap-3 " aria-label="Hướng dẫn theo loại voucher">
             <a class="text-link" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
@@ -169,7 +123,7 @@
 
         <aside class="voucher-note">
             <h2 class="font-semibold text-foreground">Lưu ý khi sử dụng voucher</h2>
-            <p>Danh mục được phân loại từ tên ưu đãi của nguồn. Trạng thái không đảm bảo còn lượt hoặc áp dụng cho tài khoản của bạn. Sao chép mã không tự ghi nhận hoàn tiền; hãy <a class="text-link" href="{{ route('converter.index') }}">tạo link hoàn tiền</a> trước khi mua.</p>
+            <p>Danh mục được phân loại từ tên ưu đãi của nguồn. Trạng thái không đảm bảo còn lượt hoặc áp dụng cho tài khoản của bạn. Sao chép mã không tự ghi nhận hoàn tiền. Khả năng kết hợp voucher và hoàn tiền phụ thuộc điều kiện Shopee; hãy <a class="text-link" href="{{ route('converter.index') }}">tạo link hoàn tiền</a> trước khi mua.</p>
         </aside>
     </div>
 @endsection

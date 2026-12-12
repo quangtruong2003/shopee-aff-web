@@ -6,6 +6,7 @@ use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class VoucherController extends Controller
@@ -25,13 +26,13 @@ class VoucherController extends Controller
         $landing = $request->routeIs('vouchers.category') ? config('seo.voucher_categories')[$request->route('slug')] ?? null : null;
         abort_if($request->routeIs('vouchers.category') && ! $landing, 404);
         $category = $landing['category'] ?? $query['category'] ?? 'all';
-        $categories = ['all' => 'Tất cả', 'platform' => 'Shopee', 'vip' => 'ShopeeVIP', 'shop' => 'Shop', 'shipping' => 'Freeship', 'service' => 'Nạp điện thoại & Dịch vụ', 'scan' => 'Scan & Pay', 'other' => 'Khác'];
+        $categories = ['all' => 'Tất cả', 'platform' => 'Shopee', 'vip' => 'ShopeeVIP', 'shop' => 'Shop', 'shipping' => 'Freeship', 'service' => 'Dịch vụ', 'scan' => 'Scan & Pay', 'other' => 'Khác'];
         $snapshot = app(VoucherCatalog::class)->snapshot($sync);
         $items = $snapshot['items'];
         $sources = $snapshot['sources'];
 
         $items = $items->unique('id')->filter(function (array $item) use ($search, $type): bool {
-            $matchSearch = $search === '' || mb_stripos(implode(' ', [$item['code'], $item['title'], $item['description']]), $search) !== false;
+            $matchSearch = $search === '' || $this->matchesSearch($item, $search);
             $matchType = match ($type) {
                 'discount' => ($item['discount_value'] ?? 0) > 0 || ($item['discount_percentage'] ?? 0) > 0 || str_contains(mb_strtolower($item['title'].' '.($item['description'] ?? '')), 'giảm'),
                 'coin' => ($item['coin_cap'] ?? 0) > 0 || ($item['coin_percentage'] ?? 0) > 0,
@@ -47,7 +48,7 @@ class VoucherController extends Controller
         }
         $counts = $items->countBy('status');
         $items = $items->filter(fn (array $item): bool => $status === 'all' ? $item['status'] !== 'expired' : $item['status'] === $status)
-            ->sortBy(fn (array $item): array => [array_search($item['status'], ['active', 'upcoming', 'unknown', 'expired'], true), $item['ends_at'] ?? PHP_INT_MAX, $item['id']])->values();
+            ->sortBy(fn (array $item): array => [array_search($item['status'], ['active', 'upcoming', 'unknown', 'expired'], true), $search !== '' && strcasecmp((string) $item['code'], $search) === 0 ? 0 : 1, ($item['status'] === 'upcoming' ? $item['starts_at'] : $item['ends_at']) ?? PHP_INT_MAX, $item['id']])->values();
         if ($landing) {
             $request->attributes->set('seo_voucher_landing', $landing);
             $request->attributes->set('seo_voucher_eligible', ($counts['active'] ?? 0) > 0);
@@ -61,5 +62,25 @@ class VoucherController extends Controller
             'landing' => $landing, 'vouchers' => $vouchers, 'counts' => $counts, 'search' => $search, 'status' => $status,
             'type' => $type, 'category' => $category, 'categories' => $categories, 'categoryCounts' => $categoryCounts, 'sources' => $sources, 'enabledSources' => $sync->enabledSources(),
         ]);
+    }
+
+    private function matchesSearch(array $item, string $search): bool
+    {
+        $normalize = static function (string $value): string {
+            $value = Str::lower(Str::ascii($value));
+            $value = str_replace(['mien phi van chuyen', 'giam phi van chuyen'], 'freeship', $value);
+            $value = preg_replace_callback('/(?<![a-z0-9])(\d+)\s*k\b/', static fn (array $m): string => (string) ((int) $m[1] * 1000), $value);
+            $value = preg_replace('/(?<=\d)[.,](?=\d{3}(?:\D|$))/', '', $value);
+
+            return trim(preg_replace('/\s+/', ' ', $value));
+        };
+        $haystack = $normalize(implode(' ', [$item['code'], $item['title'], $item['description'], $item['discount_value'] ?? '', $item['discount_percentage'] ?? '']));
+        $needle = $normalize($search);
+
+        if (ctype_digit($needle)) {
+            return preg_match('/(?<!\\d)'.preg_quote($needle, '/').'(?!\\d)/', $haystack) === 1;
+        }
+
+        return $needle !== '' && str_contains($haystack, $needle);
     }
 }

@@ -3,46 +3,50 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
+use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
+use App\Services\OrderHistoryService;
+use App\Services\ProfileSecurity;
+use App\Services\WalletHistoryService;
 use App\Services\WalletService;
 use App\Support\VietnamBanks;
 use DomainException;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class WalletController extends Controller
 {
-    public function index(Request $request, WalletService $walletService): View
+    public function index(Request $request, WalletService $walletService, WalletHistoryService $history): Response
     {
         $user = $request->user();
-        $tabInput = $request->query('tab');
-        $tab = is_string($tabInput) ? strtolower($tabInput) : 'ledger';
-        if (! in_array($tab, ['ledger', 'withdrawals'], true)) {
-            $tab = 'ledger';
-        }
+        $filters = $history->filters($request);
+        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'), 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
 
-        $history = $tab === 'withdrawals'
-            ? ['withdrawals' => $user->withdrawals()->latest('id')->paginate(10, ['*'], 'withdrawal_page')->appends(['tab' => $tab])]
-            : ['transactions' => $user->walletTransactions()->latest('id')->paginate(10, ['*'], 'ledger_page')->appends(['tab' => $tab])];
-        $data = ['activeTab' => $tab, ...$history];
+        $partial = $request->boolean('partial') || $request->ajax();
 
-        if ($request->boolean('partial') || $request->ajax()) {
-            return view('wallet._history', $data);
-        }
-
-        return view('wallet.index', [
-            ...$data,
-            'appSetting' => AppSetting::current(),
-            'user' => $user,
-            'eligibility' => $walletService->getWithdrawalEligibility($user),
-            'banks' => VietnamBanks::all(),
-        ]);
+        return $this->privateView($partial ? 'wallet._content' : 'wallet.index', $data)
+            ->header('X-Robots-Tag', $partial ? 'noindex, nofollow' : 'noindex, follow');
     }
 
-    public function storeWithdrawal(Request $request, WalletService $walletService): RedirectResponse
+    public function form(Request $request, WalletService $walletService): Response
     {
-        $validated = $request->validate([
+        $user = $request->user();
+
+        return $this->privateView('wallet._form', ['user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'banks' => VietnamBanks::all()]);
+    }
+
+    public function preview(Request $request, WalletService $walletService): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
             'amount_vnd' => ['required', 'integer', 'min:1000'],
             'bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))],
             'bank_account_number' => ['required', 'string', 'min:4', 'max:40'],
@@ -50,45 +54,128 @@ class WalletController extends Controller
             'save_bank_info' => ['nullable', 'boolean'],
         ], [
             'amount_vnd.required' => 'Vui lòng nhập số tiền muốn rút.',
-            'amount_vnd.integer' => 'Số tiền rút phải là số nguyên (VNĐ).',
+            'amount_vnd.integer' => 'Số tiền rút phải là số nguyên VNĐ.',
             'amount_vnd.min' => 'Số tiền rút không hợp lệ.',
-            'bank_code.required' => 'Vui lòng chọn ngân hàng nhận tiền.',
-            'bank_code.in' => 'Ngân hàng đã chọn không nằm trong danh sách VietQR được hỗ trợ.',
-            'bank_account_number.required' => 'Vui lòng nhập số tài khoản ngân hàng.',
-            'bank_account_number.min' => 'Số tài khoản ngân hàng cần tối thiểu 4 ký tự.',
-            'bank_account_name.required' => 'Vui lòng nhập tên chủ tài khoản ngân hàng.',
+            'bank_code.required' => 'Vui lòng chọn ngân hàng.',
+            'bank_code.in' => 'Ngân hàng không được hỗ trợ.',
+            'bank_account_number.required' => 'Vui lòng nhập số tài khoản.',
+            'bank_account_name.required' => 'Vui lòng nhập tên chủ tài khoản.',
         ]);
+        if ($validator->fails()) {
+            return $this->json(['message' => 'Kiểm tra thông tin rút tiền.', 'errors' => $validator->errors()], 422);
+        }
+        $data = $validator->validated();
+        $user = $request->user()->fresh();
+        AppSetting::current(true);
+        $eligibility = $walletService->getWithdrawalEligibility($user);
+        $amount = (int) $data['amount_vnd'];
+        $fee = $eligibility['fee_vnd'];
+        $number = VietnamBanks::normalizeAccountNumber($data['bank_account_number']);
+        $name = VietnamBanks::normalizeAccountName($data['bank_account_name']);
+        if (! $eligibility['can_withdraw'] || $amount < $eligibility['min_amount_vnd'] || $amount > $eligibility['available_balance'] || $amount <= $fee) {
+            return $this->json(['message' => 'Điều kiện hoặc số tiền rút không hợp lệ. Hãy làm mới số dư và kiểm tra lại.', 'errors' => ['amount_vnd' => ['Kiểm tra hạn mức, phí và số dư hiện tại.']]], 422);
+        }
+        if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
+            return $this->json(['message' => 'Thông tin ngân hàng không hợp lệ.', 'errors' => [strlen($name) < 2 ? 'bank_account_name' : 'bank_account_number' => ['Kiểm tra thông tin tài khoản nhận tiền.']]], 422);
+        }
+        if ($request->boolean('save_bank_info') && ! app(ProfileSecurity::class)->authorized($request, 'bank')) {
+            return $this->json(['message' => 'Xác minh danh tính trước khi lưu ngân hàng trong hồ sơ.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
+        }
+        $confirmation = ['user' => (int) $user->id, 'key' => (string) Str::uuid(), 'expires' => now()->addMinutes(5)->timestamp, 'amount' => $amount, 'fee' => $fee, 'minimum' => $eligibility['min_amount_vnd'], 'balance' => $eligibility['available_balance'], 'bank' => $data['bank_code'], 'number' => $number, 'name' => $name, 'save' => $request->boolean('save_bank_info')];
 
-        $user = $request->user();
-        $normalizedAccountNo = VietnamBanks::normalizeAccountNumber($validated['bank_account_number']);
-        $normalizedAccountName = VietnamBanks::normalizeAccountName($validated['bank_account_name']);
+        return $this->json(['token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)), 'key' => $confirmation['key'], 'expires' => $confirmation['expires'], 'amount' => $amount, 'fee' => $fee, 'net' => $amount - $fee, 'balance_after' => $confirmation['balance'] - $amount, 'bank' => VietnamBanks::labelFor($data['bank_code']), 'number' => $number, 'name' => $name]);
+    }
 
+    public function storeWithdrawal(Request $request, WalletService $walletService): JsonResponse
+    {
+        $validator = Validator::make($request->all(), ['confirmation' => ['required', 'string', 'max:8192']]);
+        if ($validator->fails()) {
+            return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => $validator->errors()], 422);
+        }
+        $validated = $validator->validated();
         try {
-            $withdrawal = $walletService->createWithdrawal(
-                user: $user,
-                amountVnd: (int) $validated['amount_vnd'],
-                bankCode: $validated['bank_code'],
-                bankAccountNumber: $normalizedAccountNo,
-                bankAccountName: $normalizedAccountName,
-            );
+            $confirmation = json_decode(Crypt::decryptString($validated['confirmation']), true, 512, JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            return $this->json(['message' => 'Xác nhận không hợp lệ. Vui lòng kiểm tra lại lệnh.'], 422);
+        }
+        if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'],$confirmation['amount'],$confirmation['bank'],$confirmation['number'],$confirmation['name'],$confirmation['expires'],$confirmation['balance'],$confirmation['fee'],$confirmation['minimum'],$confirmation['save'])) {
+            return $this->json(['message' => 'Xác nhận không hợp lệ.'], 422);
+        }
+        if ($confirmation['save'] && ! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
+            return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.'], 409);
+        }
+        try {
+            $withdrawal = $walletService->createWithdrawal($request->user(), $confirmation['amount'], $confirmation['bank'], $confirmation['number'], $confirmation['name'], $confirmation, $confirmation['save']);
         } catch (DomainException $e) {
-            return back()
-                ->withErrors(['amount_vnd' => $e->getMessage()])
-                ->with('error', $e->getMessage())
-                ->withInput();
+            return $this->json(['message' => $e->getMessage()], 409);
+        } catch (Throwable $e) {
+            Log::error('Withdrawal outcome could not be confirmed.', ['exception_class' => $e::class]);
+
+            return $this->json(['message' => 'Chưa xác định được kết quả. Vui lòng kiểm tra trạng thái yêu cầu.'], 503);
         }
 
-        // Save/sync bank info to user profile only when explicitly opted-in (or if user had none yet).
-        if ($request->boolean('save_bank_info') || ! $user->hasBankInfo()) {
-            $user->update([
-                'bank_code' => $withdrawal->bank_code,
-                'bank_account_number' => $withdrawal->bank_account_number,
-                'bank_account_name' => $withdrawal->bank_account_name,
-            ]);
+        if ($confirmation['save']) {
+            $request->session()->forget('profile.reauth.bank');
         }
 
-        return redirect()
-            ->route('wallet.index', ['tab' => 'withdrawals'])
-            ->with('success', "Đã tạo lệnh rút tiền mã {$withdrawal->transfer_code}! Admin sẽ đối chiếu và chuyển khoản sớm.");
+        return $this->json($this->receipt($withdrawal));
+    }
+
+    public function status(Request $request): JsonResponse
+    {
+        $data = $request->validate(['key' => ['required', 'uuid']]);
+        $withdrawal = $request->user()->withdrawals()->where('idempotency_key', $data['key'])->first();
+
+        return $this->json($withdrawal ? ['found' => true, ...$this->receipt($withdrawal)] : ['found' => false]);
+    }
+
+    public function withdrawal(Request $request, int $id): Response
+    {
+        $withdrawal = $request->user()->withdrawals()->findOrFail($id);
+        $refund = $request->user()->walletTransactions()->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
+
+        return $this->privateView('wallet._withdrawal_detail', ['withdrawal' => $withdrawal, 'refund' => (int) $refund]);
+    }
+
+    public function transaction(Request $request, int $id, WalletHistoryService $history): Response
+    {
+        return $this->privateView('wallet._transaction_detail', $history->detail($request->user(), $id));
+    }
+
+    public function export(Request $request, WalletHistoryService $history, OrderHistoryService $csv): StreamedResponse
+    {
+        $user = $request->user();
+        $filters = $history->filters($request);
+        $withdrawals = $filters['tab'] === 'withdrawals';
+
+        return response()->streamDownload(function () use ($user, $filters, $history, $csv, $withdrawals): void {
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, $withdrawals ? ['Mã lệnh', 'Ngày tạo', 'Ngân hàng', 'Số tiền rút', 'Phí', 'Số tiền sau phí', 'Trạng thái', 'Ngày xử lý'] : ['Thời gian', 'Loại giao dịch', 'Ví', 'Số tiền', 'Số dư trước', 'Số dư sau', 'Mã tham chiếu'], ',', '"', '');
+            $history->query($user, $filters)->chunkByIdDesc(100, function ($rows) use ($output, $history, $user, $csv, $withdrawals): void {
+                $references = $withdrawals ? [] : $history->references($user, $rows);
+                foreach ($rows as $row) {
+                    $date = $row->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+                    $line = $withdrawals ? [$csv->csvCell($row->transfer_code), $date, $csv->csvCell($row->bankName()), $row->amount_vnd, $row->fee_vnd, $row->net_amount_vnd, $row->statusLabel(), $row->processed_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s')] : [$date, $row->typeLabel(), $row->balance_bucket, $row->amount_vnd, $row->balance_before, $row->balance_after, $csv->csvCell($references[$row->id] ?? null)];
+                    fputcsv($output, $line, ',', '"', '');
+                }
+            });
+            fclose($output);
+        }, $withdrawals ? 'lich-su-rut-tien.csv' : 'giao-dich-vi.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow']);
+    }
+
+    private function receipt(Withdrawal $withdrawal): array
+    {
+        return ['id' => $withdrawal->id, 'code' => $withdrawal->transfer_code, 'status' => $withdrawal->status, 'amount' => $withdrawal->amount_vnd, 'net' => $withdrawal->net_amount_vnd, 'url' => route('wallet.index', ['tab' => 'withdrawals', 'receipt' => $withdrawal->id])];
+    }
+
+    private function privateView(string $view, array $data): Response
+    {
+        return response()->view($view, $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    private function json(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

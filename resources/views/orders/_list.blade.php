@@ -1,104 +1,34 @@
-@if ($orders->isEmpty())
-    <div class="sp-empty-card">
-        <x-empty-state
-            icon="box"
-            title="{{ $activeStatus === 'all' ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng ở trạng thái này' }}"
-            description="{{ $activeStatus === 'all'
-                ? 'Đơn đặt qua link hoàn tiền sẽ xuất hiện sau khi Shopee gửi báo cáo đối soát.'
-                : 'Thử chọn trạng thái khác hoặc xem tất cả đơn hàng.' }}"
-        >
-            <x-slot:actions>
-                <a href="{{ route('converter.index') }}" class="btn btn-primary btn-sm"><x-ui-icon name="link" /> Đổi link Shopee</a>
-                <a href="{{ route('deals.index') }}" class="btn btn-secondary btn-sm"><x-ui-icon name="spark" /> Săn deal hoàn cao</a>
-                <button type="button" class="btn btn-ghost btn-sm"
-                    data-copy-text="{{ $trackingCode }}" data-copy-toast="Đã sao chép mã {{ $trackingCode }}.">
-                    <x-ui-icon name="copy" /><span data-copy-label>Sao chép mã {{ $trackingCode }}</span>
-                </button>
-                @if ($supportUrl)
-                    <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Báo thiếu đơn</a>
-                @endif
-            </x-slot:actions>
-        </x-empty-state>
-    </div>
+@if($orders->isEmpty())
+    <div class="sp-empty-card"><x-empty-state icon="box" :title="$counts['all'] === 0 ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng phù hợp'" :description="$counts['all'] === 0 ? 'Đơn hàng sẽ xuất hiện sau khi Shopee gửi báo cáo ghi nhận giao dịch.' : 'Hãy thử đổi từ khóa, trạng thái hoặc khoảng thời gian.'"><x-slot:actions>@if($counts['all'] === 0)<a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a><button type="button" data-order-support class="btn btn-ghost">Tại sao chưa thấy đơn hàng?</button>@else<a href="{{ route('orders.index') }}" data-ajax-link data-ajax-target="orders" class="btn btn-secondary">Xem tất cả</a>@endif</x-slot:actions></x-empty-state></div>
 @else
-    <div class="sp-order-feed">
-        @foreach ($orders as $order)
+    <div class="order-table-wrap" role="table" aria-label="Danh sách đơn hàng">
+        <div class="order-table-head" role="row"><span role="columnheader">Đơn hàng / Sản phẩm</span><span role="columnheader">Ngày đặt</span><span role="columnheader">Giá trị đơn</span><span role="columnheader">Trạng thái</span><span role="columnheader">Tiền hoàn</span><span role="columnheader"><span class="sr-only">Chi tiết</span></span></div>
+        @foreach($orders as $group)
             @php
-                $status = strtolower((string) $order->payout_status);
-                $isVoid = in_array($status, ['cancelled', 'clawback'], true);
-                $stepStage = match ($status) {
-                    'unlocked' => 3,
-                    'ready' => 2,
-                    'pending' => 1,
-                    default => 0,
-                };
+                $products = $items->get($group->order_id, collect());
+                $statuses = $products->pluck('payout_status')->unique();
+                $status = $statuses->count() === 1 ? $statuses->first() : 'mixed';
+                $amount = $products->sum('cashback_amount_vnd');
+                $credited = $products->sum('unlocked_amount_vnd');
+                $remaining = $products->sum('remaining');
+                $date = $group->latest_ordered_at ? \Illuminate\Support\Carbon::parse($group->latest_ordered_at)->timezone('Asia/Ho_Chi_Minh') : null;
+                $money = fn($value) => number_format($value,0,',','.').'đ';
             @endphp
-            <article class="sp-order-card {{ $isVoid ? 'sp-order-card--void' : '' }}">
-                <header class="sp-order-head">
-                    <div class="sp-order-id-wrap">
-                        <span class="sp-order-brand">Shopee</span>
-                        <span class="sp-order-code num-tabular">#{{ $order->order_id }}</span>
-                        <button type="button" class="sp-mini-copy" data-copy-text="{{ $order->order_id }}"
-                            data-copy-toast="Đã sao chép mã đơn {{ $order->order_id }}."
-                            aria-label="Sao chép mã đơn {{ $order->order_id }}" title="Sao chép mã đơn">
-                            <x-ui-icon name="copy" />
-                        </button>
-                        @if ($order->ordered_at)
-                            <time class="sp-order-time num-tabular" datetime="{{ $order->ordered_at->toIso8601String() }}">
-                                {{ $order->ordered_at->format('d/m/Y H:i') }}
-                            </time>
-                        @endif
-                    </div>
-                    <x-status-badge type="order" :status="$order->payout_status" />
-                </header>
-
-                <div class="sp-order-body">
-                    <div class="sp-order-thumb" aria-hidden="true">
-                        <x-ui-icon name="box" />
-                    </div>
-                    <div class="sp-order-info">
-                        <h2 class="sp-order-title">{{ $order->item_name ?: 'Sản phẩm Shopee #'.$order->item_id }}</h2>
-                        <div class="sp-order-pills">
-                            <span class="sp-order-pill">Shopee: {{ $order->shopee_status ?: 'Đang cập nhật' }}</span>
-                            @if (auth()->user()?->is_admin)
-                                <span class="sp-order-pill sp-order-pill--rate num-tabular">Hoàn {{ (int) $order->cashback_rate_percent }}%</span>
-                            @endif
-                            @if ($order->has_clawback)
-                                <span class="sp-order-pill sp-order-pill--danger">Đã ghi nhận truy thu</span>
-                            @endif
-                        </div>
-                    </div>
-                    <div class="sp-order-price num-tabular">
-                        <span class="sp-order-price-label">Giá trị đơn</span>
-                        <strong>{{ number_format((int) $order->order_amount_vnd, 0, ',', '.') }}đ</strong>
-                    </div>
+            <div class="order-table-row" role="row" data-order-id="{{ $group->order_id }}">
+                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm Shopee' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@endif</div>
+                <div class="order-row-date" role="cell">@if($date)<time datetime="{{ $date->toIso8601String() }}">{{ $date->format('d/m/Y') }}<span>{{ $date->format('H:i') }}</span></time>@else Chưa rõ @endif</div>
+                <div class="order-row-value num-tabular" role="cell"><span class="order-mobile-label">Giá trị đơn</span>{{ $money($products->sum('order_amount_vnd')) }}</div>
+                <div class="order-row-status" role="cell"><span class="order-status" data-status="{{ $status }}">{{ $tabs[$status] ?? 'Nhiều trạng thái' }}</span></div>
+                <div class="order-row-cashback num-tabular" role="cell"><span class="order-mobile-label">Tiền hoàn</span>
+                    @if($status === 'pending' || $status === 'ready')<strong class="order-expected">{{ $money($remaining) }}</strong><small>{{ $status === 'pending' ? 'Dự kiến còn chờ' : 'Còn chờ cộng' }}</small>@if($credited !== 0)<small>Đã cộng: {{ $money($credited) }}</small>@endif
+                    @elseif($status === 'unlocked')<strong class="order-positive">{{ $money($credited) }}</strong><small>Đã cộng ròng</small>
+                    @elseif($status === 'clawback')<strong>{{ $money($credited) }}</strong><small>Đã cộng sau thu hồi</small>
+                    @elseif($status === 'cancelled')<strong>{{ $money($amount) }}</strong><small>Tiền hoàn hiện tại</small>
+                    @else<strong>{{ $money($amount) }}</strong><small>Hiện tại · cả đơn</small><small>Đã cộng {{ $money($credited) }} · Còn chờ {{ $money($remaining) }}</small>@endif
                 </div>
-
-                <footer class="sp-order-foot">
-                    @if (! $isVoid)
-                        <ol class="sp-order-steps" aria-label="Tiến độ hoàn tiền">
-                            <li class="{{ $stepStage >= 1 ? 'is-done' : '' }}"><span>1</span>Đặt đơn</li>
-                            <li class="{{ $stepStage >= 2 ? 'is-done' : ($stepStage === 1 ? 'is-current' : '') }}"><span>2</span>Đối soát</li>
-                            <li class="{{ $stepStage >= 3 ? 'is-done' : ($stepStage === 2 ? 'is-current' : '') }}"><span>3</span>Cộng ví</li>
-                        </ol>
-                    @else
-                        <span class="sp-order-void-note">
-                            {{ $status === 'clawback' ? 'Hoa hồng bị Shopee thu hồi sau đối soát' : 'Đơn đã hủy nên không phát sinh tiền hoàn' }}
-                        </span>
-                    @endif
-
-                    <div class="sp-order-cashback num-tabular">
-                        <span>Tiền hoàn</span>
-                        <strong class="{{ $isVoid ? 'is-void' : 'is-credit' }}">
-                            +{{ number_format((int) $order->cashback_amount_vnd, 0, ',', '.') }}đ
-                        </strong>
-                    </div>
-                </footer>
-            </article>
+                <div class="order-row-action" role="cell"><a class="btn btn-ghost" href="{{ route('orders.show',['order_id'=>$group->order_id]) }}" data-order-detail>Xem chi tiết <x-ui-icon name="arrow" /></a></div>
+            </div>
         @endforeach
     </div>
-
-    @if ($orders->hasPages())
-        <div data-ajax-pagination class="pt-4">{{ $orders->links() }}</div>
-    @endif
+    <div class="order-pagination"><p class="field-hint">Đơn {{ $orders->firstItem() }}–{{ $orders->lastItem() }} trong {{ $orders->total() }} đơn</p>@if($orders->hasPages())<div data-ajax-pagination>{{ $orders->onEachSide(1)->links() }}</div>@endif</div>
 @endif

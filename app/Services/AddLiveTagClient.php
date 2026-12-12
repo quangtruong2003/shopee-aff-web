@@ -447,6 +447,7 @@ class AddLiveTagClient
         string $kind,
         array $params = [],
         ?AppSetting $settings = null,
+        bool $cacheOnly = false,
     ): array {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeDataApiConfigured()) {
@@ -485,6 +486,10 @@ class AddLiveTagClient
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
+        }
+
+        if ($cacheOnly) {
+            return $this->emptyOffersResult('Chưa có dữ liệu ưu đãi trong bộ nhớ đệm.');
         }
 
         $raw = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);

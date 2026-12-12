@@ -90,7 +90,8 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await page.evaluate(() => document.querySelector('a[href$="/login"]').click());
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('meta[name="analytics-page"]')).toHaveCount(0);
-    expect(await page.evaluate(() => !window.gtag || window['ga-disable-G-SEO12345'] === true)).toBe(true);
+    await expect.poll(() => page.evaluate(() => typeof window.gtag)).toBe('undefined');
+    await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(0);
     await page.goto('/');
     await page.locator('[data-analytics-preferences]').click();
     await page.locator('[data-analytics-choice="denied"]').click();

@@ -39,6 +39,23 @@ class SeoFoundationTest extends TestCase
         $this->assertSame('https://schema.org', json_decode($match[1], true, flags: JSON_THROW_ON_ERROR)['@context']);
     }
 
+    public function test_security_headers_protect_auth_and_preserve_local_http(): void
+    {
+        $this->get('/login')->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'")
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeaderMissing('Strict-Transport-Security');
+        $this->production();
+        $this->get('https://hoantienshopee.online/')->assertOk()
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+        $this->get('https://hoantienshopee.online/login')->assertOk()
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
+
     public function test_local_and_unrecognized_hosts_are_noindex(): void
     {
         $this->get('/')->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');

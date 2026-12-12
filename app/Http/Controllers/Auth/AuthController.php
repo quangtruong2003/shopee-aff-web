@@ -5,11 +5,16 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\AuthPolicy;
+use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -19,31 +24,54 @@ class AuthController extends Controller
         return view('auth.login', $this->providerFlags());
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request): RedirectResponse|JsonResponse
     {
+        AuthPolicy::normalizeEmail($request);
         $credentials = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => ['required', 'string'],
+            'email' => AuthPolicy::emailRules(),
+            'password' => ['required', 'string', 'max:4096'],
         ], [
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
+            'email.regex' => 'Địa chỉ email không đúng định dạng.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
         ]);
 
         $email = strtolower(trim($credentials['email']));
         $remember = $request->boolean('remember');
 
-        if (! Auth::attempt(['email' => $email, 'password' => $credentials['password']], $remember)) {
+        $identity = hash('sha256', $email);
+        $keys = ['login:pair:'.hash('sha256', $identity.'|'.$request->ip()) => 5, 'login:identity:'.$identity => 20];
+        foreach ($keys as $key => $limit) {
+            if (RateLimiter::tooManyAttempts($key, $limit)) {
+                $seconds = RateLimiter::availableIn($key);
+
+                $message = "Quá nhiều lần thử. Vui lòng thử lại sau {$seconds} giây.";
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $message, 'errors' => ['email' => [$message]]], 429)->header('Retry-After', (string) $seconds);
+                }
+
+                return back()->withErrors(['email' => $message])->onlyInput('email', 'remember');
+            }
+        }
+        if (strlen($credentials['password']) > 4096 || str_contains($credentials['password'], "\0") || ! Auth::attempt(['email' => $email, 'password' => $credentials['password']], $remember)) {
+            foreach ($keys as $key => $limit) {
+                RateLimiter::hit($key, 60);
+            }
+
+            if ($request->expectsJson()) {
+                throw ValidationException::withMessages(['email' => 'Email hoặc mật khẩu không chính xác.']);
+            }
+
             return back()
                 ->withErrors(['email' => 'Email hoặc mật khẩu không chính xác.'])
                 ->onlyInput('email', 'remember');
         }
 
-        $request->session()->regenerate();
+        RateLimiter::clear(array_key_first($keys));
+        $request->session()->regenerate(true);
 
-        return redirect()
-            ->intended(route('converter.index'))
-            ->with('success', 'Đăng nhập thành công!');
+        return $this->success($request, AuthPolicy::intended($request), 'Đăng nhập thành công!');
     }
 
     public function showRegister(): View
@@ -51,36 +79,61 @@ class AuthController extends Controller
         return view('auth.register', $this->providerFlags());
     }
 
-    public function register(Request $request): RedirectResponse
+    public function register(Request $request): RedirectResponse|JsonResponse
     {
+        AuthPolicy::normalizeEmail($request);
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'confirmed', Password::min(8)],
+            'email' => [...AuthPolicy::emailRules(), 'unique:users,email'],
+            'password' => AuthPolicy::passwordRules(),
         ], [
             'name.required' => 'Vui lòng nhập họ tên hoặc tên hiển thị.',
             'name.min' => 'Tên hiển thị cần tối thiểu 2 ký tự.',
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
+            'email.regex' => 'Địa chỉ email không đúng định dạng.',
             'email.unique' => 'Email này đã được đăng ký. Bạn hãy thử đăng nhập nhé.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
-            'password.min' => 'Mật khẩu cần tối thiểu 8 ký tự.',
+
         ]);
 
-        $user = User::create([
-            'name' => trim($validated['name']),
-            'email' => strtolower(trim($validated['email'])),
-            'password' => $validated['password'],
-        ]);
+        try {
+            $user = User::create([
+                'name' => trim($validated['name']),
+                'email' => $validated['email'],
+                'password' => $validated['password'],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy đăng nhập hoặc khôi phục mật khẩu.']);
+        }
 
-        Auth::login($user, true);
-        $request->session()->regenerate();
+        Auth::login($user, false);
+        $request->session()->regenerate(true);
         app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
 
-        return redirect()
-            ->route('converter.index')
-            ->with('success', 'Tạo tài khoản thành công! Dán link Shopee để bắt đầu nhận hoàn tiền.');
+        $message = 'Tạo tài khoản thành công! Dán link Shopee để bắt đầu nhận hoàn tiền.';
+        if (app(ProfileSecurity::class)->mailAvailable()) {
+            try {
+                AuthPolicy::sendVerification($user);
+                $message .= ' Hãy kiểm tra email để xác minh tài khoản.';
+            } catch (\Throwable) {
+                $message .= ' Có thể yêu cầu gửi lại email xác minh tại Tài khoản.';
+            }
+        }
+
+        return $this->success($request, route('converter.index'), $message);
+    }
+
+    private function success(Request $request, string $url, string $message): RedirectResponse|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            $request->session()->flash('success', $message);
+
+            return response()->json(['url' => $url])->header('Cache-Control', 'private, no-store');
+        }
+
+        return redirect($url)->with('success', $message);
     }
 
     public function logout(Request $request): RedirectResponse
@@ -104,9 +157,10 @@ class AuthController extends Controller
         $settings = AppSetting::current();
 
         return [
+            'mailAvailable' => app(ProfileSecurity::class)->mailAvailable(),
             'googleEnabled' => $settings->isGoogleConfigured(),
             'telegramWidgetEnabled' => $settings->isTelegramWidgetEnabled(),
-            'telegramBotUsername' => $settings->effectiveTelegramBotUsername(),
+            'telegramBotUsername' => $settings->isTelegramWidgetEnabled() ? $settings->effectiveTelegramBotUsername() : null,
         ];
     }
 }
