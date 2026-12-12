@@ -58,7 +58,14 @@ class VoucherSyncService
     {
         $http = Http::acceptJson()->withHeaders([
             'Authorization' => 'Token '.$this->token(),
-        ])->connectTimeout(5)->timeout(15)->withoutRedirecting();
+        ])->connectTimeout(5)->timeout(15)->withoutRedirecting()->retry(
+            3,
+            fn (int $attempt, RequestException $exception): int => (int) ceil(1000 * max(1, (float) $exception->response->header('Retry-After'))),
+            fn (Throwable $exception): bool => $exception instanceof RequestException
+                && $exception->response->status() === 429
+                && (float) $exception->response->header('Retry-After') <= 15,
+            throw: false,
+        );
 
         $merchant = trim((string) (AppSetting::current()->accesstrade_shopee_merchant ?: config('vouchers.accesstrade_merchant')));
         if ($merchant === '') {
@@ -200,9 +207,9 @@ class VoucherSyncService
             $end = $this->date($endRaw);
             $startDateOnly = is_string($startRaw) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $startRaw) === 1;
             $endDateOnly = is_string($endRaw) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $endRaw) === 1;
-            $description = $this->plain($coupon['coupon_desc'] ?? null, 1000);
+            $couponDescription = $this->plain($coupon['coupon_desc'] ?? null, 1000);
             $offerDescription = $this->plain($row['content'] ?? null, 2000);
-            $description = implode(' · ', array_unique(array_filter([$description, $offerDescription])));
+            $description = implode(' · ', array_unique(array_filter([$couponDescription, $offerDescription])));
             if ($start && $end && ($end < $start || ($end === $start && ! $endDateOnly))) {
                 continue;
             }
@@ -217,8 +224,11 @@ class VoucherSyncService
                 'accesstrade',
                 $this->number($coupon['coin_percentage'] ?? null, 100),
             );
-            $items[array_key_last($items)]['start_date_only'] = $startDateOnly;
-            $items[array_key_last($items)]['end_date_only'] = $endDateOnly;
+            $itemIndex = array_key_last($items);
+            $items[$itemIndex]['start_date_only'] = $startDateOnly;
+            $items[$itemIndex]['end_date_only'] = $endDateOnly;
+            $items[$itemIndex]['coupon_description'] = $couponDescription;
+            $items[$itemIndex]['image_url'] = $this->imageUrl($row['image'] ?? null);
         }
 
         return $items;
@@ -267,6 +277,20 @@ class VoucherSyncService
         $value = trim(preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) ?? '');
 
         return $value === '' ? null : mb_substr($value, 0, $limit);
+    }
+
+    private function imageUrl(mixed $value): ?string
+    {
+        if (! is_string($value) || strlen($value) > 2048 || ! filter_var($value, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+
+        $url = parse_url($value);
+        $hosts = ['cf.shopee.vn', 'down-vn.img.susercontent.com', 'content.accesstrade.vn', 'static.accesstrade.vn'];
+
+        return strtolower($url['scheme'] ?? '') === 'https'
+            && in_array(strtolower($url['host'] ?? ''), $hosts, true)
+            && ! isset($url['user']) && ! isset($url['port']) ? $value : null;
     }
 
     private function number(mixed $value, float $max = 1000000000): ?float

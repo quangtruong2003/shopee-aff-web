@@ -20,14 +20,13 @@
 @endphp
 <article class="voucher-ticket{{ $compact ? ' voucher-ticket-compact' : '' }}" data-voucher-id="{{ $voucher['id'] }}" data-category="{{ $voucher['category'] }}" data-type="{{ ($voucher['coin_percentage'] ?? 0) > 0 ? 'coin' : 'discount' }}" data-status="{{ $voucher['status'] }}" data-voucher-refresh-at="{{ $boundaries ? min($boundaries) : '' }}" data-voucher-retain-until="{{ $voucher['retain_until'] }}" data-voucher-expires-at="{{ $expiresAt }}">
     <div class="voucher-brand-icon">
-        @if ($label === 'Shopee')
-            <svg viewBox="0 0 40 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M4 12h32l-2 26a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM12 12a8 9 0 0 1 16 0"/>
-                <path d="M25 20c-4-3-10-2-10 2 0 5 11 3 10 9 0 4-7 5-11 1"/>
-            </svg>
-        @else
+        <div class="voucher-brand-artwork">
             <x-ui-icon :name="$icon" />
-        @endif
+            @if (! empty($voucher['image_url']))
+                <img src="{{ $voucher['image_url'] }}" alt="" width="62" height="62" loading="lazy" decoding="async"
+                     referrerpolicy="no-referrer" onerror="this.hidden = true">
+            @endif
+        </div>
         <span>{{ $label }}</span>
     </div>
     <div class="voucher-ticket-content">
@@ -35,8 +34,8 @@
             <h2 class="voucher-ticket-title"><code class="voucher-code">{{ $voucher['code'] }}</code></h2>
         @else
             @if ($shop)<span class="voucher-ticket-sub">{{ $shop }}</span>@endif
-            <h2 class="voucher-ticket-title">{{ $discount ?? $summary }}</h2>
-            @if ($discount && $summary !== $discount)<p class="voucher-ticket-sub">{{ $summary }}</p>@endif
+            <h2 class="voucher-ticket-title">{{ $ticketTitle }}</h2>
+            @if ($summary !== $ticketTitle)<p class="voucher-ticket-sub">{{ $summary }}</p>@endif
             @if ($minimum)<p class="voucher-ticket-sub">{{ mb_strtoupper(mb_substr($minimum, 0, 1)).mb_substr($minimum, 1) }}</p>@endif
             @if (($voucher['coin_cap'] ?? 0) > 0)<p class="voucher-ticket-sub">Hoàn xu tối đa: {{ number_format($voucher['coin_cap'], 0, ',', '.') }}</p>@endif
             @if($voucher['conflicting_dates'] ?? false)<p class="voucher-stale">Thời hạn giữa các bản ghi không thống nhất.</p>@endif
@@ -45,7 +44,7 @@
         <div class="voucher-ticket-meta">
             <span class="voucher-state">{{ $stateLabel }}</span>
             @if ($voucher['stale'])<span class="voucher-stale">Dữ liệu cũ</span>@endif
-            @if ($validity)<span>{{ $validity }}</span>@endif
+            @if ($validity)<span class="voucher-validity"><x-ui-icon name="clock" />{{ $validity }}</span>@endif
         </div>
         @if ($used !== null)
             <div class="voucher-usage"><span>{{ $used >= 100 ? 'Đã hết lượt theo nguồn' : 'Đã sử dụng theo nguồn: '.number_format($used,0,',','.').'%' }}</span><progress max="100" value="{{ $used }}" aria-label="Tỷ lệ sử dụng theo nguồn"></progress></div>

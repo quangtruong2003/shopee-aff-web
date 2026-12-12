@@ -96,16 +96,19 @@
                             if (! $discount && ($voucher['coin_percentage'] ?? 0) > 0) {
                                 $discount = 'Hoàn '.$formatPercent($voucher['coin_percentage']).'% xu';
                             }
-                            $summary = $headline;
+                            $couponDescription = $voucher['coupon_description'] ?? '';
+                            $hasCouponHeadline = preg_match('/^(?:giảm|hoàn|miễn phí vận chuyển|freeship)\s/iu', $couponDescription) === 1;
+                            $summary = $hasCouponHeadline ? $couponDescription : $headline;
                             $minimum = null;
-                            if (preg_match('/^(.+?)\s*(?:cho\s+)?(đơn\s+tối\s+thiểu\s+.+)$/iu', $headline, $terms)) {
+                            if (preg_match('/^(.+?)\s*(?:cho\s+)?(đơn\s+tối\s+thiểu\s+.+)$/iu', $summary, $terms)) {
                                 $summary = trim($terms[1], " -–,");
                                 $minimum = trim($terms[2]);
                             }
                             $termsText = $headline.' '.($voucher['description'] ?? '');
-                            if (! $minimum && preg_match('/(?:đơn(?: hàng)? tối thiểu|đơn từ)\s*[: ]?\s*[\d.,]+\s*(?:đồng|vnđ|vnd|đ|₫|k|triệu)\b/iu', $termsText, $explicitMinimum)) {
+                            if (! $minimum && preg_match('/(?:đơn(?: hàng)? tối thiểu|đơn từ)\s*[: ]?\s*[\d.,]+\s*(?:đồng|vnđ|vnd|đ|₫|k|triệu)(?!\p{L})/iu', $termsText, $explicitMinimum)) {
                                 $minimum = $explicitMinimum[0];
                             }
+                            $ticketTitle = ($hasCouponHeadline || $summary !== $headline) ? $summary : ($discount ?? $summary);
                             $label = match($voucher['category']) {
                                 'vip' => 'ShopeeVIP', 'shipping' => 'Freeship', 'shop' => 'Voucher Shop',
                                 'scan' => 'Scan & Pay', 'service' => 'Dịch vụ', default => 'Shopee',

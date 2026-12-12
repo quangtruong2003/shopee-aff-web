@@ -7,6 +7,7 @@ use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class VoucherIntegrationTest extends TestCase
@@ -94,24 +95,32 @@ class VoucherIntegrationTest extends TestCase
     public function test_access_trade_falls_back_when_live_coupon_endpoint_fails(): void
     {
         $this->freezeTime();
+        Sleep::fake();
         config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => null, 'vouchers.addlivetag_enabled' => false]);
         Http::preventStrayRequests();
         Http::fake([
             VoucherSyncService::AT_URL.'/merchant_list' => Http::response(['data' => [['id' => '123', 'display_name' => ['Shopee'], 'login_name' => 'shopee']]]),
             VoucherSyncService::AT_URL.'/coupon*' => Http::response(['message' => 'Internal Server Error'], 500),
-            VoucherSyncService::AT_URL.'?*' => Http::response(['data' => [[
-                'id' => 'legacy-1', 'name' => 'Ưu đãi Shopee', 'domain' => 'shopee.vn',
-                'start_time' => now('Asia/Ho_Chi_Minh')->subDay()->format('Y-m-d'),
-                'end_time' => now('Asia/Ho_Chi_Minh')->addDay()->format('Y-m-d'),
-                'coupons' => [['coupon_code' => 'LEGACY10', 'coupon_desc' => 'Giảm 10.000đ cho đơn tối thiểu 50.000đ']],
-            ]]]),
+            VoucherSyncService::AT_URL.'?*' => Http::sequence()
+                ->push([], 429, ['Retry-After' => '1.0'])
+                ->push(['data' => [[
+                    'id' => 'legacy-1', 'name' => 'Ưu đãi Shopee', 'domain' => 'shopee.vn',
+                    'image' => 'https://cf.shopee.vn/file/shopee-campaign',
+                    'start_time' => now('Asia/Ho_Chi_Minh')->subDay()->format('Y-m-d'),
+                    'end_time' => now('Asia/Ho_Chi_Minh')->addDay()->format('Y-m-d'),
+                    'coupons' => [['coupon_code' => 'LEGACY10', 'coupon_desc' => 'Giảm 10.000đ cho đơn tối thiểu 50.000đ']],
+                ]]]),
         ]);
         $this->artisan('vouchers:sync')->assertSuccessful();
         $this->get(route('vouchers.index', ['status' => 'active', 'type' => 'discount']))
-            ->assertOk()->assertSee('LEGACY10')->assertSee('Giảm 10.000đ cho đơn tối thiểu 50.000đ')->assertSee('Chưa rõ giờ');
+            ->assertOk()->assertSee('LEGACY10')->assertSee('src="https://cf.shopee.vn/file/shopee-campaign"', false)
+            ->assertSee('<h2 class="voucher-ticket-title">Giảm 10.000đ</h2>', false)
+            ->assertSee('Đơn tối thiểu 50.000đ')
+            ->assertSee('Chưa rõ giờ');
         $this->travelTo(now('Asia/Ho_Chi_Minh')->addDay()->startOfDay());
         $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('LEGACY10');
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
+        Sleep::assertSleptTimes(1);
     }
 
     public function test_voucher_category_tabs_filter_source_labels_and_keep_unknown_codes_separate(): void
