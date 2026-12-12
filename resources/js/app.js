@@ -658,36 +658,73 @@ const pageRoutes = {
     '/login': { title: 'Đăng nhập', type: 'login' },
     '/register': { title: 'Tạo tài khoản', type: 'register' },
     '/forgot-password': { title: 'Quên mật khẩu?', type: 'forgot' },
+    '/chinh-sach-bao-mat': { title: 'Chính sách bảo mật và dữ liệu cá nhân', type: 'legal-privacy' },
+    '/dieu-khoan-su-dung': { title: 'Điều khoản sử dụng', type: 'legal-terms' },
+    '/cai-dat-quyen-rieng-tu': { title: 'Trung tâm quyền riêng tư', type: 'privacy-center' },
+    '/chinh-sach-hoan-tien': { title: 'Điều kiện nhận hoàn tiền Shopee', type: 'cashback-policy' },
+    '/gioi-thieu': { title: 'Giới thiệu nền tảng Hoàn Tiền Shopee', type: 'about' },
+    '/lien-he': { title: 'Liên hệ hỗ trợ', type: 'contact' },
+    '/huong-dan': { title: 'Hướng dẫn hoàn tiền Shopee', type: 'guides' },
+    '/lich-su-gia-shopee': { title: 'Lịch sử giá Shopee', type: 'price-index' },
 };
 let pageLifecycle = new AbortController();
 let pageRequest = null;
 let renderedPath = location.pathname;
+let renderedSearch = location.search;
 
 function authDocument(path) {
     return ['/login','/register','/forgot-password'].includes(path);
 }
 
+function pageRoute(path) {
+    if (Object.hasOwn(pageRoutes, path)) return pageRoutes[path];
+    if (/^\/phap-ly\/(privacy|terms)\/[^/]+$/.test(path)) return pageRoutes[path.startsWith('/phap-ly/privacy/') ? '/chinh-sach-bao-mat' : '/dieu-khoan-su-dung'];
+    if (/^\/huong-dan\/danh-muc\/[a-z0-9-]+$/.test(path)) return { title: 'Chủ đề hướng dẫn', type: 'guide-category' };
+    if (/^\/huong-dan\/[a-z0-9-]+$/.test(path)) return { title: 'Hướng dẫn mua sắm', type: 'guide-article' };
+    if (/^\/lich-su-gia-shopee\/[a-z0-9-]+-[0-9]{5,20}$/.test(path)) return { title: 'Lịch sử giá sản phẩm', type: 'price-detail' };
+    if (/^\/ma-giam-gia-shopee\/[a-z0-9-]+$/.test(path)) return { title: 'Voucher Shopee', type: 'voucher-category' };
+    if (/^\/quyen-rieng-tu\/yeu-cau\/[0-9a-f-]{36}$/i.test(path)) return { title: 'Theo dõi yêu cầu dữ liệu cá nhân', type: 'privacy-request' };
+    return null;
+}
+
 function supportedPage(url) {
-    return url.origin === location.origin && Object.hasOwn(pageRoutes, url.pathname) && !url.searchParams.has('partial');
+    return url.origin === location.origin && Boolean(pageRoute(url.pathname)) && !url.searchParams.has('partial');
 }
 
 function updatePageNavigation(url) {
     for (const link of document.querySelectorAll('.desktop-nav a, #site-menu a[href]:not(.site-menu-balance)')) {
         const destination = new URL(link.href);
         const path = destination.pathname;
-        const active = destination.origin === url.origin && (path === url.pathname || (link.closest('.desktop-nav') && path === '/login' && url.pathname === '/register'));
+        const active = destination.origin === url.origin && (path === url.pathname || (path === '/ma-giam-gia-shopee' && url.pathname.startsWith(path + '/')) || (link.closest('.desktop-nav') && path === '/login' && url.pathname === '/register'));
         if (active) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     }
 }
 
-function showPageSkeleton(main, target) {
-    const { type } = pageRoutes[target.pathname];
+function showPageSkeleton(main, target, label = '') {
+    const { type } = pageRoute(target.pathname);
     const template = document.getElementById('page-navigation-template');
-    const shell = template.content.cloneNode(true);
-    shell.querySelector('[data-page-skeleton]').dataset.pageSkeleton = type;
-    for (const variant of shell.querySelectorAll('[data-page-variant]')) {
-        if (variant.dataset.pageVariant !== type) variant.remove();
+    const source = template.content.querySelector('[data-page-skeleton]');
+    const shell = source.cloneNode(false);
+    shell.dataset.pageSkeleton = type;
+    const status = source.querySelector('[role="status"]');
+    const variant = Array.from(source.querySelectorAll('[data-page-variant]')).find(node => node.dataset.pageVariant === (type === 'voucher-category' ? 'vouchers' : type));
+    if (status) shell.append(status.cloneNode(true));
+    if (variant) shell.append(variant.cloneNode(true));
+    if (['guide-article', 'price-detail', 'guide-category'].includes(type) && label) {
+        const heading = shell.querySelector('h1');
+        heading.textContent = type === 'price-detail' ? 'Lịch sử giá ' + label : label;
+    }
+    if (type === 'voucher-category') {
+        const topicRow = shell.querySelector('[data-shell-voucher-topic-row]');
+        if (topicRow) topicRow.hidden = false;
+        const slug = target.pathname.split('/').at(-1);
+        const topic = Array.from(template.content.querySelectorAll('[data-shell-voucher-topic]')).find(node => node.dataset.shellVoucherTopic === slug);
+        if (topic) {
+            shell.querySelector('[data-shell-voucher-title]').textContent = topic.dataset.title;
+            shell.querySelector('[data-shell-voucher-guide]').textContent = topic.dataset.guide;
+            if (!target.searchParams.has('category')) shell.querySelector('[data-shell-category="' + topic.dataset.category + '"]')?.setAttribute('data-shell-default-category', '');
+        }
     }
     if (type === 'deals') {
         const tab = target.searchParams.get('tab') || 'products';
@@ -706,7 +743,7 @@ function showPageSkeleton(main, target) {
         ['[data-shell-wallet-tab]', 'tab', 'ledger', 'shellWalletTab'],
     ]) {
         for (const link of shell.querySelectorAll(selector)) {
-            const active = link.dataset[datasetKey] === (query.get(key) || fallback);
+            const active = link.dataset[datasetKey] === (query.get(key) || (key === 'category' ? shell.querySelector('[data-shell-default-category]')?.dataset.shellCategory : null) || fallback);
             link.dataset.active = String(active);
             if (active) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
@@ -1439,7 +1476,70 @@ function initAuthForms(root = document) {
     }
 }
 
+function decodeHash(hash) {
+    try { return decodeURIComponent(hash.slice(1)); } catch { return hash.slice(1); }
+}
+
+function initLegalToc() {
+    const toc = document.querySelector('.legal-document .legal-toc');
+    if (!toc) return;
+    const toggle = toc.querySelector('[data-legal-toc-toggle]');
+    const current = toc.querySelector('[data-legal-current]');
+    const links = Array.from(toc.querySelectorAll('a[href^="#"]'));
+    const sections = links.map(link => document.getElementById(decodeHash(link.hash)));
+    if (!toggle || !links.length) return;
+    const signal = pageLifecycle.signal;
+    const mobile = matchMedia('(max-width: 1023px)');
+    toc.setAttribute('data-toc-enhanced', '');
+    function setOpen(open) {
+        toc.toggleAttribute('data-toc-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.addEventListener('click', () => setOpen(!toc.hasAttribute('data-toc-open')), { signal });
+    toc.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && mobile.matches && toc.hasAttribute('data-toc-open')) {
+            setOpen(false);
+            toggle.focus();
+        }
+    }, { signal });
+    for (const link of links) link.addEventListener('click', () => {
+        if (mobile.matches) { setOpen(false); toggle.focus({ preventScroll: true }); }
+    }, { signal });
+    mobile.addEventListener('change', () => setOpen(false), { signal });
+    let frame = 0;
+    let selected = -1;
+    function update() {
+        frame = 0;
+        if (!toc.isConnected) return;
+        const threshold = mobile.matches ? toc.getBoundingClientRect().bottom + 40 : 108;
+        let index = 0;
+        for (let i = 0; i < sections.length; i++) {
+            if (sections[i] && sections[i].getBoundingClientRect().top <= threshold) index = i;
+        }
+        if (index === selected) return;
+        selected = index;
+        links.forEach((link, i) => {
+            if (i === index) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        });
+        current.textContent = links[index].textContent.trim();
+        const list = toc.querySelector('ol');
+        if (!mobile.matches && list) {
+            const link = links[index].getBoundingClientRect();
+            const bounds = list.getBoundingClientRect();
+            if (link.bottom > bounds.bottom) list.scrollTop += link.bottom - bounds.bottom;
+            else if (link.top < bounds.top) list.scrollTop -= bounds.top - link.top;
+        }
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    window.addEventListener('scroll', schedule, { passive: true, signal });
+    window.addEventListener('resize', schedule, { passive: true, signal });
+    signal.addEventListener('abort', () => cancelAnimationFrame(frame), { once: true });
+    update();
+}
+
 function initPageContent() {
+    initLegalToc();
     initConverter();
     initDealsWorkspace();
     initVoucherWorkspace();
@@ -1461,14 +1561,14 @@ function showPageError(main, target) {
     main.removeAttribute('aria-busy');
     const template = document.getElementById('page-navigation-error-template');
     main.replaceChildren(template.content.cloneNode(true));
-    main.querySelector('h1').textContent = pageRoutes[target.pathname].title;
+    main.querySelector('h1').textContent = pageRoute(target.pathname).title;
     main.querySelector('[data-page-retry]').addEventListener('click', () => navigatePage(target, { historyMode: 'none' }));
     const fallback = main.querySelector('[data-page-full-reload]');
     fallback.href = target.href;
     main.focus({ preventScroll: true });
 }
 
-async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProfileGuard = false } = {}) {
+async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProfileGuard = false, label = '' } = {}) {
     const main = document.getElementById('main-content');
     if (!main || !supportedPage(target) || authSubmitting) return;
     if (!skipProfileGuard && profileWorkspace && !profileWorkspace.allowLeave()) return;
@@ -1476,6 +1576,15 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     // or Telegram scripts from retaining access to credential entry fields.
     if (authDocument(renderedPath) !== authDocument(target.pathname)) {
         pauseAnalytics();
+        pageRequest?.abort();
+        pageRequest = null;
+        closeSiteMenu({ instant: true, restoreFocus: false });
+        disposePage();
+        updatePageNavigation(target);
+        showPageSkeleton(main, target, label);
+        main.inert = true;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        NavProgress.start();
         if (historyMode === 'none') window.location.replace(target.href);
         else window.location.assign(target.href);
         return;
@@ -1499,8 +1608,8 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     pageRequest = request;
     disposePage();
     updatePageNavigation(target);
-    document.title = pageRoutes[target.pathname].title;
-    showPageSkeleton(main, target);
+    document.title = pageRoute(target.pathname).title;
+    showPageSkeleton(main, target, label);
     window.scrollTo({ top: 0, behavior: 'instant' });
     NavProgress.start();
     const timeout = setTimeout(() => request.abort('timeout'), 30000);
@@ -1534,6 +1643,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
             return;
         }
 
+        if (destination.pathname === target.pathname && target.hash) destination.hash = target.hash;
         if (destination.href !== location.href) history.replaceState(history.state, '', destination.href);
         const reopenMenu = closeSiteMenu({ instant: true, restoreFocus: false });
         for (const selector of ['.site-header', '.site-footer']) {
@@ -1557,13 +1667,16 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         if (toastRoot) toastRoot.dataset.flashToasts = next.getElementById('toast-root')?.dataset.flashToasts || '[]';
         initFlashToasts();
         renderedPath = destination.pathname;
+        renderedSearch = destination.search;
         syncAnalytics();
         syncInternalAnalytics();
         if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
         initPageContent();
         if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
         main.focus({ preventScroll: true });
-        window.scrollTo({ top: scroll, behavior: 'instant' });
+        const anchor = target.hash && destination.pathname === target.pathname ? document.getElementById(decodeHash(target.hash)) : null;
+        if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+        else window.scrollTo({ top: scroll, behavior: 'instant' });
         if (reopenMenu) openSiteMenu();
     } catch {
         if (pageRequest !== request) return;
@@ -1582,13 +1695,13 @@ function initPageNavigation() {
         const link = event.target.closest('a[href]');
         if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') || link.closest('[data-ajax-pagination], [data-ajax-link], [data-no-progress], [data-cashback-guide], [data-page-full-reload]')) return;
         const target = new URL(link.href);
-        if (!supportedPage(target) || target.hash) return;
+        if (!supportedPage(target) || (target.hash && target.pathname === renderedPath && target.search === location.search && !pageRequest)) return;
         if (target.href === location.href && !pageRequest && !document.querySelector('[data-page-retry]')) {
             event.preventDefault();
             return;
         }
         event.preventDefault();
-        navigatePage(target);
+        navigatePage(target, { label: link.textContent.trim() });
     });
 
     // The voucher search is a GET-only navigation. Mutating forms stay native.
@@ -1623,7 +1736,7 @@ function handlePagePopstate(event) {
     if (!document.getElementById('page-navigation-template') || !supportedPage(target)) return false;
     const partial = document.querySelector('[data-ajax-container][data-sync-url="true"]');
     if (!pageRequest && renderedPath === target.pathname && partial && !document.querySelector('[data-page-retry]')) return false;
-    if (target.hash && !pageRequest && renderedPath === target.pathname) return false;
+    if (!pageRequest && renderedPath === target.pathname && renderedSearch === target.search && !document.querySelector('[data-page-retry]')) { syncAnalytics(); return true; }
     if (profileWorkspace && !profileWorkspace.allowLeave()) { history.pushState(null,'',profileWorkspace.currentUrl()); return true; }
     navigatePage(target, { historyMode: 'none', scroll: event.state?.pageScroll || 0, skipProfileGuard: true });
     return true;
@@ -3157,7 +3270,7 @@ function initDealsWorkspace() {
 
 function boot() {
     window.addEventListener('pageshow', event => {
-        if (event.persisted && (authDocument(location.pathname) || /^\/(?:auth|reset-password|verify-email|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
+        if (event.persisted && (document.querySelector('[data-page-skeleton]') || authDocument(location.pathname) || /^\/(?:auth|reset-password|verify-email|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
             window.location.reload();
         }
     });
