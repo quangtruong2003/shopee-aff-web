@@ -1,0 +1,9 @@
+# Exact historical fingerprints for fixture passwords used exclusively in the registration flow test.
+bd448d27fce7a0c7e90e6bcdfd32c5d4f365364c:tests/Feature/FrontendAndAuthTest.php:generic-api-key:168
+bd448d27fce7a0c7e90e6bcdfd32c5d4f365364c:tests/Feature/FrontendAndAuthTest.php:generic-api-key:169
+bd448d27fce7a0c7e90e6bcdfd32c5d4f365364c:tests/Feature/FrontendAndAuthTest.php:generic-api-key:189
+697aefd64f7170412371f39ef09e677fc36610c0:tests/Feature/FrontendAndAuthTest.php:generic-api-key:168
+697aefd64f7170412371f39ef09e677fc36610c0:tests/Feature/FrontendAndAuthTest.php:generic-api-key:169
+697aefd64f7170412371f39ef09e677fc36610c0:tests/Feature/FrontendAndAuthTest.php:generic-api-key:189
+# A fixture webhook secret written to the test database to assert encrypted casts.
+ca6992ab6319ebdd8c61eff01328195770c3060d:tests/Feature/AdminIntegrationSettingsTest.php:generic-api-key:33
