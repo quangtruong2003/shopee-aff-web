@@ -123,6 +123,7 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:90,1,wallet-index')->name('wallet.index');
     Route::get('/wallet/withdraw/form', [WalletController::class, 'form'])->middleware('throttle:30,1,wallet-form')->name('wallet.form');
     Route::post('/wallet/withdraw/preview', [WalletController::class, 'preview'])->middleware('throttle:30,1,wallet-preview')->name('wallet.preview');
+    Route::post('/wallet/withdraw/otp', [WalletController::class, 'requestOtp'])->middleware('throttle:10,1,wallet-withdraw-otp')->name('wallet.withdraw.otp');
     Route::post('/wallet/withdrawal-status', [WalletController::class, 'status'])->middleware('throttle:30,1,wallet-status')->name('wallet.status');
     Route::get('/wallet/withdrawals/{id}', [WalletController::class, 'withdrawal'])->whereNumber('id')->middleware('throttle:60,1,wallet-withdrawal')->name('wallet.withdrawal');
     Route::get('/wallet/transactions/{id}', [WalletController::class, 'transaction'])->whereNumber('id')->middleware('throttle:60,1,wallet-transaction')->name('wallet.transaction');

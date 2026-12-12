@@ -8,6 +8,7 @@ use App\Services\ShopeeProductMetadataService;
 use App\Services\TelegramBotService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -37,6 +38,11 @@ class ManageSettings extends Page
     protected static ?string $slug = 'manage-settings';
 
     protected string $view = 'filament.pages.manage-settings';
+
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->is_admin;
+    }
 
     /**
      * @var array<string, mixed>|null

@@ -402,6 +402,25 @@ class ShopeeReportImportService
                     ->lockForUpdate()
                     ->first();
 
+                if ($existing === null && $row['order_id'] !== '' && $row['item_id'] !== '') {
+                    // Cross-source dedupe: CSV keys carry model_id, AddLiveTag API keys use "nomodel".
+                    // Same order+item from the other source must update, never double-credit —
+                    // but only when one side lacks a model; distinct models are real variants.
+                    $matches = CashbackOrder::query()
+                        ->where('order_id', $row['order_id'])
+                        ->where('item_id', $row['item_id'])
+                        ->lockForUpdate()
+                        ->get();
+                    if ($matches->count() === 1) {
+                        $match = $matches->first();
+                        $matchModel = trim((string) ($match->model_id ?? ''));
+                        $rowModel = trim((string) ($row['model_id'] ?? ''));
+                        if ($matchModel === '' || $rowModel === '' || $matchModel === $rowModel) {
+                            $existing = $match;
+                        }
+                    }
+                }
+
                 $attribution = $this->resolveAttribution($row, $existing?->user_id);
                 $user = $attribution['user'];
                 $convertedLink = $attribution['converted_link'];

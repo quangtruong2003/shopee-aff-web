@@ -2845,6 +2845,14 @@ function initWithdrawalFlow() {
     const confirmError = root.querySelector('[data-wallet-confirm-error]');
     const recovery = root.querySelector('[data-wallet-recovery]');
     const recoveryText = root.querySelector('[data-wallet-recovery-text]');
+    const otpInput = root.querySelector('#withdrawOtp');
+    const otpSendButton = root.querySelector('[data-wallet-otp-send]');
+    const otpError = root.querySelector('[data-wallet-otp-error]');
+    const otpHint = root.querySelector('[data-wallet-otp-hint]');
+    const otpCountdown = root.querySelector('[data-wallet-otp-countdown]');
+    let otpTimer = null;
+    let otpCooldownEnds = 0;
+    let otpSending = false;
     const detail = root.querySelector('[data-wallet-detail-dialog]');
     const detailBody = root.querySelector('[data-wallet-detail-body]');
     const storageKey = 'wallet-request:' + root.dataset.userId;
@@ -2890,8 +2898,62 @@ function initWithdrawalFlow() {
         }
         return payload;
     }
+    function stopOtpCountdown() {
+        if (otpTimer) { clearInterval(otpTimer); otpTimer = null; }
+        otpCountdown.hidden = true;
+        otpSendButton.disabled = false;
+        otpSendButton.textContent = 'Gửi mã';
+    }
+    function resetOtp() {
+        stopOtpCountdown();
+        otpCooldownEnds = 0;
+        if (otpInput) otpInput.value = '';
+        errorText(otpError, '');
+        if (otpHint) otpHint.textContent = 'Nhập mã 6 số đã gửi tới email đã xác minh của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.';
+        confirmButton.disabled = true;
+    }
+    function startOtpCountdown(seconds) {
+        otpCooldownEnds = Date.now() + Math.max(0, seconds) * 1000;
+        otpSendButton.disabled = true;
+        const tick = () => {
+            const remain = Math.ceil((otpCooldownEnds - Date.now()) / 1000);
+            if (remain <= 0) { stopOtpCountdown(); otpSendButton.textContent = 'Gửi lại mã'; return; }
+            otpCountdown.hidden = false;
+            otpCountdown.textContent = 'Gửi lại mã sau ' + remain + ' giây.';
+            otpSendButton.textContent = 'Gửi lại sau ' + remain + 's';
+        };
+        tick();
+        if (otpTimer) clearInterval(otpTimer);
+        otpTimer = setInterval(tick, 1000);
+    }
+    async function requestOtp() {
+        if (!confirmation || otpSending || Date.now() < otpCooldownEnds) return;
+        otpSending = true;
+        otpSendButton.disabled = true;
+        otpSendButton.textContent = 'Đang gửi…';
+        errorText(otpError, '');
+        try {
+            const result = await post(root.dataset.otpUrl, {confirmation: confirmation.token});
+            if (otpHint && result.masked_email) otpHint.textContent = 'Mã đã được gửi tới ' + result.masked_email + '. Nhập mã 6 số để xác nhận rút tiền.';
+            startOtpCountdown(Number(result.resend_after) || 60);
+            otpInput?.focus();
+        } catch (error) {
+            const fieldError = error.fields?.otp?.[0];
+            errorText(otpError, fieldError || error.message || 'Không gửi được mã xác thực. Vui lòng thử lại.');
+            otpSendButton.disabled = false;
+            otpSendButton.textContent = 'Gửi mã';
+        } finally { otpSending = false; }
+    }
+    otpSendButton?.addEventListener('click', requestOtp);
+    otpInput?.addEventListener('input', () => {
+        otpInput.value = otpInput.value.replace(/\D/g, '').slice(0, 6);
+        errorText(otpError, '');
+        confirmButton.disabled = otpInput.value.length !== 6 || sending;
+    });
+
     function toInput() {
         confirmation = null;
+        resetOtp();
         review.hidden = true;
         formBody.hidden = false;
         root.querySelector('#wallet-panel-title').textContent = 'Rút tiền';
@@ -2908,6 +2970,7 @@ function initWithdrawalFlow() {
         pickerController?.abort();
         pickerController = null;
         confirmation = null;
+        resetOtp();
         formBody.replaceChildren();
         formBody.hidden = false;
         review.hidden = true;
@@ -2981,7 +3044,8 @@ function initWithdrawalFlow() {
                 for(const [id,value] of Object.entries(fields))root.querySelector('#'+id).textContent=value;
                 formBody.hidden=true;review.hidden=false;
                 root.querySelector('#wallet-panel-title').textContent='Xác nhận lệnh rút';
-                panel.scrollTop=0;editButton.focus();
+                resetOtp();
+                panel.scrollTop=0;otpSendButton.focus();
             }catch(error){
                 if(controller.signal.aborted)return;
                 errorText(form.querySelector('[data-wallet-form-error]'),error.message || 'Không thể kiểm tra lệnh rút.');
@@ -3028,6 +3092,8 @@ function initWithdrawalFlow() {
     async function submitConfirmed(){
         if(sending || !confirmation || (pending && pending.key!==confirmation.key))return;
         if(Date.now()/1000 > confirmation.expires && !pending){errorText(confirmError,'Xác nhận đã hết hạn. Vui lòng chỉnh sửa và kiểm tra lại.');return;}
+        const otp = (otpInput?.value || '').trim();
+        if (!/^\d{6}$/.test(otp)) { errorText(otpError,'Vui lòng nhập mã xác thực 6 chữ số đã gửi qua email.'); otpInput?.focus(); return; }
         sending=true;
         rememberPending({key:confirmation.key,expires:confirmation.expires});
         confirmButton.disabled=true;editButton.disabled=true;confirmButton.textContent='Đang gửi yêu cầu…';
@@ -3035,14 +3101,18 @@ function initWithdrawalFlow() {
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),30000);
         try {
-            const result=await post(root.dataset.submitUrl,{confirmation:confirmation.token},controller.signal);
+            const result=await post(root.dataset.submitUrl,{confirmation:confirmation.token,otp},controller.signal);
             success(result);
         }catch(error){
             if(error.status===409||error.status===422){
                 rememberPending(null);
-                errorText(confirmError,error.message);
-                confirmation=null;editButton.disabled=false;
-                confirmButton.textContent='Kiểm tra lại';
+                const otpFieldError = error.fields?.otp?.[0];
+                if (otpFieldError) errorText(otpError, otpFieldError);
+                else errorText(confirmError,error.message);
+                if (!otpFieldError) confirmation=null;
+                editButton.disabled=false;
+                confirmButton.disabled = !confirmation || (otpInput?.value.length !== 6);
+                confirmButton.textContent = otpFieldError ? 'Xác nhận rút' : 'Kiểm tra lại';
             }else{
                 errorText(confirmError,'Chưa xác định được kết quả gửi lệnh. Kiểm tra trạng thái trước khi thử lại.');
                 panelCheck.hidden=false;confirmButton.textContent='Chưa xác định';

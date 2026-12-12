@@ -677,7 +677,6 @@ class TelegramBotService
                 'name' => $displayName,
                 'email' => null,
                 'password' => null,
-                'is_admin' => false,
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
             ]);

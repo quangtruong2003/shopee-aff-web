@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Support\VietnamBanks;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -60,6 +61,9 @@ class UserForm
                             ->label('Quản trị viên (Admin)')
                             ->helperText('Cho phép truy cập trang quản trị /admin và lệnh Admin trên Bot Telegram.')
                             ->inline(false),
+
+                        AdminStepUp::passwordField()
+                            ->columnSpanFull(),
                     ]),
 
                 Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -32,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'was_short_link',
     'ip_address',
 ])]
+#[Hidden(['attribution_code', 'sub_id', 'ip_address', 'raw_input'])]
 class ConvertedLink extends Model
 {
     public const SOURCE_WEB = 'web';

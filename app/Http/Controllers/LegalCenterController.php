@@ -62,7 +62,7 @@ class LegalCenterController extends Controller
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             LegalDocument::recordAcceptance($user, (int) $validated['document_id']);
             if ($user->legal_registration_pending) {
-                $user->update(['legal_registration_pending' => false]);
+                $user->forceFill(['legal_registration_pending' => false])->save();
             }
         });
 

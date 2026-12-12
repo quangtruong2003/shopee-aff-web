@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Services\AddLiveTagClient;
 use App\Services\ShopeeAffiliateService;
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -26,6 +27,11 @@ class AddLiveTagTools extends Page
     protected static ?string $slug = 'addlivetag-tools';
 
     protected string $view = 'filament.pages.addlivetag-tools';
+
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->is_admin;
+    }
 
     public string $activeTab = 'market';
 

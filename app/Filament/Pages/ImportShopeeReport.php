@@ -10,6 +10,7 @@ use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeReportImportService;
 use BackedEnum;
 use DomainException;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -35,6 +36,11 @@ class ImportShopeeReport extends Page
     protected static ?string $slug = 'import-shopee-report';
 
     protected string $view = 'filament.pages.import-shopee-report';
+
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->is_admin;
+    }
 
     /**
      * @var array<string, mixed>|null

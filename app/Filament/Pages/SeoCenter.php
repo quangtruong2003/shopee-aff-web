@@ -8,12 +8,18 @@ use App\Models\SeoMetadata;
 use App\Models\SeoRedirect;
 use App\Services\SeoManager;
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use UnitEnum;
 
 class SeoCenter extends Page
 {
     protected string $view = 'filament.pages.seo-center';
+
+    public static function canAccess(): bool
+    {
+        return (bool) Filament::auth()->user()?->is_admin;
+    }
 
     protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
 
