@@ -15,16 +15,17 @@ class ApplySeoHeaders
     {
         $response = $next($request);
 
+        $isHtml = str_contains((string) $response->headers->get('Content-Type'), 'text/html');
         $isPublicFeed = $this->seo->isProductionHost($request) && $response->isSuccessful() && $request->routeIs('seo.sitemap', 'seo.sitemap.group', 'seo.rss');
         if (! $isPublicFeed && (! $this->seo->isIndexable($request) || ! $response->isSuccessful()
-            || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html'))) {
+            || ! $isHtml)) {
             if (! $response->headers->has('X-Robots-Tag')) {
                 $response->headers->set('X-Robots-Tag', 'noindex, follow');
             }
         }
 
-        if ($request->user() || str_contains((string) $response->headers->get('Content-Type'), 'text/html') || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
-            $response->headers->set('Cache-Control', 'private, no-store');
+        if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
+            $response->headers->set('Cache-Control', $isHtml ? 'private, no-store, no-transform' : 'private, no-store');
         }
 
         $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center');
@@ -33,7 +34,7 @@ class ApplySeoHeaders
         }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        if (str_contains((string) $response->headers->get('Content-Type'), 'text/html') && ! $response->headers->has('Content-Security-Policy')) {
+        if ($isHtml && ! $response->headers->has('Content-Security-Policy')) {
             $response->headers->set('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
         }
         if ($this->seo->isProductionHost($request) && $request->isSecure()) {

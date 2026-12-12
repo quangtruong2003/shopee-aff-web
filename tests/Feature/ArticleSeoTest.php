@@ -67,6 +67,7 @@ class ArticleSeoTest extends TestCase
             ->assertSee('id="nguoi-phu-trach"', false)
             ->assertSee('"@type":"AboutPage"', false);
         $this->get($origin.'/lien-he')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, no-transform, private')
             ->assertSee('mailto:support@example.com', false)
             ->assertSee('https://zalo.me/0900000000', false)
             ->assertSee('"@type":"ContactPage"', false);

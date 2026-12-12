@@ -109,7 +109,7 @@ class AuthJourneyTest extends TestCase
         DB::table('sessions')->insert(['id' => 'other-test-session', 'user_id' => $user->id, 'payload' => '', 'last_activity' => now()->timestamp]);
         $token = Password::createToken($user);
         $url = route('password.reset', ['token' => $token, 'email' => $user->email]);
-        $this->get($url)->assertOk()->assertSee('Đặt lại mật khẩu')->assertHeader('Cache-Control', 'no-store, private');
+        $this->get($url)->assertOk()->assertSee('Đặt lại mật khẩu')->assertHeader('Cache-Control', 'no-store, no-transform, private');
         $this->assertTrue(Password::tokenExists($user, $token));
         $this->post(route('password.update'), ['email' => $user->email, 'token' => $token, 'password' => self::SECRET, 'password_confirmation' => self::SECRET])->assertRedirect(route('login'));
         $this->assertTrue(Hash::check(self::SECRET, $user->fresh()->password));

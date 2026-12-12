@@ -27,7 +27,8 @@ class ProfileSecurityTest extends TestCase
         $user = User::factory()->create(['bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'available_balance' => 100000]);
         $withdrawal = app(WalletService::class)->createWithdrawal($user, 50000);
         $this->actingAs($user);
-        $this->get(route('profile.edit', ['section' => 'bank']))->assertOk()->assertDontSee('1234567890')->assertSee('•••• 7890');
+        $this->get(route('profile.edit', ['section' => 'bank']))->assertOk()->assertHeader('Cache-Control', 'no-store, no-transform, private')
+            ->assertDontSee('1234567890')->assertSee('•••• 7890');
         $this->getJson(route('profile.bank'))->assertUnprocessable();
         $this->reauth('email');
         $this->getJson(route('profile.bank'))->assertUnprocessable();
