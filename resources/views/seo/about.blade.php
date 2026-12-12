@@ -10,6 +10,16 @@
         <p>Chúng tôi cung cấp công cụ tạo liên kết tiếp thị, tra cứu ưu đãi, kiểm tra thông tin giá sản phẩm và theo dõi đơn hoàn tiền. Việc mua hàng, thanh toán và giao nhận diễn ra trên Shopee, không phải trên website này.</p>
         <p>Website là nền tảng độc lập, không phải website chính thức của Shopee. Các liên kết có thể là liên kết tiếp thị; khi đơn hàng được ghi nhận đủ điều kiện, nền tảng có thể nhận hoa hồng và chia lại một phần theo chính sách hoàn tiền.</p>
     </section>
+    <section id="nguoi-phu-trach" class="space-y-3">
+        <h2 class="section-title">Người vận hành và phụ trách nội dung</h2>
+        <dl class="space-y-2">
+            <div><dt class="font-semibold">Đơn vị vận hành</dt><dd>{{ config('seo.identity.operator') }}</dd></div>
+            <div><dt class="font-semibold">Tác giả và người phụ trách nội dung</dt><dd>{{ config('seo.identity.author') }}</dd></div>
+            <div><dt class="font-semibold">Email hỗ trợ</dt><dd class="break-all"><a class="text-link" href="mailto:{{ config('seo.identity.email') }}">{{ config('seo.identity.email') }}</a></dd></div>
+            <div><dt class="font-semibold">Zalo hỗ trợ</dt><dd><a class="text-link" href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer">{{ config('seo.identity.zalo_number') }}</a></dd></div>
+        </dl>
+        <p>Người phụ trách nội dung tiếp nhận phản hồi về các hướng dẫn, thông tin giá và ưu đãi. Xem <a class="text-link" href="{{ route('seo.contact') }}">các kênh liên hệ</a> để gửi yêu cầu hỗ trợ hoặc đính chính.</p>
+    </section>
     <section class="space-y-3">
         <h2 class="section-title">Minh bạch về ưu đãi</h2>
         <p>Thông tin giá, voucher và hoàn tiền dự kiến có thể thay đổi theo dữ liệu từ nguồn cung cấp. Hãy kiểm tra giá cuối cùng và điều kiện áp dụng trên Shopee trước khi thanh toán.</p>

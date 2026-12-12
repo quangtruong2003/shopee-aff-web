@@ -137,6 +137,36 @@ class SeoManager
         return $url;
     }
 
+    private function publisher(string $brand): array
+    {
+        return [
+            '@type' => 'Organization',
+            '@id' => $this->origin().'/#organization',
+            'name' => $brand,
+            'url' => $this->origin().'/',
+            'logo' => $this->origin().'/brand/logo-512.png',
+            'email' => config('seo.identity.email'),
+            'contactPoint' => [
+                '@type' => 'ContactPoint',
+                'contactType' => 'customer support',
+                'email' => config('seo.identity.email'),
+                'url' => $this->origin().'/lien-he',
+                'availableLanguage' => 'vi',
+            ],
+        ];
+    }
+
+    private function editorialAuthor(): array
+    {
+        return [
+            '@type' => 'Person',
+            '@id' => $this->origin().'/gioi-thieu#nguoi-phu-trach',
+            'name' => config('seo.identity.author'),
+            'url' => $this->origin().'/gioi-thieu#nguoi-phu-trach',
+            'jobTitle' => 'Người vận hành và phụ trách nội dung',
+        ];
+    }
+
     public function metadata(Request $request, string $brand, string $fallbackTitle, string $fallbackDescription): array
     {
         $page = config('seo.pages')[$request->route()?->getName()] ?? null;
@@ -150,8 +180,19 @@ class SeoManager
             $schema = [
                 '@context' => 'https://schema.org',
                 '@graph' => [
-                    ['@type' => 'Organization', '@id' => $this->origin().'/#organization', 'name' => $brand, 'url' => $this->origin().'/', 'logo' => $this->origin().'/brand/logo-512.png'],
+                    $this->publisher($brand),
                     ['@type' => 'WebSite', '@id' => $this->origin().'/#website', 'name' => $brand, 'url' => $this->origin().'/', 'inLanguage' => 'vi-VN', 'publisher' => ['@id' => $this->origin().'/#organization']],
+                ],
+            ];
+        }
+
+        if ($indexable && $request->routeIs('seo.about', 'seo.contact')) {
+            $schema = [
+                '@context' => 'https://schema.org',
+                '@graph' => [
+                    $this->publisher($brand),
+                    ['@type' => $request->routeIs('seo.about') ? 'AboutPage' : 'ContactPage', 'url' => $this->canonical($request), 'mainEntity' => ['@id' => $this->origin().'/#organization'], 'inLanguage' => 'vi-VN'],
+                    ...($request->routeIs('seo.about') ? [$this->editorialAuthor()] : []),
                 ],
             ];
         }
@@ -167,7 +208,7 @@ class SeoManager
                 'mainEntityOfPage' => $this->canonical($request),
                 'inLanguage' => 'vi-VN',
                 'publisher' => ['@type' => 'Organization', '@id' => $this->origin().'/#organization', 'name' => $brand, 'url' => $this->origin().'/', 'logo' => $this->origin().'/brand/logo-512.png'],
-                ...($article->author_name ? ['author' => ['@type' => 'Person', 'name' => $article->author_name]] : []),
+                'author' => $article->publicAuthorName() === config('seo.identity.author') ? $this->editorialAuthor() : ['@type' => 'Person', 'name' => $article->publicAuthorName()],
             ];
         }
 
