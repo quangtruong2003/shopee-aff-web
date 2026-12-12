@@ -152,7 +152,7 @@ class ProfileSecurityTest extends TestCase
         $this->reauth('bank');
         $preview = $this->postJson(route('wallet.preview'), $payload)->assertOk()->json();
         $this->travel(6)->minutes();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertConflict();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => '123456'])->assertConflict();
         $this->assertSame('1234567890', $user->fresh()->bank_account_number);
         $this->assertSame(0, $user->withdrawals()->count());
     }

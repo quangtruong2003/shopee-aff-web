@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Mail\WithdrawalOtpMail;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\Withdrawal;
+use App\Models\WithdrawalOtpChallenge;
 use App\Services\WalletService;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -25,13 +28,35 @@ class WalletHistoryTest extends TestCase
     private function preview(User $user, array $overrides = []): array
     {
         $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $preview = $this->postJson(route('wallet.preview'), $this->data($overrides))->assertOk()->json();
+        $this->requestOtp($preview);
+        $preview['otp'] = $this->capturedOtp();
 
-        return $this->postJson(route('wallet.preview'), $this->data($overrides))->assertOk()->json();
+        return $preview;
     }
 
     private function confirm(array $preview): TestResponse
     {
-        return $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']]);
+        return $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $preview['otp'] ?? '000000']);
+    }
+
+    private function requestOtp(array $preview): array
+    {
+        Mail::fake();
+
+        return $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])
+            ->assertOk()
+            ->assertJsonPath('sent', true)
+            ->assertJsonStructure(['masked_email', 'expires_at', 'resend_after'])
+            ->json();
+    }
+
+    private function capturedOtp(): string
+    {
+        $mail = Mail::sent(WithdrawalOtpMail::class)->first();
+        $this->assertNotNull($mail, 'Withdrawal OTP mail was not sent.');
+
+        return (string) $mail->otp;
     }
 
     public function test_preview_is_required_and_replay_after_processing_never_debits_twice(): void
@@ -84,7 +109,7 @@ class WalletHistoryTest extends TestCase
         AppSetting::current()->update(['withdrawal_fee_vnd' => 2000]);
         $this->confirm($preview)->assertConflict();
         $preview = $this->preview($user);
-        $user->update(['available_balance' => 199999]);
+        $user->forceFill(['available_balance' => 199999])->save();
         $this->confirm($preview)->assertConflict();
         $preview = $this->preview($user);
         $this->travel(6)->minutes();
@@ -162,12 +187,81 @@ class WalletHistoryTest extends TestCase
         $this->assertSame(6, $user->walletTransactions()->whereNull('operation_id')->count());
     }
 
+    public function test_withdrawal_requires_correct_bound_email_otp_and_replay_never_double_debits(): void
+    {
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->json();
+        $otpInfo = $this->requestOtp($preview);
+        $otp = $this->capturedOtp();
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $otp);
+        $this->assertStringContainsString('@', $otpInfo['masked_email']);
+        $this->assertStringNotContainsString($otp, json_encode($otpInfo));
+        $challenge = WithdrawalOtpChallenge::query()->sole();
+        $this->assertNotSame($otp, $challenge->otp_hash);
+        $this->assertStringNotContainsString($otp, $challenge->otp_hash);
+
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertUnprocessable()->assertJsonValidationErrors('otp');
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp === '000000' ? '111111' : '000000'])->assertConflict()->assertJsonValidationErrors('otp');
+        $this->assertSame(0, $user->withdrawals()->count());
+
+        $created = $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->json();
+        $this->assertSame(149999, $user->fresh()->available_balance);
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('id', $created['id']);
+        $this->assertSame(1, $user->withdrawals()->count());
+        $this->assertSame(1, $user->walletTransactions()->where('type', 'withdrawal_hold')->count());
+        $this->assertNotNull($challenge->fresh()->consumed_at);
+    }
+
+    public function test_otp_resend_invalidates_previous_code_cooldown_and_attempt_limit(): void
+    {
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->json();
+        $this->requestOtp($preview);
+        $first = $this->capturedOtp();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertUnprocessable()->assertJsonValidationErrors('otp');
+        $this->travel(61)->seconds();
+        $this->requestOtp($preview);
+        $second = $this->capturedOtp();
+        if ($second === $first) {
+            $second = $first === '123456' ? '654321' : '123456';
+        }
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $first === $second ? '999999' : $first])->assertConflict();
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $second === '999999' ? '888888' : '999999'])->assertConflict();
+        }
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $second])->assertConflict();
+        $this->assertSame(0, $user->withdrawals()->count());
+    }
+
+    public function test_otp_blocked_for_unverified_email_other_user_and_expired_challenge(): void
+    {
+        $unverified = User::factory()->unverified()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'google_id' => 'google-1']);
+        $this->actingAs($unverified)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->json();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertUnprocessable();
+        $this->assertSame(0, WithdrawalOtpChallenge::count());
+
+        $owner = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $other = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $ownerPreview = $this->preview($owner);
+        $this->actingAs($other);
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $ownerPreview['token']])->assertUnprocessable();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $ownerPreview['token'], 'otp' => $ownerPreview['otp']])->assertUnprocessable();
+
+        $this->actingAs($owner);
+        $this->travel(6)->minutes();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $ownerPreview['token'], 'otp' => $ownerPreview['otp']])->assertConflict();
+        $this->assertSame(0, $owner->withdrawals()->count());
+    }
+
     public function test_negative_balance_and_effective_minimum_explain_ineligibility(): void
     {
         $user = User::factory()->create(['available_balance' => -25000]);
         $this->actingAs($user)->get(route('wallet.index'))->assertOk()->assertSee('-25.000đ')->assertSee('Cần thêm 75.000đ')->assertSee('Đang bù trừ tiền hoàn');
         $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable();
-        $user->update(['available_balance' => 60000]);
+        $user->forceFill(['available_balance' => 60000])->save();
         AppSetting::current()->update(['withdrawal_fee_vnd' => 60000]);
         $this->get(route('wallet.index'))->assertOk()->assertSee('60.001đ')->assertSee('Cần thêm 1đ');
         $this->postJson(route('wallet.preview'), $this->data(['amount_vnd' => 60000]))->assertUnprocessable();

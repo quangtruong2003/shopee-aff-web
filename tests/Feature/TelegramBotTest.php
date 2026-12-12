@@ -228,15 +228,13 @@ class TelegramBotTest extends TestCase
         $this->assertDatabaseMissing('users', ['telegram_id' => 600999888]);
 
         // Case 2: Existing EMPTY auto-created Telegram stub (0 orders/0 withdrawals/0 balances)
-        $emptyStub = User::create([
+        $emptyStub = tap(User::create([
             'name' => 'Stub User',
             'email' => null,
             'password' => null,
             'telegram_id' => 600333444,
             'telegram_username' => 'old_stub',
-            'pending_balance' => 0,
-            'available_balance' => 0,
-        ]);
+        ]), fn ($u) => $u->forceFill(['pending_balance' => 0, 'available_balance' => 0])->save());
 
         $webUser2 = User::create([
             'name' => 'Web Buyer Two',
@@ -266,14 +264,13 @@ class TelegramBotTest extends TestCase
         ]);
 
         // Existing Telegram account holding balance
-        $tgWithBalance = User::create([
+        $tgWithBalance = tap(User::create([
             'name' => 'Rich TG User',
             'email' => null,
             'password' => null,
             'telegram_id' => 611222333,
             'telegram_username' => 'rich_tg',
-            'available_balance' => 45000,
-        ]);
+        ]), fn ($u) => $u->forceFill(['available_balance' => 45000])->save());
 
         $webUser1 = User::create([
             'name' => 'Target Web 1',
@@ -293,14 +290,12 @@ class TelegramBotTest extends TestCase
         $this->assertNull($webUser1->fresh()->telegram_id);
 
         // Existing Telegram account with 0 balance but holding a CashbackOrder
-        $tgWithOrder = User::create([
+        $tgWithOrder = tap(User::create([
             'name' => 'Order TG User',
             'email' => null,
             'password' => null,
             'telegram_id' => 622333444,
-            'pending_balance' => 0,
-            'available_balance' => 0,
-        ]);
+        ]), fn ($u) => $u->forceFill(['pending_balance' => 0, 'available_balance' => 0])->save());
 
         CashbackOrder::create([
             'unique_item_key' => 'ORD-PROTECT-1_ITEM-1',
@@ -410,15 +405,13 @@ class TelegramBotTest extends TestCase
             'last_reconciled_at' => now()->setDate(2026, 12, 10)->setTime(14, 30),
         ]);
 
-        $user = User::create([
+        $user = tap(User::create([
             'name' => 'Lê Thị Hoa',
             'email' => null,
             'password' => null,
             'telegram_id' => 755666777,
             'telegram_username' => 'lehoa',
-            'pending_balance' => 32000,
-            'available_balance' => 25000,
-        ]);
+        ]), fn ($u) => $u->forceFill(['pending_balance' => 32000, 'available_balance' => 25000])->save());
 
         // Seed 6 orders so we can verify /don returns only the 5 most recent
         for ($i = 1; $i <= 6; $i++) {
@@ -511,16 +504,14 @@ class TelegramBotTest extends TestCase
         $regularUser = User::create([
             'name' => 'Normal User',
             'telegram_id' => 810000001,
-            'is_admin' => false,
         ]);
 
-        $admin = User::create([
+        $admin = tap(User::create([
             'name' => 'Super Admin',
             'email' => 'admin@example.test',
             'password' => 'secret123',
             'telegram_id' => 810000002,
-            'is_admin' => true,
-        ]);
+        ]), fn ($u) => $u->forceFill(['is_admin' => true])->save());
 
         // Non-admin /bulk must be denied
         $this->postWebhook($this->privateMessageUpdate(
@@ -579,14 +570,12 @@ class TelegramBotTest extends TestCase
         $member = User::create([
             'name' => 'Regular Member',
             'telegram_id' => 820000001,
-            'is_admin' => false,
         ]);
 
-        $admin = User::create([
+        $admin = tap(User::create([
             'name' => 'Admin Boss',
             'telegram_id' => 820000002,
-            'is_admin' => true,
-        ]);
+        ]), fn ($u) => $u->forceFill(['is_admin' => true])->save());
 
         // Seed ConvertedLink records: today (2 web, 1 tg), 4 days ago (1 web, 2 tg), 20 days ago (1 web - excluded from 7d)
         $this->seedConvertedLink($member, ConvertedLink::SOURCE_WEB, now());
@@ -831,16 +820,14 @@ class TelegramBotTest extends TestCase
             'support_url' => 'https://t.me/cskh_cam',
         ]);
 
-        $user = User::create([
+        $user = tap(User::create([
             'name' => 'Khách Telegram',
             'telegram_id' => 600112233,
             'telegram_username' => 'khachvip',
-            'available_balance' => 80000,
-            'pending_balance' => 15000,
             'bank_code' => 'VCB',
             'bank_account_number' => '0123456789',
             'bank_account_name' => 'KHACH TELEGRAM',
-        ]);
+        ]), fn ($u) => $u->forceFill(['available_balance' => 80000, 'pending_balance' => 15000])->save());
         $this->seedConvertedLink($user, ConvertedLink::SOURCE_TELEGRAM, now()->subMinutes(5));
 
         // 1. /menu activates persistent quick-tap reply keyboard
@@ -883,21 +870,19 @@ class TelegramBotTest extends TestCase
             'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 100]], 200),
         ]);
 
-        $member = User::create([
+        $member = tap(User::create([
             'name' => 'Member',
             'telegram_id' => 700001,
-            'available_balance' => 100000,
             'bank_code' => 'MB',
             'bank_account_number' => '99887766',
             'bank_account_name' => 'MEMBER TEST',
-        ]);
-        $admin = User::create([
+        ]), fn ($u) => $u->forceFill(['available_balance' => 100000])->save());
+        $admin = tap(User::create([
             'name' => 'Admin Boss',
             'email' => 'boss@example.test',
             'password' => 'secret123',
             'telegram_id' => 700002,
-            'is_admin' => true,
-        ]);
+        ]), fn ($u) => $u->forceFill(['is_admin' => true])->save());
 
         $withdrawal = Withdrawal::create([
             'user_id' => $member->id,
@@ -1062,14 +1047,13 @@ class TelegramBotTest extends TestCase
             'shopee_data_api_key' => 'BOT_ADMIN_ALT_KEY',
         ]);
 
-        $member = User::create(['name' => 'Member', 'telegram_id' => 880201, 'is_admin' => false]);
-        $admin = User::create([
+        $member = User::create(['name' => 'Member', 'telegram_id' => 880201]);
+        $admin = tap(User::create([
             'name' => 'Boss Admin',
             'email' => 'boss-alt@example.test',
             'password' => 'secret123',
             'telegram_id' => 880202,
-            'is_admin' => true,
-        ]);
+        ]), fn ($u) => $u->forceFill(['is_admin' => true])->save());
 
         Http::fake([
             'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 300]], 200),

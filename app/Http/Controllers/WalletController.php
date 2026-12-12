@@ -9,6 +9,7 @@ use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
 use App\Services\WalletHistoryService;
 use App\Services\WalletService;
+use App\Services\WithdrawalOtpService;
 use App\Support\VietnamBanks;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -89,28 +91,69 @@ class WalletController extends Controller
         return $this->json(['token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)), 'key' => $confirmation['key'], 'expires' => $confirmation['expires'], 'amount' => $amount, 'fee' => $fee, 'net' => $amount - $fee, 'balance_after' => $confirmation['balance'] - $amount, 'bank' => VietnamBanks::labelFor($data['bank_code']), 'number' => $number, 'name' => $name]);
     }
 
-    public function storeWithdrawal(Request $request, WalletService $walletService): JsonResponse
+    public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
-        $validator = Validator::make($request->all(), ['confirmation' => ['required', 'string', 'max:8192']]);
+        $confirmation = $this->decodeConfirmation($request);
+        if ($confirmation instanceof JsonResponse) {
+            return $confirmation;
+        }
+        if (! app(ProfileSecurity::class)->authorized($request, 'bank')) {
+            return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
+        }
+
+        try {
+            $info = $otpService->issue($request, $request->user()->fresh(), $confirmation);
+        } catch (ValidationException $e) {
+            return $this->json(['message' => 'Không thể gửi mã xác thực.', 'errors' => $e->errors()], 422);
+        }
+
+        return $this->json(['sent' => true, ...$info]);
+    }
+
+    public function storeWithdrawal(Request $request, WalletService $walletService, WithdrawalOtpService $otpService): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'confirmation' => ['required', 'string', 'max:8192'],
+            'otp' => ['required', 'string', 'regex:/^\d{6}$/'],
+        ], [
+            'otp.required' => 'Vui lòng nhập mã xác thực đã gửi qua email.',
+            'otp.regex' => 'Mã xác thực gồm 6 chữ số.',
+        ]);
         if ($validator->fails()) {
             return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => $validator->errors()], 422);
         }
         $validated = $validator->validated();
-        try {
-            $confirmation = json_decode(Crypt::decryptString($validated['confirmation']), true, 512, JSON_THROW_ON_ERROR);
-        } catch (DecryptException|\JsonException) {
-            return $this->json(['message' => 'Xác nhận không hợp lệ. Vui lòng kiểm tra lại lệnh.'], 422);
+        $confirmation = $this->decodeConfirmation($request);
+        if ($confirmation instanceof JsonResponse) {
+            return $confirmation;
         }
-        if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'],$confirmation['amount'],$confirmation['bank'],$confirmation['number'],$confirmation['name'],$confirmation['expires'],$confirmation['balance'],$confirmation['fee'],$confirmation['minimum'],$confirmation['save'])) {
-            return $this->json(['message' => 'Xác nhận không hợp lệ.'], 422);
-        }
-        if (! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
+        $alreadyExists = $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists();
+        if (! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $alreadyExists) {
             return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.'], 409);
         }
         try {
-            $withdrawal = $walletService->createWithdrawal($request->user(), $confirmation['amount'], $confirmation['bank'], $confirmation['number'], $confirmation['name'], $confirmation, $confirmation['save']);
+            if (! $alreadyExists) {
+                try {
+                    $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, $validated['otp']);
+                } catch (DomainException $e) {
+                    // Concurrent duplicate submit: the twin request may have consumed
+                    // the OTP and created the withdrawal — replay it idempotently.
+                    if (! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
+                        throw $e;
+                    }
+                }
+            }
+            $withdrawal = $walletService->createWithdrawal(
+                $request->user(),
+                $confirmation['amount'],
+                $confirmation['bank'],
+                $confirmation['number'],
+                $confirmation['name'],
+                $confirmation,
+                $confirmation['save'],
+            );
         } catch (DomainException $e) {
-            return $this->json(['message' => $e->getMessage()], 409);
+            return $this->json(['message' => $e->getMessage(), 'errors' => ['otp' => [$e->getMessage()]]], 409);
         } catch (Throwable $e) {
             Log::error('Withdrawal outcome could not be confirmed.', ['exception_class' => $e::class]);
 
@@ -163,6 +206,25 @@ class WalletController extends Controller
             });
             fclose($output);
         }, $withdrawals ? 'lich-su-rut-tien.csv' : 'giao-dich-vi.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow']);
+    }
+
+    /** @return array<string,mixed>|JsonResponse */
+    private function decodeConfirmation(Request $request): array|JsonResponse
+    {
+        $token = $request->input('confirmation');
+        if (! is_string($token) || $token === '') {
+            return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => ['confirmation' => ['Xác nhận lệnh rút không hợp lệ.']]], 422);
+        }
+        try {
+            $confirmation = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            return $this->json(['message' => 'Xác nhận không hợp lệ. Vui lòng kiểm tra lại lệnh.'], 422);
+        }
+        if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'], $confirmation['amount'], $confirmation['bank'], $confirmation['number'], $confirmation['name'], $confirmation['expires'], $confirmation['balance'], $confirmation['fee'], $confirmation['minimum'], $confirmation['save'])) {
+            return $this->json(['message' => 'Xác nhận không hợp lệ.'], 422);
+        }
+
+        return $confirmation;
     }
 
     private function receipt(Withdrawal $withdrawal): array

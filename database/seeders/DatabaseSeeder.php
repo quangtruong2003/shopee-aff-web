@@ -20,8 +20,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Admin',
                 'password' => 'password',
-                'is_admin' => true,
             ]
-        );
+        )->forceFill(['is_admin' => true])->save();
     }
 }

@@ -27,6 +27,11 @@ class AddLiveTagTools extends Page
 
     protected string $view = 'filament.pages.addlivetag-tools';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     public string $activeTab = 'market';
 
     public bool $isConfigured = false;

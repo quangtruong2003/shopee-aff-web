@@ -36,6 +36,11 @@ class ImportShopeeReport extends Page
 
     protected string $view = 'filament.pages.import-shopee-report';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     /**
      * @var array<string, mixed>|null
      */

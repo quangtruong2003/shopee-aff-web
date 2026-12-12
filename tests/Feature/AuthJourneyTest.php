@@ -161,7 +161,7 @@ class AuthJourneyTest extends TestCase
         $telegram = User::factory()->create(['email' => null, 'password' => null, 'email_verified_at' => null, 'telegram_id' => 123456789, 'available_balance' => 100000]);
         $this->assertTrue(app(WalletService::class)->getWithdrawalEligibility($telegram)['can_withdraw']);
         config(['auth.require_verified_email' => false]);
-        $other->update(['available_balance' => 100000]);
+        $other->forceFill(['available_balance' => 100000])->save();
         $this->assertTrue(app(WalletService::class)->getWithdrawalEligibility($other)['can_withdraw']);
     }
 }

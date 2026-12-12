@@ -38,6 +38,11 @@ class ManageSettings extends Page
 
     protected string $view = 'filament.pages.manage-settings';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     /**
      * @var array<string, mixed>|null
      */

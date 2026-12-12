@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'attribution_reviewed_at',
     'attribution_review_note',
 ])]
+#[Hidden(['sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'raw_row_json'])]
 class CashbackOrder extends Model
 {
     public const PAYOUT_PENDING = 'pending';

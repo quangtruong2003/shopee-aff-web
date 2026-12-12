@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\WithdrawalOtpMail;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
@@ -13,6 +14,7 @@ use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
 use Laravel\Socialite\Facades\Socialite;
 use Mockery;
@@ -255,7 +257,7 @@ class FrontendAndAuthTest extends TestCase
         $this->assertFalse($user->legal_registration_pending);
         $this->assertSame('https://lh3.googleusercontent.com/a/test-avatar', $user->google_avatar_url);
         $this->get(route('converter.index'))->assertOk()->assertSee('https://lh3.googleusercontent.com/a/test-avatar')->assertSee('referrerpolicy="no-referrer"', false);
-        $user->update(['legal_registration_pending' => true]);
+        $user->forceFill(['legal_registration_pending' => true])->save();
         $this->post(route('logout'));
         $this->withSession(['url.intended' => route('wallet.index')])->get(route('auth.google.callback'))->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
@@ -482,7 +484,11 @@ class FrontendAndAuthTest extends TestCase
                 'save_bank_info' => '1',
             ])
             ->assertOk()->json();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk()->assertJsonPath('status', 'pending');
+        Mail::fake();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertOk();
+        $otp = Mail::sent(WithdrawalOtpMail::class)->first()->otp ?? null;
+        $this->assertNotNull($otp);
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('status', 'pending');
 
         $member->refresh();
         $this->assertSame(25000, (int) $member->available_balance);

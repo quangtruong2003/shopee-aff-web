@@ -19,21 +19,18 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 
+// Privilege/money fields (is_admin, balances, custom rate, withdrawal_locked,
+// legal_registration_pending) are deliberately NOT fillable: write them only via
+// forceFill() from admin/filament/ledger code, never from request-derived arrays.
 #[Fillable([
     'name',
     'email',
     'password',
-    'is_admin',
     'google_id',
     'google_avatar_url',
     'telegram_avatar_url',
-    'legal_registration_pending',
     'telegram_id',
     'telegram_username',
-    'pending_balance',
-    'available_balance',
-    'custom_cashback_rate',
-    'withdrawal_locked',
     'bank_code',
     'bank_account_number',
     'bank_account_name',

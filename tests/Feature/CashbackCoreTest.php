@@ -296,7 +296,7 @@ class CashbackCoreTest extends TestCase
         $wallet->approveWithdrawal($wd3, $admin);
 
         // Locked user cannot withdraw
-        $user->update(['withdrawal_locked' => true]);
+        $user->forceFill(['withdrawal_locked' => true])->save();
         try {
             $wallet->createWithdrawal($user, 10000);
             $this->fail('Locked user must be blocked from withdrawing');
@@ -333,7 +333,7 @@ class CashbackCoreTest extends TestCase
 
         // Now change BOTH global rate to 50% and user custom rate to 40% BEFORE importing!
         AppSetting::current()->update(['default_cashback_rate' => 50]);
-        $user->update(['custom_cashback_rate' => 40]);
+        $user->forceFill(['custom_cashback_rate' => 40])->save();
 
         // Vietnamese header CSV with BOTH "Hoa hồng ước tính" and "Hoa hồng ròng" (must pick Hoa hồng ròng!)
         // Net commission 10.001 VND * 80% = 8000.8 -> floor = 8000 VND!

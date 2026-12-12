@@ -15,6 +15,11 @@ class SeoCenter extends Page
 {
     protected string $view = 'filament.pages.seo-center';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-magnifying-glass';
