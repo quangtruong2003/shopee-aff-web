@@ -213,7 +213,7 @@ class ProfileController extends Controller
             if (! $security->canUnlink($user, $provider)) {
                 throw ValidationException::withMessages(['connection' => 'Cần giữ ít nhất một phương thức đăng nhập đã xác minh.']);
             }
-            $user->update($provider === 'google' ? ['google_id' => null] : ['telegram_id' => null, 'telegram_username' => null]);
+            $user->update($provider === 'google' ? ['google_id' => null, 'google_avatar_url' => null] : ['telegram_id' => null, 'telegram_username' => null, 'telegram_avatar_url' => null]);
             if ($provider === 'telegram') {
                 $user->telegramLinkTokens()->whereNull('used_at')->update(['used_at' => now()]);
             }

@@ -76,6 +76,7 @@ class SocialAuthController extends Controller
         }
 
         $raw = method_exists($googleUser, 'getRaw') ? $googleUser->getRaw() : [];
+        $avatarUrl = User::validatedAvatarUrl($raw['picture'] ?? null, 'google');
         $verifiedEmail = ($raw['email_verified'] ?? $raw['verified_email'] ?? false) === true;
         // Case 1: Logged-in user linking Google from /profile
         if ($request->user() !== null) {
@@ -104,12 +105,12 @@ class SocialAuthController extends Controller
             if (! $security->authorized($request, 'connections') || $currentUser->google_id) {
                 return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Không thể thay thế liên kết hiện tại.');
             }
-            $linked = DB::transaction(function () use ($currentUser, $googleId): bool {
+            $linked = DB::transaction(function () use ($currentUser, $googleId, $avatarUrl): bool {
                 $owner = User::query()->whereKey($currentUser->id)->lockForUpdate()->firstOrFail();
                 if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
                     return false;
                 }
-                $owner->update(['google_id' => $googleId]);
+                $owner->update(['google_id' => $googleId, 'google_avatar_url' => $avatarUrl]);
 
                 return true;
             });
@@ -144,6 +145,7 @@ class SocialAuthController extends Controller
             }
         }
 
+        $user->update(['google_avatar_url' => $avatarUrl]);
         Auth::login($user, false);
         $request->session()->regenerate(true);
 
@@ -203,6 +205,7 @@ class SocialAuthController extends Controller
         }
 
         $telegramId = (int) $payload['id'];
+        $avatarUrl = User::validatedAvatarUrl($payload['photo_url'] ?? null, 'telegram');
         $telegramUsername = isset($payload['username']) && trim((string) $payload['username']) !== ''
             ? ltrim(trim((string) $payload['username']), '@')
             : null;
@@ -235,6 +238,7 @@ class SocialAuthController extends Controller
             $user->update(['telegram_username' => $telegramUsername]);
         }
 
+        $user->update(['telegram_avatar_url' => $avatarUrl]);
         Auth::login($user, false);
         $request->session()->regenerate(true);
 

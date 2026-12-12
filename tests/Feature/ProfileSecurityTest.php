@@ -138,7 +138,7 @@ class ProfileSecurityTest extends TestCase
         $social->shouldReceive('getId')->andReturn('external-identity');
         $social->shouldReceive('getEmail')->andReturn('owner@example.test');
         $social->shouldReceive('getName')->andReturn('External identity');
-        $social->shouldReceive('getRaw')->andReturn(['email_verified' => true]);
+        $social->shouldReceive('getRaw')->andReturn(['email_verified' => true, 'picture' => 'https://lh3.googleusercontent.com/a/linked-avatar']);
         $provider = \Mockery::mock(Provider::class);
         $provider->shouldReceive('user')->times(3)->andReturn($social);
         Socialite::shouldReceive('driver')->with('google')->times(3)->andReturn($provider);
@@ -150,6 +150,11 @@ class ProfileSecurityTest extends TestCase
         $this->reauth('connections');
         $this->withSession(['profile.google_flow' => ['user' => $owner->id, 'mode' => 'link', 'expires' => now()->addMinutes(5)->timestamp]])->get(route('auth.google.callback'))->assertRedirect(route('profile.edit', ['section' => 'connections']));
         $this->assertSame('external-identity', $owner->fresh()->google_id);
+        $this->assertSame('https://lh3.googleusercontent.com/a/linked-avatar', $owner->fresh()->google_avatar_url);
+        $this->reauth('connections');
+        $this->deleteJson(route('profile.unlink', 'google'), ['confirmed' => true])->assertOk();
+        $this->assertNull($owner->fresh()->google_id);
+        $this->assertNull($owner->fresh()->google_avatar_url);
     }
 
     public function test_google_reauthentication_requires_matching_provider_identity(): void

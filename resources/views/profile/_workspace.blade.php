@@ -4,7 +4,7 @@
 @endphp
 <div class="profile-workspace settings-workspace" data-profile-section="{{ $section }}">
     <aside class="settings-sidebar">
-        <div class="settings-identity"><span class="settings-avatar">{{ mb_strtoupper(mb_substr($user->name,0,1)) }}</span><div><strong>{{ $user->name }}</strong><p>{{ $user->email ?: 'Chưa thiết lập email' }}</p></div></div>
+        <div class="settings-identity"><x-user-avatar :user="$user" class="settings-avatar" /><div><strong>{{ $user->name }}</strong><p>{{ $user->email ?: ($user->telegram_username ? '@'.$user->telegram_username : 'Chưa thiết lập email') }}</p></div></div>
         <nav class="settings-nav" aria-label="Cài đặt tài khoản">
             @foreach($items as $key=>$item)
                 <a href="{{ route('profile.edit',['section'=>$key]) }}" data-profile-nav @if($active===$key) aria-current="page" @endif><x-ui-icon :name="$item[2]" /><span><strong>{{ $item[0] }}</strong><small>{{ $item[1] }}</small></span><x-ui-icon name="arrow" class="settings-nav-arrow" /></a>

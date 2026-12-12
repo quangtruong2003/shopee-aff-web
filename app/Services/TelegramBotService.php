@@ -547,6 +547,7 @@ class TelegramBotService
 
             $webUser->telegram_id = $telegramId;
             $webUser->telegram_username = $telegramUsername;
+            $webUser->telegram_avatar_url = User::validatedAvatarUrl($existingTgUser?->telegram_avatar_url, 'telegram');
             $webUser->save();
 
             return ['status' => 'linked', 'user' => $webUser->fresh()];

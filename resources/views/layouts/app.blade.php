@@ -11,7 +11,6 @@
         ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
         ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
         ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
-        ['account', 'Tài khoản', $authUser ? route('profile.edit') : route('login'), request()->routeIs('profile.*', 'login', 'register')],
     ];
     $flashToasts = [];
     foreach (['success' => 'success', 'status' => 'success', 'error' => 'error', 'warning' => 'warning', 'info' => 'info'] as $key => $tone) {
@@ -52,13 +51,14 @@
             </nav>
             <div class="site-header-actions">
                 @auth
-                    @if ($authUser->is_admin)
-                        <a href="{{ route('filament.admin.pages.dashboard') }}" class="header-link header-admin">Quản trị</a>
-                    @endif
                     <a href="{{ route('wallet.index') }}" class="header-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
                         <x-ui-icon name="wallet" />
                         <span>{{ number_format($availableBalance, 0, ',', '.') }}đ</span>
                     </a>
+                    <button type="button" class="header-account" data-account-open aria-label="Mở tài khoản" aria-haspopup="dialog" aria-expanded="false" aria-controls="header-account-dialog">
+                        <x-user-avatar :user="$authUser" />
+                        <x-ui-icon name="chevron" class="header-account-chevron" />
+                    </button>
                 @else
                     @if (request()->routeIs('login'))
                         <a href="{{ route('register') }}" class="header-link">Đăng ký</a>
@@ -78,18 +78,7 @@
             <div class="app-container site-menu-content">
                 <nav aria-label="Điều hướng di động" class="site-menu-nav">
                     @foreach ($navItems as [$icon, $label, $href, $active])
-                        @continue(! $authUser && $label === 'Tài khoản')
-                        @if ($label === 'Tài khoản')
-                            <div class="site-menu-account-row">
-                                <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
-                                <a href="{{ route('wallet.index') }}" class="site-menu-balance num-tabular" aria-label="Số dư khả dụng {{ number_format($availableBalance, 0, ',', '.') }} đồng">
-                                    <x-ui-icon name="wallet" />
-                                    <span>{{ number_format($availableBalance, 0, ',', '.') }}đ</span>
-                                </a>
-                            </div>
-                        @else
-                            <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
-                        @endif
+                        <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
                     @endforeach
                 </nav>
                 <div class="site-menu-secondary">
@@ -97,21 +86,47 @@
                         <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Đăng nhập</a>
                         <a href="{{ route('register') }}" @if(request()->routeIs('register')) aria-current="page" @endif>Đăng ký</a>
                     @endguest
-                    @if ($authUser?->is_admin)
-                        <a href="{{ route('filament.admin.pages.dashboard') }}">Quản trị</a>
-                    @endif
                     @if ($supportUrl)
                         <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
                     @endif
-                    @auth
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-                            <button type="submit" class="site-menu-logout">Đăng xuất</button>
-                        </form>
-                    @endauth
                 </div>
             </div>
         </div>
+        @auth
+            <dialog id="header-account-dialog" class="header-account-dialog" aria-labelledby="header-account-title">
+                <div class="account-popover">
+                    <div class="account-popover-identity">
+                        <x-user-avatar :user="$authUser" />
+                        <div class="account-popover-person">
+                            <strong id="header-account-title">{{ $authUser->name }}</strong>
+                            <span>{{ $authUser->email ?: ($authUser->telegram_username ? '@'.$authUser->telegram_username : 'Chưa thiết lập email') }}</span>
+                            <small>{{ $authUser->is_admin ? 'Quản trị viên' : 'Thành viên' }}</small>
+                        </div>
+                        <button type="button" class="account-popover-close" data-account-close aria-label="Đóng tài khoản"><x-ui-icon name="close" /></button>
+                    </div>
+                    <div class="account-popover-balances">
+                        <a href="{{ route('wallet.index') }}" class="account-popover-balance">
+                            <span>Số dư khả dụng</span><strong data-account-balance class="num-tabular">{{ number_format($availableBalance, 0, ',', '.') }}đ</strong>
+                        </a>
+                        <div class="account-popover-balance"><span>Tiền hoàn đang chờ</span><strong class="num-tabular">{{ number_format((int) $authUser->pending_balance, 0, ',', '.') }}đ</strong></div>
+                    </div>
+                    <nav class="account-popover-nav" aria-label="Quản lý tài khoản">
+                        <a href="{{ route('profile.edit') }}"><x-ui-icon name="account" /> Hồ sơ cá nhân</a>
+                        <a href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
+                        <a href="{{ route('profile.edit', ['section'=>'bank']) }}"><x-ui-icon name="bank" /> Tài khoản ngân hàng</a>
+                        <a href="{{ route('profile.edit', ['section'=>'connections']) }}"><x-ui-icon name="link" /> Tài khoản liên kết</a>
+                        <a href="{{ route('profile.edit', ['section'=>'security']) }}"><x-ui-icon name="shield" /> Bảo mật</a>
+                        @if($authUser->is_admin)
+                            <a href="{{ route('filament.admin.pages.dashboard') }}"><x-ui-icon name="shield" /> Trang quản trị</a>
+                        @endif
+                    </nav>
+                    <form method="POST" action="{{ route('logout') }}" class="account-popover-logout">
+                        @csrf
+                        <button type="submit"><x-ui-icon name="logout" /> Đăng xuất</button>
+                    </form>
+                </div>
+            </dialog>
+        @endauth
         <noscript>
             <details class="app-container site-menu-fallback">
                 <summary>Menu</summary>
@@ -119,9 +134,12 @@
                     @foreach ($navItems as [$icon, $label, $href, $active])
                         <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
                     @endforeach
-                    @guest
+                    @auth
+                        <a href="{{ route('profile.edit') }}">Tài khoản</a>
+                        <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">Đăng xuất</button></form>
+                    @else
                         <a href="{{ route('register') }}">Đăng ký</a>
-                    @endguest
+                    @endauth
                     @if ($authUser?->is_admin)
                         <a href="{{ route('filament.admin.pages.dashboard') }}">Quản trị</a>
                     @endif

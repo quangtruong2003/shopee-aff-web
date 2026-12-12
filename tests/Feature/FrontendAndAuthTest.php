@@ -65,7 +65,8 @@ class FrontendAndAuthTest extends TestCase
             ->assertDontSee('Tóm tắt ví hoàn tiền')
             ->assertSee('Link gần đây')
             ->assertSee('62.000đ')
-            ->assertDontSee('35.000đ')
+            ->assertSee('Tiền hoàn đang chờ')
+            ->assertSee('35.000đ')
             ->assertDontSee('70%')
             ->assertDontSee('name="sub_ids[0]"', false);
 
@@ -229,7 +230,7 @@ class FrontendAndAuthTest extends TestCase
         ]);
 
         $socialiteUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
-        $socialiteUser->shouldReceive('getRaw')->andReturn(['email_verified' => true]);
+        $socialiteUser->shouldReceive('getRaw')->andReturn(['email_verified' => true, 'picture' => 'https://lh3.googleusercontent.com/a/test-avatar']);
         $socialiteUser->shouldReceive('getId')->andReturn('google-uid-999');
         $socialiteUser->shouldReceive('getEmail')->andReturn('google.buyer@example.com');
         $socialiteUser->shouldReceive('getName')->andReturn('Google Buyer');
@@ -252,6 +253,8 @@ class FrontendAndAuthTest extends TestCase
         ]);
         $user = User::query()->where('google_id', 'google-uid-999')->firstOrFail();
         $this->assertFalse($user->legal_registration_pending);
+        $this->assertSame('https://lh3.googleusercontent.com/a/test-avatar', $user->google_avatar_url);
+        $this->get(route('converter.index'))->assertOk()->assertSee('https://lh3.googleusercontent.com/a/test-avatar')->assertSee('referrerpolicy="no-referrer"', false);
         $user->update(['legal_registration_pending' => true]);
         $this->post(route('logout'));
         $this->withSession(['url.intended' => route('wallet.index')])->get(route('auth.google.callback'))->assertRedirect(route('converter.index'));
@@ -270,6 +273,7 @@ class FrontendAndAuthTest extends TestCase
             'first_name' => 'Lan',
             'last_name' => 'Pham',
             'username' => 'lanpham_vn',
+            'photo_url' => 'https://t.me/i/userpic/320/test.jpg',
             'auth_date' => (string) time(),
         ];
 
@@ -298,6 +302,8 @@ class FrontendAndAuthTest extends TestCase
         $user = User::query()->where('telegram_id', 555000111)->firstOrFail();
         $this->assertSame('Lan Pham', $user->name);
         $this->assertSame('lanpham_vn', $user->telegram_username);
+        $this->assertSame('https://t.me/i/userpic/320/test.jpg', $user->telegram_avatar_url);
+        $this->get(route('converter.index'))->assertOk()->assertSee('https://t.me/i/userpic/320/test.jpg');
         $this->assertNull($user->email);
         $this->assertNull($user->getAuthPassword());
     }

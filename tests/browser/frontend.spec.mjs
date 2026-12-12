@@ -24,6 +24,11 @@ function navigation(page) {
 }
 
 async function chooseNavigation(page, label) {
+    if (label === 'Tài khoản') {
+        await page.locator('[data-account-open]').click();
+        await page.locator('#header-account-dialog').getByRole('link', { name: 'Hồ sơ cá nhân', exact: true }).click();
+        return;
+    }
     const toggle = page.locator('[data-site-menu-open]');
     if (await toggle.isVisible() && !(await page.locator('#site-menu').evaluate((menu) => menu.hasAttribute('data-open')))) {
         await toggle.click();
@@ -294,41 +299,63 @@ test('fullscreen navigation preserves scroll, traps focus and closes at the desk
     await expect(menu).toBeHidden();
 });
 
-test('authenticated menu keeps the header stationary and aligns the balance with the account', async ({ page }, testInfo) => {
+test('authenticated header keeps balance beside avatar and opens a responsive account dialog', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
     const header = page.locator('.site-header-inner');
     const menu = page.locator('#site-menu');
     const toggle = header.locator('[data-site-menu-open]');
-    const balance = menu.locator('.site-menu-balance');
-    const account = menu.getByRole('link', { name: 'Tài khoản', exact: true });
-    for (const width of [320, 375, 390, 430, 768, 834, 1024, 1194]) {
+    const balance = header.locator('.header-balance');
+    const account = header.locator('[data-account-open]');
+    const dialog = page.locator('#header-account-dialog');
+    for (const width of [320, 375, 390, 430, 768, 834, 1024, 1194, 1440]) {
         await page.setViewportSize({ width, height: 800 });
-        await expect(header.locator('.header-balance')).toBeHidden();
-        await expect(header.locator('.header-account')).toHaveCount(0);
-        const before = await header.boundingBox();
-        await toggle.click();
-        await expect(menu).toBeVisible();
-        await expect(toggle).toHaveAccessibleName('Đóng menu');
         await expect(balance).toBeVisible();
         await expect(balance).toContainText('90.000đ');
-        expect(await header.boundingBox()).toEqual(before);
+        await expect(account).toBeVisible();
+        await expect(account.locator('.user-avatar-initial')).not.toBeEmpty();
+        const before = await header.boundingBox();
         const balanceBounds = await balance.boundingBox();
         const accountBounds = await account.boundingBox();
-        const rowBounds = await menu.locator('.site-menu-account-row').boundingBox();
-        expect(Math.abs(balanceBounds.y + balanceBounds.height / 2 - accountBounds.y - accountBounds.height / 2)).toBeLessThan(1);
-        expect(balanceBounds.x + balanceBounds.width).toBeCloseTo(rowBounds.x + rowBounds.width, 0);
-        expect(balanceBounds.x).toBeGreaterThan(accountBounds.x + accountBounds.width);
-        const links = menu.locator('.site-menu-nav > a');
-        const first = await links.nth(0).boundingBox();
-        const second = await links.nth(1).boundingBox();
-        expect(second.y - first.y).toBeGreaterThanOrEqual(60);
+        expect(balanceBounds.x + balanceBounds.width).toBeLessThanOrEqual(accountBounds.x);
+        await account.click();
+        await expect(dialog).toBeVisible();
+        await expect(account).toHaveAttribute('aria-expanded', 'true');
+        await expect(dialog.locator('[data-account-balance]')).toHaveText('90.000đ');
+        await expect(dialog.getByRole('link', { name: 'Tài khoản liên kết' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+        await expect(dialog.getByRole('link', { name: 'Trang quản trị' })).toHaveCount(0);
+        const bounds = await dialog.boundingBox();
+        if (width < 1280) expect(bounds.y + bounds.height).toBeCloseTo(800, 0);
+        else expect(bounds.y).toBeGreaterThanOrEqual(accountBounds.y + accountBounds.height);
+        expect(await header.boundingBox()).toEqual(before);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        await toggle.click();
-        await expect(menu).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(account).toHaveAttribute('aria-expanded', 'false');
+        await expect(account).toBeFocused();
+        if (width < 1280) {
+            await toggle.click();
+            await expect(menu).toBeVisible();
+            await expect(menu.getByRole('link', { name: 'Tài khoản', exact: true })).toHaveCount(0);
+            await account.click();
+            await expect(menu).toBeHidden();
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole('button', { name: 'Đóng tài khoản' }).click();
+            await expect(dialog).toBeHidden();
+        }
     }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(header.locator('.header-balance')).toBeVisible();
-    await expect(header.locator('.header-balance')).toContainText('90.000đ');
+    await account.click();
+    await page.mouse.click(2, 2);
+    await expect(dialog).toBeHidden();
+    await account.click();
+    await dialog.getByRole('link', { name: 'Tài khoản liên kết' }).click();
+    await expect(page).toHaveURL(/\/profile\?section=connections$/);
+    await expect(page.locator('#settings-section-heading')).toHaveText('Tài khoản liên kết');
+    await expect(dialog).toBeHidden();
+    await account.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    await expect(account).toHaveCount(0);
 });
 
 test('switches pages and shows destination skeleton immediately while the server is pending', async ({ page }, testInfo) => {

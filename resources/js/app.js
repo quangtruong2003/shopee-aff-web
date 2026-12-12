@@ -612,6 +612,86 @@ function closeSiteMenu({ instant = false, restoreFocus = true } = {}) {
     return true;
 }
 
+function closeAccountMenu() {
+    const dialog = document.getElementById('header-account-dialog');
+    if (!dialog?.open) return;
+    dialog.close();
+    document.querySelector('[data-account-open]')?.setAttribute('aria-expanded', 'false');
+}
+function positionAccountMenu() {
+    const dialog = document.getElementById('header-account-dialog');
+    const trigger = document.querySelector('[data-account-open]');
+    if (!dialog || !trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    dialog.style.setProperty('--account-right', Math.max(12, window.innerWidth - rect.right) + 'px');
+    dialog.style.setProperty('--account-top', (rect.bottom + 8) + 'px');
+}
+function settleAvatar(img) {
+    if (!img.complete) return;
+    if (img.naturalWidth > 0) {
+        img.dataset.loaded = '';
+    } else {
+        delete img.dataset.loaded;
+        const fallback = img.dataset.avatarFallback;
+        if (fallback) {
+            delete img.dataset.avatarFallback;
+            img.src = fallback;
+        } else {
+            img.remove();
+        }
+    }
+}
+function syncAvatars(root = document) {
+    root.querySelectorAll('img[data-user-avatar]').forEach(settleAvatar);
+}
+function syncAccountIdentity(workspace) {
+    const source = workspace.querySelector('.settings-identity');
+    const avatar = source?.querySelector('.user-avatar');
+    if (!avatar) return;
+    const title = source.querySelector('strong')?.textContent;
+    const email = source.querySelector('p')?.textContent;
+    for (const target of document.querySelectorAll('.site-header .user-avatar')) {
+        const copy = avatar.cloneNode(true);
+        copy.classList.remove('settings-avatar');
+        target.replaceWith(copy);
+    }
+    const person = document.querySelector('.account-popover-person');
+    if (person && title) person.querySelector('strong').textContent = title;
+    if (person && email) person.querySelector('span').textContent = email;
+    syncAvatars();
+}
+function initAccountMenu() {
+    document.addEventListener('load', event => {
+        if (event.target.matches?.('img[data-user-avatar]')) settleAvatar(event.target);
+    }, true);
+    document.addEventListener('error', event => {
+        if (event.target.matches?.('img[data-user-avatar]')) settleAvatar(event.target);
+    }, true);
+    document.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-account-open]');
+        const dialog = document.getElementById('header-account-dialog');
+        if (!dialog) return;
+        if (trigger) {
+            if (dialog.open) closeAccountMenu();
+            else {
+                closeSiteMenu({ instant: true, restoreFocus: false });
+                dialog.toggleAttribute('data-scrollbar-gutter', window.innerWidth > document.documentElement.clientWidth);
+                positionAccountMenu();
+                dialog.showModal();
+                trigger.setAttribute('aria-expanded', 'true');
+            }
+        } else if (dialog.open && (event.target === dialog || event.target.closest('[data-account-close], #header-account-dialog a[href]'))) {
+            closeAccountMenu();
+        }
+    });
+    document.addEventListener('close', event => {
+        if (event.target.id === 'header-account-dialog') document.querySelector('[data-account-open]')?.setAttribute('aria-expanded', 'false');
+    }, true);
+    window.addEventListener('resize', () => {
+        if (document.getElementById('header-account-dialog')?.open) positionAccountMenu();
+    });
+    syncAvatars();
+}
 function initSiteMenu() {
     syncSiteMenuTrigger();
     document.addEventListener('click', (event) => {
@@ -1266,7 +1346,7 @@ function initProfileWorkspace() {
             const next=doc.content.querySelector('.settings-workspace');
             if(request!==controller)return false;
             if(!next)throw new Error('Invalid partial');
-            region.replaceChildren(next);snapshots=new WeakMap();initForms();initAuthForms(region);
+            region.replaceChildren(next);syncAccountIdentity(next);snapshots=new WeakMap();initForms();initAuthForms(region);
             if(push&&target.href!==location.href)history.pushState(null,'',target);
             current=target.href;
             if(focus){const heading=region.querySelector('.settings-section-heading h2');if(heading?.getClientRects().length){heading.tabIndex=-1;heading.focus({preventScroll:true});}else region.querySelector('.settings-nav a')?.focus({preventScroll:true});}
@@ -1578,6 +1658,7 @@ function initLegalToc() {
 }
 
 function initPageContent() {
+    syncAvatars();
     initLegalToc();
     initConverter();
     initDealsWorkspace();
@@ -1611,6 +1692,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     const main = document.getElementById('main-content');
     if (!main || !supportedPage(target) || authSubmitting) return;
     if (!skipProfileGuard && profileWorkspace && !profileWorkspace.allowLeave()) return;
+    closeAccountMenu();
     // Guests entering a protected area should see the login shell immediately,
     // not a private orders/wallet placeholder. Let Laravel preserve the intended URL.
     const guestProtected = document.querySelector('.site-header')?.dataset.authenticated === 'false'
@@ -2675,6 +2757,7 @@ function syncWalletBalance() {
         if (span) span.textContent = formatVnd(amount);
         link.setAttribute('aria-label','Số dư khả dụng '+amount.toLocaleString('vi-VN')+' đồng');
     }
+    for (const balance of document.querySelectorAll('[data-account-balance]')) balance.textContent = formatVnd(amount);
 }
 function initWithdrawalFlow() {
     const root = document.querySelector('[data-wallet-root]');
@@ -3329,6 +3412,7 @@ function boot() {
     initAnalytics();
     initInternalAnalytics();
     initSiteMenu();
+    initAccountMenu();
     initPageNavigation();
     NavProgress.init();
     initFlashToasts();

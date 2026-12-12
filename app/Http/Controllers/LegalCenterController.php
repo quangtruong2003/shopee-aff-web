@@ -108,7 +108,7 @@ class LegalCenterController extends Controller
 
         return response()->streamDownload(function () use ($user, $datasets): void {
             $encode = static fn ($data): string => json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-            echo '{"account":'.$encode($user->only(['id', 'name', 'email', 'email_verified_at', 'google_id', 'telegram_id', 'telegram_username', 'pending_balance', 'available_balance', 'bank_code', 'bank_account_number', 'bank_account_name', 'created_at']));
+            echo '{"account":'.$encode($user->only(['id', 'name', 'email', 'email_verified_at', 'google_id', 'google_avatar_url', 'telegram_id', 'telegram_username', 'telegram_avatar_url', 'pending_balance', 'available_balance', 'bank_code', 'bank_account_number', 'bank_account_name', 'created_at']));
             foreach ($datasets as $name => $dataset) {
                 echo ','.$encode($name).':[';
                 $first = true;

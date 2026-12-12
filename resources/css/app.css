@@ -165,10 +165,48 @@ progress::-moz-progress-bar { background: var(--primary); }
     font-size: .79rem;
     font-weight: 650;
 }
-.header-balance { white-space: nowrap; }
+.header-balance { white-space: nowrap; color: var(--foreground); font-size: .82rem; }
+.header-account { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 44px; height: 44px; padding: 3px; border-radius: var(--radius-md); }
+.header-account:hover, .header-account[aria-expanded="true"] { background: var(--muted); }
+.header-account-chevron { display: none; width: 14px; height: 14px; color: var(--muted-foreground); }
+.user-avatar { position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; border-radius: 50%; background: var(--muted); color: var(--foreground); font-size: .95rem; font-weight: 650; }
+.user-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.user-avatar img[data-loaded] { opacity: 1; }
+.header-account-dialog { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: min(85dvh, 680px); padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--card); color: var(--foreground); }
+.header-account-dialog::backdrop { background: rgb(28 25 23 / .42); }
+html:has(.header-account-dialog[open]) { overflow: hidden; }
+html:has(.header-account-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter: stable; }
+.account-popover { padding: 8px 12px max(12px, env(safe-area-inset-bottom, 0px)); }
+.account-popover-identity { display: flex; align-items: center; gap: 12px; padding: 8px 4px 12px; border-bottom: 1px solid var(--border); }
+.account-popover-identity .user-avatar { width: 44px; height: 44px; font-size: 1.15rem; }
+.account-popover-person { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.account-popover-person strong { font-size: .9rem; overflow-wrap: anywhere; }
+.account-popover-person span, .account-popover-person small { font-size: .75rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.account-popover-close { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); }
+.account-popover-close:hover { background: var(--muted); }
+.account-popover-balances { display: grid; padding: 8px 4px; border-bottom: 1px solid var(--border); }
+.account-popover-balance { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; font-size: .78rem; color: var(--muted-foreground); }
+.account-popover-balance strong { color: var(--foreground); white-space: nowrap; font-weight: 650; }
+.account-popover-balance a:hover, a.account-popover-balance:hover strong { color: var(--primary); }
+.account-popover-nav { display: grid; padding-block: 6px; }
+.account-popover-nav a, .account-popover-logout button { min-height: 44px; display: flex; align-items: center; gap: 10px; width: 100%; padding-inline: 9px; border-radius: var(--radius-sm); text-align: left; font-size: .85rem; font-weight: 550; }
+.account-popover-nav a:hover, .account-popover-nav a:focus-visible, .account-popover-logout button:hover { background: var(--muted); }
+.account-popover-logout { border-top: 1px solid var(--border); padding-top: 6px; }
+.account-popover-logout button { color: var(--destructive); }
+@media (min-width: 1280px) {
+    .header-account-chevron { display: block; }
+    .header-account-dialog { inset: var(--account-top, 72px) var(--account-right, 16px) auto auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - var(--account-top, 72px) - 12px); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+    .header-account-dialog::backdrop { background: transparent; }
+    .account-popover { padding: 8px; }
+}
+@media (max-width: 400px) {
+    .header-balance .ui-icon { display: none; }
+    .site-header-inner, .site-header-actions { gap: 4px; }
+    .header-account { padding-inline: 0; }
+}
 .header-link:hover, .header-balance:hover { color: var(--accent-foreground); }
 .header-login.btn { min-height: 44px; padding-inline: 12px; font-size: .79rem; }
-.desktop-nav, .desktop-register, .header-admin, .header-balance { display: none; }
+.desktop-nav, .desktop-register, .header-admin { display: none; }
 
 .site-menu-toggle {
     display: inline-grid;
