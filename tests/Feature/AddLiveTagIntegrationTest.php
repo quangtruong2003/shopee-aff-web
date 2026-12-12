@@ -350,6 +350,51 @@ class AddLiveTagIntegrationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_deals_refreshes_stale_offer_feed_before_display(): void
+    {
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['products' => [['name' => 'Old offer', 'price' => 100000]], 'stale' => true, 'warning' => 'Using cached data - API fetch failed'])
+            ->push(['products' => [['name' => 'Fresh offer', 'price' => 90000]]]);
+
+        $client = app(AddLiveTagClient::class);
+        $feed = $client->getOffers('product', ['limit' => 25]);
+        $this->assertTrue($feed['ok']);
+        $this->assertFalse($feed['stale']);
+        $this->assertNull($feed['warning']);
+        $this->assertSame($feed, $client->getOffers('product', ['limit' => 25], cacheOnly: true));
+        $this->get(route('deals.index', ['partial' => 1]))
+            ->assertOk()->assertDontSee('Đang hiển thị dữ liệu lưu gần đây');
+        Http::assertSentCount(2);
+    }
+
+    public function test_deals_retains_stale_offer_fallback_briefly_and_recovers(): void
+    {
+        $this->freezeTime();
+        config(['shopee.data_api_key' => 'ALT_ENV_KEY']);
+        Http::preventStrayRequests();
+        Http::fakeSequence()
+            ->push(['products' => [['name' => 'Old offer', 'price' => 100000]], 'warning' => 'Using cached data - API fetch failed'])
+            ->pushStatus(503)
+            ->push(['products' => [['name' => 'Fresh offer', 'price' => 90000]]]);
+
+        $client = app(AddLiveTagClient::class);
+        $feed = $client->getOffers('product', ['limit' => 25]);
+        $this->assertTrue($feed['ok']);
+        $this->assertNotNull($feed['warning']);
+        $this->get(route('deals.index', ['partial' => 1]))
+            ->assertOk()->assertSee('Đang hiển thị dữ liệu lưu gần đây');
+        Http::assertSentCount(2);
+
+        $this->travel(61)->seconds();
+        $this->assertFalse($client->getOffers('product', ['limit' => 25], cacheOnly: true)['ok']);
+        $this->get(route('deals.index', ['partial' => 1]))
+            ->assertOk()->assertDontSee('Đang hiển thị dữ liệu lưu gần đây');
+        $this->assertNull($client->getOffers('product', ['limit' => 25])['warning']);
+        Http::assertSentCount(3);
+    }
+
     public function test_deals_page_handles_unconfigured_and_all_four_offers_endpoints(): void
     {
         // Unconfigured key renders clean empty state without outbound HTTP.

@@ -158,8 +158,10 @@ class AddLiveTagClient
 
     public static function isStaleProduct(array $product): bool
     {
+        $warning = $product['warning'] ?? null;
+
         return ($product['stale'] ?? false)
-            || strcasecmp(trim($product['warning'] ?? ''), 'Using cached data - API fetch failed') === 0;
+            || (is_string($warning) && strcasecmp(trim($warning), 'Using cached data - API fetch failed') === 0);
     }
 
     public static function productCacheSeconds(array $product): int
@@ -504,7 +506,7 @@ class AddLiveTagClient
             $query['keyword'] = mb_substr($keyword, 0, 120);
         }
 
-        $cacheKey = 'addlivetag.offers.v1.'.md5($path.'|'.json_encode($query));
+        $cacheKey = 'addlivetag.offers.v2.'.md5($path.'|'.json_encode($query));
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -520,6 +522,15 @@ class AddLiveTagClient
         }
 
         $json = $raw['json'];
+        // A fallback response is not equivalent to a fresh offer feed. Retry once,
+        // but retain the usable fallback if the provider is still unavailable.
+        if (self::isStaleProduct($json) && $this->sourceCooldownRemainingSeconds() === 0) {
+            $retry = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
+            if ($retry['ok'] && ! self::isStaleProduct($retry['json']) && is_array($retry['json'][$listKey] ?? null)) {
+                $raw = $retry;
+                $json = $retry['json'];
+            }
+        }
         $rawItems = is_array($json[$listKey] ?? null) ? $json[$listKey] : [];
         $items = [];
         foreach ($rawItems as $item) {
@@ -545,7 +556,7 @@ class AddLiveTagClient
             'http_status' => $raw['http_status'],
         ];
 
-        Cache::put($cacheKey, $result, $ttl);
+        Cache::put($cacheKey, $result, self::isStaleProduct($result) || ! empty($result['warning']) ? 60 : $ttl);
 
         return $result;
     }

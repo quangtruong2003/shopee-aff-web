@@ -108,3 +108,35 @@ jobs:
           php artisan config:show database.default
       - name: PHPUnit (MariaDB)
         run: php artisan test --compact
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets
+        run: |
+          docker run --rm --network none --volume "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
+            git --redact=100 --gitleaks-ignore-path=/repo/.gitleaksignore --log-opts='--all --full-history' /repo
+      - name: Run static security checks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install --disable-pip-version-check 'semgrep==1.189.0'
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan --config p/default --metrics off --disable-version-check \
+            --strict --error --severity ERROR app routes config bootstrap .github
+          for script in .github/scripts/*.sh; do bash -n "$script"; done
+      - name: Generate dependency SBOM
+        run: |
+          docker run --rm --network none --env SYFT_CHECK_FOR_APP_UPDATE=false --volume "$PWD:/repo:ro" \
+            anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
+            dir:/repo --source-name shopee-aff-web -o cyclonedx-json > sbom.cdx.json
+          jq -e 'any(.components[]; (.purl // "") | startswith("pkg:composer/")) and any(.components[]; (.purl // "") | startswith("pkg:npm/"))' sbom.cdx.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dependency-sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
