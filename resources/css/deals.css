@@ -1397,7 +1397,8 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
 .sp-filter-remove-all { display: inline-flex; align-items: center; min-height: 36px; font-size: .8rem; color: var(--muted-foreground); }
 .sp-filter-remove-all:hover { color: var(--primary); }
 
-/* Sticky controls on touch layouts; desktop product browsing uses an independent result pane. */
+/* Sticky controls on touch layouts; desktop product browsing uses a native independent result pane.
+   Wheel events outside the pane retain the document's native scrolling behavior. */
 .deals-page {
     --deals-header-top: calc(65px + env(safe-area-inset-top, 0px));
     --deals-tab-stack: 45px;

@@ -3192,18 +3192,6 @@ function initDealsWorkspace() {
     const resizeCatalog = () => { sizeDealCatalog(container); observeMore(); };
     window.addEventListener('resize', resizeCatalog, { passive: true, signal: pageLifecycle.signal });
     catalogPaneMedia.addEventListener('change', resizeCatalog, { signal: pageLifecycle.signal });
-    // Desktop browsing has one default wheel destination, even over the filter or page gutters.
-    // The filter remains keyboard/scrollbar accessible on short screens; dialogs scroll normally.
-    window.addEventListener('wheel', event => {
-        if (!catalogPaneMedia.matches || event.defaultPrevented || event.ctrlKey || event.shiftKey || !event.deltaY
-            || document.querySelector('dialog[open], .site-menu[data-open]')) return;
-        const results = container.querySelector('[data-deals-catalog-pane] [data-deals-results]');
-        if (!results || results.contains(event.target)) return;
-        if (!event.cancelable) return;
-        event.preventDefault();
-        const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? results.clientHeight : 1;
-        results.scrollTop += event.deltaY * multiplier;
-    }, { capture: true, passive: false, signal: pageLifecycle.signal });
     function cancelMore() {
         autoPagination?.disconnect();
         autoPagination = null;

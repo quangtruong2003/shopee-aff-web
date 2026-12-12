@@ -1066,56 +1066,40 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         const bounds = await sidebar.boundingBox();
         expect(bounds.y).toBeCloseTo(sortBefore.y, 0);
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
-        await sidebar.hover();
+        await results.hover();
         await page.mouse.wheel(0, 300);
-        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(750);
+        await expect.poll(productScroll).toBeGreaterThan(750);
         expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
-        await search.hover();
-        const beforeWheel = await results.evaluate(el => el.scrollTop);
-        await page.mouse.wheel(0, 300);
-        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(beforeWheel);
-        await results.hover();
-        await page.mouse.wheel(0, 3000);
-        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(750);
-        await results.evaluate(el => el.scrollTop = el.scrollHeight);
+        await results.evaluate(el => { el.scrollTop = el.scrollHeight; });
         await page.mouse.wheel(0, 600);
         expect(await page.evaluate(() => window.scrollY)).toBe(0);
         expect((await sidebar.boundingBox()).y).toBeCloseTo(bounds.y, 0);
-        expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
-        await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
+        await sidebar.evaluate(el => { el.scrollTop = el.scrollHeight; });
         await expect(sidebar.getByRole('button', { name: 'Áp dụng' })).toBeInViewport();
         await expect(sidebar.getByText('Mức 14')).toBeInViewport();
-        for (const [width, height] of [[1366, 768], [1280, 560]]) {
+
+        // Native scroll ownership: header and gutters scroll the document, never the product pane.
+        for (const [width, height] of [[1440, 720], [1366, 768], [1280, 560], [1194, 768], [1024, 768], [1366, 480], [700, 650]]) {
             await page.setViewportSize({ width, height });
-            await results.evaluate(el => { el.scrollTop = 0; });
-            const filterTop = (await sidebar.boundingBox()).y;
-            const filterScroll = await sidebar.evaluate(el => el.scrollTop);
-            await page.mouse.move(2, Math.floor(height / 2));
-            await page.mouse.wheel(0, 500);
-            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-            expect(await sidebar.evaluate(el => el.scrollTop)).toBe(filterScroll);
-            expect((await sidebar.boundingBox()).y).toBeCloseTo(filterTop, 0);
-            expect(await page.evaluate(() => window.scrollY)).toBe(0);
-        }
-        // Desktop browser zoom / narrower windows still route the first wheel from the header or gutter.
-        for (const [width, height] of [[1194, 768], [1024, 768], [1366, 480], [700, 650]]) {
-            await page.setViewportSize({ width, height });
-            await results.evaluate(el => { el.scrollTop = 0; });
             await page.evaluate(() => window.scrollTo(0, 0));
+            await results.evaluate(el => { el.scrollTop = 0; });
             await expect.poll(() => results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('auto');
-            const searchY = (await search.boundingBox()).y;
-            const sortY = (await sort.boundingBox()).y;
-            await page.mouse.move(1, 1);
-            await page.mouse.wheel(0, 350);
-            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-            const firstScroll = await results.evaluate(el => el.scrollTop);
-            await page.mouse.move(width - 2, Math.floor(height / 2));
-            await page.mouse.wheel(0, 350);
-            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(firstScroll);
+            await results.hover();
+            await page.mouse.wheel(0, 250);
+            await expect.poll(productScroll).toBeGreaterThan(0);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);
-            expect((await search.boundingBox()).y).toBeCloseTo(searchY, 0);
-            expect((await sort.boundingBox()).y).toBeCloseTo(sortY, 0);
+            const paneScroll = await productScroll();
+            await page.mouse.move(1, 1);
+            await page.mouse.wheel(0, 150);
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+            expect(await productScroll()).toBe(paneScroll);
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.mouse.move(width - 2, Math.floor(height / 2));
+            await page.mouse.wheel(0, 150);
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+            expect(await productScroll()).toBe(paneScroll);
+            await page.evaluate(() => window.scrollTo(0, 0));
             if (width < 1280) {
                 await root.locator('[data-deals-filter-open]').click();
                 await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
