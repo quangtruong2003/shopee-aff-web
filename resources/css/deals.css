@@ -1396,3 +1396,75 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
 .sp-card-media { display: block; }
 .sp-filter-remove-all { display: inline-flex; align-items: center; min-height: 36px; font-size: .8rem; color: var(--muted-foreground); }
 .sp-filter-remove-all:hover { color: var(--primary); }
+
+/* Keep the catalog controls in view while the document scrolls naturally.
+   No second product scrollbar: Back, load-more and touch scrolling keep working. */
+.deals-page {
+    --deals-header-top: calc(65px + env(safe-area-inset-top, 0px));
+    --deals-tab-stack: 45px;
+    --deals-search-stack: 0px;
+}
+.deals-workspace:has(.sp-search-bar) { --deals-search-stack: 62px; }
+.deals-workspace {
+    --deals-search-top: calc(var(--deals-header-top) + var(--deals-tab-stack) + 8px);
+    --deals-controls-top: calc(var(--deals-search-top) + var(--deals-search-stack));
+}
+.deals-workspace .deals-header-bar {
+    position: sticky;
+    top: var(--deals-header-top);
+    z-index: 15;
+    background: var(--background);
+}
+.deals-workspace .sp-search-bar {
+    position: sticky;
+    top: var(--deals-search-top);
+    z-index: 14;
+    isolation: isolate;
+    background: var(--card);
+}
+.deals-workspace .sp-search-bar::before {
+    content: "";
+    position: absolute;
+    inset: -8px -1px;
+    z-index: -1;
+    border-block: 8px solid var(--background);
+    pointer-events: none;
+}
+.deals-workspace .sp-sort-bar {
+    position: sticky;
+    top: var(--deals-controls-top);
+    z-index: 12;
+    padding-block: 4px;
+    background: var(--background);
+}
+.deals-workspace .sp-main { scroll-margin-top: var(--deals-controls-top); }
+.deals-workspace .sp-card :is(a, button), .deals-workspace .sp-ticket :is(a, button), .deals-workspace .sp-shop-card :is(a, button) {
+    scroll-margin-top: calc(var(--deals-controls-top) + 52px - 84px);
+}
+@media (min-width: 1280px) {
+    .deals-page { --deals-header-top: calc(69px + env(safe-area-inset-top, 0px)); }
+    .deals-workspace .sp-sidebar {
+        position: sticky;
+        top: var(--deals-controls-top);
+        max-height: max(140px, calc(100dvh - var(--deals-controls-top) - 12px - env(safe-area-inset-bottom, 0px)));
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-gutter: stable;
+        padding-right: 4px;
+        background: var(--background);
+    }
+    .deals-workspace .sp-filter-actions {
+        position: sticky;
+        bottom: 0;
+        padding-block: 8px 2px;
+        background: var(--background);
+    }
+}
+/* On short screens prioritize search + sort/filter over the tabs. */
+@media (max-height: 500px) {
+    .deals-page { --deals-tab-stack: 0px; }
+    .deals-workspace .deals-header-bar { position: static; }
+}
+@media print {
+    .deals-workspace :is(.deals-header-bar, .sp-search-bar, .sp-sort-bar, .sp-sidebar, .sp-filter-actions) { position: static; max-height: none; overflow: visible; }
+}

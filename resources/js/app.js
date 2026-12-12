@@ -786,12 +786,17 @@ function updatePageNavigation(url) {
 
 let pageRevealAnimation = null;
 
-function revealPageContent(main) {
+function revealPageContent(main, pending = false) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) {
+        pageRevealAnimation?.cancel();
+        return;
+    }
+    // Fast responses share the running entrance animation instead of flashing twice.
+    if (!pending && pageRevealAnimation?.playState === 'running') return;
     pageRevealAnimation?.cancel();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) return;
-    // No exit animation or artificial wait: the destination stays interactive.
-    pageRevealAnimation = main.animate([{ opacity: 0.88 }, { opacity: 1 }], {
-        duration: 140, easing: 'ease-out',
+    pageRevealAnimation = main.animate([{ opacity: pending ? 0.35 : 0.65 }, { opacity: 1 }], {
+        duration: pending ? 260 : 200,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
 }
 
@@ -891,6 +896,7 @@ function showPageSkeleton(main, target, label = '') {
         if (paste) paste.hidden = !navigator.clipboard?.readText;
     }
     main.replaceChildren(shell);
+    revealPageContent(main, true);
     if (type === 'converter') initCashbackGuide();
     main.setAttribute('aria-busy', 'true');
     main.focus({ preventScroll: true });

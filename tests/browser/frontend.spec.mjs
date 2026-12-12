@@ -1021,6 +1021,79 @@ test('account settings responsive navigation, dirty forms and protected bank det
     await expect(page).toHaveURL(/\/profile/);
 });
 
+test('catalog keeps search and filter controls accessible while browsing a long result list', async ({ page }, testInfo) => {
+    await page.goto('/san-deal-shopee');
+    const root = page.locator('[data-deals-root]');
+    const cards = Array.from({ length: 50 }, (_, i) => `<article class="sp-card" data-deal-card><div class="sp-card-media"></div><div class="sp-card-body"><h3>Sản phẩm ${i + 1}</h3><p>200.000đ</p></div></article>`).join('');
+    const filters = Array.from({ length: 14 }, (_, i) => `<label class="sp-filter-radio"><input type="radio" name="rating_min" value="${i}"> Mức ${i + 1}</label>`).join('');
+    await page.route(/\/san-deal-shopee\?.*partial=1/, route => route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: `<form class="sp-search-bar" action="/san-deal-shopee" role="search"><input class="sp-search-input" name="q" aria-label="Tìm kiếm ưu đãi Shopee"><button class="sp-search-btn">Tìm</button></form>
+            <div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form sp-deals-filter-form" action="/san-deal-shopee"><fieldset>${filters}</fieldset><div class="sp-filter-actions"><button class="btn btn-primary" type="submit">Áp dụng</button></div></form></div></details></aside>
+            <div class="sp-main"><div class="sp-sort-bar"><label for="sticky-sort">Sắp xếp</label><select id="sticky-sort" class="sp-sort-select"><option>Phổ biến</option></select><button type="button" class="sp-filter-trigger btn btn-secondary" data-deals-filter-open hidden>Bộ lọc</button></div>
+            <div class="deals-result-region" data-deals-results><div class="sp-grid">${cards}</div></div></div></div>`,
+    }));
+    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    await expect(root.locator('[data-deal-card]')).toHaveCount(50);
+    const desktop = testInfo.project.name === 'desktop';
+    await page.setViewportSize({ width: desktop ? 1440 : testInfo.project.name === 'tablet' ? 820 : 390, height: 720 });
+    const search = root.locator('.sp-search-bar');
+    const sort = root.locator('.sp-sort-bar');
+    const sidebar = root.locator('.sp-sidebar');
+    await page.evaluate(() => window.scrollTo(0, 450));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(450);
+    const before = await search.boundingBox();
+    const sortBefore = await sort.boundingBox();
+    const cardBefore = await root.locator('.sp-card').nth(10).boundingBox();
+    const headerBottom = await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().bottom);
+    expect(before.y).toBeGreaterThanOrEqual(headerBottom - 1);
+    expect(sortBefore.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+    await page.evaluate(() => window.scrollTo(0, 750));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(750);
+    expect((await search.boundingBox()).y).toBeCloseTo(before.y, 0);
+    expect((await sort.boundingBox()).y).toBeCloseTo(sortBefore.y, 0);
+    expect((await root.locator('.sp-card').nth(10).boundingBox()).y).toBeLessThan(cardBefore.y - 250);
+    if (desktop) {
+        const bounds = await sidebar.boundingBox();
+        expect(bounds.y).toBeCloseTo(sortBefore.y, 0);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
+        await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
+        await expect(sidebar.getByRole('button', { name: 'Áp dụng' })).toBeInViewport();
+        await expect(sidebar.getByText('Mức 14')).toBeInViewport();
+    } else {
+        await root.locator('[data-deals-filter-open]').click();
+        await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeHidden();
+    }
+    await search.getByRole('searchbox').count().then(async count => {
+        const field = count ? search.getByRole('searchbox') : search.getByRole('textbox');
+        await field.fill('áo dài');
+        await expect(field).toHaveValue('áo dài');
+    });
+});
+
+test('page entrance fades immediately and respects reduced motion', async ({ page }) => {
+    await page.goto('/');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const entrance = await page.evaluate(() => {
+        document.querySelector('.desktop-nav a[href*="san-deal-shopee"]').click();
+        const main = document.getElementById('main-content');
+        const animation = main.getAnimations()[0];
+        return { busy: main.getAttribute('aria-busy'), keyframes: animation?.effect.getKeyframes().map(frame => Number(frame.opacity)), duration: animation?.effect.getTiming().duration };
+    });
+    expect(entrance).toEqual({ busy: 'true', keyframes: [0.35, 1], duration: 260 });
+    await expect(page.locator('[data-deals-root]')).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await page.evaluate(() => {
+        document.querySelector('.desktop-nav a[href*="ma-giam-gia-shopee"]').click();
+        const main = document.getElementById('main-content');
+        return { busy: main.getAttribute('aria-busy'), animations: main.getAnimations().length };
+    });
+    expect(reduced).toEqual({ busy: 'true', animations: 0 });
+    await expect(page.locator('[data-voucher-root]')).toBeVisible();
+});
+
 test('deal preview, load more and restoration preserve product state', async ({ page }) => {
     await page.goto('/san-deal-shopee');
     const root = page.locator('[data-deals-root]');
