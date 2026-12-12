@@ -39,7 +39,7 @@ class SeoManager
     public function override(Request $request): ?SeoMetadata
     {
         $route = $request->route()?->getName();
-        if (! isset(config('seo.pages')[$route]['title'])) {
+        if (! isset(config('seo.pages')[$route])) {
             return null;
         }
         if (! $request->attributes->has('seo_override')) {
@@ -144,7 +144,7 @@ class SeoManager
         $schema = [];
         $article = $request->attributes->get('seo_article');
         $product = $request->attributes->get('seo_product');
-        $override = $this->override($request);
+        $override = isset($page['title']) ? $this->override($request) : null;
 
         if ($indexable && $request->routeIs('converter.index')) {
             $schema = [

@@ -36,7 +36,7 @@ class SeoExpansionTest extends TestCase
     public function test_dynamic_sitemap_groups_respect_noindex_overrides(): void
     {
         $category = ArticleCategory::factory()->create();
-        Article::factory()->published()->create(['article_category_id' => $category->id]);
+        $article = Article::factory()->published()->create(['article_category_id' => $category->id]);
         ProductSeoSnapshot::factory()->create();
         $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()
             ->assertSee('sitemap-articles.xml')->assertSee('sitemap-categories.xml')->assertSee('sitemap-products.xml');
@@ -45,6 +45,8 @@ class SeoExpansionTest extends TestCase
         }
         $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()
             ->assertDontSee('sitemap-articles.xml')->assertDontSee('sitemap-categories.xml')->assertDontSee('sitemap-products.xml');
+        $this->get('https://hoantienshopee.online/huong-dan/'.$article->slug)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
+        $this->get('https://hoantienshopee.online/huong-dan/danh-muc/'.$category->slug)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
         foreach (['articles', 'categories', 'products'] as $group) {
             $this->get('https://hoantienshopee.online/sitemap-'.$group.'.xml')->assertNotFound();
         }
