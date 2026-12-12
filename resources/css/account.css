@@ -81,6 +81,11 @@
 .auth-divider::before, .auth-divider::after { height: 1px; flex: 1; background: var(--border); content: ""; }
 .auth-telegram { display: grid; min-width: 0; justify-items: center; }
 .auth-telegram iframe { max-width: 100%; }
+.auth-telegram-options { min-width: 0; }
+.auth-telegram-trigger { list-style: none; cursor: pointer; }
+.auth-telegram-trigger::-webkit-details-marker { display: none; }
+.auth-telegram-trigger::marker { content: ""; }
+.auth-telegram-panel { display: grid; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid var(--border); border-radius: 4px; }
 .auth-switch { border-top: 1px solid var(--border); padding-top: 14px; color: var(--muted-foreground); font-size: .84rem; }
 
 /* ==========================================================================
@@ -1457,8 +1462,8 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 .auth-layout .auth-switch { text-align:center; padding-top:14px; }
 .auth-providers { gap:9px; }
 .provider-logo { width:20px; height:20px; flex:none; object-fit:contain; display:inline-block; }
-.auth-google { background:#fff!important; border-color:#747775!important; color:#1f1f1f!important; gap:10px; font-weight:500; }
-.auth-google:hover { background:#f8faff!important; }
+.auth-google, .auth-telegram-trigger { background:#fff!important; border-color:#747775!important; color:#1f1f1f!important; gap:10px; font-weight:500; }
+.auth-google:hover, .auth-telegram-trigger:hover { background:#f8faff!important; }
 .auth-input-wrap { position:relative; min-width:0; }
 .auth-input-wrap:has([data-auth-toggle]) .field-input { padding-right:48px; }
 .auth-password-toggle { position:absolute; right:1px; top:1px; bottom:1px; width:44px; min-height:0!important; height:auto; color:var(--muted-foreground); padding:0; }
@@ -1488,4 +1493,4 @@ body:has(#main-content .stone-auth) .auth-header-help { display:inline-flex; ali
 
 .auth-field .field-input { font-size:16px; min-height:44px; }
 
-.auth-google { font-family:'Google Sans',Roboto,'Be Vietnam Pro',sans-serif; font-size:14px; padding-inline:12px; }
+.auth-google, .auth-telegram-trigger { font-size:14px; padding-inline:12px; }

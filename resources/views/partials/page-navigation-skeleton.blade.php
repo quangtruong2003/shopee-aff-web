@@ -62,7 +62,8 @@
                 <header class="auth-heading"><h1 class="page-title">{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
                 <div class="commerce-form">
                     @if(app(\App\Models\AppSetting::class)->isGoogleConfigured())<span class="btn btn-secondary auth-google"><x-provider-logo provider="google" /> Tiếp tục với Google</span>@endif
-                    @if(app(\App\Models\AppSetting::class)->isTelegramWidgetEnabled())<span class="btn btn-secondary"><x-provider-logo provider="telegram" /> Tiếp tục với Telegram</span>@endif
+                    @if(app(\App\Models\AppSetting::class)->isTelegramWidgetEnabled())<span class="btn btn-secondary auth-telegram-trigger"><x-provider-logo provider="telegram" /> Tiếp tục với Telegram</span>@endif
+                    @if(app(\App\Models\AppSetting::class)->isGoogleConfigured() || app(\App\Models\AppSetting::class)->isTelegramWidgetEnabled())<p class="auth-divider"><span>Hoặc dùng email</span></p>@endif
                     @foreach($kind === 'login' ? ['Email','Mật khẩu'] : ['Tên hiển thị','Email','Mật khẩu','Xác nhận mật khẩu'] as $label)<div class="form-field"><label>{{ $label }}</label><input class="field-input" disabled></div>@endforeach
                     @if($kind === 'login')<label class="check-field"><input type="checkbox" disabled><span>Ghi nhớ đăng nhập</span></label>@endif
                     <button class="btn btn-primary w-full" disabled>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</button>

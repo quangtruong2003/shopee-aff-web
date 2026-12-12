@@ -152,12 +152,18 @@ class FrontendAndAuthTest extends TestCase
         ]);
         AppSetting::current()->update(['telegram_bot_username' => 'HoanTienTestBot']);
 
-        $this->get(route('login'))
-            ->assertOk()
-            ->assertSee('Tiếp tục với Google')
-            ->assertSee('brand/google-g.png')
-            ->assertSee('brand/telegram.svg')
-            ->assertSee('data-telegram-login="HoanTienTestBot"', false);
+        foreach (['login', 'register'] as $route) {
+            $this->get(route($route))
+                ->assertOk()
+                ->assertSee('Tiếp tục với Google')
+                ->assertSee('Tiếp tục với Telegram')
+                ->assertSee('brand/google-g.png')
+                ->assertSee('brand/telegram.svg')
+                ->assertSee('<details class="auth-telegram-options" data-telegram-options>', false)
+                ->assertSee('data-telegram-widget-template', false)
+                ->assertSee('data-telegram-login="HoanTienTestBot"', false)
+                ->assertSee('https://t.me/HoanTienTestBot', false);
+        }
     }
 
     public function test_email_password_register_login_and_logout_flow(): void
