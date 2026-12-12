@@ -1463,16 +1463,35 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
         background: var(--background);
     }
 }
-@media (min-width: 1280px) and (min-height: 600px) {
+@media (min-width: 1280px) and (min-height: 500px) {
+    .site-main:has(.sp-deals-enhanced [data-deals-catalog-pane]) {
+        padding-block: 12px 16px;
+    }
+    .sp-deals-enhanced:has([data-deals-catalog-pane]) .deals-intro {
+        margin-bottom: 10px;
+        align-items: center;
+        gap: 6px 16px;
+    }
+    .sp-deals-enhanced:has([data-deals-catalog-pane]) .deals-intro .page-title { font-size: 1.35rem; }
+    .sp-deals-enhanced:has([data-deals-catalog-pane]) .deals-intro .page-description { margin-top: 2px; font-size: .78rem; }
+    .sp-deals-enhanced:has([data-deals-catalog-pane]) .deals-workspace { gap: 8px; }
+    .sp-deals-enhanced:has([data-deals-catalog-pane]) .sp-search-bar { margin-bottom: 10px; }
+    .sp-deals-enhanced [data-deals-catalog-pane] .sp-filter-trigger { display: none; }
+    .sp-deals-enhanced [data-deals-catalog-pane] .sp-deals-filter-form fieldset.sp-filter-group {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 4px;
+    }
+    .sp-deals-enhanced [data-deals-catalog-pane] .sp-filter-radio { gap: 5px; font-size: .78rem; }
     .sp-deals-enhanced .sp-storefront[data-deals-catalog-pane] {
-        height: max(260px, calc(100dvh - var(--deals-catalog-top, 260px) - 16px));
+        height: max(160px, calc(100dvh - var(--deals-catalog-top, 260px) - 16px));
         align-items: stretch;
     }
     .sp-deals-enhanced [data-deals-catalog-pane] > .sp-sidebar {
-        position: relative;
-        top: auto;
+        position: sticky;
+        top: var(--deals-controls-top);
         align-self: start;
         max-height: 100%;
+        overscroll-behavior: contain;
     }
     .sp-deals-enhanced [data-deals-catalog-pane] > .sp-main {
         display: flex;

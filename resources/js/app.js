@@ -302,7 +302,7 @@ const ajaxControllers = new Map();
 const dealsSnapshots = new Map();
 let dealsViewUrl = '';
 
-const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 600px)');
+const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 500px)');
 function sizeDealCatalog(root) {
     const storefront = root.querySelector('.sp-storefront:has(> .sp-main > [data-deals-results])');
     if (!storefront) return;
@@ -311,6 +311,8 @@ function sizeDealCatalog(root) {
     storefront.style.setProperty('--deals-catalog-top', top + 'px');
     const results = storefront.querySelector('[data-deals-results]');
     if (root.hasAttribute('data-deals-root')) {
+        const sidebar = storefront.querySelector('.sp-sidebar');
+        if (sidebar) sidebar.tabIndex = catalogPaneMedia.matches ? 0 : -1;
         results.tabIndex = 0;
         results.setAttribute('role', 'region');
         results.setAttribute('aria-label', 'Danh sách sản phẩm');
@@ -3190,6 +3192,20 @@ function initDealsWorkspace() {
     const resizeCatalog = () => { sizeDealCatalog(container); observeMore(); };
     window.addEventListener('resize', resizeCatalog, { passive: true, signal: pageLifecycle.signal });
     catalogPaneMedia.addEventListener('change', resizeCatalog, { signal: pageLifecycle.signal });
+    // Desktop browsing has one default wheel destination, even over the filter or page gutters.
+    // The filter remains keyboard/scrollbar accessible on short screens; dialogs scroll normally.
+    window.addEventListener('wheel', event => {
+        if (!catalogPaneMedia.matches || event.defaultPrevented || event.ctrlKey || event.shiftKey || !event.deltaY
+            || document.querySelector('dialog[open], .site-menu[data-open]')) return;
+        const results = container.querySelector('[data-deals-catalog-pane] [data-deals-results]');
+        if (!results || event.target.closest?.('.site-footer') || results.contains(event.target)) return;
+        const bounds = results.getBoundingClientRect();
+        if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+        if (!event.cancelable) return;
+        event.preventDefault();
+        const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? results.clientHeight : 1;
+        results.scrollTop += event.deltaY * multiplier;
+    }, { passive: false, signal: pageLifecycle.signal });
     function cancelMore() {
         autoPagination?.disconnect();
         autoPagination = null;

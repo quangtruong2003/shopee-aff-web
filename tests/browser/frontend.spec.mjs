@@ -1066,6 +1066,15 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         const bounds = await sidebar.boundingBox();
         expect(bounds.y).toBeCloseTo(sortBefore.y, 0);
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
+        await sidebar.hover();
+        await page.mouse.wheel(0, 300);
+        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(750);
+        expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        await search.hover();
+        const beforeWheel = await results.evaluate(el => el.scrollTop);
+        await page.mouse.wheel(0, 300);
+        await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(beforeWheel);
         await results.hover();
         await page.mouse.wheel(0, 3000);
         await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(750);
@@ -1077,6 +1086,19 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
         await expect(sidebar.getByRole('button', { name: 'Áp dụng' })).toBeInViewport();
         await expect(sidebar.getByText('Mức 14')).toBeInViewport();
+        for (const [width, height] of [[1366, 768], [1280, 560]]) {
+            await page.setViewportSize({ width, height });
+            await results.evaluate(el => { el.scrollTop = 0; });
+            const filterTop = (await sidebar.boundingBox()).y;
+            const filterScroll = await sidebar.evaluate(el => el.scrollTop);
+            await page.mouse.move(2, Math.floor(height / 2));
+            await page.mouse.wheel(0, 500);
+            await expect.poll(() => results.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+            expect(await sidebar.evaluate(el => el.scrollTop)).toBe(filterScroll);
+            expect((await sidebar.boundingBox()).y).toBeCloseTo(filterTop, 0);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        }
+        await page.setViewportSize({ width: 1440, height: 720 });
     } else {
         await root.locator('[data-deals-filter-open]').click();
         await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
