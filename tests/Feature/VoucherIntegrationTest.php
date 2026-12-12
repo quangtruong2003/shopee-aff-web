@@ -38,7 +38,11 @@ class VoucherIntegrationTest extends TestCase
         $this->assertDatabaseCount('voucher_feeds', 2);
         $this->get(route('vouchers.index'))->assertOk()->assertSee('SAVE10')->assertSee('NEXT10')->assertSee('UNKNOWN10')->assertDontSee('OLD10')->assertDontSee('external.example');
         $this->get(route('vouchers.index', ['status' => 'active']))->assertOk()->assertSee('SAVE10')->assertDontSee('UNKNOWN10')->assertDontSee('NEXT10');
-        $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('UNKNOWN10')->assertDontSee('SAVE10');
+        $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('UNKNOWN10')->assertDontSee('SAVE10')
+            ->assertSee('voucher-ticket-compact')
+            ->assertSee('data-copy-text="UNKNOWN10"', false)
+            ->assertDontSee('Chưa có thông tin ưu đãi')
+            ->assertDontSee('Chưa xác minh thời hạn');
         $this->get(route('vouchers.index', ['status' => 'expired']))->assertOk()->assertSee('OLD10')->assertDontSee('SAVE10');
         $this->get(route('vouchers.index', ['q' => 'NEXT10']))->assertOk()->assertSee('NEXT10')->assertDontSee('SAVE10');
         Http::assertSentCount(3);

@@ -1392,7 +1392,7 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 .settings-identity { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border); background:var(--card); border-radius:6px; min-width:0; }
 .settings-identity > div { min-width:0; overflow-wrap:anywhere; }
 .settings-identity strong { font-size:.95rem; font-weight:650; }
-.settings-identity p { font-size:.75rem; color:var(--muted-foreground); }
+.settings-identity p { font-size:.8125rem; text-wrap:balance; color:var(--muted-foreground); }
 .settings-avatar { width:44px; height:44px; display:grid; flex:none; place-items:center; border-radius:50%; background:var(--muted); color:var(--muted-foreground); font-weight:650; font-size:1.2rem; }
 .settings-nav { display:grid; border:1px solid var(--border); border-radius:4px; overflow:hidden; background:var(--card); }
 .settings-nav a { min-height:62px; display:flex; align-items:center; gap:10px; padding:10px 12px; text-decoration:none; color:var(--foreground); min-width:0; }
@@ -1404,11 +1404,11 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 .settings-nav small { font-size:.72rem; color:var(--muted-foreground); line-height:1.4; }
 .settings-nav-arrow { width:14px!important; height:14px!important; }
 .settings-logout .btn { width:100%; justify-content:start; padding-inline:12px; }
-.settings-content { min-width:0; display:grid; gap:16px; max-width:640px; }
+.settings-content { min-width:0; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
 .settings-section-heading h2 { font-size:1.2rem; font-weight:650; }
 .settings-section-heading p { color:var(--muted-foreground); font-size:.82rem; margin-top:4px; }
 .settings-card { border:1px solid var(--border); background:var(--card); border-radius:4px; padding:16px; display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
-.settings-card h3 { font-size:.94rem; font-weight:650; }
+.settings-card h3, .settings-card .settings-name-label { font-size:.94rem; font-weight:650; }
 .settings-card h4 { font-size:.84rem; font-weight:600; }
 .settings-card-lead { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:8px; }
 .settings-card .commerce-form { display:grid; gap:12px; min-width:0; }
@@ -1437,7 +1437,7 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 .settings-back { display:inline-flex; align-items:center; min-height:44px; }
 .settings-loading [data-shell-profile-content] { display:grid; gap:16px; }
 @media(min-width:1024px) {
- .stone-settings .settings-workspace { grid-template-columns:220px minmax(0,1fr); gap:24px; }
+ .stone-settings .settings-workspace { grid-template-columns:280px minmax(0,1fr); gap:24px; }
  .settings-identity { padding:10px; }
  .settings-nav { border:0; background:transparent; gap:4px; }
  .settings-nav a { min-height:44px; border-radius:4px; }
@@ -1448,7 +1448,6 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 @media(max-width:1023px) {
  .settings-workspace[data-profile-section="overview"] .settings-content { display:none; }
  .settings-workspace:not([data-profile-section="overview"]) .settings-sidebar { display:none; }
- .settings-content { max-width:none; }
 }
 @media(max-width:359px) { .settings-card { padding:12px; } .settings-actions > .btn { flex:1; } .stone-settings { gap:16px; } }
 

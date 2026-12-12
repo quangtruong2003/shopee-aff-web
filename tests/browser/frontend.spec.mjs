@@ -441,7 +441,7 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        expect(await root.locator('.voucher-grid').evaluate(n => window.getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(width < 640 ? 1 : width < 1024 ? 2 : 3);
+        expect(await root.locator('.voucher-grid').evaluate(n => window.getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : 2);
     }
     await page.setViewportSize(originalViewport);
     await root.locator('[data-voucher-category="shipping"]').click();
