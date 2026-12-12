@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\RecoveryController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
+use App\Http\Controllers\InternalAnalyticsController;
 use App\Http\Controllers\LinkConverterController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductHistoryController;
@@ -16,6 +17,8 @@ use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/analytics/internal', [InternalAnalyticsController::class, 'store'])->middleware('throttle:120,1,internal-analytics')->name('analytics.internal');
+Route::get('/analytics/consent/status', [SeoConversionController::class, 'status'])->middleware('throttle:30,1,analytics-status')->name('analytics.status');
 Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
 Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
 

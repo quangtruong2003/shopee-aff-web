@@ -20,28 +20,36 @@ class SeoConversionTracker
 
     public function __construct(private SeoManager $seo) {}
 
-    public function grant(Request $request, string $clientId, ?string $sessionId = null): void
+    public function grant(Request $request, string $clientId, ?string $sessionId = null, ?int $expiresAt = null): ?int
     {
         $consent = $this->currentConsent($request);
+        $deadline = min($expiresAt ?? now()->addDays(90)->timestamp, now()->addDays(90)->timestamp, $consent ? CarbonImmutable::parse($consent->expires_at)->timestamp : PHP_INT_MAX);
+        if ($deadline <= now()->timestamp) {
+            $this->revoke($request);
+
+            return null;
+        }
         $validSession = $sessionId !== null && (int) $sessionId <= now()->timestamp && (int) $sessionId >= now()->subHours(24)->timestamp;
         $session = [
             'session_id' => $validSession ? Crypt::encryptString($sessionId) : null,
             'session_observed_at' => $validSession ? now() : null,
         ];
         if ($consent && Crypt::decryptString($consent->client_id) === $clientId) {
-            DB::table('seo_analytics_consents')->where('id', $consent->id)->whereNotNull('client_id')->update($session + ['updated_at' => now()]);
+            DB::table('seo_analytics_consents')->where('id', $consent->id)->whereNotNull('client_id')->update($session + ['expires_at' => CarbonImmutable::createFromTimestamp($deadline, config('app.timezone')), 'updated_at' => now()]);
 
-            return;
+            return $deadline;
         }
         if ($consent) {
             $this->revoke($request);
         }
         $id = (string) Str::uuid();
         DB::table('seo_analytics_consents')->insert([
-            'id' => $id, 'client_id' => Crypt::encryptString($clientId), 'expires_at' => now()->addDays(90),
+            'id' => $id, 'client_id' => Crypt::encryptString($clientId), 'expires_at' => CarbonImmutable::createFromTimestamp($deadline, config('app.timezone')),
             'created_at' => now(), 'updated_at' => now(),
         ] + $session);
-        Cookie::queue(self::COOKIE, $id, 90 * 24 * 60, '/', null, true, true, false, 'lax');
+        Cookie::queue(self::COOKIE, $id, max(1, (int) ceil(($deadline - now()->timestamp) / 60)), '/', null, true, true, false, 'lax');
+
+        return $deadline;
     }
 
     public function revoke(Request $request): void
@@ -57,7 +65,7 @@ class SeoConversionTracker
     public function currentConsent(Request $request): ?object
     {
         $id = $request->cookie(self::COOKIE);
-        if (! $this->seo->analyticsId($request) || ! is_string($id) || ! Str::isUuid($id)) {
+        if ($request->cookie('seo_analytics_optout') === '1' || ! $this->seo->analyticsId($request) || ! is_string($id) || ! Str::isUuid($id)) {
             return null;
         }
 

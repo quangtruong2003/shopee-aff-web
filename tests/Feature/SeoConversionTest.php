@@ -61,6 +61,32 @@ class SeoConversionTest extends TestCase
         $this->assertDatabaseHas('seo_conversion_events', ['event_name' => 'sign_up', 'state' => 'revoked']);
     }
 
+    public function test_browser_optout_blocks_capture_and_grant_before_server_revocation(): void
+    {
+        $id = $this->consent();
+        $request = Request::create(self::ORIGIN.'/', 'GET', [], [SeoConversionTracker::COOKIE => $id, 'seo_analytics_optout' => '1']);
+        app(SeoConversionTracker::class)->capture($request, 'sign_up', 42);
+        $this->assertDatabaseCount('seo_conversion_events', 0);
+        $this->withCookie(SeoConversionTracker::COOKIE, $id)->withUnencryptedCookie('seo_analytics_optout', '1')->postJson(self::ORIGIN.'/analytics/consent', ['granted' => true, 'client_id' => '123.456'])->assertConflict();
+        $this->withCookie(SeoConversionTracker::COOKIE, $id)->withUnencryptedCookie('seo_analytics_optout', '1')->postJson(self::ORIGIN.'/analytics/consent', ['granted' => false])->assertNoContent();
+        $this->assertDatabaseHas('seo_analytics_consents', ['id' => $id, 'client_id' => null]);
+    }
+
+    public function test_consent_deadline_is_not_extended_by_a_new_client_or_session(): void
+    {
+        $this->freezeTime();
+        $deadline = now()->addDays(5)->timestamp;
+        $this->postJson(self::ORIGIN.'/analytics/consent', ['granted' => true, 'client_id' => '123.456', 'expires_at' => $deadline])->assertNoContent()->assertHeader('X-Analytics-Expires-At', (string) $deadline);
+        $id = DB::table('seo_analytics_consents')->value('id');
+        $this->withCookie(SeoConversionTracker::COOKIE, $id)->getJson(self::ORIGIN.'/analytics/consent/status')->assertOk()->assertJsonPath('expires_at', $deadline);
+        $this->withCookie(SeoConversionTracker::COOKIE, $id)->postJson(self::ORIGIN.'/analytics/consent', ['granted' => true, 'client_id' => '555.666', 'expires_at' => now()->addDays(90)->timestamp])->assertNoContent()->assertHeader('X-Analytics-Expires-At', (string) $deadline);
+        $replacement = DB::table('seo_analytics_consents')->whereNotNull('client_id')->value('id');
+        $this->travel(6)->days();
+        $this->withCookie(SeoConversionTracker::COOKIE, $replacement)->getJson(self::ORIGIN.'/analytics/consent/status')->assertOk()->assertJsonPath('expires_at', null);
+        $this->withCookie(SeoConversionTracker::COOKIE, $replacement)->postJson(self::ORIGIN.'/analytics/consent', ['granted' => true, 'client_id' => '555.666', 'expires_at' => $deadline])->assertNoContent()->assertHeader('X-Analytics-Expires-At', '0');
+        $this->assertSame(0, DB::table('seo_analytics_consents')->whereNotNull('client_id')->count());
+    }
+
     public function test_registration_requires_consent_and_records_success_only(): void
     {
         $id = $this->consent();
