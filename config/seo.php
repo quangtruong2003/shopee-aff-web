@@ -2,6 +2,13 @@
 
 return [
     'origin' => 'https://hoantienshopee.online',
+    // Public contact and editorial information approved by the site operator.
+    'identity' => [
+        'operator' => 'Nguyễn Quang Trường',
+        'author' => 'Nguyễn Quang Trường',
+        'email' => 'nguyentruongk530042003@gmail.com',
+        'zalo_number' => '0947890450',
+    ],
     'google_verification' => env('GOOGLE_SITE_VERIFICATION'),
     'bing_verification' => env('BING_SITE_VERIFICATION'),
     'product_sync_enabled' => env('SEO_PRODUCT_SYNC_ENABLED', false),

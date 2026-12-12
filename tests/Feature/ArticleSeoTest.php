@@ -57,6 +57,41 @@ class ArticleSeoTest extends TestCase
             ->assertDontSee('href="javascript:', false);
     }
 
+    public function test_public_identity_and_contact_links_match_structured_data(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['seo.identity.operator' => 'Site operator', 'seo.identity.author' => 'Site author', 'seo.identity.email' => 'support@example.com', 'seo.identity.zalo_number' => '0900000000']);
+        $origin = 'https://hoantienshopee.online';
+        $this->get($origin.'/gioi-thieu')->assertOk()
+            ->assertSee('Site operator')->assertSee('Site author')
+            ->assertSee('id="nguoi-phu-trach"', false)
+            ->assertSee('"@type":"AboutPage"', false);
+        $this->get($origin.'/lien-he')->assertOk()
+            ->assertSee('mailto:support@example.com', false)
+            ->assertSee('https://zalo.me/0900000000', false)
+            ->assertSee('"@type":"ContactPage"', false);
+        $this->get($origin.'/')->assertOk()
+            ->assertSee('"contactPoint":', false)
+            ->assertSee('"email":"support@example.com"', false);
+    }
+
+    public function test_unsigned_article_uses_site_author_but_explicit_author_is_preserved(): void
+    {
+        $this->app->instance('env', 'production');
+        config(['seo.identity.author' => 'Site author']);
+        Article::factory()->published()->create(['slug' => 'unsigned-guide', 'author_name' => null]);
+        Article::factory()->published()->create(['slug' => 'guest-guide', 'author_name' => 'Guest author']);
+        $origin = 'https://hoantienshopee.online';
+        $this->get($origin.'/huong-dan/unsigned-guide')->assertOk()
+            ->assertSee('Site author')->assertSee('#nguoi-phu-trach', false)
+            ->assertSee('"author":{"@type":"Person"', false)
+            ->assertSee('Xuất bản')->assertSee('Cập nhật');
+        $this->get($origin.'/huong-dan/guest-guide')->assertOk()
+            ->assertSee('Guest author')
+            ->assertSee('"author":{"@type":"Person","name":"Guest author"}', false)
+            ->assertDontSee('Site author');
+    }
+
     public function test_article_admin_is_restricted_to_admin_users(): void
     {
         $this->actingAs(User::factory()->create(['is_admin' => false]))

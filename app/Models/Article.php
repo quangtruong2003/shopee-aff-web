@@ -34,6 +34,11 @@ class Article extends Model
         });
     }
 
+    public function publicAuthorName(): string
+    {
+        return filled($this->author_name) ? $this->author_name : config('seo.identity.author');
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(ArticleCategory::class, 'article_category_id');
