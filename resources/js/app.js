@@ -1040,6 +1040,7 @@ function initVoucherWorkspace() {
                 delete label.dataset.originalLabel;
                 termsActions.append(copy);
             }
+            termsDialog.toggleAttribute('data-scrollbar-gutter', window.innerWidth > document.documentElement.clientWidth);
             termsDialog.showModal();
             termsContent.scrollTop = 0;
             return;

@@ -431,7 +431,7 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     await expect(dialog.getByText('Điều kiện thử nghiệm', { exact: true })).toBeVisible();
     await expect(dialog.getByText(/Đơn tối thiểu 200.000đ/)).toHaveCount(0);
     await expect(dialog.getByText('200.000đ', { exact: true })).toBeVisible();
-    expect((await first.boundingBox()).height).toBe(initialCard.height);
+    expect(await first.boundingBox()).toEqual(initialCard);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await dialog.getByRole('button', { name: 'Sao chép mã BROWSER01' }).click();
     await expect(dialog.locator('[data-copy-label]')).toHaveText('Đã sao chép');

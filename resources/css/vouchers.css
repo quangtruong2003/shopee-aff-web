@@ -97,8 +97,8 @@
 .voucher-terms .ui-icon, .voucher-terms-trigger .ui-icon { width:16px; height:16px; }
 .voucher-terms[open] summary .ui-icon { transform:rotate(180deg); }
 
-html:has([data-voucher-root]) { scrollbar-gutter:stable; }
 html:has(.voucher-terms-dialog[open]) { overflow:hidden; }
+html:has(.voucher-terms-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter:stable; }
 .voucher-terms-dialog {
     position:fixed;
     inset:0;
