@@ -24,6 +24,7 @@
     @auth
         <section class="legal-panel space-y-3">
             <h2 class="section-title">Chấp thuận điều khoản</h2>
+            <p class="field-hint">Bạn có thể xem và xác nhận tại đây nếu muốn. Không cần xác nhận lại để đăng nhập hoặc tạo link.</p>
             <p>Phiên bản hiện tại: {{ $terms->version }}. <a class="text-link" href="{{ route('seo.terms') }}">Đọc điều khoản</a></p>
             @if($accepted->has($terms->id))
                 <p>Đã xác nhận phiên bản hiện tại.</p>

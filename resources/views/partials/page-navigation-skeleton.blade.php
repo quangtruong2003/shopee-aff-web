@@ -63,16 +63,29 @@
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
                 <header class="auth-heading"><h1 class="page-title">{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
+                @php($shellSocial = $setting->isGoogleConfigured() || $setting->isTelegramWidgetEnabled())
+                @if($shellSocial)
+                    <div class="auth-providers">
+                        @if($setting->isGoogleConfigured())<button type="button" class="btn btn-secondary auth-google w-full" disabled><x-provider-logo provider="google" /><span>Tiếp tục với Google</span></button>@endif
+                        @if($setting->isTelegramWidgetEnabled())<button type="button" class="btn btn-secondary auth-telegram-trigger w-full" disabled><x-provider-logo provider="telegram" /><span>Tiếp tục với Telegram</span></button>@endif
+                        <p class="auth-divider"><span>Hoặc dùng email</span></p>
+                    </div>
+                @endif
                 <div class="commerce-form">
-                    @if(app(\App\Models\AppSetting::class)->isGoogleConfigured())<span class="btn btn-secondary auth-google"><x-provider-logo provider="google" /> Tiếp tục với Google</span>@endif
-                    @if(app(\App\Models\AppSetting::class)->isTelegramWidgetEnabled())<span class="btn btn-secondary auth-telegram-trigger"><x-provider-logo provider="telegram" /> Tiếp tục với Telegram</span>@endif
-                    @if(app(\App\Models\AppSetting::class)->isGoogleConfigured() || app(\App\Models\AppSetting::class)->isTelegramWidgetEnabled())<p class="auth-divider"><span>Hoặc dùng email</span></p>@endif
-                    @foreach($kind === 'login' ? ['Email','Mật khẩu'] : ['Tên hiển thị','Email','Mật khẩu','Xác nhận mật khẩu'] as $label)<div class="form-field"><label>{{ $label }}</label><input class="field-input" disabled></div>@endforeach
-                    @if($kind === 'register')<label class="flex items-start gap-2"><input type="checkbox" disabled><span>Tôi đã đọc và đồng ý với Điều khoản sử dụng. Tôi đã được thông báo về Chính sách bảo mật.</span></label>@endif
-                    @if($kind === 'login')<label class="check-field"><input type="checkbox" disabled><span>Ghi nhớ đăng nhập</span></label>@endif
+                    @if($kind === 'register')<x-auth-field id="register_name" name="name" label="Tên hiển thị" :shell="true" />@endif
+                    <x-auth-field :id="$kind.'_email'" name="email" label="Email" type="email" :shell="true" />
+                    <x-auth-field :id="$kind.'_password'" name="password" label="Mật khẩu" type="password" :hint="$kind === 'register' ? 'Tối thiểu 15 ký tự. Có thể dùng một cụm từ dài dễ nhớ.' : null" :shell="true" />
+                    @if($kind === 'register')
+                        <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" :shell="true" />
+                        <label class="flex items-start gap-2"><input type="checkbox" disabled><span>Tôi đã đọc và đồng ý với Điều khoản sử dụng {{ \App\Models\LegalDocument::current('terms')->version }}. Tôi đã được thông báo về Chính sách bảo mật.</span></label>
+                    @else
+                        <div class="auth-options"><label class="check-field"><input type="checkbox" disabled><span>Ghi nhớ đăng nhập</span></label><span class="text-link">Quên mật khẩu?</span></div>
+                    @endif
                     <button class="btn btn-primary w-full" disabled>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</button>
                 </div>
-                <p class="auth-switch">{{ $kind === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?' }} <span class="text-link">{{ $kind === 'login' ? 'Đăng ký miễn phí' : 'Đăng nhập' }}</span></p>
+                @if($kind === 'login')<p class="auth-switch">Chưa có tài khoản? <span class="text-link">Đăng ký miễn phí</span></p>@endif
+                @if($shellSocial)<p class="field-hint text-center">Khi tạo tài khoản qua Google hoặc Telegram, bạn sử dụng dịch vụ theo <span class="text-link">Điều khoản</span>. @if($kind === 'login')Xem cách dữ liệu được xử lý tại <span class="text-link">Chính sách bảo mật</span>.@else Xem <span class="text-link">Chính sách bảo mật</span> để biết cách dữ liệu được xử lý.@endif</p>@endif
+                @if($kind === 'register')<p class="auth-switch">Đã có tài khoản? <span class="text-link">Đăng nhập</span></p>@endif
             </section>
         @endforeach
         <section data-page-variant="forgot" class="auth-layout stone-auth">

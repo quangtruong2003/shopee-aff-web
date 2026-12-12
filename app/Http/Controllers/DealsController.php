@@ -424,7 +424,6 @@ class DealsController extends Controller
                 input: $canonicalUrl,
                 user: $request->user(),
                 source: ConvertedLink::SOURCE_WEB,
-                ipAddress: $request->ip(),
             );
         } catch (ShopeeLinkException $e) {
             if ($request->expectsJson()) {

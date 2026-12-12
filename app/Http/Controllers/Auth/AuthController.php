@@ -73,7 +73,7 @@ class AuthController extends Controller
         RateLimiter::clear(array_key_first($keys));
         $request->session()->regenerate(true);
 
-        return $this->success($request, LegalDocument::hasAccepted($request->user()) ? AuthPolicy::intended($request) : route('seo.privacy-center'), 'Đăng nhập thành công!');
+        return $this->success($request, AuthPolicy::intended($request), 'Đăng nhập thành công!');
     }
 
     public function showRegister(): View

@@ -17,6 +17,7 @@
         <p data-auth-submit-error class="auth-notice" data-tone="error" role="alert" hidden tabindex="-1"></p>
         <button type="submit" class="btn btn-primary w-full" data-slot="button">Tạo tài khoản</button>
     </form>
+    @if($googleEnabled || $telegramBotUsername)<p class="field-hint text-center">Khi tạo tài khoản qua Google hoặc Telegram, bạn sử dụng dịch vụ theo <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản</a>. Xem <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a> để biết cách dữ liệu được xử lý.</p>@endif
     <p class="auth-switch">Đã có tài khoản? <a href="{{ route('login') }}" class="text-link" data-auth-switch>Đăng nhập</a></p>
 </section>
 @endsection

@@ -1577,16 +1577,22 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     const main = document.getElementById('main-content');
     if (!main || !supportedPage(target) || authSubmitting) return;
     if (!skipProfileGuard && profileWorkspace && !profileWorkspace.allowLeave()) return;
+    // Guests entering a protected area should see the login shell immediately,
+    // not a private orders/wallet placeholder. Let Laravel preserve the intended URL.
+    const guestProtected = document.querySelector('.site-header')?.dataset.authenticated === 'false'
+        && (/^\/(orders|wallet|profile)$/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
     // A full document boundary prevents previously loaded third-party analytics
     // or Telegram scripts from retaining access to credential entry fields.
+    const shellTarget = guestProtected ? new URL('/login', location.origin) : target;
     if (authDocument(renderedPath) !== authDocument(target.pathname)) {
         pauseAnalytics();
         pageRequest?.abort();
         pageRequest = null;
         closeSiteMenu({ instant: true, restoreFocus: false });
         disposePage();
-        updatePageNavigation(target);
-        showPageSkeleton(main, target, label);
+        updatePageNavigation(shellTarget);
+        document.title = pageRoute(shellTarget.pathname).title;
+        showPageSkeleton(main, shellTarget, label);
         main.inert = true;
         window.scrollTo({ top: 0, behavior: 'instant' });
         NavProgress.start();
@@ -1612,9 +1618,9 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     const request = new AbortController();
     pageRequest = request;
     disposePage();
-    updatePageNavigation(target);
-    document.title = pageRoute(target.pathname).title;
-    showPageSkeleton(main, target, label);
+    updatePageNavigation(shellTarget);
+    document.title = pageRoute(shellTarget.pathname).title;
+    showPageSkeleton(main, shellTarget, label);
     window.scrollTo({ top: 0, behavior: 'instant' });
     NavProgress.start();
     const timeout = setTimeout(() => request.abort('timeout'), 30000);
