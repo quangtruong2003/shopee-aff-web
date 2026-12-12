@@ -47,7 +47,7 @@ class AppSetting extends Model
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
 
-    protected $hidden = ['shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
+    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
 
     protected function casts(): array
     {

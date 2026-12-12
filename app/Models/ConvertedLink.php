@@ -38,6 +38,15 @@ class ConvertedLink extends Model
 
     public const SOURCE_TELEGRAM = 'tg';
 
+    protected static function booted(): void
+    {
+        static::creating(function (ConvertedLink $link): void {
+            if ($link->user_id !== null) {
+                $link->attribution_code ??= 'l'.bin2hex(random_bytes(16));
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

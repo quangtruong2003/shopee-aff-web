@@ -2,7 +2,12 @@
 
 namespace App\Models;
 
+use App\Support\VietnamBanks;
 use Database\Factories\UserFactory;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -11,6 +16,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\PasskeyAuthenticatable;
 
 #[Fillable([
     'name',
@@ -31,11 +38,11 @@ use Illuminate\Notifications\Notifiable;
     'bank_account_number',
     'bank_account_name',
 ])]
-#[Hidden(['password', 'remember_token', 'google_avatar_url', 'telegram_avatar_url'])]
-class User extends Authenticatable implements FilamentUser
+#[Hidden(['password', 'remember_token', 'google_avatar_url', 'telegram_avatar_url', 'bank_account_number', 'bank_account_name', 'attribution_code'])]
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable, PasskeyAuthenticatable;
 
     protected function casts(): array
     {
@@ -49,7 +56,39 @@ class User extends Authenticatable implements FilamentUser
             'available_balance' => 'integer',
             'custom_cashback_rate' => 'integer',
             'withdrawal_locked' => 'boolean',
+            'bank_account_number' => 'encrypted',
+            'bank_account_name' => 'encrypted',
+            'bank_changed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (User $user): void {
+            $user->attribution_code ??= 'a'.bin2hex(random_bytes(16));
+        });
+
+        static::updating(function (User $user): void {
+            foreach (['bank_code', 'bank_account_number', 'bank_account_name'] as $column) {
+                if ($user->getOriginal($column) !== $user->getAttribute($column)) {
+                    $user->bank_changed_at = now();
+                    break;
+                }
+            }
+        });
+    }
+
+    public function bankInCooldown(): bool
+    {
+        return $this->bank_changed_at !== null && $this->bank_changed_at->gt(now()->subDay());
+    }
+
+    public function matchesBank(string $code, string $number, string $name): bool
+    {
+        return $this->hasBankInfo()
+            && $this->bank_code === $code
+            && VietnamBanks::normalizeAccountNumber((string) $this->bank_account_number) === $number
+            && VietnamBanks::normalizeAccountName((string) $this->bank_account_name) === $name;
     }
 
     public static function validatedAvatarUrl(mixed $value, string $provider): ?string

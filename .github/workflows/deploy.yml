@@ -109,5 +109,10 @@ jobs:
 
       - name: Verify public site from GitHub runner
         run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online
+      - name: Verify production admin passkey login page
+        run: |
+          set -euo pipefail
+          page="$(ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'curl --fail --silent --show-error --max-time 15 -H "Host: hoantienshopee.online" http://127.0.0.1:8080/admin/login')"
+          [[ "$page" == *'data-admin-passkey="login"'* ]]
       - name: Verify production SEO contracts
         run: python3 .github/scripts/seo-smoke-test.py https://hoantienshopee.online

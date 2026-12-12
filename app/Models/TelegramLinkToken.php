@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,11 +14,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'expires_at',
     'used_at',
 ])]
+#[Hidden(['token'])]
 class TelegramLinkToken extends Model
 {
     public const PURPOSE_LINK_TELEGRAM = 'link_telegram';
 
     public const PURPOSE_MAGIC_LOGIN = 'magic_login';
+
+    public ?string $plainToken = null;
 
     protected function casts(): array
     {
@@ -34,19 +38,27 @@ class TelegramLinkToken extends Model
 
     public static function issue(User $user, string $purpose, int $ttlMinutes = 10): self
     {
-        return static::create([
-            'token' => bin2hex(random_bytes(16)),
+        $plainToken = bin2hex(random_bytes(16));
+        $record = static::create([
+            'token' => hash('sha256', $plainToken),
             'user_id' => $user->id,
             'purpose' => $purpose,
             'expires_at' => now()->addMinutes($ttlMinutes),
             'used_at' => null,
         ]);
+        $record->plainToken = $plainToken;
+
+        return $record;
     }
 
     public static function findValid(string $token, string $purpose): ?self
     {
+        if (! preg_match('/^[a-f0-9]{32}$/D', $token)) {
+            return null;
+        }
+
         return static::query()
-            ->where('token', $token)
+            ->where('token', hash('sha256', $token))
             ->where('purpose', $purpose)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())

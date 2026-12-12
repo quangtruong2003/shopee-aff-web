@@ -68,16 +68,22 @@ class UserForm
                         Select::make('bank_code')
                             ->label('Ngân hàng')
                             ->options(VietnamBanks::options())
+                            ->disabled()
+                            ->dehydrated(false)
                             ->searchable()
                             ->placeholder('Chưa thiết lập'),
 
                         TextInput::make('bank_account_number')
                             ->label('Số tài khoản')
+                            ->disabled()
+                            ->dehydrated(false)
                             ->maxLength(50)
                             ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? VietnamBanks::normalizeAccountNumber($state) : null),
 
                         TextInput::make('bank_account_name')
                             ->label('Tên chủ tài khoản (IN HOA không dấu)')
+                            ->disabled()
+                            ->dehydrated(false)
                             ->maxLength(120)
                             ->columnSpanFull()
                             ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? VietnamBanks::normalizeAccountName($state) : null),

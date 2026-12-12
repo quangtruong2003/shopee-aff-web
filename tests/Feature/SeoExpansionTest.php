@@ -72,8 +72,8 @@ class SeoExpansionTest extends TestCase
 
     public function test_admin_can_access_seo_center_and_non_admin_cannot(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => false]))->get('/admin/seo-center')->assertForbidden();
-        $this->actingAs(User::factory()->create(['is_admin' => true]))->get('/admin/seo-center')->assertOk()->assertSee('URL sitemap');
+        $this->actingAs(User::factory()->create(['is_admin' => false]), 'admin')->get('/admin/seo-center')->assertForbidden();
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]))->get('/admin/seo-center')->assertOk()->assertSee('URL sitemap');
     }
 
     public function test_article_changes_create_revision_and_require_review_again(): void

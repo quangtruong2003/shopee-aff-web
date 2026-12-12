@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
@@ -31,6 +32,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 
 class FilamentAdminTest extends TestCase
@@ -65,6 +67,44 @@ class FilamentAdminTest extends TestCase
             'bank_account_number' => '0123456789',
             'bank_account_name' => 'NGUYEN VAN A',
         ]);
+    }
+
+    public function test_web_login_cannot_access_admin_and_admin_requires_mfa_enrollment(): void
+    {
+        $this->actingAs($this->admin, 'web')->get('/admin')->assertRedirect('/admin/login');
+
+        $this->actingAs($this->admin, 'admin')->get('/admin')->assertRedirect('/admin/login');
+        $this->withSession(['admin.authentication' => [
+            'id' => $this->admin->id,
+            'password' => hash('sha256', (string) $this->admin->getAuthPassword()),
+            'expires' => now()->addMinutes(30)->timestamp,
+        ]])->actingAs($this->admin, 'admin')->get('/admin')
+            ->assertRedirect('/admin/multi-factor-authentication/set-up');
+
+        $this->actingAsVerifiedAdmin($this->admin)->get('/admin')->assertOk();
+        $this->travel(31)->minutes();
+        $this->get('/admin')->assertRedirect('/admin/login');
+    }
+
+    public function test_admin_password_login_requires_totp_before_session_is_authenticated(): void
+    {
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $this->admin->saveAppAuthenticationSecret($secret);
+        $component = Livewire::test(AdminLogin::class)
+            ->set('data.email', $this->admin->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+
+        $this->assertGuest('admin');
+        $component->assertSet('userUndertakingMultiFactorAuthentication', fn ($value) => filled($value));
+        $otp = app(Google2FA::class)->getCurrentOtp($secret);
+        $component->set('data.multiFactor.app.code', $otp)
+            ->call('authenticate')
+            ->assertHasNoErrors();
+        $this->assertAuthenticatedAs($this->admin, 'admin');
+        $this->assertSame($this->admin->id, session('admin.authentication.id'));
+        $this->get('/admin')->assertOk();
     }
 
     public function test_non_admin_user_receives_403_on_admin_panel_and_all_resources_and_pages(): void
@@ -117,7 +157,7 @@ class FilamentAdminTest extends TestCase
         $this->get('/admin')->assertRedirect('/admin/login');
 
         foreach ($urls as $url) {
-            $this->actingAs($this->member)
+            $this->actingAs($this->member, 'admin')
                 ->get($url)
                 ->assertForbidden();
         }
@@ -185,14 +225,14 @@ class FilamentAdminTest extends TestCase
         $withdrawal = app(WalletService::class)->createWithdrawal($this->member, 60000);
         $tx = WalletTransaction::query()->firstOrFail();
 
-        $this->actingAs($this->admin)->get('/admin')
+        $this->actingAsVerifiedAdmin($this->admin)->get('/admin')
             ->assertOk()
             ->assertSee('Lệnh rút chờ duyệt')
             ->assertSee('Cảnh báo Clawback')
             ->assertSee('/admin/withdrawals')
             ->assertDontSee('FilamentInfoWidget');
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(DashboardStatsOverview::class)
             ->assertSee('1 lệnh')
             ->assertSee('1 đơn')
@@ -216,18 +256,18 @@ class FilamentAdminTest extends TestCase
         ];
 
         foreach ($adminUrls as $url) {
-            $this->actingAs($this->admin)->get($url)->assertOk();
+            $this->actingAsVerifiedAdmin($this->admin)->get($url)->assertOk();
         }
 
         // Withdrawal view page MUST render live VietQR URL & transfer details
         $expectedQrUrl = $withdrawal->vietQrUrl('compact2');
         $this->assertNotNull($expectedQrUrl);
-        $this->assertStringContainsString('970436-0123456789-compact2.png', $expectedQrUrl);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $expectedQrUrl);
 
-        $this->actingAs($this->admin)
+        $this->actingAsVerifiedAdmin($this->admin)
             ->get("/admin/withdrawals/{$withdrawal->id}")
             ->assertOk()
-            ->assertSee('https://img.vietqr.io/image/970436-0123456789-compact2.png')
+            ->assertSee('data:image/svg+xml;base64,')->assertDontSee('https://img.vietqr.io/image/')
             ->assertSee($withdrawal->transfer_code)
             ->assertSee('0123456789')
             ->assertSee('NGUYEN VAN A');
@@ -251,7 +291,7 @@ class FilamentAdminTest extends TestCase
 
     public function test_manage_settings_page_persists_changes_to_app_settings(): void
     {
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm([
                 'brand_name' => 'HoanTienPro',
@@ -284,7 +324,7 @@ class FilamentAdminTest extends TestCase
 
     public function test_user_resource_prevents_direct_balance_edit_and_adjusts_via_wallet_service(): void
     {
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(EditUser::class, ['record' => $this->member->getKey()])
             ->assertFormFieldExists('custom_cashback_rate')
             ->assertFormFieldExists('withdrawal_locked')
@@ -302,9 +342,10 @@ class FilamentAdminTest extends TestCase
         $this->assertSame(85, $this->member->custom_cashback_rate);
         $this->assertTrue($this->member->withdrawal_locked);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ListUsers::class)
             ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
+                'confirmation_password' => 'password',
                 'bucket' => WalletTransaction::BUCKET_AVAILABLE,
                 'amount_vnd' => 25000,
                 'note' => 'Bù thưởng sự kiện 12.12',
@@ -334,9 +375,16 @@ class FilamentAdminTest extends TestCase
         $w1 = $walletService->createWithdrawal($this->member, 50000);
         $this->assertSame(70000, $this->member->fresh()->available_balance);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ViewWithdrawal::class, ['record' => $w1->getKey()])
+            ->callAction('approve', data: ['confirmation_password' => 'incorrect-password'])
+            ->assertHasActionErrors(['confirmation_password' => 'current_password']);
+        $this->assertSame(Withdrawal::STATUS_PENDING, $w1->fresh()->status);
+
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ViewWithdrawal::class, ['record' => $w1->getKey()])
             ->callAction('approve', data: [
+                'confirmation_password' => 'password',
                 'admin_note' => 'Đã CK VCB mã FT999',
             ])
             ->assertHasNoActionErrors()
@@ -352,9 +400,10 @@ class FilamentAdminTest extends TestCase
         $w2 = $walletService->createWithdrawal($this->member, 20000);
         $this->assertSame(50000, $this->member->fresh()->available_balance);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ViewWithdrawal::class, ['record' => $w2->getKey()])
             ->callAction('reject', data: [
+                'confirmation_password' => 'password',
                 'reason' => 'Sai số tài khoản ngân hàng',
             ])
             ->assertHasNoActionErrors()
@@ -373,9 +422,10 @@ class FilamentAdminTest extends TestCase
         // 3. Test quick VietQR & Approve action on ListWithdrawals table
         $w3 = $walletService->createWithdrawal($this->member, 15000);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ListWithdrawals::class)
             ->callAction(TestAction::make('vietqrApprove')->table($w3), data: [
+                'confirmation_password' => 'password',
                 'admin_note' => 'Quét VietQR OK',
             ])
             ->assertHasNoActionErrors()
@@ -418,7 +468,7 @@ class FilamentAdminTest extends TestCase
             'has_clawback' => false,
         ]);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ViewCashbackOrder::class, ['record' => $order1->getKey()])
             ->callAction('unlockOrder')
             ->assertNotified();
@@ -427,7 +477,7 @@ class FilamentAdminTest extends TestCase
         $this->assertSame(23000, $this->member->fresh()->pending_balance);
         $this->assertSame(127000, $this->member->fresh()->available_balance);
 
-        Livewire::actingAs($this->admin)
+        Livewire::actingAs($this->admin, 'admin')
             ->test(ListCashbackOrders::class)
             ->selectTableRecords([$order2->getKey()])
             ->callAction(TestAction::make('unlockOrders')->table()->bulk())
@@ -444,13 +494,13 @@ class FilamentAdminTest extends TestCase
 
         $csvContent = implode("\n", [
             'Order ID,Item ID,Item Name,Order Status,Purchase Value,Net Affiliate Commission,Sub_id1',
-            "SP261210001,99001,Sạc dự phòng 20000mAh,Pending,300000,30000,u{$this->member->id}",
-            "SP261210002,99002,Cáp sạc Type-C,Completed,100000,10000,u{$this->member->id}",
+            "SP261210001,99001,Sạc dự phòng 20000mAh,Pending,300000,30000,{$this->member->attribution_code}",
+            "SP261210002,99002,Cáp sạc Type-C,Completed,100000,10000,{$this->member->attribution_code}",
         ]);
 
         $file = UploadedFile::fake()->createWithContent('shopee_report.csv', $csvContent);
 
-        $component = Livewire::actingAs($this->admin)
+        $component = Livewire::actingAs($this->admin, 'admin')
             ->test(ImportShopeeReport::class)
             ->set('data.report_file', $file)
             ->call('runDryRun')

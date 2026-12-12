@@ -6,6 +6,11 @@ ops="$(cd "$(dirname "$0")" && pwd)"
 target="$1"
 [[ "$target" =~ ^[0-9]+-[0-9]+-[a-f0-9]{40}$ ]]
 release="$app/releases/$target"
+bank_migration="database/migrations/2026_12_12_232048_encrypt_bank_details_and_track_changes.php"
+if [[ -f "$app/.encrypted-bank-release-required" && ! -f "$release/$bank_migration" ]]; then
+    printf 'Release predates bank encryption and is incompatible with this database\n' >&2
+    exit 1
+fi
 test -s "$release/public/build/manifest.json"
 test -f "$release/vendor/autoload.php"
 test -L "$release/.env"
@@ -13,6 +18,7 @@ test -L "$release/storage"
 current="$app/current"
 previous="$(readlink "$current" || true)"
 workers=("$PREFIX/var/service/shopee-queue" "$PREFIX/var/service/shopee-scheduler")
+php_fpm="$PREFIX/var/service/php-fpm"
 next="$app/.current-$$"
 
 activate() {
@@ -25,13 +31,14 @@ recover() {
     trap - EXIT
     rm -f -- "$next"
     if (( status != 0 )); then
-        if [[ -n "$previous" ]]; then
+        if [[ -n "$previous" && ( ! -f "$app/.encrypted-bank-release-required" || -f "$previous/$bank_migration" ) ]]; then
             activate "$previous"
             sv -w 30 restart "${workers[@]}" || printf 'Rollback worker restart failed\n' >&2
             bash "$ops/smoke-test.sh" http://127.0.0.1:8080 || printf 'Rollback origin health check failed\n' >&2
             bash "$ops/smoke-test.sh" https://hoantienshopee.online || printf 'Rollback public health check failed\n' >&2
         else
-            rm -f -- "$current"
+            sv -w 30 down "$php_fpm" "${workers[@]}" || printf 'Unable to stop services after failed activation\n' >&2
+            printf 'No compatible release is available for automatic rollback\n' >&2
         fi
     fi
     exit "$status"
@@ -39,6 +46,7 @@ recover() {
 trap recover EXIT
 activate "$release"
 # Caddy resolves the document-root symlink for PHP-FPM.
+sv -w 30 up "$php_fpm"
 bash "$ops/smoke-test.sh" http://127.0.0.1:8080
 sv -w 30 restart "${workers[@]}"
 bash "$ops/smoke-test.sh" https://hoantienshopee.online

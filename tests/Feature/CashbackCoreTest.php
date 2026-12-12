@@ -76,11 +76,13 @@ class CashbackCoreTest extends TestCase
 
         // Single-use expiring TelegramLinkToken
         $token = TelegramLinkToken::issue($tg1, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
-        $this->assertNotNull(TelegramLinkToken::findValid($token->token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN));
-        $this->assertNull(TelegramLinkToken::findValid($token->token, TelegramLinkToken::PURPOSE_LINK_TELEGRAM));
+        $this->assertSame(hash('sha256', $token->plainToken), $token->fresh()->token);
+        $this->assertNull(TelegramLinkToken::findValid($token->fresh()->token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN));
+        $this->assertNotNull(TelegramLinkToken::findValid($token->plainToken, TelegramLinkToken::PURPOSE_MAGIC_LOGIN));
+        $this->assertNull(TelegramLinkToken::findValid($token->plainToken, TelegramLinkToken::PURPOSE_LINK_TELEGRAM));
         $this->assertTrue($token->consume());
         $this->assertFalse($token->consume()); // Second consume must fail
-        $this->assertNull(TelegramLinkToken::findValid($token->token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN));
+        $this->assertNull(TelegramLinkToken::findValid($token->plainToken, TelegramLinkToken::PURPOSE_MAGIC_LOGIN));
     }
 
     public function test_vietnam_banks_catalog_normalization_and_vietqr_url(): void
@@ -97,10 +99,8 @@ class CashbackCoreTest extends TestCase
         $this->assertSame('TRAN THI MY PHUONG', VietnamBanks::normalizeAccountName('Trần Thị Mỹ Phượng 123'));
 
         $qrUrl = VietnamBanks::buildVietQrUrl('VCB', '0123 456 789', 50000, 'HOANTIEN12', 'Nguyễn Văn Đạt');
-        $this->assertSame(
-            'https://img.vietqr.io/image/970436-0123456789-compact2.png?amount=50000&addInfo=HOANTIEN12&accountName=NGUYEN%20VAN%20DAT',
-            $qrUrl
-        );
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $qrUrl);
+        $this->assertStringContainsString('540550000', VietnamBanks::buildVietQrPayload('VCB', '0123456789', 50000, 'HOANTIEN12'));
     }
 
     public function test_shopee_affiliate_service_convert_for_user_locks_snapshot_and_sub4(): void
@@ -125,9 +125,9 @@ class CashbackCoreTest extends TestCase
         );
 
         $this->assertSame(85, $vipRes['cashback_rate_snapshot']);
-        $this->assertSame("u{$vipUser->id}-cb-web-c{$vipRes['converted_link_id']}", $vipRes['sub_id']);
+        $this->assertSame("{$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}", $vipRes['sub_id']);
         $this->assertSame(
-            "https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id=u{$vipUser->id}-cb-web-c{$vipRes['converted_link_id']}",
+            "https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id={$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}",
             $vipRes['affiliate_link']
         );
 
@@ -136,7 +136,7 @@ class CashbackCoreTest extends TestCase
             'user_id' => $vipUser->id,
             'source' => 'web',
             'cashback_rate_snapshot' => 85,
-            'sub_id' => "u{$vipUser->id}-cb-web-c{$vipRes['converted_link_id']}",
+            'sub_id' => "{$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}",
             'raw_input' => 'https://shopee.vn/product/1608621545/43363310862',
             'ip_address' => null,
         ]);
@@ -149,7 +149,7 @@ class CashbackCoreTest extends TestCase
             campaign: 'sale1212',
         );
         $this->assertSame(70, $normalRes['cashback_rate_snapshot']);
-        $this->assertSame("u{$normalUser->id}-sale1212-tg-c{$normalRes['converted_link_id']}", $normalRes['sub_id']);
+        $this->assertSame("{$normalUser->attribution_code}-sale1212-tg-{$normalRes['converted_link']->attribution_code}", $normalRes['sub_id']);
 
         $guestRes = $service->convertForUser('https://shopee.vn/product/333/444');
         $this->assertSame("guest-cb-web-c{$guestRes['converted_link_id']}", $guestRes['sub_id']);
@@ -192,8 +192,8 @@ class CashbackCoreTest extends TestCase
         $this->assertStringContainsString("2. Tai nghe Bluetooth: {$link2}!\n", $res['text']);
         $this->assertStringContainsString('3. Link trang chủ không phải SP: https://shopee.vn/flash_sale', $res['text']);
         $this->assertStringContainsString('👉 Tham gia kênh Telegram: https://t.me/sandeal_demo', $res['text']);
-        $this->assertStringContainsString("sub_id=u{$admin->id}-flash12-tg-c{$res['converted'][0]['converted_link_id']}", $link1);
-        $this->assertStringContainsString("sub_id=u{$admin->id}-flash12-tg-c{$res['converted'][1]['converted_link_id']}", $link2);
+        $this->assertStringContainsString('sub_id='.$res['converted'][0]['sub_id'], $link1);
+        $this->assertStringContainsString('sub_id='.$res['converted'][1]['sub_id'], $link2);
     }
 
     public function test_wallet_service_two_tier_limits_anti_abuse_immutable_ledger_and_vietqr(): void
@@ -251,7 +251,7 @@ class CashbackCoreTest extends TestCase
         $this->assertSame(70000, $user->fresh()->available_balance);
         $this->assertSame('NGUYEN VAN A', $wd1->bank_account_name);
         $this->assertSame("HOANTIEN{$wd1->id}", $wd1->transfer_code);
-        $this->assertStringContainsString('970436-0123456789-compact2.png', (string) $wd1->vietQrUrl());
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', (string) $wd1->vietQrUrl());
         Queue::assertPushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job) => $job->chatId === 999000111);
 
         // Concurrent second pending withdrawal must be blocked
@@ -279,7 +279,7 @@ class CashbackCoreTest extends TestCase
         $wd2 = $wallet->createWithdrawal($user, 60000);
         $this->assertSame(2000, $wd2->fee_vnd);
         $this->assertSame(58000, $wd2->net_amount_vnd);
-        $this->assertStringContainsString('amount=58000', (string) $wd2->vietQrUrl());
+        $this->assertStringContainsString('540558000', VietnamBanks::buildVietQrPayload($wd2->bank_code, $wd2->bank_account_number, $wd2->net_amount_vnd, $wd2->transfer_code));
 
         $wallet->approveWithdrawal($wd2, $admin, 'Đã CK VCB');
         $this->assertSame(Withdrawal::STATUS_PAID, $wd2->fresh()->status);
@@ -329,7 +329,7 @@ class CashbackCoreTest extends TestCase
         // Convert link while user has 80% rate -> locks cashback_rate_snapshot = 80
         $affService = app(ShopeeAffiliateService::class);
         $converted = $affService->convertForUser('https://shopee.vn/product/100/200', $user, ConvertedLink::SOURCE_WEB);
-        $sub4 = 'c'.$converted['converted_link_id'];
+        $sub4 = $converted['converted_link']->attribution_code;
 
         // Now change BOTH global rate to 50% and user custom rate to 40% BEFORE importing!
         AppSetting::current()->update(['default_cashback_rate' => 50]);
@@ -339,7 +339,7 @@ class CashbackCoreTest extends TestCase
         // Net commission 10.001 VND * 80% = 8000.8 -> floor = 8000 VND!
         $csvPath = $this->makeTempCsv([
             ['Mã đơn hàng', 'Mã sản phẩm', 'Tên sản phẩm', 'Trạng thái đơn hàng', 'Giá trị đơn hàng', 'Hoa hồng ước tính', 'Hoa hồng ròng', 'Sub_id1', 'Sub_id4', 'Thời gian đặt hàng'],
-            ['ORD_VN_01', '200', 'Áo thun Cotton', 'Đang chờ', '250.000 ₫', '15.000', '10.001', "u{$user->id}", $sub4, '2026-12-10 10:00:00'],
+            ['ORD_VN_01', '200', 'Áo thun Cotton', 'Đang chờ', '250.000 ₫', '15.000', '10.001', $user->attribution_code, $sub4, '2026-12-10 10:00:00'],
             ['', '', 'Dòng tổng cộng không hợp lệ', '', '', '', '', '', '', ''],
         ]);
 
@@ -382,10 +382,10 @@ class CashbackCoreTest extends TestCase
         // Also tests re-import delta on ORD_VN_01: Net commission changes 10,001 -> 20,000 (still locked 80% => 16,000, delta +8,000!)
         $xlsxPath = $this->makeTempXlsx([
             ['Order ID', 'Item ID', 'Model ID', 'Item Name', 'Order Status', 'Purchase Value', 'Net Affiliate Commission', 'Sub_id1', 'Sub_id4', 'Purchase Time'],
-            ['ORD_VN_01', '200', '', 'Áo thun Cotton', 'Pending', 250000, 20000, "u{$user->id}", $sub4, '2026-12-10 10:00:00'],
-            ['ORD_MULTI_99', 'ITEM_A', 'MOD_1', 'Sản phẩm A - Đỏ', 'Pending', 100000, 10000, "u{$user->id}", '', '2026-12-10 11:00:00'],
-            ['ORD_MULTI_99', 'ITEM_A', 'MOD_2', 'Sản phẩm A - Xanh', 'Pending', 100000, 10000, "u{$user->id}", '', '2026-12-10 11:00:00'],
-            ['ORD_MULTI_99', 'ITEM_B', '', 'Sản phẩm B', 'Completed', 200000, 25000, "u{$user->id}", '', '2026-12-10 11:00:00'],
+            ['ORD_VN_01', '200', '', 'Áo thun Cotton', 'Pending', 250000, 20000, $user->attribution_code, $sub4, '2026-12-10 10:00:00'],
+            ['ORD_MULTI_99', 'ITEM_A', 'MOD_1', 'Sản phẩm A - Đỏ', 'Pending', 100000, 10000, $user->attribution_code, '', '2026-12-10 11:00:00'],
+            ['ORD_MULTI_99', 'ITEM_A', 'MOD_2', 'Sản phẩm A - Xanh', 'Pending', 100000, 10000, $user->attribution_code, '', '2026-12-10 11:00:00'],
+            ['ORD_MULTI_99', 'ITEM_B', '', 'Sản phẩm B', 'Completed', 200000, 25000, $user->attribution_code, '', '2026-12-10 11:00:00'],
         ]);
 
         $batchXlsx = $importService->commit($xlsxPath, $admin, 'shopee_en_report.xlsx');
@@ -431,8 +431,8 @@ class CashbackCoreTest extends TestCase
         // Import 2 pending orders: ORD_CANCEL (100,000 net -> 70,000 cb) and ORD_CLAWBACK (100,000 net -> 70,000 cb)
         $csv1 = $this->makeTempCsv([
             ['Order ID', 'Item ID', 'Item Name', 'Order Status', 'Purchase Value', 'Net Commission', 'Sub_id1'],
-            ['ORD_CANCEL', '1', 'SP Hủy', 'Pending', '1000000', '100000', "u{$user->id}"],
-            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Pending', '1000000', '100000', "u{$user->id}"],
+            ['ORD_CANCEL', '1', 'SP Hủy', 'Pending', '1000000', '100000', $user->attribution_code],
+            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Pending', '1000000', '100000', $user->attribution_code],
         ]);
         $importService->commit($csv1, $admin);
         $this->assertSame(140000, $user->fresh()->pending_balance);
@@ -440,8 +440,8 @@ class CashbackCoreTest extends TestCase
         // Step 2: ORD_CANCEL becomes Cancelled (pulls pending down by 70k); ORD_CLAWBACK becomes Completed (ready)
         $csv2 = $this->makeTempCsv([
             ['Order ID', 'Item ID', 'Item Name', 'Order Status', 'Purchase Value', 'Net Commission', 'Sub_id1'],
-            ['ORD_CANCEL', '1', 'SP Hủy', 'Cancelled', '1000000', '0', "u{$user->id}"],
-            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Completed', '1000000', '100000', "u{$user->id}"],
+            ['ORD_CANCEL', '1', 'SP Hủy', 'Cancelled', '1000000', '0', $user->attribution_code],
+            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Completed', '1000000', '100000', $user->attribution_code],
         ]);
         $batch2 = $importService->commit($csv2, $admin);
         $this->assertSame(1, $batch2->cancelled_rows);
@@ -463,7 +463,7 @@ class CashbackCoreTest extends TestCase
         // Step 5: Shopee later cancels/returns ORD_CLAWBACK -> Post-unlock Clawback deducts available_balance to -70,000!
         $csv3 = $this->makeTempCsv([
             ['Order ID', 'Item ID', 'Item Name', 'Order Status', 'Purchase Value', 'Net Commission', 'Sub_id1'],
-            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Invalid', '1000000', '0', "u{$user->id}"],
+            ['ORD_CLAWBACK', '2', 'SP Truy Thu', 'Invalid', '1000000', '0', $user->attribution_code],
         ]);
         $batch3 = $importService->commit($csv3, $admin);
         $this->assertSame(1, $batch3->clawback_rows);
@@ -498,7 +498,7 @@ class CashbackCoreTest extends TestCase
         $autoUser = User::factory()->create(['telegram_id' => 888999000]);
         $csvAuto = $this->makeTempCsv([
             ['Order ID', 'Item ID', 'Order Status', 'Net Commission', 'Sub_id1'],
-            ['ORD_AUTO_1', '99', 'Hoàn thành', '50000', "u{$autoUser->id}"],
+            ['ORD_AUTO_1', '99', 'Hoàn thành', '50000', $autoUser->attribution_code],
         ]);
         $importService->commit($csvAuto, $admin);
         $this->assertSame(0, $autoUser->fresh()->pending_balance);

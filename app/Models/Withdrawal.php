@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\VietnamBanks;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'processed_by',
     'processed_at',
 ])]
+#[Hidden(['bank_account_number', 'bank_account_name'])]
 class Withdrawal extends Model
 {
     public const STATUS_PENDING = 'pending';
@@ -37,6 +39,8 @@ class Withdrawal extends Model
             'fee_vnd' => 'integer',
             'net_amount_vnd' => 'integer',
             'processed_at' => 'datetime',
+            'bank_account_number' => 'encrypted',
+            'bank_account_name' => 'encrypted',
         ];
     }
 

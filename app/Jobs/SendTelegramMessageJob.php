@@ -5,8 +5,10 @@ namespace App\Jobs;
 use App\Models\AppSetting;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class SendTelegramMessageJob implements ShouldQueue
 {
@@ -49,21 +51,20 @@ class SendTelegramMessageJob implements ShouldQueue
             ];
         }
 
-        $response = Http::timeout(10)->post(
-            "https://api.telegram.org/bot{$token}/sendMessage",
-            $payload
-        );
+        try {
+            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('Telegram delivery connection failed.');
+        }
 
         if ($response->failed()) {
             Log::warning('Telegram sendMessage failed', [
-                'chat_id' => $this->chatId,
                 'status' => $response->status(),
-                'body' => $response->body(),
             ]);
 
             // Retry only transient errors (429 / 5xx); ignore 400/403 (blocked bot / invalid chat).
             if ($response->status() === 429 || $response->status() >= 500) {
-                $response->throw();
+                throw new RuntimeException('Telegram delivery received a retryable response.', $response->status());
             }
         }
     }

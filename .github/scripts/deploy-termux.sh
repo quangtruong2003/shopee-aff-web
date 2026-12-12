@@ -12,8 +12,8 @@ test -s "$app/.env"
 test -s "$release/public/build/manifest.json"
 mkdir -p "$app"/storage/{app/public,app/private,framework/cache/data,framework/sessions,framework/views,logs}
 cd "$release"
-ln -s "$app/.env" .env
-ln -s "$app/storage" storage
+ln -sfnT "$app/.env" .env
+ln -sfnT "$app/storage" storage
 
 composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
 composer check-platform-reqs --no-dev
@@ -30,6 +30,21 @@ if [[ -n "$previous" ]]; then touch "$previous/.deployed"; fi
 mkdir -p "$app/ops"
 cp "$release/ops/"* "$app/ops/"
 chmod 600 "$app/ops/"*
+bank_migration="database/migrations/2026_12_12_232048_encrypt_bank_details_and_track_changes.php"
+if [[ -f "$release/$bank_migration" && ( -z "$previous" || ! -f "$previous/$bank_migration" ) ]]; then
+    ( cd "$app"; sha256sum --check --status backup-restore-recipient.sha256 ) || {
+        printf 'A restore drill is required for the configured backup recipient before bank encryption\n' >&2
+        exit 1
+    }
+    services=("$PREFIX/var/service/php-fpm" "$PREFIX/var/service/shopee-queue" "$PREFIX/var/service/shopee-scheduler")
+    if ! sv -w 60 down "${services[@]}" || ! bash "$release/ops/backup-database.sh" "${previous:-$release}" "$release_id-quiesced"; then
+        if [[ -n "$previous" && ! -f "$app/.encrypted-bank-release-required" ]]; then
+            sv -w 60 up "${services[@]}"
+        fi
+        exit 1
+    fi
+    touch "$app/.encrypted-bank-release-required"
+fi
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan optimize --no-interaction

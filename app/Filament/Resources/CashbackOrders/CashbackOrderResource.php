@@ -2,15 +2,19 @@
 
 namespace App\Filament\Resources\CashbackOrders;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
 use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
+use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -114,6 +118,28 @@ class CashbackOrderResource extends Resource
                         ->body("Đơn #{$record->order_id} đã được xử lý trước đó hoặc không ở trạng thái Chờ chốt kỳ.")
                         ->warning()
                         ->send();
+                }
+            });
+    }
+
+    public static function makeReviewAttributionAction(): Action
+    {
+        return Action::make('reviewAttribution')
+            ->label('Xác minh người nhận hoàn tiền')
+            ->color('warning')
+            ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
+            ->schema([
+                AdminStepUp::passwordField(),
+                TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
+                Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
+            ])
+            ->requiresConfirmation()
+            ->action(function (CashbackOrder $record, array $data): void {
+                try {
+                    app(ShopeeReportImportService::class)->approveAttributionReview($record, User::findOrFail($data['member_id']), auth()->user(), $data['reason']);
+                    Notification::make()->title('Đã đối soát, tiền được ghi vào ví chờ duyệt')->success()->send();
+                } catch (\DomainException $exception) {
+                    Notification::make()->title($exception->getMessage())->danger()->send();
                 }
             });
     }

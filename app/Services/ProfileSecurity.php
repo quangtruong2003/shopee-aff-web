@@ -2,13 +2,17 @@
 
 namespace App\Services;
 
+use App\Jobs\SendTelegramMessageJob;
 use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ProfileSecurity
 {
@@ -87,5 +91,31 @@ class ProfileSecurity
         $transport = config("mail.mailers.$driver.transport");
 
         return is_string($transport) && ! in_array($transport, ['log', 'array', 'failover', 'roundrobin'], true);
+    }
+
+    public function notifyBankChange(User $user): void
+    {
+        if (! $user->wasChanged(['bank_code', 'bank_account_number', 'bank_account_name'])) {
+            return;
+        }
+
+        $notice = 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.';
+        if ($user->email && $user->email_verified_at && $this->mailAvailable()) {
+            try {
+                Mail::raw($notice, fn ($message) => $message->to($user->email)->subject('Thông tin nhận tiền đã thay đổi'));
+
+                return;
+            } catch (Throwable) {
+                Log::warning('Unable to deliver bank change alert by email.');
+            }
+        }
+
+        if ($user->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
+            SendTelegramMessageJob::dispatch($user->telegram_id, $notice)->afterCommit();
+
+            return;
+        }
+
+        Log::warning('Bank details changed without an available verified notification channel.');
     }
 }

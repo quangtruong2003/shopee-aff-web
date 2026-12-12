@@ -99,8 +99,8 @@ class LegalCenterTest extends TestCase
     public function test_admin_pages_are_accessible_only_to_admins(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->actingAs($admin)->get('/admin/legal-documents')->assertOk();
+        $this->actingAsVerifiedAdmin($admin)->get('/admin/legal-documents')->assertOk();
         $this->get('/admin/privacy-requests')->assertOk();
-        $this->actingAs(User::factory()->create())->get('/admin/privacy-requests')->assertForbidden();
+        $this->actingAs(User::factory()->create(), 'admin')->get('/admin/privacy-requests')->assertForbidden();
     }
 }

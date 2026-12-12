@@ -189,7 +189,7 @@ class ShopeeReportImportService
             }
 
             $attribution = $this->resolveAttribution($row, $existing['user_id'] ?? null);
-            $user = $attribution['user'];
+            $user = $existing !== null && $existing['user_id'] === null ? null : $attribution['user'];
             $convertedLink = $attribution['converted_link'];
 
             $rate = $existing !== null
@@ -305,11 +305,12 @@ class ShopeeReportImportService
             if (count($previewRows) < 25) {
                 $previewRows[] = [
                     'row' => $row['line_number'],
-                    'action' => $action,
+                    'action' => $attribution['review'] ? 'review' : $action,
                     'order_id' => $row['order_id'],
                     'item_id' => $row['item_id'],
                     'item_name' => $row['item_name'],
                     'user_id' => $user?->id,
+                    'attribution_review' => $attribution['review'],
                     'user_label' => $user !== null ? "{$user->name} (u{$user->id})" : ($row['sub1'] ?: 'Khách vãng lai'),
                     'shopee_status' => $row['shopee_status'],
                     'canonical_status' => $canonicalStatus,
@@ -423,6 +424,7 @@ class ShopeeReportImportService
                         'unique_item_key' => $row['unique_item_key'],
                         'user_id' => $user?->id,
                         'converted_link_id' => $convertedLink?->id,
+                        'attribution_review' => $attribution['review'],
                         'import_batch_id' => $batch->id,
                         'order_id' => $row['order_id'],
                         'item_id' => $row['item_id'] !== '' ? $row['item_id'] : null,
@@ -488,7 +490,8 @@ class ShopeeReportImportService
 
                 // CASE 2: Re-import existing order item (snapshot rate is permanently locked!)
                 $lockedRate = (int) $existing->cashback_rate_percent;
-                $orderUser = $existing->user_id !== null ? User::query()->find($existing->user_id) : $user;
+                $orderUser = $existing->user_id !== null ? User::query()->find($existing->user_id) : null;
+                $needsReview = $orderUser === null && ($existing->attribution_review || $attribution['review'] || $user !== null);
                 $targetCashback = ($orderUser !== null && $canonicalStatus !== 'cancelled')
                     ? $this->calculateCashbackVnd($row['net_commission_float'], $lockedRate)
                     : 0;
@@ -576,7 +579,8 @@ class ShopeeReportImportService
                     && $existing->payout_status === $nextPayoutStatus
                     && $existing->shopee_status === $row['shopee_status']
                     && (int) $existing->net_commission_vnd === $row['net_commission_vnd']
-                    && ! $shouldAutoUnlock;
+                    && ! $shouldAutoUnlock
+                    && (bool) $existing->attribution_review === $needsReview;
 
                 if ($unchanged) {
                     return [
@@ -608,6 +612,7 @@ class ShopeeReportImportService
                 $existing->fill([
                     'import_batch_id' => $batch->id,
                     'user_id' => $orderUser?->id,
+                    'attribution_review' => $needsReview,
                     'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
                     'payout_status' => $nextPayoutStatus,
                     'order_amount_vnd' => $row['order_amount_vnd'],
@@ -835,36 +840,87 @@ class ShopeeReportImportService
 
     /**
      * @param  array<string, mixed>  $row
-     * @return array{user: ?User, converted_link: ?ConvertedLink}
+     * @return array{user: ?User, converted_link: ?ConvertedLink, review: bool}
      */
     private function resolveAttribution(array $row, ?int $existingUserId = null): array
     {
-        $convertedLink = null;
-        $sub4 = (string) ($row['sub4'] ?? '');
-        if ($sub4 !== '' && preg_match('/^c(\d+)$/i', $sub4, $m)) {
-            $convertedLink = ConvertedLink::query()->find((int) $m[1]);
-        }
-
-        $user = null;
         if ($existingUserId !== null) {
-            $user = User::query()->find($existingUserId);
+            return ['user' => User::query()->find($existingUserId), 'converted_link' => null, 'review' => false];
         }
 
+        $sub1 = (string) ($row['sub1'] ?? '');
+        $sub4 = (string) ($row['sub4'] ?? '');
+        if ($sub1 === '' || $sub1 === 'guest') {
+            $guestLink = $sub4 !== '' && preg_match('/^c([0-9]+)$/D', $sub4, $matches)
+                ? ConvertedLink::query()->find((int) $matches[1])
+                : null;
+
+            return ['user' => null, 'converted_link' => null, 'review' => $sub4 !== '' && ($guestLink === null || $guestLink->user_id !== null)];
+        }
+
+        $user = preg_match('/^a[a-f0-9]{32}$/D', $sub1)
+            ? User::query()->where('attribution_code', $sub1)->first()
+            : null;
         if ($user === null) {
-            $sub1 = (string) ($row['sub1'] ?? '');
-            if ($sub1 !== '' && preg_match('/^u(\d+)$/i', $sub1, $m)) {
-                $user = User::query()->find((int) $m[1]);
+            // Sequential legacy IDs are not proof of ownership. Keep the order for review.
+            return ['user' => null, 'converted_link' => null, 'review' => true];
+        }
+
+        if ($sub4 === '') {
+            // General campaign links have only the opaque member code.
+            return ['user' => $user, 'converted_link' => null, 'review' => false];
+        }
+
+        $link = preg_match('/^l[a-f0-9]{32}$/D', $sub4)
+            ? ConvertedLink::query()->where('attribution_code', $sub4)->first()
+            : null;
+        if ($link === null || $link->user_id !== $user->id) {
+            return ['user' => null, 'converted_link' => null, 'review' => true];
+        }
+        $stored = ShopeeAffiliateService::parseSubIds($link->sub_id);
+        if ($stored['sub1'] !== $sub1 || $stored['sub4'] !== $sub4
+            || (! empty($row['affiliate_id']) && (string) $row['affiliate_id'] !== $link->affiliate_id)) {
+            return ['user' => null, 'converted_link' => null, 'review' => true];
+        }
+
+        return ['user' => $user, 'converted_link' => $link, 'review' => false];
+    }
+
+    public function approveAttributionReview(CashbackOrder $order, User $member, User $admin, string $reason): CashbackOrder
+    {
+        $reason = trim($reason);
+        if (! $admin->fresh()?->is_admin || mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw new DomainException('Cần quản trị viên và lý do đối soát từ 10 đến 500 ký tự.');
+        }
+
+        return DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
+            $locked = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $member = User::query()->whereKey($member->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->attribution_review || $locked->user_id !== null || $locked->cashback_amount_vnd !== 0 || $locked->unlocked_amount_vnd !== 0) {
+                throw new DomainException('Đơn hàng không còn đủ điều kiện đối soát.');
             }
-        }
+            $status = $this->normalizeStatus($locked->shopee_status);
+            if ($status === 'cancelled' || $locked->payout_status === CashbackOrder::PAYOUT_CANCELLED) {
+                throw new DomainException('Không ghi tiền hoàn cho đơn đã hủy.');
+            }
+            $rate = $member->effectiveCashbackRate();
+            $amount = $this->calculateCashbackVnd($locked->net_commission_vnd, $rate);
+            $locked->update([
+                'user_id' => $member->id,
+                'cashback_rate_percent' => $rate,
+                'cashback_amount_vnd' => $amount,
+                'payout_status' => $status === 'completed' ? CashbackOrder::PAYOUT_READY : CashbackOrder::PAYOUT_PENDING,
+                'attribution_review' => false,
+                'attribution_reviewed_by' => $admin->id,
+                'attribution_reviewed_at' => now(),
+                'attribution_review_note' => $reason,
+            ]);
+            if ($amount > 0) {
+                $this->walletService->addPending($member, $amount, $locked, 'Đối soát attribution: '.$reason, $admin);
+            }
 
-        if ($user === null && $convertedLink?->user_id !== null) {
-            $user = User::query()->find($convertedLink->user_id);
-        }
-
-        return [
-            'user' => $user,
-            'converted_link' => $convertedLink,
-        ];
+            return $locked;
+        });
     }
 
     private function resolveInitialRate(?User $user, ?ConvertedLink $convertedLink, AppSetting $settings): int

@@ -24,6 +24,8 @@ class TelegramBotTest extends TestCase
 
     private const APP_URL = 'https://cashback.example.test';
 
+    private int $nextUpdateId = 10000;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -77,6 +79,48 @@ class TelegramBotTest extends TestCase
         $this->postWebhook($payload)
             ->assertOk()
             ->assertJson(['ok' => true]);
+    }
+
+    public function test_webhook_rejects_updates_when_secret_is_not_configured(): void
+    {
+        Http::fake();
+        config(['services.telegram.webhook_secret' => '']);
+        AppSetting::clearCache();
+
+        $this->postWebhook($this->privateMessageUpdate(900002, '/start'))->assertForbidden();
+        $this->artisan('telegram:set-webhook')->assertFailed();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_webhook_limits_requests_before_processing_updates(): void
+    {
+        Http::fake();
+        for ($request = 0; $request < 120; $request++) {
+            $this->postWebhook([])->assertUnprocessable();
+        }
+
+        $this->postWebhook([])->assertTooManyRequests();
+        Http::assertNothingSent();
+    }
+
+    public function test_webhook_deduplicates_updates_and_rejects_mismatched_chat_identity(): void
+    {
+        Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
+        $payload = $this->privateMessageUpdate(900003, '/web');
+
+        $this->postWebhook($payload)->assertOk();
+        $this->postWebhook($payload)->assertOk();
+        $this->assertDatabaseCount('telegram_link_tokens', 1);
+        $this->assertCount(1, $this->recordedSendMessages());
+
+        $mismatched = $this->privateMessageUpdate(900004, '/web');
+        $mismatched['message']['chat']['id'] = 900005;
+        $this->postWebhook($mismatched)->assertOk();
+        $this->assertDatabaseCount('telegram_link_tokens', 1);
+        $this->assertDatabaseMissing('users', ['telegram_id' => 900004]);
+
+        $this->postWebhook(['message' => $payload['message']])->assertStatus(422);
     }
 
     public function test_webhook_silently_ignores_group_supergroup_and_channel_messages(): void
@@ -165,7 +209,7 @@ class TelegramBotTest extends TestCase
 
         $this->postWebhook($this->privateMessageUpdate(
             telegramId: 600111222,
-            text: '/start link_'.$token1->token,
+            text: '/start link_'.$token1->plainToken,
             firstName: 'Buyer',
             lastName: 'One',
             username: 'buyer_one',
@@ -179,7 +223,7 @@ class TelegramBotTest extends TestCase
         // Reusing the consumed token fails gracefully
         $this->postWebhook($this->privateMessageUpdate(
             telegramId: 600999888,
-            text: '/start link_'.$token1->token,
+            text: '/start link_'.$token1->plainToken,
         ))->assertOk();
         $this->assertDatabaseMissing('users', ['telegram_id' => 600999888]);
 
@@ -203,7 +247,7 @@ class TelegramBotTest extends TestCase
 
         $this->postWebhook($this->privateMessageUpdate(
             telegramId: 600333444,
-            text: '/start link_'.$token2->token,
+            text: '/start link_'.$token2->plainToken,
             firstName: 'Buyer',
             lastName: 'Two',
             username: 'buyer_two',
@@ -240,7 +284,7 @@ class TelegramBotTest extends TestCase
 
         $this->postWebhook($this->privateMessageUpdate(
             telegramId: 611222333,
-            text: '/start link_'.$token1->token,
+            text: '/start link_'.$token1->plainToken,
         ))->assertOk();
 
         // Both users must remain completely untouched
@@ -281,7 +325,7 @@ class TelegramBotTest extends TestCase
 
         $this->postWebhook($this->privateMessageUpdate(
             telegramId: 622333444,
-            text: '/start link_'.$token2->token,
+            text: '/start link_'.$token2->plainToken,
         ))->assertOk();
 
         $this->assertSame(622333444, $tgWithOrder->fresh()->telegram_id);
@@ -454,7 +498,8 @@ class TelegramBotTest extends TestCase
 
         $webButton = $sent[4]['reply_markup']['inline_keyboard'][0][0];
         $this->assertSame('🔐 Mở Web (tự đăng nhập 10 phút)', $webButton['text']);
-        $this->assertSame(self::APP_URL.'/auth/telegram/magic/'.$magicToken->token, $webButton['url']);
+        $this->assertStringStartsWith(self::APP_URL.'/auth/telegram/magic/', $webButton['url']);
+        $this->assertSame($magicToken->id, TelegramLinkToken::findValid(basename($webButton['url']), TelegramLinkToken::PURPOSE_MAGIC_LOGIN)?->id);
     }
 
     public function test_admin_bulk_and_multi_link_replacement_and_non_admin_denial(): void
@@ -714,8 +759,10 @@ class TelegramBotTest extends TestCase
         string $firstName = 'Test',
         string $lastName = 'User',
         ?string $username = 'testuser',
-        int $updateId = 1,
+        ?int $updateId = null,
     ): array {
+        $updateId ??= ++$this->nextUpdateId;
+
         return [
             'update_id' => $updateId,
             'message' => [
@@ -810,11 +857,11 @@ class TelegramBotTest extends TestCase
         $this->assertStringNotContainsString('Item 456', $sent[1]['text']);
         $this->assertStringContainsString('https://t.me/cskh_cam', $sent[2]['text']);
 
-        // 3. `/rut 60000` asks 1-tap confirmation, then callback `withdraw:confirm:60000` creates withdrawal & holds balance
+        // The bot links to the website; old callbacks must not debit the wallet.
         $this->postWebhook($this->privateMessageUpdate(600112233, '/rut 60000'))->assertOk();
         $sent = $this->recordedSendMessages();
         $confirmRow = $sent[3]['reply_markup']['inline_keyboard'][0] ?? [];
-        $this->assertSame('withdraw:confirm:60000', $confirmRow[0]['callback_data']);
+        $this->assertSame(self::APP_URL.'/wallet', $confirmRow[0]['url']);
 
         $this->postWebhook([
             'update_id' => 9991,
@@ -826,12 +873,8 @@ class TelegramBotTest extends TestCase
             ],
         ])->assertOk();
 
-        $this->assertSame(20000, $user->fresh()->available_balance);
-        $this->assertDatabaseHas('withdrawals', [
-            'user_id' => $user->id,
-            'amount_vnd' => 60000,
-            'status' => Withdrawal::STATUS_PENDING,
-        ]);
+        $this->assertSame(80000, $user->fresh()->available_balance);
+        $this->assertDatabaseCount('withdrawals', 0);
     }
 
     public function test_admin_duyet_lists_pending_withdrawals_with_vietqr_links_and_blocks_non_admins(): void
@@ -874,6 +917,8 @@ class TelegramBotTest extends TestCase
         $sent = $this->recordedSendMessages();
         $this->assertStringContainsString('chỉ dành cho Quản trị viên', $sent[0]['text']);
         $this->assertStringContainsString('HOANTIEN77', $sent[1]['text']);
+        $this->assertStringNotContainsString('99887766', $sent[1]['text']);
+        $this->assertStringNotContainsString('MEMBER TEST', $sent[1]['text']);
         $this->assertSame(
             self::APP_URL."/admin/withdrawals/{$withdrawal->id}",
             $sent[1]['reply_markup']['inline_keyboard'][0][0]['url']
@@ -1040,7 +1085,7 @@ class TelegramBotTest extends TestCase
                     'commission' => '20000',
                     'mcn_fee' => '2000',
                     'status_code' => 'pending',
-                    'utm' => "u{$member->id}-cb-tg-c1",
+                    'utm' => "{$member->attribution_code}-cb-tg",
                     'purchase_time' => 1796870400,
                 ]],
             ], 200),
@@ -1086,19 +1131,12 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Quản trị viên', $sent[1]['text']);
         $this->assertStringContainsString('Quản trị viên', $sent[2]['text']);
         $this->assertStringContainsString('Xem trước đồng bộ đơn AddLiveTag', $sent[3]['text']);
-        $this->assertSame('sync:confirm:7', $sent[3]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
-        // Customer receives real-time order notification via SendTelegramMessageJob
-        $this->assertSame($member->telegram_id, $sent[4]['chat_id']);
-        $this->assertStringContainsString('ORD_TG_SYNC_01', $sent[4]['text']);
-        $this->assertStringContainsString('+12.600đ', $sent[4]['text']);
-        // Admin receives sync completion summary, market report, and live cart list
-        $this->assertStringContainsString('Đồng bộ thành công', $sent[5]['text']);
-        $this->assertStringContainsString('48.2/100', $sent[6]['text']);
-        $this->assertStringContainsString('Áo mưa siêu nhẹ', $sent[6]['text']);
-        $this->assertStringContainsString('Quạt mini cầm tay', $sent[7]['text']);
-
-        // Pending balance credited for member: floor((20000 - 2000) * 70%) = 12,600đ
-        $this->assertSame(12600, $member->fresh()->pending_balance);
-        $this->assertDatabaseHas('cashback_orders', ['order_id' => 'ORD_TG_SYNC_01', 'net_commission_vnd' => 18000]);
+        $this->assertSame(self::APP_URL.'/admin/import-shopee-report', $sent[3]['reply_markup']['inline_keyboard'][0][0]['url']);
+        $this->assertStringContainsString('Vui lòng xác nhận đồng bộ đơn hàng', $sent[4]['text']);
+        $this->assertStringContainsString('48.2/100', $sent[5]['text']);
+        $this->assertStringContainsString('Áo mưa siêu nhẹ', $sent[5]['text']);
+        $this->assertStringContainsString('Quạt mini cầm tay', $sent[6]['text']);
+        $this->assertSame(0, $member->fresh()->pending_balance);
+        $this->assertDatabaseCount('cashback_orders', 0);
     }
 }

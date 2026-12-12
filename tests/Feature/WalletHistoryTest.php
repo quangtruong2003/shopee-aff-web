@@ -24,7 +24,9 @@ class WalletHistoryTest extends TestCase
 
     private function preview(User $user, array $overrides = []): array
     {
-        return $this->actingAs($user)->postJson(route('wallet.preview'), $this->data($overrides))->assertOk()->json();
+        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+
+        return $this->postJson(route('wallet.preview'), $this->data($overrides))->assertOk()->json();
     }
 
     private function confirm(array $preview): TestResponse
@@ -35,7 +37,7 @@ class WalletHistoryTest extends TestCase
     public function test_preview_is_required_and_replay_after_processing_never_debits_twice(): void
     {
         Queue::fake();
-        $user = User::factory()->create(['available_balance' => 200000]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($user)->postJson(route('wallet.withdraw'), $this->data())->assertUnprocessable()->assertJsonValidationErrors('confirmation');
         $preview = $this->preview($user);
@@ -51,14 +53,14 @@ class WalletHistoryTest extends TestCase
         $this->assertSame(149999, $user->fresh()->available_balance);
         $this->assertSame(1, $user->withdrawals()->count());
         $this->assertSame(1, $user->walletTransactions()->where('type', 'withdrawal_hold')->count());
-        $this->assertNull($user->fresh()->bank_account_number);
+        $this->assertSame('0123456789', $user->fresh()->bank_account_number);
         $this->postJson(route('wallet.status'), ['key' => $preview['key']])->assertOk()->assertJsonPath('found', true)->assertJsonPath('id', $created['id']);
     }
 
     public function test_notification_dispatch_failure_does_not_change_committed_withdrawal_result(): void
     {
         User::factory()->create(['is_admin' => true, 'telegram_id' => 987654321]);
-        $user = User::factory()->create(['available_balance' => 200000]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $preview = $this->preview($user);
         $this->mock(Dispatcher::class, function ($mock): void {
             $mock->shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('Queue temporarily unavailable'));
@@ -72,8 +74,8 @@ class WalletHistoryTest extends TestCase
 
     public function test_stale_confirmation_and_other_account_cannot_create_a_withdrawal(): void
     {
-        $user = User::factory()->create(['available_balance' => 200000]);
-        $other = User::factory()->create(['available_balance' => 200000]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $other = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $preview = $this->preview($user);
         $this->actingAs($other);
         $this->confirm($preview)->assertUnprocessable();
@@ -95,7 +97,7 @@ class WalletHistoryTest extends TestCase
     {
         Queue::fake();
         AppSetting::current()->update(['withdrawal_fee_vnd' => 2000]);
-        $user = User::factory()->create(['available_balance' => 200000]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $admin = User::factory()->create(['is_admin' => true]);
         $one = $this->preview($user);
         $two = $this->preview($user);

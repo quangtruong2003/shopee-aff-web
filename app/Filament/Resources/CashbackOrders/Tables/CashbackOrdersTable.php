@@ -65,6 +65,12 @@ class CashbackOrdersTable
                         default => 'gray',
                     }),
 
+                TextColumn::make('attribution_review')
+                    ->label('Đối soát')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Cần xác minh' : '—')
+                    ->color(fn (bool $state): string => $state ? 'warning' : 'gray'),
+
                 TextColumn::make('has_clawback')
                     ->label('Clawback')
                     ->badge()
@@ -107,12 +113,15 @@ class CashbackOrdersTable
                         CashbackOrder::PAYOUT_CLAWBACK => 'Truy thu (clawback)',
                     ]),
 
+                TernaryFilter::make('attribution_review')->label('Cần đối soát người nhận'),
+
                 TernaryFilter::make('has_clawback')
                     ->label('Cảnh báo Clawback')
                     ->trueLabel('Chỉ đơn có Clawback')
                     ->falseLabel('Không có Clawback'),
             ])
             ->recordActions([
+                CashbackOrderResource::makeReviewAttributionAction(),
                 CashbackOrderResource::makeUnlockOrderAction(),
                 ViewAction::make(),
             ])

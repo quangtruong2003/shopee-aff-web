@@ -78,8 +78,11 @@ class WalletController extends Controller
         if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
             return $this->json(['message' => 'Thông tin ngân hàng không hợp lệ.', 'errors' => [strlen($name) < 2 ? 'bank_account_name' : 'bank_account_number' => ['Kiểm tra thông tin tài khoản nhận tiền.']]], 422);
         }
-        if ($request->boolean('save_bank_info') && ! app(ProfileSecurity::class)->authorized($request, 'bank')) {
-            return $this->json(['message' => 'Xác minh danh tính trước khi lưu ngân hàng trong hồ sơ.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
+        if (! app(ProfileSecurity::class)->authorized($request, 'bank')) {
+            return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
+        }
+        if (! $user->matchesBank($data['bank_code'], $number, $name) || $user->bankInCooldown()) {
+            return $this->json(['message' => 'Chỉ rút về tài khoản ngân hàng đã lưu và không trong thời gian chờ 24 giờ.', 'errors' => ['bank_code' => ['Cập nhật tài khoản tại hồ sơ và chờ đủ 24 giờ.']]], 422);
         }
         $confirmation = ['user' => (int) $user->id, 'key' => (string) Str::uuid(), 'expires' => now()->addMinutes(5)->timestamp, 'amount' => $amount, 'fee' => $fee, 'minimum' => $eligibility['min_amount_vnd'], 'balance' => $eligibility['available_balance'], 'bank' => $data['bank_code'], 'number' => $number, 'name' => $name, 'save' => $request->boolean('save_bank_info')];
 
@@ -101,7 +104,7 @@ class WalletController extends Controller
         if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'],$confirmation['amount'],$confirmation['bank'],$confirmation['number'],$confirmation['name'],$confirmation['expires'],$confirmation['balance'],$confirmation['fee'],$confirmation['minimum'],$confirmation['save'])) {
             return $this->json(['message' => 'Xác nhận không hợp lệ.'], 422);
         }
-        if ($confirmation['save'] && ! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
+        if (! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
             return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.'], 409);
         }
         try {
@@ -114,9 +117,7 @@ class WalletController extends Controller
             return $this->json(['message' => 'Chưa xác định được kết quả. Vui lòng kiểm tra trạng thái yêu cầu.'], 503);
         }
 
-        if ($confirmation['save']) {
-            $request->session()->forget('profile.reauth.bank');
-        }
+        $request->session()->forget('profile.reauth.bank');
 
         return $this->json($this->receipt($withdrawal));
     }

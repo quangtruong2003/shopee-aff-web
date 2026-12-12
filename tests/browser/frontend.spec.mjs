@@ -865,6 +865,10 @@ test('order history groups items, supports detail, filters, export and responsiv
 
 test('reviews a withdrawal before submission and restores focus on cancel', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
+    await page.goto('/profile?section=bank');
+    await page.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123');
+    await page.getByRole('button',{name:'Xác minh',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Thay đổi tài khoản'})).toBeVisible();
     await page.goto('/wallet');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     const root = page.locator('[data-wallet-root]');

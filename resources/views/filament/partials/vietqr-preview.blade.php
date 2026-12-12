@@ -13,14 +13,6 @@
                     alt="VietQR {{ $withdrawal->transfer_code }}"
                     class="shopee-vietqr__image"
                 />
-                <a
-                    href="{{ $qrUrl }}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="shopee-vietqr__link"
-                >
-                    Mở ảnh VietQR kích thước đầy đủ
-                </a>
             @else
                 <div class="shopee-vietqr__error">
                     Không thể tạo mã VietQR (mã ngân hàng <strong>{{ $withdrawal->bank_code }}</strong> hoặc số tài khoản không hợp lệ).

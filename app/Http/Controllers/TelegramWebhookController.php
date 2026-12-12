@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Services\TelegramBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -19,18 +20,21 @@ class TelegramWebhookController extends Controller
     {
         $expectedSecret = AppSetting::current()->effectiveTelegramWebhookSecret();
 
-        if ($expectedSecret !== '') {
-            $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
-
-            if ($providedSecret === '' || ! hash_equals($expectedSecret, $providedSecret)) {
-                return response()->json([
-                    'ok' => false,
-                    'message' => 'Invalid Telegram webhook secret token.',
-                ], 403);
-            }
+        $providedSecret = $request->header('X-Telegram-Bot-Api-Secret-Token');
+        if ($expectedSecret === '' || ! is_string($providedSecret) || ! hash_equals($expectedSecret, $providedSecret)) {
+            return response()->json(['ok' => false, 'message' => 'Invalid Telegram webhook secret token.'], 403);
         }
 
         $payload = $request->all();
+        $updateId = $payload['update_id'] ?? null;
+        if (! is_int($updateId) || $updateId < 0) {
+            return response()->json(['ok' => false, 'message' => 'Invalid Telegram update.'], 422);
+        }
+
+        // Claim each update before executing side effects.
+        if (! Cache::add('telegram:update:'.hash('sha256', $expectedSecret).':'.$updateId, true, now()->addDays(2))) {
+            return response()->json(['ok' => true]);
+        }
 
         try {
             if (is_array($payload)) {
@@ -39,8 +43,7 @@ class TelegramWebhookController extends Controller
         } catch (Throwable $e) {
             Log::error('Telegram webhook update handling failed', [
                 'update_id' => $payload['update_id'] ?? null,
-                'exception' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception_class' => $e::class,
             ]);
         }
 

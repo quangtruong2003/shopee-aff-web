@@ -88,7 +88,7 @@ class FrontendAndAuthTest extends TestCase
         $link = ConvertedLink::query()->latest('id')->firstOrFail();
         $this->assertSame($member->id, $link->user_id);
         $this->assertSame(70, (int) $link->cashback_rate_snapshot);
-        $this->assertSame("u{$member->id}-cb-web-c{$link->id}", $link->sub_id);
+        $this->assertSame("{$member->attribution_code}-cb-web-{$link->attribution_code}", $link->sub_id);
 
         // AJAX recent links partial works for member
         $this->actingAs($member)
@@ -318,7 +318,7 @@ class FrontendAndAuthTest extends TestCase
 
         // Wrong purpose token (link_telegram instead of magic_login) rejected
         $linkToken = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_LINK_TELEGRAM, 10);
-        $this->get(route('auth.telegram.magic', $linkToken->token))
+        $this->get(route('auth.telegram.magic', $linkToken->plainToken))
             ->assertRedirect(route('login'))
             ->assertSessionHas('error');
         $this->assertGuest();
@@ -336,16 +336,16 @@ class FrontendAndAuthTest extends TestCase
 
         // Valid magic_login token logs in once and cannot be reused
         $valid = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
-        $this->get(route('auth.telegram.magic', $valid->token))->assertOk()->assertSee('Xác nhận Telegram');
+        $this->get(route('auth.telegram.magic', $valid->plainToken))->assertOk()->assertSee('Xác nhận Telegram');
         $this->assertGuest();
         $this->assertNull($valid->fresh()->used_at);
-        $this->post(route('auth.telegram.magic.confirm', $valid->token))->assertRedirect(route('converter.index'));
+        $this->post(route('auth.telegram.magic.confirm', $valid->plainToken))->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
         $this->assertNotNull($valid->fresh()->used_at);
 
         // Logout & replay same token -> rejected
         $this->post(route('logout'));
-        $this->get(route('auth.telegram.magic', $valid->token))
+        $this->get(route('auth.telegram.magic', $valid->plainToken))
             ->assertRedirect(route('login'))
             ->assertSessionHas('error');
         $this->assertGuest();
@@ -448,6 +448,9 @@ class FrontendAndAuthTest extends TestCase
         $member = User::factory()->create([
             'pending_balance' => 25000,
             'available_balance' => 75000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '0123456789',
+            'bank_account_name' => 'NGUYEN VAN DAT',
         ]);
 
         $this->actingAs($member)
@@ -491,7 +494,6 @@ class FrontendAndAuthTest extends TestCase
             'user_id' => $member->id,
             'amount_vnd' => 50000,
             'bank_code' => 'VCB',
-            'bank_account_name' => 'NGUYEN VAN DAT',
             'status' => Withdrawal::STATUS_PENDING,
         ]);
 
@@ -500,6 +502,8 @@ class FrontendAndAuthTest extends TestCase
             'type' => WalletTransaction::TYPE_WITHDRAWAL_HOLD,
             'amount_vnd' => -50000,
         ]);
+
+        $this->assertSame('NGUYEN VAN DAT', $member->withdrawals()->firstOrFail()->bank_account_name);
 
         // AJAX partials for ledger and withdrawals tabs
         $this->actingAs($member)
@@ -513,7 +517,7 @@ class FrontendAndAuthTest extends TestCase
             ->assertSee('•••• 6789')->assertDontSee('0123456789');
     }
 
-    public function test_withdrawal_with_save_bank_info_unchecked_does_not_overwrite_saved_bank_profile(): void
+    public function test_withdrawal_cannot_bypass_saved_bank_and_cooldown(): void
     {
         $member = User::factory()->create([
             'available_balance' => 100000,
@@ -522,24 +526,16 @@ class FrontendAndAuthTest extends TestCase
             'bank_account_name' => 'TRAN VAN A',
         ]);
 
-        $preview = $this->actingAs($member)
-            ->postJson(route('wallet.preview'), [
-                'amount_vnd' => 50000,
-                'bank_code' => 'MB',
-                'bank_account_number' => '9988776655',
-                'bank_account_name' => 'Lê Thị B',
-                'save_bank_info' => '0',
-            ])
-            ->assertOk()->json();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk()->assertJsonPath('status', 'pending');
-
-        // Withdrawal uses the submitted bank details
-        $this->assertDatabaseHas('withdrawals', [
-            'user_id' => $member->id,
+        $this->actingAs($member)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $this->postJson(route('wallet.preview'), [
+            'amount_vnd' => 50000,
             'bank_code' => 'MB',
             'bank_account_number' => '9988776655',
-            'bank_account_name' => 'LE THI B',
-        ]);
+            'bank_account_name' => 'Lê Thị B',
+            'save_bank_info' => '0',
+        ])
+            ->assertUnprocessable()->assertJsonValidationErrors('bank_code');
+        $this->assertDatabaseCount('withdrawals', 0);
 
         // Existing saved user bank profile remains completely untouched
         $member->refresh();
@@ -564,7 +560,8 @@ class FrontendAndAuthTest extends TestCase
         $this->postJson(route('profile.reauth'), ['scope' => 'connections', 'current_password' => 'password'])->assertOk();
         $link = $this->postJson(route('profile.telegram.link'))->assertOk()->json('telegram_url');
         $token = TelegramLinkToken::query()->where('user_id', $user->id)->where('purpose', TelegramLinkToken::PURPOSE_LINK_TELEGRAM)->firstOrFail();
-        $this->assertSame("https://t.me/HoanTienBot?start=link_{$token->token}", $link);
+        $this->assertStringStartsWith('https://t.me/HoanTienBot?start=link_', $link);
+        $this->assertSame($token->id, TelegramLinkToken::findValid(substr($link, strlen('https://t.me/HoanTienBot?start=link_')), TelegramLinkToken::PURPOSE_LINK_TELEGRAM)?->id);
         $this->putJson(route('profile.account.update'), ['name' => 'Tên mới', 'email' => 'other@example.com'])->assertUnprocessable();
         $this->putJson(route('profile.account.update'), ['name' => 'Tên mới'])->assertOk();
         $this->assertSame('Tên mới', $user->fresh()->name);
