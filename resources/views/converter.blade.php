@@ -16,7 +16,7 @@
         <header class="sp-conv-hero">
             <div class="sp-conv-hero-copy">
                 <h1 class="page-title">Đổi link Shopee</h1>
-                <p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p>
+                <p class="sp-conv-subtitle">Hoàn Tiền Shopee Online — dán link sản phẩm, kiểm tra giá và tạo link mua sắm hoàn tiền.</p>
             </div>
         </header>
 
@@ -44,7 +44,7 @@
 
                         <div class="sp-input-action-row">
                             <div class="sp-input-shell">
-                                <input id="shopeeInput" name="input" type="text" value="{{ old('input') }}" maxlength="2048" required
+                                <input id="shopeeInput" name="input" type="text" value="{{ old('input', is_string(request()->query('product')) && preg_match('~^https://shopee\.vn/product/[0-9]{1,20}/[0-9]{1,20}$~D', request()->query('product')) ? request()->query('product') : '') }}" maxlength="2048" required
                                     spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url"
                                     aria-describedby="converter-hint" @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
                                     placeholder="Dán link sản phẩm Shopee tại đây…"
@@ -118,6 +118,16 @@
             </section>
         @endauth
 
+        <section class="sp-panel-card space-y-3" aria-labelledby="shopping-tools-heading">
+            <h2 class="section-title" id="shopping-tools-heading">Công cụ mua sắm Shopee</h2>
+            <p>Tra cứu miễn phí trước khi quyết định mua. Đây là nền tảng độc lập, không phải website chính thức của Shopee.</p>
+            <div class="flex flex-wrap gap-3">
+                <a class="btn btn-secondary" href="{{ route('seo.check-price') }}">Check giá Shopee</a>
+                <a class="btn btn-secondary" href="{{ route('seo.check-cashback') }}">Check hoàn tiền Shopee</a>
+                <a class="btn btn-secondary" href="{{ route('seo.price.index') }}">Lịch sử giá</a>
+                <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Voucher Shopee</a>
+            </div>
+        </section>
         @include('partials.converter-guide-sections', ['converterSettings' => $appSetting])
     </div>
 @endsection

@@ -47,6 +47,10 @@ Route::get('/huong-dan/{slug}', [ArticleController::class, 'show'])->where('slug
 
 // Public Link Converter (Home) & Product History
 Route::get('/', [LinkConverterController::class, 'index'])->name('converter.index');
+Route::get('/check-gia-shopee', [PublicPriceController::class, 'lookup'])->name('seo.check-price');
+Route::get('/check-hoan-tien-shopee', [PublicPriceController::class, 'lookup'])->name('seo.check-cashback');
+Route::post('/check-gia-shopee', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-price.submit');
+Route::post('/check-hoan-tien-shopee', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-cashback.submit');
 Route::post('/convert', [LinkConverterController::class, 'convert'])
     ->middleware('throttle:60,1,converter-convert')
     ->name('converter.convert');

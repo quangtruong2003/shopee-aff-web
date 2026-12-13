@@ -180,8 +180,8 @@ class SeoManager
             $schema = [
                 '@context' => 'https://schema.org',
                 '@graph' => [
-                    $this->publisher($brand),
-                    ['@type' => 'WebSite', '@id' => $this->origin().'/#website', 'name' => $brand, 'url' => $this->origin().'/', 'inLanguage' => 'vi-VN', 'publisher' => ['@id' => $this->origin().'/#organization']],
+                    $this->publisher(config('seo.site_name', $brand)),
+                    ['@type' => 'WebSite', '@id' => $this->origin().'/#website', 'name' => config('seo.site_name', $brand), 'alternateName' => parse_url($this->origin(), PHP_URL_HOST), 'url' => $this->origin().'/', 'inLanguage' => 'vi-VN', 'publisher' => ['@id' => $this->origin().'/#organization']],
                 ],
             ];
         }

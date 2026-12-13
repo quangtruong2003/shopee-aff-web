@@ -17,7 +17,7 @@
             <p class="legal-panel">Chưa có sản phẩm đủ dữ liệu lịch sử để công bố. Bạn có thể kiểm tra sản phẩm trực tiếp bằng công cụ tạo link.</p>
         @endforelse
     </div>
-    <a class="btn btn-primary" href="{{ route('converter.index') }}">Kiểm tra link sản phẩm</a>
+    <a class="btn btn-primary" href="{{ route('seo.check-price') }}">Kiểm tra giá bằng link sản phẩm</a>
     <section class="space-y-4 border-t border-[var(--border)] pt-6" aria-labelledby="price-guide">
         <h2 id="price-guide" class="section-title">Cách kiểm tra lịch sử giá Shopee trước khi mua</h2>
         <ol class="list-decimal space-y-3 pl-5 leading-relaxed marker:font-semibold marker:text-[var(--accent-foreground)]">

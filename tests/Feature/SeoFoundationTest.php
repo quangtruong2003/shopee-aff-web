@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -37,6 +38,41 @@ class SeoFoundationTest extends TestCase
             ->assertHeaderMissing('X-Robots-Tag');
         preg_match('~<script data-seo type="application/ld\\+json">(.*?)</script>~s', $response->getContent(), $match);
         $this->assertSame('https://schema.org', json_decode($match[1], true, flags: JSON_THROW_ON_ERROR)['@context']);
+    }
+
+    public function test_shopping_tools_are_public_indexable_and_lookup_does_not_create_affiliate_links(): void
+    {
+        $this->production();
+        foreach (['check-gia-shopee', 'check-hoan-tien-shopee'] as $path) {
+            $url = 'https://hoantienshopee.online/'.$path;
+            $this->get($url)->assertOk()->assertHeaderMissing('X-Robots-Tag')
+                ->assertSee('rel="canonical" href="'.$url.'"', false);
+            $this->withHeader('Sec-Fetch-Site', 'same-origin')->post($url, ['input' => 'https://shopee.vn/product/123456/987654321'])
+                ->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow')
+                ->assertSee('Chưa có dữ liệu giá');
+            $this->assertDatabaseCount('converted_links', 0);
+        }
+    }
+
+    public function test_shopping_lookup_displays_public_amounts_without_exposing_commission_or_creating_links(): void
+    {
+        $this->mock(ShopeeProductMetadataService::class, function ($mock): void {
+            $mock->shouldReceive('extractNameFromSlugUrl')->andReturn(null);
+            $mock->shouldReceive('resolveMetadata')->twice()->andReturn([
+                'product_name' => 'Sản phẩm kiểm thử',
+                'product_price_vnd' => 120000,
+                'estimated_cashback_vnd' => 6000,
+                'estimated_commission_rate' => 15,
+                'data_warning' => null,
+            ]);
+        });
+
+        $input = ['input' => 'https://shopee.vn/product/123456/987654321'];
+        $this->post('/check-gia-shopee', $input)->assertOk()
+            ->assertSee('120.000 đ')->assertDontSee('6.000 đ');
+        $this->post('/check-hoan-tien-shopee', $input)->assertOk()
+            ->assertSee('120.000 đ')->assertSee('6.000 đ')->assertDontSee('estimated_commission_rate');
+        $this->assertDatabaseCount('converted_links', 0);
     }
 
     public function test_security_headers_protect_auth_and_preserve_local_http(): void
@@ -112,6 +148,6 @@ class SeoFoundationTest extends TestCase
         $response = $this->get('https://hoantienshopee.online/sitemap-pages.xml');
         $response->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
         $xml = simplexml_load_string($response->getContent());
-        $this->assertSame(['https://hoantienshopee.online/lich-su-gia-shopee', 'https://hoantienshopee.online/lien-he', 'https://hoantienshopee.online/gioi-thieu', 'https://hoantienshopee.online/chinh-sach-hoan-tien', 'https://hoantienshopee.online/huong-dan', 'https://hoantienshopee.online/', 'https://hoantienshopee.online/san-deal-shopee', 'https://hoantienshopee.online/ma-giam-gia-shopee'], array_map(fn ($node): string => (string) $node->loc, iterator_to_array($xml->url, false)));
+        $this->assertSame(['https://hoantienshopee.online/lich-su-gia-shopee', 'https://hoantienshopee.online/lien-he', 'https://hoantienshopee.online/gioi-thieu', 'https://hoantienshopee.online/chinh-sach-hoan-tien', 'https://hoantienshopee.online/huong-dan', 'https://hoantienshopee.online/', 'https://hoantienshopee.online/check-gia-shopee', 'https://hoantienshopee.online/check-hoan-tien-shopee', 'https://hoantienshopee.online/san-deal-shopee', 'https://hoantienshopee.online/ma-giam-gia-shopee'], array_map(fn ($node): string => (string) $node->loc, iterator_to_array($xml->url, false)));
     }
 }

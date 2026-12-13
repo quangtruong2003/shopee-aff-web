@@ -27,7 +27,7 @@
 @endif
 <meta data-seo property="og:type" content="{{ $seo['type'] ?? 'website' }}">
 <meta data-seo property="og:locale" content="vi_VN">
-<meta data-seo property="og:site_name" content="{{ $brand }}">
+<meta data-seo property="og:site_name" content="{{ config('seo.site_name', $brand) }}">
 <meta data-seo property="og:title" content="{{ $seo['title'] }}">
 <meta data-seo property="og:description" content="{{ $seo['description'] }}">
 <meta data-seo property="og:image" content="{{ $seo['image'] }}">
