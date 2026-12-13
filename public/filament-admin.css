@@ -1144,6 +1144,11 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-command-search button { padding: .3rem; }
 .admin-command-list { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: .5rem; }
 .admin-command-caption { color: var(--shopee-muted); padding: .75rem; font-size: .8rem; }
+.admin-command-section { color: var(--shopee-muted); padding: .75rem .75rem .35rem; font-size: .75rem; font-weight: 600; letter-spacing: .02em; }
+.admin-command-row-main { display: flex; flex-direction: column; min-width: 0; }
+.admin-command-row-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-command-row-sub { margin-left: 0 !important; text-align: left !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-command-record .admin-command-row-icon-wrap:empty { display: none; }
 .admin-command-result { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; border-radius: .4rem; padding: .55rem .75rem; cursor: pointer; font-size: .875rem; }
 .admin-command-result small { margin-left: auto; color: var(--shopee-muted); text-align: right; font-size: .75rem; }
 .admin-command-result > span:last-child { opacity: 0; }
