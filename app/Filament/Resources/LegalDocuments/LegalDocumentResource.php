@@ -17,6 +17,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 use UnitEnum;
 
 class LegalDocumentResource extends Resource
@@ -60,24 +62,44 @@ class LegalDocumentResource extends Resource
                 ->using(function (LegalDocument $record, array $data): LegalDocument {
                     abort_unless(auth()->user()?->is_admin, 403);
 
-                    return DB::transaction(function () use ($record, $data): LegalDocument {
-                        $draft = LegalDocument::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
-                        abort_if($draft->published_at !== null, 409);
-                        $draft->update($data);
+                    try {
+                        return DB::transaction(function () use ($record, $data): LegalDocument {
+                            $draft = LegalDocument::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+                            abort_if($draft->published_at !== null, 409);
+                            $draft->update($data);
 
-                        return $draft;
-                    });
+                            return $draft;
+                        });
+                    } catch (HttpException $e) {
+                        throw $e;
+                    } catch (Throwable $e) {
+                        report($e);
+                        Notification::make()->title('Không thể lưu tài liệu. Vui lòng thử lại sau.')->danger()->send();
+
+                        return $record->fresh() ?? $record;
+                    }
                 }),
             Action::make('publish')->label('Xuất bản ngay')->requiresConfirmation()
                 ->modalDescription('Kiểm tra nội dung trước khi xuất bản. Bản đã xuất bản không được chỉnh sửa.')
                 ->visible(fn (LegalDocument $record): bool => $record->published_at === null)
                 ->action(function (LegalDocument $record): void {
                     abort_unless(auth()->user()?->is_admin, 403);
-                    DB::transaction(function () use ($record): void {
-                        $draft = LegalDocument::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
-                        abort_if($draft->published_at !== null, 409);
-                        $draft->update(['published_at' => now(), 'effective_at' => now()]);
-                    });
+
+                    try {
+                        DB::transaction(function () use ($record): void {
+                            $draft = LegalDocument::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+                            abort_if($draft->published_at !== null, 409);
+                            $draft->update(['published_at' => now(), 'effective_at' => now()]);
+                        });
+                    } catch (HttpException $e) {
+                        throw $e;
+                    } catch (Throwable $e) {
+                        report($e);
+                        Notification::make()->title('Không thể xuất bản tài liệu. Vui lòng thử lại sau.')->danger()->send();
+
+                        return;
+                    }
+
                     Notification::make()->title('Đã xuất bản tài liệu pháp lý')->success()->send();
                 }),
         ])->defaultSort('id', 'desc');

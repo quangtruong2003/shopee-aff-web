@@ -21,6 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 use UnitEnum;
 
 class CashbackOrderResource extends Resource
@@ -96,27 +97,45 @@ class CashbackOrderResource extends Resource
                 $remaining = max(0, (int) $record->cashback_amount_vnd - (int) $record->unlocked_amount_vnd);
                 $amtFmt = number_format($remaining, 0, ',', '.').'đ';
                 $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}";
+                $description = "Chuyển {$amtFmt} của đơn #{$record->order_id} từ ví Chờ duyệt sang ví Khả dụng cho {$member}?";
 
-                return "Chuyển {$amtFmt} của đơn #{$record->order_id} từ ví Chờ duyệt sang ví Khả dụng cho {$member}?";
+                return $description.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : '');
             })
             ->modalSubmitActionLabel('Xác nhận mở khóa')
-            ->action(function (CashbackOrder $record): void {
-                /** @var User|null $admin */
+            ->schema([AdminStepUp::passwordField(graceEligible: true)])
+            ->action(function (CashbackOrder $record, array $data): void {
+                /** @var User $admin */
                 $admin = auth()->user();
 
-                $unlocked = app(WalletService::class)->unlockOrder($record, $admin);
+                // Record only when the password was actually validated in this
+                // request: on the grace-skip path a fresh proof exists and
+                // must NOT be refreshed (fixed 10-min window, no sliding).
+                if (! AdminStepUp::hasFreshProof($admin)) {
+                    AdminStepUp::recordProof($admin);
+                }
 
-                if ($unlocked) {
+                try {
+                    $unlocked = app(WalletService::class)->unlockOrder($record, $admin);
+
+                    if ($unlocked) {
+                        Notification::make()
+                            ->title('Đã mở khóa tiền hoàn thành công')
+                            ->body("Đơn #{$record->order_id} đã được chuyển sang ví Khả dụng.")
+                            ->success()
+                            ->send();
+                    } else {
+                        Notification::make()
+                            ->title('Đơn không đủ điều kiện mở khóa')
+                            ->body("Đơn #{$record->order_id} đã được xử lý trước đó hoặc không ở trạng thái Chờ chốt kỳ.")
+                            ->warning()
+                            ->send();
+                    }
+                } catch (Throwable $e) {
+                    report($e);
+
                     Notification::make()
-                        ->title('Đã mở khóa tiền hoàn thành công')
-                        ->body("Đơn #{$record->order_id} đã được chuyển sang ví Khả dụng.")
-                        ->success()
-                        ->send();
-                } else {
-                    Notification::make()
-                        ->title('Đơn không đủ điều kiện mở khóa')
-                        ->body("Đơn #{$record->order_id} đã được xử lý trước đó hoặc không ở trạng thái Chờ chốt kỳ.")
-                        ->warning()
+                        ->title('Không thể mở khóa đơn. Vui lòng thử lại sau.')
+                        ->danger()
                         ->send();
                 }
             });
@@ -129,17 +148,31 @@ class CashbackOrderResource extends Resource
             ->color('warning')
             ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
             ->schema([
-                AdminStepUp::passwordField(),
+                AdminStepUp::passwordField(graceEligible: true),
                 TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
                 Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
             ])
+            ->modalDescription(fn (): ?string => AdminStepUp::graceNotice())
             ->requiresConfirmation()
             ->action(function (CashbackOrder $record, array $data): void {
+                /** @var User $admin */
+                $admin = auth()->user();
+
+                // Record only when the password was actually validated in this
+                // request — see makeUnlockOrderAction() for the full rationale.
+                if (! AdminStepUp::hasFreshProof($admin)) {
+                    AdminStepUp::recordProof($admin);
+                }
+
                 try {
-                    app(ShopeeReportImportService::class)->approveAttributionReview($record, User::findOrFail($data['member_id']), auth()->user(), $data['reason']);
+                    app(ShopeeReportImportService::class)->approveAttributionReview($record, User::findOrFail($data['member_id']), $admin, $data['reason']);
                     Notification::make()->title('Đã đối soát, tiền được ghi vào ví chờ duyệt')->success()->send();
                 } catch (\DomainException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
+                } catch (Throwable $e) {
+                    report($e);
+
+                    Notification::make()->title('Không thể đối soát người nhận. Vui lòng thử lại sau.')->danger()->send();
                 }
             });
     }

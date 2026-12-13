@@ -561,15 +561,21 @@ class FilamentAdminTest extends TestCase
             'has_clawback' => false,
         ]);
 
+        // Verified session (login proof) is required for the grace proof
+        // written by the single unlock below to be honoured by the bulk leg.
+        $this->actingAsVerifiedAdmin($this->admin);
+
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewCashbackOrder::class, ['record' => $order1->getKey()])
-            ->callAction('unlockOrder')
+            ->callAction('unlockOrder', data: ['confirmation_password' => 'password'])
             ->assertNotified();
 
         $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order1->fresh()->payout_status);
         $this->assertSame(23000, $this->member->fresh()->pending_balance);
         $this->assertSame(127000, $this->member->fresh()->available_balance);
 
+        // Bulk unlock now rides on the grace proof written by the single
+        // unlock above, so no password is submitted here.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListCashbackOrders::class)
             ->selectTableRecords([$order2->getKey()])

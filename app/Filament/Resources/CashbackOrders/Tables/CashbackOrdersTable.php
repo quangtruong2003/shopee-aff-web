@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CashbackOrders\Tables;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Models\CashbackOrder;
 use App\Models\User;
@@ -15,6 +16,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Throwable;
 
 class CashbackOrdersTable
 {
@@ -132,27 +134,44 @@ class CashbackOrdersTable
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('Chốt kỳ & Mở khóa tiền hàng loạt')
-                    ->modalDescription('Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" (ready) trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn khác sẽ tự động bỏ qua.')
+                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" (ready) trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn khác sẽ tự động bỏ qua.'.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : ''))
                     ->modalSubmitActionLabel('Xác nhận chốt kỳ')
+                    ->schema([AdminStepUp::passwordField(graceEligible: true)])
                     ->deselectRecordsAfterCompletion()
-                    ->action(function (Collection $records): void {
-                        /** @var User|null $admin */
+                    ->action(function (Collection $records, array $data): void {
+                        /** @var User $admin */
                         $admin = auth()->user();
 
-                        $result = app(WalletService::class)->unlockOrders($records, $admin);
-                        $amtFmt = number_format($result['total_unlocked_vnd'], 0, ',', '.').'đ';
+                        // Record only when the password was actually validated in this
+                        // request: on the grace-skip path a fresh proof exists and
+                        // must NOT be refreshed (fixed 10-min window, no sliding).
+                        if (! AdminStepUp::hasFreshProof($admin)) {
+                            AdminStepUp::recordProof($admin);
+                        }
 
-                        if ($result['unlocked_count'] > 0) {
+                        try {
+                            $result = app(WalletService::class)->unlockOrders($records, $admin);
+                            $amtFmt = number_format($result['total_unlocked_vnd'], 0, ',', '.').'đ';
+
+                            if ($result['unlocked_count'] > 0) {
+                                Notification::make()
+                                    ->title("Đã mở khóa {$result['unlocked_count']} đơn ({$amtFmt})")
+                                    ->body("Bỏ qua {$result['skipped_count']} đơn không ở trạng thái Chờ chốt kỳ.")
+                                    ->success()
+                                    ->send();
+                            } else {
+                                Notification::make()
+                                    ->title('Không có đơn nào được mở khóa')
+                                    ->body("Đã bỏ qua {$result['skipped_count']} đơn vì không ở trạng thái Chờ chốt kỳ.")
+                                    ->warning()
+                                    ->send();
+                            }
+                        } catch (Throwable $e) {
+                            report($e);
+
                             Notification::make()
-                                ->title("Đã mở khóa {$result['unlocked_count']} đơn ({$amtFmt})")
-                                ->body("Bỏ qua {$result['skipped_count']} đơn không ở trạng thái Chờ chốt kỳ.")
-                                ->success()
-                                ->send();
-                        } else {
-                            Notification::make()
-                                ->title('Không có đơn nào được mở khóa')
-                                ->body("Đã bỏ qua {$result['skipped_count']} đơn vì không ở trạng thái Chờ chốt kỳ.")
-                                ->warning()
+                                ->title('Không thể mở khóa các đơn đã chọn. Vui lòng thử lại sau.')
+                                ->danger()
                                 ->send();
                         }
                     }),

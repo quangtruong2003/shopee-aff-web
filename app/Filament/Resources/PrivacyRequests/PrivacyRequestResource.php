@@ -13,6 +13,8 @@ use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 use UnitEnum;
 
 class PrivacyRequestResource extends Resource
@@ -81,8 +83,18 @@ class PrivacyRequestResource extends Resource
                     'history' => $record->events()->orderBy('id')->get()->map(fn ($event) => $event->created_at->format('d/m/Y H:i').' — '.$event->message)->implode("\n"),
                 ])->visible(fn (PrivacyRequest $record): bool => $record->status !== 'closed')
                 ->action(function (PrivacyRequest $record, array $data): void {
-                    $record->respond(auth()->user(), $data['status'], $data['message']);
-                    Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
+                    try {
+                        $record->respond(auth()->user(), $data['status'], $data['message']);
+                        Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
+                    } catch (ValidationException $e) {
+                        $message = $e->validator->errors()->first();
+
+                        Notification::make()->title($message !== '' ? $message : 'Phản hồi không hợp lệ.')->danger()->send();
+                    } catch (Throwable $e) {
+                        report($e);
+
+                        Notification::make()->title('Không thể gửi phản hồi. Vui lòng thử lại sau.')->danger()->send();
+                    }
                 }),
         ])->defaultSort('created_at', 'desc');
     }
