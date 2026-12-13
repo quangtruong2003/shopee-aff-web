@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AdminNotificationService;
 use App\Services\VoucherSyncService;
 use Illuminate\Console\Command;
 
@@ -27,6 +28,15 @@ class SyncVouchersCommand extends Command
                 $this->error($source.': '.$result['error']);
                 $failed = true;
             }
+        }
+
+        if ($failed) {
+            app(AdminNotificationService::class)->send(
+                'Đồng bộ voucher chưa thành công',
+                'Có nguồn voucher không thể cập nhật. Kiểm tra cấu hình và nhật ký đồng bộ.',
+                'warning',
+                deduplicationKey: 'voucher-sync',
+            );
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;

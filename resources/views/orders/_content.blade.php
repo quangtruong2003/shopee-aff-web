@@ -14,7 +14,7 @@
             @endforeach
         </nav>
         <x-order-filters :filters="$filters" />
-        <div class="order-list-meta"><p>{{ number_format($orders->total(),0,',','.') }} đơn phù hợp</p><div class="inline-actions">@if($filters['q'] || $filters['status'] !== 'all' || $filters['range'] !== 'all' || $filters['sort'] !== 'new')<a data-ajax-link data-ajax-target="orders" href="{{ route('orders.index') }}" class="text-link">Xóa bộ lọc</a>@endif<a href="{{ route('orders.export', array_filter($filters, fn($v) => $v !== null && $v !== '')) }}" class="btn btn-secondary" data-no-progress>Xuất CSV <x-ui-icon name="external" /></a></div></div>
+        <div class="order-list-meta"><p>{{ number_format($orders->total(),0,',','.') }} đơn phù hợp</p><div class="inline-actions">@if($filters['q'] || $filters['status'] !== 'all' || $filters['range'] !== 'all' || $filters['sort'] !== 'new')<a data-ajax-link data-ajax-target="orders" href="{{ route('orders.index') }}" class="text-link">Xóa bộ lọc</a>@endif<a href="{{ route('orders.export', array_filter($filters, fn($v) => $v !== null && $v !== '')) }}" class="btn btn-ghost" data-no-progress>Xuất CSV <x-ui-icon name="external" /></a></div></div>
         <p class="order-filter-note">Bộ lọc chọn đơn có sản phẩm phù hợp; số tiền và chi tiết tính trên toàn bộ đơn. Một đơn có thể thuộc nhiều trạng thái.</p>
         <div data-ajax-stage class="sp-orders-stage"><div data-order-results>@include('orders._list')</div><x-order-loading data-ajax-skeleton hidden /></div>
     </div>

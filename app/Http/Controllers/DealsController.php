@@ -256,9 +256,9 @@ class DealsController extends Controller
             [$priceMin, $priceMax] = [$priceMax, $priceMin];
         }
 
-        $commMin = $this->parseOptionalPositiveFloat($request->query('comm_min'), 80.0);
+        $commMin = $user?->is_admin ? $this->parseOptionalPositiveFloat($request->query('comm_min'), 80.0) : null;
         $ratingMin = $this->parseOptionalPositiveFloat($request->query('rating_min'), 5.0);
-        $cashbackMin = $this->parseOptionalPositiveFloat($request->query('cashback_min'), 100.0);
+        $cashbackMin = $user?->is_admin ? $this->parseOptionalPositiveFloat($request->query('cashback_min'), 100.0) : null;
 
         $isConfigured = $settings->isShopeeDataApiConfigured();
 

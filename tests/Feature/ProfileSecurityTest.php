@@ -27,6 +27,21 @@ class ProfileSecurityTest extends TestCase
         $this->postJson(route('profile.reauth'), ['scope' => $scope, 'current_password' => 'password'])->assertOk();
     }
 
+    public function test_linked_telegram_never_renders_a_stale_bot_link(): void
+    {
+        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot']);
+        $user = User::factory()->create(['telegram_id' => 1122334455, 'telegram_username' => 'fixture_user']);
+        $this->actingAs($user);
+
+        $this->withSession(['telegram_link_url' => 'https://t.me/ExampleBot?start=link_stale'])
+            ->get(route('profile.edit', ['section' => 'connections']))
+            ->assertOk()
+            ->assertSee('@fixture_user')
+            ->assertSee('Đã liên kết')
+            ->assertDontSee('data-profile-telegram-link', false)
+            ->assertDontSee('link_stale');
+    }
+
     public function test_bank_data_is_not_rendered_until_scoped_reauth_and_existing_withdrawal_stays_unchanged(): void
     {
         AppSetting::current()->update(['profile_reauth_required' => true]);

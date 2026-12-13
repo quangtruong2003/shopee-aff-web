@@ -64,7 +64,7 @@ class ManageSettings extends Page
         'general' => ['brand_name', 'brand_slogan', 'support_url'],
         'security' => ['profile_reauth_required', 'email_step_up_enabled', 'google_step_up_enabled', 'telegram_step_up_enabled', 'admin_operational_reauth_required', 'session_lifetime_minutes'],
         'cashback' => ['default_cashback_rate', 'auto_unlock_completed'],
-        'withdrawals' => ['first_withdrawal_min_vnd', 'subsequent_withdrawal_min_vnd', 'withdrawal_fee_vnd', 'bank_transfer_prefix', 'bank_cooldown_hours'],
+        'withdrawals' => ['first_withdrawal_min_vnd', 'subsequent_withdrawal_min_vnd', 'withdrawal_fee_vnd', 'bank_cooldown_hours'],
         'email' => ['resend_api_keys'],
         'telegram' => ['telegram_bot_username', 'telegram_bot_token', 'telegram_webhook_secret', 'telegram_webhook_url', 'telegram_welcome_message'],
         'google' => ['google_client_id', 'google_client_secret', 'google_redirect_uri'],
@@ -194,7 +194,7 @@ class ManageSettings extends Page
             ->requiresConfirmation()
             ->modalHeading('Xoá key đã lưu khỏi admin?')
             ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
-            ->schema([AdminStepUp::passwordField()])
+            ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
             ->action(function () use ($field): void {
                 AppSetting::current()->forceFill([$field => null])->save();
                 $this->fillFormFromSetting(AppSetting::current(fresh: true));
@@ -270,13 +270,7 @@ class ManageSettings extends Page
 
     private function settingsPasswordRequired(string $operation): bool
     {
-        if (in_array($operation, ['testResendEmail', 'testTelegramBot', 'checkTelegramWebhook'], true)) {
-            return AppSetting::current()->operationalReauthRequired();
-        }
-
-        return $operation !== 'save'
-            || in_array($this->section, ['security', 'email', 'telegram', 'google', 'shopee', 'vouchers'], true)
-            || AppSetting::current()->operationalReauthRequired();
+        return AppSetting::current()->operationalReauthRequired();
     }
 
     private function authorizeSettingsOperation(string $operation): void
@@ -367,7 +361,7 @@ class ManageSettings extends Page
                                         ->requiresConfirmation()
                                         ->modalHeading('Tạo secret webhook mới?')
                                         ->modalDescription('Secret cũ sẽ ngừng hoạt động sau khi lưu. Sau khi lưu phải đăng ký lại webhook.')
-                                        ->schema([AdminStepUp::passwordField()])
+                                        ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
                                         ->action(function (): void {
                                             $this->data['telegram_webhook_secret'] = Str::random(40);
                                             Notification::make()
@@ -388,8 +382,8 @@ class ManageSettings extends Page
                             Textarea::make('telegram_welcome_message')
                                 ->label('Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)')
                                 ->rows(4)
-                                ->placeholder("Để trống để dùng mẫu hướng dẫn mặc định.\nBiến hỗ trợ: {brand}, {rate}, {code}, {name}")
-                                ->helperText('Hỗ trợ biến tự động: {brand} (tên web), {rate} (% hoàn tiền), {code} (mã u<id>), {name} (tên khách).')
+                                ->placeholder("Để trống để dùng mẫu hướng dẫn mặc định.\nBiến hỗ trợ: {brand}, {code}, {name}")
+                                ->helperText('Hỗ trợ biến tự động: {brand} (tên web), {code} (mã u<id>), {name} (tên khách).')
                                 ->maxLength(2000)
                                 ->columnSpanFull(),
                         ]),
@@ -451,14 +445,6 @@ class ManageSettings extends Page
                                 ->default(0)
                                 ->helperText('Nhập 0 để miễn phí rút tiền.'),
 
-                            TextInput::make('bank_transfer_prefix')
-                                ->label('Tiền tố nội dung chuyển khoản')
-                                ->placeholder('HOANTIEN')
-                                ->required()
-                                ->maxLength(16)
-                                ->regex('/^[A-Za-z0-9]+$/')
-                                ->helperText('Chỉ gồm chữ cái không dấu và số, tự động chuyển IN HOA (VD: HOANTIEN -> HOANTIEN123).'),
-
                             TextInput::make('bank_cooldown_hours')
                                 ->label('Giờ chờ sau khi đổi ngân hàng (0 = rút ngay)')
                                 ->numeric()
@@ -510,8 +496,8 @@ class ManageSettings extends Page
                     Section::make('Xác nhận thao tác Admin')
                         ->schema([
                             Toggle::make('admin_operational_reauth_required')
-                                ->label('Yêu cầu nhập lại mật khẩu khi vận hành')
-                                ->helperText('Áp dụng khi xử lý lệnh rút, mở khóa tiền hoàn, nhập báo cáo và lưu cài đặt vận hành. Bảo mật, quyền quản trị và thông tin tích hợp yêu cầu xác thực riêng.')
+                                ->label('Xác thực lại khi vận hành (tùy chọn)')
+                                ->helperText('Mặc định tắt: các thao tác vận hành chỉ cần xác nhận dialog. Đổi mật khẩu và quản lý passkey luôn yêu cầu xác thực riêng.')
                                 ->inline(false),
                         ]),
                 ],
@@ -1163,8 +1149,9 @@ class ManageSettings extends Page
                 ->label('Gửi tin nhắn test Bot')
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->color('gray')
+                ->requiresConfirmation()
                 ->form([
-                    AdminStepUp::passwordField()->dehydrated(true),
+                    ...(AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()->dehydrated(true)] : []),
                     TextInput::make('chat_id')
                         ->label('Telegram Chat ID nhận tin test')
                         ->helperText('Nhắn /myid cho bot của bạn để lấy số Telegram ID (hoặc tự điền nếu tài khoản Admin đã liên kết Telegram).')
@@ -1173,10 +1160,12 @@ class ManageSettings extends Page
                         ->regex('/^-?\d+$/'),
                 ])
                 ->action(function (array $data): void {
-                    // Always-password: settings changes never use grace (spec).
                     /** @var User $user */
                     $user = auth()->user();
-                    AdminStepUp::assertNotThrottled($user, (string) request()->ip());
+                    abort_unless($user instanceof User && $user->is_admin, 403);
+                    if (AppSetting::current()->operationalReauthRequired()) {
+                        AdminStepUp::assertNotThrottled($user, (string) request()->ip());
+                    }
 
                     $setting = AppSetting::current(fresh: true);
                     $botService = app(TelegramBotService::class);
@@ -1237,10 +1226,6 @@ class ManageSettings extends Page
         }
 
         $botUsername = ltrim(trim((string) ($state['telegram_bot_username'] ?? '')), '@');
-        $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($state['bank_transfer_prefix'] ?? '')) ?? '');
-        if ($prefix === '') {
-            $prefix = 'HOANTIEN';
-        }
 
         $extraKeys = [];
         foreach ((array) ($state['shopee_data_api_extra_keys'] ?? []) as $extraKey) {
@@ -1281,12 +1266,11 @@ class ManageSettings extends Page
             'first_withdrawal_min_vnd' => (int) ($state['first_withdrawal_min_vnd'] ?? 0),
             'subsequent_withdrawal_min_vnd' => (int) ($state['subsequent_withdrawal_min_vnd'] ?? 0),
             'withdrawal_fee_vnd' => (int) ($state['withdrawal_fee_vnd'] ?? 0),
-            'bank_transfer_prefix' => substr($prefix, 0, 16),
             'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
             'email_step_up_enabled' => (bool) ($state['email_step_up_enabled'] ?? false),
             'google_step_up_enabled' => (bool) ($state['google_step_up_enabled'] ?? false),
             'telegram_step_up_enabled' => (bool) ($state['telegram_step_up_enabled'] ?? false),
-            'admin_operational_reauth_required' => (bool) ($state['admin_operational_reauth_required'] ?? true),
+            'admin_operational_reauth_required' => (bool) ($state['admin_operational_reauth_required'] ?? false),
             'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
             'session_lifetime_minutes' => max(1, min(525600, (int) ($state['session_lifetime_minutes'] ?? 43200))),
         ];

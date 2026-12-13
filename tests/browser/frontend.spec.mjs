@@ -93,35 +93,28 @@ test('footer adapts to viewport and auth layout without hiding legal links', asy
     await page.setViewportSize(original);
 });
 
-test('social login has matching primary controls and loads Telegram only on demand', async ({ page }) => {
+test('social login renders one Telegram action and recovers when the widget fails', async ({ page }) => {
     let widgetRequests = 0;
     await page.route('https://telegram.org/js/telegram-widget.js*', async route => {
         widgetRequests++;
         await route.abort();
     });
     for (const path of ['/login', '/register']) {
+        const before = widgetRequests;
         await page.goto(path);
         const main = page.locator('main');
         const google = main.locator('.auth-google');
         const telegram = main.locator('.auth-telegram-trigger');
-        const panel = main.locator('.auth-telegram-panel');
-        const fallback = main.getByRole('link', { name: 'Mở Bot Telegram' });
         await expect(google).toBeVisible();
         await expect(telegram).toBeVisible();
-        await expect(panel).toBeHidden();
+        await expect(main.locator('[data-telegram-widget]')).toBeHidden();
+        await expect(main.locator('.auth-telegram-panel')).toHaveCount(0);
+        await expect(telegram).toHaveAttribute('href', /https:\/\/t\.me\//);
         const first = await google.boundingBox();
         const second = await telegram.boundingBox();
         expect(Math.abs(first.width - second.width)).toBeLessThan(1);
         expect(Math.abs(first.height - second.height)).toBeLessThan(1);
-        const before = widgetRequests;
-        await expect(main.locator('[data-telegram-widget] script')).toHaveCount(0);
-        await telegram.click();
-        await expect(panel).toBeVisible();
-        await expect(fallback).toBeVisible();
-        await expect(main.locator('[data-telegram-status]')).toContainText('Không tải được Telegram');
         expect(widgetRequests).toBe(before + 1);
-        await telegram.click();
-        await expect(panel).toBeHidden();
     }
 });
 
@@ -355,6 +348,14 @@ test('authenticated header keeps balance beside avatar and opens a responsive ac
     await account.click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    const logoutDialog = page.getByRole('dialog', { name: 'Đăng xuất khỏi tài khoản?' });
+    await expect(logoutDialog).toBeVisible();
+    await logoutDialog.getByRole('button', { name: 'Ở lại' }).click();
+    await expect(logoutDialog).toBeHidden();
+    await expect(account).toHaveCount(1);
+    await account.click();
+    await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    await logoutDialog.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(account).toHaveCount(0);
 });
 
@@ -1114,6 +1115,31 @@ test('profile and wallet fit the viewport before a bank account is saved', async
             await expect(trigger.locator('[data-bank-trigger-logo]')).toBeVisible();
         }
     }
+});
+
+test('linked Telegram shows its status and confirms unlink in a dialog', async ({ page }, testInfo) => {
+    await page.goto('/login');
+    await page.locator('[name=email]').fill('browser-telegram-' + testInfo.project.name + '@example.test');
+    await page.locator('[name=password]').fill('browser-fixture-123');
+    await page.getByRole('main').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await page.waitForURL('**/');
+    await page.goto('/profile?section=connections');
+    const section = page.locator('.settings-connections');
+    const telegram = section.locator('.settings-connection').filter({ hasText: 'Telegram' });
+    await expect(telegram.getByText('Đã liên kết', { exact: true })).toBeVisible();
+    await expect(section.locator('[data-profile-telegram-link]')).toHaveCount(0);
+    const trigger = telegram.getByRole('button', { name: 'Hủy liên kết', exact: true });
+    await trigger.click();
+    const dialog = telegram.getByRole('dialog', { name: 'Hủy liên kết Telegram?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('connection-unlink-dialog.png') });
+    await dialog.getByRole('button', { name: 'Quay lại' }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(telegram.getByText('Đã liên kết', { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('linked-telegram.png') });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });
 
 test('account settings responsive navigation, dirty forms and protected bank details', async ({page},testInfo) => {

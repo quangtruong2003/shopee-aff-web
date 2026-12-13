@@ -120,7 +120,7 @@ class AdminIntegrationSettingsTest extends TestCase
 
         $this->assertGreaterThanOrEqual(2, count($sentPayloads));
         $retried = $sentPayloads[1];
-        $this->assertStringContainsString('Xin chào Linh đến với <b>CamHoanTien</b>! Hoàn <b>70%</b>', $retried['text']);
+        $this->assertStringContainsString('Xin chào Linh đến với <b>CamHoanTien</b>! Hoàn theo điều kiện đơn hàng', $retried['text']);
         $this->assertStringContainsString('http://localhost:8000/wallet', $retried['text']);
         // Localhost URL buttons downgraded to text; only valid callback_data buttons remain in inline_keyboard.
         $remainingButtons = collect($retried['reply_markup']['inline_keyboard'] ?? [])->flatten(1);
@@ -150,6 +150,7 @@ class AdminIntegrationSettingsTest extends TestCase
         $this->actingAsVerifiedAdmin($admin);
 
         AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => true,
             'telegram_bot_token' => '555:LIVE_TOKEN',
             'telegram_webhook_secret' => 'saved_live_secret',
             'telegram_webhook_url' => 'https://hoantien.vn/api/telegram/webhook',
@@ -299,7 +300,7 @@ class AdminIntegrationSettingsTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAsVerifiedAdmin($admin);
         AppSetting::current(fresh: true)->update([
-            'admin_operational_reauth_required' => false,
+            'admin_operational_reauth_required' => true,
             'resend_api_keys' => ['primary' => ['re_old_saved_key'], 'backup' => []],
         ]);
         Cache::put('email.resend.last_delivery', ['status' => 'Khóa gửi bị từ chối', 'at' => '13/12/2026 12:00', 'http' => 401], now()->addHour());
@@ -351,7 +352,7 @@ class AdminIntegrationSettingsTest extends TestCase
         $this->assertSame('Đã kiểm tra email quá nhiều lần. Vui lòng thử lại sau.', $this->lastNotification()?->getTitle());
     }
 
-    public function test_read_only_telegram_probes_follow_operational_toggle_while_writes_stay_password_protected(): void
+    public function test_telegram_probes_and_writes_follow_operational_toggle(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAsVerifiedAdmin($admin);
@@ -380,6 +381,7 @@ class AdminIntegrationSettingsTest extends TestCase
             ->callAction('confirmSettings', arguments: ['operation' => 'checkTelegramWebhook'])
             ->assertHasNoActionErrors();
 
+        AppSetting::current()->update(['admin_operational_reauth_required' => true]);
         foreach (['syncTelegramCommands', 'registerTelegramWebhook', 'deleteTelegramWebhook'] as $operation) {
             Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'telegram'])
                 ->callAction('confirmSettings', arguments: ['operation' => $operation], data: [])
@@ -394,6 +396,21 @@ class AdminIntegrationSettingsTest extends TestCase
             || str_contains($request->url(), '/setWebhook')
             || str_contains($request->url(), '/deleteWebhook')
             || str_contains($request->url(), '/sendMessage'));
+    }
+
+    public function test_default_settings_save_requires_no_repeated_password(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        $this->assertFalse(AppSetting::current()->operationalReauthRequired());
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'general'])
+            ->fillForm(['brand_name' => 'Dialog-only'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('Dialog-only', AppSetting::current(fresh: true)->brand_name);
     }
 
     private function lastNotification(): ?Notification

@@ -34,6 +34,8 @@ class AdminProbeMatrixTest extends TestCase
             'shopee.data_api_key' => null,
         ]);
 
+        AppSetting::current(fresh: true)->update(['admin_operational_reauth_required' => true]);
+
         $this->admin = User::factory()->create(['is_admin' => true, 'telegram_id' => 888999]);
         $this->actingAsVerifiedAdmin($this->admin);
     }

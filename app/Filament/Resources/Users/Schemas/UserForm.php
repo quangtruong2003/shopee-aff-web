@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Models\AppSetting;
 use App\Support\VietnamBanks;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -62,8 +63,9 @@ class UserForm
                             ->helperText('Cho phép truy cập trang quản trị /admin và lệnh Admin trên Bot Telegram.')
                             ->inline(false),
 
-                        // Always-password per spec: grace must never cover privileged user edits.
                         AdminStepUp::passwordField()
+                            ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
+                            ->required(fn (): bool => AppSetting::current()->operationalReauthRequired())
                             ->columnSpanFull(),
                     ]),
 

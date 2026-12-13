@@ -726,6 +726,17 @@ function initAccountMenu() {
         if (event.target.matches?.('img[data-user-avatar]')) settleAvatar(event.target);
     }, true);
     document.addEventListener('click', event => {
+        const logout = document.getElementById('header-logout-dialog');
+        if (event.target.closest('[data-logout-open]') && logout) {
+            closeAccountMenu();
+            if (!logout.open) logout.showModal();
+            return;
+        }
+        if (event.target.closest('[data-logout-close]') && logout?.open) {
+            logout.close();
+            document.querySelector('[data-account-open]')?.focus();
+            return;
+        }
         const trigger = event.target.closest('[data-account-open]');
         const dialog = document.getElementById('header-account-dialog');
         if (!dialog) return;
@@ -1472,6 +1483,17 @@ function initProfileWorkspace() {
     root.addEventListener('click',async event=>{
         const link=event.target.closest('[data-profile-nav]');
         if(link&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();showNotice('');navigate(new URL(link.href));return;}
+        const unlink = event.target.closest('[data-profile-unlink-open]');
+        if (unlink) {
+            const dialog = unlink.parentElement.querySelector('[data-profile-unlink-dialog]');
+            const error = dialog.querySelector('[data-profile-dialog-error]');
+            error.hidden = true;
+            error.textContent = '';
+            if (!dialog.open) dialog.showModal();
+            return;
+        }
+        const closeUnlink = event.target.closest('[data-profile-unlink-close]');
+        if (closeUnlink) { closeUnlink.closest('dialog').close(); return; }
         const refresh=event.target.closest('[data-profile-refresh]');
         if(refresh){navigate(new URL(current),{force:true,focus:false});return;}
         const edit=event.target.closest('[data-profile-bank-edit]');
@@ -1508,6 +1530,8 @@ function initProfileWorkspace() {
         const buttons=[...form.querySelectorAll('button[type="submit"]')];
         buttons.forEach(btn=>btn.disabled=true);
         showNotice('');
+        const dialogError = form.querySelector('[data-profile-dialog-error]');
+        if (dialogError) { dialogError.hidden = true; dialogError.textContent = ''; }
         for (const field of form.querySelectorAll('[data-profile-error]')) setFieldFeedback(field);
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:new FormData(form)});
@@ -1543,14 +1567,31 @@ function initProfileWorkspace() {
             snapshots.set(form,serialize(form));
             if(payload.redirect){window.location.assign(payload.redirect);return;}
             if(payload.telegram){form.querySelector('[data-telegram-instructions]').hidden=false;showNotice(payload.message);return;}
-            if(payload.telegram_url){const box=region.querySelector('[data-profile-telegram-link]');box.hidden=false;box.querySelector('[data-profile-telegram-url]').href=payload.telegram_url;form.remove();showNotice(payload.message);return;}
+            if(payload.telegram_url){
+                const box=region.querySelector('[data-profile-telegram-link]');
+                if (box) {
+                    box.hidden=false;
+                    const botLink=box.querySelector('[data-profile-telegram-url]');
+                    botLink.href=payload.telegram_url;
+                    region.querySelector('[data-profile-telegram-status]').textContent='Đang chờ xác nhận';
+                    form.remove();
+                    botLink.focus();
+                }
+                showNotice(payload.message);
+                return;
+            }
+            const unlinkDialog = form.closest('[data-profile-unlink-dialog]');
+            unlinkDialog?.close();
             showNotice(payload.message);
-            if (!payload.stay) await navigate(new URL(payload.url),{force:true,focus:false});
+            if (!payload.stay) await navigate(new URL(payload.url),{force:true,focus:!!unlinkDialog});
         } catch (error) {
             const message = error instanceof TypeError || error instanceof SyntaxError
                 ? 'Kết nối gián đoạn. Hãy làm mới mục cài đặt trước khi thử lại.'
                 : error.message;
-            showNotice(message, true);
+            if (dialogError && form.closest('dialog')?.open) {
+                dialogError.textContent = message;
+                dialogError.hidden = false;
+            } else showNotice(message, true);
         }
         finally{saving=false;if(form.isConnected){if(form.matches('[data-profile-dirty]'))syncForm(form);else buttons.forEach(btn=>btn.disabled=false);}}
     });
@@ -1564,27 +1605,40 @@ function initAuthForms(root = document) {
     for (const options of root.querySelectorAll('[data-telegram-options]')) {
         if (options.dataset.telegramInitialized) continue;
         options.dataset.telegramInitialized = 'true';
-        const mountWidget = () => {
-            if (!options.open) return;
-            const widget = options.querySelector('[data-telegram-widget]');
-            const template = widget?.querySelector('[data-telegram-widget-template]');
-            const original = template?.content.querySelector('script');
-            if (!original) return;
-            const status = widget.querySelector('[data-telegram-status]');
-            const script = document.createElement('script');
-            for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
-            status.textContent = 'Đang tải Telegram…';
-            status.hidden = false;
-            script.addEventListener('load', () => { status.hidden = true; }, { once: true });
-            script.addEventListener('error', () => {
-                status.textContent = 'Không tải được Telegram. Vui lòng sử dụng Bot bên dưới.';
-                script.remove();
-            }, { once: true });
-            template.remove();
-            widget.append(script);
+        const widget = options.querySelector('[data-telegram-widget]');
+        const template = widget?.querySelector('[data-telegram-widget-template]');
+        const original = template?.content.querySelector('script');
+        if (!original) continue;
+        const status = widget.querySelector('[data-telegram-status]');
+        const fallback = options.querySelector('[data-telegram-fallback]');
+        const script = document.createElement('script');
+        for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
+        let settled = false;
+        let observer;
+        let timer;
+        const fail = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            observer?.disconnect();
+            widget.hidden = true;
+            script.remove();
+            fallback.hidden = false;
         };
-        options.addEventListener('toggle', mountWidget);
-        mountWidget();
+        const ready = () => {
+            if (settled || !widget.querySelector('iframe')) return;
+            settled = true;
+            clearTimeout(timer);
+            observer?.disconnect();
+            status.hidden = true;
+        };
+        observer = new MutationObserver(ready);
+        observer.observe(widget, {childList:true,subtree:true});
+        script.addEventListener('load', ready, {once:true});
+        script.addEventListener('error', fail, {once:true});
+        timer = setTimeout(fail, 8000);
+        template.remove();
+        widget.append(script);
     }
     for (const form of root.querySelectorAll('[data-auth-form]')) {
         if (form.dataset.authInitialized) continue;

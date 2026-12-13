@@ -529,7 +529,7 @@ class AddLiveTagIntegrationTest extends TestCase
         $this->get(route('deals.index', ['cashback_min' => 10]))
             ->assertOk()->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp');
         $this->get(route('deals.index', ['cashback_min' => 11]))
-            ->assertOk()->assertDontSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')->assertSee('Xem thêm sản phẩm');
+            ->assertOk()->assertSee('Bình Giữ Nhiệt Inox 316 Cao Cấp')->assertDontSee('Tỷ lệ hoàn dự kiến');
 
         // Filtering out of price range returns clean filtered empty state
         $this->get(route('deals.index', ['price_min' => 500000]))
@@ -757,13 +757,11 @@ class AddLiveTagIntegrationTest extends TestCase
         // 1. ManageSettings saves tier, cap, shortlink toggle & preserves Open API Option 3
         Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'Shopee Cashback',
                 'default_cashback_rate' => 70,
                 'first_withdrawal_min_vnd' => 50000,
                 'subsequent_withdrawal_min_vnd' => 10000,
                 'withdrawal_fee_vnd' => 0,
-                'bank_transfer_prefix' => 'HOANTIEN',
                 'shopee_data_api_key' => 'ALT_ADMIN_KEY',
                 'shopee_data_api_extra_keys' => [
                     ['key' => ' ALT_ADMIN_EXTRA_KEY '],
@@ -889,7 +887,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->call('runApiSyncDryRun')
             ->assertSet('previewSource', 'api')
             ->assertSee('ORD_UI_SYNC')
-            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->callAction('commitImport')
             ->assertHasNoActionErrors()
             ->assertNotSet('lastBatchSummary', null);
 

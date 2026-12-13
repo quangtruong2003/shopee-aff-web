@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
@@ -12,7 +13,9 @@ abstract class TestCase extends BaseTestCase
         return $this->actingAs($user, 'admin')->withSession(['admin.authentication' => [
             'id' => $user->getAuthIdentifier(),
             'password' => hash('sha256', (string) $user->getAuthPassword()),
-            'expires' => now()->addMinutes(30)->timestamp,
+            'authenticated_at' => now()->timestamp,
+            'last_activity_at' => now()->timestamp,
+            'expires' => now()->addMinutes(AppSetting::current()->sessionLifetimeMinutes())->timestamp,
         ]]);
     }
 }

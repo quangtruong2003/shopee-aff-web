@@ -51,7 +51,7 @@ class AdminSensitiveActionsTest extends TestCase
     {
         parent::setUp();
 
-        AppSetting::current(fresh: true);
+        AppSetting::current(fresh: true)->update(['admin_operational_reauth_required' => true]);
 
         $this->admin = User::factory()->create(['is_admin' => true]);
         $this->member = User::factory()->create([
@@ -832,7 +832,7 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertNull($component->get('preview'));
     }
 
-    public function test_operational_switch_skips_password_for_saving_brand_but_not_security_or_credentials(): void
+    public function test_operational_switch_skips_password_for_settings_including_security_and_credentials(): void
     {
         $this->actingAsVerifiedAdmin($this->admin);
         $setting = AppSetting::current(fresh: true);
@@ -851,7 +851,7 @@ class AdminSensitiveActionsTest extends TestCase
         foreach (['security', 'google'] as $section) {
             Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $section])
                 ->callAction('confirmSettings', arguments: ['operation' => 'save'])
-                ->assertHasActionErrors(['confirmation_password' => 'required']);
+                ->assertHasNoActionErrors();
         }
     }
 

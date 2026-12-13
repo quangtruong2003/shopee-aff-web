@@ -65,7 +65,7 @@
                         @unless (request()->routeIs('register'))
                             <a href="{{ route('register') }}" class="header-link desktop-register">Đăng ký</a>
                         @endunless
-                        <a href="{{ route('login') }}" class="btn btn-secondary header-login">Đăng nhập</a>
+                        <a href="{{ route('login') }}" class="btn btn-primary header-login">Đăng nhập</a>
                     @endif
                 @endauth
                 <button type="button" class="site-menu-toggle" data-site-menu-open aria-label="Mở menu" aria-controls="site-menu" aria-expanded="false" hidden>
@@ -123,11 +123,21 @@
                             <a href="{{ route('filament.admin.pages.dashboard') }}"><x-ui-icon name="shield" /> Trang quản trị</a>
                         @endif
                     </nav>
-                    <form method="POST" action="{{ route('logout') }}" class="account-popover-logout">
-                        @csrf
-                        <button type="submit"><x-ui-icon name="logout" /> Đăng xuất</button>
-                    </form>
+                    <div class="account-popover-logout">
+                        <button type="button" data-logout-open aria-haspopup="dialog"><x-ui-icon name="logout" /> Đăng xuất</button>
+                    </div>
                 </div>
+            </dialog>
+            <dialog id="header-logout-dialog" class="settings-connection-dialog" aria-labelledby="logout-title" aria-describedby="logout-description">
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <h3 id="logout-title">Đăng xuất khỏi tài khoản?</h3>
+                    <p id="logout-description" class="field-hint">Bạn có thể đăng nhập lại bất cứ lúc nào để tiếp tục sử dụng dịch vụ.</p>
+                    <div class="settings-connection-dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-logout-close autofocus>Ở lại</button>
+                        <button type="submit" class="btn btn-primary">Đăng xuất</button>
+                    </div>
+                </form>
             </dialog>
         @endauth
         <noscript>

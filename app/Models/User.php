@@ -35,7 +35,7 @@ use Laravel\Passkeys\PasskeyAuthenticatable;
     'bank_account_number',
     'bank_account_name',
 ])]
-#[Hidden(['password', 'remember_token', 'google_avatar_url', 'telegram_avatar_url', 'bank_account_number', 'bank_account_name', 'attribution_code'])]
+#[Hidden(['password', 'remember_token', 'google_avatar_url', 'telegram_avatar_url', 'bank_account_number', 'bank_account_name', 'attribution_code', 'custom_cashback_rate'])]
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
