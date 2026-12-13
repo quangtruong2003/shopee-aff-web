@@ -2,14 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendTelegramMessageJob;
 use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
+use App\Services\ProfileSecurity;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
 use Symfony\Component\Mime\Email;
@@ -35,15 +38,27 @@ class ProfileSecurityTest extends TestCase
         $this->getJson(route('profile.bank'))->assertUnprocessable();
         $this->reauth('email');
         $this->getJson(route('profile.bank'))->assertUnprocessable();
-        $this->reauth('bank');
+        $this->freezeTime();
+        $code = null;
+        Mail::shouldReceive('raw')->once()->andReturnUsing(function (string $body) use (&$code): void {
+            preg_match('/\b[0-9]{6}\b/', $body, $matches);
+            $code = $matches[0] ?? null;
+        });
+        $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertOk();
+        $this->assertNotNull($code);
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertOk();
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertUnprocessable();
         $this->get(route('profile.bank'))->assertOk()->assertSee('1234567890');
         $this->putJson(route('profile.bank.update'), ['bank_code' => 'MB', 'bank_account_number' => '9988776655', 'bank_account_name' => 'Nguyễn Văn An'])->assertUnprocessable();
         $this->putJson(route('profile.bank.update'), ['bank_code' => 'MB', 'bank_account_number' => '9988776655', 'bank_account_name' => 'Nguyễn Văn An', 'confirmed' => true])->assertOk();
         $this->assertSame('9988776655', $user->fresh()->bank_account_number);
         $this->assertSame('1234567890', $withdrawal->fresh()->bank_account_number);
-        $this->deleteJson(route('profile.bank.delete'), ['confirmed' => true])->assertUnprocessable();
-        $this->reauth('bank');
+        $this->travel(299)->seconds();
+        $this->get(route('profile.bank'))->assertOk();
         $this->deleteJson(route('profile.bank.delete'), ['confirmed' => true])->assertOk();
+        $this->travel(1)->seconds();
+        $this->getJson(route('profile.bank'))->assertUnprocessable();
         $this->assertNull($user->fresh()->bank_account_number);
         $this->assertSame('1234567890', $withdrawal->fresh()->bank_account_number);
     }
@@ -52,8 +67,8 @@ class ProfileSecurityTest extends TestCase
     {
         config(['mail.default' => 'smtp']);
         $user = User::factory()->create(['email' => 'member@example.test']);
-        $this->actingAs($user);
-        $this->reauth('bank');
+        $this->actingAs($user)->get(route('profile.edit', ['section' => 'bank']))->assertOk();
+        app(ProfileSecurity::class)->grant(request(), 'bank');
         Mail::shouldReceive('raw')->once()->withArgs(function (string $body, callable $address): bool {
             $message = new Message(new Email);
             $address($message);
@@ -124,22 +139,29 @@ class ProfileSecurityTest extends TestCase
         $this->postJson(route('profile.email.confirm'), ['token' => $tokens[1]])->assertUnprocessable();
     }
 
-    public function test_telegram_first_reauth_requires_fresh_single_use_magic_link_for_same_account(): void
+    public function test_telegram_bank_reauth_uses_a_single_use_code_and_connections_still_require_magic_link(): void
     {
-        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot', 'profile_reauth_required' => true]);
+        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot', 'telegram_bot_token' => 'test-token', 'profile_reauth_required' => true]);
         $user = User::factory()->create(['email' => null, 'email_verified_at' => null, 'password' => null, 'telegram_id' => 1122334455]);
         $other = User::factory()->create(['telegram_id' => 2233445566]);
-        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'telegram'])->assertOk();
+        Queue::fake([SendTelegramMessageJob::class]);
+        $this->actingAs($user)->get(route('profile.edit', ['section' => 'bank']))->assertOk();
+        $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'telegram'])->assertOk();
         $wrong = TelegramLinkToken::issue($other, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
         $this->get(route('auth.telegram.magic', $wrong->plainToken))->assertRedirect();
         $this->assertAuthenticatedAs($user);
         $this->getJson(route('profile.bank'))->assertUnprocessable();
-        $right = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
-        $this->get(route('auth.telegram.magic', $right->plainToken))->assertOk();
-        $this->getJson(route('profile.bank'))->assertUnprocessable();
-        $this->post(route('auth.telegram.magic.confirm', $right->plainToken))->assertRedirect(route('profile.edit', ['section' => 'bank']));
+        $code = null;
+        Queue::assertPushed(SendTelegramMessageJob::class, function (SendTelegramMessageJob $job) use (&$code): bool {
+            preg_match('/\b[0-9]{6}\b/', $job->htmlMessage, $matches);
+            $code = $matches[0] ?? null;
+
+            return $code !== null && $job->chatId === 1122334455;
+        });
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertOk();
         $this->get(route('profile.bank'))->assertOk();
-        $this->assertNotNull($right->fresh()->used_at);
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertUnprocessable();
         $this->deleteJson(route('profile.unlink', 'telegram'), ['confirmed' => true])->assertUnprocessable();
         $this->postJson(route('profile.reauth'), ['scope' => 'connections', 'provider' => 'telegram'])->assertOk();
         $next = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
@@ -149,16 +171,14 @@ class ProfileSecurityTest extends TestCase
         $this->assertSame(1122334455, $user->fresh()->telegram_id);
     }
 
-    public function test_wallet_cannot_bypass_bank_profile_security(): void
+    public function test_expired_withdrawal_review_cannot_debit_the_wallet(): void
     {
         AppSetting::current()->update(['profile_reauth_required' => true]);
         $user = User::factory()->create(['available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN']);
         $payload = ['amount_vnd' => 50000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'save_bank_info' => false];
-        $this->actingAs($user)->postJson(route('wallet.preview'), $payload)->assertUnprocessable()->assertJsonValidationErrors('reauth');
-        $this->reauth('bank');
-        $preview = $this->postJson(route('wallet.preview'), $payload)->assertOk()->json();
-        $this->travel(6)->minutes();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => '123456'])->assertUnprocessable()->assertJsonValidationErrors('reauth');
+        $preview = $this->actingAs($user)->postJson(route('wallet.preview'), $payload)->assertOk()->json();
+        $this->travel(5)->minutes();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'method' => 'email', 'otp' => '123456'])->assertConflict();
         $this->assertSame('1234567890', $user->fresh()->bank_account_number);
         $this->assertSame(0, $user->withdrawals()->count());
     }
@@ -204,14 +224,20 @@ class ProfileSecurityTest extends TestCase
         $provider->shouldReceive('user')->twice()->andReturn($social);
         Socialite::shouldReceive('driver')->with('google')->twice()->andReturn($provider);
         $this->actingAs($user);
+        $this->freezeTime();
         for ($i = 0; $i < 2; $i++) {
             $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'google'])->assertOk();
-            $this->withSession(['profile.google_flow' => ['user' => $user->id, 'mode' => 'reauth', 'expires' => now()->addMinutes(5)->timestamp]])->get(route('auth.google.callback'))->assertRedirect();
+            $this->withSession(['profile.google_flow' => ['user' => $user->id, 'mode' => 'reauth', 'expires' => now()->addMinutes(5)->timestamp, 'challenge' => session('profile.challenge')]])->get(route('auth.google.callback'))->assertRedirect();
             if ($i === 0) {
                 $this->getJson(route('profile.bank'))->assertUnprocessable();
             }
         }
         $this->get(route('profile.bank'))->assertOk();
+        $this->travel(299)->seconds();
+        $this->putJson(route('profile.bank.update'), ['bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'confirmed' => true])->assertOk();
+        $this->get(route('profile.bank'))->assertOk();
+        $this->travel(1)->seconds();
+        $this->getJson(route('profile.bank'))->assertUnprocessable();
         $this->assertSame('owner-identity', $user->fresh()->google_id);
         $this->deleteJson(route('profile.unlink', 'google'), ['confirmed' => true])->assertUnprocessable();
     }

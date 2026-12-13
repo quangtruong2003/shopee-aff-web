@@ -38,7 +38,12 @@ class SocialAuthController extends Controller
             if (! $reauth && (! $security->authorized($request, 'connections') || $request->user()->google_id)) {
                 return redirect()->route('profile.edit', ['section' => 'connections'])->with('warning', 'Vui lòng xác minh danh tính trước khi liên kết Google.');
             }
-            $request->session()->put('profile.google_flow', ['user' => $request->user()->id, 'mode' => $reauth ? 'reauth' : 'link', 'expires' => now()->addMinutes(5)->timestamp]);
+            $request->session()->put('profile.google_flow', [
+                'user' => $request->user()->id,
+                'mode' => $reauth ? 'reauth' : 'link',
+                'expires' => now()->addMinutes(5)->timestamp,
+                'challenge' => $reauth ? $request->session()->pull('profile.challenge') : null,
+            ]);
 
             return Socialite::driver('google')->with(['prompt' => 'select_account'])->redirect();
         }
@@ -47,7 +52,7 @@ class SocialAuthController extends Controller
         return Socialite::driver('google')->redirect();
     }
 
-    public function handleGoogleCallback(Request $request): RedirectResponse
+    public function handleGoogleCallback(Request $request): RedirectResponse|Response
     {
         if (! $this->isGoogleConfigured()) {
             return redirect()
@@ -56,10 +61,16 @@ class SocialAuthController extends Controller
         }
 
         $this->applyGoogleConfig();
+        $flow = $request->session()->pull('profile.google_flow');
+        $challenge = $flow['challenge'] ?? null;
 
         try {
             $googleUser = Socialite::driver('google')->user();
         } catch (Throwable) {
+            if ($challenge['popup'] ?? false) {
+                return $this->googleResult($challenge['scope'], false);
+            }
+
             return redirect()
                 ->route(Auth::check() ? 'profile.edit' : 'login')
                 ->with('error', 'Không thể xác thực với Google. Vui lòng thử lại.');
@@ -70,6 +81,10 @@ class SocialAuthController extends Controller
         $name = trim((string) ($googleUser->getName() ?: $googleUser->getNickname() ?: 'Thành viên Google'));
 
         if ($googleId === '') {
+            if ($challenge['popup'] ?? false) {
+                return $this->googleResult($challenge['scope'], false);
+            }
+
             return redirect()
                 ->route(Auth::check() ? 'profile.edit' : 'login')
                 ->with('error', 'Google không trả về mã định danh tài khoản hợp lệ.');
@@ -82,23 +97,30 @@ class SocialAuthController extends Controller
         if ($request->user() !== null) {
             $currentUser = $request->user()->fresh();
             $security = app(ProfileSecurity::class);
-            $flow = $request->session()->pull('profile.google_flow');
             if (! is_array($flow) || ($flow['user'] ?? null) !== $currentUser->id || ($flow['expires'] ?? 0) <= now()->timestamp) {
                 return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Yêu cầu xác thực đã hết hạn.');
             }
             if ($flow['mode'] === 'reauth') {
-                $challenge = $request->session()->pull('profile.challenge');
-                if (! is_array($challenge) || $challenge['user'] !== $currentUser->id || $challenge['provider'] !== 'google' || $challenge['expires'] <= now()->timestamp || $currentUser->google_id !== $googleId) {
+                if (! is_array($challenge) || $challenge['user'] !== $currentUser->id || $challenge['provider'] !== 'google' || $challenge['expires'] <= now()->timestamp || $currentUser->google_id !== $googleId || (isset($challenge['identity']) && ! hash_equals($challenge['identity'], $security->fingerprint($currentUser)))) {
+                    if ($challenge['popup'] ?? false) {
+                        return $this->googleResult($challenge['scope'], false);
+                    }
+
                     return redirect()->route('profile.edit', ['section' => 'security'])->with('error', 'Google không khớp với tài khoản đã liên kết.');
                 }
                 $request->session()->regenerate(true);
+                if ($challenge['scope'] === 'withdrawal') {
+                    $security->grantWithdrawal($request, $challenge['key'], $challenge['expires']);
+
+                    return $this->googleResult('withdrawal', true);
+                }
                 $security->grant($request, $challenge['scope']);
+                if ($challenge['popup'] ?? false) {
+                    return $this->googleResult($challenge['scope'], true);
+                }
 
                 if ($challenge['scope'] === 'privacy') {
                     return redirect()->route('seo.privacy-center')->with('success', 'Đã xác minh danh tính.');
-                }
-                if ($challenge['scope'] === 'bank' && ($challenge['return'] ?? null) === 'wallet') {
-                    return redirect()->route('wallet.index')->with('success', 'Đã xác minh danh tính qua Google. Tiếp tục rút tiền.');
                 }
 
                 return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
@@ -121,7 +143,7 @@ class SocialAuthController extends Controller
 
             return redirect()->route('profile.edit', ['section' => 'connections'])->with($linked ? 'success' : 'error', $linked ? 'Đã liên kết Google.' : 'Google đã thuộc tài khoản khác.');
         }
-        if ($request->session()->pull('profile.google_flow')) {
+        if ($flow) {
             return redirect()->route('login')->with('error', 'Phiên xác thực liên kết đã hết hạn.');
         }
 
@@ -356,6 +378,13 @@ class SocialAuthController extends Controller
         $expectedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
 
         return hash_equals($expectedHash, $hash);
+    }
+
+    private function googleResult(string $scope, bool $verified): Response
+    {
+        return response()->view('auth.google-verified', compact('scope', 'verified'))
+            ->header('Cache-Control', 'private, no-store')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     private function isGoogleConfigured(): bool

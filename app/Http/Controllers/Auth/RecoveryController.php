@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
 use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
@@ -101,14 +102,31 @@ class RecoveryController extends Controller
             return back()->with('warning', 'Chưa thể gửi email xác minh. Vui lòng kiểm tra email hoặc liên hệ hỗ trợ.');
         }
         try {
-            AuthPolicy::sendVerification($user);
+            app(AccountVerificationCode::class)->send($user, 'registration', 'email');
         } catch (ValidationException $e) {
-            return back()->with('warning', $e->errors()['email'][0]);
+            return back()->with('warning', collect($e->errors())->flatten()->first());
         } catch (Throwable) {
             return back()->with('warning', 'Chưa gửi được email xác minh. Vui lòng thử lại sau.');
         }
 
-        return back()->with('success', 'Đã gửi liên kết xác minh. Kiểm tra hộp thư và thư rác.');
+        return back()->with('success', 'Đã gửi mã xác minh. Kiểm tra hộp thư và thư rác.');
+    }
+
+    public function confirmCode(Request $request, AccountVerificationCode $codes): RedirectResponse
+    {
+        $data = $request->validate(['otp' => ['required', 'string', 'regex:/^[0-9]{6}$/D']], [
+            'otp.required' => 'Vui lòng nhập mã xác minh email.',
+            'otp.regex' => 'Mã xác minh gồm 6 chữ số.',
+        ]);
+        $user = $request->user()->fresh();
+        if ($user->email_verified_at || ! $user->email) {
+            throw ValidationException::withMessages(['otp' => 'Mã đã hết hiệu lực.']);
+        }
+
+        $codes->consume($user, 'registration', $data['otp']);
+        User::query()->whereKey($user->id)->where('email', $user->email)->whereNull('email_verified_at')->update(['email_verified_at' => now()]);
+
+        return redirect()->route('converter.index')->with('success', 'Đã xác minh email.');
     }
 
     private function checkVerification(Request $request, int $id, string $hash): User

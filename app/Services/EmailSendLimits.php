@@ -29,6 +29,11 @@ class EmailSendLimits
         $this->reserve(['withdrawal-otp:'.$userId], 'otp', countDaily: false);
     }
 
+    public function reserveBankTelegram(int $userId): void
+    {
+        $this->reserve(['bank-telegram:'.$userId], 'otp', countDaily: false);
+    }
+
     private function recipientKey(string $email): string
     {
         return hash_hmac('sha256', mb_strtolower(trim($email)), (string) config('app.key'));
@@ -54,7 +59,7 @@ class EmailSendLimits
                         fn (int $time): bool => $time > $now->timestamp - self::WINDOW_SECONDS,
                     ));
                     if ($recent[$key] !== [] && end($recent[$key]) > $now->timestamp - self::COOLDOWN_SECONDS) {
-                        throw ValidationException::withMessages([$field => 'Vui lòng chờ ít nhất 60 giây giữa hai lần gửi email.']);
+                        throw ValidationException::withMessages([$field => 'Vui lòng chờ ít nhất 60 giây giữa hai lần gửi mã hoặc email.']);
                     }
                     if (count($recent[$key]) >= self::HOURLY_LIMIT) {
                         throw ValidationException::withMessages([$field => 'Bạn đã gửi quá nhiều yêu cầu trong một giờ. Vui lòng thử lại sau.']);

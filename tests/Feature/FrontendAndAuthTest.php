@@ -12,6 +12,7 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
+use App\Services\ProfileSecurity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -474,8 +475,6 @@ class FrontendAndAuthTest extends TestCase
             ])
             ->assertUnprocessable()->assertJsonValidationErrors('amount_vnd');
 
-        // Saving a bank profile requires explicit scoped reauthentication.
-        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
         // Valid 50k withdrawal -> creates pending withdrawal, holds balance, normalizes name & saves bank info
         $preview = $this->actingAs($member)
             ->postJson(route('wallet.preview'), [
@@ -487,10 +486,11 @@ class FrontendAndAuthTest extends TestCase
             ])
             ->assertOk()->json();
         Mail::fake();
-        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertOk();
+        $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $preview['token']])->assertOk();
         $otp = Mail::sent(WithdrawalOtpMail::class)->first()->otp ?? null;
         $this->assertNotNull($otp);
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('status', 'pending');
+        $this->postJson(route('wallet.withdraw'), ['method' => 'email', 'confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('status', 'pending');
 
         $member->refresh();
         $this->assertSame(25000, (int) $member->available_balance);
@@ -534,7 +534,7 @@ class FrontendAndAuthTest extends TestCase
             'bank_account_name' => 'TRAN VAN A',
         ]);
 
-        $this->actingAs($member)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $this->actingAs($member);
         $this->postJson(route('wallet.preview'), [
             'amount_vnd' => 50000,
             'bank_code' => 'MB',
@@ -560,7 +560,7 @@ class FrontendAndAuthTest extends TestCase
         $this->actingAs($user)->get(route('profile.edit'))->assertOk()->assertSee('Hồ sơ cá nhân');
         $bank = ['bank_code' => 'MB', 'bank_account_number' => '8888 9999 00', 'bank_account_name' => 'Trần Thị Hồng', 'confirmed' => true];
         $this->putJson(route('profile.bank.update'), $bank)->assertUnprocessable()->assertJsonValidationErrors('reauth');
-        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        app(ProfileSecurity::class)->grant(request(), 'bank');
         $this->putJson(route('profile.bank.update'), $bank)->assertOk();
         $this->assertSame('8888999900', $user->fresh()->bank_account_number);
         $this->get(route('profile.edit', ['section' => 'bank']))->assertOk()->assertSee('MBBank (MB)')->assertSee('TRAN THI HONG')->assertDontSee('8888999900');

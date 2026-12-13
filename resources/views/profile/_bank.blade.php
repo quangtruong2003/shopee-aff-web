@@ -1,7 +1,44 @@
 <section class="settings-card"><h3>Tài khoản nhận tiền</h3><p class="field-hint">Điền sẵn khi tạo lệnh rút tiền. Không ảnh hưởng các lệnh đã tạo.</p>
 @if($user->hasBankInfo())<div class="settings-bank-preview"><x-ui-icon name="bank" /><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>@else<p class="field-hint">Chưa lưu tài khoản ngân hàng.</p>@endif
-@if(!$grants['bank'])<x-profile-reauth scope="bank" :user="$user" :google-enabled="$googleEnabled" :bot="$telegramBotUsername" />@else
-    <p class="field-hint order-positive">Đã xác minh danh tính. Có thể thay đổi ngân hàng trong thời hạn xác minh.</p>
+@if(!$grants['bank'])
+    @if(\App\Services\AuthPolicy::verificationRequired($user))
+        <p class="field-hint">Vui lòng <a class="text-link" href="{{ route('verification.notice') }}">xác minh email</a> để tiếp tục.</p>
+    @else
+        @php($methods = app(\App\Services\ProfileSecurity::class)->verificationMethods($user))
+        <h4>Xác minh danh tính</h4>
+        <p class="field-hint">Quyền quản lý tài khoản nhận tiền có hiệu lực 5 phút.</p>
+        <div class="withdrawal-methods">
+            @foreach(['email' => 'Gửi mã qua email', 'telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
+                @continue(!in_array($method, $methods, true))
+                <form action="{{ route('profile.reauth') }}" method="POST" @if($method === 'google') target="_blank" rel="noopener" data-bank-google @else data-profile-form @endif>
+                    @csrf
+                    <input type="hidden" name="scope" value="bank">
+                    <input type="hidden" name="provider" value="{{ $method }}">
+                    @if($method === 'google')<input type="hidden" name="popup" value="1">@endif
+                    <button type="submit" class="btn btn-secondary">{{ $label }}</button>
+                </form>
+            @endforeach
+        </div>
+        <p class="field-hint" role="status" data-bank-google-status></p>
+        @if(in_array('email', $methods, true) || in_array('telegram', $methods, true))
+            <form action="{{ route('profile.reauth') }}" method="POST" data-profile-form class="commerce-form">
+                @csrf
+                <input type="hidden" name="scope" value="bank">
+                <div class="form-field">
+                    <label for="bank-verification-code">Mã xác minh</label>
+                    <input id="bank-verification-code" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="field-input num-tabular" aria-describedby="bank-verification-error" required>
+                    <p id="bank-verification-error" data-profile-error="otp" class="account-form-error" role="alert" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-primary">Xác minh</button>
+            </form>
+        @elseif($methods === [])
+            <p class="field-hint">Thêm phương thức xác minh trong mục <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">Kết nối</a>.</p>
+        @endif
+    @endif
+@else
+    @if(session('profile.reauth.bank.expires'))
+        <p class="field-hint order-positive">Đã xác minh đến {{ now('Asia/Ho_Chi_Minh')->setTimestamp(session('profile.reauth.bank.expires'))->format('H:i:s') }}.</p>
+    @endif
     <button type="button" class="btn btn-secondary" data-profile-bank-edit>{{ $user->hasBankInfo()?'Thay đổi tài khoản':'Thêm tài khoản ngân hàng' }}</button>
     <div data-profile-bank-form></div>
     @if($user->hasBankInfo())<form method="POST" action="{{ route('profile.bank.delete') }}" data-profile-form data-profile-dirty class="commerce-form">@csrf @method('DELETE')<label class="check-field"><input type="checkbox" name="confirmed" value="1" required> Tôi xác nhận xóa tài khoản mặc định, không xóa dữ liệu lệnh rút.</label><button type="submit" class="btn btn-secondary order-negative" disabled>Xóa tài khoản ngân hàng</button></form>@endif

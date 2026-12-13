@@ -339,12 +339,6 @@ class AppSetting extends Model
         return max(0, min(168, (int) ($this->bank_cooldown_hours ?? 0)));
     }
 
-    public function withdrawalOtpRequired(): bool
-    {
-        // ponytail: pre-migration rows (null) keep OTP on — fail closed for money movement.
-        return $this->withdrawal_otp_required === null || (bool) $this->withdrawal_otp_required;
-    }
-
     public function sessionLifetimeMinutes(): int
     {
         // DB setting wins over SESSION_LIFETIME env (owner-tunable in admin, no hardcode in env).

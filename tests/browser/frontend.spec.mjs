@@ -389,7 +389,7 @@ test('switches pages and shows destination skeleton immediately while the server
     const persistentHeader = await page.locator('.site-header').elementHandle();
     await chooseNavigation(page, 'Ví tiền');
     await expect(page).toHaveURL(/\/wallet$/);
-    await expect(main.locator('[data-wallet-root] [data-wallet-open]')).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Rút tiền', exact: true })).toBeVisible();
     expect(await persistentHeader.evaluate(el => el === document.querySelector('.site-header'))).toBe(true);
     release();
     await expect(main.locator('[data-page-skeleton]')).toHaveCount(0);
@@ -953,56 +953,85 @@ test('order history groups items, supports detail, filters, export and responsiv
     expect((await download).suggestedFilename()).toBe('don-hang-hoan-tien.csv');
 });
 
-test('reviews a withdrawal before submission and restores focus on cancel', async ({ page }, testInfo) => {
+test('verifies Google in a new tab and keeps the amount after the OAuth callback', async ({ page, context }, testInfo) => {
+    const project = testInfo.project.name;
+    await signIn(page, 'google-' + project);
+    await page.goto('/wallet/withdraw');
+    const withdrawal = page.locator('[data-withdrawal]');
+    await withdrawal.getByRole('textbox', { name: 'Số tiền rút' }).fill('70000');
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await withdrawal.getByRole('radio', { name: 'Google' }).check();
+    let state;
+    await context.route('**/auth/google/redirect', async route => {
+        const response = await route.fetch({ maxRedirects: 0 });
+        expect(response.status()).toBe(302);
+        const google = new URL(response.headers().location);
+        expect(google.origin).toBe('https://accounts.google.com');
+        expect(google.searchParams.get('prompt')).toBe('select_account');
+        state = google.searchParams.get('state');
+        const callback = new URL(google.searchParams.get('redirect_uri'));
+        callback.searchParams.set('state', state);
+        callback.searchParams.set('code', project);
+        return route.fulfill({ status: 302, headers: { location: callback.href } });
+    });
+    const opened = context.waitForEvent('page');
+    await withdrawal.getByRole('button', { name: 'Xác minh Google trong tab mới' }).click();
+    const popup = await opened;
+    await expect(popup.getByRole('heading', { name: 'Đã xác minh Google' })).toBeVisible();
+    expect(state).toBeTruthy();
+    await expect(page).toHaveURL(/\/wallet\/withdraw$/);
+    await expect(withdrawal.locator('[data-review="amount"]')).toHaveText('70.000 ₫');
+    await expect(withdrawal.locator('#withdrawAmount')).toHaveValue('70.000');
+    await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeEnabled();
+    await popup.close();
+    await withdrawal.getByRole('button', { name: 'Xác nhận rút' }).click();
+    await expect(page.getByRole('heading', { name: 'Đã gửi yêu cầu rút tiền' })).toBeVisible();
+    await expect(page.locator('[data-wallet-content]')).toHaveAttribute('data-wallet-balance', '20000');
+});
+
+test('selects linked Telegram and submits its OTP on the withdrawal page', async ({ page }, testInfo) => {
+    await signIn(page, 'telegram-' + testInfo.project.name);
+    await page.goto('/wallet/withdraw');
+    const withdrawal = page.locator('[data-withdrawal]');
+    await withdrawal.getByRole('textbox', { name: 'Số tiền rút' }).fill('55000');
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await withdrawal.getByRole('radio', { name: 'Telegram' }).check();
+    const sent = page.waitForResponse(response => response.url().endsWith('/wallet/withdraw/otp'));
+    await withdrawal.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+    expect(await (await sent).json()).toMatchObject({ channel: 'telegram' });
+    await withdrawal.getByRole('textbox', { name: 'Mã xác minh' }).fill('123456');
+    await withdrawal.getByRole('button', { name: 'Xác nhận rút' }).click();
+    await expect(page.getByRole('heading', { name: 'Đã gửi yêu cầu rút tiền' })).toBeVisible();
+    await expect(page.locator('[data-wallet-content]')).toHaveAttribute('data-wallet-balance', '35000');
+});
+
+test('reviews a formatted withdrawal and recovers an uncertain double submit', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
     await page.goto('/wallet');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     const root = page.locator('[data-wallet-root]');
-    const open = root.getByRole('button', {name:'Rút tiền',exact:true});
-    await expect(root.locator('#withdrawForm')).toHaveCount(0);
-    await open.click();
-    const dialog = page.locator('#withdrawConfirmModal');
-    await expect(dialog).toBeVisible();
-    const amount = dialog.locator('#withdrawAmount');
-    await expect(amount).toBeVisible();
-    await expect(amount).toHaveValue('');
+    await root.getByRole('link', { name: 'Rút tiền', exact: true }).click();
+    await expect(page).toHaveURL(/\/wallet\/withdraw$/);
+    await expect(page.locator('#withdrawConfirmModal')).toHaveCount(0);
+    const withdrawal = page.locator('[data-withdrawal]');
+    const amount = withdrawal.getByRole('textbox', { name: 'Số tiền rút' });
     await amount.fill('50001');
-    const review = dialog.locator('#openWithdrawConfirmBtn');
-    await review.click();
-    await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
-    let resolveOtp;
-    const waitForEdit = new Promise(resolve => { resolveOtp = resolve; });
-    const otpEndpoint = '**/wallet/withdraw/otp';
-    const delayOtp = async (route) => {
-        await waitForEdit;
-        await route.fulfill({ json: { masked_email: 'cu@example.test', resend_after: 60 } }).catch(() => {});
-    };
-    await page.route(otpEndpoint, delayOtp);
-    const otpStarted = page.waitForRequest(request => request.url().endsWith('/wallet/withdraw/otp'));
-    await dialog.getByRole('button', { name: 'Gửi mã', exact: true }).click();
-    await otpStarted;
-    const otpCancelled = page.waitForEvent('requestfailed', request => request.url().endsWith('/wallet/withdraw/otp'));
-    await page.keyboard.press('Escape');
-    await expect(review).toBeVisible();
-    await otpCancelled;
-    resolveOtp();
-    await page.unroute(otpEndpoint, delayOtp);
-    await expect(review).toBeFocused();
-    await expect(amount).toHaveValue('50001');
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(open).toBeFocused();
-    await open.click();
-    await dialog.locator('#withdrawAmount').fill('50001');
-    await dialog.locator('#openWithdrawConfirmBtn').click();
-    await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
-    const confirm = dialog.locator('#confirmWithdrawSubmitBtn');
-    await dialog.getByRole('button', {name: 'Gửi mã', exact: true}).click();
-    await expect(dialog.locator('[data-wallet-otp-countdown]')).toContainText('Gửi lại mã sau');
-    await dialog.locator('#withdrawOtp').fill('123456');
+    await expect(amount).toHaveValue('50.001');
+    await expect(withdrawal.locator('[data-summary="net"]')).toHaveText('50.001 ₫');
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await expect(withdrawal.getByRole('heading', { name: 'Xác minh lệnh rút' })).toBeFocused();
+    await withdrawal.getByRole('button', { name: 'Chỉnh sửa' }).click();
+    await expect(amount).toBeFocused();
+    await expect(amount).toHaveValue('50.001');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await withdrawal.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+    await expect(withdrawal.getByRole('button', { name: /Gửi lại sau/ })).toBeDisabled();
+    await withdrawal.getByRole('textbox', { name: 'Mã xác minh' }).fill('123456');
+    const confirm = withdrawal.getByRole('button', { name: 'Xác nhận rút' });
     await expect(confirm).toBeEnabled();
     let sends = 0;
     await page.route('**/wallet/withdraw', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
         sends++;
         const responses = await Promise.all([route.fetch(), route.fetch()]);
         expect(responses.every(response => response.ok())).toBe(true);
@@ -1011,9 +1040,9 @@ test('reviews a withdrawal before submission and restores focus on cancel', asyn
         await route.abort('failed');
     });
     await confirm.click();
-    await expect(dialog.getByText('Chưa xác định được kết quả gửi lệnh.',{exact:false})).toBeVisible();
+    await expect(withdrawal.getByText('Chưa xác định được kết quả.', { exact: false })).toBeVisible();
     expect(sends).toBe(1);
-    await dialog.getByRole('button',{name:'Kiểm tra trạng thái yêu cầu'}).click();
+    await withdrawal.getByRole('button', { name: 'Kiểm tra trạng thái' }).click();
     await expect(page).toHaveURL(/\/wallet\?tab=withdrawals/);
     await expect(root.getByText('Đã gửi yêu cầu rút tiền',{exact:true})).toBeVisible();
     await expect(root.locator('[data-wallet-content]')).toHaveAttribute('data-wallet-balance','39999');
@@ -1059,7 +1088,10 @@ test('profile and wallet fit the viewport before a bank account is saved', async
     for (const route of ['/profile', '/wallet']) {
         await page.goto(route);
         if (route === '/profile') { await page.goto('/profile?section=bank'); await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click(); await expect(page.locator('[data-bank-trigger]')).toBeVisible(); }
-        else await expect(page.locator('[data-wallet-open]')).toBeDisabled();
+        else {
+            await page.getByRole('link', { name: 'Rút tiền', exact: true }).click();
+            await expect(page.getByRole('heading', { name: 'Điều kiện rút tiền' })).toBeVisible();
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
         if (route === '/profile') {
             const trigger = page.locator('[data-bank-trigger]');
