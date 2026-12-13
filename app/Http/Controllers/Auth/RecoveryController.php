@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class RecoveryController extends Controller
@@ -28,7 +30,7 @@ class RecoveryController extends Controller
         return $this->page('auth.forgot', ['mailAvailable' => $security->mailAvailable()]);
     }
 
-    public function sendReset(Request $request, ProfileSecurity $security): RedirectResponse
+    public function sendReset(Request $request, ProfileSecurity $security, EmailSendLimits $limits): RedirectResponse
     {
         AuthPolicy::normalizeEmail($request);
         $data = $request->validate(['email' => AuthPolicy::emailRules()], ['email.required' => 'Vui lòng nhập email.', 'email.email' => 'Địa chỉ email không đúng định dạng.', 'email.regex' => 'Địa chỉ email không đúng định dạng.']);
@@ -36,7 +38,8 @@ class RecoveryController extends Controller
             return back()->with('warning', 'Dịch vụ gửi email chưa khả dụng. Vui lòng dùng phương thức đăng nhập đã liên kết hoặc liên hệ hỗ trợ.');
         }
         try {
-            Password::sendResetLink(['email' => $data['email'], fn ($query) => $query->whereNotNull('email_verified_at')->whereNotNull('password')], function (User $user, string $token): void {
+            Password::sendResetLink(['email' => $data['email'], fn ($query) => $query->whereNotNull('email_verified_at')->whereNotNull('password')], function (User $user, string $token) use ($limits): void {
+                $limits->reservePasswordReset($user->email);
                 $url = AuthPolicy::emailUrl(route('password.reset', ['token' => $token, 'email' => $user->email], false));
                 Mail::raw("Đặt lại mật khẩu tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.", fn ($message) => $message->to($user->email)->subject('Đặt lại mật khẩu'));
             });
@@ -99,6 +102,8 @@ class RecoveryController extends Controller
         }
         try {
             AuthPolicy::sendVerification($user);
+        } catch (ValidationException $e) {
+            return back()->with('warning', $e->errors()['email'][0]);
         } catch (Throwable) {
             return back()->with('warning', 'Chưa gửi được email xác minh. Vui lòng thử lại sau.');
         }

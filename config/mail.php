@@ -16,6 +16,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+    'security_daily_limit' => (int) env('MAIL_SECURITY_DAILY_LIMIT', 90),
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations

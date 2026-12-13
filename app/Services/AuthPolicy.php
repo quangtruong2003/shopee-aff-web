@@ -35,6 +35,7 @@ class AuthPolicy
 
     public static function sendVerification(User $user): void
     {
+        app(EmailSendLimits::class)->reserveVerification($user->id, $user->email);
         $url = self::emailUrl(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => hash('sha256', $user->email)], absolute: false));
         Mail::raw("Xác minh email tại: {$url}\nLiên kết có hiệu lực 60 phút.", fn ($message) => $message->to($user->email)->subject('Xác minh địa chỉ email'));
     }
