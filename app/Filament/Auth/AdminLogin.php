@@ -156,6 +156,7 @@ class AdminLogin extends Login
         if ($response !== null) {
             $user = Filament::auth()->user();
             AdminSessionSecurity::record(session()->driver(), $user);
+            AdminStepUp::recordProof($user);
 
             if (! $user->passkeys()->exists() && $user->admin_passkey_disabled_at === null) {
                 Notification::make()

@@ -91,11 +91,12 @@ class WithdrawalResource extends Resource
             ->color('success')
             ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
             ->modalHeading(fn (Withdrawal $record): string => "VietQR & Duyệt lệnh {$record->transfer_code}")
+            ->modalDescription(fn (): ?string => AdminStepUp::graceNotice())
             ->modalWidth('3xl')
             ->modalContent(fn (Withdrawal $record): View => view('filament.partials.vietqr-preview', ['record' => $record]))
             ->modalSubmitActionLabel('Đã chuyển khoản')
             ->schema([
-                AdminStepUp::passwordField(),
+                AdminStepUp::passwordField(graceEligible: true),
                 Textarea::make('admin_note')
                     ->label('Ghi chú chuyển khoản (không bắt buộc)')
                     ->placeholder('Ví dụ: Đã chuyển VCB mã giao dịch FT2612...')
@@ -114,10 +115,10 @@ class WithdrawalResource extends Resource
             ->color('success')
             ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
             ->modalHeading(fn (Withdrawal $record): string => "Xác nhận đã chuyển khoản — {$record->transfer_code}")
-            ->modalDescription(fn (Withdrawal $record): string => 'Xác nhận bạn đã chuyển '.number_format((int) $record->net_amount_vnd, 0, ',', '.')."đ tới {$record->bankName()} — {$record->bank_account_number} ({$record->bank_account_name}). Hệ thống sẽ gửi thông báo Telegram tới thành viên nếu đã liên kết.")
+            ->modalDescription(fn (Withdrawal $record): string => 'Xác nhận bạn đã chuyển '.number_format((int) $record->net_amount_vnd, 0, ',', '.')."đ tới {$record->bankName()} — {$record->bank_account_number} ({$record->bank_account_name}). Hệ thống sẽ gửi thông báo Telegram tới thành viên nếu đã liên kết.".(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : ''))
             ->modalSubmitActionLabel('Xác nhận đã chuyển khoản')
             ->schema([
-                AdminStepUp::passwordField(),
+                AdminStepUp::passwordField(graceEligible: true),
                 Textarea::make('admin_note')
                     ->label('Ghi chú chuyển khoản (không bắt buộc)')
                     ->placeholder('Ví dụ: Đã chuyển VCB thành công')
@@ -174,6 +175,14 @@ class WithdrawalResource extends Resource
     {
         /** @var User $admin */
         $admin = auth()->user();
+
+        // Record only when the password was actually validated in this
+        // request: on the password path no fresh proof exists (absent or
+        // stale-cleared during validation); on the grace-skip path a fresh
+        // proof exists and must NOT be refreshed (fixed 10-min window).
+        if (! AdminStepUp::hasFreshProof($admin)) {
+            AdminStepUp::recordProof($admin);
+        }
 
         try {
             app(WalletService::class)->approveWithdrawal($record, $admin, $adminNote);
