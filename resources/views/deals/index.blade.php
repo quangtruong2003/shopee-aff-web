@@ -56,6 +56,6 @@
             <section class="sp-preview-history"><h3>Lịch sử giá</h3><div class="history-ranges" role="group" aria-label="Khoảng thời gian">@foreach([30,90,180] as $days)<button type="button" class="history-chip" data-preview-days="{{ $days }}" aria-pressed="{{ $days === 90 ? 'true' : 'false' }}">{{ $days }} ngày</button>@endforeach</div><div data-preview-loading hidden><x-history-loading /></div><p data-preview-feedback role="status" class="sp-filter-hint" hidden></p><div data-preview-history hidden><div class="history-kpis" data-preview-kpis></div><div class="history-readout num-tabular" data-preview-readout aria-live="polite"></div><div class="history-chart-host" data-preview-chart tabindex="0" role="img" aria-label="Biểu đồ lịch sử giá"></div><p class="history-footnote" data-preview-footnote></p></div></section>
             <div class="sp-preview-actions" data-preview-actions><a class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở Shopee <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> Sao chép</button></div>
         </dialog>
-        <template data-deals-more-template>@foreach(['products','campaigns','shops'] as $kind)<x-deals-loading :variant="$kind" />@endforeach</template>
+        <template data-deals-more-template>@foreach(['products','campaigns','shops'] as $kind)<x-deals-loading :variant="$kind" :compact="true" />@endforeach</template>
     </div>
 @endsection
