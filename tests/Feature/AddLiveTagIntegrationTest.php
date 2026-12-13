@@ -889,8 +889,8 @@ class AddLiveTagIntegrationTest extends TestCase
             ->call('runApiSyncDryRun')
             ->assertSet('previewSource', 'api')
             ->assertSee('ORD_UI_SYNC')
-            ->set('commitConfirmationPassword', 'password')
-            ->call('commitImport')
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
             ->assertNotSet('lastBatchSummary', null);
 
         $this->assertDatabaseHas('cashback_orders', ['order_id' => 'ORD_UI_SYNC']);

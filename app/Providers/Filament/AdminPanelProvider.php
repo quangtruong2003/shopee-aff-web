@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
 use App\Http\Controllers\AdminPasskeyController;
+use App\Http\Controllers\AdminRecordSearchController;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Support\PublicAsset;
 use Filament\Http\Middleware\Authenticate;
@@ -50,6 +51,9 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->authenticatedRoutes(function (): void {
+                Route::post('palette-search', AdminRecordSearchController::class)
+                    ->middleware('throttle:60,1,admin-palette-search')
+                    ->name('palette.search');
                 Route::prefix('passkeys')->name('passkeys.')->middleware('throttle:12,1,admin-passkeys')->group(function (): void {
                     Route::patch('cloudflare-access', [AdminPasskeyController::class, 'updateCloudflareAccess'])->block(10, 30)->name('cloudflare-access');
                     Route::patch('status', [AdminPasskeyController::class, 'updateStatus'])->block(10, 10)->name('status');
@@ -65,13 +69,15 @@ class AdminPanelProvider extends PanelProvider
             ->assets([
                 Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
             ])
+            ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->navigationGroups([
                 'Hoàn tiền & Đơn hàng',
                 'Tài chính',
                 'Thành viên',
                 'Affiliate & Dữ liệu',
-                'SEO & Nội dung',
+                'Nội dung',
+                'SEO & Phân tích',
                 'Pháp lý & quyền riêng tư',
                 'Cấu hình hệ thống',
             ])

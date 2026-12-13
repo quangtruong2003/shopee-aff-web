@@ -6,6 +6,7 @@ use App\Services\InternalAnalyticsService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,11 +16,13 @@ class Analytics extends Page
 {
     protected string $view = 'filament.pages.analytics';
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Phân tích';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
-    protected static ?string $navigationLabel = 'Analytics';
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Thống kê tăng trưởng';
 
     protected static ?string $title = 'Thống kê tăng trưởng';
 

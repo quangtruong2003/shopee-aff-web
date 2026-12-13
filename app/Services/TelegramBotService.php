@@ -164,7 +164,7 @@ class TelegramBotService
             ];
         }
 
-        $response = Http::timeout(10)->post($this->apiUrl('sendPhoto'), $payload);
+        $response = Http::timeout(10)->post($this->apiUrl('sendPhoto', $token), $payload);
 
         if (
             $response->status() === 400
@@ -179,7 +179,7 @@ class TelegramBotService
             } else {
                 unset($retryPayload['reply_markup']);
             }
-            $response = Http::timeout(10)->post($this->apiUrl('sendPhoto'), $retryPayload);
+            $response = Http::timeout(10)->post($this->apiUrl('sendPhoto', $token), $retryPayload);
         }
 
         $json = $response->json();
@@ -197,8 +197,9 @@ class TelegramBotService
         ?array $inlineKeyboard = null,
         ?string $parseMode = 'HTML',
         bool $disableWebPagePreview = true,
+        ?string $token = null,
     ): array {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             Log::warning('Telegram bot_token is empty; skipping sendMessage.');
 
@@ -225,7 +226,7 @@ class TelegramBotService
                 ];
             }
 
-            $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), $payload);
+            $response = Http::timeout(10)->post($this->apiUrl('sendMessage', $token), $payload);
 
             // Local dev fallback (e.g. APP_URL=http://localhost:8000): Telegram rejects localhost URLs inside inline_keyboard.
             if (
@@ -241,7 +242,7 @@ class TelegramBotService
                 } else {
                     unset($retryPayload['reply_markup']);
                 }
-                $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), $retryPayload);
+                $response = Http::timeout(10)->post($this->apiUrl('sendMessage', $token), $retryPayload);
             }
 
             if ($response->failed()) {
@@ -278,7 +279,7 @@ class TelegramBotService
             $payload['offset'] = $offset;
         }
 
-        $response = Http::timeout($safeTimeout + 10)->post($this->apiUrl('getUpdates'), $payload);
+        $response = Http::timeout($safeTimeout + 10)->post($this->apiUrl('getUpdates', $token), $payload);
         $json = $response->json();
 
         return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
@@ -287,14 +288,14 @@ class TelegramBotService
     /**
      * @return array<string, mixed>
      */
-    public function getWebhookInfo(): array
+    public function getWebhookInfo(?string $token = null): array
     {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
         }
 
-        $response = Http::timeout(10)->get($this->apiUrl('getWebhookInfo'));
+        $response = Http::timeout(10)->get($this->apiUrl('getWebhookInfo', $token));
         $json = $response->json();
 
         return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
@@ -303,9 +304,9 @@ class TelegramBotService
     /**
      * @return array<string, mixed>
      */
-    public function setWebhook(string $url, ?string $secretToken = null, bool $dropPendingUpdates = false): array
+    public function setWebhook(string $url, ?string $secretToken = null, bool $dropPendingUpdates = false, ?string $token = null): array
     {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
         }
@@ -322,7 +323,7 @@ class TelegramBotService
 
         $payload['secret_token'] = trim($secretToken);
 
-        $response = Http::timeout(15)->post($this->apiUrl('setWebhook'), $payload);
+        $response = Http::timeout(15)->post($this->apiUrl('setWebhook', $token), $payload);
         $json = $response->json();
 
         return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
@@ -331,14 +332,14 @@ class TelegramBotService
     /**
      * @return array<string, mixed>
      */
-    public function deleteWebhook(bool $dropPendingUpdates = false): array
+    public function deleteWebhook(bool $dropPendingUpdates = false, ?string $token = null): array
     {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             return ['ok' => false, 'description' => 'TELEGRAM_BOT_TOKEN is not configured.'];
         }
 
-        $response = Http::timeout(15)->post($this->apiUrl('deleteWebhook'), [
+        $response = Http::timeout(15)->post($this->apiUrl('deleteWebhook', $token), [
             'drop_pending_updates' => $dropPendingUpdates,
         ]);
         $json = $response->json();
@@ -349,14 +350,14 @@ class TelegramBotService
     /**
      * @return array<string, mixed>
      */
-    public function getMe(): array
+    public function getMe(?string $token = null): array
     {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             return ['ok' => false, 'description' => 'Chưa cấu hình Telegram Bot Token.'];
         }
 
-        $response = Http::timeout(10)->get($this->apiUrl('getMe'));
+        $response = Http::timeout(10)->get($this->apiUrl('getMe', $token));
         $json = $response->json();
 
         return is_array($json) ? $json : ['ok' => false, 'status' => $response->status()];
@@ -367,14 +368,14 @@ class TelegramBotService
      *
      * @return array<string, mixed>
      */
-    public function setMyCommands(): array
+    public function setMyCommands(?string $token = null): array
     {
-        $token = $this->botToken();
+        $token ??= $this->botToken();
         if ($token === '') {
             return ['ok' => false, 'description' => 'Chưa cấu hình Telegram Bot Token.'];
         }
 
-        $response = Http::timeout(10)->post($this->apiUrl('setMyCommands'), [
+        $response = Http::timeout(10)->post($this->apiUrl('setMyCommands', $token), [
             'commands' => [
                 ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
                 ['command' => 'deal', 'description' => 'Săn deal Shopee hoàn tiền cao theo từ khóa'],
@@ -403,7 +404,7 @@ class TelegramBotService
         }
 
         try {
-            Http::timeout(4)->post($this->apiUrl('sendChatAction'), [
+            Http::timeout(4)->post($this->apiUrl('sendChatAction', $token), [
                 'chat_id' => $chatId,
                 'action' => $action,
             ]);
@@ -426,7 +427,7 @@ class TelegramBotService
         }
 
         try {
-            Http::timeout(5)->post($this->apiUrl('answerCallbackQuery'), $payload);
+            Http::timeout(5)->post($this->apiUrl('answerCallbackQuery', $token), $payload);
         } catch (Throwable) {
             // Non-critical acknowledgement.
         }
@@ -445,7 +446,7 @@ class TelegramBotService
             return ['ok' => false, 'skipped' => true];
         }
 
-        $response = Http::timeout(10)->post($this->apiUrl('sendMessage'), [
+        $response = Http::timeout(10)->post($this->apiUrl('sendMessage', $token), [
             'chat_id' => $chatId,
             'text' => $text,
             'parse_mode' => 'HTML',
@@ -467,9 +468,11 @@ class TelegramBotService
         return AppSetting::current()->effectiveTelegramBotToken();
     }
 
-    private function apiUrl(string $method): string
+    private function apiUrl(string $method, ?string $token = null): string
     {
-        return "https://api.telegram.org/bot{$this->botToken()}/{$method}";
+        $token ??= $this->botToken();
+
+        return "https://api.telegram.org/bot{$token}/{$method}";
     }
 
     private function handleLinkToken(

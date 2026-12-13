@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
+use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Models\CashbackOrder;
+use App\Models\User;
+use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
+use Filament\Facades\Filament;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AdminRecordSearchController extends Controller
+{
+    public function __invoke(Request $request): JsonResponse
+    {
+        // Non-string input (e.g. query[]) is treated as an empty query.
+        $rawQuery = $request->input('query', '');
+        $query = trim(is_string($rawQuery) ? $rawQuery : '');
+        $isNumeric = is_numeric($query);
+        // Numeric queries are exact-ID lookups, so a single digit must still
+        // search; the 2-char floor only guards the prefix scans.
+        if (mb_strlen($query) < 2 && ! $isNumeric) {
+            return $this->respond([]);
+        }
+
+        $query = mb_substr($query, 0, 64);
+        $isNumeric = is_numeric($query);
+        // Escape LIKE wildcards so user input matches literally. '!' is the
+        // escape character (same convention as WalletHistoryService) because
+        // SQLite has no default LIKE escape character without ESCAPE clause.
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query);
+
+        // Panel guard is canonical here: Filament::auth() resolves the
+        // current panel's guard ('admin' for this panel).
+        $user = Filament::auth()->user();
+        if (! $user instanceof User) {
+            return $this->respond([]);
+        }
+
+        $results = [];
+        if ($user->can('viewAny', CashbackOrder::class)) {
+            $orders = CashbackOrder::query()
+                ->with('user:id,name,email')
+                ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q->whereRaw("order_id LIKE ? ESCAPE '!'", [$escaped.'%']))
+                ->limit(5)
+                ->get();
+
+            foreach ($orders as $order) {
+                $results[] = [
+                    'type' => 'cashback_order',
+                    'id' => $order->id,
+                    'title' => $order->order_id ?? '#'.$order->id,
+                    'subtitle' => $order->user ? trim($order->user->name.' · '.$order->user->email, ' ·') : null,
+                    'status' => $order->payoutStatusLabel(),
+                    'url' => CashbackOrderResource::getUrl('view', ['record' => $order->id]),
+                ];
+            }
+        }
+
+        if ($user->can('viewAny', User::class)) {
+            $users = User::query()
+                ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q
+                    ->where(fn ($w) => $w
+                        ->whereRaw("email LIKE ? ESCAPE '!'", [$escaped.'%'])
+                        ->orWhereRaw("name LIKE ? ESCAPE '!'", [$escaped.'%'])))
+                ->limit(5)
+                ->get();
+
+            foreach ($users as $found) {
+                $results[] = [
+                    'type' => 'user',
+                    'id' => $found->id,
+                    'title' => $found->name,
+                    'subtitle' => $found->email,
+                    'status' => $found->is_admin ? 'Quản trị viên' : null,
+                    'url' => UserResource::getUrl('edit', ['record' => $found->id]),
+                ];
+            }
+        }
+
+        if ($user->can('viewAny', Withdrawal::class)) {
+            $withdrawals = Withdrawal::query()
+                ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q->whereRaw("transfer_code LIKE ? ESCAPE '!'", [$escaped.'%']))
+                ->limit(5)
+                ->get();
+
+            foreach ($withdrawals as $withdrawal) {
+                $results[] = [
+                    'type' => 'withdrawal',
+                    'id' => $withdrawal->id,
+                    'title' => $withdrawal->transfer_code ?? '#'.$withdrawal->id,
+                    'subtitle' => null,
+                    'status' => $withdrawal->statusLabel(),
+                    'url' => WithdrawalResource::getUrl('view', ['record' => $withdrawal->id]),
+                ];
+            }
+        }
+
+        if ($isNumeric && $user->can('viewAny', WalletTransaction::class)) {
+            $transactions = WalletTransaction::query()
+                ->whereKey((int) $query)
+                ->limit(5)
+                ->get();
+
+            foreach ($transactions as $transaction) {
+                $results[] = [
+                    'type' => 'wallet_transaction',
+                    'id' => $transaction->id,
+                    'title' => '#'.$transaction->id,
+                    'subtitle' => number_format((int) $transaction->amount_vnd, 0, ',', '.').'đ',
+                    'status' => $transaction->typeLabel(),
+                    'url' => WalletTransactionResource::getUrl('view', ['record' => $transaction->id]),
+                ];
+            }
+        }
+
+        return $this->respond($results);
+    }
+
+    /**
+     * @param  array<int, array{type: string, id: int|string, title: string, subtitle: ?string, status: ?string, url: string}>  $results
+     */
+    private function respond(array $results): JsonResponse
+    {
+        return response()->json(['results' => $results])
+            ->header('Cache-Control', 'private, no-store');
+    }
+}

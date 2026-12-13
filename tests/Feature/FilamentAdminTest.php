@@ -385,16 +385,24 @@ class FilamentAdminTest extends TestCase
 
         $page = Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
-            ->assertDontSee($first)
-            ->fillForm(['new_resend_backup_api_keys' => [['key' => $second], ['key' => $second]], 'confirmation_password' => 'wrong-password'])
+            ->assertDontSee('isPasswordRevealed = true', false)
+            ->fillForm([
+                'resend_api_keys.primary' => [['key' => $first]],
+                'resend_api_keys.backup' => [['key' => $second], ['key' => $second]],
+                'confirmation_password' => 'wrong-password',
+            ])
             ->call('save')
             ->assertHasFormErrors(['confirmation_password' => 'current_password']);
         $this->assertSame(['primary' => [$first]], AppSetting::current()->resend_api_keys);
 
         $page->fillForm(['confirmation_password' => 'password'])
             ->call('save')
-            ->assertHasNoFormErrors()
-            ->assertSet('data.new_resend_backup_api_keys', []);
+            ->assertHasNoFormErrors();
+        $this->assertSame('re_fixture_primary', array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key'))[0] ?? null);
+        $this->assertSame('re_fixture_backup', array_values(array_column(array_values($page->get('data.resend_api_keys.backup')), 'key'))[0] ?? null);
+        $html = $page->html();
+        $this->assertStringContainsString('type="password"', $html);
+        $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
         $settings = AppSetting::current(fresh: true);
         $this->assertSame(['primary' => [$first], 'backup' => [$second]], $settings->resend_api_keys);
         $this->assertStringNotContainsString($second, $settings->getRawOriginal('resend_api_keys'));
@@ -407,7 +415,7 @@ class FilamentAdminTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
-            ->fillForm(['replace_resend_api_keys' => true, 'confirmation_password' => 'password'])
+            ->fillForm(['resend_api_keys.primary' => [], 'resend_api_keys.backup' => [], 'confirmation_password' => 'password'])
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -561,15 +569,21 @@ class FilamentAdminTest extends TestCase
             'has_clawback' => false,
         ]);
 
+        // Verified session (login proof) is required for the grace proof
+        // written by the single unlock below to be honoured by the bulk leg.
+        $this->actingAsVerifiedAdmin($this->admin);
+
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewCashbackOrder::class, ['record' => $order1->getKey()])
-            ->callAction('unlockOrder')
+            ->callAction('unlockOrder', data: ['confirmation_password' => 'password'])
             ->assertNotified();
 
         $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order1->fresh()->payout_status);
         $this->assertSame(23000, $this->member->fresh()->pending_balance);
         $this->assertSame(127000, $this->member->fresh()->available_balance);
 
+        // Bulk unlock now rides on the grace proof written by the single
+        // unlock above, so no password is submitted here.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListCashbackOrders::class)
             ->selectTableRecords([$order2->getKey()])
@@ -583,6 +597,8 @@ class FilamentAdminTest extends TestCase
 
     public function test_import_shopee_report_page_dry_run_then_commit_workflow(): void
     {
+        $this->actingAsVerifiedAdmin($this->admin);
+
         Storage::fake('local');
 
         $csvContent = implode("\n", [
@@ -615,7 +631,8 @@ class FilamentAdminTest extends TestCase
         Storage::disk('local')->assertExists($stagedPath);
 
         // Step 2: Commit into DB
-        $component->set('commitConfirmationPassword', 'password')->call('commitImport')
+        $component->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
             ->assertNotified();
 
         $this->assertSame(1, ImportBatch::count());

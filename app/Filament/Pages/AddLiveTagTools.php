@@ -17,7 +17,7 @@ class AddLiveTagTools extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Công cụ AddLiveTag';
 
@@ -194,8 +194,13 @@ class AddLiveTagTools extends Page
         try {
             $activeAff = app(ShopeeAffiliateService::class)->resolveActiveAffiliateAccount();
             $options['affid'] = $activeAff['affiliate_id'];
-        } catch (\Throwable) {
-            // Optional affiliate link generation when active affiliate account exists.
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()
+                ->title('Không tải được tài khoản affiliate đang hoạt động. Tiếp tục tra cứu mà không gắn link affiliate.')
+                ->danger()
+                ->send();
+            // Affiliate link generation is optional: continue without an affid.
         }
 
         if (trim($this->batchSub1) !== '') {
@@ -206,7 +211,19 @@ class AddLiveTagTools extends Page
         }
 
         $client = app(AddLiveTagClient::class);
-        $res = $client->getProductDataBatch($items, $options);
+
+        try {
+            $res = $client->getProductDataBatch($items, $options);
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()
+                ->title('Tra cứu hàng loạt thất bại. Vui lòng thử lại sau.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $this->sourceCooldownSeconds = $client->sourceCooldownRemainingSeconds();
 
         if (! $res['ok']) {
@@ -226,6 +243,11 @@ class AddLiveTagTools extends Page
     public function retryBatchPending(): void
     {
         if (! is_array($this->batchResult['products'] ?? null)) {
+            Notification::make()
+                ->title('Chưa có batch nào để thử lại.')
+                ->info()
+                ->send();
+
             return;
         }
 

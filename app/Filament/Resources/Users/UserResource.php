@@ -23,6 +23,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Throwable;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -73,10 +74,10 @@ class UserResource extends Resource
             ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
             ->color('warning')
             ->modalHeading(fn (User $record): string => "Điều chỉnh ví — {$record->name} (u{$record->id})")
-            ->modalDescription(fn (User $record): string => 'Số dư hiện tại — Chờ duyệt: '.number_format((int) $record->pending_balance, 0, ',', '.').'đ · Khả dụng: '.number_format((int) $record->available_balance, 0, ',', '.').'đ. Mọi thao tác đều được ghi vào sổ cái bất biến.')
+            ->modalDescription(fn (User $record): string => 'Số dư hiện tại — Chờ duyệt: '.number_format((int) $record->pending_balance, 0, ',', '.').'đ · Khả dụng: '.number_format((int) $record->available_balance, 0, ',', '.').'đ. Mọi thao tác đều được ghi vào sổ cái bất biến.'.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : ''))
             ->modalSubmitActionLabel('Xác nhận điều chỉnh')
             ->schema([
-                AdminStepUp::passwordField(),
+                AdminStepUp::passwordField(graceEligible: true),
                 Select::make('bucket')
                     ->label('Loại ví cần điều chỉnh')
                     ->options([
@@ -105,6 +106,13 @@ class UserResource extends Resource
                 /** @var User $admin */
                 $admin = auth()->user();
 
+                // Record only when the password was actually validated in this
+                // request: on the grace-skip path a fresh proof exists and
+                // must NOT be refreshed (fixed 10-min window, no sliding).
+                if (! AdminStepUp::hasFreshProof($admin)) {
+                    AdminStepUp::recordProof($admin);
+                }
+
                 try {
                     $tx = app(WalletService::class)->adjustBalance(
                         $record,
@@ -128,6 +136,13 @@ class UserResource extends Resource
                     Notification::make()
                         ->title('Không thể điều chỉnh ví')
                         ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                } catch (Throwable $e) {
+                    report($e);
+
+                    Notification::make()
+                        ->title('Không thể điều chỉnh ví. Vui lòng thử lại sau.')
                         ->danger()
                         ->send();
                 }

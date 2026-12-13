@@ -23,7 +23,9 @@ class ArticleResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'Nội dung';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Bài viết';
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
 use App\Models\AppSetting;
 use App\Models\ImportBatch;
@@ -10,13 +11,13 @@ use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeReportImportService;
 use BackedEnum;
 use DomainException;
+use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 use UnitEnum;
@@ -27,7 +28,7 @@ class ImportShopeeReport extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Import & Đồng bộ đơn';
 
@@ -87,8 +88,6 @@ class ImportShopeeReport extends Page
      * @var array<string, mixed>|null
      */
     public ?array $stagedApiFilters = null;
-
-    public string $commitConfirmationPassword = '';
 
     public function mount(): void
     {
@@ -188,6 +187,7 @@ class ImportShopeeReport extends Page
             $this->previewSource = 'file';
             $this->stagedRelativePath = $relativePath;
             $this->stagedOriginalName = $originalName;
+            $this->writeStagedSnapshot();
 
             $errorCount = count($result['errors'] ?? []);
             if ($errorCount > 0) {
@@ -213,12 +213,13 @@ class ImportShopeeReport extends Page
                 ->danger()
                 ->send();
         } catch (Throwable $e) {
+            report($e);
             $this->preview = null;
             $this->previewSource = null;
 
             Notification::make()
                 ->title('Lỗi phân tích tệp báo cáo')
-                ->body($e->getMessage())
+                ->body('Không thể phân tích tệp báo cáo. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
         }
@@ -239,7 +240,24 @@ class ImportShopeeReport extends Page
         }
 
         $filters = $this->buildApiSyncFilters();
-        $result = app(AddLiveTagConversionSyncService::class)->dryRun($filters);
+
+        try {
+            $result = app(AddLiveTagConversionSyncService::class)->dryRun($filters);
+        } catch (Throwable $e) {
+            report($e);
+            $this->preview = null;
+            $this->previewSource = null;
+            $this->apiSyncSummary = null;
+            $this->stagedApiFilters = null;
+
+            Notification::make()
+                ->title('Không thể đồng bộ đơn từ AddLiveTag')
+                ->body('Không thể lấy dữ liệu đồng bộ từ AddLiveTag. Vui lòng thử lại sau.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         if (! $result['ok'] || ! is_array($result['preview'])) {
             $this->preview = null;
@@ -271,6 +289,7 @@ class ImportShopeeReport extends Page
             'total_available' => $result['total_available'],
             'truncated' => $result['truncated'],
         ];
+        $this->writeStagedSnapshot();
 
         $p = $result['preview'];
         Notification::make()
@@ -301,13 +320,50 @@ class ImportShopeeReport extends Page
         return $this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath);
     }
 
-    public function commitImport(): void
+    public function commitImportAction(): Action
     {
-        if (! Hash::check($this->commitConfirmationPassword, auth()->user()?->getAuthPassword() ?? '')) {
+        return Action::make('commitImport')
+            ->label('Xác nhận ghi vào hệ thống')
+            ->requiresConfirmation()
+            ->modalHeading('Ghi dữ liệu đã xem trước?')
+            ->modalDescription(function (): string {
+                $notice = AdminStepUp::graceNotice();
+
+                return 'Dữ liệu ghi sẽ là đúng bản xem trước. Mọi thay đổi so với bản xem trước sẽ bị từ chối.'.($notice ? ' '.$notice : '');
+            })
+            ->modalSubmitActionLabel('Xác nhận ghi vào hệ thống')
+            ->schema([AdminStepUp::passwordField(graceEligible: true)])
+            ->action(function (array $data): void {
+                /** @var User $admin */
+                $admin = auth()->user();
+
+                if (! AdminStepUp::hasFreshProof($admin)) {
+                    AdminStepUp::recordProof($admin);
+                }
+
+                $this->performCommit();
+            });
+    }
+
+    public function performCommit(): void
+    {
+        /** @var User|null $admin */
+        $admin = auth()->user();
+
+        if (! $admin instanceof User || ! AdminStepUp::hasFreshProof($admin)) {
             Notification::make()
                 ->title('Cần xác thực lại mật khẩu quản trị')
                 ->body('Nhập mật khẩu quản trị hiện tại trước khi ghi dữ liệu vào hệ thống.')
-                ->warning()
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if (! $this->snapshotMatchesStaged()) {
+            Notification::make()
+                ->title('Dữ liệu đã thay đổi so với bản xem trước. Vui lòng chạy xem trước lại.')
+                ->danger()
                 ->send();
 
             return;
@@ -323,12 +379,21 @@ class ImportShopeeReport extends Page
             return;
         }
 
-        /** @var User|null $admin */
-        $admin = auth()->user();
-
         if ($this->previewSource === 'api') {
-            $filters = $this->stagedApiFilters ?? $this->buildApiSyncFilters();
-            $res = app(AddLiveTagConversionSyncService::class)->commit($filters, $admin);
+            try {
+                $filters = $this->stagedApiFilters ?? $this->buildApiSyncFilters();
+                $res = app(AddLiveTagConversionSyncService::class)->commit($filters, $admin);
+            } catch (Throwable $e) {
+                report($e);
+
+                Notification::make()
+                    ->title('Ghi đồng bộ đơn từ AddLiveTag thất bại')
+                    ->body('Không thể ghi dữ liệu đồng bộ. Vui lòng thử lại sau.')
+                    ->danger()
+                    ->send();
+
+                return;
+            }
 
             if (! $res['ok'] || $res['batch'] === null) {
                 Notification::make()
@@ -361,9 +426,11 @@ class ImportShopeeReport extends Page
             $this->resetStagedState();
             $this->recordLastBatchSummary($batch);
         } catch (Throwable $e) {
+            report($e);
+
             Notification::make()
                 ->title('Lỗi khi ghi báo cáo vào hệ thống')
-                ->body($e->getMessage())
+                ->body('Không thể ghi báo cáo vào hệ thống. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
         }
@@ -376,6 +443,69 @@ class ImportShopeeReport extends Page
         }
 
         $this->resetStagedState();
+
+        Notification::make()
+            ->title('Đã xoá bản xem trước.')
+            ->info()
+            ->send();
+    }
+
+    private function writeStagedSnapshot(): void
+    {
+        $hash = $this->stagedSnapshotHash();
+
+        if ($hash === null) {
+            session()->forget('admin.import_snapshot');
+
+            return;
+        }
+
+        session(['admin.import_snapshot' => [
+            'path' => $this->stagedRelativePath,
+            'filters' => $this->stagedApiFilters,
+            'original_name' => $this->stagedOriginalName,
+            'source' => $this->previewSource,
+            'hash' => $hash,
+        ]]);
+    }
+
+    private function snapshotMatchesStaged(): bool
+    {
+        $snapshot = session('admin.import_snapshot');
+
+        if (! is_array($snapshot) || ! isset($snapshot['hash']) || ! is_string($snapshot['hash'])) {
+            return false;
+        }
+
+        if (($snapshot['path'] ?? null) !== $this->stagedRelativePath
+            || ($snapshot['filters'] ?? null) !== $this->stagedApiFilters
+            || ($snapshot['original_name'] ?? null) !== $this->stagedOriginalName
+            || ($snapshot['source'] ?? null) !== $this->previewSource) {
+            return false;
+        }
+
+        $hash = $this->stagedSnapshotHash();
+
+        return $hash !== null && hash_equals($snapshot['hash'], $hash);
+    }
+
+    /**
+     * Single hash computation shared by snapshot write and verify so the
+     * two sites can never diverge. Null on encode failure (fail-closed:
+     * no snapshot written, commit refused).
+     */
+    private function stagedSnapshotHash(): ?string
+    {
+        try {
+            $encoded = json_encode(
+                [$this->stagedRelativePath, $this->stagedApiFilters, $this->preview, $this->stagedOriginalName, $this->previewSource],
+                JSON_THROW_ON_ERROR,
+            );
+        } catch (\JsonException) {
+            return null;
+        }
+
+        return hash('sha256', $encoded);
     }
 
     /**
@@ -435,6 +565,7 @@ class ImportShopeeReport extends Page
 
     private function resetStagedState(): void
     {
+        session()->forget('admin.import_snapshot');
         $this->preview = null;
         $this->previewSource = null;
         $this->stagedRelativePath = null;

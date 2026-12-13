@@ -20,9 +20,11 @@ class SeoCenter extends Page
         return (bool) auth()->user()?->is_admin;
     }
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Phân tích';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-magnifying-glass';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'SEO Center';
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\AdminPasskeys;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\User;
@@ -175,6 +176,7 @@ class AdminPasskeyController extends Controller
             Filament::auth()->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            $request->session()->flash('passkeyDisabled', true);
 
             return response()->json(['redirect' => Filament::getLoginUrl()]);
         }
@@ -202,6 +204,7 @@ class AdminPasskeyController extends Controller
         }
 
         Log::notice('Admin Cloudflare Access policy changed.', ['admin_id' => $user->id, 'enabled' => $enabled]);
+        Notification::make()->success()->title($enabled ? 'Đã bật Cloudflare Access' : 'Đã tắt Cloudflare Access')->send();
 
         return response()->json(['redirect' => AdminPasskeys::getUrl()]);
     }
@@ -229,10 +232,29 @@ class AdminPasskeyController extends Controller
 
     private function confirmPassword(Request $request): void
     {
-        $request->validate(
-            ['confirmation_password' => ['required', 'string', 'max:4096', 'current_password:admin']],
-            ['confirmation_password.current_password' => 'Mật khẩu quản trị không đúng. Vui lòng thử lại.'],
-        );
+        $user = $this->managementUser();
+        $ip = (string) $request->ip();
+
+        AdminStepUp::assertNotThrottled($user, $ip);
+
+        try {
+            $request->validate(
+                ['confirmation_password' => ['required', 'string', 'max:4096', 'current_password:admin']],
+                ['confirmation_password.current_password' => 'Mật khẩu quản trị không đúng. Vui lòng thử lại.'],
+            );
+        } catch (ValidationException $e) {
+            // ponytail: counts every failed validation on this field (incl.
+            // missing password), matching the Filament throttle rule which
+            // only sees submitted passwords. Upgrade: split required/string
+            // failures from current_password failures if spec tightens.
+            AdminStepUp::recordFailure($user, $ip);
+
+            throw $e;
+        }
+
+        // ponytail: no clearFailures() on success — window expires naturally
+        // (spec: 5 fails/15min, no reset-on-success rule). Same decision as
+        // Task 3 funnel; one line to add if product wants reset-on-success.
     }
 
     private function requireChallenge(mixed $expires, string $message = 'Yêu cầu passkey đã hết hạn. Vui lòng thử lại.'): void

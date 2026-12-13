@@ -62,6 +62,7 @@ class UserForm
                             ->helperText('Cho phép truy cập trang quản trị /admin và lệnh Admin trên Bot Telegram.')
                             ->inline(false),
 
+                        // Always-password per spec: grace must never cover privileged user edits.
                         AdminStepUp::passwordField()
                             ->columnSpanFull(),
                     ]),

@@ -145,6 +145,13 @@ class AdminIntegrationSettingsTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true, 'telegram_id' => 888999]);
         $this->actingAsVerifiedAdmin($admin);
 
+        AppSetting::current(fresh: true)->update([
+            'telegram_bot_token' => '555:LIVE_TOKEN',
+            'telegram_webhook_secret' => 'saved_live_secret',
+            'telegram_webhook_url' => 'https://hoantien.vn/api/telegram/webhook',
+            'brand_name' => 'Stored Brand',
+        ]);
+
         Http::fake([
             'https://api.telegram.org/bot555:LIVE_TOKEN/getMe' => Http::response([
                 'ok' => true,
@@ -159,34 +166,35 @@ class AdminIntegrationSettingsTest extends TestCase
             'https://api.telegram.org/bot555:LIVE_TOKEN/deleteWebhook' => Http::response(['ok' => true, 'result' => true]),
         ]);
 
-        Livewire::test(ManageSettings::class)
-            ->fillForm([
-                'confirmation_password' => 'password',
-                'brand_name' => 'CamCash',
-                'telegram_bot_token' => '555:LIVE_TOKEN',
-                'telegram_webhook_url' => 'https://hoantien.vn/api/telegram/webhook',
-                'default_cashback_rate' => 70,
-                'first_withdrawal_min_vnd' => 50000,
-                'subsequent_withdrawal_min_vnd' => 10000,
-                'withdrawal_fee_vnd' => 0,
-                'bank_transfer_prefix' => 'CAM',
-            ])
-            ->call('testTelegramBot')
+        $page = Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class)
+            ->set('data.brand_name', 'Unsaved Brand')
+            ->callAction('confirmSettings', arguments: ['operation' => 'testTelegramBot'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
             ->assertSet('data.telegram_bot_username', 'CamCashLiveBot')
-            ->set('data.confirmation_password', 'password')
-            ->call('syncTelegramCommands')
-            ->set('data.confirmation_password', 'password')
-            ->call('registerTelegramWebhook')
-            ->set('data.confirmation_password', 'password')
-            ->call('checkTelegramWebhook')
-            ->set('data.confirmation_password', 'password')
-            ->call('deleteTelegramWebhook')
-            ->assertHasNoErrors();
+            ->callAction('confirmSettings', arguments: ['operation' => 'syncTelegramCommands'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
+            ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
+            ->callAction('confirmSettings', arguments: ['operation' => 'checkTelegramWebhook'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
+            ->callAction('confirmSettings', arguments: ['operation' => 'deleteTelegramWebhook'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
 
         $saved = AppSetting::current(fresh: true);
+        // Ops never persist: form writes above must not reach DB until explicit save.
         $this->assertSame('555:LIVE_TOKEN', $saved->effectiveTelegramBotToken());
-        $this->assertSame('CamCashLiveBot', $saved->effectiveTelegramBotUsername());
-        $this->assertNotSame('', $saved->effectiveTelegramWebhookSecret());
+        $this->assertSame('saved_live_secret', $saved->effectiveTelegramWebhookSecret());
         $this->assertSame('https://hoantien.vn/api/telegram/webhook', $saved->effectiveTelegramWebhookUrl());
+        $this->assertSame('Stored Brand', $saved->brand_name);
+        $this->assertNull($saved->effectiveTelegramBotUsername());
+
+        // Explicit save persists the form username filled by testTelegramBot.
+        $page->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $savedAfterSave = AppSetting::current(fresh: true);
+        $this->assertSame('CamCashLiveBot', $savedAfterSave->effectiveTelegramBotUsername());
+        $this->assertSame('Unsaved Brand', $savedAfterSave->brand_name);
     }
 }
