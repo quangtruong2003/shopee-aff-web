@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\AddLiveTagTools;
+use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\LegalDocuments\Pages\ManageLegalDocuments;
@@ -12,19 +13,24 @@ use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Withdrawals\Pages\ViewWithdrawal;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
+use App\Models\ImportBatch;
 use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Services\AddLiveTagClient;
+use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeAffiliateService;
 use App\Services\WalletService;
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Mockery;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -561,6 +567,196 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertStringNotContainsString('affiliate db secret detail', (string) ($notification->getTitle().' '.($notification->getBody() ?? '')));
         // Affiliate failure must not abort the lookup: batch result still set.
         $this->assertNotNull($component->get('batchResult'));
+    }
+
+    public function test_import_commit_without_password_is_blocked(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $this->stageImportPreview();
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ImportShopeeReport::class)
+            ->callAction('commitImport', data: [])
+            ->assertHasActionErrors(['confirmation_password']);
+
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+        $this->assertSame(0, ImportBatch::count());
+        $this->assertSame(0, CashbackOrder::count());
+    }
+
+    public function test_import_commit_with_password_succeeds_and_snapshot_matches_preview(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $component = $this->stageImportPreview();
+
+        $preview = $component->get('preview');
+        $snapshot = session('admin.import_snapshot');
+        $this->assertIsArray($snapshot);
+        $this->assertSame($component->get('stagedRelativePath'), $snapshot['path'] ?? null);
+        $this->assertSame(
+            hash('sha256', json_encode([$snapshot['path'] ?? null, $snapshot['filters'] ?? null, $preview, $snapshot['original_name'] ?? null, $snapshot['source'] ?? null])),
+            $snapshot['hash'] ?? null,
+        );
+
+        $component
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->assertSame(1, ImportBatch::count());
+        $this->assertSame(2, CashbackOrder::count());
+        $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
+        $this->assertNull(session('admin.import_snapshot'));
+    }
+
+    public function test_import_commit_refuses_when_staged_props_tampered_after_dry_run(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $component = $this->stageImportPreview();
+
+        $path = $component->get('stagedRelativePath');
+        $originalName = $component->get('stagedOriginalName');
+
+        // Leg 1: path + filters swap.
+        $component
+            ->set('stagedRelativePath', 'shopee-imports/tampered.csv')
+            ->set('stagedApiFilters', ['from' => '2026-01-01', 'to' => '2026-01-02'])
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertDangerMismatchToast();
+        $this->assertSame(0, ImportBatch::count());
+        $this->assertSame(0, CashbackOrder::count());
+
+        // Leg 2: original-name swap (feeds parser selection at commit).
+        // Proof is fresh from leg 1, so grace lets the empty-data submit through.
+        $component
+            ->set('stagedRelativePath', $path)
+            ->set('stagedApiFilters', null)
+            ->set('stagedOriginalName', 'tampered.xlsx')
+            ->callAction('commitImport', data: []);
+        $this->assertDangerMismatchToast();
+        $this->assertSame(0, ImportBatch::count());
+
+        // Leg 3: preview-source swap (selects file-vs-API commit branch).
+        $component
+            ->set('stagedOriginalName', $originalName)
+            ->set('previewSource', 'api')
+            ->callAction('commitImport', data: []);
+        $this->assertDangerMismatchToast();
+        $this->assertSame(0, ImportBatch::count());
+
+        // Leg 4: restore exact staged state -> snapshot matches again, commit succeeds.
+        $component
+            ->set('previewSource', 'file')
+            ->callAction('commitImport', data: [])
+            ->assertHasNoActionErrors();
+        $this->assertSame(1, ImportBatch::count());
+        $this->assertSame(2, CashbackOrder::count());
+    }
+
+    private function assertDangerMismatchToast(): void
+    {
+        $notification = $this->lastNotification();
+
+        $this->assertNotNull($notification);
+        $this->assertSame('danger', $notification->getStatus());
+        $this->assertStringContainsString('thay đổi so với bản xem trước', (string) $notification->getTitle());
+    }
+
+    public function test_import_commit_clears_password_state_on_success_and_failure(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $component = $this->stageImportPreview();
+
+        // Failure leg: tampered staged state (+ password submitted) -> refused, password gone.
+        $component
+            ->set('stagedRelativePath', 'shopee-imports/tampered.csv')
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertNoPasswordState($component);
+        $this->assertSame(0, ImportBatch::count());
+
+        // Success leg on a fresh stage: password submitted -> committed, password gone.
+        $component2 = $this->stageImportPreview();
+
+        $component2
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertNoPasswordState($component2);
+        $this->assertSame(1, ImportBatch::count());
+    }
+
+    public function test_import_api_dry_run_throwable_shows_generic_danger_toast(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+
+        $setting = AppSetting::current(fresh: true);
+        $setting->shopee_data_api_key = 'ALT_TEST_KEY';
+        $setting->save();
+        AppSetting::clearCache();
+
+        $mock = Mockery::mock(AddLiveTagConversionSyncService::class);
+        $mock->shouldReceive('dryRun')->once()->andThrow(new \RuntimeException('ALT secret key detail'));
+        $this->app->instance(AddLiveTagConversionSyncService::class, $mock);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ImportShopeeReport::class)
+            ->set('syncFrom', '2026-12-01')
+            ->set('syncTo', '2026-12-07')
+            ->call('runApiSyncDryRun');
+
+        $notification = $this->lastNotification();
+
+        $this->assertNotNull($notification);
+        $this->assertSame('danger', $notification->getStatus());
+        $this->assertStringNotContainsString('ALT secret key detail', (string) ($notification->getTitle().' '.($notification->getBody() ?? '')));
+        $this->assertNull(session('admin.import_snapshot'));
+    }
+
+    public function test_import_reset_preview_shows_info_toast_and_clears_snapshot(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $component = $this->stageImportPreview();
+
+        $this->assertNotNull(session('admin.import_snapshot'));
+
+        $component->call('resetPreview');
+
+        $notification = $this->lastNotification();
+
+        $this->assertNotNull($notification);
+        $this->assertSame('info', $notification->getStatus());
+        $this->assertStringContainsString('Đã xoá bản xem trước.', (string) $notification->getTitle());
+        $this->assertNull(session('admin.import_snapshot'));
+        $this->assertNull($component->get('preview'));
+    }
+
+    private function stageImportPreview(): Testable
+    {
+        Storage::fake('local');
+
+        $csvContent = implode("\n", [
+            'Order ID,Item ID,Item Name,Order Status,Purchase Value,Net Affiliate Commission,Sub_id1',
+            "SP261210001,99001,Sạc dự phòng 20000mAh,Pending,300000,30000,{$this->member->attribution_code}",
+            "SP261210002,99002,Cáp sạc Type-C,Completed,100000,10000,{$this->member->attribution_code}",
+        ]);
+
+        $file = UploadedFile::fake()->createWithContent('shopee_report.csv', $csvContent);
+
+        return Livewire::actingAs($this->admin, 'admin')
+            ->test(ImportShopeeReport::class)
+            ->set('data.report_file', $file)
+            ->call('runDryRun');
+    }
+
+    private function assertNoPasswordState(Testable $component): void
+    {
+        $this->assertFalse(property_exists($component->instance(), 'commitConfirmationPassword'));
+        $this->assertArrayNotHasKey('password', session('admin.import_snapshot') ?? []);
+        $this->assertArrayNotHasKey('confirmation_password', session('admin.import_snapshot') ?? []);
     }
 
     private function makeReadyOrder(string $uniqueKey, string $orderId): CashbackOrder

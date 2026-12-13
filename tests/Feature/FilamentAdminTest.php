@@ -589,6 +589,8 @@ class FilamentAdminTest extends TestCase
 
     public function test_import_shopee_report_page_dry_run_then_commit_workflow(): void
     {
+        $this->actingAsVerifiedAdmin($this->admin);
+
         Storage::fake('local');
 
         $csvContent = implode("\n", [
@@ -621,7 +623,8 @@ class FilamentAdminTest extends TestCase
         Storage::disk('local')->assertExists($stagedPath);
 
         // Step 2: Commit into DB
-        $component->set('commitConfirmationPassword', 'password')->call('commitImport')
+        $component->callAction('commitImport', data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors()
             ->assertNotified();
 
         $this->assertSame(1, ImportBatch::count());
