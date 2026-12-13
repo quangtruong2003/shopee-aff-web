@@ -84,7 +84,35 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function bankInCooldown(): bool
     {
-        return $this->bank_changed_at !== null && $this->bank_changed_at->gt(now()->subDay());
+        $hours = AppSetting::current()->bankCooldownHours();
+        if ($hours <= 0) {
+            return false;
+        }
+
+        return $this->bank_changed_at !== null && $this->bank_changed_at->gt(now()->subHours($hours));
+    }
+
+    public function bankCooldownEndsAt(): ?string
+    {
+        $hours = AppSetting::current()->bankCooldownHours();
+        if ($hours <= 0 || $this->bank_changed_at === null) {
+            return null;
+        }
+
+        return $this->bank_changed_at->copy()->addHours($hours)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
+    }
+
+    /** @return 'google'|'telegram'|'email' */
+    public function withdrawalVerificationChannel(): string
+    {
+        if ($this->google_id && AppSetting::current()->isGoogleConfigured()) {
+            return 'google';
+        }
+        if ($this->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
+            return 'telegram';
+        }
+
+        return 'email';
     }
 
     public function matchesBank(string $code, string $number, string $name): bool

@@ -555,7 +555,7 @@ class FrontendAndAuthTest extends TestCase
     public function test_profile_bank_and_connections_require_scoped_reauthentication(): void
     {
         $this->get(route('profile.edit'))->assertRedirect(route('login'));
-        AppSetting::current()->update(['telegram_bot_username' => 'HoanTienBot']);
+        AppSetting::current()->update(['telegram_bot_username' => 'HoanTienBot', 'profile_reauth_required' => true]);
         $user = User::factory()->create(['available_balance' => 100000]);
         $this->actingAs($user)->get(route('profile.edit'))->assertOk()->assertSee('Hồ sơ cá nhân');
         $bank = ['bank_code' => 'MB', 'bank_account_number' => '8888 9999 00', 'bank_account_name' => 'Trần Thị Hồng', 'confirmed' => true];

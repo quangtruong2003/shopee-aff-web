@@ -26,6 +26,11 @@ class AuthJourneyTest extends TestCase
         $data = ['accept_terms' => true, 'document_id' => LegalDocument::current('terms')->id, 'name' => 'Test member', 'email' => 'member@example.test', 'password' => self::SECRET, 'password_confirmation' => self::SECRET];
         $this->postJson(route('register.store'), array_replace($data, ['email' => 'member@example']))->assertUnprocessable()->assertJsonValidationErrors('email');
         $this->postJson(route('register.store'), array_replace($data, ['password' => 'short', 'password_confirmation' => 'short']))->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->travel(61)->seconds();
+        $eight = 'MyRive47';
+        $this->post(route('register.store'), array_replace($data, ['email' => 'eight@example.test', 'password' => $eight, 'password_confirmation' => $eight]))->assertRedirect(route('converter.index'));
+        $this->post(route('logout'));
+        $this->travel(61)->seconds();
         $this->postJson(route('register.store'), array_replace($data, ['password' => str_repeat('a', 15), 'password_confirmation' => str_repeat('a', 15)]))->assertUnprocessable()->assertJsonValidationErrors('password');
         $longUnicode = str_repeat('🌿', 19);
         $this->postJson(route('register.store'), array_replace($data, ['password' => $longUnicode, 'password_confirmation' => $longUnicode]))->assertUnprocessable()->assertJsonValidationErrors('password');
@@ -144,16 +149,19 @@ class AuthJourneyTest extends TestCase
         $this->actingAs($other)->post(route('verification.send'))->assertSessionHas('success');
     }
 
-    public function test_security_email_budget_counts_withdrawal_codes_and_resets_at_utc_midnight(): void
+    public function test_security_email_budget_counts_verification_and_resets_at_utc_midnight(): void
     {
+        // Withdrawal OTP no longer burns the email daily budget (telegram path has no email); verification still does.
         $this->travelTo(now('UTC')->setTime(23, 59, 58));
-        config(['mail.default' => 'smtp', 'mail.security_daily_limit' => 1]);
-        Mail::shouldReceive('raw')->once();
+        config(['mail.default' => 'smtp', 'mail.security_daily_limit' => 2]);
+        Mail::shouldReceive('raw')->times(2);
         $member = User::factory()->unverified()->create();
 
-        app(EmailSendLimits::class)->reserveWithdrawalOtp(User::factory()->create()->id);
+        app(EmailSendLimits::class)->reserveVerification(User::factory()->create()->id, 'budget-probe@example.test');
+        $this->actingAs($member)->post(route('verification.send'))->assertSessionHas('success');
 
-        $this->actingAs($member)->post(route('verification.send'))
+        $other = User::factory()->unverified()->create();
+        $this->actingAs($other)->post(route('verification.send'))
             ->assertSessionHas('warning', 'Hệ thống đã đạt giới hạn gửi email hôm nay. Vui lòng thử lại sau.');
         $this->travel(61)->seconds();
         $this->post(route('verification.send'))->assertSessionHas('success');

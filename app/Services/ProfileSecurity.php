@@ -28,8 +28,24 @@ class ProfileSecurity
         $request->session()->put('profile.reauth.'.$scope, ['identity' => $this->fingerprint($request->user()->fresh()), 'expires' => now()->addMinutes(5)->timestamp]);
     }
 
+    /** Raw grant check ignoring the admin switch — used for withdraw step-up so Google proof stays real even when profile reauth prompts are off. */
+    public function hasGrant(Request $request, string $scope): bool
+    {
+        $grant = $request->session()->get('profile.reauth.'.$scope);
+
+        return is_array($grant) && ($grant['expires'] ?? 0) > now()->timestamp && hash_equals((string) ($grant['identity'] ?? ''), $this->fingerprint($request->user()->fresh()));
+    }
+
     public function authorized(Request $request, string $scope): bool
     {
+        // ponytail: one admin switch gates profile/privacy reauth prompts; default off per owner request. Privacy export is also waived when off — owner accepted the tradeoff.
+        if (! AppSetting::current()->profileReauthRequired()) {
+            if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
+                return false;
+            }
+
+            return true;
+        }
         if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
             return false;
         }
@@ -40,6 +56,13 @@ class ProfileSecurity
 
     public function require(Request $request, string $scope): void
     {
+        if (! AppSetting::current()->profileReauthRequired()) {
+            if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
+                throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
+            }
+
+            return;
+        }
         if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
             throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
         }

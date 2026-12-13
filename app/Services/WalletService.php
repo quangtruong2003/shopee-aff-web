@@ -457,8 +457,11 @@ class WalletService
                 throw new DomainException('Vui lòng nhập đầy đủ tên chủ tài khoản ngân hàng.');
             }
 
-            if (! $lockedUser->matchesBank($bank['code'], $resolvedAccountNo, $resolvedAccountName) || $lockedUser->bankInCooldown()) {
-                throw new DomainException('Chỉ rút về tài khoản ngân hàng đã lưu và đã qua thời gian chờ 24 giờ.');
+            if (! $lockedUser->matchesBank($bank['code'], $resolvedAccountNo, $resolvedAccountName)) {
+                throw new DomainException('Chỉ rút về tài khoản ngân hàng đã lưu.');
+            }
+            if ($lockedUser->bankInCooldown()) {
+                throw new DomainException('Tài khoản ngân hàng mới có thể dùng từ '.($lockedUser->bankCooldownEndsAt() ?? '').'.');
             }
 
             $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
