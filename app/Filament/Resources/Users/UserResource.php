@@ -31,7 +31,7 @@ class UserResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Thành viên & Ví';
+    protected static string|UnitEnum|null $navigationGroup = 'Thành viên';
 
     protected static ?int $navigationSort = 1;
 

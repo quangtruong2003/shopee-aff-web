@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 8098;
+const port = Number(process.env.BROWSER_TEST_PORT || 8098);
 
 export default defineConfig({
     testDir: './tests/browser',

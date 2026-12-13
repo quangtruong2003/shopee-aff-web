@@ -21,7 +21,7 @@ class AffiliateAccountResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Cấu hình hệ thống';
+    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
 
     protected static ?int $navigationSort = 1;
 

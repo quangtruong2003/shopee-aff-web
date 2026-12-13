@@ -8,6 +8,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -54,7 +55,10 @@ class PrivacyRequestResource extends Resource
                     'request_message' => $record->message,
                     'history' => $record->events()->orderBy('id')->get()->map(fn ($event) => $event->created_at->format('d/m/Y H:i').' — '.$event->message)->implode("\n"),
                 ])->visible(fn (PrivacyRequest $record): bool => $record->status !== 'closed')
-                ->action(fn (PrivacyRequest $record, array $data) => $record->respond(auth()->user(), $data['status'], $data['message'])),
+                ->action(function (PrivacyRequest $record, array $data): void {
+                    $record->respond(auth()->user(), $data['status'], $data['message']);
+                    Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
+                }),
         ])->defaultSort('created_at', 'desc');
     }
 

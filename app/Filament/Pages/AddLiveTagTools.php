@@ -15,7 +15,7 @@ class AddLiveTagTools extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSparkles;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Vận hành hoàn tiền';
+    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
 
     protected static ?int $navigationSort = 4;
 

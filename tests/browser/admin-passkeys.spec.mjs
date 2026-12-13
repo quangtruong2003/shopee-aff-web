@@ -45,6 +45,40 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toBeVisible();
     }
 
+    await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+    const palette = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
+    await expect(palette).toBeVisible();
+    const search = palette.getByRole('combobox');
+    await search.fill('google oauth');
+    await expect(palette.getByRole('option')).toHaveCount(1);
+    await search.press('Enter');
+    await expect(page).toHaveURL(/manage-settings\?section=google$/);
+    await expect(page.getByRole('tab', { name: 'Google OAuth' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    const confirmation = page.getByRole('dialog').filter({ hasText: 'Xác nhận thao tác quản trị' });
+    await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
+    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('wrong-password');
+    await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Huỷ thao tác' }).click();
+    await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
+    await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+    await palette.getByRole('combobox').fill('khong-co-trang-nay');
+    await expect(palette.getByText('Không tìm thấy chức năng phù hợp.')).toBeVisible();
+    await palette.getByRole('combobox').press('Escape');
+    await expect(palette).not.toBeVisible();
+
+    const googleSecret = page.getByLabel('Google Client Secret', { exact: true });
+    await googleSecret.fill('browser-saved-google-secret');
+    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('browser-fixture-123');
+    await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(page.getByText('Đã lưu cài đặt hệ thống', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(googleSecret).toHaveValue('browser-saved-google-secret');
+    await expect(googleSecret).toHaveAttribute('type', 'text');
+    await expect(page.locator('section.admin-step-up-inline')).not.toBeVisible();
+
     const addButton = page.getByRole('button', { name: 'Thêm passkey', exact: true });
     const addDialog = page.getByRole('dialog', { name: 'Thêm passkey' });
     const managementPassword = (dialog) => dialog.getByLabel('Mật khẩu quản trị hiện tại');

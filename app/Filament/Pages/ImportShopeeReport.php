@@ -25,7 +25,7 @@ class ImportShopeeReport extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUpTray;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Vận hành hoàn tiền';
+    protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
 
     protected static ?int $navigationSort = 3;
 

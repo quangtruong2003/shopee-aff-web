@@ -1,0 +1,17 @@
+<div class="shopee-admin-settings__tools">
+    <x-filament::button type="button" color="gray" size="sm" icon="heroicon-o-signal" wire:click="mountAction('confirmSettings', { operation: 'testTelegramBot' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+        Kiểm tra Bot &amp; Lấy Username
+    </x-filament::button>
+    <x-filament::button type="button" color="gray" size="sm" icon="heroicon-o-bars-3-bottom-left" wire:click="mountAction('confirmSettings', { operation: 'syncTelegramCommands' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+        Đồng bộ Menu lệnh
+    </x-filament::button>
+    <x-filament::button type="button" color="info" size="sm" icon="heroicon-o-globe-alt" wire:click="mountAction('confirmSettings', { operation: 'registerTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+        Đăng ký Webhook
+    </x-filament::button>
+    <x-filament::button type="button" color="gray" size="sm" icon="heroicon-o-information-circle" wire:click="mountAction('confirmSettings', { operation: 'checkTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+        Trạng thái Webhook
+    </x-filament::button>
+    <x-filament::button type="button" color="danger" size="sm" outlined icon="heroicon-o-trash" wire:click="mountAction('confirmSettings', { operation: 'deleteTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+        Xóa Webhook (Polling)
+    </x-filament::button>
+</div>
