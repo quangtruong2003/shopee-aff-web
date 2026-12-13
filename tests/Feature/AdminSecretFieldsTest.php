@@ -8,6 +8,7 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\TransactionalEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
@@ -224,6 +225,130 @@ class AdminSecretFieldsTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame('new-token-value', AppSetting::current(fresh: true)->effectiveTelegramBotToken());
+    }
+
+    public function test_secret_save_audit_log_lists_only_changed_secret_fields(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'brand_name' => 'HoanTien',
+            'telegram_bot_token' => 'old-telegram-token',
+            'google_client_secret' => 'same-google-secret',
+            'shopee_data_api_key' => 'keep-data-key',
+        ]);
+
+        $savedNotices = [];
+        Log::listen(function (MessageLogged $event) use (&$savedNotices): void {
+            if ($event->message === 'admin.secret.saved') {
+                $savedNotices[] = $event->context;
+            }
+        });
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->fillForm([
+                'confirmation_password' => 'password',
+                'brand_name' => 'HoanTien',
+                // Changed vs stored.
+                'telegram_bot_token' => 'new-telegram-token',
+                // Submitted but identical to stored → unchanged.
+                'google_client_secret' => 'same-google-secret',
+                // Blank → blank-keep, unchanged.
+                'shopee_data_api_key' => null,
+                'default_cashback_rate' => 75,
+                'first_withdrawal_min_vnd' => 60000,
+                'subsequent_withdrawal_min_vnd' => 15000,
+                'withdrawal_fee_vnd' => 1100,
+                'bank_transfer_prefix' => 'HTPRO',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('new-telegram-token', AppSetting::current(fresh: true)->effectiveTelegramBotToken());
+        $this->assertCount(1, $savedNotices);
+        $this->assertSame($this->admin->id, $savedNotices[0]['admin_id'] ?? null);
+        $this->assertSame(['telegram_bot_token'], $savedNotices[0]['fields'] ?? null);
+
+        $encoded = json_encode($savedNotices[0]);
+        $this->assertStringNotContainsString('new-telegram-token', (string) $encoded);
+        $this->assertStringNotContainsString('old-telegram-token', (string) $encoded);
+        $this->assertStringNotContainsString('same-google-secret', (string) $encoded);
+        $this->assertStringNotContainsString('keep-data-key', (string) $encoded);
+    }
+
+    public function test_secret_save_without_secret_changes_emits_no_audit_log(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'brand_name' => 'HoanTien',
+            'telegram_bot_token' => 'same-telegram-token',
+            'brand_slogan' => 'slogan before',
+        ]);
+
+        $savedNotices = [];
+        Log::listen(function (MessageLogged $event) use (&$savedNotices): void {
+            if ($event->message === 'admin.secret.saved') {
+                $savedNotices[] = $event->context;
+            }
+        });
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->fillForm([
+                'confirmation_password' => 'password',
+                'brand_name' => 'HoanTien',
+                'brand_slogan' => 'slogan after',
+                'telegram_bot_token' => 'same-telegram-token',
+                'default_cashback_rate' => 75,
+                'first_withdrawal_min_vnd' => 60000,
+                'subsequent_withdrawal_min_vnd' => 15000,
+                'withdrawal_fee_vnd' => 1100,
+                'bank_transfer_prefix' => 'HTPRO',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('slogan after', AppSetting::current(fresh: true)->brand_slogan);
+        $this->assertSame([], $savedNotices);
+    }
+
+    public function test_secret_save_audit_log_includes_changed_repeater_lists(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'brand_name' => 'HoanTien',
+            'shopee_data_api_extra_keys' => ['extra-old'],
+            'resend_api_keys' => ['primary' => ['re_old_primary'], 'backup' => []],
+        ]);
+
+        $savedNotices = [];
+        Log::listen(function (MessageLogged $event) use (&$savedNotices): void {
+            if ($event->message === 'admin.secret.saved') {
+                $savedNotices[] = $event->context;
+            }
+        });
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->fillForm([
+                'confirmation_password' => 'password',
+                'brand_name' => 'HoanTien',
+                'shopee_data_api_extra_keys' => [['key' => 'extra-new']],
+                'resend_api_keys' => [
+                    'primary' => [['key' => 're_new_primary']],
+                    'backup' => [],
+                ],
+                'default_cashback_rate' => 75,
+                'first_withdrawal_min_vnd' => 60000,
+                'subsequent_withdrawal_min_vnd' => 15000,
+                'withdrawal_fee_vnd' => 1100,
+                'bank_transfer_prefix' => 'HTPRO',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertCount(1, $savedNotices);
+        $this->assertSame(['resend_api_keys', 'shopee_data_api_extra_keys'], $savedNotices[0]['fields'] ?? null);
+        $encoded = json_encode($savedNotices[0]);
+        $this->assertStringNotContainsString('extra-new', (string) $encoded);
+        $this->assertStringNotContainsString('re_new_primary', (string) $encoded);
     }
 
     public function test_clear_secret_requires_password_and_removes_db_value_but_env_fallback_in_consequence(): void

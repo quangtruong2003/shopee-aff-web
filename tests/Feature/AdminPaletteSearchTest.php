@@ -500,4 +500,19 @@ class AdminPaletteSearchTest extends TestCase
             $byType($response->json('results'), 'wallet_transaction')[0]['url'] ?? null,
         );
     }
+
+    public function test_record_search_is_throttled_after_sixty_requests(): void
+    {
+        // Short query short-circuits before any DB work, but the throttle
+        // middleware still counts every request (throttle:60,1).
+        for ($i = 0; $i < 60; $i++) {
+            $this->actingAsVerifiedAdmin($this->admin)
+                ->postJson(route('filament.admin.palette.search'), ['query' => 'a'])
+                ->assertOk();
+        }
+
+        $this->actingAsVerifiedAdmin($this->admin)
+            ->postJson(route('filament.admin.palette.search'), ['query' => 'a'])
+            ->assertStatus(429);
+    }
 }

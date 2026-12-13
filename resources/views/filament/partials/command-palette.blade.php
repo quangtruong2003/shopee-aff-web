@@ -44,7 +44,7 @@
         entries: @js($commands), icons: @js($icons), query: '', selected: 0, recent: [], adminId: @js(auth('admin')->id()),
         records: [], recordGroups: [], recordsLoading: false, recordsError: false,
         searchUrl: @js(route('filament.admin.palette.search')), debounceTimer: null, fetchSeq: 0, activeFetch: null,
-        // Recents keyed per admin in localStorage; legacy sessionStorage key discarded (no migration), client keying isolates admins — clear on logout is server-side (Filament logout).
+        // Recents keyed per admin in localStorage; legacy sessionStorage key discarded (no migration). Keying prevents cross-admin display; recents are NOT cleared on logout.
         normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd') },
         get results() {
             const words = this.normalize(this.query).trim().split(/\s+/).filter(Boolean)

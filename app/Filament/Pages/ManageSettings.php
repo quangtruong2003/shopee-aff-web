@@ -1087,8 +1087,37 @@ class ManageSettings extends Page
         }
 
         $attributes['resend_api_keys'] = ($resendKeys['primary'] === [] && $resendKeys['backup'] === []) ? null : $resendKeys;
+
+        // ponytail: audit log lists changed secret field NAMES only (never values); upgrade path: structured secret-change event if log queries need it.
+        // Blank-keep singletons are unset from $attributes above, so they never count as changed. Only log when >=1 secret changed — unrelated settings saves stay silent.
+        $changedSecretFields = [];
+        foreach ($secretFields as $secretField) {
+            if (array_key_exists($secretField, $attributes) && $attributes[$secretField] !== $setting->{$secretField}) {
+                $changedSecretFields[] = $secretField;
+            }
+        }
+        $normalizedResendKeys = ($resendKeys['primary'] === [] && $resendKeys['backup'] === [])
+            ? null
+            : ['primary' => $resendKeys['primary'], 'backup' => $resendKeys['backup']];
+        if ($normalizedResendKeys !== $setting->resend_api_keys) {
+            $changedSecretFields[] = 'resend_api_keys';
+        }
+        $newExtraKeys = $attributes['shopee_data_api_extra_keys'];
+        $currentExtraKeys = $setting->shopee_data_api_extra_keys;
+        $changedExtraKeys = is_array($currentExtraKeys)
+            ? (array_values(array_unique($newExtraKeys ?? [])) !== array_values(array_unique($currentExtraKeys)))
+            : ($newExtraKeys !== null);
+        if ($changedExtraKeys) {
+            $changedSecretFields[] = 'shopee_data_api_extra_keys';
+        }
+        // ponytail: fixed order — singletons in schema order, then resend/extra lists; no sorting needed for audit readability.
+
         $setting->fill($attributes);
         $setting->save();
+
+        if ($changedSecretFields !== []) {
+            Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $changedSecretFields]);
+        }
 
         return $setting;
     }
