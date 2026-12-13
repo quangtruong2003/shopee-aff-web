@@ -96,12 +96,12 @@ class ManageSettings extends Page
         return $items;
     }
 
-    private static function credentialField(string $name): TextInput
+    private static function keyField(string $name, ?string $label = null): TextInput
     {
         return TextInput::make($name)
+            ->label($label)
             ->password()
             ->revealable()
-            ->extraAlpineAttributes(['x-init' => 'isPasswordRevealed = true'])
             ->copyable()
             ->autocomplete('off')
             ->extraInputAttributes(['spellcheck' => 'false', 'autocapitalize' => 'off']);
@@ -180,7 +180,7 @@ class ManageSettings extends Page
                             ->description('Dán Bot Token lấy từ @BotFather tại đây (lưu mã hóa trong CSDL, không cần sửa file .env).')
                             ->columns(2)
                             ->schema([
-                                static::credentialField('telegram_bot_token')
+                                static::keyField('telegram_bot_token')
                                     ->label('Telegram Bot Token')
                                     ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
                                     ->helperText('Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu.')
@@ -193,7 +193,7 @@ class ManageSettings extends Page
                                     ->helperText('Tự động điền khi bấm "Kiểm tra Bot & Lấy Username". Không cần nhập ký tự @.')
                                     ->maxLength(100),
 
-                                static::credentialField('telegram_webhook_secret')
+                                static::keyField('telegram_webhook_secret')
                                     ->label('Webhook Secret Token')
                                     ->placeholder('Bấm nút tạo mã ngẫu nhiên ở bên phải')
                                     ->helperText('Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -).')
@@ -303,7 +303,7 @@ class ManageSettings extends Page
                                     ->placeholder('xxxxxxxx.apps.googleusercontent.com')
                                     ->maxLength(255),
 
-                                static::credentialField('google_client_secret')
+                                static::keyField('google_client_secret')
                                     ->label('Google Client Secret')
                                     ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
                                     ->maxLength(255),
@@ -327,7 +327,7 @@ class ManageSettings extends Page
                                     ->columns(1)
                                     ->columnSpanFull()
                                     ->schema([
-                                        static::credentialField('shopee_data_api_key')
+                                        static::keyField('shopee_data_api_key')
                                             ->label('Key chính')
                                             ->trim()
                                             ->maxLength(255)
@@ -337,11 +337,10 @@ class ManageSettings extends Page
 
                                         Repeater::make('shopee_data_api_extra_keys')
                                             ->label('Key bổ sung')
-                                            ->simple(static::credentialField('key')
+                                            ->simple(static::keyField('key')
                                                 ->label('X-API-Key')
                                                 ->trim()
-                                                ->required()
-                                                ->regex('/\A[!-~]+\z/')
+                                                ->regex('/\A[!-~]*\z/')
                                                 ->maxLength(255)
                                                 ->placeholder('Nhập X-API-Key bổ sung')
                                                 ->suffixAction($this->dataKeyTestAction())
@@ -397,7 +396,7 @@ class ManageSettings extends Page
                                     ->helperText('Dự phòng cho sau này khi tài khoản được Shopee duyệt Affiliate Open API.')
                                     ->maxLength(64),
 
-                                static::credentialField('shopee_open_api_secret')
+                                static::keyField('shopee_open_api_secret')
                                     ->label('Shopee Open API Secret (Chính chủ — tùy chọn)')
                                     ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
                                     ->maxLength(255),
@@ -408,7 +407,7 @@ class ManageSettings extends Page
                             ->description('Chỉ bật nguồn khi đã xác nhận quyền sử dụng dữ liệu. Không sử dụng affiliate link của nhà cung cấp voucher.')
                             ->columns(2)
                             ->schema([
-                                static::credentialField('accesstrade_api_token')
+                                static::keyField('accesstrade_api_token')
                                     ->label('ACCESSTRADE API Access Token')
                                     ->maxLength(500)
                                     ->helperText('Token được mã hóa khi lưu. Để trống nếu chưa có.'),
@@ -969,8 +968,17 @@ class ManageSettings extends Page
             $prefix = 'HOANTIEN';
         }
 
-        $setting = AppSetting::current(fresh: true);
-        $setting->fill([
+        $extraKeys = [];
+        foreach ((array) ($state['shopee_data_api_extra_keys'] ?? []) as $extraKey) {
+            $extraKey = is_array($extraKey) ? (string) ($extraKey['key'] ?? '') : (string) $extraKey;
+            $extraKey = trim($extraKey);
+            if ($extraKey !== '') {
+                $extraKeys[] = $extraKey;
+            }
+        }
+
+        $secretFields = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'accesstrade_api_token'];
+        $attributes = [
             'brand_name' => trim((string) $state['brand_name']),
             'brand_slogan' => filled($state['brand_slogan'] ?? null) ? trim((string) $state['brand_slogan']) : null,
             'support_url' => filled($state['support_url'] ?? null) ? trim((string) $state['support_url']) : null,
@@ -989,7 +997,7 @@ class ManageSettings extends Page
             'accesstrade_api_token' => filled($state['accesstrade_api_token'] ?? null) ? trim((string) $state['accesstrade_api_token']) : null,
             'accesstrade_shopee_merchant' => filled($state['accesstrade_shopee_merchant'] ?? null) ? trim((string) $state['accesstrade_shopee_merchant']) : null,
             'addlivetag_vouchers_enabled' => (bool) ($state['addlivetag_vouchers_enabled'] ?? false),
-            'shopee_data_api_extra_keys' => array_values(array_unique($state['shopee_data_api_extra_keys'] ?? [])) ?: null,
+            'shopee_data_api_extra_keys' => array_values(array_unique($extraKeys)) ?: null,
             'shopee_data_api_base_rate' => filled($state['shopee_data_api_base_rate'] ?? null) ? round((float) $state['shopee_data_api_base_rate'], 2) : null,
             'shopee_data_api_cap_vnd' => filled($state['shopee_data_api_cap_vnd'] ?? null) ? (int) $state['shopee_data_api_cap_vnd'] : null,
             'shopee_shortlink_enabled' => (bool) ($state['shopee_shortlink_enabled'] ?? false),
@@ -1000,7 +1008,16 @@ class ManageSettings extends Page
             'subsequent_withdrawal_min_vnd' => (int) $state['subsequent_withdrawal_min_vnd'],
             'withdrawal_fee_vnd' => (int) $state['withdrawal_fee_vnd'],
             'bank_transfer_prefix' => substr($prefix, 0, 16),
-        ]);
+        ];
+
+        foreach ($secretFields as $secretField) {
+            if (blank($attributes[$secretField] ?? null)) {
+                unset($attributes[$secretField]);
+            }
+        }
+
+        $setting = AppSetting::current(fresh: true);
+        $setting->fill($attributes);
         $newResendKeys = [
             'primary' => $state['new_resend_primary_api_keys'] ?? [],
             'backup' => $state['new_resend_backup_api_keys'] ?? [],
