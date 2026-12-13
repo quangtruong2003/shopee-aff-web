@@ -168,7 +168,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     }
 
     await expect(page).toHaveURL(/\/admin\/?$/);
-    await expect(page.getByText('Tổng quan vận hành', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tổng quan vận hành', exact: true, level: 1 })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
     await page.screenshot({ path: testInfo.outputPath('dashboard.png') });
 
