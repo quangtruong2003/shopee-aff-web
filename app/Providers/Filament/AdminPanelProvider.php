@@ -27,6 +27,9 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        $adminStyles = public_path('filament-admin.css');
+        $adminStylesVersion = substr(hash_file('sha256', $adminStyles), 0, 12);
+
         return $panel
             ->default()
             ->id('admin')
@@ -58,7 +61,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::hex('#ee4d2d'),
             ])
             ->assets([
-                Css::make('admin-panel', public_path('filament-admin.css'))->relativePublicPath('css/filament/admin-panel.css'),
+                Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
             ])
             ->navigationGroups([
                 'Vận hành hoàn tiền',
