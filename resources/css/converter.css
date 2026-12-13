@@ -23,18 +23,6 @@
     gap: clamp(12px, 2vw, 18px);
     color: var(--foreground);
 }
-.sp-conv-hero-mark {
-    display: grid;
-    width: clamp(42px, 6vw, 56px);
-    aspect-ratio: 1;
-    flex: none;
-    place-items: center;
-    border: 1px solid #f3d4c8;
-    border-radius: var(--radius-lg);
-    background: var(--accent);
-    color: var(--accent-foreground);
-    font-size: 1.35rem;
-}
 .sp-conv-hero-copy { min-width: 0; }
 .sp-conv-hero .page-title {
     color: var(--foreground);
@@ -914,7 +902,7 @@
 
 /* Utility-first converter: one focused form, flat supporting content. */
 .sp-converter-page { gap: 32px; }
-.sp-conv-hero, .sp-conv-card, .converter-member, .how-to, .sp-converter-page > .telegram-row, .sp-converter-page > .cashback-faq, .converter-guide-link { width: min(100%, 800px); margin-inline: auto; }
+.sp-conv-hero, .sp-conv-card, .converter-member, .how-to, .sp-converter-page > .telegram-row, .sp-converter-page > .cashback-faq, .converter-guide-link { width: 100%; min-width: 0; margin-inline: auto; }
 .sp-conv-hero { padding: 0; }
 .sp-conv-card { border: 0; background: transparent; }
 .converter-surface { padding: 0; }
@@ -963,9 +951,7 @@
 
 /* Stone Commerce workspace: the checkout guide and result share the same width. */
 .sp-converter-page { gap: 24px; }
-.sp-conv-hero, .sp-conv-card { width: 100%; }
 .sp-conv-hero { justify-content: flex-start; padding-top: 0; }
-.sp-conv-hero-mark { border-radius: 6px; }
 .sp-conv-form { width: 100%; border: 1px solid var(--border); border-radius: 6px; box-shadow: none; }
 .converter-stepper { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
 .converter-stepper li { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; color: var(--muted-foreground); font-size: .8125rem; font-weight: 550; }
