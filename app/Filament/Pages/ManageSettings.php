@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use App\Services\AddLiveTagClient;
 use App\Services\ShopeeProductMetadataService;
@@ -353,6 +354,11 @@ class ManageSettings extends Page
                             ->label('Bật nguồn voucher AddLiveTag')
                             ->helperText('Chỉ bật khi được phép sử dụng. Nguồn chỉ có mã, không xác minh thời hạn.')
                             ->inline(false),
+                    ]),
+                Section::make('Xác nhận lưu thay đổi')
+                    ->description('Nhập lại mật khẩu quản trị để lưu. Bảo vệ các secret cấu hình hệ thống khi phiên quản trị bị chiếm.')
+                    ->schema([
+                        AdminStepUp::passwordField(),
                     ]),
             ])
             ->statePath('data');

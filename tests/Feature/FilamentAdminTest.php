@@ -302,6 +302,7 @@ class FilamentAdminTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTienPro',
                 'brand_slogan' => 'Hoàn tiền siêu nhanh 24/7',
                 'support_url' => 'https://t.me/hoantienpro_support',
@@ -531,7 +532,7 @@ class FilamentAdminTest extends TestCase
         Storage::disk('local')->assertExists($stagedPath);
 
         // Step 2: Commit into DB
-        $component->call('commitImport')
+        $component->set('commitConfirmationPassword', 'password')->call('commitImport')
             ->assertNotified();
 
         $this->assertSame(1, ImportBatch::count());

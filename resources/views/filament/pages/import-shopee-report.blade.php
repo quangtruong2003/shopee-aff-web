@@ -300,6 +300,11 @@
                         @endif
                     </div>
 
+                    <div style="min-width: 240px;">
+                        <label for="commitConfirmationPassword" style="display:block;font-size:0.85rem;margin-bottom:0.35rem;">Mật khẩu quản trị hiện tại</label>
+                        <input id="commitConfirmationPassword" type="password" autocomplete="current-password" wire:model="commitConfirmationPassword" placeholder="Nhập mật khẩu để xác nhận ghi" style="width:100%;">
+                    </div>
+
                     <x-filament::button
                         type="button"
                         color="success"
