@@ -80,6 +80,7 @@ class ManageSettings extends Page
             'telegram' => 'Telegram',
             'cashback' => 'Hoàn tiền',
             'withdrawals' => 'Rút tiền',
+            'security' => 'Bảo mật & phiên đăng nhập',
             'google' => 'Google OAuth',
             'shopee' => 'API Shopee',
             'vouchers' => 'Voucher',
@@ -286,11 +287,6 @@ class ManageSettings extends Page
                                     ->regex('/^[A-Za-z0-9]+$/')
                                     ->helperText('Chỉ gồm chữ cái không dấu và số, tự động chuyển IN HOA (VD: HOANTIEN -> HOANTIEN123).'),
 
-                                Toggle::make('profile_reauth_required')
-                                    ->label('Bắt xác minh lại ở hồ sơ / ngân hàng / rút tiền')
-                                    ->helperText('Tắt (mặc định): không hiện popup xác minh mật khẩu/Google/Telegram ở hồ sơ, thêm ngân hàng và rút tiền. Bật: khôi phục xác minh 5 phút như trước.')
-                                    ->inline(false),
-
                                 TextInput::make('bank_cooldown_hours')
                                     ->label('Giờ chờ sau khi đổi ngân hàng (0 = rút ngay)')
                                     ->numeric()
@@ -301,6 +297,17 @@ class ManageSettings extends Page
                                     ->required()
                                     ->default(0)
                                     ->helperText('Mặc định 0: thêm/đổi số tài khoản xong rút luôn. Đặt 24 nếu muốn giữ thời gian chờ cũ.'),
+                            ]),
+                    ]),
+                    Tab::make('Bảo mật & phiên đăng nhập')->key('security')->schema([
+                        Section::make('Xác minh lại & thời gian đăng nhập')
+                            ->description('Bảo mật tài khoản khách hàng: xác minh lại ở hồ sơ/ngân hàng, xác minh khi rút tiền, và thời gian đăng nhập. Chỉnh tại đây, không cần sửa code hay env.')
+                            ->columns(1)
+                            ->schema([
+                                Toggle::make('profile_reauth_required')
+                                    ->label('Bắt xác minh lại ở hồ sơ / ngân hàng / bảo mật')
+                                    ->helperText('Tắt (mặc định): không hiện popup xác minh mật khẩu/Google/Telegram ở hồ sơ và thêm ngân hàng. Bật: khôi phục xác minh 5 phút như trước.')
+                                    ->inline(false),
 
                                 Toggle::make('withdrawal_otp_required')
                                     ->label('Bắt xác minh khi rút tiền (OTP / Google)')
@@ -316,7 +323,7 @@ class ManageSettings extends Page
                                     ->suffix('phút')
                                     ->required()
                                     ->default(43200)
-                                    ->helperText('43200 phút = 30 ngày, tự gia hạn khi còn dùng. Chỉnh tại đây, không cần sửa env (SESSION_LIFETIME chỉ là dự phòng khi chưa có setting).'),
+                                    ->helperText('43200 phút = 30 ngày, tự gia hạn khi còn dùng. Chỉnh tại đây, không cần sửa env (SESSION_LIFETIME chỉ là dự phòng khi chưa có setting). Áp dụng từ lần tải trang tiếp theo.'),
                             ]),
                     ]),
                     Tab::make('Google OAuth')->key('google')->schema([

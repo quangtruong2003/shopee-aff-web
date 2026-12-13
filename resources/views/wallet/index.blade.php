@@ -17,7 +17,8 @@
             </dl>
             <div class="form-field" data-wallet-google hidden>
                 <p class="field-hint">Xác minh quyền sở hữu tài khoản Google để rút tiền. Sau khi xác minh xong hệ thống đưa bạn về Ví tiền — hãy mở lại lệnh rút, nhập số tiền, kiểm tra lại rồi bấm Xác nhận rút trong 5 phút.</p>
-                <form action="{{ route('profile.reauth') }}" method="POST" data-profile-form data-wallet-google-form>@csrf<input type="hidden" name="scope" value="bank"><input type="hidden" name="provider" value="google"><input type="hidden" name="return" value="wallet"><button class="btn btn-secondary" type="submit"><x-provider-logo provider="google" /> Xác minh qua Google</button></form>
+                <form action="{{ route('profile.reauth') }}" method="POST" data-wallet-google-form>@csrf<input type="hidden" name="scope" value="bank"><input type="hidden" name="provider" value="google"><input type="hidden" name="return" value="wallet"><button class="btn btn-secondary" type="submit"><x-provider-logo provider="google" /> Xác minh qua Google</button></form>
+                <p data-wallet-google-error class="account-form-error" role="alert" hidden></p>
             </div>
             <div class="form-field" data-wallet-otp>
                 <label for="withdrawOtp" data-wallet-otp-label>Mã xác thực qua email</label>
