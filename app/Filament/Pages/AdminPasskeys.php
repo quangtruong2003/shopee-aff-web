@@ -21,7 +21,7 @@ class AdminPasskeys extends Page
 
     protected static ?string $navigationLabel = 'Bảo mật tài khoản';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Cấu hình hệ thống';
+    protected static string|\UnitEnum|null $navigationGroup = 'Cài đặt hệ thống';
 
     protected static ?int $navigationSort = 2;
 

@@ -269,6 +269,7 @@ class WalletHistoryTest extends TestCase
     {
         $unverified = User::factory()->unverified()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'google_id' => 'google-1']);
         $this->actingAs($unverified);
+        AppSetting::current()->update(['google_step_up_enabled' => true]);
         config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
         $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->json();
         $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $preview['token']])->assertUnprocessable();
@@ -287,10 +288,35 @@ class WalletHistoryTest extends TestCase
         $this->assertSame(0, $owner->withdrawals()->count());
     }
 
+    public function test_default_allows_email_only_for_bank_and_withdrawal_verification(): void
+    {
+        config([
+            'services.google.client_id' => 'fixture-google',
+            'services.google.client_secret' => 'fixture-secret',
+        ]);
+        AppSetting::current()->update([
+            'profile_reauth_required' => true,
+            'telegram_bot_token' => 'test-token',
+            'telegram_bot_username' => 'TestBot',
+        ]);
+        $user = User::factory()->create([
+            'available_balance' => 100000, 'google_id' => 'google-owner', 'telegram_id' => 123456789,
+            'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN',
+        ]);
+        $preview = $this->actingAs($user)->postJson(route('wallet.preview'), $this->data())
+            ->assertOk()->assertJsonPath('methods', ['email'])->json();
+
+        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'telegram', 'confirmation' => $preview['token']])
+            ->assertUnprocessable()->assertJsonValidationErrors('otp');
+        $this->postJson(route('wallet.withdraw.google'), ['confirmation' => $preview['token']])->assertUnprocessable();
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'google'])->assertUnprocessable();
+        $this->assertDatabaseCount('withdrawal_otp_challenges', 0);
+    }
+
     public function test_google_proof_is_bound_to_the_reviewed_withdrawal_and_not_the_bank_grant(): void
     {
         config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
-        AppSetting::current()->update(['profile_reauth_required' => true]);
+        AppSetting::current()->update(['profile_reauth_required' => true, 'google_step_up_enabled' => true]);
         $user = User::factory()->create(['available_balance' => 200000, 'password' => null, 'google_id' => 'google-owner', 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $this->actingAs($user);
         $first = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('methods', ['email', 'google'])->json();
@@ -315,7 +341,7 @@ class WalletHistoryTest extends TestCase
     public function test_telegram_only_user_receives_withdrawal_otp_via_bot(): void
     {
         Queue::fake();
-        AppSetting::current()->update(['telegram_bot_token' => 'test-token', 'telegram_bot_username' => 'TestBot']);
+        AppSetting::current()->update(['telegram_bot_token' => 'test-token', 'telegram_bot_username' => 'TestBot', 'telegram_step_up_enabled' => true]);
         $user = User::factory()->create(['available_balance' => 200000, 'email' => null, 'email_verified_at' => null, 'password' => null, 'telegram_id' => 555777999, 'telegram_username' => 'memberx', 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $this->actingAs($user);
         $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('methods', ['telegram'])->json();

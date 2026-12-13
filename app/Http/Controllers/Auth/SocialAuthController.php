@@ -101,7 +101,7 @@ class SocialAuthController extends Controller
                 return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Yêu cầu xác thực đã hết hạn.');
             }
             if ($flow['mode'] === 'reauth') {
-                if (! is_array($challenge) || $challenge['user'] !== $currentUser->id || $challenge['provider'] !== 'google' || $challenge['expires'] <= now()->timestamp || $currentUser->google_id !== $googleId || (isset($challenge['identity']) && ! hash_equals($challenge['identity'], $security->fingerprint($currentUser)))) {
+                if (! is_array($challenge) || $challenge['user'] !== $currentUser->id || $challenge['provider'] !== 'google' || (in_array($challenge['scope'], ['bank', 'withdrawal'], true) && ! AppSetting::current()->verificationMethodEnabled('google')) || $challenge['expires'] <= now()->timestamp || $currentUser->google_id !== $googleId || (isset($challenge['identity']) && ! hash_equals($challenge['identity'], $security->fingerprint($currentUser)))) {
                     if ($challenge['popup'] ?? false) {
                         return $this->googleResult($challenge['scope'], false);
                     }

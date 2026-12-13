@@ -134,20 +134,15 @@ class CashbackOrdersTable
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('Chốt kỳ & Mở khóa tiền hàng loạt')
-                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" (ready) trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn khác sẽ tự động bỏ qua.'.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : ''))
+                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" (ready) trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn khác sẽ tự động bỏ qua.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
                     ->modalSubmitActionLabel('Xác nhận chốt kỳ')
-                    ->schema([AdminStepUp::passwordField(graceEligible: true)])
+                    ->schema([AdminStepUp::operationalPasswordField()])
                     ->deselectRecordsAfterCompletion()
                     ->action(function (Collection $records, array $data): void {
                         /** @var User $admin */
                         $admin = auth()->user();
 
-                        // Record only when the password was actually validated in this
-                        // request: on the grace-skip path a fresh proof exists and
-                        // must NOT be refreshed (fixed 10-min window, no sliding).
-                        if (! AdminStepUp::hasFreshProof($admin)) {
-                            AdminStepUp::recordProof($admin);
-                        }
+                        AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                         try {
                             $result = app(WalletService::class)->unlockOrders($records, $admin);

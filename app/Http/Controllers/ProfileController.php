@@ -55,8 +55,8 @@ class ProfileController extends Controller
 
                 return $this->result($request, $provider === 'email' ? 'Đã gửi mã qua email.' : 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
             }
-            if ($provider !== 'google') {
-                throw ValidationException::withMessages(['reauth' => 'Chọn email, Google hoặc Telegram để xác minh.']);
+            if ($provider !== 'google' || ! in_array('google', $security->verificationMethods($user), true)) {
+                throw ValidationException::withMessages(['reauth' => 'Hãy chọn một phương thức xác minh đang khả dụng.']);
             }
         }
         if (! empty($data['current_password']) && $data['scope'] !== 'bank') {

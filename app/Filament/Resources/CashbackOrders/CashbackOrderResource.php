@@ -99,20 +99,15 @@ class CashbackOrderResource extends Resource
                 $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}";
                 $description = "Chuyển {$amtFmt} của đơn #{$record->order_id} từ ví Chờ duyệt sang ví Khả dụng cho {$member}?";
 
-                return $description.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : '');
+                return $description.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
             })
             ->modalSubmitActionLabel('Xác nhận mở khóa')
-            ->schema([AdminStepUp::passwordField(graceEligible: true)])
+            ->schema([AdminStepUp::operationalPasswordField()])
             ->action(function (CashbackOrder $record, array $data): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
-                // Record only when the password was actually validated in this
-                // request: on the grace-skip path a fresh proof exists and
-                // must NOT be refreshed (fixed 10-min window, no sliding).
-                if (! AdminStepUp::hasFreshProof($admin)) {
-                    AdminStepUp::recordProof($admin);
-                }
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                 try {
                     $unlocked = app(WalletService::class)->unlockOrder($record, $admin);
@@ -148,21 +143,17 @@ class CashbackOrderResource extends Resource
             ->color('warning')
             ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
             ->schema([
-                AdminStepUp::passwordField(graceEligible: true),
+                AdminStepUp::operationalPasswordField(),
                 TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
                 Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
             ])
-            ->modalDescription(fn (): ?string => AdminStepUp::graceNotice())
+            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
             ->requiresConfirmation()
             ->action(function (CashbackOrder $record, array $data): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
-                // Record only when the password was actually validated in this
-                // request — see makeUnlockOrderAction() for the full rationale.
-                if (! AdminStepUp::hasFreshProof($admin)) {
-                    AdminStepUp::recordProof($admin);
-                }
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                 try {
                     app(ShopeeReportImportService::class)->approveAttributionReview($record, User::findOrFail($data['member_id']), $admin, $data['reason']);

@@ -39,6 +39,8 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await continueWithEmail();
     await expect(emailInput).toHaveCount(0);
     await signInWithPassword();
+    await expect(page.getByRole('heading', { name: 'Tiền hoàn đã cộng ví', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Khoảng thời gian')).toHaveValue('30');
     if (testInfo.project.name === 'tablet') {
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toHaveCount(0);
     } else {
@@ -51,6 +53,16 @@ test('admin manages passkeys and signs in automatically after entering email', a
             .getByRole('button', { name: 'Đóng thông báo' })
             .click();
     }
+    const settingsMenu = page.locator('.fi-sidebar-group').filter({ has: page.getByRole('button', { name: 'Cài đặt hệ thống', exact: true }) });
+    if (testInfo.project.name === 'desktop') {
+        const parent = settingsMenu.getByRole('button', { name: 'Cài đặt hệ thống', exact: true });
+        await expect(parent).toHaveAttribute('aria-expanded', 'false');
+        await parent.click();
+        await expect(parent).toHaveAttribute('aria-expanded', 'true');
+        await expect(page).toHaveURL(adminPage(''));
+        await expect(settingsMenu.getByRole('link', { name: 'Email Resend', exact: true })).toBeVisible();
+    }
+
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
     const palette = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
     await expect(palette).toBeVisible();
@@ -58,10 +70,10 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await search.fill('google oauth');
     await expect(palette.getByRole('option')).toHaveCount(1);
     await search.press('Enter');
-    await expect(page).toHaveURL(/manage-settings\?section=google$/);
-    await expect(page.getByRole('tab', { name: 'Google OAuth' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/manage-settings\/google$/);
+    await expect(page.getByRole('heading', { name: 'Google OAuth', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
-    const confirmation = page.getByRole('dialog').filter({ hasText: 'Xác nhận thao tác quản trị' });
+    const confirmation = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
     await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('wrong-password');
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();

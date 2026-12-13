@@ -47,7 +47,7 @@ class AdminSecretFieldsTest extends TestCase
             'telegram_bot_token' => '1234567890:AA_SAVED_TOKEN',
         ]);
 
-        $response = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings');
+        $response = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram');
 
         $response->assertOk();
         $response->assertDontSee('isPasswordRevealed = true', false);
@@ -65,7 +65,7 @@ class AdminSecretFieldsTest extends TestCase
             'telegram_bot_token' => '1234567890:AA_SAVED_TOKEN',
         ]);
 
-        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings')->getContent();
+        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->getContent();
 
         $this->assertMatchesRegularExpression('/data\.telegram_bot_token|x-data="\{[^"]*telegram_bot_token/', $html);
         $this->assertStringContainsString('password', $html);
@@ -85,27 +85,17 @@ class AdminSecretFieldsTest extends TestCase
             'brand_slogan' => 'slogan to clear',
         ]);
 
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->fillForm([
-                'confirmation_password' => 'password',
-                'brand_name' => 'HoanTien',
-                'brand_slogan' => null,
-                'support_url' => null,
-                'telegram_bot_token' => null,
-                'telegram_webhook_secret' => null,
-                'google_client_secret' => null,
-                'shopee_open_api_secret' => null,
-                'shopee_data_api_key' => null,
-                'accesstrade_api_token' => null,
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
-            ])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        foreach ([
+            'telegram' => ['telegram_bot_token' => null, 'telegram_webhook_secret' => null],
+            'google' => ['google_client_secret' => null],
+            'shopee' => ['shopee_open_api_secret' => null, 'shopee_data_api_key' => null],
+            'vouchers' => ['accesstrade_api_token' => null],
+            'general' => ['brand_slogan' => null],
+        ] as $section => $fields) {
+            Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $section])
+                ->fillForm($fields)->set('data.confirmation_password', 'password')->call('save')
+                ->assertHasNoFormErrors();
+        }
 
         $fresh = AppSetting::current(fresh: true);
 
@@ -137,16 +127,11 @@ class AdminSecretFieldsTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'support_url' => null,
                 'brand_slogan' => null,
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -165,18 +150,13 @@ class AdminSecretFieldsTest extends TestCase
 
         // Blank rows dropped, valid kept, duplicates deduped. Blank row must not validation-error.
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'shopee_data_api_key' => 'main-key',
                 'shopee_data_api_extra_keys' => [['key' => null], ['key' => 'extra-one'], ['key' => 'extra-one'], ['key' => '']],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -184,18 +164,13 @@ class AdminSecretFieldsTest extends TestCase
 
         // Empty list clears to null (current stored shape).
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'shopee_data_api_key' => 'main-key',
                 'shopee_data_api_extra_keys' => [],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -210,17 +185,12 @@ class AdminSecretFieldsTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'telegram_bot_token' => 'new-token-value',
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -244,9 +214,8 @@ class AdminSecretFieldsTest extends TestCase
         });
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 // Changed vs stored.
                 'telegram_bot_token' => 'new-telegram-token',
@@ -254,12 +223,8 @@ class AdminSecretFieldsTest extends TestCase
                 'google_client_secret' => 'same-google-secret',
                 // Blank → blank-keep, unchanged.
                 'shopee_data_api_key' => null,
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -293,16 +258,11 @@ class AdminSecretFieldsTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'brand_slogan' => 'slogan after',
                 'telegram_bot_token' => 'same-telegram-token',
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -325,28 +285,17 @@ class AdminSecretFieldsTest extends TestCase
             }
         });
 
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->fillForm([
-                'confirmation_password' => 'password',
-                'brand_name' => 'HoanTien',
-                'shopee_data_api_extra_keys' => [['key' => 'extra-new']],
-                'resend_api_keys' => [
-                    'primary' => [['key' => 're_new_primary']],
-                    'backup' => [],
-                ],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
-            ])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'shopee'])
+            ->fillForm(['shopee_data_api_extra_keys' => [['key' => 'extra-new']]])
+            ->set('data.confirmation_password', 'password')->call('save')->assertHasNoFormErrors();
+        Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'email'])
+            ->fillForm(['resend_api_keys.primary' => [['key' => 're_new_primary']], 'resend_api_keys.backup' => []])
+            ->set('data.confirmation_password', 'password')->call('save')->assertHasNoFormErrors();
 
-        $this->assertCount(1, $savedNotices);
-        $this->assertSame(['resend_api_keys', 'shopee_data_api_extra_keys'], $savedNotices[0]['fields'] ?? null);
-        $encoded = json_encode($savedNotices[0]);
+        $this->assertCount(2, $savedNotices);
+        $this->assertSame(['shopee_data_api_extra_keys'], $savedNotices[0]['fields'] ?? null);
+        $this->assertSame(['resend_api_keys'], $savedNotices[1]['fields'] ?? null);
+        $encoded = json_encode($savedNotices);
         $this->assertStringNotContainsString('extra-new', (string) $encoded);
         $this->assertStringNotContainsString('re_new_primary', (string) $encoded);
     }
@@ -359,16 +308,16 @@ class AdminSecretFieldsTest extends TestCase
         Log::spy();
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->mountFormComponentAction('settings.telegram.telegram_bot_token', 'clear_telegram_bot_token')
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->mountFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token')
             ->assertSeeHtml('type="password"');
         $this->assertStringContainsString('Sau khi xoá, hệ thống sẽ dùng key trong .env.', (string) $page->instance()->getMountedAction()->getModalDescription());
 
-        $page->callFormComponentAction('settings.telegram.telegram_bot_token', 'clear_telegram_bot_token', data: ['confirmation_password' => 'wrong-password'])
+        $page->callFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token', data: ['confirmation_password' => 'wrong-password'])
             ->assertHasFormComponentActionErrors(['confirmation_password' => 'current_password']);
         $this->assertSame('db-token-to-clear', AppSetting::current(fresh: true)->telegram_bot_token);
 
-        $page->callFormComponentAction('settings.telegram.telegram_bot_token', 'clear_telegram_bot_token', data: ['confirmation_password' => 'password'])
+        $page->callFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token', data: ['confirmation_password' => 'password'])
             ->assertHasNoFormComponentActionErrors()
             ->assertNotified();
 
@@ -387,11 +336,12 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update(['telegram_bot_token' => 'db-token-to-clear']);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->mountFormComponentAction('settings.telegram.telegram_bot_token', 'clear_telegram_bot_token');
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->mountFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token');
         $this->assertStringContainsString('Sau khi xoá, tính năng này sẽ chưa được cấu hình.', (string) $page->instance()->getMountedAction()->getModalDescription());
 
-        $page->mountFormComponentAction('settings.shopee.shopee_data_api_key', 'clear_shopee_data_api_key');
+        $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'shopee'])
+            ->mountFormComponentAction('shopee_data_api_key', 'clear_shopee_data_api_key');
         $this->assertStringContainsString('Sau khi xoá, hệ thống sẽ dùng key trong .env.', (string) $page->instance()->getMountedAction()->getModalDescription());
     }
 
@@ -406,14 +356,14 @@ class AdminSecretFieldsTest extends TestCase
 
         // DB empty + env present -> env state.
         AppSetting::current(fresh: true)->update(['telegram_bot_token' => null, 'google_client_secret' => null, 'accesstrade_api_token' => null]);
-        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings')->getContent();
+        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/google')->getContent();
         $this->assertStringContainsString('Đang dùng key từ .env', $html);
-        $this->assertStringContainsString('Chưa cấu hình', $html);
+        $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->assertSee('Chưa cấu hình');
 
         // DB present -> stored state.
         AppSetting::current(fresh: true)->update(['telegram_bot_token' => 'db-token-status']);
         clearstatcache(true);
-        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings')->getContent();
+        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->getContent();
         $this->assertStringContainsString('Đã lưu tại admin', $html);
     }
 
@@ -424,7 +374,7 @@ class AdminSecretFieldsTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->assertDontSee('isPasswordRevealed = true', false);
 
         $this->assertSame(['re_fixture_primary'], array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key')));
@@ -446,18 +396,13 @@ class AdminSecretFieldsTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'resend_api_keys.primary' => [['key' => 're_fixture_primary']],
                 'resend_api_keys.backup' => [['key' => 're_fixture_backup']],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -497,18 +442,13 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update(['brand_name' => 'HoanTien']);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'resend_api_keys.primary' => [['key' => 're_fixture_1'], ['key' => 're_fixture_2'], ['key' => 're_fixture_3']],
                 'resend_api_keys.backup' => [['key' => 're_fixture_4'], ['key' => 're_fixture_5'], ['key' => 're_fixture_6']],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasFormErrors(['resend_api_keys.primary' => 'Tối đa 5 key Resend cho cả primary và backup.']);
 
@@ -520,17 +460,12 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update(['brand_name' => 'HoanTien']);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'resend_api_keys.primary' => [['key' => 're_fixture_primary'], ['key' => 're_fixture_primary']],
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -546,15 +481,10 @@ class AdminSecretFieldsTest extends TestCase
         $page = Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm([
-                'confirmation_password' => 'password',
                 'brand_name' => 'HoanTien',
                 'brand_slogan' => 'Unrelated change',
-                'default_cashback_rate' => 75,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'HTPRO',
             ])
+            ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
 
@@ -562,7 +492,7 @@ class AdminSecretFieldsTest extends TestCase
             ['primary' => ['re_fixture_primary'], 'backup' => ['re_fixture_backup']],
             AppSetting::current(fresh: true)->resend_api_keys,
         );
-        $this->assertSame(['re_fixture_primary'], array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key')));
+        $this->assertNull($page->get('data.resend_api_keys'));
     }
 
     #[DataProvider('singletonSecretFields')]
@@ -572,7 +502,7 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update([$field => 'db-value-'.$field]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => $tab])
             ->mountFormComponentAction($componentKey, 'clear_'.$field);
 
         $this->assertStringContainsString(
@@ -596,7 +526,7 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update([$field => 'db-value-'.$field]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => $tab])
             ->mountFormComponentAction($componentKey, 'clear_'.$field);
 
         $this->assertStringContainsString(
@@ -609,12 +539,12 @@ class AdminSecretFieldsTest extends TestCase
     public static function singletonSecretFields(): array
     {
         return [
-            'telegram_bot_token' => ['telegram_bot_token', 'services.telegram.bot_token', 'telegram', 'settings.telegram.telegram_bot_token'],
-            'telegram_webhook_secret' => ['telegram_webhook_secret', 'services.telegram.webhook_secret', 'telegram', 'settings.telegram.telegram_webhook_secret'],
-            'google_client_secret' => ['google_client_secret', 'services.google.client_secret', 'google', 'settings.google.google_client_secret'],
-            'shopee_open_api_secret' => ['shopee_open_api_secret', 'shopee.open_api_secret', 'shopee', 'settings.shopee.shopee_open_api_secret'],
-            'shopee_data_api_key' => ['shopee_data_api_key', 'shopee.data_api_key', 'shopee', 'settings.shopee.shopee_data_api_key'],
-            'accesstrade_api_token' => ['accesstrade_api_token', 'vouchers.accesstrade_token', 'vouchers', 'settings.vouchers.accesstrade_api_token'],
+            'telegram_bot_token' => ['telegram_bot_token', 'services.telegram.bot_token', 'telegram', 'telegram_bot_token'],
+            'telegram_webhook_secret' => ['telegram_webhook_secret', 'services.telegram.webhook_secret', 'telegram', 'telegram_webhook_secret'],
+            'google_client_secret' => ['google_client_secret', 'services.google.client_secret', 'google', 'google_client_secret'],
+            'shopee_open_api_secret' => ['shopee_open_api_secret', 'shopee.open_api_secret', 'shopee', 'shopee_open_api_secret'],
+            'shopee_data_api_key' => ['shopee_data_api_key', 'shopee.data_api_key', 'shopee', 'shopee_data_api_key'],
+            'accesstrade_api_token' => ['accesstrade_api_token', 'vouchers.accesstrade_token', 'vouchers', 'accesstrade_api_token'],
         ];
     }
 
@@ -624,7 +554,7 @@ class AdminSecretFieldsTest extends TestCase
         config([$configKey => 'env-value-'.$field]);
         AppSetting::current(fresh: true)->update([$field => null]);
 
-        $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class);
+        $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $tab]);
         $html = $page->html();
         $marker = 'id="form.'.$componentKey.'-helper-text"';
         $markerPos = strpos($html, $marker);
@@ -639,7 +569,7 @@ class AdminSecretFieldsTest extends TestCase
         config([$configKey => null]);
         AppSetting::current(fresh: true)->update([$field => null]);
 
-        $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class);
+        $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $tab]);
         $html = $page->html();
         $marker = 'id="form.'.$componentKey.'-helper-text"';
         $markerPos = strpos($html, $marker);
@@ -658,8 +588,8 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update(['telegram_bot_token' => 'db-token-grace']);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->callFormComponentAction('settings.telegram.telegram_bot_token', 'clear_telegram_bot_token', data: [])
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->callFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token', data: [])
             ->assertHasFormComponentActionErrors(['confirmation_password' => 'required']);
 
         $this->assertSame('db-token-grace', AppSetting::current(fresh: true)->telegram_bot_token);

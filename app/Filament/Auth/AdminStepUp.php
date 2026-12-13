@@ -2,6 +2,7 @@
 
 namespace App\Filament\Auth;
 
+use App\Models\AppSetting;
 use App\Models\User;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -42,6 +43,44 @@ class AdminStepUp
             ->rules(fn (): array => $hasProof()
                 ? []
                 : ['current_password:admin', static::throttleRule()]);
+    }
+
+    public static function operationalPasswordField(): TextInput
+    {
+        $requiresPassword = static fn (): bool => AppSetting::current()->operationalReauthRequired()
+            && (! (($admin = auth()->user()) instanceof User) || ! static::hasFreshProof($admin));
+
+        return static::passwordField()
+            ->visible($requiresPassword)
+            ->required($requiresPassword)
+            ->rules(fn (): array => $requiresPassword() ? ['current_password:admin', static::throttleRule()] : [])
+            ->dehydrated(true);
+    }
+
+    public static function confirmOperation(User $admin, ?string $password): void
+    {
+        abort_unless($admin->is_admin, 403);
+        if (! AppSetting::current()->operationalReauthRequired() || static::hasFreshProof($admin)) {
+            return;
+        }
+
+        $ip = (string) request()->ip();
+        static::assertNotThrottled($admin, $ip);
+        $validator = Validator::make(['confirmation_password' => $password], [
+            'confirmation_password' => ['required', 'string', 'max:4096', 'current_password:admin'],
+        ]);
+        if ($validator->fails() && filled($password)) {
+            static::recordFailure($admin, $ip);
+        }
+        $validator->validate();
+
+        static::recordProof($admin);
+    }
+
+    /** Operational dialogs only show this note when the verification policy applies. */
+    public static function operationalGraceNotice(): ?string
+    {
+        return AppSetting::current()->operationalReauthRequired() ? static::graceNotice() : null;
     }
 
     /**

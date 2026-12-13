@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\WithdrawalOtpMail;
 use App\Models\AppSetting;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -13,9 +14,22 @@ use Symfony\Component\Mime\Address;
 
 class TransactionalEmail
 {
+    private const DELIVERY_CACHE = 'email.resend.last_delivery';
+
     public const MAX_RESEND_KEYS = 5;
 
     public const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+
+    /** @return array{status: string, at: string, http: ?int}|null */
+    public function lastResendOutcome(): ?array
+    {
+        return Cache::get(self::DELIVERY_CACHE);
+    }
+
+    private function recordResendOutcome(string $status, ?int $http = null): void
+    {
+        rescue(fn () => Cache::put(self::DELIVERY_CACHE, ['status' => $status, 'at' => now('Asia/Ho_Chi_Minh')->format('d/m/Y H:i'), 'http' => $http], now()->addDays(7)), report: false);
+    }
 
     public function available(): bool
     {
@@ -83,10 +97,13 @@ class TransactionalEmail
                     ->withoutRedirecting()
                     ->post(self::RESEND_ENDPOINT, $payload);
             } catch (ConnectionException) {
+                $this->recordResendOutcome('Không kết nối được Resend');
                 throw new TransportException('Resend did not confirm email delivery.');
             }
 
             if ($response->successful() && is_string($response->json('id')) && $response->json('id') !== '') {
+                $this->recordResendOutcome('Resend đã tiếp nhận email', $response->status());
+
                 return;
             }
 
@@ -98,6 +115,12 @@ class TransactionalEmail
                 || ($status === 403 && $error === 'restricted_api_key');
             $unverifiedDomain = $status === 403 && $error === 'validation_error'
                 && str_contains($reason, 'domain is not verified');
+            $this->recordResendOutcome(match (true) {
+                $unverifiedDomain => 'Tên miền gửi chưa được xác minh',
+                $rejectedCredential => 'Khóa gửi bị từ chối',
+                $status === 429 => 'Resend đang giới hạn gửi',
+                default => 'Resend từ chối nội dung hoặc yêu cầu gửi',
+            }, $status);
             if (! $rejectedCredential && ! $unverifiedDomain) {
                 throw new TransportException('Resend did not accept the email.');
             }

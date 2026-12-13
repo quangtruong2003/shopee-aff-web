@@ -212,6 +212,23 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertSame(Withdrawal::STATUS_REJECTED, $second->fresh()->status);
     }
 
+    public function test_operational_switch_allows_refund_without_creating_password_proof(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current()->update(['admin_operational_reauth_required' => false]);
+        $available = $this->member->available_balance;
+        $withdrawal = app(WalletService::class)->createWithdrawal($this->member, 50000);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ViewWithdrawal::class, ['record' => $withdrawal->getKey()])
+            ->callAction('reject', data: ['reason' => 'Chưa xác nhận được thông tin nhận tiền'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(Withdrawal::STATUS_REJECTED, $withdrawal->fresh()->status);
+        $this->assertSame($available, $this->member->fresh()->available_balance);
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+    }
+
     public function test_approve_unexpected_throwable_shows_generic_danger_toast_without_leaking_detail(): void
     {
         $this->actingAsVerifiedAdmin($this->admin);
@@ -733,6 +750,48 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertStringContainsString('Đã xoá bản xem trước.', (string) $notification->getTitle());
         $this->assertNull(session('admin.import_snapshot'));
         $this->assertNull($component->get('preview'));
+    }
+
+    public function test_operational_switch_skips_password_for_saving_brand_but_not_security_or_credentials(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $setting = AppSetting::current(fresh: true);
+        $setting->update(['admin_operational_reauth_required' => false, 'google_client_secret' => 'stored-google-secret']);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'general'])
+            ->fillForm(['brand_name' => 'Thương hiệu mới'])
+            ->set('data.google_client_secret', 'outside-section')
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('Thương hiệu mới', $setting->fresh()->brand_name);
+        $this->assertSame('stored-google-secret', $setting->fresh()->google_client_secret);
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+
+        foreach (['security', 'google'] as $section) {
+            Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $section])
+                ->callAction('confirmSettings', arguments: ['operation' => 'save'])
+                ->assertHasActionErrors(['confirmation_password' => 'required']);
+        }
+    }
+
+    public function test_security_section_keeps_at_least_one_verification_method_enabled(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'security'])
+            ->fillForm(['email_step_up_enabled' => false, 'google_step_up_enabled' => false, 'telegram_step_up_enabled' => false])
+            ->set('data.confirmation_password', 'password')
+            ->call('save')
+            ->assertHasFormErrors(['email_step_up_enabled']);
+        $this->assertTrue(AppSetting::current(fresh: true)->verificationMethodEnabled('email'));
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'security'])
+            ->fillForm(['google_step_up_enabled' => true])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoErrors();
+        $this->assertTrue(AppSetting::current(fresh: true)->verificationMethodEnabled('google'));
     }
 
     public function test_settings_save_rejects_grace_proof_without_password(): void

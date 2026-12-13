@@ -251,7 +251,8 @@ class FilamentAdminTest extends TestCase
             ->test(DashboardStatsOverview::class)
             ->assertSee('1 lệnh')
             ->assertSee('1 đơn')
-            ->assertSee('15.000đ'); // Net profit = 50,000 - 35,000
+            ->assertSee('60.000 ₫')
+            ->assertSee('35.000 ₫');
 
         $adminUrls = [
             '/admin/manage-settings',
@@ -345,24 +346,23 @@ class FilamentAdminTest extends TestCase
 
     public function test_manage_settings_page_persists_changes_to_app_settings(): void
     {
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->fillForm([
-                'confirmation_password' => 'password',
-                'brand_name' => 'HoanTienPro',
-                'brand_slogan' => 'Hoàn tiền siêu nhanh 24/7',
-                'support_url' => 'https://t.me/hoantienpro_support',
-                'telegram_bot_username' => '@HoanTienProBot',
-                'default_cashback_rate' => 75,
-                'auto_unlock_completed' => true,
-                'first_withdrawal_min_vnd' => 60000,
-                'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100,
-                'bank_transfer_prefix' => 'htpro',
-            ])
-            ->call('save')
-            ->assertHasNoFormErrors()
-            ->assertNotified();
+        foreach ([
+            'general' => ['brand_name' => 'HoanTienPro', 'brand_slogan' => 'Hoàn tiền siêu nhanh 24/7', 'support_url' => 'https://t.me/hoantienpro_support'],
+            'telegram' => ['telegram_bot_username' => '@HoanTienProBot'],
+            'cashback' => ['default_cashback_rate' => 75, 'auto_unlock_completed' => true],
+            'withdrawals' => [
+                'first_withdrawal_min_vnd' => 60000, 'subsequent_withdrawal_min_vnd' => 15000,
+                'withdrawal_fee_vnd' => 1100, 'bank_transfer_prefix' => 'htpro',
+            ],
+        ] as $section => $data) {
+            Livewire::actingAs($this->admin, 'admin')
+                ->test(ManageSettings::class, ['section' => $section])
+                ->fillForm($data)
+                ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+                ->assertHasNoFormErrors()
+                ->assertHasNoActionErrors()
+                ->assertNotified();
+        }
 
         $fresh = AppSetting::current(fresh: true);
         $this->assertSame('HoanTienPro', $fresh->brand_name);
@@ -384,20 +384,19 @@ class FilamentAdminTest extends TestCase
         AppSetting::current()->update(['resend_api_keys' => ['primary' => [$first]]]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->assertDontSee('isPasswordRevealed = true', false)
             ->fillForm([
                 'resend_api_keys.primary' => [['key' => $first]],
                 'resend_api_keys.backup' => [['key' => $second], ['key' => $second]],
-                'confirmation_password' => 'wrong-password',
             ])
-            ->call('save')
-            ->assertHasFormErrors(['confirmation_password' => 'current_password']);
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'wrong-password'])
+            ->assertHasActionErrors(['confirmation_password' => 'current_password']);
         $this->assertSame(['primary' => [$first]], AppSetting::current()->resend_api_keys);
 
         $page->fillForm(['confirmation_password' => 'password'])
-            ->call('save')
-            ->assertHasNoFormErrors();
+            ->callMountedAction()
+            ->assertHasNoFormErrors()->assertHasNoActionErrors();
         $this->assertSame('re_fixture_primary', array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key'))[0] ?? null);
         $this->assertSame('re_fixture_backup', array_values(array_column(array_values($page->get('data.resend_api_keys.backup')), 'key'))[0] ?? null);
         $html = $page->html();
@@ -414,7 +413,7 @@ class FilamentAdminTest extends TestCase
         AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_fixture_primary']]]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'email'])
             ->fillForm(['resend_api_keys.primary' => [], 'resend_api_keys.backup' => [], 'confirmation_password' => 'password'])
             ->call('save')
             ->assertHasNoFormErrors();
