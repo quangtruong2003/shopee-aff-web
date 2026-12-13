@@ -41,6 +41,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await signInWithPassword();
     await expect(page.getByRole('heading', { name: 'Tiền hoàn đã cộng ví', exact: true })).toBeVisible();
     await expect(page.getByLabel('Khoảng thời gian')).toHaveValue('30');
+    await expect(page.getByRole('list', { name: 'Tiền hoàn theo ngày' })).toHaveCSS('display', 'flex');
     if (testInfo.project.name === 'tablet') {
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toHaveCount(0);
     } else {

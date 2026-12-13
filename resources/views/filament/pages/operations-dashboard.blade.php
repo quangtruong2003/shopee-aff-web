@@ -25,7 +25,7 @@
                         @php($height = (int) round($day['amount'] / $maxAmount * 100))
                         <div role="listitem" class="admin-operations__bar-slot" title="{{ $day['date'] }} · {{ number_format($day['amount'], 0, ',', '.') }} ₫">
                             <span class="admin-operations__bar" style="--amount: {{ $height }}%"></span>
-                            <span class="sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>
+                            <span class="fi-sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>
                         </div>
                     @endforeach
                 </div>

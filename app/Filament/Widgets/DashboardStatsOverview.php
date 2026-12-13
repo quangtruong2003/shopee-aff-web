@@ -16,6 +16,8 @@ class DashboardStatsOverview extends StatsOverviewWidget
 {
     protected static ?bool $isLazyLoaded = false;
 
+    protected int|array|null $columns = ['default' => 2, 'lg' => 4];
+
     protected ?string $pollingInterval = '60s';
 
     protected function getStats(): array

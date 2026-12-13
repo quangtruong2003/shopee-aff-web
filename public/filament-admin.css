@@ -1181,9 +1181,9 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__card {
     min-width: 0;
     padding: clamp(1rem, 2vw, 1.5rem);
-    border: 1px solid var(--gray-200);
-    border-radius: .75rem;
-    background: white;
+    border: 1px solid var(--shopee-line);
+    border-radius: .875rem;
+    background: var(--shopee-surface);
 }
 .admin-operations__head {
     display: flex;
@@ -1276,8 +1276,12 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__empty { padding: 1rem 0; }
 .admin-operations__followup { border-top: 1px solid var(--gray-200); }
 .admin-operations__queue a:hover, .admin-operations__followup:hover { color: var(--primary-600); }
-.dark .admin-operations__card { background: var(--gray-900); border-color: var(--gray-700); }
 .dark .admin-operations__range select, .dark .admin-operations__chart, .dark .admin-operations__mini > *, .dark .admin-operations__services > a, .dark .admin-operations__queue > li + li, .dark .admin-operations__followup { border-color: var(--gray-700); }
 .dark .admin-operations__chart { background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--gray-800) calc(25% - 1px) 25%); }
 .dark .admin-operations__range, .dark .admin-operations__dates, .dark .admin-operations__mini span, .dark .admin-operations__services small, .dark .admin-operations__queue small, .dark .admin-operations__empty { color: var(--gray-400); }
 @media (max-width: 860px) { .admin-operations__grid { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 639px) {
+    .admin-operations .fi-wi-stats-overview-stat { padding: 0.875rem; }
+    .admin-operations .fi-wi-stats-overview-stat-value { font-size: clamp(1rem, 5.1vw, 1.45rem); }
+}

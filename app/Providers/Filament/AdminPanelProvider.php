@@ -30,9 +30,6 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        $adminStyles = public_path('filament-admin.css');
-        $adminStylesVersion = filemtime($adminStyles);
-
         return $panel
             ->default()
             ->id('admin')
@@ -67,7 +64,8 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::hex('#d13d22'),
             ])
             ->assets([
-                Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
+                Css::make('admin-panel', PublicAsset::url('filament-admin.css'))
+                    ->html(fn (): string => e(PublicAsset::url('filament-admin.css'))),
             ])
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
