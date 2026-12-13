@@ -15,7 +15,7 @@ return [
     |
     */
 
-    'require_verified_email' => env('AUTH_REQUIRE_VERIFIED_EMAIL', false),
+    'require_verified_account' => env('AUTH_REQUIRE_VERIFIED_ACCOUNT', env('AUTH_REQUIRE_VERIFIED_EMAIL', false)),
 
     'defaults' => [
         'guard' => env('AUTH_GUARD', 'web'),

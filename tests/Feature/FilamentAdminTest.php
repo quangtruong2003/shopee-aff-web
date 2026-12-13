@@ -382,50 +382,6 @@ class FilamentAdminTest extends TestCase
         $this->assertSame('HOANTIEN', $fresh->bank_transfer_prefix);
     }
 
-    public function test_admin_can_add_resend_keys_without_revealing_stored_keys(): void
-    {
-        $first = 're_fixture_primary';
-        $second = 're_fixture_backup';
-        AppSetting::current()->update(['resend_api_keys' => ['primary' => [$first]]]);
-
-        $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->assertDontSee('isPasswordRevealed = true', false)
-            ->fillForm([
-                'resend_api_keys.primary' => [['key' => $first]],
-                'resend_api_keys.backup' => [['key' => $second], ['key' => $second]],
-            ])
-            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'wrong-password'])
-            ->assertHasActionErrors(['confirmation_password' => 'current_password']);
-        $this->assertSame(['primary' => [$first]], AppSetting::current()->resend_api_keys);
-
-        $page->fillForm(['confirmation_password' => 'password'])
-            ->callMountedAction()
-            ->assertHasNoFormErrors()->assertHasNoActionErrors();
-        $this->assertSame('re_fixture_primary', array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key'))[0] ?? null);
-        $this->assertSame('re_fixture_backup', array_values(array_column(array_values($page->get('data.resend_api_keys.backup')), 'key'))[0] ?? null);
-        $html = $page->html();
-        $this->assertStringContainsString('type="password"', $html);
-        $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
-        $settings = AppSetting::current(fresh: true);
-        $this->assertSame(['primary' => [$first], 'backup' => [$second]], $settings->resend_api_keys);
-        $this->assertStringNotContainsString($second, $settings->getRawOriginal('resend_api_keys'));
-        $this->assertArrayNotHasKey('resend_api_keys', $settings->toArray());
-    }
-
-    public function test_admin_can_clear_resend_keys_from_the_settings_page(): void
-    {
-        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_fixture_primary']]]);
-
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->fillForm(['resend_api_keys.primary' => [], 'resend_api_keys.backup' => [], 'confirmation_password' => 'password'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertNull(AppSetting::current()->resend_api_keys);
-    }
-
     public function test_user_resource_prevents_direct_balance_edit_and_adjusts_via_wallet_service(): void
     {
         Livewire::actingAs($this->admin, 'admin')

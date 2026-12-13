@@ -9,13 +9,10 @@ use App\Models\User;
 use App\Services\ProfileSecurity;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
-use Symfony\Component\Mime\Email;
 use Tests\TestCase;
 
 class ProfileSecurityTest extends TestCase
@@ -44,24 +41,22 @@ class ProfileSecurityTest extends TestCase
 
     public function test_bank_data_is_not_rendered_until_scoped_reauth_and_existing_withdrawal_stays_unchanged(): void
     {
-        AppSetting::current()->update(['profile_reauth_required' => true]);
-        $user = User::factory()->create(['bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'available_balance' => 100000]);
+        AppSetting::current()->update(['profile_reauth_required' => true, 'telegram_bot_token' => 'test-token', 'telegram_bot_username' => 'TestBot']);
+        Queue::fake([SendTelegramMessageJob::class]);
+        $user = User::factory()->create(['telegram_id' => 123456789, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'available_balance' => 100000]);
         $withdrawal = app(WalletService::class)->createWithdrawal($user, 50000);
         $this->actingAs($user);
         $this->get(route('profile.edit', ['section' => 'bank']))->assertOk()->assertHeader('Cache-Control', 'no-store, no-transform, private')
             ->assertDontSee('1234567890')->assertSee('•••• 7890');
         $this->getJson(route('profile.bank'))->assertUnprocessable();
-        $this->reauth('email');
+        $this->reauth('connections');
         $this->getJson(route('profile.bank'))->assertUnprocessable();
         $this->freezeTime();
-        $code = null;
-        Mail::shouldReceive('raw')->once()->andReturnUsing(function (string $body) use (&$code): void {
-            preg_match('/\b[0-9]{6}\b/', $body, $matches);
-            $code = $matches[0] ?? null;
-        });
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
-        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertOk();
-        $this->assertNotNull($code);
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'telegram'])->assertOk();
+        $job = Queue::pushed(SendTelegramMessageJob::class)->sole();
+        $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $job->htmlMessage, $matches));
+        $code = $matches[0];
         $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertOk();
         $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertUnprocessable();
         $this->get(route('profile.bank'))->assertOk()->assertSee('1234567890');
@@ -78,21 +73,13 @@ class ProfileSecurityTest extends TestCase
         $this->assertSame('1234567890', $withdrawal->fresh()->bank_account_number);
     }
 
-    public function test_verified_email_receives_a_bank_change_alert_without_account_details(): void
+    public function test_linked_telegram_receives_a_bank_change_alert_without_account_details(): void
     {
-        config(['mail.default' => 'smtp']);
-        $user = User::factory()->create(['email' => 'member@example.test']);
+        AppSetting::current()->update(['telegram_bot_token' => 'test-token']);
+        Queue::fake([SendTelegramMessageJob::class]);
+        $user = User::factory()->create(['telegram_id' => 333444555]);
         $this->actingAs($user)->get(route('profile.edit', ['section' => 'bank']))->assertOk();
         app(ProfileSecurity::class)->grant(request(), 'bank');
-        Mail::shouldReceive('raw')->once()->withArgs(function (string $body, callable $address): bool {
-            $message = new Message(new Email);
-            $address($message);
-
-            return $message->getSymfonyMessage()->getTo()[0]->getAddress() === 'member@example.test'
-                && str_contains($body, 'Thông tin tài khoản nhận tiền đã thay đổi')
-                && ! str_contains($body, '0001234567')
-                && ! str_contains($body, 'SYNTHETIC MEMBER');
-        });
 
         $this->putJson(route('profile.bank.update'), [
             'bank_code' => 'VCB',
@@ -100,6 +87,10 @@ class ProfileSecurityTest extends TestCase
             'bank_account_name' => 'SYNTHETIC MEMBER',
             'confirmed' => true,
         ])->assertOk();
+        Queue::assertPushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job): bool => $job->chatId === 333444555
+            && str_contains($job->htmlMessage, 'Thông tin tài khoản nhận tiền đã thay đổi')
+            && ! str_contains($job->htmlMessage, '0001234567')
+            && ! str_contains($job->htmlMessage, 'SYNTHETIC MEMBER'));
         $this->assertFalse($user->fresh()->bankInCooldown(), 'Default cooldown 0h: new bank usable immediately.');
         AppSetting::current()->update(['bank_cooldown_hours' => 24]);
         $this->assertTrue($user->fresh()->bankInCooldown());
@@ -120,38 +111,6 @@ class ProfileSecurityTest extends TestCase
         $this->patchJson(route('profile.password.update'), ['password' => 'Changed123-Longer', 'password_confirmation' => 'Changed123-Longer'])->assertOk();
         $this->assertTrue(Hash::check('Changed123-Longer', $user->fresh()->getAuthPassword()));
         $this->patchJson(route('profile.password.update'), ['password' => 'ChangedAgain123-Longer', 'password_confirmation' => 'ChangedAgain123-Longer'])->assertUnprocessable();
-    }
-
-    public function test_email_change_is_verified_by_post_and_new_request_invalidates_old_token(): void
-    {
-        $user = User::factory()->create(['email' => 'old@example.test']);
-        $other = User::factory()->create();
-        $this->actingAs($user);
-        config(['mail.default' => 'log']);
-        $this->reauth('email');
-        $this->postJson(route('profile.email.request'), ['email' => 'new@example.test'])->assertUnprocessable();
-        config(['mail.default' => 'smtp']);
-        $tokens = [];
-        Mail::shouldReceive('raw')->times(3)->andReturnUsing(function ($body) use (&$tokens) {
-            if (preg_match('/token=([A-Za-z0-9]{64})/', $body, $match)) {
-                $tokens[] = $match[1];
-            }
-        });
-        $this->postJson(route('profile.email.request'), ['email' => 'first@example.test'])->assertOk();
-        $this->travel(61)->seconds();
-        $this->reauth('email');
-        $this->postJson(route('profile.email.request'), ['email' => 'new@example.test'])->assertOk();
-        $this->assertCount(2, $tokens);
-        $this->assertDatabaseHas('profile_email_changes', ['user_id' => $user->id, 'token_hash' => hash('sha256', $tokens[1])]);
-        $this->get(route('profile.email.verify', ['token' => $tokens[0]]))->assertNotFound();
-        $this->get(route('profile.email.verify', ['token' => $tokens[1]]))->assertOk();
-        $this->assertSame('old@example.test', $user->fresh()->email);
-        $this->actingAs($other)->postJson(route('profile.email.confirm'), ['token' => $tokens[1]])->assertUnprocessable();
-        $this->actingAs($user)->postJson(route('profile.email.confirm'), ['token' => $tokens[1]])->assertOk();
-        $this->assertSame('new@example.test', $user->fresh()->email);
-        $this->assertNotNull($user->fresh()->email_verified_at);
-        $this->assertDatabaseMissing('profile_email_changes', ['user_id' => $user->id]);
-        $this->postJson(route('profile.email.confirm'), ['token' => $tokens[1]])->assertUnprocessable();
     }
 
     public function test_telegram_bank_reauth_uses_a_single_use_code_and_connections_still_require_magic_link(): void
@@ -188,12 +147,13 @@ class ProfileSecurityTest extends TestCase
 
     public function test_expired_withdrawal_review_cannot_debit_the_wallet(): void
     {
+        AppSetting::current()->update(['telegram_bot_token' => 'test-token', 'telegram_bot_username' => 'TestBot']);
         AppSetting::current()->update(['profile_reauth_required' => true]);
-        $user = User::factory()->create(['available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $user = User::factory()->create(['telegram_id' => 123456789, 'available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN']);
         $payload = ['amount_vnd' => 50000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'save_bank_info' => false];
         $preview = $this->actingAs($user)->postJson(route('wallet.preview'), $payload)->assertOk()->json();
         $this->travel(5)->minutes();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'method' => 'email', 'otp' => '123456'])->assertConflict();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'method' => 'telegram', 'otp' => '123456'])->assertConflict();
         $this->assertSame('1234567890', $user->fresh()->bank_account_number);
         $this->assertSame(0, $user->withdrawals()->count());
     }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Mail\WithdrawalOtpMail;
+use App\Jobs\SendTelegramMessageJob;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
@@ -13,7 +13,7 @@ use App\Models\Withdrawal;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class WithdrawalJourneyTest extends TestCase
@@ -22,7 +22,7 @@ class WithdrawalJourneyTest extends TestCase
 
     public function test_converted_purchase_report_becomes_withdrawable_and_rejected_hold_is_returned(): void
     {
-        AppSetting::current()->update(['auto_unlock_completed' => false, 'withdrawal_fee_vnd' => 2000]);
+        AppSetting::current()->update(['auto_unlock_completed' => false, 'withdrawal_fee_vnd' => 2000, 'telegram_bot_token' => 'fixture-token', 'telegram_bot_username' => 'FixtureBot']);
         AffiliateAccount::create(['name' => 'Shopee journey', 'affiliate_id' => '17335480149', 'is_active' => true]);
         $admin = User::factory()->create(['is_admin' => true]);
         $user = User::factory()->acceptedTerms()->create([
@@ -30,6 +30,7 @@ class WithdrawalJourneyTest extends TestCase
             'bank_account_number' => '0123456789',
             'bank_account_name' => 'NGUYEN VAN AN',
             'custom_cashback_rate' => 70,
+            'telegram_id' => 123456789,
         ]);
 
         $result = $this->actingAs($user)->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/123456789/45364504028'])
@@ -53,14 +54,16 @@ class WithdrawalJourneyTest extends TestCase
         $this->assertSame(0, $user->fresh()->pending_balance);
         $this->assertSame(70000, $user->fresh()->available_balance);
 
-        Mail::fake();
+        Queue::fake([SendTelegramMessageJob::class]);
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
         $review = $this->postJson(route('wallet.preview'), ['amount_vnd' => 50000])
             ->assertOk()->assertJsonPath('fee', 2000)->assertJsonPath('net', 48000)->assertJsonPath('balance_after', 20000)->json();
         $token = $review['token'];
-        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $token])->assertOk();
-        $otp = Mail::sent(WithdrawalOtpMail::class)->sole()->otp;
-        $payload = ['method' => 'email', 'confirmation' => $token, 'otp' => $otp];
+        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'telegram', 'confirmation' => $token])->assertOk();
+        $job = Queue::pushed(SendTelegramMessageJob::class)->sole();
+        $this->assertSame(1, preg_match('/<b>(\d{6})<\/b>/', $job->htmlMessage, $matches));
+        $otp = $matches[1];
+        $payload = ['method' => 'telegram', 'confirmation' => $token, 'otp' => $otp];
         $result = $this->postJson(route('wallet.withdraw'), $payload)->assertOk()->assertJsonPath('status', 'pending');
         $this->postJson(route('wallet.withdraw'), $payload)->assertOk()->assertJsonPath('id', $result->json('id'));
         $this->get($result->json('url'))->assertOk()->assertSee('Đã gửi yêu cầu rút tiền');

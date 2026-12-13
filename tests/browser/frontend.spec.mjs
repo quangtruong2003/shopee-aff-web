@@ -1007,7 +1007,7 @@ test('selects linked Telegram and submits its OTP on the withdrawal page', async
 });
 
 test('reviews a formatted withdrawal and recovers an uncertain double submit', async ({ page }, testInfo) => {
-    await signIn(page, testInfo.project.name);
+    await signIn(page, 'recovery-' + testInfo.project.name);
     await page.goto('/wallet');
     const root = page.locator('[data-wallet-root]');
     await root.getByRole('link', { name: 'Rút tiền', exact: true }).click();

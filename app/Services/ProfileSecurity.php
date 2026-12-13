@@ -11,11 +11,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class ProfileSecurity
 {
-    public const SCOPES = ['email', 'password', 'bank', 'connections', 'privacy'];
+    public const SCOPES = ['password', 'bank', 'connections', 'privacy'];
 
     public function fingerprint(User $user): string
     {
@@ -55,9 +54,6 @@ class ProfileSecurity
     {
         $settings = AppSetting::current();
         $methods = [];
-        if ($settings->verificationMethodEnabled('email') && $user->email && $user->email_verified_at && ($this->mailAvailable() || app()->environment('testing'))) {
-            $methods[] = 'email';
-        }
         if ($settings->verificationMethodEnabled('google') && $user->google_id && $settings->isGoogleConfigured()) {
             $methods[] = 'google';
         }
@@ -70,33 +66,30 @@ class ProfileSecurity
 
     public function authorized(Request $request, string $scope): bool
     {
-        // ponytail: one admin switch gates profile/privacy reauth prompts; default off per owner request. Privacy export is also waived when off — owner accepted the tradeoff.
-        if (! AppSetting::current()->profileReauthRequired()) {
-            if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
-                return false;
-            }
-
-            return true;
-        }
-        if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
+        $user = $request->user()->fresh();
+        $providerRequired = AuthPolicy::verificationRequired($user);
+        if ($providerRequired && ! in_array($scope, ['password', 'connections', 'privacy'], true)) {
             return false;
+        }
+
+        $reauthRequired = AppSetting::current()->profileReauthRequired() || ($providerRequired && $scope === 'connections');
+        if (! $reauthRequired) {
+            return true;
         }
         $grant = $request->session()->get('profile.reauth.'.$scope);
 
-        return is_array($grant) && ($grant['expires'] ?? 0) > now()->timestamp && hash_equals((string) ($grant['identity'] ?? ''), $this->fingerprint($request->user()->fresh()));
+        return is_array($grant) && ($grant['expires'] ?? 0) > now()->timestamp && hash_equals((string) ($grant['identity'] ?? ''), $this->fingerprint($user));
     }
 
     public function require(Request $request, string $scope): void
     {
-        if (! AppSetting::current()->profileReauthRequired()) {
-            if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
-                throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
-            }
-
-            return;
+        $providerRequired = AuthPolicy::verificationRequired($request->user()->fresh());
+        if ($providerRequired && ! in_array($scope, ['password', 'connections', 'privacy'], true)) {
+            throw ValidationException::withMessages(['reauth' => 'Hãy liên kết Google hoặc Telegram trước khi thay đổi thông tin nhạy cảm.']);
         }
-        if (! in_array($scope, ['email', 'privacy'], true) && AuthPolicy::verificationRequired($request->user()->fresh())) {
-            throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
+
+        if (! AppSetting::current()->profileReauthRequired() && ! ($providerRequired && $scope === 'connections')) {
+            return;
         }
         if (! $this->authorized($request, $scope)) {
             throw ValidationException::withMessages(['reauth' => 'Vui lòng xác minh danh tính trước khi tiếp tục.']);
@@ -136,12 +129,7 @@ class ProfileSecurity
             ? ($user->telegram_id && $settings->effectiveTelegramBotUsername() && $settings->effectiveTelegramBotToken() !== '')
             : ($user->google_id && $settings->isGoogleConfigured());
 
-        return (bool) ($alternative || ($user->email && $user->email_verified_at && $user->getAuthPassword()));
-    }
-
-    public function mailAvailable(): bool
-    {
-        return app(TransactionalEmail::class)->available();
+        return (bool) ($alternative || ($user->email && $user->getAuthPassword()));
     }
 
     public function notifyBankChange(User $user): void
@@ -151,16 +139,6 @@ class ProfileSecurity
         }
 
         $notice = 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.';
-        if ($user->email && $user->email_verified_at && $this->mailAvailable()) {
-            try {
-                app(TransactionalEmail::class)->text($user->email, 'Thông tin nhận tiền đã thay đổi', $notice);
-
-                return;
-            } catch (Throwable) {
-                Log::warning('Unable to deliver bank change alert by email.');
-            }
-        }
-
         if ($user->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
             SendTelegramMessageJob::dispatch($user->telegram_id, $notice)->afterCommit();
 

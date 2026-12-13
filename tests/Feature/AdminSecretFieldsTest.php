@@ -6,10 +6,8 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\ManageSettings;
 use App\Models\AppSetting;
 use App\Models\User;
-use App\Services\TransactionalEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -275,7 +273,6 @@ class AdminSecretFieldsTest extends TestCase
         AppSetting::current(fresh: true)->update([
             'brand_name' => 'HoanTien',
             'shopee_data_api_extra_keys' => ['extra-old'],
-            'resend_api_keys' => ['primary' => ['re_old_primary'], 'backup' => []],
         ]);
 
         $savedNotices = [];
@@ -288,16 +285,11 @@ class AdminSecretFieldsTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm(['shopee_data_api_extra_keys' => [['key' => 'extra-new']]])
             ->set('data.confirmation_password', 'password')->call('save')->assertHasNoFormErrors();
-        Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'email'])
-            ->fillForm(['resend_api_keys.primary' => [['key' => 're_new_primary']], 'resend_api_keys.backup' => []])
-            ->set('data.confirmation_password', 'password')->call('save')->assertHasNoFormErrors();
 
-        $this->assertCount(2, $savedNotices);
+        $this->assertCount(1, $savedNotices);
         $this->assertSame(['shopee_data_api_extra_keys'], $savedNotices[0]['fields'] ?? null);
-        $this->assertSame(['resend_api_keys'], $savedNotices[1]['fields'] ?? null);
         $encoded = json_encode($savedNotices);
         $this->assertStringNotContainsString('extra-new', (string) $encoded);
-        $this->assertStringNotContainsString('re_new_primary', (string) $encoded);
     }
 
     public function test_clear_secret_requires_password_and_removes_db_value_but_env_fallback_in_consequence(): void
@@ -365,134 +357,6 @@ class AdminSecretFieldsTest extends TestCase
         clearstatcache(true);
         $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->getContent();
         $this->assertStringContainsString('Đã lưu tại admin', $html);
-    }
-
-    public function test_resend_saved_keys_reload_masked_and_rows_editable(): void
-    {
-        AppSetting::current(fresh: true)->update([
-            'resend_api_keys' => ['primary' => ['re_fixture_primary'], 'backup' => ['re_fixture_backup']],
-        ]);
-
-        $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->assertDontSee('isPasswordRevealed = true', false);
-
-        $this->assertSame(['re_fixture_primary'], array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key')));
-        $this->assertSame(['re_fixture_backup'], array_values(array_column(array_values($page->get('data.resend_api_keys.backup')), 'key')));
-
-        $html = $page->html();
-        $this->assertStringContainsString('type="password"', $html);
-        $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
-
-        $settings = AppSetting::current(fresh: true);
-        $this->assertArrayNotHasKey('resend_api_keys', $settings->toArray());
-    }
-
-    public function test_resend_removing_row_deletes_key_and_persist_replaces_per_group(): void
-    {
-        AppSetting::current(fresh: true)->update([
-            'brand_name' => 'HoanTien',
-            'resend_api_keys' => ['primary' => ['re_fixture_primary', 're_fixture_primary2'], 'backup' => ['re_fixture_backup']],
-        ]);
-
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->fillForm([
-                'brand_name' => 'HoanTien',
-                'resend_api_keys.primary' => [['key' => 're_fixture_primary']],
-                'resend_api_keys.backup' => [['key' => 're_fixture_backup']],
-            ])
-            ->set('data.confirmation_password', 'password')
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertSame(
-            ['primary' => ['re_fixture_primary'], 'backup' => ['re_fixture_backup']],
-            AppSetting::current(fresh: true)->resend_api_keys,
-        );
-    }
-
-    public function test_resend_groups_keep_separate_sender_binding(): void
-    {
-        config([
-            'services.resend.from_address' => 'noreply@primary.example.test',
-            'services.resend.backup_from_address' => 'noreply@backup.example.test',
-        ]);
-        AppSetting::current(fresh: true)->update(['resend_api_keys' => [
-            'primary' => ['re_fixture_primary'],
-            'backup' => ['re_fixture_backup'],
-        ]]);
-
-        Http::preventStrayRequests();
-        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::sequence()
-            ->push(['name' => 'validation_error', 'message' => 'API key is invalid'], 400)
-            ->push(['id' => 'test-message-id'])]);
-
-        app(TransactionalEmail::class)->text('admin@example.test', 'Test', 'Message');
-
-        [[$first], [$next]] = Http::recorded()->all();
-        $this->assertTrue($first->hasHeader('Authorization', 'Bearer re_fixture_primary'));
-        $this->assertTrue($next->hasHeader('Authorization', 'Bearer re_fixture_backup'));
-        $this->assertStringContainsString('noreply@primary.example.test', $first['from']);
-        $this->assertStringContainsString('noreply@backup.example.test', $next['from']);
-    }
-
-    public function test_resend_cap_five_total_enforced_on_replace(): void
-    {
-        AppSetting::current(fresh: true)->update(['brand_name' => 'HoanTien']);
-
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->fillForm([
-                'brand_name' => 'HoanTien',
-                'resend_api_keys.primary' => [['key' => 're_fixture_1'], ['key' => 're_fixture_2'], ['key' => 're_fixture_3']],
-                'resend_api_keys.backup' => [['key' => 're_fixture_4'], ['key' => 're_fixture_5'], ['key' => 're_fixture_6']],
-            ])
-            ->set('data.confirmation_password', 'password')
-            ->call('save')
-            ->assertHasFormErrors(['resend_api_keys.primary' => 'Tối đa 5 key Resend cho cả primary và backup.']);
-
-        $this->assertNull(AppSetting::current(fresh: true)->resend_api_keys);
-    }
-
-    public function test_resend_replace_dedupes_per_group(): void
-    {
-        AppSetting::current(fresh: true)->update(['brand_name' => 'HoanTien']);
-
-        Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class, ['section' => 'email'])
-            ->fillForm([
-                'brand_name' => 'HoanTien',
-                'resend_api_keys.primary' => [['key' => 're_fixture_primary'], ['key' => 're_fixture_primary']],
-            ])
-            ->set('data.confirmation_password', 'password')
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertSame(['primary' => ['re_fixture_primary'], 'backup' => []], AppSetting::current(fresh: true)->resend_api_keys);
-    }
-
-    public function test_resend_keys_survive_save_that_does_not_touch_repeaters(): void
-    {
-        AppSetting::current(fresh: true)->update([
-            'resend_api_keys' => ['primary' => ['re_fixture_primary'], 'backup' => ['re_fixture_backup']],
-        ]);
-
-        $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->fillForm([
-                'brand_name' => 'HoanTien',
-                'brand_slogan' => 'Unrelated change',
-            ])
-            ->set('data.confirmation_password', 'password')
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertSame(
-            ['primary' => ['re_fixture_primary'], 'backup' => ['re_fixture_backup']],
-            AppSetting::current(fresh: true)->resend_api_keys,
-        );
-        $this->assertNull($page->get('data.resend_api_keys'));
     }
 
     #[DataProvider('singletonSecretFields')]

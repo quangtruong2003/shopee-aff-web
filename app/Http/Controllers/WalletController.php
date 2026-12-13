@@ -115,7 +115,7 @@ class WalletController extends Controller
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
-        $data = $request->validate(['method' => ['required', Rule::in(['email', 'telegram'])]]);
+        $data = $request->validate(['method' => ['required', Rule::in(['telegram'])]]);
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
@@ -174,7 +174,7 @@ class WalletController extends Controller
             return $this->json($this->receipt($replay));
         }
         $data = $request->validate([
-            'method' => ['required', Rule::in(['email', 'telegram', 'google'])],
+            'method' => ['required', Rule::in(['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
             'otp.required_unless' => 'Vui lòng nhập mã xác thực đã gửi.',

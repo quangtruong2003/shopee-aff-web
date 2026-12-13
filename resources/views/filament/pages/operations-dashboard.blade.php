@@ -62,10 +62,6 @@
         <section class="admin-operations__card" aria-labelledby="services-title">
             <h2 id="services-title">Tích hợp & đối soát</h2>
             <div class="admin-operations__services">
-                <a href="{{ $emailUrl }}">
-                    <x-filament::icon icon="heroicon-o-envelope" />
-                    <span><strong>Email Resend</strong><small>{{ $lastMail['status'] ?? ($mailReady ? 'Đã cấu hình gửi email' : 'Chưa cấu hình gửi email') }}</small></span>
-                </a>
                 <a href="{{ $telegramUrl }}">
                     <x-filament::icon icon="heroicon-o-paper-airplane" />
                     <span><strong>Telegram</strong><small>{{ $telegramReady ? 'Đã cấu hình bot' : 'Chưa cấu hình bot' }}</small></span>

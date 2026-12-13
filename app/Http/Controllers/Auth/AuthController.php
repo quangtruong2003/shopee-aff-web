@@ -6,14 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
-use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
-use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -77,6 +76,13 @@ class AuthController extends Controller
         return $this->success($request, AuthPolicy::intended($request), 'Đăng nhập thành công!');
     }
 
+    public function forgotPassword(): Response
+    {
+        return response()->view('auth.forgot', [
+            'supportUrl' => AppSetting::current()->support_url ?? route('seo.contact'),
+        ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     public function showRegister(): View
     {
         return view('auth.register', $this->providerFlags() + ['terms' => LegalDocument::current('terms')]);
@@ -115,24 +121,18 @@ class AuthController extends Controller
                 return $user;
             });
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy đăng nhập hoặc khôi phục mật khẩu.']);
+            throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy dùng phương thức đăng nhập đã liên kết.']);
         }
 
         Auth::login($user, false);
         $request->session()->regenerate(true);
         app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
 
-        if (app(ProfileSecurity::class)->mailAvailable()) {
-            try {
-                app(AccountVerificationCode::class)->send($user, 'registration', 'email');
+        $destination = AuthPolicy::verificationRequired($user)
+            ? route('profile.edit', ['section' => 'connections'])
+            : route('converter.index');
 
-                return $this->success($request, route('verification.notice'), 'Đã gửi mã xác minh đến email của bạn.');
-            } catch (\Throwable) {
-                return $this->success($request, route('verification.notice'), 'Tài khoản đã được tạo. Hãy yêu cầu mã xác minh để tiếp tục.');
-            }
-        }
-
-        return $this->success($request, AuthPolicy::verificationRequired($user) ? route('verification.notice') : route('converter.index'), 'Tạo tài khoản thành công!');
+        return $this->success($request, $destination, 'Tạo tài khoản thành công!');
     }
 
     private function success(Request $request, string $url, string $message): RedirectResponse|JsonResponse
@@ -167,7 +167,6 @@ class AuthController extends Controller
         $settings = AppSetting::current();
 
         return [
-            'mailAvailable' => app(ProfileSecurity::class)->mailAvailable(),
             'googleEnabled' => $settings->isGoogleConfigured(),
             'telegramWidgetEnabled' => $settings->isTelegramWidgetEnabled(),
             'telegramBotUsername' => $settings->isTelegramWidgetEnabled() ? $settings->effectiveTelegramBotUsername() : null,

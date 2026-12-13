@@ -24,8 +24,8 @@
             @if(!$canWithdraw)
                 <h2>Điều kiện rút tiền</h2>
                 @if($eligibility['needs_verification'])
-                    <p>Xác minh email để sử dụng số dư khả dụng.</p>
-                    <a class="btn btn-secondary" href="{{ route('verification.notice') }}">Xác minh email</a>
+                    <p>Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
+                    <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Liên kết tài khoản</a>
                 @elseif($eligibility['is_locked'])
                     <p>Tài khoản đang tạm khóa chức năng rút tiền.</p>
                 @elseif($eligibility['has_pending_withdrawal'])
@@ -82,7 +82,7 @@
                     </dl>
                     <fieldset class="withdrawal-methods">
                         <legend>Phương thức xác minh</legend>
-                        @foreach(['email' => 'Email', 'google' => 'Google', 'telegram' => 'Telegram'] as $method => $label)
+                        @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $method => $label)
                             <label data-method-option="{{ $method }}" hidden><input type="radio" name="withdraw_method" value="{{ $method }}"> {{ $label }}</label>
                         @endforeach
                     </fieldset>

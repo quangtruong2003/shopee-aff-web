@@ -124,7 +124,7 @@ class SocialAuthController extends Controller
                 }
 
                 return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
-                    'password' => 'security','email' => 'personal',default => $challenge['scope']
+                    'password' => 'security',default => $challenge['scope']
                 }])->with('success', 'Đã xác minh danh tính qua Google.');
             }
             if (! $security->authorized($request, 'connections') || $currentUser->google_id) {
@@ -303,7 +303,7 @@ class SocialAuthController extends Controller
             }
 
             return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
-                'password' => 'security','email' => 'personal',default => $challenge['scope']
+                'password' => 'security',default => $challenge['scope']
             }])->with('success', 'Đã xác minh danh tính qua Telegram.');
         }
         if ($request->user() && $record && $record->user_id !== $request->user()->id) {

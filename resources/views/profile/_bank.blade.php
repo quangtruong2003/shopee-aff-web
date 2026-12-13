@@ -2,13 +2,13 @@
 @if($user->hasBankInfo())<div class="settings-bank-preview"><x-ui-icon name="bank" /><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>@else<p class="field-hint">Chưa lưu tài khoản ngân hàng.</p>@endif
 @if(!$grants['bank'])
     @if(\App\Services\AuthPolicy::verificationRequired($user))
-        <p class="field-hint">Vui lòng <a class="text-link" href="{{ route('verification.notice') }}">xác minh email</a> để tiếp tục.</p>
+        <p class="field-hint">Vui lòng <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> để tiếp tục.</p>
     @else
         @php($methods = app(\App\Services\ProfileSecurity::class)->verificationMethods($user))
         <h4>Xác minh danh tính</h4>
         <p class="field-hint">Quyền quản lý tài khoản nhận tiền có hiệu lực 5 phút.</p>
         <div class="withdrawal-methods">
-            @foreach(['email' => 'Gửi mã qua email', 'telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
+            @foreach(['telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
                 @continue(!in_array($method, $methods, true))
                 <form action="{{ route('profile.reauth') }}" method="POST" @if($method === 'google') target="_blank" rel="noopener" data-bank-google @else data-profile-form @endif>
                     @csrf
@@ -20,7 +20,7 @@
             @endforeach
         </div>
         <p class="field-hint" role="status" data-bank-google-status></p>
-        @if(in_array('email', $methods, true) || in_array('telegram', $methods, true))
+        @if(in_array('telegram', $methods, true))
             <form action="{{ route('profile.reauth') }}" method="POST" data-profile-form class="commerce-form">
                 @csrf
                 <input type="hidden" name="scope" value="bank">

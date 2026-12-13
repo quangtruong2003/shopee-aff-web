@@ -11,7 +11,6 @@ use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
-use App\Services\TransactionalEmail;
 use Filament\Pages\Dashboard;
 use Livewire\Attributes\Url;
 
@@ -53,7 +52,6 @@ class OperationsDashboard extends Dashboard
             ->selectRaw('COALESCE(SUM(net_commission_vnd), 0) AS commission, COALESCE(SUM(cashback_amount_vnd), 0) AS cashback')
             ->first();
         $settings = AppSetting::current();
-        $mail = app(TransactionalEmail::class);
         $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
         $withdrawals = Withdrawal::query()
             ->where('status', Withdrawal::STATUS_PENDING)
@@ -78,10 +76,7 @@ class OperationsDashboard extends Dashboard
             'linksUrl' => ConvertedLinkResource::getUrl('index'),
             'importUrl' => ImportShopeeReport::getUrl(),
             'lastImport' => ImportBatch::query()->latest('id')->value('created_at'),
-            'lastMail' => $mail->lastResendOutcome(),
-            'mailReady' => $mail->available(),
             'telegramReady' => $settings->effectiveTelegramBotToken() !== '',
-            'emailUrl' => ManageSettings::getUrl(['section' => 'email']),
             'telegramUrl' => ManageSettings::getUrl(['section' => 'telegram']),
         ];
     }

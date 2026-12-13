@@ -58,7 +58,6 @@ class AdminNavBadgeTest extends TestCase
             ['Cài đặt hệ thống', 'Bảo mật & xác minh', -1],
             ['Cài đặt hệ thống', 'Hoàn tiền', -1],
             ['Cài đặt hệ thống', 'Rút tiền', -1],
-            ['Cài đặt hệ thống', 'Email Resend', -1],
             ['Cài đặt hệ thống', 'Telegram', -1],
             ['Cài đặt hệ thống', 'Google OAuth', -1],
             ['Cài đặt hệ thống', 'API Shopee', -1],
