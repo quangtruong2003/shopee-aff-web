@@ -1165,3 +1165,123 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 @media (max-width: 767px) {
     .fi-panel-admin .fi-no.fi-vertical-align-start { top: calc(4.5rem + env(safe-area-inset-top, 0px)); }
 }
+
+
+/* Admin finance workspace */
+.admin-operations {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+}
+.admin-operations__grid {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+}
+.admin-operations__card {
+    min-width: 0;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    border: 1px solid var(--shopee-line);
+    border-radius: .875rem;
+    background: var(--shopee-surface);
+}
+.admin-operations__head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+.admin-operations h2 {
+    font-size: 1rem;
+    font-weight: 650;
+}
+.admin-operations__amount {
+    display: block;
+    margin-top: .375rem;
+    font-size: clamp(1.5rem, 4vw, 2.2rem);
+    letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+}
+.admin-operations__range {
+    display: grid;
+    gap: .25rem;
+    color: var(--gray-600);
+    font-size: .75rem;
+}
+.admin-operations__range select {
+    min-width: 6.25rem;
+    padding: .375rem .625rem;
+    border: 1px solid var(--gray-300);
+    border-radius: .5rem;
+    background: transparent;
+    color: inherit;
+}
+.admin-operations__chart {
+    display: flex;
+    align-items: stretch;
+    gap: clamp(1px, .3vw, 5px);
+    height: 9rem;
+    margin-top: 1.25rem;
+    border-bottom: 1px solid var(--gray-300);
+    background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--gray-100) calc(25% - 1px) 25%);
+}
+.admin-operations__bar-slot {
+    display: flex;
+    align-items: flex-end;
+    flex: 1 1 0;
+    min-width: 0;
+}
+.admin-operations__bar {
+    width: 100%;
+    height: var(--amount);
+    border-radius: 3px 3px 0 0;
+    background: var(--primary-500);
+}
+.admin-operations__dates {
+    display: flex;
+    justify-content: space-between;
+    margin-top: .375rem;
+    font-size: .75rem;
+    color: var(--gray-600);
+}
+.admin-operations__mini,
+.admin-operations__services {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: .75rem;
+    margin-top: 1rem;
+}
+.admin-operations__mini > *,
+.admin-operations__services > a {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem;
+    border: 1px solid var(--gray-200);
+    border-radius: .5rem;
+}
+.admin-operations__mini > * { justify-content: space-between; flex-wrap: wrap; }
+.admin-operations__mini span,
+.admin-operations__services small,
+.admin-operations__queue small,
+.admin-operations__empty { color: var(--gray-600); font-size: .8rem; }
+.admin-operations__services a > svg { width: 1.125rem; height: 1.125rem; flex: none; color: var(--primary-600); }
+.admin-operations__services small, .admin-operations__queue small { display: block; margin-top: .2rem; }
+.admin-operations__link { color: var(--primary-600); font-weight: 600; font-size: .8rem; }
+.admin-operations__queue { margin-top: .625rem; }
+.admin-operations__queue > li + li { border-top: 1px solid var(--gray-200); }
+.admin-operations__queue a,
+.admin-operations__followup { display: flex; justify-content: space-between; gap: .625rem; padding: .75rem 0; }
+.admin-operations__empty { padding: 1rem 0; }
+.admin-operations__followup { border-top: 1px solid var(--gray-200); }
+.admin-operations__queue a:hover, .admin-operations__followup:hover { color: var(--primary-600); }
+.dark .admin-operations__range select, .dark .admin-operations__chart, .dark .admin-operations__mini > *, .dark .admin-operations__services > a, .dark .admin-operations__queue > li + li, .dark .admin-operations__followup { border-color: var(--gray-700); }
+.dark .admin-operations__chart { background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--gray-800) calc(25% - 1px) 25%); }
+.dark .admin-operations__range, .dark .admin-operations__dates, .dark .admin-operations__mini span, .dark .admin-operations__services small, .dark .admin-operations__queue small, .dark .admin-operations__empty { color: var(--gray-400); }
+@media (max-width: 860px) { .admin-operations__grid { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 639px) {
+    .admin-operations .fi-wi-stats-overview-stat { padding: 0.875rem; }
+    .admin-operations .fi-wi-stats-overview-stat-value { font-size: clamp(1rem, 5.1vw, 1.45rem); }
+}

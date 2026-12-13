@@ -167,7 +167,7 @@ class AdminIntegrationSettingsTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.brand_name', 'Unsaved Brand')
             ->callAction('confirmSettings', arguments: ['operation' => 'testTelegramBot'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors()
@@ -195,6 +195,6 @@ class AdminIntegrationSettingsTest extends TestCase
 
         $savedAfterSave = AppSetting::current(fresh: true);
         $this->assertSame('CamCashLiveBot', $savedAfterSave->effectiveTelegramBotUsername());
-        $this->assertSame('Unsaved Brand', $savedAfterSave->brand_name);
+        $this->assertSame('Stored Brand', $savedAfterSave->brand_name);
     }
 }

@@ -1055,6 +1055,9 @@ test('reviews a formatted withdrawal and recovers an uncertain double submit', a
     await expect(root.locator('[data-wallet-results] .finance-table')).not.toContainText('123400001234');
     await root.getByRole('button',{name:'Xem lệnh rút'}).click();
     await expect(root.locator('[data-wallet-detail-dialog]')).toContainText('NGUYEN VAN AN');
+    const dialogBounds = await root.locator('[data-wallet-detail-dialog]').boundingBox();
+    const viewportWidth = await page.evaluate(() => innerWidth);
+    expect(Math.abs((dialogBounds.x + dialogBounds.width / 2) - viewportWidth / 2)).toBeLessThan(2);
     await page.keyboard.press('Escape');
     await expect(root.locator('[data-wallet-detail-dialog]')).toBeHidden();
     await expect(page.locator('.header-balance span')).toHaveText('39.999đ');

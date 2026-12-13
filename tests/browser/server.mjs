@@ -61,6 +61,7 @@ artisan(['tinker', '--execute', [
     "App\\Models\\Article::factory()->published()->create(['title' => 'Bài viết thử nghiệm', 'slug' => 'browser-guide', 'summary' => 'Tóm tắt hướng dẫn', 'body' => 'Nội dung thử nghiệm', 'article_category_id' => $category->id]);",
     "App\\Models\\ProductSeoSnapshot::create(['name' => 'Sản phẩm thử nghiệm', 'slug' => 'browser-product', 'item_id' => '45364504028', 'shop_id' => '123456789', 'price_points' => [now()->subDay()->toDateString() => 120000, now()->toDateString() => 100000], 'observed_at' => now()]);",
     "App\\Models\\AffiliateAccount::create(['name' => 'Browser fixture', 'affiliate_id' => '17335480149', 'is_active' => true]);",
+    "App\\Models\\AppSetting::current()->update(['google_step_up_enabled' => true, 'telegram_step_up_enabled' => true]);",
     "foreach (['desktop', 'tablet', 'mobile'] as $device) {",
     "$admin = App\\Models\\User::factory()->create(['email' => \"browser-admin-{$device}@example.test\", 'password' => 'browser-fixture-123', 'is_admin' => true]);",
     "if ($device === 'tablet') { $admin->forceFill(['admin_passkey_disabled_at' => now()])->save(); }",

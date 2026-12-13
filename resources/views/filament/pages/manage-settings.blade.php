@@ -1,12 +1,12 @@
 <x-filament-panels::page>
-    <div class="shopee-admin-settings">
-        @if ($lastReconciledAt)
+    <div class="shopee-admin-settings" x-data x-init="$nextTick(() => { if ($store.sidebar.groupIsCollapsed('Cài đặt hệ thống')) $store.sidebar.toggleCollapsedGroup('Cài đặt hệ thống') })">
+        @if ($section === 'shopee' && $lastReconciledAt)
             <div class="shopee-admin-settings__status shopee-admin-settings__status--success" role="status">
                 <span><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</span>
             </div>
         @endif
 
-        @if ($telegramStatus)
+        @if ($section === 'telegram' && $telegramStatus)
             <div class="shopee-admin-settings__status shopee-admin-settings__status--neutral" role="status">
                 <div class="shopee-admin-settings__status-header">
                     <strong>Trạng thái Bot Telegram</strong>
@@ -24,6 +24,13 @@
             </div>
         @endif
 
+
+        @if ($section === 'email' && ($outcome = app(\App\Services\TransactionalEmail::class)->lastResendOutcome()))
+            <div class="shopee-admin-settings__status" role="status">
+                <strong>{{ $outcome['status'] }}</strong>
+                <span>{{ $outcome['at'] }}{{ $outcome['http'] ? ' · HTTP '.$outcome['http'] : '' }}</span>
+            </div>
+        @endif
 
         <form wire:submit="mountAction('confirmSettings', { operation: 'save' })" class="shopee-admin-settings__form">
             {{ $this->form }}

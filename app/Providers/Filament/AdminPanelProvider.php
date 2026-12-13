@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
+use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Controllers\AdminRecordSearchController;
 use App\Http\Middleware\AdminSessionSecurity;
@@ -11,13 +12,12 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -30,9 +30,6 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        $adminStyles = public_path('filament-admin.css');
-        $adminStylesVersion = filemtime($adminStyles);
-
         return $panel
             ->default()
             ->id('admin')
@@ -64,10 +61,11 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->colors([
-                'primary' => Color::hex('#ee4d2d'),
+                'primary' => Color::hex('#d13d22'),
             ])
             ->assets([
-                Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
+                Css::make('admin-panel', PublicAsset::url('filament-admin.css'))
+                    ->html(fn (): string => e(PublicAsset::url('filament-admin.css'))),
             ])
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
@@ -79,17 +77,11 @@ class AdminPanelProvider extends PanelProvider
                 'Nội dung',
                 'SEO & Phân tích',
                 'Pháp lý & quyền riêng tư',
-                'Cấu hình hệ thống',
+                NavigationGroup::make('Cài đặt hệ thống')->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
-            ->pages([
-                Dashboard::class,
-            ])
-            ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->widgets([
-                AccountWidget::class,
-            ])
+            ->widgets([DashboardStatsOverview::class])
             ->middleware([
                 DisableBladeIconComponents::class,
                 EncryptCookies::class,

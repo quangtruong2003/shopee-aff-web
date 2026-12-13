@@ -1261,7 +1261,28 @@
 .order-loading[hidden] { display:none; }
 @media(min-width:1024px) { .mobile-table-label { display:none!important; } }
 .order-detail-panel,.order-support-dialog { background:var(--card); color:var(--foreground); border:1px solid var(--border); padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px)); max-width:none; overflow:auto; overscroll-behavior:contain; }
-.order-detail-panel { position:fixed; inset:0 0 0 auto; width:min(540px,100%); height:100dvh; max-height:none; margin:0; border-radius:0; }
+.order-detail-panel {
+    position: fixed;
+    inset: 0;
+    width: min(620px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 64px rgb(28 25 23 / .18);
+}
+.order-detail-panel[open] { display: flex; flex-direction: column; }
+.order-detail-panel > .order-panel-head { flex: none; margin: 0; padding: 14px 20px; }
+.order-detail-panel > [data-order-detail-body],
+.order-detail-panel > [data-wallet-detail-body] { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+    .order-detail-panel[open] { animation: detail-dialog-in 180ms ease-out; }
+    @keyframes detail-dialog-in {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}
 .order-support-dialog { width:min(480px,calc(100% - 24px)); max-height:90dvh; margin:auto; border-radius:6px; }
 .order-detail-panel::backdrop,.order-support-dialog::backdrop { background:rgb(28 25 23 / .45); }
 html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidden; }
@@ -1304,7 +1325,7 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
  .order-skeleton-row .order-row-cashback { justify-items:start; }
 }
 @media(max-width:359px) { .order-filters { grid-template-columns:1fr 1fr; } .order-filters > .btn { grid-column:1/-1; } .order-summary { padding:12px; } }
-@media(max-width:639px) { .order-detail-panel { width:100%; padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px)); border:0; } .order-history { gap:16px; } }
+@media(max-width:639px) { .order-detail-panel > .order-panel-head { padding: 12px 16px; } .order-detail-panel > [data-order-detail-body], .order-detail-panel > [data-wallet-detail-body] { padding: 16px; } .order-history { gap:16px; } }
 
 /* Stone Finance — wallet-specific surfaces. */
 .finance-wallet { gap:20px; min-width:0; }

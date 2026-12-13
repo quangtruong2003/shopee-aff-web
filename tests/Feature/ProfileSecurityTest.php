@@ -141,7 +141,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_telegram_bank_reauth_uses_a_single_use_code_and_connections_still_require_magic_link(): void
     {
-        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot', 'telegram_bot_token' => 'test-token', 'profile_reauth_required' => true]);
+        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot', 'telegram_bot_token' => 'test-token', 'profile_reauth_required' => true, 'telegram_step_up_enabled' => true]);
         $user = User::factory()->create(['email' => null, 'email_verified_at' => null, 'password' => null, 'telegram_id' => 1122334455]);
         $other = User::factory()->create(['telegram_id' => 2233445566]);
         Queue::fake([SendTelegramMessageJob::class]);
@@ -212,7 +212,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_google_reauthentication_requires_matching_provider_identity(): void
     {
-        AppSetting::current()->update(['profile_reauth_required' => true]);
+        AppSetting::current()->update(['profile_reauth_required' => true, 'google_step_up_enabled' => true]);
         config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
         $user = User::factory()->create(['password' => null, 'google_id' => 'owner-identity']);
         $social = \Mockery::mock(\Laravel\Socialite\Two\User::class);

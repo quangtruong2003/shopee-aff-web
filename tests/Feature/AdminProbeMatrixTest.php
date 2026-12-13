@@ -55,7 +55,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '222:UNSAVED_TOKEN')
             ->set('data.brand_name', 'Unsaved Brand')
             ->callAction('confirmSettings', arguments: ['operation' => 'testTelegramBot'], data: ['confirmation_password' => 'password'])
@@ -88,7 +88,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '444:UNSAVED_TOKEN')
             ->set('data.brand_name', 'Unsaved Brand');
 
@@ -123,7 +123,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '666:FORM_TOKEN')
             ->set('data.brand_name', 'Unsaved Brand')
             ->callAction('sendTestTelegram', data: ['confirmation_password' => 'password', 'chat_id' => '888999'])
@@ -152,7 +152,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('sendTestTelegram', data: ['confirmation_password' => 'password', 'chat_id' => '888999'])
             ->assertHasNoActionErrors();
 
@@ -177,7 +177,7 @@ class AdminProbeMatrixTest extends TestCase
         });
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '777:LEAK_TOKEN')
             ->callAction('confirmSettings', arguments: ['operation' => 'testTelegramBot'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
@@ -206,7 +206,7 @@ class AdminProbeMatrixTest extends TestCase
         Http::fake();
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.brand_name', 'Unsaved Brand')
             ->callAction('sendTestTelegram', data: ['confirmation_password' => 'password', 'chat_id' => '888999'])
             ->assertHasNoActionErrors();
@@ -228,7 +228,7 @@ class AdminProbeMatrixTest extends TestCase
         Http::fake();
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '888:UNSAVED_TOKEN')
             ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
@@ -254,7 +254,7 @@ class AdminProbeMatrixTest extends TestCase
         Http::fake();
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
@@ -276,7 +276,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
@@ -300,7 +300,7 @@ class AdminProbeMatrixTest extends TestCase
         Http::fake();
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
@@ -324,7 +324,7 @@ class AdminProbeMatrixTest extends TestCase
         Http::fake();
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('confirmSettings', arguments: ['operation' => 'registerTelegramWebhook'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
@@ -349,7 +349,7 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->set('data.telegram_bot_token', '111:UNSAVED_TOKEN')
             ->set('data.brand_name', 'Unsaved Brand')
             ->callAction('confirmSettings', arguments: ['operation' => 'deleteTelegramWebhook'], data: ['confirmation_password' => 'password'])
@@ -377,10 +377,10 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_key', 'UNSAVED_KEY')
             ->set('data.shopee_data_api_url', 'http://attacker.example.test/probe.php')
-            ->callAction(TestAction::make('testDataKey')->schemaComponent('settings.shopee.shopee_data_api_key'))
+            ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'))
             ->assertSee('Kết nối thành công');
 
         Http::assertSent(fn ($request): bool => str_contains($request->url(), 'https://data.example.test/'));
@@ -391,7 +391,7 @@ class AdminProbeMatrixTest extends TestCase
         AppSetting::current(fresh: true)->update(['shopee_data_api_url' => 'http://data.example.test/product-data.php']);
 
         $page->set('data.shopee_data_api_url', 'https://data.example.test/product-data.php')
-            ->callAction(TestAction::make('testDataKey')->schemaComponent('settings.shopee.shopee_data_api_key'));
+            ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'));
 
         Http::assertSentCount(1);
         $notification = $this->lastNotification();
@@ -412,16 +412,16 @@ class AdminProbeMatrixTest extends TestCase
         ]);
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_key', 'PROBE_KEY');
 
         for ($attempt = 1; $attempt <= 10; $attempt++) {
-            $page->callAction(TestAction::make('testDataKey')->schemaComponent('settings.shopee.shopee_data_api_key'));
+            $page->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'));
         }
 
         Http::assertSentCount(10);
 
-        $page->callAction(TestAction::make('testDataKey')->schemaComponent('settings.shopee.shopee_data_api_key'));
+        $page->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'));
 
         Http::assertSentCount(10);
         $notification = $this->lastNotification();
@@ -445,8 +445,8 @@ class AdminProbeMatrixTest extends TestCase
         $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
 
         $page = Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
-            ->callFormComponentAction('settings.telegram.telegram_webhook_secret', 'generateWebhookSecret', data: [])
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->callFormComponentAction('telegram_webhook_secret', 'generateWebhookSecret', data: [])
             ->assertHasFormComponentActionErrors(['confirmation_password' => 'required']);
 
         $this->assertSame('', trim((string) $page->get('data.telegram_webhook_secret')));

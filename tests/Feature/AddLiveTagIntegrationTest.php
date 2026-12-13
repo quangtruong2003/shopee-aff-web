@@ -49,14 +49,14 @@ class AddLiveTagIntegrationTest extends TestCase
                 ->pushStatus(401),
         ]);
 
-        $page = Livewire::test(ManageSettings::class)
+        $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_key', 'UNSAVED_MAIN')
-            ->callAction(TestAction::make('testDataKey')->schemaComponent('settings.shopee.shopee_data_api_key'))
+            ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'))
             ->assertSee('Kết nối thành công');
         $extraId = array_key_first($page->get('data.shopee_data_api_extra_keys'));
-        $page->callAction(TestAction::make('testDataKey')->schemaComponent("settings.shopee.shopee_data_api_extra_keys.{$extraId}.key"))
+        $page->callAction(TestAction::make('testDataKey')->schemaComponent("shopee_data_api_extra_keys.{$extraId}.key"))
             ->assertSee('Đã chạm giới hạn API')
-            ->callAction(TestAction::make('testDataKey')->schemaComponent("settings.shopee.shopee_data_api_extra_keys.{$extraId}.key"))
+            ->callAction(TestAction::make('testDataKey')->schemaComponent("shopee_data_api_extra_keys.{$extraId}.key"))
             ->assertSee('Key không hợp lệ hoặc thiếu quyền');
 
         $keys = Http::recorded()->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->all();
@@ -755,7 +755,7 @@ class AddLiveTagIntegrationTest extends TestCase
         $this->actingAsVerifiedAdmin($admin);
 
         // 1. ManageSettings saves tier, cap, shortlink toggle & preserves Open API Option 3
-        Livewire::test(ManageSettings::class)
+        Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
                 'confirmation_password' => 'password',
                 'brand_name' => 'Shopee Cashback',

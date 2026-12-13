@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SendTelegramMessageJob;
+use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -33,8 +34,8 @@ class AccountVerificationCode
         $expires = now()->addMinutes(5);
         $hash = $this->hash($user, $purpose, $code, $sessionId);
         try {
-            Cache::lock($key.':lock', 10)->block(2, function () use ($key, $hash, $expires): void {
-                Cache::put($key, ['hash' => $hash, 'attempts' => 0, 'expires' => $expires->timestamp], $expires);
+            Cache::lock($key.':lock', 10)->block(2, function () use ($key, $hash, $expires, $method): void {
+                Cache::put($key, ['hash' => $hash, 'method' => $method, 'attempts' => 0, 'expires' => $expires->timestamp], $expires);
             });
         } catch (LockTimeoutException) {
             throw ValidationException::withMessages(['otp' => 'Đang xử lý mã xác minh. Vui lòng thử lại.']);
@@ -66,6 +67,9 @@ class AccountVerificationCode
                 $challenge = Cache::get($key);
                 if (! $challenge || $challenge['expires'] <= now()->timestamp || $challenge['attempts'] >= 5) {
                     throw ValidationException::withMessages(['otp' => 'Mã đã hết hiệu lực. Vui lòng yêu cầu mã mới.']);
+                }
+                if ($purpose === 'bank' && ! AppSetting::current()->verificationMethodEnabled($challenge['method'] ?? '')) {
+                    throw ValidationException::withMessages(['otp' => 'Phương thức đã tắt. Hãy chọn phương thức khác đang khả dụng.']);
                 }
                 if (! hash_equals($challenge['hash'], $this->hash($user, $purpose, $code, $sessionId))) {
                     $challenge['attempts']++;

@@ -55,13 +55,13 @@ class ProfileSecurity
     {
         $settings = AppSetting::current();
         $methods = [];
-        if ($user->email && $user->email_verified_at && ($this->mailAvailable() || app()->environment('testing'))) {
+        if ($settings->verificationMethodEnabled('email') && $user->email && $user->email_verified_at && ($this->mailAvailable() || app()->environment('testing'))) {
             $methods[] = 'email';
         }
-        if ($user->google_id && $settings->isGoogleConfigured()) {
+        if ($settings->verificationMethodEnabled('google') && $user->google_id && $settings->isGoogleConfigured()) {
             $methods[] = 'google';
         }
-        if ($user->telegram_id && $settings->effectiveTelegramBotUsername() && $settings->effectiveTelegramBotToken() !== '') {
+        if ($settings->verificationMethodEnabled('telegram') && $user->telegram_id && $settings->effectiveTelegramBotUsername() && $settings->effectiveTelegramBotToken() !== '') {
             $methods[] = 'telegram';
         }
 

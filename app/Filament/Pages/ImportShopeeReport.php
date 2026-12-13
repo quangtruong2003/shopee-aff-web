@@ -327,19 +327,17 @@ class ImportShopeeReport extends Page
             ->requiresConfirmation()
             ->modalHeading('Ghi dữ liệu đã xem trước?')
             ->modalDescription(function (): string {
-                $notice = AdminStepUp::graceNotice();
+                $notice = AdminStepUp::operationalGraceNotice();
 
                 return 'Dữ liệu ghi sẽ là đúng bản xem trước. Mọi thay đổi so với bản xem trước sẽ bị từ chối.'.($notice ? ' '.$notice : '');
             })
             ->modalSubmitActionLabel('Xác nhận ghi vào hệ thống')
-            ->schema([AdminStepUp::passwordField(graceEligible: true)])
+            ->schema([AdminStepUp::operationalPasswordField()])
             ->action(function (array $data): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
-                if (! AdminStepUp::hasFreshProof($admin)) {
-                    AdminStepUp::recordProof($admin);
-                }
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                 $this->performCommit();
             });
@@ -350,7 +348,7 @@ class ImportShopeeReport extends Page
         /** @var User|null $admin */
         $admin = auth()->user();
 
-        if (! $admin instanceof User || ! AdminStepUp::hasFreshProof($admin)) {
+        if (! $admin instanceof User || ! $admin->is_admin || (AppSetting::current()->operationalReauthRequired() && ! AdminStepUp::hasFreshProof($admin))) {
             Notification::make()
                 ->title('Cần xác thực lại mật khẩu quản trị')
                 ->body('Nhập mật khẩu quản trị hiện tại trước khi ghi dữ liệu vào hệ thống.')

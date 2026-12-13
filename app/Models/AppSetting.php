@@ -40,6 +40,10 @@ use Throwable;
     'withdrawal_fee_vnd',
     'bank_transfer_prefix',
     'profile_reauth_required',
+    'email_step_up_enabled',
+    'google_step_up_enabled',
+    'telegram_step_up_enabled',
+    'admin_operational_reauth_required',
     'bank_cooldown_hours',
     'withdrawal_otp_required',
     'session_lifetime_minutes',
@@ -75,6 +79,10 @@ class AppSetting extends Model
             'subsequent_withdrawal_min_vnd' => 'integer',
             'withdrawal_fee_vnd' => 'integer',
             'profile_reauth_required' => 'boolean',
+            'email_step_up_enabled' => 'boolean',
+            'google_step_up_enabled' => 'boolean',
+            'telegram_step_up_enabled' => 'boolean',
+            'admin_operational_reauth_required' => 'boolean',
             'bank_cooldown_hours' => 'integer',
             'withdrawal_otp_required' => 'boolean',
             'session_lifetime_minutes' => 'integer',
@@ -327,6 +335,21 @@ class AppSetting extends Model
         $val = trim((string) ($this->shopee_shortlink_aff_id ?? ''));
 
         return $val !== '' ? $val : null;
+    }
+
+    public function verificationMethodEnabled(string $method): bool
+    {
+        return match ($method) {
+            'email' => $this->email_step_up_enabled ?? true,
+            'google' => $this->google_step_up_enabled ?? false,
+            'telegram' => $this->telegram_step_up_enabled ?? false,
+            default => false,
+        };
+    }
+
+    public function operationalReauthRequired(): bool
+    {
+        return $this->admin_operational_reauth_required ?? true;
     }
 
     public function profileReauthRequired(): bool
