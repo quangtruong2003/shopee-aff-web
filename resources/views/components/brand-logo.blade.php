@@ -23,7 +23,7 @@
 
 <span {{ $attributes->class('inline-flex min-w-0 items-center gap-2 select-none') }}>
     <img
-        src="{{ asset('brand/logo-mark.svg') }}"
+        src="{{ \App\Support\PublicAsset::url('brand/logo-mark.svg') }}"
         alt="{{ $showText ? '' : $brandName }}"
         class="{{ $boxClass }} shrink-0 rounded-md"
         decoding="async"

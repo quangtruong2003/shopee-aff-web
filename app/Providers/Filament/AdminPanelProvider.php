@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\AdminLogin;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Middleware\AdminSessionSecurity;
+use App\Support\PublicAsset;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -28,7 +29,7 @@ class AdminPanelProvider extends PanelProvider
     public function panel(Panel $panel): Panel
     {
         $adminStyles = public_path('filament-admin.css');
-        $adminStylesVersion = substr(hash_file('sha256', $adminStyles), 0, 12);
+        $adminStylesVersion = filemtime($adminStyles);
 
         return $panel
             ->default()
@@ -37,7 +38,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName('Shopee Cashback Admin')
             ->brandLogo(fn () => view('filament.brand-logo'))
             ->brandLogoHeight('2.25rem')
-            ->favicon(asset('favicon.svg'))
+            ->favicon(PublicAsset::url('favicon.svg'))
             ->authGuard('admin')
             ->strictAuthorization()
             ->login(AdminLogin::class)

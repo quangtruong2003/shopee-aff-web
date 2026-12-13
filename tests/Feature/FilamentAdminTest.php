@@ -82,6 +82,11 @@ class FilamentAdminTest extends TestCase
 
     public function test_admin_without_passkey_can_log_in_with_password_and_access_dashboard(): void
     {
+        $this->get('/admin/login')->assertOk()
+            ->assertSee('css/filament/admin-panel-'.filemtime(public_path('filament-admin.css')).'.css')
+            ->assertSee('favicon.svg?v='.filemtime(public_path('favicon.svg')))
+            ->assertSee('brand/logo-mark.svg?v='.filemtime(public_path('brand/logo-mark.svg')));
+
         Livewire::test(AdminLogin::class)
             ->set('data.email', $this->admin->email)
             ->call('authenticate')

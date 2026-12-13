@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 test('legal documents and privacy center render on all supported viewports', async ({ page }) => {
     await page.goto('/');
     const footer = page.locator('.site-footer');
-    await expect(footer.locator('img[src$="/brand/zalo.svg"]')).toBeVisible();
-    await expect(footer.locator('img[src$="/brand/gmail.svg"]')).toBeVisible();
+    await expect(footer.locator('img[src*="/brand/zalo.svg?v="]')).toBeVisible();
+    await expect(footer.locator('img[src*="/brand/gmail.svg?v="]')).toBeVisible();
     await footer.getByRole('link', { name: 'Chính sách bảo mật' }).click();
     await expect(page).toHaveURL(/\/chinh-sach-bao-mat$/);
     await expect(page.locator('.legal-toc a')).toHaveCount(14);

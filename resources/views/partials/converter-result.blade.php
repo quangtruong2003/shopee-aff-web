@@ -72,7 +72,7 @@
                     <img id="resultProductImage" @if($image) src="{{ $image }}" @endif alt="" width="104" height="104"
                         class="{{ $image ? '' : 'hidden' }}" decoding="async">
                     <div id="resultProductFallback" class="{{ $image ? 'hidden' : 'flex' }}">
-                        <img src="{{ asset('brand/logo-mark.svg') }}" alt="" width="34" height="34">
+                        <img src="{{ \App\Support\PublicAsset::url('brand/logo-mark.svg') }}" alt="" width="34" height="34">
                     </div>
                 </a>
                 <div class="result-details">
