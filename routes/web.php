@@ -89,6 +89,7 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware('auth')->group(function (): void {
     Route::get('/verify-email', [RecoveryController::class, 'verification'])->name('verification.notice');
     Route::post('/email/verification-notification', [RecoveryController::class, 'sendVerification'])->middleware('throttle:1,1,auth-verification-send')->name('verification.send');
+    Route::post('/verify-email', [RecoveryController::class, 'confirmCode'])->middleware('throttle:8,1,auth-verification-code')->name('verification.code');
     Route::get('/verify-email/{id}/{hash}', [RecoveryController::class, 'verify'])->whereNumber('id')->middleware('throttle:20,1,auth-verify-view')->name('verification.verify');
     Route::post('/verify-email/{id}/{hash}', [RecoveryController::class, 'confirm'])->whereNumber('id')->middleware('throttle:5,1,auth-verify-confirm')->name('verification.confirm');
 });
@@ -121,7 +122,10 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/wallet', [WalletController::class, 'index'])
         ->middleware('throttle:90,1,wallet-index')->name('wallet.index');
-    Route::get('/wallet/withdraw/form', [WalletController::class, 'form'])->middleware('throttle:30,1,wallet-form')->name('wallet.form');
+    Route::get('/wallet/withdraw', [WalletController::class, 'form'])->middleware('throttle:60,1,wallet-form')->name('wallet.form');
+    Route::get('/wallet/withdraw/form', fn () => redirect()->route('wallet.form'))->middleware('throttle:30,1,wallet-form');
+    Route::post('/wallet/withdraw/google', [WalletController::class, 'startGoogle'])->middleware('throttle:10,1,wallet-google')->name('wallet.withdraw.google');
+    Route::get('/wallet/withdraw/google/{key}', [WalletController::class, 'googleStatus'])->whereUuid('key')->middleware('throttle:30,1,wallet-google-status')->name('wallet.withdraw.google.status');
     Route::post('/wallet/withdraw/preview', [WalletController::class, 'preview'])->middleware('throttle:30,1,wallet-preview')->name('wallet.preview');
     Route::post('/wallet/withdraw/otp', [WalletController::class, 'requestOtp'])->middleware('throttle:10,1,wallet-withdraw-otp')->name('wallet.withdraw.otp');
     Route::post('/wallet/withdrawal-status', [WalletController::class, 'status'])->middleware('throttle:30,1,wallet-status')->name('wallet.status');

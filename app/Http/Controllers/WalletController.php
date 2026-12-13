@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
+use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
+use App\Services\AuthPolicy;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
 use App\Services\WalletHistoryService;
@@ -14,14 +16,13 @@ use App\Support\VietnamBanks;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -43,126 +44,144 @@ class WalletController extends Controller
     {
         $user = $request->user();
 
-        return $this->privateView('wallet._form', ['user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'banks' => VietnamBanks::all()]);
+        return $this->privateView('wallet.withdraw', [
+            'user' => $user,
+            'eligibility' => $walletService->getWithdrawalEligibility($user),
+            'methods' => app(WithdrawalOtpService::class)->availableMethods($user),
+        ]);
     }
 
     public function preview(Request $request, WalletService $walletService): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
+        $data = $request->validate([
             'amount_vnd' => ['required', 'integer', 'min:1000'],
-            'bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))],
-            'bank_account_number' => ['required', 'string', 'min:4', 'max:40'],
-            'bank_account_name' => ['required', 'string', 'min:2', 'max:120'],
-            'save_bank_info' => ['nullable', 'boolean'],
+            'bank_code' => ['sometimes', 'required', 'string'],
+            'bank_account_number' => ['required_with:bank_code', 'string'],
+            'bank_account_name' => ['required_with:bank_code', 'string'],
         ], [
             'amount_vnd.required' => 'Vui lòng nhập số tiền muốn rút.',
             'amount_vnd.integer' => 'Số tiền rút phải là số nguyên VNĐ.',
             'amount_vnd.min' => 'Số tiền rút không hợp lệ.',
-            'bank_code.required' => 'Vui lòng chọn ngân hàng.',
-            'bank_code.in' => 'Ngân hàng không được hỗ trợ.',
-            'bank_account_number.required' => 'Vui lòng nhập số tài khoản.',
-            'bank_account_name.required' => 'Vui lòng nhập tên chủ tài khoản.',
         ]);
-        if ($validator->fails()) {
-            return $this->json(['message' => 'Kiểm tra thông tin rút tiền.', 'errors' => $validator->errors()], 422);
-        }
-        $data = $validator->validated();
         $user = $request->user()->fresh();
         AppSetting::current(true);
         $eligibility = $walletService->getWithdrawalEligibility($user);
         $amount = (int) $data['amount_vnd'];
         $fee = $eligibility['fee_vnd'];
-        $number = VietnamBanks::normalizeAccountNumber($data['bank_account_number']);
-        $name = VietnamBanks::normalizeAccountName($data['bank_account_name']);
         if (! $eligibility['can_withdraw'] || $amount < $eligibility['min_amount_vnd'] || $amount > $eligibility['available_balance'] || $amount <= $fee) {
-            return $this->json(['message' => 'Điều kiện hoặc số tiền rút không hợp lệ. Hãy làm mới số dư và kiểm tra lại.', 'errors' => ['amount_vnd' => ['Kiểm tra hạn mức, phí và số dư hiện tại.']]], 422);
+            return $this->json(['message' => 'Kiểm tra hạn mức, phí và số dư khả dụng hiện tại.', 'errors' => ['amount_vnd' => ['Kiểm tra hạn mức, phí và số dư khả dụng hiện tại.']]], 422);
         }
-        if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
-            return $this->json(['message' => 'Thông tin ngân hàng không hợp lệ.', 'errors' => [strlen($name) < 2 ? 'bank_account_name' : 'bank_account_number' => ['Kiểm tra thông tin tài khoản nhận tiền.']]], 422);
-        }
-        // Google channel: preview never demands the grant — step 2 shows the Google button, submit enforces it.
-        $security = app(ProfileSecurity::class);
-        if (! $security->authorized($request, 'bank')) {
-            return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
-        }
-        if (! $user->matchesBank($data['bank_code'], $number, $name)) {
-            return $this->json(['message' => 'Chỉ rút về tài khoản ngân hàng đã lưu.', 'errors' => ['bank_code' => ['Cập nhật tài khoản tại hồ sơ trước khi rút.']]], 422);
+        if (! $user->hasBankInfo() || (isset($data['bank_code']) && ! $user->matchesBank($data['bank_code'], VietnamBanks::normalizeAccountNumber($data['bank_account_number']), VietnamBanks::normalizeAccountName($data['bank_account_name'])))) {
+            return $this->json(['message' => 'Chỉ rút về tài khoản ngân hàng đã lưu.', 'errors' => ['bank_code' => ['Kiểm tra tài khoản nhận tiền trong hồ sơ.']]], 422);
         }
         if ($user->bankInCooldown()) {
-            $endsAt = $user->bankCooldownEndsAt() ?? '';
+            $message = 'Tài khoản nhận tiền có thể sử dụng từ '.$user->bankCooldownEndsAt().'.';
 
-            return $this->json(['message' => 'Tài khoản ngân hàng mới có thể dùng từ '.$endsAt.'.', 'errors' => ['bank_code' => ['Tài khoản mới có thể dùng từ '.$endsAt.'.']]], 422);
+            return $this->json(['message' => $message, 'errors' => ['bank_code' => [$message]]], 422);
         }
-        $needsOtp = AppSetting::current()->withdrawalOtpRequired();
-        $channel = $needsOtp ? $user->withdrawalVerificationChannel() : 'none';
-        $confirmation = ['user' => (int) $user->id, 'key' => (string) Str::uuid(), 'expires' => now()->addMinutes(5)->timestamp, 'amount' => $amount, 'fee' => $fee, 'minimum' => $eligibility['min_amount_vnd'], 'balance' => $eligibility['available_balance'], 'bank' => $data['bank_code'], 'number' => $number, 'name' => $name, 'save' => $request->boolean('save_bank_info'), 'channel' => $channel];
+        $methods = app(WithdrawalOtpService::class)->availableMethods($user);
+        if ($methods === []) {
+            return $this->json(['message' => 'Thêm một phương thức xác minh trong hồ sơ trước khi rút tiền.'], 422);
+        }
+        $confirmation = [
+            'user' => $user->id,
+            'identity' => app(ProfileSecurity::class)->fingerprint($user),
+            'key' => (string) Str::uuid(),
+            'expires' => now()->addMinutes(5)->timestamp,
+            'amount' => $amount,
+            'fee' => $fee,
+            'minimum' => $eligibility['min_amount_vnd'],
+            'balance' => $eligibility['available_balance'],
+            'bank' => $user->bank_code,
+            'number' => VietnamBanks::normalizeAccountNumber($user->bank_account_number),
+            'name' => VietnamBanks::normalizeAccountName($user->bank_account_name),
+            'bank_changed' => $user->bank_changed_at?->toISOString(),
+        ];
 
-        return $this->json(['token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)), 'key' => $confirmation['key'], 'expires' => $confirmation['expires'], 'amount' => $amount, 'fee' => $fee, 'net' => $amount - $fee, 'balance_after' => $confirmation['balance'] - $amount, 'bank' => VietnamBanks::labelFor($data['bank_code']), 'number' => $number, 'name' => $name, 'channel' => $channel, 'otp_required' => $needsOtp]);
+        return $this->json([
+            'token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)),
+            'key' => $confirmation['key'],
+            'expires' => $confirmation['expires'],
+            'amount' => $amount,
+            'fee' => $fee,
+            'net' => $amount - $fee,
+            'balance_after' => $confirmation['balance'] - $amount,
+            'bank' => VietnamBanks::labelFor($user->bank_code),
+            'number' => WalletHistoryService::mask($user->bank_account_number),
+            'name' => $user->bank_account_name,
+            'methods' => $methods,
+        ]);
     }
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
+        $data = $request->validate(['method' => ['required', Rule::in(['email', 'telegram'])]]);
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
         }
-        if (! app(ProfileSecurity::class)->authorized($request, 'bank')) {
-            return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
+        $user = $request->user()->fresh();
+        if (! $this->confirmationCurrent($confirmation, $user)) {
+            return $this->json(['message' => 'Thông tin lệnh đã hết hiệu lực. Vui lòng kiểm tra lại lệnh rút.'], 409);
         }
-
-        try {
-            $info = $otpService->issue($request, $request->user()->fresh(), $confirmation);
-        } catch (ValidationException $e) {
-            return $this->json(['message' => 'Không thể gửi mã xác thực.', 'errors' => $e->errors()], 422);
-        }
+        $info = $otpService->issue($request, $user, $confirmation, $data['method']);
 
         return $this->json(['sent' => true, ...$info]);
     }
 
-    public function storeWithdrawal(Request $request, WalletService $walletService, WithdrawalOtpService $otpService): JsonResponse
+    public function startGoogle(Request $request, WithdrawalOtpService $otpService): Response|RedirectResponse|JsonResponse
+    {
+        $confirmation = $this->decodeConfirmation($request);
+        $user = $request->user()->fresh();
+        if (! is_array($confirmation) || ! $this->confirmationCurrent($confirmation, $user) || ! in_array('google', $otpService->availableMethods($user), true)) {
+            if ($request->expectsJson()) {
+                return $this->json(['message' => 'Phiên xác minh đã hết hiệu lực. Vui lòng kiểm tra lại lệnh rút.'], 422);
+            }
+
+            return $this->privateView('auth.google-verified', ['scope' => 'withdrawal', 'verified' => false]);
+        }
+        $request->session()->put('profile.challenge', [
+            'user' => $user->id,
+            'scope' => 'withdrawal',
+            'provider' => 'google',
+            'expires' => $confirmation['expires'],
+            'identity' => $confirmation['identity'],
+            'key' => $confirmation['key'],
+            'popup' => true,
+        ]);
+
+        return $request->expectsJson()
+            ? $this->json(['redirect' => route('auth.google.redirect')])
+            : redirect()->route('auth.google.redirect');
+    }
+
+    public function googleStatus(Request $request, ProfileSecurity $security, string $key): JsonResponse
+    {
+        return $this->json([
+            'verified' => $security->hasWithdrawalGrant($request, $key),
+            'csrf' => $request->session()->token(),
+        ]);
+    }
+
+    public function storeWithdrawal(Request $request, WalletService $walletService, WithdrawalOtpService $otpService, ProfileSecurity $security): JsonResponse
     {
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
         }
-        $settings = AppSetting::current();
-        $needsOtp = $settings->withdrawalOtpRequired();
-        $channel = $needsOtp ? ($request->user()->withdrawalVerificationChannel()) : 'none';
-        // ponytail: channel re-derived server-side, never trusted from client payload.
-        $confirmation['channel'] = $channel;
-        $validator = Validator::make($request->all(), [
-            'confirmation' => ['required', 'string', 'max:8192'],
-            'otp' => $needsOtp && $channel !== 'google' ? ['required', 'string', 'regex:/^\d{6}$/'] : ['nullable', 'string'],
+        $replay = $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->first();
+        if ($replay !== null) {
+            return $this->json($this->receipt($replay));
+        }
+        $data = $request->validate([
+            'method' => ['required', Rule::in(['email', 'telegram', 'google'])],
+            'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
-            'otp.required' => 'Vui lòng nhập mã xác thực đã gửi.',
+            'otp.required_unless' => 'Vui lòng nhập mã xác thực đã gửi.',
             'otp.regex' => 'Mã xác thực gồm 6 chữ số.',
         ]);
-        if ($validator->fails()) {
-            return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => $validator->errors()], 422);
-        }
-        $validated = $validator->validated();
-        $alreadyExists = $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists();
-        if ($needsOtp && $channel === 'google' && ! app(ProfileSecurity::class)->hasGrant($request, 'bank') && ! $alreadyExists) {
-            // Google step-up is independent of profile_reauth_required: withdrawal_otp_required alone controls it. Grant lasts 5 min from Google reauth.
-            return $this->json(['message' => 'Xác minh Google đã hết hạn. Vui lòng xác minh lại trước khi rút.', 'errors' => ['reauth' => ['Xác minh qua Google, sau đó quay lại Ví tiền.']]], 422);
-        }
-        if ($settings->profileReauthRequired() && ! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $alreadyExists && $channel !== 'google') {
-            return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.', 'errors' => ['reauth' => ['Xác minh lại tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
-        }
+
         try {
-            if (! $alreadyExists) {
-                try {
-                    if ($channel !== 'google') {
-                        $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, (string) ($validated['otp'] ?? ''));
-                    }
-                } catch (DomainException $e) {
-                    // Concurrent duplicate submit: the twin request may have consumed
-                    // the OTP and created the withdrawal — replay it idempotently.
-                    if (! $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists()) {
-                        throw $e;
-                    }
-                }
-            }
             $withdrawal = $walletService->createWithdrawal(
                 $request->user(),
                 $confirmation['amount'],
@@ -170,19 +189,40 @@ class WalletController extends Controller
                 $confirmation['number'],
                 $confirmation['name'],
                 $confirmation,
-                $confirmation['save'],
+                authorize: function (User $user) use ($confirmation, $data, $otpService, $request, $security): void {
+                    if (! $this->confirmationCurrent($confirmation, $user) || ! in_array($data['method'], $otpService->availableMethods($user), true)) {
+                        throw new DomainException('Thông tin lệnh đã hết hiệu lực. Vui lòng kiểm tra lại lệnh rút.');
+                    }
+                    if ($data['method'] === 'google') {
+                        if (! $security->hasWithdrawalGrant($request, $confirmation['key'])) {
+                            throw new DomainException('Vui lòng xác minh Google cho lệnh rút này.');
+                        }
+
+                        return;
+                    }
+
+                    $otpService->verifyAndConsume($request, $user, $confirmation, $data['otp'], $data['method']);
+                },
             );
         } catch (DomainException $e) {
-            return $this->json(['message' => $e->getMessage(), 'errors' => ['otp' => [$e->getMessage()]]], 409);
+            return $this->json(['message' => $e->getMessage(), 'errors' => [$data['method'] === 'google' ? 'reauth' : 'otp' => [$e->getMessage()]]], 409);
         } catch (Throwable $e) {
             Log::error('Withdrawal outcome could not be confirmed.', ['exception_class' => $e::class]);
 
             return $this->json(['message' => 'Chưa xác định được kết quả. Vui lòng kiểm tra trạng thái yêu cầu.'], 503);
         }
 
-        $request->session()->forget('profile.reauth.bank');
-
         return $this->json($this->receipt($withdrawal));
+    }
+
+    private function confirmationCurrent(array $confirmation, User $user): bool
+    {
+        return $confirmation['expires'] > now()->timestamp
+            && ! AuthPolicy::verificationRequired($user)
+            && hash_equals($confirmation['identity'], app(ProfileSecurity::class)->fingerprint($user))
+            && $confirmation['bank_changed'] === $user->bank_changed_at?->toISOString()
+            && $user->matchesBank($confirmation['bank'], $confirmation['number'], $confirmation['name'])
+            && ! $user->bankInCooldown();
     }
 
     public function status(Request $request): JsonResponse
@@ -232,7 +272,7 @@ class WalletController extends Controller
     private function decodeConfirmation(Request $request): array|JsonResponse
     {
         $token = $request->input('confirmation');
-        if (! is_string($token) || $token === '') {
+        if (! is_string($token) || $token === '' || strlen($token) > 8192) {
             return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => ['confirmation' => ['Xác nhận lệnh rút không hợp lệ.']]], 422);
         }
         try {
@@ -240,7 +280,7 @@ class WalletController extends Controller
         } catch (DecryptException|\JsonException) {
             return $this->json(['message' => 'Xác nhận không hợp lệ. Vui lòng kiểm tra lại lệnh.'], 422);
         }
-        if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'], $confirmation['amount'], $confirmation['bank'], $confirmation['number'], $confirmation['name'], $confirmation['expires'], $confirmation['balance'], $confirmation['fee'], $confirmation['minimum'], $confirmation['save'])) {
+        if (! is_array($confirmation) || ($confirmation['user'] ?? null) !== (int) $request->user()->id || ! isset($confirmation['key'], $confirmation['amount'], $confirmation['bank'], $confirmation['number'], $confirmation['name'], $confirmation['expires'], $confirmation['balance'], $confirmation['fee'], $confirmation['minimum'], $confirmation['identity']) || ! array_key_exists('bank_changed', $confirmation)) {
             return $this->json(['message' => 'Xác nhận không hợp lệ.'], 422);
         }
 

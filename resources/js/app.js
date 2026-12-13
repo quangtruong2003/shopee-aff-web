@@ -1487,7 +1487,19 @@ function initProfileWorkspace() {
             host.innerHTML=html;pickerController=new AbortController();initBankPickers(pickerController.signal);initAccountNameInputs();initForms();edit.hidden=true;host.querySelector('[data-bank-trigger]')?.focus();
         }catch(error){if(!controller.signal.aborted){host.textContent=error.message;edit.disabled=false;}}
     });
-    root.addEventListener('submit',async event=>{
+    root.addEventListener('submit', async event => {
+        const googleForm = event.target.closest('[data-bank-google]');
+        if (googleForm) {
+            event.preventDefault();
+            const status = region.querySelector('[data-bank-google-status]');
+            status.textContent = 'Hoàn tất xác minh trong tab Google.';
+            try {
+                await openGoogleVerification(googleForm, { scope: 'bank', provider: 'google', popup: true });
+            } catch (error) {
+                status.textContent = error.message;
+            }
+            return;
+        }
         const form=event.target.closest('[data-profile-form]');
         if(!form)return;
         event.preventDefault();
@@ -1533,7 +1545,7 @@ function initProfileWorkspace() {
             if(payload.telegram){form.querySelector('[data-telegram-instructions]').hidden=false;showNotice(payload.message);return;}
             if(payload.telegram_url){const box=region.querySelector('[data-profile-telegram-link]');box.hidden=false;box.querySelector('[data-profile-telegram-url]').href=payload.telegram_url;form.remove();showNotice(payload.message);return;}
             showNotice(payload.message);
-            await navigate(new URL(payload.url),{force:true,focus:false});
+            if (!payload.stay) await navigate(new URL(payload.url),{force:true,focus:false});
         } catch (error) {
             const message = error instanceof TypeError || error instanceof SyntaxError
                 ? 'Kết nối gián đoạn. Hãy làm mới mục cài đặt trước khi thử lại.'
@@ -1796,7 +1808,9 @@ function initPageContent() {
     initCashbackGuide();
     initBankPickers();
     initAccountNameInputs();
+    initWalletHistory();
     initWithdrawalFlow();
+    announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
     const deferred = document.querySelector('[data-deferred-deals]');
@@ -2982,375 +2996,137 @@ function syncWalletBalance() {
     }
     for (const balance of document.querySelectorAll('[data-account-balance]')) balance.textContent = formatVnd(amount);
 }
-function initWithdrawalFlow() {
-    const root = document.querySelector('[data-wallet-root]');
-    if (!root) { walletViewUrl = ''; return; }
-    walletViewUrl = location.href;
-    const panel = root.querySelector('#withdrawConfirmModal');
-    const formBody = root.querySelector('[data-wallet-form-body]');
-    const review = root.querySelector('[data-wallet-confirm]');
-    const confirmButton = root.querySelector('#confirmWithdrawSubmitBtn');
-    const editButton = root.querySelector('[data-wallet-edit]');
-    const panelCheck = root.querySelector('[data-wallet-panel-check]');
-    const confirmError = root.querySelector('[data-wallet-confirm-error]');
-    const recovery = root.querySelector('[data-wallet-recovery]');
-    const recoveryText = root.querySelector('[data-wallet-recovery-text]');
-    const otpInput = root.querySelector('#withdrawOtp');
-    const otpSendButton = root.querySelector('[data-wallet-otp-send]');
-    const otpError = root.querySelector('[data-wallet-otp-error]');
-    const otpHint = root.querySelector('[data-wallet-otp-hint]');
-    const otpCountdown = root.querySelector('[data-wallet-otp-countdown]');
-    const otpBlock = root.querySelector('[data-wallet-otp]');
-    const googleBlock = root.querySelector('[data-wallet-google]');
-    const otpLabel = root.querySelector('[data-wallet-otp-label]');
-    let channel = root.dataset.channel || 'email';
-    let otpRequired = root.dataset.otpRequired !== '0';
-    let isGoogleChannel = otpRequired && channel === 'google';
-    let isTelegramChannel = otpRequired && channel === 'telegram';
-    function applyChannelUI() {
-        if (googleBlock) googleBlock.hidden = !isGoogleChannel;
-        if (otpBlock) otpBlock.hidden = !otpRequired || isGoogleChannel;
-        if (otpLabel) otpLabel.textContent = isTelegramChannel ? 'Mã xác thực qua Telegram' : 'Mã xác thực qua email';
+const withdrawalMoney = new Intl.NumberFormat('vi-VN');
+const withdrawalCurrency = value => withdrawalMoney.format(value) + ' ₫';
+const googleVerification = typeof BroadcastChannel === 'function' ? new BroadcastChannel('customer-google-verification') : null;
+
+function announceGoogleVerification() {
+    const result = document.querySelector('[data-google-verification]');
+    if (!result) return;
+    googleVerification?.postMessage({ scope: result.dataset.googleVerification, verified: result.dataset.verified === 'true' });
+    result.querySelector('[data-close-verification]').addEventListener('click', () => window.close());
+}
+
+googleVerification?.addEventListener('message', ({ data }) => {
+    if (data?.scope === 'withdrawal') {
+        document.querySelector('[data-withdrawal]')?.dispatchEvent(new CustomEvent('withdrawal:google', { detail: data.verified }));
     }
-    applyChannelUI();
-    let otpTimer = null;
-    let otpCooldownEnds = 0;
-    let otpRequest = null;
-    const detail = root.querySelector('[data-wallet-detail-dialog]');
-    const detailBody = root.querySelector('[data-wallet-detail-body]');
+    if (data?.scope === 'bank' && document.querySelector('[data-bank-google]')) {
+        if (data.verified) location.reload();
+        else document.querySelector('[data-bank-google-status]').textContent = 'Chưa xác minh được Google. Anh/chị có thể thử lại.';
+    }
+});
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) document.querySelector('[data-withdrawal]')?.dispatchEvent(new Event('withdrawal:visible'));
+});
+
+async function openGoogleVerification(form, data) {
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) throw new Error('Cho phép mở tab mới để xác minh Google.');
+    popup.opener = null;
+    popup.document.title = 'Xác minh Google';
+    popup.document.body.textContent = 'Đang mở Google…';
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const result = await postWallet(form.action, data);
+        const redirect = new URL(result.redirect);
+        if (redirect.origin !== location.origin || popup.closed) throw new Error('Chưa mở được trang xác minh Google.');
+        popup.location.replace(redirect.href);
+    } catch (error) {
+        popup.close();
+        throw error;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function postWallet(url, data) {
+    const response = await fetch(url, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(30000),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+        body: JSON.stringify(data),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+        const error = new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không xử lý được yêu cầu.');
+        error.status = response.status;
+        throw error;
+    }
+
+    return payload;
+}
+
+function initWithdrawalRecovery(root, { onChange = () => {}, onMissing = () => false } = {}) {
     const storageKey = 'wallet-request:' + root.dataset.userId;
+    const notice = root.querySelector('[data-wallet-recovery]');
+    const message = root.querySelector('[data-wallet-recovery-text]');
+    const checkButton = root.querySelector('[data-wallet-check]');
     let pending = null;
-    let confirmation = null;
-    let sending = false;
-    let checking = false;
-    let formRequest = null;
-    let detailRequest = null;
-    let pickerController = null;
-    let openTrigger = null;
-    let detailTrigger = null;
     try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-        if (saved && typeof saved.key === 'string' && Number.isFinite(saved.expires)) pending = saved;
-    } catch { /* storage may be unavailable */ }
-    function rememberPending(value) {
+        if (typeof saved?.key === 'string' && Number.isFinite(saved.expires)) pending = saved;
+    } catch { /* Continue in memory when storage is unavailable. */ }
+    notice.hidden = !pending;
+
+    function remember(value) {
         pending = value;
         try {
             if (value) sessionStorage.setItem(storageKey, JSON.stringify(value));
             else sessionStorage.removeItem(storageKey);
-        } catch { /* in-memory fallback */ }
-        recovery.hidden = !pending;
+        } catch { /* Continue in memory when storage is unavailable. */ }
+        notice.hidden = !pending;
+        onChange();
     }
-    rememberPending(pending);
-    syncWalletBalance();
-    function errorText(element, message) {
-        setFieldFeedback(element, message || '');
-    }
-    async function post(url, data, signal) {
-        const response = await fetch(url, {
-            method:'POST', credentials:'same-origin', cache:'no-store', signal,
-            headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''},
-            body:JSON.stringify(data),
-        });
-        const payload = await response.json();
-        if (!response.ok) {
-            const error = new Error(payload.message || 'Không thể xử lý yêu cầu.');
-            error.status = response.status;
-            error.fields = payload.errors;
-            throw error;
-        }
-        return payload;
-    }
-    function stopOtpCountdown() {
-        if (otpTimer) { clearInterval(otpTimer); otpTimer = null; }
-        otpCountdown.hidden = true;
-        otpSendButton.disabled = false;
-        otpSendButton.textContent = 'Gửi mã';
-    }
-    function resetOtp() {
-        otpRequest?.abort();
-        otpRequest = null;
-        stopOtpCountdown();
-        otpCooldownEnds = 0;
-        if (otpInput) otpInput.value = '';
-        errorText(otpError, '');
-        if (otpHint) otpHint.textContent = isTelegramChannel ? 'Nhập mã 6 số đã gửi qua Telegram của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.' : 'Nhập mã 6 số đã gửi tới email đã xác minh của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.';
-        confirmButton.disabled = !(!otpRequired || isGoogleChannel);
-    }
-    function startOtpCountdown(seconds) {
-        otpCooldownEnds = Date.now() + Math.max(0, seconds) * 1000;
-        otpSendButton.disabled = true;
-        const tick = () => {
-            const remain = Math.ceil((otpCooldownEnds - Date.now()) / 1000);
-            if (remain <= 0) { stopOtpCountdown(); otpSendButton.textContent = 'Gửi lại mã'; return; }
-            otpCountdown.hidden = false;
-            otpCountdown.textContent = 'Gửi lại mã sau ' + remain + ' giây.';
-            otpSendButton.textContent = 'Gửi lại sau ' + remain + 's';
-        };
-        tick();
-        if (otpTimer) clearInterval(otpTimer);
-        otpTimer = setInterval(tick, 1000);
-    }
-    async function requestOtp() {
-        if (!confirmation || otpRequest || Date.now() < otpCooldownEnds) return;
-        const controller = new AbortController();
-        otpRequest = controller;
-        otpSendButton.disabled = true;
-        otpSendButton.textContent = 'Đang gửi…';
-        errorText(otpError, '');
-        try {
-            const result = await post(root.dataset.otpUrl, {confirmation: confirmation.token}, controller.signal);
-            if (otpRequest !== controller || !panel.open) return;
-            if (otpHint && (result.masked_destination || result.masked_email)) otpHint.textContent = 'Mã đã được gửi tới ' + (result.masked_destination || result.masked_email) + '. Nhập mã 6 số để xác nhận rút tiền.';
-            startOtpCountdown(Number(result.resend_after) || 60);
-            otpInput?.focus();
-        } catch (error) {
-            if (otpRequest !== controller || !panel.open) return;
-            const fieldError = error.fields?.otp?.[0];
-            errorText(otpError, fieldError || error.message || 'Không gửi được mã xác thực. Vui lòng thử lại.');
-            otpSendButton.disabled = false;
-            otpSendButton.textContent = 'Gửi mã';
-        } finally {
-            if (otpRequest === controller) otpRequest = null;
-        }
-    }
-    const googleForm = root.querySelector('[data-wallet-google-form]');
-    const googleError = root.querySelector('[data-wallet-google-error]');
-    googleForm?.addEventListener('submit', async (event) => {
-        // ponytail: wallet page has no profile workspace handler; POST ourselves, follow payload.redirect to Google. Native fallback posts to controller (redirect branch) but validation errors would render nowhere — keep fetch.
-        event.preventDefault();
-        const btn = googleForm.querySelector('button[type="submit"]');
-        errorText(googleError, '');
-        if (btn) btn.disabled = true;
-        try {
-            const response = await fetch(googleForm.action, {method:'POST', credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''}, body:new FormData(googleForm)});
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không thể bắt đầu xác minh. Vui lòng thử lại.');
-            if (payload.redirect) { window.location.assign(payload.redirect); return; }
-            throw new Error(payload.message || 'Chưa mở được Google. Vui lòng thử lại.');
-        } catch (error) {
-            errorText(googleError, error instanceof TypeError ? 'Kết nối gián đoạn. Vui lòng thử lại.' : error.message);
-            if (btn) btn.disabled = false;
-        }
-    });
-    otpSendButton?.addEventListener('click', requestOtp);
-    otpInput?.addEventListener('input', () => {
-        otpInput.value = otpInput.value.replace(/\D/g, '').slice(0, 6);
-        errorText(otpError, '');
-        confirmButton.disabled = otpInput.value.length !== 6 || sending;
-    });
 
-    function toInput() {
-        confirmation = null;
-        resetOtp();
-        review.hidden = true;
-        formBody.hidden = false;
-        root.querySelector('#wallet-panel-title').textContent = 'Rút tiền';
-        errorText(confirmError,'');
-        panelCheck.hidden = true;
-        confirmButton.disabled = false;
-        editButton.disabled = false;
-        confirmButton.textContent = 'Xác nhận rút';
-        formBody.querySelector('#openWithdrawConfirmBtn')?.focus({preventScroll:true});
-    }
-    function clearPanel() {
-        formRequest?.abort();
-        formRequest = null;
-        pickerController?.abort();
-        pickerController = null;
-        confirmation = null;
-        resetOtp();
-        formBody.replaceChildren();
-        formBody.hidden = false;
-        review.hidden = true;
-        for (const node of review.querySelectorAll('dd,#modalNetAmount')) node.textContent = '';
-        errorText(confirmError,'');
-        panelCheck.hidden = true;
-        confirmButton.disabled = false;
-        editButton.disabled = false;
-        confirmButton.textContent = 'Xác nhận rút';
-    }
-    function closePanel() { if (!sending && panel.open) panel.close(); }
-    panel.addEventListener('cancel',event => {
-        if (sending || pending) {event.preventDefault(); return;}
-        if (!review.hidden) {event.preventDefault();toInput();}
-    });
-    panel.addEventListener('close',() => {
-        clearPanel();
-        if(openTrigger?.isConnected) openTrigger.focus({preventScroll:true});
-    });
-    detail.addEventListener('close',() => {
-        detailRequest?.abort();
-        detailRequest = null;
-        detailBody.replaceChildren();
-        if(detailTrigger?.isConnected) detailTrigger.focus({preventScroll:true});
-    });
-    root.addEventListener('wallet:changing',() => {closePanel();if(detail.open)detail.close();});
-    pageLifecycle.signal.addEventListener('abort',() => {
-        resetOtp();
-        formRequest?.abort();detailRequest?.abort();pickerController?.abort();
-        if (panel.open) panel.close();
-        if (detail.open) detail.close();
-    },{once:true});
-    function setupForm(form) {
-        const amount = form.querySelector('#withdrawAmount');
-        const min = Number(form.dataset.minVnd);
-        const available = Number(form.dataset.availableVnd);
-        const fee = Number(form.dataset.feeVnd);
-        const button = form.querySelector('#openWithdrawConfirmBtn');
-        let previewing = false;
-        function update(showValidation = true) {
-            const value = /^\d+$/.test(amount.value) ? Number(amount.value) : 0;
-            const valid = Number.isSafeInteger(value) && value >= min && value <= available && value > fee;
-            form.querySelector('[data-wallet-net]').textContent = valid ? formatVnd(value-fee) : '—';
-            form.querySelector('[data-wallet-after]').textContent = valid ? formatVnd(available-value) : '—';
-            if (showValidation) errorText(form.querySelector('[data-wallet-error="amount_vnd"]'),amount.value && !valid ? 'Kiểm tra số tiền rút tối thiểu và số dư khả dụng.' : '');
-            button.disabled = !valid || !!pending || previewing;
+    async function check() {
+        if (!pending || checkButton.disabled) return;
+        checkButton.disabled = true;
+        try {
+            const result = await postWallet(root.dataset.statusUrl, { key: pending.key });
+            if (result.found) {
+                remember(null);
+                if (location.href !== result.url) location.assign(result.url);
+            } else if (Date.now() >= (pending.expires + 60) * 1000) {
+                remember(null);
+                message.textContent = 'Lệnh trước đã hết hạn. Anh/chị có thể tạo lệnh mới.';
+                notice.hidden = false;
+                checkButton.hidden = true;
+            } else if (onMissing(pending)) {
+                message.textContent = 'Chưa tìm thấy lệnh. Bạn có thể gửi lại đúng lệnh đang xem.';
+            } else {
+                message.textContent = 'Chưa thấy lệnh trong lịch sử. Hãy kiểm tra lại sau khi thời hạn xác nhận kết thúc.';
+            }
+        } catch {
+            message.textContent = 'Chưa kiểm tra được trạng thái. Vui lòng thử lại.';
+        } finally {
+            checkButton.disabled = false;
         }
-        amount.addEventListener('input',update);
-        form.addEventListener('input', event => {
-            const name = event.target.name;
-            if (!name || name === 'amount_vnd') return;
-            const feedback = form.querySelector(`[data-wallet-error="${CSS.escape(name)}"]:not([hidden])`);
-            if (feedback) setFieldFeedback(feedback);
-        });
-        form.querySelectorAll('[data-fill-amount]').forEach(btn=>btn.addEventListener('click',()=>{amount.value=btn.dataset.fillAmount;update();amount.focus();}));
-        form.querySelector('[data-wallet-change-bank]')?.addEventListener('click',()=> {
-            form.querySelector('[data-wallet-saved]').hidden=true;
-            form.querySelector('[data-wallet-bank-fields]').hidden=false;
-            form.querySelector('[data-bank-trigger]')?.focus();
-        });
-        form.addEventListener('submit',async event=>{
-            event.preventDefault();
-            if(button.disabled || pending || sending || previewing) return;
-            if(!form.checkValidity()) {form.reportValidity();return;}
-            for(const node of form.querySelectorAll('[data-wallet-error],[data-wallet-form-error]'))errorText(node,'');
-            const data = Object.fromEntries(new FormData(form));
-            data.save_bank_info = data.save_bank_info === '1';
-            if(!data.bank_code){errorText(form.querySelector('[data-wallet-error="bank_code"]'),'Vui lòng chọn ngân hàng.');return;}
-            previewing=true;form.inert=true;form.setAttribute('aria-busy','true');
-            button.disabled=true;button.textContent='Đang kiểm tra…';
-            const controller=new AbortController();
-            formRequest=controller;
-            let firstInvalid;
-            try {
-                const result=await post(root.dataset.previewUrl,data,controller.signal);
-                if(formRequest!==controller||!panel.open)return;
-                if (typeof result.otp_required === 'boolean') otpRequired = result.otp_required;
-                if (typeof result.channel === 'string') channel = result.channel;
-                isGoogleChannel = otpRequired && channel === 'google';
-                isTelegramChannel = otpRequired && channel === 'telegram';
-                applyChannelUI();
-                confirmation=result;
-                const fields={modalNetAmount:formatVnd(result.net),modalAmount:formatVnd(result.amount),modalFee:formatVnd(result.fee),modalBalanceAfter:formatVnd(result.balance_after),modalBankName:result.bank,modalAccountNumber:result.number,modalAccountName:result.name};
-                for(const [id,value] of Object.entries(fields))root.querySelector('#'+id).textContent=value;
-                formBody.hidden=true;review.hidden=false;
-                root.querySelector('#wallet-panel-title').textContent='Xác nhận lệnh rút';
-                resetOtp();
-                panel.scrollTop=0;((!otpRequired || isGoogleChannel) ? (isGoogleChannel ? (googleBlock?.querySelector('button') || confirmButton) : confirmButton) : otpSendButton)?.focus();
-            }catch(error){
-                if(controller.signal.aborted)return;
-                errorText(form.querySelector('[data-wallet-form-error]'),error.message || 'Không thể kiểm tra lệnh rút.');
-                for(const [name,messages] of Object.entries(error.fields||{})){
-                    const field = form.querySelector(`[data-wallet-error="${CSS.escape(name)}"]`);
-                    if (field) {
-                        const control = setFieldFeedback(field, messages[0]);
-                        firstInvalid ??= control;
-                    }
-                    if(name.startsWith('bank_')){form.querySelector('[data-wallet-bank-fields]').hidden=false;const saved=form.querySelector('[data-wallet-saved]');if(saved)saved.hidden=true;}
-                }
-            }finally{
-                if(formRequest===controller)formRequest=null;
-                previewing=false;form.inert=false;form.removeAttribute('aria-busy');
-                button.textContent='Kiểm tra lệnh rút';update(false);
-                firstInvalid?.focus();
-            }
-        });
-        update();
     }
-    async function openForm(trigger){
-        if(pending){recovery.hidden=false;recovery.querySelector('button').focus();return;}
-        clearPanel();openTrigger=trigger;
-        root.querySelector('#wallet-panel-title').textContent='Rút tiền';
-        panel.showModal();
-        formBody.innerHTML='<p class="field-hint" role="status">Đang tải thông tin rút tiền…</p>';
-        const controller=new AbortController();formRequest=controller;
-        try {
-            const response=await fetch(root.dataset.formUrl,{signal:controller.signal,cache:'no-store',headers:{Accept:'text/html'}});
-            if(!response.ok||response.redirected)throw new Error('form');
-            const html=await response.text();
-            if(formRequest!==controller||!panel.open)return;
-            formBody.innerHTML=html;
-            pickerController=new AbortController();
-            initBankPickers(pickerController.signal);initAccountNameInputs();
-            const form=formBody.querySelector('#withdrawForm');
-            if(form){setupForm(form);form.querySelector('#withdrawAmount')?.focus();}
-        }catch{
-            if(controller.signal.aborted)return;
-            formBody.textContent='Chưa tải được thông tin rút tiền. Đóng và thử lại.';
-        }finally{if(formRequest===controller)formRequest=null;}
-    }
-    function success(result){
-        rememberPending(null);
-        confirmation=null;
-        window.location.assign(result.url);
-    }
-    async function submitConfirmed(){
-        if(sending || !confirmation || (pending && pending.key!==confirmation.key))return;
-        if(Date.now()/1000 > confirmation.expires && !pending){errorText(confirmError,'Xác nhận đã hết hạn. Vui lòng chỉnh sửa và kiểm tra lại.');return;}
-        const otp = (otpInput?.value || '').trim();
-        if (otpRequired && !isGoogleChannel && !/^\d{6}$/.test(otp)) { errorText(otpError,'Vui lòng nhập mã xác thực 6 chữ số đã gửi.'); otpInput?.focus(); return; }
-        sending=true;
-        rememberPending({key:confirmation.key,expires:confirmation.expires});
-        confirmButton.disabled=true;editButton.disabled=true;confirmButton.textContent='Đang gửi yêu cầu…';
-        panelCheck.hidden=true;errorText(confirmError,'');
-        const controller=new AbortController();
-        const timeout=setTimeout(()=>controller.abort(),30000);
-        try {
-            const result=await post(root.dataset.submitUrl, isGoogleChannel || !otpRequired ? {confirmation:confirmation.token} : {confirmation:confirmation.token,otp},controller.signal);
-            success(result);
-        }catch(error){
-            if(error.status===409||error.status===422){
-                rememberPending(null);
-                const otpFieldError = error.fields?.otp?.[0];
-                if (otpFieldError && otpRequired && !isGoogleChannel) errorText(otpError, otpFieldError);
-                else errorText(confirmError, otpFieldError || error.message);
-                if (!otpFieldError) confirmation=null;
-                editButton.disabled=false;
-                confirmButton.disabled = !confirmation || (otpRequired && !isGoogleChannel && otpInput?.value.length !== 6);
-                confirmButton.textContent = otpFieldError ? 'Xác nhận rút' : (confirmation ? 'Xác nhận rút' : 'Kiểm tra lại');
-            }else{
-                errorText(confirmError,'Chưa xác định được kết quả gửi lệnh. Kiểm tra trạng thái trước khi thử lại.');
-                panelCheck.hidden=false;confirmButton.textContent='Chưa xác định';
-            }
-        }finally{clearTimeout(timeout);sending=false;}
-    }
-    async function checkPending(){
-        if(!pending||checking||sending)return;
-        checking=true;
-        const buttons=[root.querySelector('[data-wallet-check]'),panelCheck];
-        buttons.forEach(btn=>btn.disabled=true);
-        try{
-            const result=await post(root.dataset.statusUrl,{key:pending.key});
-            if(result.found){success(result);return;}
-            if(Date.now()/1000 > pending.expires+60){
-                rememberPending(null);
-                errorText(confirmError,'Chưa tìm thấy yêu cầu sau khi xác nhận hết hạn. Hãy làm mới ví trước khi tạo lệnh mới.');
-                closePanel();
-                loadAjaxContainer('wallet',location.href,{syncUrl:false});
-            }else if(confirmation && confirmation.key===pending.key && Date.now()/1000 <= confirmation.expires){
-                errorText(confirmError,'Chưa tìm thấy lệnh. Nếu muốn gửi lại, chỉ gửi lại đúng yêu cầu này.');
-                confirmButton.textContent='Gửi lại yêu cầu này';confirmButton.disabled=false;
-            }else{
-                const message='Chưa tìm thấy lệnh. Không tạo lệnh mới cho đến khi xác nhận cũ hết hạn và kiểm tra lại.';
-                recoveryText.textContent=message;errorText(confirmError,message);
-            }
-        }catch{recoveryText.textContent='Chưa kiểm tra được trạng thái. Thử lại khi có kết nối.';errorText(confirmError,recoveryText.textContent);}
-        finally{checking=false;buttons.forEach(btn=>btn.disabled=false);}
-    }
-    editButton.addEventListener('click',()=>{if(!sending&&!pending)toInput();});
-    confirmButton.addEventListener('click',submitConfirmed);
-    panelCheck.addEventListener('click',checkPending);
-    root.querySelector('[data-wallet-check]').addEventListener('click',checkPending);
+
+    checkButton.addEventListener('click', check);
+    if (pending) void check();
+
+    return {
+        remember,
+        get pending() { return pending; },
+        show() {
+            notice.hidden = false;
+            checkButton.hidden = false;
+            message.textContent = 'Chưa xác định được kết quả. Kiểm tra trạng thái trước khi tạo lệnh mới.';
+        },
+    };
+}
+
+function initWalletHistory() {
+    const root = document.querySelector('[data-wallet-root]');
+    if (!root) { walletViewUrl = ''; return; }
+    walletViewUrl = location.href;
+    const detail = root.querySelector('[data-wallet-detail-dialog]');
+    const detailBody = root.querySelector('[data-wallet-detail-body]');
+    let detailRequest;
+    let detailTrigger;
+    syncWalletBalance();
     function filter(form){
         const url=new URL(form.action);
         for(const [key,value] of new FormData(form)){const str=String(value).trim();if(str && !(str==='all'&&key!=='q'))url.searchParams.set(key,str);}
@@ -3380,14 +3156,321 @@ function initWithdrawalFlow() {
         }catch{if(controller.signal.aborted)return;detailBody.textContent='Chưa tải được chi tiết. ';const retry=document.createElement('button');retry.className='btn btn-secondary';retry.textContent='Thử lại';retry.addEventListener('click',()=>openDetail(trigger));detailBody.append(retry);}
     }
     root.addEventListener('click',event=>{
-        const open=event.target.closest('[data-wallet-open]');if(open&&!open.disabled){openForm(open);return;}
-        if(event.target.closest('[data-wallet-close]')){closePanel();return;}
         if(event.target.closest('[data-wallet-detail-close]')){detail.close();return;}
         if(event.target.closest('[data-wallet-refresh]')){loadAjaxContainer('wallet',location.href,{syncUrl:false});return;}
         const trigger=event.target.closest('[data-wallet-detail]');if(trigger){openDetail(trigger);return;}
         const reveal=event.target.closest('[data-wallet-reveal]');if(reveal){const shown=reveal.getAttribute('aria-expanded')==='true';reveal.setAttribute('aria-expanded',String(!shown));reveal.textContent=shown?'Hiện':'Ẩn';reveal.parentElement.querySelector('[data-wallet-masked]').hidden=!shown;reveal.parentElement.querySelector('[data-wallet-unmasked]').hidden=shown;}
     });
-    if(pending)checkPending();
+    initWithdrawalRecovery(root);
+    detail.addEventListener('close', () => {
+        detailRequest?.abort();
+        detailTrigger?.focus();
+    });
+}
+
+
+function initWithdrawalFlow() {
+    const root = document.querySelector('[data-withdrawal]');
+    if (!root) return;
+    const form = root.querySelector('#withdrawForm');
+    if (!form) { initWithdrawalRecovery(root); return; }
+
+    const review = root.querySelector('[data-withdrawal-review]');
+    const googleForm = root.querySelector('[data-withdrawal-google]');
+    const otpForm = root.querySelector('[data-withdrawal-otp]');
+    const otpInput = root.querySelector('#withdrawOtp');
+    const otpStatus = root.querySelector('[data-otp-status]');
+    const googleStatus = root.querySelector('[data-google-status]');
+    const sendCode = root.querySelector('[data-send-otp]');
+    const confirm = root.querySelector('#confirmWithdrawSubmitBtn');
+    const preview = root.querySelector('#openWithdrawConfirmBtn');
+    const edit = root.querySelector('[data-edit-withdrawal]');
+    const amount = root.querySelector('#withdrawAmount');
+    const amountError = root.querySelector('[data-amount-error]');
+    const previewError = root.querySelector('[data-preview-error]');
+    const confirmError = root.querySelector('[data-confirm-error]');
+    const methods = [...root.querySelectorAll('[data-method-option]')];
+    const minimum = Number(form.dataset.minVnd);
+    const available = Number(form.dataset.availableVnd);
+    const fee = Number(form.dataset.feeVnd);
+    let draft;
+    let method;
+    let verified = false;
+    let checkingGoogle = false;
+    let googleStarted = false;
+    let otpSentFor;
+    let busy = false;
+    let codeBusy = false;
+    let resendAt = 0;
+    let resendTimer;
+    let retrySameRequest = false;
+    const recovery = initWithdrawalRecovery(root, {
+        onChange() {
+            if (!recovery.pending) retrySameRequest = false;
+            syncControls();
+        },
+        onMissing(pending) {
+            retrySameRequest = draft?.key === pending.key && Date.now() < draft.expires * 1000;
+            syncControls();
+
+            return retrySameRequest;
+        },
+    });
+
+    function message(element, value = '') {
+        element.textContent = value;
+        element.hidden = !value;
+    }
+
+    function moneySummary(net, balance, currentFee = fee) {
+        root.querySelector('[data-summary="net"]').textContent = net === null ? '—' : withdrawalCurrency(net);
+        root.querySelector('[data-summary="balance_after"]').textContent = balance === null ? '—' : withdrawalCurrency(balance);
+        root.querySelector('[data-summary="fee"]').textContent = withdrawalCurrency(currentFee);
+    }
+
+    function valueOfAmount() {
+        return Number(amount.value.replaceAll('.', ''));
+    }
+
+    function validAmount(value) {
+        return Number.isSafeInteger(value) && value >= minimum && value <= available;
+    }
+
+    function syncAmount() {
+        const value = valueOfAmount();
+        const valid = validAmount(value);
+        moneySummary(valid ? value - fee : null, valid ? available - value : null);
+    }
+
+    function syncControls() {
+        const locked = busy || Boolean(recovery.pending);
+        preview.disabled = locked;
+        edit.disabled = locked;
+        googleForm.querySelector('button').disabled = locked || verified;
+        otpInput.disabled = locked;
+        sendCode.disabled = locked || codeBusy || Date.now() < resendAt;
+        for (const option of methods) option.querySelector('input').disabled = locked;
+        confirm.disabled = busy || (Boolean(recovery.pending) && !retrySameRequest) || !draft
+            || (method === 'google' ? !verified : !(otpSentFor === method && /^[0-9]{6}$/.test(otpInput.value)));
+        confirm.textContent = busy ? 'Đang gửi…' : retrySameRequest ? 'Gửi lại lệnh này' : 'Xác nhận rút';
+    }
+
+    function showMethod(value) {
+        method = value;
+        googleForm.hidden = value !== 'google';
+        otpForm.hidden = !value || value === 'google';
+        otpInput.value = '';
+        otpStatus.textContent = otpSentFor === value ? 'Nhập mã đã gửi.' : '';
+        message(confirmError);
+        syncControls();
+    }
+
+    function tickResend() {
+        clearTimeout(resendTimer);
+        if (!root.isConnected || !draft) return;
+        const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+        sendCode.disabled = codeBusy || Boolean(recovery.pending) || seconds > 0;
+        sendCode.textContent = seconds ? 'Gửi lại sau ' + seconds + ' giây' : 'Gửi mã';
+        if (seconds) resendTimer = setTimeout(tickResend, 1000);
+    }
+
+    amount.addEventListener('input', () => {
+        const cursor = amount.selectionStart ?? amount.value.length;
+        const leftDigits = amount.value.slice(0, cursor).replace(/[^0-9]/g, '').length;
+        const digits = amount.value.replace(/[^0-9]/g, '').replace(/^0+(?=[0-9])/, '');
+        amount.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        let position = 0;
+        let count = 0;
+        while (position < amount.value.length && count < leftDigits) {
+            if (amount.value[position++] !== '.') count++;
+        }
+        amount.setSelectionRange(position, position);
+        amount.removeAttribute('aria-invalid');
+        message(amountError);
+        syncAmount();
+    });
+    amount.addEventListener('paste', event => {
+        const pasted = event.clipboardData?.getData('text').trim();
+        if (pasted && !/^(?:\d+|\d{1,3}(?:[.\s]\d{3})+)(?:\s*(?:₫|đ|VNĐ))?$/iu.test(pasted)) {
+            event.preventDefault();
+            amount.setAttribute('aria-invalid', 'true');
+            message(amountError, 'Nhập số tiền nguyên theo đơn vị đồng.');
+        }
+    });
+    root.querySelectorAll('[data-fill-amount]').forEach(button => button.addEventListener('click', () => {
+        amount.value = withdrawalMoney.format(Number(button.dataset.fillAmount));
+        message(amountError);
+        amount.removeAttribute('aria-invalid');
+        syncAmount();
+        amount.focus();
+    }));
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy || recovery.pending) return;
+        const value = valueOfAmount();
+        if (!validAmount(value)) {
+            message(amountError, 'Kiểm tra mức rút tối thiểu và số dư khả dụng.');
+            amount.setAttribute('aria-invalid', 'true');
+            amount.focus();
+            return;
+        }
+        busy = true;
+        syncControls();
+        message(previewError);
+        try {
+            draft = await postWallet(root.dataset.previewUrl, { amount_vnd: value });
+            for (const field of root.querySelectorAll('[data-review]')) {
+                const key = field.dataset.review;
+                field.textContent = key === 'amount' ? withdrawalCurrency(draft.amount) : draft[key];
+            }
+            moneySummary(draft.net, draft.balance_after, draft.fee);
+            googleForm.elements.confirmation.value = draft.token;
+            const preferred = draft.methods[0];
+            for (const option of methods) {
+                option.hidden = !draft.methods.includes(option.dataset.methodOption);
+                option.querySelector('input').checked = preferred === option.dataset.methodOption;
+            }
+            form.hidden = true;
+            review.hidden = false;
+            googleStatus.textContent = '';
+            showMethod(preferred);
+            tickResend();
+            review.querySelector('[data-review-heading]').focus();
+        } catch (error) {
+            message(previewError, error.message || 'Không kiểm tra được lệnh rút.');
+        } finally {
+            busy = false;
+            syncControls();
+        }
+    });
+
+    edit.addEventListener('click', () => {
+        draft = null;
+        verified = false;
+        googleStarted = false;
+        otpSentFor = null;
+        clearTimeout(resendTimer);
+        review.hidden = true;
+        form.hidden = false;
+        syncAmount();
+        amount.focus();
+    });
+
+    for (const option of methods) {
+        const input = option.querySelector('input');
+        input.addEventListener('change', () => showMethod(input.value));
+    }
+
+    function draftIsCurrent() {
+        if (draft && Date.now() < draft.expires * 1000) return true;
+        message(confirmError, 'Xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.');
+        return false;
+    }
+
+    googleForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!draftIsCurrent() || busy || recovery.pending) return;
+        const key = draft.key;
+        googleStarted = true;
+        googleStatus.textContent = 'Hoàn tất xác minh trong tab Google rồi quay lại đây.';
+        try {
+            await openGoogleVerification(googleForm, { confirmation: draft.token });
+        } catch (error) {
+            if (key !== draft?.key) return;
+            googleStarted = false;
+            googleStatus.textContent = error.message;
+        }
+    });
+
+    async function readGoogleStatus() {
+        if (!googleStarted || !draft || checkingGoogle || verified) return;
+        const key = draft.key;
+        checkingGoogle = true;
+        try {
+            const response = await fetch(root.dataset.googleStatusUrl.replace('KEY', key), {
+                credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' },
+            });
+            if (!response.ok || key !== draft?.key) return;
+            const status = await response.json();
+            if (key !== draft?.key) return;
+            document.querySelector('meta[name="csrf-token"]').content = status.csrf;
+            googleForm.elements._token.value = status.csrf;
+            form.elements._token.value = status.csrf;
+            verified = status.verified;
+            if (verified) googleStatus.textContent = 'Đã xác minh Google. Anh/chị có thể xác nhận lệnh rút.';
+            syncControls();
+        } catch {
+            googleStatus.textContent = 'Chưa nhận được kết quả. Quay lại tab này sau khi xác minh.';
+        } finally {
+            checkingGoogle = false;
+        }
+    }
+
+    root.addEventListener('withdrawal:visible', readGoogleStatus);
+    root.addEventListener('withdrawal:google', ({ detail }) => {
+        if (!detail && googleStarted && !verified) googleStatus.textContent = 'Chưa xác minh được Google. Hãy chọn đúng tài khoản đã liên kết và thử lại.';
+        void readGoogleStatus();
+    });
+
+    sendCode.addEventListener('click', async () => {
+        if (!draftIsCurrent() || codeBusy || recovery.pending || Date.now() < resendAt) return;
+        const selected = method;
+        const key = draft.key;
+        codeBusy = true;
+        tickResend();
+        message(confirmError);
+        try {
+            const result = await postWallet(root.dataset.otpUrl, { confirmation: draft.token, method: selected });
+            resendAt = Date.now() + result.resend_after * 1000;
+            if (key !== draft?.key) return;
+            otpSentFor = selected;
+            if (method === selected) {
+                otpStatus.textContent = 'Mã đã gửi đến ' + result.masked_destination + '.';
+                otpInput.focus();
+            }
+        } catch (error) {
+            if (key === draft?.key) message(confirmError, error.message || 'Chưa gửi được mã.');
+        } finally {
+            codeBusy = false;
+            tickResend();
+            syncControls();
+        }
+    });
+
+    otpInput.addEventListener('input', () => {
+        otpInput.value = otpInput.value.replace(/[^0-9]/g, '');
+        syncControls();
+    });
+    otpForm.addEventListener('submit', event => {
+        event.preventDefault();
+        confirm.click();
+    });
+    confirm.addEventListener('click', async () => {
+        if (busy || (recovery.pending && !retrySameRequest) || !draftIsCurrent()) return;
+        retrySameRequest = false;
+        busy = true;
+        recovery.remember({ key: draft.key, expires: draft.expires });
+        syncControls();
+        message(confirmError);
+        try {
+            const result = await postWallet(root.dataset.submitUrl, { confirmation: draft.token, method, otp: method === 'google' ? null : otpInput.value });
+            recovery.remember(null);
+            location.assign(result.url);
+        } catch (error) {
+            if (error.status && error.status < 500) {
+                recovery.remember(null);
+                message(confirmError, error.message);
+            } else {
+                recovery.show();
+            }
+        } finally {
+            busy = false;
+            syncControls();
+        }
+    });
+
+    syncControls();
 }
 
 /* ============================================================================

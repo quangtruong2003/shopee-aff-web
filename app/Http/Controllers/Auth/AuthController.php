@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
+use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
@@ -121,17 +122,17 @@ class AuthController extends Controller
         $request->session()->regenerate(true);
         app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
 
-        $message = 'Tạo tài khoản thành công! Dán link Shopee để bắt đầu nhận hoàn tiền.';
         if (app(ProfileSecurity::class)->mailAvailable()) {
             try {
-                AuthPolicy::sendVerification($user);
-                $message .= ' Hãy kiểm tra email để xác minh tài khoản.';
+                app(AccountVerificationCode::class)->send($user, 'registration', 'email');
+
+                return $this->success($request, route('verification.notice'), 'Đã gửi mã xác minh đến email của bạn.');
             } catch (\Throwable) {
-                $message .= ' Có thể yêu cầu gửi lại email xác minh tại Tài khoản.';
+                return $this->success($request, route('verification.notice'), 'Tài khoản đã được tạo. Hãy yêu cầu mã xác minh để tiếp tục.');
             }
         }
 
-        return $this->success($request, route('converter.index'), $message);
+        return $this->success($request, AuthPolicy::verificationRequired($user) ? route('verification.notice') : route('converter.index'), 'Tạo tài khoản thành công!');
     }
 
     private function success(Request $request, string $url, string $message): RedirectResponse|JsonResponse

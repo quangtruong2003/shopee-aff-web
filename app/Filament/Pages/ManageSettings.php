@@ -376,17 +376,12 @@ class ManageSettings extends Page
                     ]),
                     Tab::make('Bảo mật & phiên đăng nhập')->key('security')->schema([
                         Section::make('Xác minh lại & thời gian đăng nhập')
-                            ->description('Bảo mật tài khoản khách hàng: xác minh lại ở hồ sơ/ngân hàng, xác minh khi rút tiền, và thời gian đăng nhập. Chỉnh tại đây, không cần sửa code hay env.')
+                            ->description('Điều chỉnh xác minh ở hồ sơ và thời gian đăng nhập. Mỗi lệnh rút luôn cần xác minh riêng.')
                             ->columns(1)
                             ->schema([
                                 Toggle::make('profile_reauth_required')
                                     ->label('Bắt xác minh lại ở hồ sơ / ngân hàng / bảo mật')
-                                    ->helperText('Tắt (mặc định): không hiện popup xác minh mật khẩu/Google/Telegram ở hồ sơ và thêm ngân hàng. Bật: khôi phục xác minh 5 phút như trước.')
-                                    ->inline(false),
-
-                                Toggle::make('withdrawal_otp_required')
-                                    ->label('Bắt xác minh khi rút tiền (OTP / Google)')
-                                    ->helperText('Bật (mặc định): Google xác minh lại qua Google, Telegram nhận OTP qua bot, email nhận OTP qua email. Tắt: rút không cần bước xác minh này.')
+                                    ->helperText('Khi bật, quyền xác minh ở mục tài khoản ngân hàng có hiệu lực 5 phút.')
                                     ->inline(false),
 
                                 TextInput::make('session_lifetime_minutes')
@@ -1101,7 +1096,6 @@ class ManageSettings extends Page
             'bank_transfer_prefix' => substr($prefix, 0, 16),
             'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
             'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
-            'withdrawal_otp_required' => (bool) ($state['withdrawal_otp_required'] ?? true),
             'session_lifetime_minutes' => max(1, min(525600, (int) ($state['session_lifetime_minutes'] ?? 43200))),
         ];
 
@@ -1203,7 +1197,6 @@ class ManageSettings extends Page
             'bank_transfer_prefix' => $setting->bank_transfer_prefix,
             'profile_reauth_required' => (bool) $setting->profile_reauth_required,
             'bank_cooldown_hours' => (int) ($setting->bank_cooldown_hours ?? 0),
-            'withdrawal_otp_required' => $setting->withdrawal_otp_required === null ? true : (bool) $setting->withdrawal_otp_required,
             'session_lifetime_minutes' => (int) ($setting->session_lifetime_minutes ?? 43200),
         ]);
     }

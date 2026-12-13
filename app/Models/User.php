@@ -102,19 +102,6 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return $this->bank_changed_at->copy()->addHours($hours)->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
     }
 
-    /** @return 'google'|'telegram'|'email' */
-    public function withdrawalVerificationChannel(): string
-    {
-        if ($this->google_id && AppSetting::current()->isGoogleConfigured()) {
-            return 'google';
-        }
-        if ($this->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
-            return 'telegram';
-        }
-
-        return 'email';
-    }
-
     public function matchesBank(string $code, string $number, string $name): bool
     {
         return $this->hasBankInfo()

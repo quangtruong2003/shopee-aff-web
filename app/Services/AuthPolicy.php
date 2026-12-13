@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\URL;
 
 class AuthPolicy
 {
@@ -30,13 +29,6 @@ class AuthPolicy
     public static function emailUrl(string $path): string
     {
         return rtrim((string) config('app.url'), '/').'/'.ltrim($path, '/');
-    }
-
-    public static function sendVerification(User $user): void
-    {
-        app(EmailSendLimits::class)->reserveVerification($user->id, $user->email);
-        $url = self::emailUrl(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => hash('sha256', $user->email)], absolute: false));
-        app(TransactionalEmail::class)->text($user->email, 'Xác minh địa chỉ email', "Xác minh email tại: {$url}\nLiên kết có hiệu lực 60 phút.");
     }
 
     public static function passwordError(string $value): ?string
@@ -77,7 +69,7 @@ class AuthPolicy
             $base = parse_url($request->root());
             if (is_array($parts) && ! isset($parts['user']) && ! isset($parts['pass']) && ! str_contains($url, '\\') && ! preg_match('/[\x00-\x20]/', $url)) {
                 $path = $parts['path'] ?? '';
-                $allowed = in_array($path, ['/', '/orders', '/wallet', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/verify-email', '/profile/email/verify', '/cai-dat-quyen-rieng-tu'], true) || preg_match('~^/verify-email/[0-9]+/[a-f0-9]{64}$~D', $path);
+                $allowed = in_array($path, ['/', '/orders', '/wallet', '/wallet/withdraw', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/verify-email', '/profile/email/verify', '/cai-dat-quyen-rieng-tu'], true) || preg_match('~^/verify-email/[0-9]+/[a-f0-9]{64}$~D', $path);
                 if ($allowed && ((! isset($parts['host']) && str_starts_with($url, '/') && ! str_starts_with($url, '//')) || (($parts['host'] ?? null) === ($base['host'] ?? null) && ($parts['scheme'] ?? null) === ($base['scheme'] ?? null) && ($parts['port'] ?? null) === ($base['port'] ?? null)))) {
                     return $url;
                 }

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Jobs\SendTelegramMessageJob;
 use App\Mail\WithdrawalOtpMail;
-use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\WithdrawalOtpChallenge;
 use App\Support\VietnamBanks;
@@ -32,32 +31,12 @@ class WithdrawalOtpService
      * @param  array{user:int,key:string,expires:int,amount:int,fee:int,minimum:int,balance:int,bank:string,number:string,name:string,save:bool}  $confirmation
      * @return array{channel:string,masked_destination:string,masked_email:string,expires_at:int,resend_after:int}
      */
-    public function issue(Request $request, User $user, array $confirmation): array
+    public function issue(Request $request, User $user, array $confirmation, string $channel): array
     {
-        $settings = AppSetting::current();
-        if (! $settings->withdrawalOtpRequired()) {
-            return ['channel' => 'none', 'masked_destination' => '', 'masked_email' => '', 'expires_at' => now()->addMinutes(self::TTL_MINUTES)->timestamp, 'resend_after' => self::RESEND_COOLDOWN_SECONDS];
+        if (! in_array($channel, ['email', 'telegram'], true) || ! in_array($channel, $this->availableMethods($user), true)) {
+            throw ValidationException::withMessages(['otp' => 'Phương thức nhận mã không khả dụng.']);
         }
-
-        $channel = $user->withdrawalVerificationChannel();
-        if ($channel === 'google') {
-            throw ValidationException::withMessages(['otp' => 'Xác minh qua Google, không cần mã OTP.']);
-        }
-
-        if ($channel === 'telegram') {
-            if (! $user->telegram_id || $settings->effectiveTelegramBotToken() === '') {
-                throw ValidationException::withMessages(['otp' => 'Chưa thể gửi mã xác thực qua Telegram. Vui lòng thử lại sau.']);
-            }
-            $this->emailSendLimits->reserveWithdrawalOtp($user->id);
-        } else {
-            if (! $user->email || ! $user->email_verified_at) {
-                throw ValidationException::withMessages(['otp' => 'Vui lòng bổ sung và xác minh email trước khi rút tiền.']);
-            }
-            if (! $this->mailAvailable()) {
-                throw ValidationException::withMessages(['otp' => 'Chưa thể gửi mã xác thực qua email. Vui lòng thử lại sau.']);
-            }
-            $this->emailSendLimits->reserveWithdrawalOtp($user->id);
-        }
+        $this->emailSendLimits->reserveWithdrawalOtp($user->id);
 
         // Test seam for browser E2E (array mailer cannot deliver a real code):
         // fixed code only honored in the testing environment.
@@ -79,11 +58,14 @@ class WithdrawalOtpService
                 ->lockForUpdate()
                 ->first();
 
-            if ($existing !== null && $existing->consumed_at === null && $existing->updated_at->diffInSeconds(now(), false) < self::RESEND_COOLDOWN_SECONDS) {
+            if ($existing?->consumed_at !== null) {
+                throw ValidationException::withMessages(['otp' => 'Mã của lệnh này đã được sử dụng.']);
+            }
+            if ($existing !== null && $existing->updated_at->diffInSeconds(now(), false) < self::RESEND_COOLDOWN_SECONDS) {
                 throw ValidationException::withMessages(['otp' => 'Vui lòng chờ 60 giây trước khi gửi lại mã.']);
             }
 
-            $expiresAt = now()->addMinutes(self::TTL_MINUTES);
+            $expiresAt = now()->setTimestamp(min($confirmation['expires'], now()->addMinutes(self::TTL_MINUTES)->timestamp));
 
             $payload = [
                 'user_id' => (int) $user->id,
@@ -121,7 +103,7 @@ class WithdrawalOtpService
                 .'Mã OTP của bạn: <b>'.$otp.'</b>'."\n"
                 .'Số tiền rút: '.number_format((int) $confirmation['amount'], 0, ',', '.').'đ (phí '.number_format((int) $confirmation['fee'], 0, ',', '.').'đ, thực nhận '.number_format($net, 0, ',', '.').'đ)'."\n"
                 .'Ngân hàng: '.htmlspecialchars($label, ENT_QUOTES, 'UTF-8').' '.$masked."\n"
-                .'Mã có hiệu lực 5 phút, dùng một lần. Không chia sẻ mã này cho bất kỳ ai.';
+                .'Mã dùng một lần trong thời hạn xác nhận lệnh. Không chia sẻ mã này cho bất kỳ ai.';
             try {
                 // ponytail: job silently no-ops on missing token/chat; pre-checked above, queue retries cover transient API failures.
                 SendTelegramMessageJob::dispatch((int) $user->telegram_id, $msg);
@@ -162,11 +144,8 @@ class WithdrawalOtpService
      *
      * @param  array{key:string,amount:int,fee:int,bank:string,number:string,name:string}  $confirmation
      */
-    public function verifyAndConsume(Request $request, User $user, array $confirmation, string $otp): void
+    public function verifyAndConsume(Request $request, User $user, array $confirmation, string $otp, string $channel): void
     {
-        if (! AppSetting::current()->withdrawalOtpRequired()) {
-            return;
-        }
         if (! preg_match('/^\d{6}$/', $otp)) {
             throw new DomainException('Mã xác thực không hợp lệ.');
         }
@@ -175,16 +154,15 @@ class WithdrawalOtpService
         $fingerprint = $this->profileSecurity->fingerprint($fresh);
         $payoutHash = $this->payoutHash($confirmation['bank'], $confirmation['number'], $confirmation['name'], $fresh->bank_changed_at?->timestamp);
 
-        $failedAttemptId = null;
-
-        DB::transaction(function () use ($user, $confirmation, $otp, $fingerprint, $payoutHash, &$failedAttemptId): void {
+        $sessionHash = hash('sha256', $request->session()->getId());
+        $valid = DB::transaction(function () use ($user, $confirmation, $otp, $channel, $sessionHash, $fingerprint, $payoutHash): bool {
             $challenge = WithdrawalOtpChallenge::query()
                 ->where('user_id', $user->id)
                 ->where('idempotency_key', $confirmation['key'])
                 ->lockForUpdate()
                 ->first();
 
-            if ($challenge === null || $challenge->consumed_at !== null) {
+            if ($challenge === null || $challenge->consumed_at !== null || $challenge->channel !== $channel || ! hash_equals($challenge->session_hash, $sessionHash)) {
                 throw new DomainException('Mã xác thực không hợp lệ hoặc đã được sử dụng.');
             }
 
@@ -192,8 +170,7 @@ class WithdrawalOtpService
                 throw new DomainException('Mã xác thực đã hết hạn. Vui lòng kiểm tra lại lệnh rút.');
             }
 
-            // ponytail: session id can legitimately regenerate (login/reauth); fingerprint + challenge binding are the auth context. Channel + emailHash derive from the issued challenge row, never re-derived from the fresh user — a mid-flight link/unlink cannot waive or break the code.
-            $freshUser = $user->fresh();
+            $freshUser = $user;
             $issuedChannel = $challenge->channel ?? 'email';
             $emailHash = $issuedChannel === 'telegram'
                 ? hash_hmac('sha256', 'telegram:'.$freshUser->telegram_id, $this->key())
@@ -212,19 +189,26 @@ class WithdrawalOtpService
                 && $challenge->bank_code === $confirmation['bank'];
 
             if (! $bindingValid || ! hash_equals($challenge->otp_hash, $candidate)) {
-                $failedAttemptId = $challenge->id;
+                $challenge->increment('attempts');
 
-                return;
+                return false;
             }
 
             $challenge->forceFill(['consumed_at' => now()])->save();
+
+            return true;
         });
 
-        if ($failedAttemptId !== null) {
-            WithdrawalOtpChallenge::query()->whereKey($failedAttemptId)->increment('attempts');
+        if (! $valid) {
 
             throw new DomainException('Mã xác thực không đúng. Vui lòng kiểm tra lại mã đã gửi.');
         }
+    }
+
+    /** @return list<string> */
+    public function availableMethods(User $user): array
+    {
+        return $this->profileSecurity->verificationMethods($user);
     }
 
     public function maskEmail(string $email): string
@@ -265,10 +249,5 @@ class WithdrawalOtpService
     private function key(): string
     {
         return hash_hmac('sha256', 'withdrawal-otp', (string) config('app.key'));
-    }
-
-    private function mailAvailable(): bool
-    {
-        return $this->email->available() || app()->environment('testing');
     }
 }

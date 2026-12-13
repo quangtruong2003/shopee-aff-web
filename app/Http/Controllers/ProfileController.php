@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
+use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
 use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
@@ -33,21 +34,38 @@ class ProfileController extends Controller
         return response()->view($request->ajax() || $request->boolean('partial') ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
     }
 
-    public function reauth(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    public function reauth(Request $request, ProfileSecurity $security, AccountVerificationCode $codes): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])], 'return' => ['nullable', Rule::in(['wallet'])]]);
+        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['email', 'google', 'telegram'])], 'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'], 'popup' => ['nullable', 'boolean']]);
         $user = $request->user();
         if (! in_array($data['scope'], ['email', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
             throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
         }
-        if (! empty($data['current_password'])) {
+        $provider = $data['provider'] ?? '';
+        if ($data['scope'] === 'bank') {
+            if (! empty($data['otp'])) {
+                $codes->consume($user, 'bank', $data['otp'], $request->session()->getId());
+                $request->session()->regenerate(true);
+                $security->grant($request, 'bank');
+
+                return $this->result($request, 'Đã xác minh tài khoản nhận tiền.', 'bank');
+            }
+            if (in_array($provider, ['email', 'telegram'], true)) {
+                $codes->send($user, 'bank', $provider, $request->session()->getId());
+
+                return $this->result($request, $provider === 'email' ? 'Đã gửi mã qua email.' : 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
+            }
+            if ($provider !== 'google') {
+                throw ValidationException::withMessages(['reauth' => 'Chọn email, Google hoặc Telegram để xác minh.']);
+            }
+        }
+        if (! empty($data['current_password']) && $data['scope'] !== 'bank') {
             $security->verifyPassword($request, $data['scope'], $data['current_password']);
 
             return $this->result($request, 'Đã xác minh danh tính.', $this->sectionFor($data['scope']));
         }
-        $provider = $data['provider'] ?? '';
         if (($provider === 'google' && $user->google_id && AppSetting::current()->isGoogleConfigured()) || ($provider === 'telegram' && $user->telegram_id && AppSetting::current()->effectiveTelegramBotUsername())) {
-            $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp, 'return' => $data['return'] ?? null]);
+            $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp, 'identity' => $security->fingerprint($user), 'popup' => $data['scope'] === 'bank' && $request->boolean('popup')]);
 
             return $this->result($request, 'Tiếp tục xác minh qua phương thức đã liên kết.', $this->sectionFor($data['scope']), ['redirect' => $provider === 'google' ? route('auth.google.redirect') : null, 'telegram' => $provider === 'telegram']);
         }
@@ -102,7 +120,6 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['bank_account_number' => 'Kiểm tra số tài khoản và tên chủ tài khoản.']);
         }
         $request->user()->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
-        $request->session()->forget('profile.reauth.bank');
         $security->notifyBankChange($request->user());
 
         return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
@@ -113,7 +130,6 @@ class ProfileController extends Controller
         $security->require($request, 'bank');
         $request->validate(['confirmed' => ['accepted']]);
         $request->user()->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
-        $request->session()->forget('profile.reauth.bank');
         $security->notifyBankChange($request->user());
 
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');

@@ -16,7 +16,7 @@ class TransactionalEmailTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_verification_uses_the_admin_key_and_preserves_the_signed_link(): void
+    public function test_verification_sends_a_six_digit_code_using_the_admin_key(): void
     {
         config(['mail.default' => 'log', 'app.url' => 'https://hoantienshopee.online']);
         AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_fixture_sender']]]);
@@ -30,8 +30,7 @@ class TransactionalEmailTest extends TestCase
             && $request->hasHeader('Idempotency-Key')
             && str_contains($request['from'], 'noreply@hoantienshopee.online')
             && $request['to'] === [$user->email]
-            && str_contains($request['text'], 'https://hoantienshopee.online/verify-email/')
-            && str_contains($request['text'], 'signature='));
+            && preg_match('/\b[0-9]{6}\b/', $request['text']));
     }
 
     public function test_withdrawal_otp_is_sent_with_the_resend_key(): void
@@ -41,10 +40,10 @@ class TransactionalEmailTest extends TestCase
         Http::preventStrayRequests();
         Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'withdrawal-message-id'])]);
         $user = User::factory()->create(['available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
-        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $this->actingAs($user);
         $preview = $this->postJson(route('wallet.preview'), ['amount_vnd' => 50000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN'])->assertOk();
 
-        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview->json('token')])->assertOk()->assertJsonPath('sent', true);
+        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $preview->json('token')])->assertOk()->assertJsonPath('sent', true);
 
         Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer re_fixture_sender')
             && $request['to'] === [$user->email]

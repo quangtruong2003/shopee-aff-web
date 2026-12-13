@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
+use Closure;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -361,12 +362,12 @@ class WalletService
         ?string $bankAccountName = null,
         ?array $confirmation = null,
         bool $saveBankInfo = false,
+        ?Closure $authorize = null,
     ): Withdrawal {
         $userId = $user instanceof User ? (int) $user->getKey() : $user;
         AppSetting::current();
         $created = false;
 
-        /** @var Withdrawal $withdrawal */
         $withdrawal = DB::transaction(function () use (
             $userId,
             $amountVnd,
@@ -374,8 +375,9 @@ class WalletService
             $bankAccountNumber,
             $bankAccountName,
             $confirmation,
+            $authorize,
             &$created
-        ): Withdrawal {
+        ): Withdrawal|DomainException {
             /** @var User $lockedUser */
             $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
@@ -388,7 +390,7 @@ class WalletService
 
                     return $existing;
                 }
-                if ($confirmation['expires'] < now()->timestamp) {
+                if ($confirmation['expires'] <= now()->timestamp) {
                     throw new DomainException('Xác nhận đã hết hạn. Vui lòng kiểm tra lại lệnh rút.');
                 }
             }
@@ -470,6 +472,13 @@ class WalletService
                 throw new DomainException('Số tiền thực nhận sau phí rút phải lớn hơn 0đ.');
             }
 
+            try {
+                $authorize?->__invoke($lockedUser);
+            } catch (DomainException $e) {
+                // Commit a failed OTP attempt. A later write failure rolls back a successful OTP consumption.
+                return $e;
+            }
+
             $tempCode = 'TMP'.strtoupper(Str::random(16));
             $withdrawal = Withdrawal::create([
                 'user_id' => $lockedUser->id,
@@ -502,6 +511,9 @@ class WalletService
             return $withdrawal->fresh();
         });
 
+        if ($withdrawal instanceof DomainException) {
+            throw $withdrawal;
+        }
         if ($created) {
             try {
                 $this->notifyAdminsNewWithdrawal($withdrawal);

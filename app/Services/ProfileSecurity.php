@@ -28,12 +28,44 @@ class ProfileSecurity
         $request->session()->put('profile.reauth.'.$scope, ['identity' => $this->fingerprint($request->user()->fresh()), 'expires' => now()->addMinutes(5)->timestamp]);
     }
 
-    /** Raw grant check ignoring the admin switch — used for withdraw step-up so Google proof stays real even when profile reauth prompts are off. */
     public function hasGrant(Request $request, string $scope): bool
     {
         $grant = $request->session()->get('profile.reauth.'.$scope);
 
         return is_array($grant) && ($grant['expires'] ?? 0) > now()->timestamp && hash_equals((string) ($grant['identity'] ?? ''), $this->fingerprint($request->user()->fresh()));
+    }
+
+    public function grantWithdrawal(Request $request, string $key, int $expires): void
+    {
+        $request->session()->put('profile.reauth.withdrawal', [
+            'identity' => $this->fingerprint($request->user()->fresh()),
+            'key' => $key,
+            'expires' => $expires,
+        ]);
+    }
+
+    public function hasWithdrawalGrant(Request $request, string $key): bool
+    {
+        return $request->session()->get('profile.reauth.withdrawal.key') === $key
+            && $this->hasGrant($request, 'withdrawal');
+    }
+
+    /** @return list<string> */
+    public function verificationMethods(User $user): array
+    {
+        $settings = AppSetting::current();
+        $methods = [];
+        if ($user->email && $user->email_verified_at && ($this->mailAvailable() || app()->environment('testing'))) {
+            $methods[] = 'email';
+        }
+        if ($user->google_id && $settings->isGoogleConfigured()) {
+            $methods[] = 'google';
+        }
+        if ($user->telegram_id && $settings->effectiveTelegramBotUsername() && $settings->effectiveTelegramBotToken() !== '') {
+            $methods[] = 'telegram';
+        }
+
+        return $methods;
     }
 
     public function authorized(Request $request, string $scope): bool

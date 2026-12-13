@@ -48,6 +48,36 @@ class AuthJourneyTest extends TestCase
         $this->assertSame(1, User::query()->where('email', 'member@example.test')->count());
     }
 
+    public function test_email_registration_opens_code_entry_and_resend_replaces_expired_code(): void
+    {
+        config(['mail.default' => 'smtp', 'auth.require_verified_email' => true]);
+        $codes = [];
+        Mail::shouldReceive('raw')->twice()->andReturnUsing(function (string $text) use (&$codes): void {
+            preg_match('/\b[0-9]{6}\b/', $text, $match);
+            $codes[] = $match[0] ?? null;
+        });
+        $this->freezeTime();
+        $this->post(route('register.store'), [
+            'accept_terms' => true,
+            'document_id' => LegalDocument::current('terms')->id,
+            'name' => 'Test member',
+            'email' => 'new-otp-member@example.test',
+            'password' => self::SECRET,
+            'password_confirmation' => self::SECRET,
+        ])->assertRedirectToRoute('verification.notice');
+        $this->get(route('verification.notice'))->assertOk()->assertSee('Mã xác minh');
+        $member = User::where('email', 'new-otp-member@example.test')->sole();
+        $this->assertNull($member->email_verified_at);
+        $this->assertNotNull($codes[0]);
+
+        $this->travel(5)->minutes();
+        $this->postJson(route('verification.code'), ['otp' => $codes[0]])->assertUnprocessable();
+        $this->post(route('verification.send'))->assertSessionHas('success');
+        $this->post(route('verification.code'), ['otp' => $codes[1]])->assertRedirectToRoute('converter.index');
+        $this->assertNotNull($member->fresh()->email_verified_at);
+        $this->postJson(route('verification.code'), ['otp' => $codes[1]])->assertUnprocessable();
+    }
+
     public function test_login_preserves_legacy_passwords_but_rejects_unsafe_redirects_and_throttles_failures(): void
     {
         $user = User::factory()->create(['email' => 'legacy@example.test', 'password' => 'oldpass8']);
@@ -89,22 +119,22 @@ class AuthJourneyTest extends TestCase
         $this->get($links[0])->assertOk()->assertSee('Đặt lại mật khẩu')->assertHeader('Referrer-Policy', 'no-referrer');
     }
 
-    public function test_recovery_links_use_configured_origin_not_request_host(): void
+    public function test_recovery_link_uses_configured_origin_and_verification_uses_a_code(): void
     {
         config(['app.url' => 'https://hoantienshopee.online', 'mail.default' => 'smtp']);
         $user = User::factory()->create(['email' => 'verified@example.test']);
-        $links = [];
-        Mail::shouldReceive('raw')->twice()->andReturnUsing(function ($body) use (&$links): void {
-            preg_match('~https?://[^\\s]+~', $body, $matches);
-            $links[] = $matches[0] ?? '';
+        $messages = [];
+        Mail::shouldReceive('raw')->twice()->andReturnUsing(function (string $body) use (&$messages): void {
+            $messages[] = $body;
         });
         $this->post('https://untrusted.example/forgot-password', ['email' => $user->email])->assertSessionHas('success');
-        $this->assertStringStartsWith('https://hoantienshopee.online/reset-password/', $links[0]);
+        $this->assertMatchesRegularExpression('~https://hoantienshopee.online/reset-password/~', $messages[0]);
         $member = User::factory()->unverified()->create();
         $this->actingAs($member)->post('https://untrusted.example/email/verification-notification')->assertSessionHas('success');
-        $this->assertStringStartsWith('https://hoantienshopee.online/verify-email/', $links[1]);
-        $this->get($links[1])->assertOk();
-        $this->post($links[1])->assertRedirect(route('profile.edit', ['section' => 'personal']));
+        $this->assertStringNotContainsString('untrusted.example', $messages[1]);
+        $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $messages[1], $match));
+        $this->post(route('verification.code'), ['otp' => $match[0]])->assertRedirectToRoute('converter.index');
+        $this->postJson(route('verification.code'), ['otp' => $match[0]])->assertUnprocessable();
         $this->assertNotNull($member->fresh()->email_verified_at);
     }
 

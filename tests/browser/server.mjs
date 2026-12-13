@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 
@@ -29,6 +29,7 @@ const env = {
     WITHDRAWAL_OTP_FIXED_CODE: '123456',
     GOOGLE_CLIENT_ID: 'browser-fixture-client',
     GOOGLE_CLIENT_SECRET: 'browser-fixture-secret',
+    GOOGLE_REDIRECT_URI: 'http://127.0.0.1:' + port + '/auth/google/callback',
     TELEGRAM_BOT_USERNAME: 'BrowserFixtureBot',
     TELEGRAM_WEBHOOK_SECRET: '',
     AUTH_REQUIRE_VERIFIED_EMAIL: 'false',
@@ -64,12 +65,14 @@ artisan(['tinker', '--execute', [
     "$admin = App\\Models\\User::factory()->create(['email' => \"browser-admin-{$device}@example.test\", 'password' => 'browser-fixture-123', 'is_admin' => true]);",
     "if ($device === 'tablet') { $admin->forceFill(['admin_passkey_disabled_at' => now()])->save(); }",
     "$user = App\\Models\\User::factory()->acceptedTerms()->create(['email' => \"browser-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
+    "App\\Models\\User::factory()->acceptedTerms()->create(['google_id' => 'browser-google-member-'.$device, 'email' => \"browser-google-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
+    "App\\Models\\User::factory()->acceptedTerms()->create(['telegram_id' => 12345000 + array_search($device, ['desktop','tablet','mobile']), 'email' => \"browser-telegram-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
     "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504028', 'item_name' => 'Bình giữ nhiệt inox 600 ml', 'payout_status' => 'pending', 'shopee_status' => 'Pending', 'order_amount_vnd' => 129000, 'cashback_rate_percent' => 70, 'cashback_amount_vnd' => 14000, 'ordered_at' => now()->subDay()]);",
     "App\\Models\\CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'ORDER-SECOND-'.$device, 'order_id' => 'ORD-001', 'item_id' => '45364504029', 'item_name' => 'Cáp sạc thử nghiệm', 'payout_status' => 'ready', 'shopee_status' => 'Completed', 'order_amount_vnd' => 90000, 'cashback_amount_vnd' => 9000, 'ordered_at' => now()->subDay()]);",
     "}",
     "App\\Models\\VoucherFeed::create(['source' => 'accesstrade', 'synced_at' => now(), 'items' => array_map(fn ($i) => ['id' => 'browser-voucher-'.$i, 'code' => 'BROWSER'.str_pad((string)$i, 2, '0', STR_PAD_LEFT), 'title' => $i === 30 ? 'Freeship toàn sàn' : '[Shop thử nghiệm] Giảm 50.000đ cho đơn tối thiểu 200.000đ', 'description' => 'Điều kiện thử nghiệm', 'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHours(2)->timestamp + $i, 'discount_value' => 50000, 'percentage_used' => 20, 'image_url' => in_array($i, [1, 25], true) ? 'https://example.test/voucher-artwork-'.$i.'.png' : null, 'source' => 'accesstrade'], range(1, 30))]);",
 ].join(' ')]);
 
-const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + port, '--no-reload'], { env, stdio: 'inherit' });
+const server = spawn('php', ['-S', '127.0.0.1:' + port, '-t', 'public', resolve('tests/browser/router.php')], { env, stdio: 'inherit' });
 server.on('exit', (code) => { process.exitCode = code || 0; });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill());
