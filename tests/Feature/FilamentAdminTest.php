@@ -10,6 +10,7 @@ use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Resources\PrivacyRequests\Pages\ManagePrivacyRequests;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
@@ -22,6 +23,7 @@ use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
+use App\Models\PrivacyRequest;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
@@ -249,6 +251,10 @@ class FilamentAdminTest extends TestCase
         $adminUrls = [
             '/admin/manage-settings',
             '/admin/import-shopee-report',
+            '/admin/addlivetag-tools',
+            '/admin/analytics',
+            '/admin/privacy-requests',
+            '/admin/seo-center',
             '/admin/affiliate-accounts',
             '/admin/converted-links',
             "/admin/converted-links/{$link->id}",
@@ -295,6 +301,41 @@ class FilamentAdminTest extends TestCase
         $this->assertFalse(CashbackOrderResource::canEdit($order));
         $this->assertFalse(WithdrawalResource::canCreate());
         $this->assertFalse(WithdrawalResource::canEdit($withdrawal));
+    }
+
+    public function test_privacy_request_table_can_be_searched_by_reference_and_filtered_by_status(): void
+    {
+        $received = PrivacyRequest::create([
+            'reference' => '11111111-1111-4111-8111-111111111111',
+            'user_id' => $this->member->id,
+            'kind' => 'access',
+            'status' => 'received',
+            'message' => 'Please provide a copy of my data.',
+            'response_due_at' => now()->addDays(2),
+        ]);
+
+        $reviewing = PrivacyRequest::create([
+            'reference' => '22222222-2222-4222-8222-222222222222',
+            'user_id' => $this->member->id,
+            'kind' => 'correct',
+            'status' => 'reviewing',
+            'message' => 'Please correct my account details.',
+            'response_due_at' => now()->addDays(2),
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManagePrivacyRequests::class)
+            ->assertOk()
+            ->assertCanSeeTableRecords([$received, $reviewing])
+            ->filterTable('status', 'received')
+            ->assertCanSeeTableRecords([$received])
+            ->assertCanNotSeeTableRecords([$reviewing]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManagePrivacyRequests::class)
+            ->searchTable($reviewing->reference)
+            ->assertCanSeeTableRecords([$reviewing])
+            ->assertCanNotSeeTableRecords([$received]);
     }
 
     public function test_manage_settings_page_persists_changes_to_app_settings(): void

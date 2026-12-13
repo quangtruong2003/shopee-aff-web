@@ -7,20 +7,20 @@
                 </x-filament::button>
             </x-filament::section>
         @else
-            <div class="alt-tabs" role="tablist" aria-label="Công cụ AddLiveTag">
-                <button type="button" role="tab" wire:click="setTab('market')"
+            <div class="alt-tabs" role="group" aria-label="Công cụ AddLiveTag">
+                <button type="button" wire:click="setTab('market')"
                     class="alt-tab {{ $activeTab === 'market' ? 'is-active' : '' }}"
-                    aria-selected="{{ $activeTab === 'market' ? 'true' : 'false' }}">
+                    aria-pressed="{{ $activeTab === 'market' ? 'true' : 'false' }}">
                     Phân tích thị trường
                 </button>
-                <button type="button" role="tab" wire:click="setTab('live')"
+                <button type="button" wire:click="setTab('live')"
                     class="alt-tab {{ $activeTab === 'live' ? 'is-active' : '' }}"
-                    aria-selected="{{ $activeTab === 'live' ? 'true' : 'false' }}">
+                    aria-pressed="{{ $activeTab === 'live' ? 'true' : 'false' }}">
                     Gợi ý giỏ Shopee Live
                 </button>
-                <button type="button" role="tab" wire:click="setTab('batch')"
+                <button type="button" wire:click="setTab('batch')"
                     class="alt-tab {{ $activeTab === 'batch' ? 'is-active' : '' }}"
-                    aria-selected="{{ $activeTab === 'batch' ? 'true' : 'false' }}">
+                    aria-pressed="{{ $activeTab === 'batch' ? 'true' : 'false' }}">
                     Tra cứu hàng loạt (Batch 100)
                 </button>
             </div>

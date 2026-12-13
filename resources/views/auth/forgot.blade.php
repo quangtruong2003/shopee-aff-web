@@ -9,7 +9,7 @@
             <x-auth-field id="forgot_email" name="email" label="Email" type="email" autocomplete="email" />
             <button class="btn btn-primary w-full" type="submit">Gửi liên kết đặt lại mật khẩu</button>
         </form>
-    @else<p class="auth-notice">Dịch vụ gửi email chưa khả dụng. Hãy đăng nhập bằng Google hoặc Telegram đã liên kết, hoặc liên hệ hỗ trợ.</p>@endif
+    @else<p class="auth-notice" role="status">Dịch vụ gửi email chưa khả dụng. Hãy đăng nhập bằng Google hoặc Telegram đã liên kết, hoặc liên hệ hỗ trợ.</p>@endif
     <p class="auth-switch"><a href="{{ route('login') }}" class="text-link">Quay lại đăng nhập</a></p>
 </section>
 @endsection

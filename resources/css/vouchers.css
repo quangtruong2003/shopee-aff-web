@@ -24,7 +24,7 @@
 .voucher-source-warning { color:var(--warning); font-size:.8rem; margin-bottom:12px; line-height:1.5; }
 .voucher-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start; container-type:inline-size; }
 .voucher-ticket {
-    --ticket-color:#ee4d2d;
+    --ticket-color:var(--primary);
     display:grid;
     grid-template-columns:22% minmax(0,1fr) 84px;
     align-items:center;
@@ -34,8 +34,9 @@
     border:1px solid var(--border);
     background:var(--card);
     box-shadow:0 2px 5px rgb(0 0 0 / .07);
+    transition:border-color 140ms, box-shadow 140ms;
 }
-.voucher-ticket[data-category="shipping"] { --ticket-color:#008779; }
+.voucher-ticket[data-category="shipping"] { --ticket-color:#00796b; }
 .voucher-ticket[data-category="vip"] { --ticket-color:#9a4422; }
 .voucher-ticket[data-type="coin"] { --ticket-color:#b35c00; }
 .voucher-ticket[data-status="expired"] { --ticket-color:#78716c; }
@@ -75,7 +76,6 @@
 .voucher-code { font-weight:650; user-select:text; font-size:.875rem; }
 .voucher-ticket-compact .voucher-code { font-size:1rem; }
 .voucher-ticket-action .voucher-copy-btn { min-height:44px; padding:5px; border-radius:2px; border:1px solid var(--primary); color:var(--primary); font-size:.8rem; line-height:1.25; white-space:normal; }
-.voucher-ticket-action .voucher-copy-btn:hover { background:var(--accent); }
 .voucher-copy-btn:disabled { opacity:.55; }
 .voucher-disabled { color:var(--muted-foreground); font-size:.75rem; }
 [data-voucher-terms-enhanced] .voucher-terms, .voucher-terms-trigger { display:none; }
@@ -85,14 +85,13 @@
     gap:4px;
     width:fit-content;
     max-width:100%;
-    min-height:36px;
+    min-height:44px;
     color:#24599c;
     cursor:pointer;
     font-size:.8rem;
     font-weight:600;
     list-style:none;
 }
-.voucher-terms-trigger:hover, .voucher-terms summary:hover { text-decoration:underline; }
 .voucher-terms summary::-webkit-details-marker { display:none; }
 .voucher-terms .ui-icon, .voucher-terms-trigger .ui-icon { width:16px; height:16px; }
 .voucher-terms[open] summary .ui-icon { transform:rotate(180deg); }
@@ -152,6 +151,12 @@ html:has(.voucher-terms-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter:
 .voucher-error { padding:10px 0; color:var(--muted-foreground); font-size:.8rem; display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .voucher-skeleton-title { height:24px; width:80%; }
 [data-voucher-skeleton] .voucher-brand-icon { background:var(--muted); }
+@media (hover:hover) {
+    .voucher-ticket:hover { border-color:var(--input); box-shadow:0 3px 10px rgb(28 25 23 / .08); }
+    .voucher-ticket-action .voucher-copy-btn:hover { background:var(--accent); color:var(--accent-foreground); }
+    .voucher-terms-trigger:hover, .voucher-terms summary:hover { text-decoration:underline; }
+}
+.voucher-ticket:focus-within { border-color:var(--ring); box-shadow:0 0 0 3px rgb(190 58 35 / .12); }
 @media (min-width:768px) { .voucher-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width:900px) {
     .voucher-ticket { gap:8px; padding-right:8px; grid-template-columns:23% minmax(0,1fr) 68px; min-height:100px; }
@@ -169,3 +174,4 @@ html:has(.voucher-terms-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter:
     .voucher-search .btn { padding-inline:10px; }
 }
 @media (max-width:359px) { .voucher-search { grid-template-columns:1fr 1fr; } .voucher-search .btn { grid-column:1/-1; } }
+@media (prefers-reduced-motion:reduce) { .voucher-ticket { transition:none; } }

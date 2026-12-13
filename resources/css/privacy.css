@@ -1,9 +1,10 @@
-.privacy-card,.privacy-dialog{background:var(--card);color:var(--foreground);border:1px solid var(--input);border-radius:6px;padding:20px;display:grid;gap:12px;box-shadow:0 5px 22px rgb(28 25 23 / .10);font-size:.84rem;line-height:1.55}
+.privacy-card,.privacy-dialog{background:var(--card);color:var(--foreground);border:1px solid var(--input);border-radius:6px;padding:20px;display:grid;gap:12px;box-shadow:0 5px 22px rgb(28 25 23 / .10);font-size:.875rem;line-height:1.6}
 .privacy-card{position:fixed;right:24px;bottom:24px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:min(380px,calc(100% - 48px));z-index:45;animation:privacy-enter .18s ease-out;max-height:calc(100dvh - 48px);overflow:auto}
 .privacy-card[hidden],.privacy-dialog:not([open]){display:none!important}
-.privacy-card-heading{display:flex;align-items:center;gap:12px}
+.privacy-card-heading{display:flex;align-items:flex-start;gap:12px}
 .privacy-card-heading h2{font-size:1rem;line-height:1.4;font-weight:650}
-.privacy-card-heading p,.privacy-secondary,.privacy-setting p{font-size:.77rem;color:var(--muted-foreground)}
+.privacy-card-heading p,.privacy-secondary,.privacy-setting p{font-size:.8rem;color:var(--muted-foreground)}
+.privacy-card>p:first-of-type{font-size:.9rem;line-height:1.65}
 .privacy-shield{display:grid;place-items:center;width:40px;height:40px;background:var(--muted);border:1px solid var(--border);border-radius:6px;flex:none}
 .privacy-shield svg{width:22px;height:22px}
 .privacy-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -11,12 +12,16 @@
 .privacy-dialog{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
 .privacy-dialog::backdrop{background:rgb(28 25 23 / .32)}
 .privacy-close{margin-left:auto;flex:none;width:44px;padding:0}
-.privacy-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding-top:12px}
+.privacy-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding-block:12px}
 .privacy-setting strong{font-weight:600}.privacy-setting>span{font-size:.75rem;white-space:nowrap;color:var(--muted-foreground)}
 .privacy-setting input{width:22px;height:22px;accent-color:var(--primary);flex:none}
+.privacy-dialog label.privacy-setting{cursor:pointer}
+.privacy-card :is(button,a):focus-visible,.privacy-dialog :is(button,a,input):focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.privacy-card .btn,.privacy-dialog .btn{transition:transform 140ms ease}
+.privacy-card .btn:active:not(:disabled),.privacy-dialog .btn:active:not(:disabled){transform:scale(.98)}
 @keyframes privacy-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:767px){.privacy-card{right:12px;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;padding:16px;max-height:calc(100dvh - 24px)}}
-@media(prefers-reduced-motion:reduce){.privacy-card{animation:none}}
+@media(prefers-reduced-motion:reduce){.privacy-card{animation:none}.privacy-card .btn,.privacy-dialog .btn{transition:none}.privacy-card .btn:active:not(:disabled),.privacy-dialog .btn:active:not(:disabled){transform:none}}
 
 body:has(.site-menu[data-open]) .privacy-card,body:has(dialog[open]) .privacy-card{display:none!important}
 @media(max-width:767px){body:has(input:not([type=checkbox]):not([type=radio]):focus,textarea:focus,select:focus) .privacy-card{display:none!important}}

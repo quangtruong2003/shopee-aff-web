@@ -1,4 +1,3 @@
-import { renderHistoryView } from './price-history-chart';
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
 
@@ -10,6 +9,32 @@ function reveal(element) {
     if (!reducedMotion.matches) {
         element.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160, easing: 'ease-out' });
     }
+}
+
+function showImageFallback(image) {
+    image.hidden = true;
+    const placeholder = image.nextElementSibling;
+    if (placeholder?.hasAttribute('data-image-placeholder')) placeholder.hidden = false;
+}
+
+function initImageFallbacks() {
+    document.addEventListener('error', (event) => {
+        if (event.target instanceof HTMLImageElement && event.target.hasAttribute('data-image-fallback')) {
+            showImageFallback(event.target);
+        }
+    }, true);
+    for (const image of document.querySelectorAll('img[data-image-fallback]')) {
+        if (image.complete && !image.naturalWidth) showImageFallback(image);
+    }
+}
+
+function setFieldFeedback(feedback, message = '') {
+    feedback.textContent = message;
+    feedback.hidden = !message;
+    if (!feedback.id) return;
+    const control = feedback.closest('form')?.querySelector(`[aria-describedby~="${CSS.escape(feedback.id)}"]`);
+    control?.setAttribute('aria-invalid', String(Boolean(message)));
+    return control;
 }
 
 export function stripVietnameseDiacritics(value) {
@@ -1421,7 +1446,14 @@ function initProfileWorkspace() {
     profileWorkspace={allowLeave,currentUrl:()=>current,pop(target){if(!allowLeave()){history.pushState(null,'',current);return;}navigate(target,{push:false,force:true});}};
     window.addEventListener('beforeunload',event=>{if(dirty()||saving){event.preventDefault();event.returnValue='';}},{signal});
     signal.addEventListener('abort',()=>{request?.abort();resetBank();},{once:true});
-    root.addEventListener('input',event=>{const form=event.target.closest('[data-profile-dirty]');if(form)syncForm(form);});
+    root.addEventListener('input', event => {
+        const control = event.target;
+        const form = control.closest('[data-profile-form]');
+        if (!form) return;
+        const feedback = form.querySelector(`[data-profile-error="${CSS.escape(control.name ?? '')}"]:not([hidden])`);
+        if (feedback) setFieldFeedback(feedback);
+        if (form.matches('[data-profile-dirty]')) syncForm(form);
+    });
     root.addEventListener('change',event=>{const form=event.target.closest('[data-profile-dirty]');if(form)syncForm(form);if(event.target.matches('[data-profile-show-password]'))for(const input of form.querySelectorAll('[autocomplete="new-password"]'))input.type=event.target.checked?'text':'password';});
     root.addEventListener('reset',event=>{const form=event.target;if(form.matches('[data-profile-dirty]'))setTimeout(()=>syncForm(form),0);});
     root.addEventListener('click',async event=>{
@@ -1451,12 +1483,34 @@ function initProfileWorkspace() {
         const buttons=[...form.querySelectorAll('button[type="submit"]')];
         buttons.forEach(btn=>btn.disabled=true);
         showNotice('');
-        for(const field of form.querySelectorAll('[data-profile-error]')){field.hidden=true;field.textContent='';}
+        for (const field of form.querySelectorAll('[data-profile-error]')) setFieldFeedback(field);
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:new FormData(form)});
             const payload=await response.json();
             if(!response.ok){
-                for(const [key,errors] of Object.entries(payload.errors||{})){const field=[...form.querySelectorAll('[data-profile-error]')].find(node=>node.dataset.profileError===key);if(field){field.textContent=errors[0];field.hidden=false;}else {const fieldName=key==='password' && errors[0].includes('khớp')?'password_confirmation':key;const input=[...form.querySelectorAll('[data-auth-field]')].find(node=>node.dataset.authField===fieldName);if(input){input.dataset.invalid='true';input.querySelector('input').setAttribute('aria-invalid','true');const msg=input.querySelector('[data-auth-error]');msg.textContent=errors[0];msg.hidden=false;}}}
+                let firstInvalid;
+                for (const [key, errors] of Object.entries(payload.errors || {})) {
+                    const field = form.querySelector(`[data-profile-error="${CSS.escape(key)}"]`);
+                    if (field) {
+                        const control = setFieldFeedback(field, errors[0]);
+                        firstInvalid ??= control;
+                        continue;
+                    }
+                    const name = key === 'password' && errors[0].includes('khớp') ? 'password_confirmation' : key;
+                    const authField = form.querySelector(`[data-auth-field="${CSS.escape(name)}"]`);
+                    if (!authField) continue;
+                    authField.dataset.invalid = 'true';
+                    const control = authField.querySelector('input');
+                    control.setAttribute('aria-invalid', 'true');
+                    const message = authField.querySelector('[data-auth-error]');
+                    message.textContent = errors[0];
+                    message.hidden = false;
+                    firstInvalid ??= control;
+                }
+                if (firstInvalid) {
+                    firstInvalid.focus();
+                    return;
+                }
                 throw new Error(Object.values(payload.errors||{}).flat()[0]||payload.message||'Không thể lưu thay đổi.');
             }
             if(payload.csrf){document.querySelector('meta[name="csrf-token"]').content=payload.csrf;for(const token of document.querySelectorAll('input[name="_token"]'))token.value=payload.csrf;}
@@ -1467,7 +1521,12 @@ function initProfileWorkspace() {
             if(payload.telegram_url){const box=region.querySelector('[data-profile-telegram-link]');box.hidden=false;box.querySelector('[data-profile-telegram-url]').href=payload.telegram_url;form.remove();showNotice(payload.message);return;}
             showNotice(payload.message);
             await navigate(new URL(payload.url),{force:true,focus:false});
-        }catch(error){showNotice(error.message||'Kết nối gián đoạn. Kiểm tra trạng thái trước khi thử lại.',true);}
+        } catch (error) {
+            const message = error instanceof TypeError || error instanceof SyntaxError
+                ? 'Kết nối gián đoạn. Hãy làm mới mục cài đặt trước khi thử lại.'
+                : error.message;
+            showNotice(message, true);
+        }
         finally{saving=false;if(form.isConnected){if(form.matches('[data-profile-dirty]'))syncForm(form);else buttons.forEach(btn=>btn.disabled=false);}}
     });
     initForms();
@@ -1855,6 +1914,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         const homeShell = destination.pathname === '/' && main.querySelector('[data-page-skeleton="converter"]');
         const openFaq = homeShell ? Array.from(homeShell.querySelectorAll('.faq-item'), item => item.open) : [];
         const focusedFaq = homeShell ? Array.from(homeShell.querySelectorAll('.faq-item summary')).indexOf(document.activeElement) : -1;
+        const guideOpen = homeShell && homeShell.querySelector('[data-cashback-guide-dialog]')?.open;
         if (homeShell && historyMode === 'push') scroll = window.scrollY;
         main.replaceChildren(...Array.from(nextMain.childNodes, (node) => document.importNode(node, true)));
         if (homeShell) main.querySelectorAll('.faq-item').forEach((item, index) => { item.open = openFaq[index] === true; });
@@ -1878,7 +1938,8 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
         initPageContent();
         if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
-        if (focusedFaq >= 0) main.querySelectorAll('.faq-item summary')[focusedFaq]?.focus({ preventScroll: true });
+        if (guideOpen) main.querySelector('[data-cashback-guide-dialog]')?.showModal();
+        else if (focusedFaq >= 0) main.querySelectorAll('.faq-item summary')[focusedFaq]?.focus({ preventScroll: true });
         else main.focus({ preventScroll: true });
         const anchor = target.hash && destination.pathname === target.pathname ? document.getElementById(decodeHash(target.hash)) : null;
         if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -2114,6 +2175,8 @@ function initConverter() {
     const historyPanel = field('resultHistoryPanel');
     const historyLoading = field('historyLoading');
     const historyFeedback = field('historyFeedback');
+    const historyFeedbackText = field('historyFeedbackText');
+    const historyRetry = field('historyRetry');
     const historyContent = field('historyContent');
     const historyKpis = field('historyKpis');
     const historyReadout = field('historyReadout');
@@ -2123,6 +2186,14 @@ function initConverter() {
     let historyDays = 90;
     let historyMetric = 'price';
     let historyController = null;
+
+    function showHistoryFeedback(message, retry = false) {
+        historyLoading.hidden = true;
+        historyContent.hidden = true;
+        historyFeedback.hidden = false;
+        historyFeedbackText.textContent = message;
+        historyRetry.hidden = !retry;
+    }
 
     function resetHistoryPanel(itemId, autoOpen = false) {
         if (!historyWrap || !historyToggle || !historyPanel) return;
@@ -2148,44 +2219,8 @@ function initConverter() {
         const reqType = canComm && historyMetric === 'commission' ? 'both' : 'price';
         const cacheKey = `${itemId}:${historyDays}:${reqType}`;
 
-        const renderPayload = (payload) => {
-            historyLoading.hidden = true;
-            if (!payload.ok) {
-                historyContent.hidden = true;
-                historyFeedback.hidden = false;
-                historyFeedback.textContent = payload.error || 'Chưa tải được dữ liệu lịch sử.';
-                return;
-            }
-            const rendered = renderHistoryView(
-                {
-                    kpisEl: historyKpis,
-                    readoutEl: historyReadout,
-                    chartHostEl: historyChartHost,
-                    footnoteEl: historyFootnote,
-                },
-                payload,
-                historyMetric,
-            );
-            if (!rendered) {
-                historyContent.hidden = true;
-                historyFeedback.hidden = false;
-                historyFeedback.textContent = historyMetric === 'commission'
-                    ? 'Chưa có dữ liệu lịch sử hoa hồng trong khoảng thời gian này.'
-                    : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.';
-                return;
-            }
-            historyFeedback.hidden = true;
-            historyContent.hidden = false;
-        };
-
-        historyController?.abort();
-        historyController = null;
-        if (historyCache.has(cacheKey)) {
-            renderPayload(historyCache.get(cacheKey));
-            return;
-        }
-
         const controller = new AbortController();
+        historyController?.abort();
         historyController = controller;
         historyFeedback.hidden = true;
         historyContent.hidden = true;
@@ -2194,31 +2229,68 @@ function initConverter() {
         historyLoading.querySelectorAll('[data-history-loading-label]').forEach((label, index) => { label.textContent = labels[index]; });
 
         try {
+            let data = historyCache.get(cacheKey);
             const url = new URL(tpl.replace('__ITEM__', encodeURIComponent(itemId)), window.location.origin);
             url.searchParams.set('days', String(historyDays));
             if (reqType === 'both') url.searchParams.set('type', 'both');
-            const res = await fetch(url, {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                signal: controller.signal,
-            });
-            const data = await res.json().catch(() => ({ ok: false, error: 'Phản hồi không hợp lệ.' }));
+            const [{ renderHistoryView }, response] = await Promise.all([
+                import('./price-history-chart'),
+                data ? null : fetch(url, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: controller.signal,
+                }),
+            ]);
             if (historyController !== controller) return;
-            if (data.ok) historyCache.set(cacheKey, data);
-            renderPayload(data);
-        } catch {
-            if (historyController !== controller || controller.signal.aborted) return;
+            if (response) {
+                data = await response.json();
+                if (historyController !== controller) return;
+                if (!response.ok || !data.ok) {
+                    showHistoryFeedback(data.error || 'Chưa tải được dữ liệu lịch sử.', true);
+                    return;
+                }
+                historyCache.set(cacheKey, data);
+                if (historyCache.size > 24) historyCache.delete(historyCache.keys().next().value);
+            }
+
+            const rendered = renderHistoryView(
+                {
+                    kpisEl: historyKpis,
+                    readoutEl: historyReadout,
+                    chartHostEl: historyChartHost,
+                    footnoteEl: historyFootnote,
+                },
+                data,
+                historyMetric,
+            );
+            if (!rendered) {
+                showHistoryFeedback(historyMetric === 'commission'
+                    ? 'Chưa có dữ liệu lịch sử hoa hồng trong khoảng thời gian này.'
+                    : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.');
+                return;
+            }
             historyLoading.hidden = true;
-            historyContent.hidden = true;
-            historyFeedback.hidden = false;
-            historyFeedback.textContent = 'Không thể tải lịch sử giá lúc này. Hãy thử lại sau.';
+            historyContent.hidden = false;
+        } catch {
+            if (historyController === controller) showHistoryFeedback('Không thể tải dữ liệu lịch sử lúc này.', true);
+        } finally {
+            controller.abort();
+            if (historyController === controller) historyController = null;
         }
     }
 
+    historyRetry?.addEventListener('click', () => {
+        historyToggle.focus({ preventScroll: true });
+        loadHistory();
+    });
     historyToggle?.addEventListener('click', () => {
         const opening = historyPanel.hidden;
         historyPanel.hidden = !opening;
         historyToggle.setAttribute('aria-expanded', String(opening));
         if (opening) loadHistory();
+        else {
+            historyController?.abort();
+            historyController = null;
+        }
     });
 
     historyPanel?.querySelectorAll('[data-history-days]').forEach((btn) => {
@@ -2489,22 +2561,19 @@ function initConverter() {
 }
 
 function initCashbackGuide() {
-    for (const link of document.querySelectorAll('[data-cashback-guide]')) {
-        link.addEventListener('click', async (event) => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            if (link.dataset.loading === 'true') return;
-            link.dataset.loading = 'true';
-            try {
-                const { openCashbackGuide } = await import('./cashback-guide');
-                if (link.isConnected) openCashbackGuide(link);
-            } catch {
-                if (link.isConnected) window.location.hash = link.hash;
-            } finally {
-                delete link.dataset.loading;
-            }
-        });
-    }
+    const link = document.querySelector('[data-cashback-guide]');
+    const dialog = document.querySelector('[data-cashback-guide-dialog]');
+    if (!link || typeof dialog?.showModal !== 'function') return;
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.addEventListener('click', (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (!dialog.open) {
+            dialog.showModal();
+            reveal(dialog);
+        }
+    });
+    dialog.addEventListener('close', () => link.focus({ preventScroll: true }));
 }
 
 function initBankPickers(signal = pageLifecycle.signal) {
@@ -2852,7 +2921,7 @@ function initWithdrawalFlow() {
     const otpCountdown = root.querySelector('[data-wallet-otp-countdown]');
     let otpTimer = null;
     let otpCooldownEnds = 0;
-    let otpSending = false;
+    let otpRequest = null;
     const detail = root.querySelector('[data-wallet-detail-dialog]');
     const detailBody = root.querySelector('[data-wallet-detail-body]');
     const storageKey = 'wallet-request:' + root.dataset.userId;
@@ -2880,8 +2949,7 @@ function initWithdrawalFlow() {
     rememberPending(pending);
     syncWalletBalance();
     function errorText(element, message) {
-        element.textContent = message || '';
-        element.hidden = !message;
+        setFieldFeedback(element, message || '');
     }
     async function post(url, data, signal) {
         const response = await fetch(url, {
@@ -2905,6 +2973,8 @@ function initWithdrawalFlow() {
         otpSendButton.textContent = 'Gửi mã';
     }
     function resetOtp() {
+        otpRequest?.abort();
+        otpRequest = null;
         stopOtpCountdown();
         otpCooldownEnds = 0;
         if (otpInput) otpInput.value = '';
@@ -2927,22 +2997,27 @@ function initWithdrawalFlow() {
         otpTimer = setInterval(tick, 1000);
     }
     async function requestOtp() {
-        if (!confirmation || otpSending || Date.now() < otpCooldownEnds) return;
-        otpSending = true;
+        if (!confirmation || otpRequest || Date.now() < otpCooldownEnds) return;
+        const controller = new AbortController();
+        otpRequest = controller;
         otpSendButton.disabled = true;
         otpSendButton.textContent = 'Đang gửi…';
         errorText(otpError, '');
         try {
-            const result = await post(root.dataset.otpUrl, {confirmation: confirmation.token});
+            const result = await post(root.dataset.otpUrl, {confirmation: confirmation.token}, controller.signal);
+            if (otpRequest !== controller || !panel.open) return;
             if (otpHint && result.masked_email) otpHint.textContent = 'Mã đã được gửi tới ' + result.masked_email + '. Nhập mã 6 số để xác nhận rút tiền.';
             startOtpCountdown(Number(result.resend_after) || 60);
             otpInput?.focus();
         } catch (error) {
+            if (otpRequest !== controller || !panel.open) return;
             const fieldError = error.fields?.otp?.[0];
             errorText(otpError, fieldError || error.message || 'Không gửi được mã xác thực. Vui lòng thử lại.');
             otpSendButton.disabled = false;
             otpSendButton.textContent = 'Gửi mã';
-        } finally { otpSending = false; }
+        } finally {
+            if (otpRequest === controller) otpRequest = null;
+        }
     }
     otpSendButton?.addEventListener('click', requestOtp);
     otpInput?.addEventListener('input', () => {
@@ -2998,6 +3073,7 @@ function initWithdrawalFlow() {
     });
     root.addEventListener('wallet:changing',() => {closePanel();if(detail.open)detail.close();});
     pageLifecycle.signal.addEventListener('abort',() => {
+        resetOtp();
         formRequest?.abort();detailRequest?.abort();pickerController?.abort();
         if (panel.open) panel.close();
         if (detail.open) detail.close();
@@ -3018,6 +3094,12 @@ function initWithdrawalFlow() {
             button.disabled = !valid || !!pending || previewing;
         }
         amount.addEventListener('input',update);
+        form.addEventListener('input', event => {
+            const name = event.target.name;
+            if (!name || name === 'amount_vnd') return;
+            const feedback = form.querySelector(`[data-wallet-error="${CSS.escape(name)}"]:not([hidden])`);
+            if (feedback) setFieldFeedback(feedback);
+        });
         form.querySelectorAll('[data-fill-amount]').forEach(btn=>btn.addEventListener('click',()=>{amount.value=btn.dataset.fillAmount;update();amount.focus();}));
         form.querySelector('[data-wallet-change-bank]')?.addEventListener('click',()=> {
             form.querySelector('[data-wallet-saved]').hidden=true;
@@ -3036,6 +3118,7 @@ function initWithdrawalFlow() {
             button.disabled=true;button.textContent='Đang kiểm tra…';
             const controller=new AbortController();
             formRequest=controller;
+            let firstInvalid;
             try {
                 const result=await post(root.dataset.previewUrl,data,controller.signal);
                 if(formRequest!==controller||!panel.open)return;
@@ -3050,14 +3133,18 @@ function initWithdrawalFlow() {
                 if(controller.signal.aborted)return;
                 errorText(form.querySelector('[data-wallet-form-error]'),error.message || 'Không thể kiểm tra lệnh rút.');
                 for(const [name,messages] of Object.entries(error.fields||{})){
-                    const field=[...form.querySelectorAll('[data-wallet-error]')].find(n=>n.dataset.walletError===name);
-                    if(field)errorText(field,messages[0]);
+                    const field = form.querySelector(`[data-wallet-error="${CSS.escape(name)}"]`);
+                    if (field) {
+                        const control = setFieldFeedback(field, messages[0]);
+                        firstInvalid ??= control;
+                    }
                     if(name.startsWith('bank_')){form.querySelector('[data-wallet-bank-fields]').hidden=false;const saved=form.querySelector('[data-wallet-saved]');if(saved)saved.hidden=true;}
                 }
             }finally{
                 if(formRequest===controller)formRequest=null;
                 previewing=false;form.inert=false;form.removeAttribute('aria-busy');
                 button.textContent='Kiểm tra lệnh rút';update(false);
+                firstInvalid?.focus();
             }
         });
         update();
@@ -3323,36 +3410,41 @@ function initDealsWorkspace() {
             return;
         }
         const key = item + ':' + previewDays;
-        const render = (data) => {
-            loading.hidden = true;
-            const ok = data.ok && renderHistoryView({ kpisEl: panel('kpis'), readoutEl: panel('readout'), chartHostEl: panel('chart'), footnoteEl: panel('footnote') }, data, 'price');
-            content.hidden = !ok;
-            feedback.hidden = Boolean(ok);
-            feedback.textContent = ok ? '' : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.';
-        };
-        if (historyCache.has(key)) { render(historyCache.get(key)); return; }
         loading.hidden = false;
         content.hidden = true;
         feedback.hidden = true;
         const request = new AbortController();
         historyRequest = request;
         try {
+            let data = historyCache.get(key);
             const url = new URL(preview.dataset.historyUrl.replace('__ITEM__', encodeURIComponent(item)), location.origin);
             url.searchParams.set('days', String(previewDays));
-            const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
-            if (!response.ok) throw new Error('history');
-            const data = await response.json();
-            if (historyRequest !== request || request.signal.aborted) return;
-            if (data.ok) {
+            const [{ renderHistoryView }, response] = await Promise.all([
+                import('./price-history-chart'),
+                data ? null : fetch(url, { signal: request.signal, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }),
+            ]);
+            if (historyRequest !== request) return;
+            if (response) {
+                if (!response.ok) throw new Error('history');
+                data = await response.json();
+                if (historyRequest !== request) return;
+                if (!data.ok) throw new Error('history');
                 historyCache.set(key, data);
                 if (historyCache.size > 24) historyCache.delete(historyCache.keys().next().value);
             }
-            render(data);
+            const rendered = renderHistoryView({ kpisEl: panel('kpis'), readoutEl: panel('readout'), chartHostEl: panel('chart'), footnoteEl: panel('footnote') }, data, 'price');
+            loading.hidden = true;
+            content.hidden = !rendered;
+            feedback.hidden = rendered;
+            feedback.textContent = rendered ? '' : 'Chưa có dữ liệu lịch sử giá trong khoảng thời gian này.';
         } catch {
             if (historyRequest !== request || request.signal.aborted) return;
             loading.hidden = true;
             feedback.hidden = false;
             feedback.textContent = 'Không thể tải lịch sử giá. Hãy chọn lại khoảng thời gian để thử lại.';
+        } finally {
+            request.abort();
+            if (historyRequest === request) historyRequest = null;
         }
     }
 
@@ -3590,6 +3682,7 @@ function boot() {
             window.location.reload();
         }
     });
+    initImageFallbacks();
     initAnalytics();
     initInternalAnalytics();
     initSiteMenu();

@@ -286,10 +286,12 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     latestLabel.textContent = isCommission ? formatPct(latest.val) : formatVnd(latest.val);
     svg.append(latestLabel, crosshair, activeDot);
 
-    let activeIndex = coords.length - 1;
+    let activeIndex = -1;
 
     function selectIndex(idx) {
-        activeIndex = Math.max(0, Math.min(coords.length - 1, idx));
+        const nextIndex = Math.max(0, Math.min(coords.length - 1, idx));
+        if (nextIndex === activeIndex) return;
+        activeIndex = nextIndex;
         const pt = coords[activeIndex];
         crosshair.setAttribute('x1', pt.x.toFixed(1));
         crosshair.setAttribute('x2', pt.x.toFixed(1));

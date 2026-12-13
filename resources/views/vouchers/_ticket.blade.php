@@ -22,10 +22,12 @@
 <article class="voucher-ticket{{ $compact ? ' voucher-ticket-compact' : '' }}" data-voucher-id="{{ $voucher['id'] }}" data-category="{{ $voucher['category'] }}" data-type="{{ ($voucher['coin_percentage'] ?? 0) > 0 ? 'coin' : 'discount' }}" data-status="{{ $voucher['status'] }}" data-voucher-refresh-at="{{ $boundaries ? min($boundaries) : '' }}" data-voucher-retain-until="{{ $voucher['retain_until'] }}" data-voucher-expires-at="{{ $expiresAt }}">
     <div class="voucher-brand-icon">
         <div class="voucher-brand-artwork">
-            <x-ui-icon :name="$icon" />
             @if (! empty($voucher['image_url']))
                 <img src="{{ $voucher['image_url'] }}" alt="" width="62" height="62" loading="lazy" decoding="async"
-                     referrerpolicy="no-referrer" onerror="this.hidden = true">
+                     referrerpolicy="no-referrer" data-image-fallback>
+                <span data-image-placeholder hidden aria-hidden="true"><x-ui-icon :name="$icon" /></span>
+            @else
+                <x-ui-icon :name="$icon" />
             @endif
         </div>
         <span>{{ $label }}</span>

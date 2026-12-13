@@ -77,7 +77,11 @@
             <div class="app-container site-menu-content">
                 <nav aria-label="Điều hướng di động" class="site-menu-nav">
                     @foreach ($navItems as [$icon, $label, $href, $active])
-                        <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
+                        <a href="{{ $href }}" @if ($active) aria-current="page" @endif>
+                            <span class="site-menu-icon"><x-ui-icon :name="$icon" /></span>
+                            <span>{{ $label }}</span>
+                            <x-ui-icon name="arrow" class="site-menu-arrow" />
+                        </a>
                     @endforeach
                 </nav>
                 <div class="site-menu-secondary">
@@ -85,9 +89,9 @@
                         <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Đăng nhập</a>
                         <a href="{{ route('register') }}" @if(request()->routeIs('register')) aria-current="page" @endif>Đăng ký</a>
                     @endguest
-                    @if ($supportUrl)
-                        <a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Hỗ trợ <x-ui-icon name="external" /></a>
-                    @endif
+                    <a href="{{ $supportUrl ?: route('seo.contact') }}" @if ($supportUrl) target="_blank" rel="noopener noreferrer" @endif>
+                        Hỗ trợ <x-ui-icon :name="$supportUrl ? 'external' : 'arrow'" />
+                    </a>
                 </div>
             </div>
         </div>

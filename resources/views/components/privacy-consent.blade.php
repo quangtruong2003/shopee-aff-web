@@ -1,6 +1,6 @@
-<section data-analytics-consent hidden class="privacy-card" aria-labelledby="privacy-consent-title">
+<section data-analytics-consent hidden class="privacy-card" aria-labelledby="privacy-consent-title" aria-describedby="privacy-consent-description">
     <header class="privacy-card-heading"><span class="privacy-shield"><x-ui-icon name="shield" /></span><div><h2 id="privacy-consent-title">Quyền riêng tư của bạn</h2><p>Thống kê truy cập tùy chọn</p></div><button type="button" class="btn btn-ghost privacy-close" data-analytics-dismiss aria-label="Tạm ẩn thông báo"><x-ui-icon name="close" /></button></header>
-    <p>Cho phép Google Analytics đo lường lượt truy cập và hiệu quả dịch vụ để cải thiện trải nghiệm của bạn.</p>
+    <p id="privacy-consent-description">Cho phép Google Analytics đo lường lượt truy cập và hiệu quả dịch vụ để cải thiện trải nghiệm của bạn.</p>
     <p class="privacy-secondary">Việc từ chối không ảnh hưởng đến chức năng hoàn tiền. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu thêm</a>.</p>
     <div class="privacy-actions"><button type="button" class="btn btn-secondary" data-analytics-choice="denied">Từ chối</button><button type="button" class="btn btn-secondary" data-analytics-choice="granted">Cho phép</button></div>
 </section>

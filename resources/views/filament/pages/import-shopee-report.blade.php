@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="shopee-admin-import">
         @if ($lastBatchSummary)
-            <div class="shopee-admin-import__batch-summary">
+            <div class="shopee-admin-import__batch-summary" role="status" aria-live="polite">
                 <div class="shopee-admin-import__batch-header">
                     <div>
                         <div class="shopee-admin-import__batch-title">
@@ -206,7 +206,7 @@
                 @endif
 
                 @if (! empty($errors))
-                    <div style="margin-bottom: 1.25rem; padding: 0.875rem 1rem; border-radius: 0.75rem; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.35);">
+                    <div role="alert" style="margin-bottom: 1.25rem; padding: 0.875rem 1rem; border-radius: 0.75rem; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.35);">
                         <div style="font-weight: 700; color: #dc2626; margin-bottom: 0.5rem;">
                             Phát hiện {{ count($errors) }} dòng lỗi (Cần khắc phục trước khi ghi vào hệ thống):
                         </div>
@@ -227,15 +227,15 @@
                             <table class="shopee-admin-import__preview-table" style="width: 100%; border-collapse: collapse; font-size: 0.8125rem; text-align: left;">
                                 <thead>
                                     <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.3); background: rgba(148, 163, 184, 0.08);">
-                                        <th style="padding: 0.625rem 0.75rem;">Dòng</th>
-                                        <th style="padding: 0.625rem 0.75rem;">Hành động</th>
-                                        <th style="padding: 0.625rem 0.75rem;">Mã đơn / Sản phẩm</th>
-                                        <th style="padding: 0.625rem 0.75rem;">Thành viên</th>
-                                        <th style="padding: 0.625rem 0.75rem;">TT Shopee</th>
-                                        <th style="padding: 0.625rem 0.75rem; text-align: right;">HH ròng</th>
-                                        <th style="padding: 0.625rem 0.75rem; text-align: right;">Tỷ lệ</th>
-                                        <th style="padding: 0.625rem 0.75rem; text-align: right;">Hoàn cũ → Mới</th>
-                                        <th style="padding: 0.625rem 0.75rem; text-align: right;">Delta</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Dòng</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Hành động</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Mã đơn / Sản phẩm</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Thành viên</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem;">TT Shopee</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">HH ròng</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Tỷ lệ</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Hoàn cũ → Mới</th>
+                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Delta</th>
                                     </tr>
                                 </thead>
                                 <tbody>

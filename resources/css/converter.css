@@ -17,23 +17,32 @@
     min-width: 0;
 }
 
-/* Neutral page header with Shopee brand accents. */
 .sp-conv-hero {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px 24px;
-    padding: 0 0 4px;
+    align-items: center;
+    gap: clamp(12px, 2vw, 18px);
     color: var(--foreground);
+}
+.sp-conv-hero-mark {
+    display: grid;
+    width: clamp(42px, 6vw, 56px);
+    aspect-ratio: 1;
+    flex: none;
+    place-items: center;
+    border: 1px solid #f3d4c8;
+    border-radius: var(--radius-lg);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-size: 1.35rem;
 }
 .sp-conv-hero-copy { min-width: 0; }
 .sp-conv-hero .page-title {
     color: var(--foreground);
-    font-size: clamp(1.6rem, 3vw, 2rem);
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
     line-height: 1.25;
     font-weight: 700;
     letter-spacing: -.035em;
+    text-wrap: pretty;
 }
 .sp-conv-hero .page-title span {
     color: var(--sp-orange-dark);
@@ -132,7 +141,7 @@
 .sp-input-tools { display: inline-flex; align-items: center; gap: 6px; }
 .sp-tool-btn {
     display: inline-flex;
-    min-height: 36px;
+    min-height: 44px;
     align-items: center;
     gap: 6px;
     padding: 0 10px;
@@ -484,7 +493,7 @@
 .result-history-toggle {
     display: flex;
     width: 100%;
-    min-height: 40px;
+    min-height: 44px;
     align-items: center;
     gap: 8px;
     padding: 0 0 8px;
@@ -540,6 +549,10 @@
     color: var(--primary);
     box-shadow: 0 1px 2px rgb(0 0 0 / .04);
 }
+@media (pointer: coarse) {
+    .history-chip { min-height: 44px; }
+}
+.converter-history-feedback { display: grid; justify-items: start; gap: 10px; }
 @media (hover: hover) {
     .history-chip:hover:not([aria-pressed="true"]) { background: var(--muted); color: var(--sp-ink); }
 }
@@ -836,7 +849,24 @@
 /* Accessible Guide Modal */
 .guide-steps { display: grid; gap: 14px; }
 .guide-steps li { display: grid; min-width: 0; grid-template-columns: 26px minmax(0, 1fr); align-items: start; gap: 10px; }
-.guide-dialog { inset: auto 12px 12px; max-height: calc(100dvh - 24px); overflow: auto; padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
+.guide-dialog {
+    position: fixed;
+    inset: auto 12px max(12px, env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px));
+    margin: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(16px, 4vw, 24px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    color: var(--foreground);
+}
+.guide-dialog[open] { display: grid; gap: 14px; }
+.guide-dialog::backdrop { background: rgb(28 25 23 / .45); }
+.guide-dialog form { justify-self: end; }
 
 @media (min-width: 560px) {
     .result-cashback-spotlight { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: 16px; }
@@ -890,7 +920,16 @@
 .converter-surface { padding: 0; }
 .sp-conv-card:has(.converter-result:not(.hidden):not([hidden])) { width: 100%; }
 .sp-conv-card .converter-error { width: min(100%, 800px); margin-inline: auto; }
-.sp-conv-form { width: min(100%, 800px); margin-inline: auto; }
+.sp-conv-form {
+    width: min(100%, 800px);
+    margin-inline: auto;
+    padding: clamp(14px, 2.5vw, 24px);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--sp-orange);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: 0 4px 16px rgb(69 40 26 / .05);
+}
 .sp-tool-btn { min-height: 44px; border: 0; background: transparent; }
 .sp-input-shell { gap: 4px; }
 .sp-input-shell:has([aria-invalid="true"]) { border-color: var(--destructive); }
@@ -918,5 +957,6 @@
 .converter-link-picker { display: grid; gap: 8px; margin-top: 8px; font-size: .875rem; }
 .converter-link-picker button { min-height: 44px; text-align: left; overflow-wrap: anywhere; }
 @media (min-width: 920px) {
-    .sp-conv-hero { justify-content: center; text-align: center; padding-top: 12px; }
+    .sp-conv-hero { justify-content: center; padding-top: 12px; }
+    .how-to-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 }

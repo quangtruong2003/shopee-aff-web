@@ -6,10 +6,11 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
+use App\Models\User;
 use App\Services\SeoConversionTracker;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
-use App\Services\WalletService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Illuminate\View\View;
 
 class LinkConverterController extends Controller
 {
-    public function index(Request $request, WalletService $walletService): View
+    public function index(Request $request): View
     {
         $settings = AppSetting::current();
         $user = $request->user();
@@ -33,40 +34,20 @@ class LinkConverterController extends Controller
             '',
         ];
 
-        $recentLinks = collect();
-        $eligibility = null;
-
-        if ($user !== null) {
-            $recentLinks = $user->convertedLinks()
-                ->latest('id')
-                ->limit(5)
-                ->get();
-            $eligibility = $walletService->getWithdrawalEligibility($user);
-        }
-
         return view('converter', [
             'appSetting' => $settings,
             'affiliateIdLocked' => $affiliateIdLocked,
-            'activeAccountName' => $activeAccount?->name,
             'defaultSubIds' => $defaultSubIds,
             'effectiveCashbackRate' => $user ? $user->effectiveCashbackRate($settings) : (int) $settings->default_cashback_rate,
-            'recentLinks' => $recentLinks,
-            'eligibility' => $eligibility,
-            'telegramBotUsername' => $settings->effectiveTelegramBotUsername(),
+            'recentLinks' => $user ? $this->latestLinks($user) : collect(),
             'dataApiConfigured' => $settings->isShopeeDataApiConfigured(),
         ]);
     }
 
     public function recentLinks(Request $request): View
     {
-        $recentLinks = $request->user()
-            ->convertedLinks()
-            ->latest('id')
-            ->limit(5)
-            ->get();
-
         return view('partials.recent-links', [
-            'recentLinks' => $recentLinks,
+            'recentLinks' => $this->latestLinks($request->user()),
             'isAdmin' => (bool) $request->user()->is_admin,
         ]);
     }
@@ -237,5 +218,14 @@ class LinkConverterController extends Controller
             ->route('converter.index')
             ->with('result', $publicResult)
             ->withInput();
+    }
+
+    /** @return Collection<int, ConvertedLink> */
+    private function latestLinks(User $user): Collection
+    {
+        return $user->convertedLinks()
+            ->latest('id')
+            ->limit(5)
+            ->get(['id', 'item_id', 'product_image', 'product_name', 'is_xtra', 'sub_id', 'affiliate_link', 'created_at']);
     }
 }
