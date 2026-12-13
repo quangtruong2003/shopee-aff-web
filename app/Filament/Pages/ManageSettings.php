@@ -306,6 +306,17 @@ class ManageSettings extends Page
                                     ->label('Bắt xác minh khi rút tiền (OTP / Google)')
                                     ->helperText('Bật (mặc định): Google xác minh lại qua Google, Telegram nhận OTP qua bot, email nhận OTP qua email. Tắt: rút không cần bước xác minh này.')
                                     ->inline(false),
+
+                                TextInput::make('session_lifetime_minutes')
+                                    ->label('Thời gian đăng nhập (phút)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1)
+                                    ->maxValue(525600)
+                                    ->suffix('phút')
+                                    ->required()
+                                    ->default(43200)
+                                    ->helperText('43200 phút = 30 ngày, tự gia hạn khi còn dùng. Chỉnh tại đây, không cần sửa env (SESSION_LIFETIME chỉ là dự phòng khi chưa có setting).'),
                             ]),
                     ]),
                     Tab::make('Google OAuth')->key('google')->schema([
@@ -1012,6 +1023,7 @@ class ManageSettings extends Page
             'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
             'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
             'withdrawal_otp_required' => (bool) ($state['withdrawal_otp_required'] ?? true),
+            'session_lifetime_minutes' => max(1, min(525600, (int) ($state['session_lifetime_minutes'] ?? 43200))),
         ]);
         $newResendKeys = [
             'primary' => $state['new_resend_primary_api_keys'] ?? [],
@@ -1081,6 +1093,7 @@ class ManageSettings extends Page
             'profile_reauth_required' => (bool) $setting->profile_reauth_required,
             'bank_cooldown_hours' => (int) ($setting->bank_cooldown_hours ?? 0),
             'withdrawal_otp_required' => $setting->withdrawal_otp_required === null ? true : (bool) $setting->withdrawal_otp_required,
+            'session_lifetime_minutes' => (int) ($setting->session_lifetime_minutes ?? 43200),
         ]);
     }
 }

@@ -290,7 +290,10 @@ class WalletHistoryTest extends TestCase
         AppSetting::current()->update(['profile_reauth_required' => false]);
         $user = User::factory()->create(['available_balance' => 200000, 'password' => null, 'google_id' => 'google-owner', 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $this->actingAs($user);
-        $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable()->assertJsonValidationErrors('reauth');
+        // Preview must pass without grant (step 2 shows Google button); submit without grant must fail.
+        $early = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('channel', 'google')->json();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $early['token']])->assertUnprocessable()->assertJsonValidationErrors('reauth');
+        $this->assertSame(0, $user->withdrawals()->count());
         app(ProfileSecurity::class)->grant(request(), 'bank');
         $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('channel', 'google')->assertJsonPath('otp_required', true)->json();
         $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertUnprocessable();
@@ -333,6 +336,12 @@ class WalletHistoryTest extends TestCase
         $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable();
         $this->travel(2)->hours();
         $this->postJson(route('wallet.preview'), $this->data())->assertOk();
+    }
+
+    public function test_session_lifetime_setting_wins_over_env(): void
+    {
+        AppSetting::current()->update(['session_lifetime_minutes' => 30]);
+        $this->assertSame(30, AppSetting::current()->sessionLifetimeMinutes());
     }
 
     public function test_withdrawal_otp_can_be_disabled_in_admin_settings(): void
