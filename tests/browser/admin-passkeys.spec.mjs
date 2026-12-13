@@ -45,6 +45,8 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toBeVisible();
     }
 
+    // The passkey nudge toast overlays the topbar trigger until it dismisses; wait it out before clicking.
+    await page.locator('.fi-no-notification').first().waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => {});
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
     const palette = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
     await expect(palette).toBeVisible();
