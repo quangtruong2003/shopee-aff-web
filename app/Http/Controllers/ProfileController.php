@@ -7,19 +7,15 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
-use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
-use App\Services\TransactionalEmail;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class ProfileController extends Controller
 {
@@ -29,17 +25,17 @@ class ProfileController extends Controller
         $settings = AppSetting::current();
         $section = $request->query('section');
         $section = in_array($section, ['personal', 'security', 'bank', 'connections'], true) ? $section : 'overview';
-        $data = ['appSetting' => $settings, 'user' => $user, 'section' => $section, 'googleEnabled' => $settings->isGoogleConfigured(), 'telegramBotUsername' => $settings->effectiveTelegramBotUsername(), 'hasPassword' => ! empty($user->getAuthPassword()), 'mailAvailable' => $security->mailAvailable(), 'pendingEmail' => DB::table('profile_email_changes')->where('user_id', $user->id)->where('identity', $security->fingerprint($user))->where('expires_at', '>', now())->value('email'), 'canUnlink' => ['google' => $security->canUnlink($user, 'google'), 'telegram' => $security->canUnlink($user, 'telegram')], 'grants' => collect(ProfileSecurity::SCOPES)->mapWithKeys(fn ($scope) => [$scope => $security->authorized($request, $scope)])->all(), 'telegramLinkUrl' => session('telegram_link_url'), 'telegramLinkExpiresAt' => session('telegram_link_expires_at')];
+        $data = ['appSetting' => $settings, 'user' => $user, 'section' => $section, 'googleEnabled' => $settings->isGoogleConfigured(), 'telegramBotUsername' => $settings->effectiveTelegramBotUsername(), 'hasPassword' => ! empty($user->getAuthPassword()), 'canUnlink' => ['google' => $security->canUnlink($user, 'google'), 'telegram' => $security->canUnlink($user, 'telegram')], 'grants' => collect(ProfileSecurity::SCOPES)->mapWithKeys(fn ($scope) => [$scope => $security->authorized($request, $scope)])->all(), 'telegramLinkUrl' => session('telegram_link_url'), 'telegramLinkExpiresAt' => session('telegram_link_expires_at')];
 
         return response()->view($request->ajax() || $request->boolean('partial') ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
     }
 
     public function reauth(Request $request, ProfileSecurity $security, AccountVerificationCode $codes): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['email', 'google', 'telegram'])], 'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'], 'popup' => ['nullable', 'boolean']]);
+        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])], 'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'], 'popup' => ['nullable', 'boolean']]);
         $user = $request->user();
-        if (! in_array($data['scope'], ['email', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
-            throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
+        if (! in_array($data['scope'], ['password', 'connections', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
+            throw ValidationException::withMessages(['reauth' => 'Hãy liên kết Google hoặc Telegram trước khi thay đổi thông tin nhạy cảm.']);
         }
         $provider = $data['provider'] ?? '';
         if ($data['scope'] === 'bank') {
@@ -50,10 +46,10 @@ class ProfileController extends Controller
 
                 return $this->result($request, 'Đã xác minh tài khoản nhận tiền.', 'bank');
             }
-            if (in_array($provider, ['email', 'telegram'], true)) {
+            if ($provider === 'telegram') {
                 $codes->send($user, 'bank', $provider, $request->session()->getId());
 
-                return $this->result($request, $provider === 'email' ? 'Đã gửi mã qua email.' : 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
+                return $this->result($request, 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
             }
             if ($provider !== 'google' || ! in_array('google', $security->verificationMethods($user), true)) {
                 throw ValidationException::withMessages(['reauth' => 'Hãy chọn một phương thức xác minh đang khả dụng.']);
@@ -87,7 +83,7 @@ class ProfileController extends Controller
         $user = $request->user();
         if (! $user->email || ! $user->email_verified_at) {
             if (! $user->getAuthPassword()) {
-                throw ValidationException::withMessages(['password' => 'Cần xác minh địa chỉ email trước khi thiết lập mật khẩu.']);
+                throw ValidationException::withMessages(['password' => 'Thiết lập mật khẩu cần địa chỉ email đăng nhập đã xác minh qua Google.']);
             }
         }
         DB::transaction(function () use ($user, $data): void {
@@ -133,72 +129,6 @@ class ProfileController extends Controller
         $security->notifyBankChange($request->user());
 
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');
-    }
-
-    public function requestEmail(Request $request, ProfileSecurity $security, EmailSendLimits $limits): JsonResponse|RedirectResponse
-    {
-        $security->require($request, 'email');
-        if (! $security->mailAvailable()) {
-            throw ValidationException::withMessages(['email' => 'Hệ thống chưa cấu hình dịch vụ gửi email xác minh.']);
-        }
-        AuthPolicy::normalizeEmail($request);
-        $data = $request->validate(['email' => AuthPolicy::emailRules()]);
-        $email = strtolower(trim($data['email']));
-        $user = $request->user()->fresh();
-        if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists() || ($user->email === $email && $user->email_verified_at)) {
-            throw ValidationException::withMessages(['email' => 'Email này đã được sử dụng.']);
-        }
-        $limits->reserveVerification($user->id, $email);
-        $token = Str::random(64);
-        DB::table('profile_email_changes')->upsert([['user_id' => $user->id, 'email' => $email, 'token_hash' => hash('sha256', $token), 'identity' => $security->fingerprint($user), 'expires_at' => now()->addMinutes(30)]], ['user_id'], ['email', 'token_hash', 'identity', 'expires_at']);
-        try {
-            $url = AuthPolicy::emailUrl(route('profile.email.verify', ['token' => $token], false));
-            app(TransactionalEmail::class)->text($email, 'Xác minh email mới', "Xác minh địa chỉ email mới tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.");
-        } catch (Throwable) {
-            DB::table('profile_email_changes')->where('user_id', $user->id)->where('token_hash', hash('sha256', $token))->delete();
-            throw ValidationException::withMessages(['email' => 'Chưa gửi được email xác minh. Hãy thử lại sau.']);
-        }
-        $request->session()->forget('profile.reauth.email');
-
-        return $this->result($request, 'Đã gửi liên kết xác minh. Email hiện tại vẫn giữ nguyên.', 'personal');
-    }
-
-    public function verifyEmail(Request $request): Response
-    {
-        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
-        $change = DB::table('profile_email_changes')->where('user_id', $request->user()->id)->where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->first();
-        abort_unless($change, 404);
-
-        return response()->view('profile.verify-email', ['token' => $data['token'], 'email' => $change->email])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, nofollow');
-    }
-
-    public function confirmEmail(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
-    {
-        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
-        $oldEmail = DB::transaction(function () use ($request, $data, $security): ?string {
-            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
-            $change = DB::table('profile_email_changes')->where('user_id', $user->id)->where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->lockForUpdate()->first();
-            if (! $change || ! hash_equals($change->identity, $security->fingerprint($user)) || User::query()->where('email', $change->email)->whereKeyNot($user->id)->exists()) {
-                throw ValidationException::withMessages(['email' => 'Liên kết đã hết hạn hoặc email không còn khả dụng.']);
-            }
-            $old = $user->email;
-            DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))->whereIn('email', array_filter([$old, $change->email]))->delete();
-            $user->forceFill(['email' => $change->email, 'email_verified_at' => now()])->save();
-            DB::table('profile_email_changes')->where('user_id', $user->id)->delete();
-
-            return $old;
-        });
-        $request->user()->refresh();
-        $security->revokeOtherSessions($request);
-        if ($oldEmail && $oldEmail !== $request->user()->email && $security->mailAvailable()) {
-            try {
-                app(TransactionalEmail::class)->text($oldEmail, 'Email tài khoản đã thay đổi', 'Email đăng nhập của tài khoản đã được thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ.');
-            } catch (Throwable) {
-                // The verified email change must not be reverted because notification delivery fails.
-            }
-        }
-
-        return $this->result($request, 'Đã xác minh và cập nhật email.', 'personal');
     }
 
     public function generateTelegramLink(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
@@ -247,7 +177,7 @@ class ProfileController extends Controller
     private function sectionFor(string $scope): string
     {
         return match ($scope) {
-            'email' => 'personal','password' => 'security',default => $scope
+            'password' => 'security', default => $scope
         };
     }
 

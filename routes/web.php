@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Auth\RecoveryController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
 use App\Http\Controllers\InternalAnalyticsController;
@@ -80,18 +79,7 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [AuthController::class, 'register'])
         ->middleware('throttle:5,1,auth-register')
         ->name('register.store');
-    Route::get('/forgot-password', [RecoveryController::class, 'forgot'])->name('password.request');
-    Route::post('/forgot-password', [RecoveryController::class, 'sendReset'])->middleware('throttle:3,15,auth-forgot')->name('password.email');
-    Route::get('/reset-password/{token}', [RecoveryController::class, 'reset'])->middleware('throttle:30,1,auth-reset-view')->name('password.reset');
-    Route::post('/reset-password', [RecoveryController::class, 'updatePassword'])->middleware('throttle:5,1,auth-reset')->name('password.update');
-});
-
-Route::middleware('auth')->group(function (): void {
-    Route::get('/verify-email', [RecoveryController::class, 'verification'])->name('verification.notice');
-    Route::post('/email/verification-notification', [RecoveryController::class, 'sendVerification'])->middleware('throttle:1,1,auth-verification-send')->name('verification.send');
-    Route::post('/verify-email', [RecoveryController::class, 'confirmCode'])->middleware('throttle:8,1,auth-verification-code')->name('verification.code');
-    Route::get('/verify-email/{id}/{hash}', [RecoveryController::class, 'verify'])->whereNumber('id')->middleware('throttle:20,1,auth-verify-view')->name('verification.verify');
-    Route::post('/verify-email/{id}/{hash}', [RecoveryController::class, 'confirm'])->whereNumber('id')->middleware('throttle:5,1,auth-verify-confirm')->name('verification.confirm');
+    Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
 });
 
 // Social & Telegram Auth (supports both guest login and authenticated account linking)
@@ -142,9 +130,6 @@ Route::middleware('auth')->group(function (): void {
     Route::patch('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1,profile-password')->name('profile.password.update');
     Route::get('/profile/bank', [ProfileController::class, 'bank'])->middleware('throttle:30,1,profile-bank-read')->name('profile.bank');
     Route::delete('/profile/bank', [ProfileController::class, 'deleteBank'])->middleware('throttle:6,1,profile-bank-delete')->name('profile.bank.delete');
-    Route::post('/profile/email/request', [ProfileController::class, 'requestEmail'])->middleware('throttle:3,1,profile-email')->name('profile.email.request');
-    Route::get('/profile/email/verify', [ProfileController::class, 'verifyEmail'])->middleware('throttle:20,1,profile-email-view')->name('profile.email.verify');
-    Route::post('/profile/email/verify', [ProfileController::class, 'confirmEmail'])->middleware('throttle:6,1,profile-email-confirm')->name('profile.email.confirm');
     Route::delete('/profile/connections/{provider}', [ProfileController::class, 'unlink'])->whereIn('provider', ['google', 'telegram'])->middleware('throttle:6,1,profile-unlink')->name('profile.unlink');
     Route::put('/profile/bank', [ProfileController::class, 'updateBank'])
         ->middleware('throttle:6,1,profile-bank-write')->name('profile.bank.update');

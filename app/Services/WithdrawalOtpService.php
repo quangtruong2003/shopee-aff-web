@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Jobs\SendTelegramMessageJob;
-use App\Mail\WithdrawalOtpMail;
 use App\Models\User;
 use App\Models\WithdrawalOtpChallenge;
 use App\Support\VietnamBanks;
@@ -23,23 +22,22 @@ class WithdrawalOtpService
 
     public function __construct(
         private readonly ProfileSecurity $profileSecurity,
-        private readonly EmailSendLimits $emailSendLimits,
-        private readonly TransactionalEmail $email,
+        private readonly TelegramOtpRateLimit $otpRateLimit,
     ) {}
 
     /**
      * @param  array{user:int,key:string,expires:int,amount:int,fee:int,minimum:int,balance:int,bank:string,number:string,name:string,save:bool}  $confirmation
-     * @return array{channel:string,masked_destination:string,masked_email:string,expires_at:int,resend_after:int}
+     * @return array{channel:string,masked_destination:string,expires_at:int,resend_after:int}
      */
     public function issue(Request $request, User $user, array $confirmation, string $channel): array
     {
-        if (! in_array($channel, ['email', 'telegram'], true) || ! in_array($channel, $this->availableMethods($user), true)) {
+        if ($channel !== 'telegram' || ! in_array('telegram', $this->availableMethods($user), true)) {
             throw ValidationException::withMessages(['otp' => 'Phương thức nhận mã không khả dụng.']);
         }
-        $this->emailSendLimits->reserveWithdrawalOtp($user->id);
 
-        // Test seam for browser E2E (array mailer cannot deliver a real code):
-        // fixed code only honored in the testing environment.
+        $this->otpRateLimit->reserve('withdrawal-otp', $user->id);
+
+        // The browser fixture can use a fixed code only in the testing environment.
         $fixed = app()->environment('testing') ? (string) env('WITHDRAWAL_OTP_FIXED_CODE', '') : '';
         $otp = preg_match('/^\d{6}$/', $fixed)
             ? $fixed
@@ -47,11 +45,9 @@ class WithdrawalOtpService
         $sessionHash = hash('sha256', $request->session()->getId());
         $fingerprint = $this->profileSecurity->fingerprint($user->fresh());
         $payoutHash = $this->payoutHash($confirmation['bank'], $confirmation['number'], $confirmation['name'], $user->bank_changed_at?->timestamp);
-        $emailHash = $channel === 'telegram'
-            ? hash_hmac('sha256', 'telegram:'.$user->telegram_id, $this->key())
-            : hash_hmac('sha256', mb_strtolower((string) $user->email), $this->key());
+        $destinationHash = hash_hmac('sha256', 'telegram:'.$user->telegram_id, $this->key());
 
-        $challenge = DB::transaction(function () use ($user, $confirmation, $otp, $sessionHash, $fingerprint, $payoutHash, $emailHash, $channel): WithdrawalOtpChallenge {
+        $challenge = DB::transaction(function () use ($user, $confirmation, $otp, $sessionHash, $fingerprint, $payoutHash, $destinationHash, $channel): WithdrawalOtpChallenge {
             $existing = WithdrawalOtpChallenge::query()
                 ->where('user_id', $user->id)
                 ->where('idempotency_key', $confirmation['key'])
@@ -78,9 +74,9 @@ class WithdrawalOtpService
                 'net_amount_vnd' => (int) $confirmation['amount'] - (int) $confirmation['fee'],
                 'bank_code' => $confirmation['bank'],
                 'payout_hash' => $payoutHash,
-                'email_hash' => $emailHash,
-                'email_verified_at' => $channel === 'email' ? $user->email_verified_at : null,
-                'otp_hash' => $this->otpHash($otp, $confirmation, $fingerprint, $payoutHash, $emailHash),
+                'email_hash' => $destinationHash,
+                'email_verified_at' => null,
+                'otp_hash' => $this->otpHash($otp, $confirmation, $fingerprint, $payoutHash, $destinationHash),
                 'attempts' => $existing?->attempts ?? 0,
                 'consumed_at' => null,
                 'expires_at' => $expiresAt,
@@ -95,45 +91,27 @@ class WithdrawalOtpService
             return WithdrawalOtpChallenge::create($payload);
         });
 
-        if ($channel === 'telegram') {
-            $net = (int) $confirmation['amount'] - (int) $confirmation['fee'];
-            $label = VietnamBanks::labelFor($confirmation['bank']);
-            $masked = $this->maskAccount($confirmation['number']);
-            $msg = '🔐 <b>Mã xác thực rút tiền</b>'."\n"
-                .'Mã OTP của bạn: <b>'.$otp.'</b>'."\n"
-                .'Số tiền rút: '.number_format((int) $confirmation['amount'], 0, ',', '.').'đ (phí '.number_format((int) $confirmation['fee'], 0, ',', '.').'đ, thực nhận '.number_format($net, 0, ',', '.').'đ)'."\n"
-                .'Ngân hàng: '.htmlspecialchars($label, ENT_QUOTES, 'UTF-8').' '.$masked."\n"
-                .'Mã dùng một lần trong thời hạn xác nhận lệnh. Không chia sẻ mã này cho bất kỳ ai.';
-            try {
-                // ponytail: job silently no-ops on missing token/chat; pre-checked above, queue retries cover transient API failures.
-                SendTelegramMessageJob::dispatch((int) $user->telegram_id, $msg);
-            } catch (\Throwable $e) {
-                Log::warning('Withdrawal OTP telegram dispatch failed.', ['exception_class' => $e::class]);
-                $challenge->delete();
-                throw ValidationException::withMessages(['otp' => 'Không gửi được mã xác thực qua Telegram. Vui lòng thử lại sau.']);
-            }
-            $maskedDestination = $user->telegram_username ? '@•••'.mb_substr($user->telegram_username, -2) : 'Telegram ••••'.substr((string) $user->telegram_id, -4);
-        } else {
-            try {
-                $this->email->withdrawalOtp($user->email, new WithdrawalOtpMail(
-                    otp: $otp,
-                    amountVnd: (int) $confirmation['amount'],
-                    feeVnd: (int) $confirmation['fee'],
-                    netAmountVnd: (int) $confirmation['amount'] - (int) $confirmation['fee'],
-                    bankLabel: VietnamBanks::labelFor($confirmation['bank']),
-                    maskedAccount: $this->maskAccount($confirmation['number']),
-                ));
-            } catch (\Throwable) {
-                $challenge->delete();
-                throw ValidationException::withMessages(['otp' => 'Không gửi được mã xác thực qua email. Vui lòng thử lại sau.']);
-            }
-            $maskedDestination = $this->maskEmail((string) $user->email);
+        $net = (int) $confirmation['amount'] - (int) $confirmation['fee'];
+        $label = VietnamBanks::labelFor($confirmation['bank']);
+        $masked = $this->maskAccount($confirmation['number']);
+        $msg = '🔐 <b>Mã xác thực rút tiền</b>'."\n"
+            .'Mã OTP của bạn: <b>'.$otp.'</b>'."\n"
+            .'Số tiền rút: '.number_format((int) $confirmation['amount'], 0, ',', '.').'đ (phí '.number_format((int) $confirmation['fee'], 0, ',', '.').'đ, thực nhận '.number_format($net, 0, ',', '.').'đ)'."\n"
+            .'Ngân hàng: '.htmlspecialchars($label, ENT_QUOTES, 'UTF-8').' '.$masked."\n"
+            .'Mã dùng một lần trong thời hạn xác nhận lệnh. Không chia sẻ mã này cho bất kỳ ai.';
+        try {
+            // ponytail: job silently no-ops on missing token/chat; pre-checked above, queue retries cover transient API failures.
+            SendTelegramMessageJob::dispatch((int) $user->telegram_id, $msg);
+        } catch (\Throwable $e) {
+            Log::warning('Withdrawal OTP telegram dispatch failed.', ['exception_class' => $e::class]);
+            $challenge->delete();
+            throw ValidationException::withMessages(['otp' => 'Không gửi được mã xác thực qua Telegram. Vui lòng thử lại sau.']);
         }
+        $maskedDestination = $user->telegram_username ? '@•••'.mb_substr($user->telegram_username, -2) : 'Telegram ••••'.substr((string) $user->telegram_id, -4);
 
         return [
             'channel' => $channel,
             'masked_destination' => $maskedDestination,
-            'masked_email' => $channel === 'email' ? $maskedDestination : '',
             'expires_at' => $challenge->expires_at->timestamp,
             'resend_after' => self::RESEND_COOLDOWN_SECONDS,
         ];
@@ -146,6 +124,9 @@ class WithdrawalOtpService
      */
     public function verifyAndConsume(Request $request, User $user, array $confirmation, string $otp, string $channel): void
     {
+        if ($channel !== 'telegram' || ! in_array('telegram', $this->availableMethods($user), true)) {
+            throw new DomainException('Phương thức xác thực không còn khả dụng.');
+        }
         if (! preg_match('/^\d{6}$/', $otp)) {
             throw new DomainException('Mã xác thực không hợp lệ.');
         }
@@ -170,19 +151,11 @@ class WithdrawalOtpService
                 throw new DomainException('Mã xác thực đã hết hạn. Vui lòng kiểm tra lại lệnh rút.');
             }
 
-            $freshUser = $user;
-            $issuedChannel = $challenge->channel ?? 'email';
-            $emailHash = $issuedChannel === 'telegram'
-                ? hash_hmac('sha256', 'telegram:'.$freshUser->telegram_id, $this->key())
-                : hash_hmac('sha256', mb_strtolower((string) $freshUser->email), $this->key());
-            $candidate = $this->otpHash($otp, $confirmation, $fingerprint, $payoutHash, $emailHash);
-            $emailBindingValid = $issuedChannel === 'telegram'
-                ? $challenge->email_verified_at === null
-                : ($challenge->email_verified_at !== null && $freshUser->email_verified_at !== null && $challenge->email_verified_at->equalTo($freshUser->email_verified_at));
+            $destinationHash = hash_hmac('sha256', 'telegram:'.$user->telegram_id, $this->key());
+            $candidate = $this->otpHash($otp, $confirmation, $fingerprint, $payoutHash, $destinationHash);
             $bindingValid = hash_equals($challenge->identity_fingerprint, $fingerprint)
                 && hash_equals($challenge->payout_hash, $payoutHash)
-                && hash_equals($challenge->email_hash, $emailHash)
-                && $emailBindingValid
+                && hash_equals($challenge->email_hash, $destinationHash)
                 && (int) $challenge->amount_vnd === (int) $confirmation['amount']
                 && (int) $challenge->fee_vnd === (int) $confirmation['fee']
                 && (int) $challenge->net_amount_vnd === (int) $confirmation['amount'] - (int) $confirmation['fee']
@@ -211,13 +184,6 @@ class WithdrawalOtpService
         return $this->profileSecurity->verificationMethods($user);
     }
 
-    public function maskEmail(string $email): string
-    {
-        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
-
-        return mb_strlen($local) <= 1 ? '•@'.$domain : mb_substr($local, 0, 1).'•••@'.$domain;
-    }
-
     private function maskAccount(string $number): string
     {
         $length = strlen($number);
@@ -233,7 +199,7 @@ class WithdrawalOtpService
     /**
      * @param  array{key:string,amount:int,fee:int}  $confirmation
      */
-    private function otpHash(string $otp, array $confirmation, string $fingerprint, string $payoutHash, string $emailHash): string
+    private function otpHash(string $otp, array $confirmation, string $fingerprint, string $payoutHash, string $destinationHash): string
     {
         return hash_hmac('sha256', implode('|', [
             $confirmation['key'],
@@ -241,7 +207,7 @@ class WithdrawalOtpService
             (string) $confirmation['amount'],
             (string) $confirmation['fee'],
             $payoutHash,
-            $emailHash,
+            $destinationHash,
             $otp,
         ]), $this->key());
     }

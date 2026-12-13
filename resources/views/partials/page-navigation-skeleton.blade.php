@@ -93,8 +93,7 @@
             </section>
         @endforeach
         <section data-page-variant="forgot" class="auth-layout stone-auth">
-            <header class="auth-heading"><h1 class="page-title">Quên mật khẩu?</h1><p class="page-description">Nhập email đăng nhập đã xác minh để nhận liên kết đặt lại mật khẩu.</p></header>
-            @if(app(\App\Services\ProfileSecurity::class)->mailAvailable())<div class="commerce-form"><div class="form-field"><label>Email</label><input class="field-input" disabled></div><button class="btn btn-primary w-full" disabled>Gửi liên kết đặt lại mật khẩu</button></div>@else<p class="auth-notice">Dịch vụ gửi email chưa khả dụng.</p>@endif
+            <header class="auth-heading"><h1 class="page-title">Quên mật khẩu?</h1><p class="page-description">Khôi phục quyền truy cập tài khoản.</p></header>
             <p class="auth-switch">Quay lại đăng nhập</p>
         </section>
         @foreach(['legal-privacy' => 'Chính sách bảo mật và dữ liệu cá nhân', 'legal-terms' => 'Điều khoản sử dụng'] as $kind => $title)

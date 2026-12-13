@@ -7,11 +7,9 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\TelegramBotService;
-use App\Services\TransactionalEmail;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -53,7 +51,6 @@ class ManageSettings extends Page
         'security' => 'Bảo mật & xác minh',
         'cashback' => 'Hoàn tiền',
         'withdrawals' => 'Rút tiền',
-        'email' => 'Email Resend',
         'telegram' => 'Telegram',
         'google' => 'Google OAuth',
         'shopee' => 'API Shopee',
@@ -62,10 +59,9 @@ class ManageSettings extends Page
 
     private const SECTION_FIELDS = [
         'general' => ['brand_name', 'brand_slogan', 'support_url'],
-        'security' => ['profile_reauth_required', 'email_step_up_enabled', 'google_step_up_enabled', 'telegram_step_up_enabled', 'admin_operational_reauth_required', 'session_lifetime_minutes'],
+        'security' => ['profile_reauth_required', 'google_step_up_enabled', 'telegram_step_up_enabled', 'admin_operational_reauth_required', 'session_lifetime_minutes'],
         'cashback' => ['default_cashback_rate', 'auto_unlock_completed'],
         'withdrawals' => ['first_withdrawal_min_vnd', 'subsequent_withdrawal_min_vnd', 'withdrawal_fee_vnd', 'bank_cooldown_hours'],
-        'email' => ['resend_api_keys'],
         'telegram' => ['telegram_bot_username', 'telegram_bot_token', 'telegram_webhook_secret', 'telegram_webhook_url', 'telegram_welcome_message'],
         'google' => ['google_client_id', 'google_client_secret', 'google_redirect_uri'],
         'shopee' => ['shopee_open_api_app_id', 'shopee_open_api_secret', 'shopee_data_api_url', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'shopee_data_api_base_rate', 'shopee_data_api_cap_vnd', 'shopee_shortlink_enabled', 'shopee_shortlink_aff_id'],
@@ -112,7 +108,6 @@ class ManageSettings extends Page
                     'security' => Heroicon::OutlinedShieldCheck,
                     'cashback' => Heroicon::OutlinedArrowsRightLeft,
                     'withdrawals' => Heroicon::OutlinedBanknotes,
-                    'email' => Heroicon::OutlinedEnvelope,
                     'telegram' => Heroicon::OutlinedPaperAirplane,
                     'google' => Heroicon::OutlinedUserCircle,
                     'shopee' => Heroicon::OutlinedShoppingBag,
@@ -217,14 +212,11 @@ class ManageSettings extends Page
             ->modalHeading(fn (array $arguments): string => match ($arguments['operation'] ?? '') {
                 'deleteTelegramWebhook' => 'Xóa Webhook Telegram',
                 'registerTelegramWebhook' => 'Đăng ký Webhook Telegram',
-                'testResendEmail' => 'Kiểm tra gửi email Resend',
                 default => 'Xác nhận thao tác quản trị',
             })
             ->modalDescription(function (array $arguments): string {
                 $operation = $arguments['operation'] ?? '';
-                $description = $operation === 'testResendEmail'
-                    ? 'Kiểm tra riêng key đã chọn tại địa chỉ thử nghiệm của Resend. Không gửi cho khách hàng và không chạy fallback.'
-                    : 'Áp dụng các thay đổi trên trang cài đặt này.';
+                $description = 'Áp dụng các thay đổi trên trang cài đặt này.';
 
                 return $this->settingsPasswordRequired($operation)
                     ? $description.' Xác minh mật khẩu quản trị để tiếp tục.'
@@ -237,7 +229,6 @@ class ManageSettings extends Page
             ->action(function (array $data, array $arguments): void {
                 $operation = $arguments['operation'] ?? '';
                 abort_unless($operation === 'save'
-                    || ($this->section === 'email' && $operation === 'testResendEmail')
                     || ($this->section === 'telegram' && in_array($operation, [
                         'testTelegramBot', 'syncTelegramCommands', 'registerTelegramWebhook', 'checkTelegramWebhook', 'deleteTelegramWebhook',
                     ], true)), 403);
@@ -459,13 +450,9 @@ class ManageSettings extends Page
                 ],
                 'security' => [
                     Section::make('Phương thức xác minh tài chính')
-                        ->description('Áp dụng khi rút tiền và xác minh lại tài khoản nhận tiền. Cần bật ít nhất một phương thức.')
+                        ->description('Áp dụng khi rút tiền và xác minh lại tài khoản nhận tiền. Cần bật Google hoặc Telegram.')
                         ->columns(['sm' => 2, 'lg' => 3])
                         ->schema([
-                            Toggle::make('email_step_up_enabled')
-                                ->label('Email OTP')
-                                ->helperText('Gửi mã một lần đến địa chỉ email đã xác minh của khách.')
-                                ->inline(false),
                             Toggle::make('google_step_up_enabled')
                                 ->label('Google')
                                 ->helperText('Khách xác minh lại bằng tài khoản Google đã liên kết.')
@@ -635,47 +622,8 @@ class ManageSettings extends Page
                                 ->inline(false),
                         ]),
                 ],
-                'email' => [
-                    Section::make('Email giao dịch Resend')
-                        ->description(fn (): string => 'Mailer mặc định: '.config('mail.default').(config('mail.default') === 'smtp'
-                            ? '. Email giao dịch đi qua SMTP trước; Resend keys được giữ làm dự phòng thủ công. Nút kiểm tra Resend luôn kiểm tra riêng key đã chọn.'
-                            : '. Khi có Resend key đã lưu, email giao dịch dùng Resend; nếu không có key, hệ thống dùng mailer mặc định. Nút kiểm tra Resend luôn kiểm tra riêng key đã chọn.'))
-                        ->schema([
-                            $this->resendKeyField('primary', 'Khóa gửi chính', 'from_address'),
-                            $this->resendKeyField('backup', 'Khóa gửi dự phòng', 'backup_from_address'),
-                            Select::make('resend_probe_credential')
-                                ->label('Key kiểm tra')
-                                ->options(fn (): array => app(TransactionalEmail::class)->savedResendKeyOptions())
-                                ->helperText('Chỉ chọn trong các key đã lưu. Kết quả áp dụng riêng cho key và người gửi này, không phải trạng thái fallback.'),
-                        ]),
-                ],
             })
             ->statePath('data');
-    }
-
-    private function resendKeyField(string $group, string $label, string $address): Repeater
-    {
-        $storedCount = count(AppSetting::current()->resend_api_keys[$group] ?? []);
-
-        return Repeater::make('resend_api_keys.'.$group)
-            ->label($label)
-            ->schema([
-                static::keyField('key')
-                    ->label('API key')
-                    ->helperText('Dùng khóa re_ có quyền Sending access của team quản lý tên miền gửi.')
-                    ->trim()
-                    ->maxLength(255)
-                    ->regex('/\Are_[A-Za-z0-9_-]{8,252}\z/')
-                    ->required(),
-            ])
-            ->defaultItems(0)
-            ->addActionLabel('Thêm API key')
-            ->helperText(fn (): string => sprintf(
-                'Địa chỉ gửi %s. %s %s',
-                config('services.resend.'.$address),
-                $storedCount > 0 ? 'Đã lưu tại admin' : 'Chưa cấu hình trong admin — mail dùng transport dự phòng',
-                $storedCount > 0 ? sprintf('(%d khóa).', $storedCount) : '.',
-            ));
     }
 
     private function dataKeyTestAction(): Action
@@ -781,67 +729,6 @@ class ManageSettings extends Page
             ->title('Đã lưu '.$this->getTitle())
             ->success()
             ->send();
-    }
-
-    private function testResendEmail(): void
-    {
-        try {
-            abort_unless($this->section === 'email', 403);
-
-            $setting = AppSetting::current(fresh: true);
-            if ($this->hasUnsavedResendKeyChanges($setting)) {
-                Notification::make()
-                    ->title('Lưu khóa Resend trước khi kiểm tra.')
-                    ->warning()
-                    ->send();
-
-                return;
-            }
-
-            $throttleKey = 'resend-probe:'.auth()->id();
-            if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-                Notification::make()
-                    ->title('Đã kiểm tra email quá nhiều lần. Vui lòng thử lại sau.')
-                    ->warning()
-                    ->send();
-
-                return;
-            }
-            RateLimiter::hit($throttleKey, 60);
-
-            $result = app(TransactionalEmail::class)->probeResend((string) ($this->data['resend_probe_credential'] ?? ''));
-            $title = $result['credential_label'] === null
-                ? $result['message']
-                : $result['credential_label'].': '.$result['message'];
-            $notification = Notification::make()->title($title);
-
-            if ($result['status'] === 'success') {
-                $notification->success();
-            } elseif ($result['status'] === 'throttled') {
-                $notification->warning();
-            } elseif ($result['status'] === 'missing_credentials') {
-                $notification->warning();
-            } elseif ($result['status'] === 'invalid_selection') {
-                $notification->warning();
-            } else {
-                $notification->danger();
-            }
-
-            $notification->send();
-        } finally {
-            $this->data['confirmation_password'] = null;
-        }
-    }
-
-    public function resendProbeOutcome(): ?array
-    {
-        if ($this->section !== 'email' || $this->hasUnsavedResendKeyChanges(AppSetting::current())) {
-            return null;
-        }
-
-        $selector = (string) ($this->data['resend_probe_credential'] ?? '');
-
-        return app(TransactionalEmail::class)->lastResendProbe($selector);
     }
 
     private function testTelegramBot(): void
@@ -1267,9 +1154,8 @@ class ManageSettings extends Page
             'subsequent_withdrawal_min_vnd' => (int) ($state['subsequent_withdrawal_min_vnd'] ?? 0),
             'withdrawal_fee_vnd' => (int) ($state['withdrawal_fee_vnd'] ?? 0),
             'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
-            'email_step_up_enabled' => (bool) ($state['email_step_up_enabled'] ?? false),
-            'google_step_up_enabled' => (bool) ($state['google_step_up_enabled'] ?? false),
-            'telegram_step_up_enabled' => (bool) ($state['telegram_step_up_enabled'] ?? false),
+            'google_step_up_enabled' => (bool) ($state['google_step_up_enabled'] ?? true),
+            'telegram_step_up_enabled' => (bool) ($state['telegram_step_up_enabled'] ?? true),
             'admin_operational_reauth_required' => (bool) ($state['admin_operational_reauth_required'] ?? false),
             'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
             'session_lifetime_minutes' => max(1, min(525600, (int) ($state['session_lifetime_minutes'] ?? 43200))),
@@ -1283,30 +1169,12 @@ class ManageSettings extends Page
 
         $setting = AppSetting::current(fresh: true);
 
-        $resendKeys = [];
-        foreach (['primary', 'backup'] as $group) {
-            $groupKeys = [];
-            foreach ((array) ($state['resend_api_keys'][$group] ?? []) as $row) {
-                $value = is_array($row) ? trim((string) ($row['key'] ?? '')) : trim((string) $row);
-                if ($value !== '') {
-                    $groupKeys[] = $value;
-                }
-            }
-            $resendKeys[$group] = array_values(array_unique($groupKeys));
-        }
-
-        if (count($resendKeys['primary']) + count($resendKeys['backup']) > TransactionalEmail::MAX_RESEND_KEYS) {
-            throw ValidationException::withMessages(['data.resend_api_keys.primary' => 'Tối đa 5 key Resend cho cả primary và backup.']);
-        }
-
-        $attributes['resend_api_keys'] = ($resendKeys['primary'] === [] && $resendKeys['backup'] === []) ? null : $resendKeys;
         $attributes = array_intersect_key($attributes, array_flip(self::SECTION_FIELDS[$this->section]));
 
         if ($this->section === 'security'
-            && ! $attributes['email_step_up_enabled']
             && ! $attributes['google_step_up_enabled']
             && ! $attributes['telegram_step_up_enabled']) {
-            throw ValidationException::withMessages(['data.email_step_up_enabled' => 'Hãy bật ít nhất một phương thức xác minh.']);
+            throw ValidationException::withMessages(['data.google_step_up_enabled' => 'Hãy bật ít nhất một phương thức xác minh Google hoặc Telegram.']);
         }
 
         // ponytail: audit log lists changed secret field NAMES only (never values); upgrade path: structured secret-change event if log queries need it.
@@ -1317,13 +1185,6 @@ class ManageSettings extends Page
                 $changedSecretFields[] = $secretField;
             }
         }
-        $normalizedResendKeys = ($resendKeys['primary'] === [] && $resendKeys['backup'] === [])
-            ? null
-            : ['primary' => $resendKeys['primary'], 'backup' => $resendKeys['backup']];
-        $resendKeysChanged = $this->section === 'email' && $normalizedResendKeys !== $setting->resend_api_keys;
-        if ($resendKeysChanged) {
-            $changedSecretFields[] = 'resend_api_keys';
-        }
         $newExtraKeys = $attributes['shopee_data_api_extra_keys'] ?? null;
         $currentExtraKeys = $setting->shopee_data_api_extra_keys;
         $changedExtraKeys = is_array($currentExtraKeys)
@@ -1332,7 +1193,7 @@ class ManageSettings extends Page
         if ($this->section === 'shopee' && $changedExtraKeys) {
             $changedSecretFields[] = 'shopee_data_api_extra_keys';
         }
-        // ponytail: fixed order — singletons in schema order, then resend/extra lists; no sorting needed for audit readability.
+        // ponytail: fixed order — singletons in schema order, then extra lists; no sorting needed for audit readability.
 
         $setting->fill($attributes);
         $setting->save();
@@ -1341,49 +1202,14 @@ class ManageSettings extends Page
             Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $changedSecretFields]);
         }
 
-        if ($resendKeysChanged) {
-            app(TransactionalEmail::class)->forgetResendStatuses();
-        }
-
         return $setting;
-    }
-
-    private function hasUnsavedResendKeyChanges(AppSetting $setting): bool
-    {
-        $formKeys = [];
-        $savedKeys = [];
-
-        foreach (['primary', 'backup'] as $group) {
-            $formKeys[$group] = [];
-            foreach ((array) ($this->data['resend_api_keys'][$group] ?? []) as $row) {
-                $key = trim((string) (is_array($row) ? ($row['key'] ?? '') : $row));
-                if ($key !== '') {
-                    $formKeys[$group][] = $key;
-                }
-            }
-            $formKeys[$group] = array_values(array_unique($formKeys[$group]));
-
-            $savedKeys[$group] = array_values(array_unique(array_map(
-                static fn (mixed $key): string => trim((string) $key),
-                (array) ($setting->resend_api_keys[$group] ?? []),
-            )));
-        }
-
-        return $formKeys !== $savedKeys;
     }
 
     private function fillFormFromSetting(AppSetting $setting): void
     {
         $data = $setting->only(self::SECTION_FIELDS[$this->section]);
-        if ($this->section === 'email') {
-            $data['resend_api_keys'] = [
-                'primary' => array_map(fn (string $key): array => ['key' => $key], $setting->resend_api_keys['primary'] ?? []),
-                'backup' => array_map(fn (string $key): array => ['key' => $key], $setting->resend_api_keys['backup'] ?? []),
-            ];
-            $data['resend_probe_credential'] = array_key_first(app(TransactionalEmail::class)->savedResendKeyOptions()) ?? '';
-        }
         if ($this->section === 'security') {
-            foreach (['email', 'google', 'telegram'] as $method) {
+            foreach (['google', 'telegram'] as $method) {
                 $data[$method.'_step_up_enabled'] = $setting->verificationMethodEnabled($method);
             }
             $data['profile_reauth_required'] = (bool) $setting->profile_reauth_required;

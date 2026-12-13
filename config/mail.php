@@ -16,8 +16,6 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
-    'security_daily_limit' => (int) env('MAIL_SECURITY_DAILY_LIMIT', 90),
-
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations
@@ -32,7 +30,7 @@ return [
     | your mailers below. You may also add additional mailers if needed.
     |
     | Supported: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
-    |            "postmark", "resend", "log", "array",
+    |            "postmark", "log", "array",
     |            "failover", "roundrobin"
     |
     */
@@ -61,10 +59,6 @@ return [
             // 'client' => [
             //     'timeout' => 5,
             // ],
-        ],
-
-        'resend' => [
-            'transport' => 'resend',
         ],
 
         'sendmail' => [

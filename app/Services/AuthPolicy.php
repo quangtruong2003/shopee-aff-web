@@ -26,11 +26,6 @@ class AuthPolicy
         return ['required', 'string', 'email:rfc', 'max:255', 'regex:/^[^\s@]+@[^\s@]+\.[^\s@]+$/u'];
     }
 
-    public static function emailUrl(string $path): string
-    {
-        return rtrim((string) config('app.url'), '/').'/'.ltrim($path, '/');
-    }
-
     public static function passwordError(string $value): ?string
     {
         if (mb_strlen($value) < self::MIN_LENGTH) {
@@ -58,7 +53,7 @@ class AuthPolicy
 
     public static function verificationRequired(User $user): bool
     {
-        return (bool) config('auth.require_verified_email', false) && ! $user->email_verified_at && ! $user->google_id && ! $user->telegram_id;
+        return (bool) config('auth.require_verified_account', false) && ! $user->google_id && ! $user->telegram_id;
     }
 
     public static function intended(Request $request): string
@@ -69,7 +64,7 @@ class AuthPolicy
             $base = parse_url($request->root());
             if (is_array($parts) && ! isset($parts['user']) && ! isset($parts['pass']) && ! str_contains($url, '\\') && ! preg_match('/[\x00-\x20]/', $url)) {
                 $path = $parts['path'] ?? '';
-                $allowed = in_array($path, ['/', '/orders', '/wallet', '/wallet/withdraw', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/verify-email', '/profile/email/verify', '/cai-dat-quyen-rieng-tu'], true) || preg_match('~^/verify-email/[0-9]+/[a-f0-9]{64}$~D', $path);
+                $allowed = in_array($path, ['/', '/orders', '/wallet', '/wallet/withdraw', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/cai-dat-quyen-rieng-tu'], true);
                 if ($allowed && ((! isset($parts['host']) && str_starts_with($url, '/') && ! str_starts_with($url, '//')) || (($parts['host'] ?? null) === ($base['host'] ?? null) && ($parts['scheme'] ?? null) === ($base['scheme'] ?? null) && ($parts['port'] ?? null) === ($base['port'] ?? null)))) {
                     return $url;
                 }

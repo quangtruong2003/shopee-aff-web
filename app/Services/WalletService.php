@@ -398,7 +398,7 @@ class WalletService
 
             $settings = AppSetting::query()->orderBy('id')->lockForUpdate()->firstOrFail();
             if (AuthPolicy::verificationRequired($lockedUser)) {
-                throw new DomainException('Vui lòng xác minh email trước khi rút tiền.');
+                throw new DomainException('Vui lòng liên kết Google hoặc Telegram trước khi rút tiền.');
             }
             if ($lockedUser->withdrawal_locked) {
                 throw new DomainException('Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.');

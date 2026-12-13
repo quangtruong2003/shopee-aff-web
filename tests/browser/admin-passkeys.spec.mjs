@@ -61,7 +61,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await parent.click();
         await expect(parent).toHaveAttribute('aria-expanded', 'true');
         await expect(page).toHaveURL(adminPage(''));
-        await expect(settingsMenu.getByRole('link', { name: 'Email Resend', exact: true })).toBeVisible();
+        await expect(settingsMenu.getByRole('link', { name: 'Email Resend', exact: true })).toHaveCount(0);
     }
 
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();

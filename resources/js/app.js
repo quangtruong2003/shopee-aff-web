@@ -3934,7 +3934,7 @@ function initDealsWorkspace() {
 
 function boot() {
     window.addEventListener('pageshow', event => {
-        if (event.persisted && (document.querySelector('[data-page-skeleton]') || authDocument(location.pathname) || /^\/(?:auth|reset-password|verify-email|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
+        if (event.persisted && (document.querySelector('[data-page-skeleton]') || authDocument(location.pathname) || /^\/(?:auth|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
             window.location.reload();
         }
     });

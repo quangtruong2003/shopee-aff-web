@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Mail\WithdrawalOtpMail;
+use App\Jobs\SendTelegramMessageJob;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
@@ -15,7 +15,7 @@ use App\Models\Withdrawal;
 use App\Services\ProfileSecurity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Socialite\Contracts\Provider as SocialiteProvider;
 use Laravel\Socialite\Facades\Socialite;
 use Mockery;
@@ -450,7 +450,9 @@ class FrontendAndAuthTest extends TestCase
     {
         $this->get(route('wallet.index'))->assertRedirect(route('login'));
 
+        AppSetting::current()->update(['telegram_bot_token' => 'fixture-token', 'telegram_bot_username' => 'FixtureBot']);
         $member = User::factory()->create([
+            'telegram_id' => 123456789,
             'pending_balance' => 25000,
             'available_balance' => 75000,
             'bank_code' => 'VCB',
@@ -485,12 +487,14 @@ class FrontendAndAuthTest extends TestCase
                 'save_bank_info' => '1',
             ])
             ->assertOk()->json();
-        Mail::fake();
+        Queue::fake([SendTelegramMessageJob::class]);
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
-        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $preview['token']])->assertOk();
-        $otp = Mail::sent(WithdrawalOtpMail::class)->first()->otp ?? null;
+        $this->postJson(route('wallet.withdraw.otp'), ['method' => 'telegram', 'confirmation' => $preview['token']])->assertOk();
+        $job = Queue::pushed(SendTelegramMessageJob::class)->sole();
+        $this->assertSame(1, preg_match('/<b>(\d{6})<\/b>/', $job->htmlMessage, $matches));
+        $otp = $matches[1];
         $this->assertNotNull($otp);
-        $this->postJson(route('wallet.withdraw'), ['method' => 'email', 'confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('status', 'pending');
+        $this->postJson(route('wallet.withdraw'), ['method' => 'telegram', 'confirmation' => $preview['token'], 'otp' => $otp])->assertOk()->assertJsonPath('status', 'pending');
 
         $member->refresh();
         $this->assertSame(25000, (int) $member->available_balance);

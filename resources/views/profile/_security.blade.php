@@ -1,5 +1,5 @@
 <section class="settings-card"><h3>{{ $hasPassword?'Đổi mật khẩu':'Thiết lập mật khẩu' }}</h3><p class="field-hint">Sử dụng mật khẩu ít nhất 8 ký tự, không dùng lại mật khẩu của dịch vụ khác.</p>
-    @if(!$hasPassword && (!$user->email || !$user->email_verified_at))<p class="field-hint">Hãy <a data-profile-nav class="text-link" href="{{ route('profile.edit',['section'=>'personal']) }}">xác minh email</a> trước khi thiết lập mật khẩu.</p>
+    @if(!$hasPassword && (!$user->email || !$user->email_verified_at))<p class="field-hint">Thiết lập mật khẩu cần địa chỉ email đăng nhập đã xác minh qua Google.</p>
     @elseif(!$grants['password'])<x-profile-reauth scope="password" :user="$user" :google-enabled="$googleEnabled" :bot="$telegramBotUsername" />
     @else<form method="POST" action="{{ route('profile.password.update') }}" data-profile-form data-profile-dirty data-auth-form data-password-policy='@json(\App\Services\AuthPolicy::COMMON)' class="commerce-form">@csrf @method('PATCH')
         <x-auth-field id="profile_password" name="password" label="Mật khẩu mới" type="password" autocomplete="new-password" :new-password="true" hint="Tối thiểu 8 ký tự." />

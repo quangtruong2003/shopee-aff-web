@@ -25,7 +25,6 @@ use Throwable;
     'shopee_data_api_url',
     'shopee_data_api_key',
     'shopee_data_api_extra_keys',
-    'resend_api_keys',
     'accesstrade_api_token',
     'accesstrade_shopee_merchant',
     'addlivetag_vouchers_enabled',
@@ -40,7 +39,6 @@ use Throwable;
     'withdrawal_fee_vnd',
     'bank_transfer_prefix',
     'profile_reauth_required',
-    'email_step_up_enabled',
     'google_step_up_enabled',
     'telegram_step_up_enabled',
     'admin_operational_reauth_required',
@@ -52,11 +50,11 @@ use Throwable;
 ])]
 class AppSetting extends Model
 {
-    public const CACHE_KEY = 'app_settings.current.v3';
+    public const CACHE_KEY = 'app_settings.current.v4';
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
 
-    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token', 'resend_api_keys'];
+    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
 
     protected function casts(): array
     {
@@ -67,7 +65,6 @@ class AppSetting extends Model
             'shopee_open_api_secret' => 'encrypted',
             'shopee_data_api_key' => 'encrypted',
             'shopee_data_api_extra_keys' => 'encrypted:array',
-            'resend_api_keys' => 'encrypted:array',
             'accesstrade_api_token' => 'encrypted',
             'addlivetag_vouchers_enabled' => 'boolean',
             'shopee_data_api_base_rate' => 'float',
@@ -79,7 +76,6 @@ class AppSetting extends Model
             'subsequent_withdrawal_min_vnd' => 'integer',
             'withdrawal_fee_vnd' => 'integer',
             'profile_reauth_required' => 'boolean',
-            'email_step_up_enabled' => 'boolean',
             'google_step_up_enabled' => 'boolean',
             'telegram_step_up_enabled' => 'boolean',
             'admin_operational_reauth_required' => 'boolean',
@@ -129,6 +125,8 @@ class AppSetting extends Model
             'withdrawal_fee_vnd' => 0,
             'bank_transfer_prefix' => 'HOANTIEN',
             'profile_reauth_required' => false,
+            'google_step_up_enabled' => true,
+            'telegram_step_up_enabled' => true,
             'bank_cooldown_hours' => 0,
             'withdrawal_otp_required' => true,
             'session_lifetime_minutes' => 43200,
@@ -170,6 +168,7 @@ class AppSetting extends Model
     public static function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget('app_settings.current.v3');
         Cache::forget('app_settings.current.v2');
         Cache::forget('app_settings.current.v1');
     }
@@ -341,9 +340,8 @@ class AppSetting extends Model
     public function verificationMethodEnabled(string $method): bool
     {
         return match ($method) {
-            'email' => $this->email_step_up_enabled ?? true,
-            'google' => $this->google_step_up_enabled ?? false,
-            'telegram' => $this->telegram_step_up_enabled ?? false,
+            'google' => $this->google_step_up_enabled ?? true,
+            'telegram' => $this->telegram_step_up_enabled ?? true,
             default => false,
         };
     }
