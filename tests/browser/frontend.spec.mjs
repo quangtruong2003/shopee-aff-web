@@ -348,6 +348,14 @@ test('authenticated header keeps balance beside avatar and opens a responsive ac
     await account.click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    const logoutDialog = page.getByRole('dialog', { name: 'Đăng xuất khỏi tài khoản?' });
+    await expect(logoutDialog).toBeVisible();
+    await logoutDialog.getByRole('button', { name: 'Ở lại' }).click();
+    await expect(logoutDialog).toBeHidden();
+    await expect(account).toHaveCount(1);
+    await account.click();
+    await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    await logoutDialog.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(account).toHaveCount(0);
 });
 
