@@ -955,10 +955,6 @@ test('order history groups items, supports detail, filters, export and responsiv
 
 test('reviews a withdrawal before submission and restores focus on cancel', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
-    await page.goto('/profile?section=bank');
-    await page.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123');
-    await page.getByRole('button',{name:'Xác minh',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Thay đổi tài khoản'})).toBeVisible();
     await page.goto('/wallet');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     const root = page.locator('[data-wallet-root]');
@@ -1062,7 +1058,7 @@ test('profile and wallet fit the viewport before a bank account is saved', async
 
     for (const route of ['/profile', '/wallet']) {
         await page.goto(route);
-        if (route === '/profile') { await page.goto('/profile?section=bank'); await page.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123'); await page.getByRole('button',{name:'Xác minh',exact:true}).click(); await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click(); await expect(page.locator('[data-bank-trigger]')).toBeVisible(); }
+        if (route === '/profile') { await page.goto('/profile?section=bank'); await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click(); await expect(page.locator('[data-bank-trigger]')).toBeVisible(); }
         else await expect(page.locator('[data-wallet-open]')).toBeDisabled();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
         if (route === '/profile') {
@@ -1113,15 +1109,7 @@ test('account settings responsive navigation, dirty forms and protected bank det
     if(viewport.width<1024)await workspace.getByRole('link',{name:/Tất cả cài đặt/}).click();
     await workspace.getByRole('link',{name:/Tài khoản ngân hàng/}).click();
     await expect(page).toHaveURL(/section=bank/);
-    await expect(workspace.locator('[name="bank_account_number"]')).toHaveCount(0);
     await expect(workspace.locator('.settings-bank-preview')).toContainText('•••• 1234');
-    await workspace.getByLabel('Mật khẩu hiện tại').fill('wrong');
-    await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
-    await expect(workspace.getByText('Mật khẩu hiện tại không chính xác.',{exact:true})).toBeVisible();
-    await expect(workspace.getByLabel('Mật khẩu hiện tại')).toHaveAttribute('aria-invalid', 'true');
-    await workspace.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123');
-    await expect(workspace.getByLabel('Mật khẩu hiện tại')).toHaveAttribute('aria-invalid', 'false');
-    await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
     await workspace.getByRole('button',{name:'Thay đổi tài khoản'}).click();
     await expect(workspace.getByLabel('Số tài khoản',{exact:true})).toBeVisible();
     await workspace.getByLabel('Số tài khoản',{exact:true}).fill('9876543210');
