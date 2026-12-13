@@ -64,7 +64,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
     await palette.getByRole('combobox').fill('khong-co-trang-nay');
-    await expect(palette.getByText('Không tìm thấy chức năng phù hợp.')).toBeVisible();
+    await expect(palette.getByText('Không tìm thấy kết quả.')).toBeVisible();
     await palette.getByRole('combobox').press('Escape');
     await expect(palette).not.toBeVisible();
 
@@ -76,7 +76,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await expect(page.getByText('Đã lưu cài đặt hệ thống', { exact: true })).toBeVisible();
     await page.reload();
     await expect(googleSecret).toHaveValue('browser-saved-google-secret');
-    await expect(googleSecret).toHaveAttribute('type', 'text');
+    await expect(googleSecret).toHaveAttribute('type', 'password');
     await expect(page.locator('section.admin-step-up-inline')).not.toBeVisible();
 
     const addButton = page.getByRole('button', { name: 'Thêm passkey', exact: true });

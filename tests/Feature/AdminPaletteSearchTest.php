@@ -288,7 +288,7 @@ class AdminPaletteSearchTest extends TestCase
     {
         $withdrawal = Withdrawal::create([
             'user_id' => $this->member->id,
-            'idempotency_key' => 'palette-withdrawal-1',
+            'idempotency_key' => 'a1b2c3d4-0001-4000-8000-000000000001',
             'amount_vnd' => 50000,
             'fee_vnd' => 0,
             'net_amount_vnd' => 50000,
@@ -408,7 +408,7 @@ class AdminPaletteSearchTest extends TestCase
         ]);
         Withdrawal::create([
             'user_id' => $this->member->id,
-            'idempotency_key' => 'palette-perm-w1',
+            'idempotency_key' => 'a1b2c3d4-0002-4000-8000-000000000002',
             'amount_vnd' => 50000,
             'fee_vnd' => 0,
             'net_amount_vnd' => 50000,
@@ -444,7 +444,7 @@ class AdminPaletteSearchTest extends TestCase
         ]);
         $withdrawal = Withdrawal::create([
             'user_id' => $this->member->id,
-            'idempotency_key' => 'palette-url-w1',
+            'idempotency_key' => 'a1b2c3d4-0003-4000-8000-000000000003',
             'amount_vnd' => 50000,
             'fee_vnd' => 0,
             'net_amount_vnd' => 50000,
