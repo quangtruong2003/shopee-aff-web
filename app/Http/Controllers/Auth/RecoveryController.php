@@ -7,12 +7,12 @@ use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
+use App\Services\TransactionalEmail;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -41,7 +41,7 @@ class RecoveryController extends Controller
             Password::sendResetLink(['email' => $data['email'], fn ($query) => $query->whereNotNull('email_verified_at')->whereNotNull('password')], function (User $user, string $token) use ($limits): void {
                 $limits->reservePasswordReset($user->email);
                 $url = AuthPolicy::emailUrl(route('password.reset', ['token' => $token, 'email' => $user->email], false));
-                Mail::raw("Đặt lại mật khẩu tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.", fn ($message) => $message->to($user->email)->subject('Đặt lại mật khẩu'));
+                app(TransactionalEmail::class)->text($user->email, 'Đặt lại mật khẩu', "Đặt lại mật khẩu tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.");
             });
         } catch (Throwable) {
             // Return the same response for delivery errors and unknown addresses.

@@ -8,13 +8,13 @@ use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
+use App\Services\TransactionalEmail;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -137,7 +137,7 @@ class ProfileController extends Controller
         DB::table('profile_email_changes')->upsert([['user_id' => $user->id, 'email' => $email, 'token_hash' => hash('sha256', $token), 'identity' => $security->fingerprint($user), 'expires_at' => now()->addMinutes(30)]], ['user_id'], ['email', 'token_hash', 'identity', 'expires_at']);
         try {
             $url = AuthPolicy::emailUrl(route('profile.email.verify', ['token' => $token], false));
-            Mail::raw("Xác minh địa chỉ email mới tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.", fn ($message) => $message->to($email)->subject('Xác minh email mới'));
+            app(TransactionalEmail::class)->text($email, 'Xác minh email mới', "Xác minh địa chỉ email mới tại: {$url}\nLiên kết có hiệu lực 30 phút. Nếu không yêu cầu, hãy bỏ qua.");
         } catch (Throwable) {
             DB::table('profile_email_changes')->where('user_id', $user->id)->where('token_hash', hash('sha256', $token))->delete();
             throw ValidationException::withMessages(['email' => 'Chưa gửi được email xác minh. Hãy thử lại sau.']);
@@ -176,7 +176,7 @@ class ProfileController extends Controller
         $security->revokeOtherSessions($request);
         if ($oldEmail && $oldEmail !== $request->user()->email && $security->mailAvailable()) {
             try {
-                Mail::raw('Email đăng nhập của tài khoản đã được thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ.', fn ($message) => $message->to($oldEmail)->subject('Email tài khoản đã thay đổi'));
+                app(TransactionalEmail::class)->text($oldEmail, 'Email tài khoản đã thay đổi', 'Email đăng nhập của tài khoản đã được thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ.');
             } catch (Throwable) {
                 // The verified email change must not be reverted because notification delivery fails.
             }

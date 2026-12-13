@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Services\AddLiveTagClient;
 use App\Services\ShopeeProductMetadataService;
 use App\Services\TelegramBotService;
+use App\Services\TransactionalEmail;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -18,7 +19,9 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
@@ -355,6 +358,16 @@ class ManageSettings extends Page
                             ->helperText('Chỉ bật khi được phép sử dụng. Nguồn chỉ có mã, không xác minh thời hạn.')
                             ->inline(false),
                     ]),
+                Section::make('Email giao dịch Resend')
+                    ->description('Dùng API key có quyền Sending access. Mỗi team Resend cần xác minh tên miền gửi của nhóm tương ứng.')
+                    ->schema([
+                        $this->resendKeyField('primary', 'Khóa gửi chính', 'from_address'),
+                        $this->resendKeyField('backup', 'Khóa gửi dự phòng', 'backup_from_address'),
+                        Toggle::make('replace_resend_api_keys')
+                            ->label('Thay danh sách API key đã lưu')
+                            ->helperText('Bật tùy chọn này để thay bằng các khóa vừa nhập. Bật và để danh sách trống để xóa cấu hình Resend.')
+                            ->inline(false),
+                    ]),
                 Section::make('Xác nhận lưu thay đổi')
                     ->description('Nhập lại mật khẩu quản trị để lưu. Bảo vệ các secret cấu hình hệ thống khi phiên quản trị bị chiếm.')
                     ->schema([
@@ -362,6 +375,28 @@ class ManageSettings extends Page
                     ]),
             ])
             ->statePath('data');
+    }
+
+    private function resendKeyField(string $group, string $label, string $address): Repeater
+    {
+        return Repeater::make('new_resend_'.$group.'_api_keys')
+            ->label($label)
+            ->simple(TextInput::make('key')
+                ->label('API key')
+                ->password()
+                ->autocomplete('off')
+                ->trim()
+                ->required()
+                ->regex('/\Are_[A-Za-z0-9_-]{8,252}\z/')
+                ->maxLength(255))
+            ->defaultItems(0)
+            ->maxItems(TransactionalEmail::MAX_RESEND_KEYS)
+            ->addActionLabel('Thêm API key')
+            ->helperText(fn (): string => sprintf(
+                'Địa chỉ gửi %s. Đã lưu %d khóa.',
+                config('services.resend.'.$address),
+                count(AppSetting::current()->resend_api_keys[$group] ?? []),
+            ));
     }
 
     private function dataKeyTestAction(): Action
@@ -886,7 +921,32 @@ class ManageSettings extends Page
             'withdrawal_fee_vnd' => (int) $state['withdrawal_fee_vnd'],
             'bank_transfer_prefix' => substr($prefix, 0, 16),
         ]);
-        $setting->save();
+        $newResendKeys = [
+            'primary' => $state['new_resend_primary_api_keys'] ?? [],
+            'backup' => $state['new_resend_backup_api_keys'] ?? [],
+        ];
+        $replaceResendKeys = (bool) ($state['replace_resend_api_keys'] ?? false);
+        if ($newResendKeys['primary'] === [] && $newResendKeys['backup'] === [] && ! $replaceResendKeys) {
+            $setting->save();
+
+            return $setting;
+        }
+
+        DB::transaction(function () use ($setting, $newResendKeys, $replaceResendKeys): void {
+            $locked = AppSetting::query()->lockForUpdate()->findOrFail($setting->getKey());
+            $storedKeys = $replaceResendKeys ? [] : ($locked->resend_api_keys ?? []);
+            $keys = [];
+            foreach ($newResendKeys as $group => $groupKeys) {
+                $keys[$group] = array_values(array_unique([...($storedKeys[$group] ?? []), ...$groupKeys]));
+            }
+            $total = count($keys['primary']) + count($keys['backup']);
+            if ($total > TransactionalEmail::MAX_RESEND_KEYS) {
+                throw ValidationException::withMessages(['data.new_resend_primary_api_keys' => 'Tổng hai nhóm tối đa 5 API key Resend.']);
+            }
+            $setting->resend_api_keys = $total > 0 ? $keys : null;
+            $setting->save();
+        });
+        AppSetting::clearCache();
 
         return $setting;
     }
@@ -910,6 +970,9 @@ class ManageSettings extends Page
             'shopee_data_api_url' => $setting->shopee_data_api_url,
             'shopee_data_api_key' => $setting->shopee_data_api_key,
             'shopee_data_api_extra_keys' => $setting->shopee_data_api_extra_keys ?? [],
+            'new_resend_primary_api_keys' => [],
+            'new_resend_backup_api_keys' => [],
+            'replace_resend_api_keys' => false,
             'accesstrade_api_token' => $setting->accesstrade_api_token,
             'accesstrade_shopee_merchant' => $setting->accesstrade_shopee_merchant,
             'addlivetag_vouchers_enabled' => (bool) $setting->addlivetag_vouchers_enabled,

@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -87,10 +86,7 @@ class ProfileSecurity
 
     public function mailAvailable(): bool
     {
-        $driver = config('mail.default');
-        $transport = config("mail.mailers.$driver.transport");
-
-        return is_string($transport) && ! in_array($transport, ['log', 'array', 'failover', 'roundrobin'], true);
+        return app(TransactionalEmail::class)->available();
     }
 
     public function notifyBankChange(User $user): void
@@ -102,7 +98,7 @@ class ProfileSecurity
         $notice = 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.';
         if ($user->email && $user->email_verified_at && $this->mailAvailable()) {
             try {
-                Mail::raw($notice, fn ($message) => $message->to($user->email)->subject('Thông tin nhận tiền đã thay đổi'));
+                app(TransactionalEmail::class)->text($user->email, 'Thông tin nhận tiền đã thay đổi', $notice);
 
                 return;
             } catch (Throwable) {

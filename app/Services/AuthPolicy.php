@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 
 class AuthPolicy
@@ -37,7 +36,7 @@ class AuthPolicy
     {
         app(EmailSendLimits::class)->reserveVerification($user->id, $user->email);
         $url = self::emailUrl(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => hash('sha256', $user->email)], absolute: false));
-        Mail::raw("Xác minh email tại: {$url}\nLiên kết có hiệu lực 60 phút.", fn ($message) => $message->to($user->email)->subject('Xác minh địa chỉ email'));
+        app(TransactionalEmail::class)->text($user->email, 'Xác minh địa chỉ email', "Xác minh email tại: {$url}\nLiên kết có hiệu lực 60 phút.");
     }
 
     public static function passwordError(string $value): ?string
