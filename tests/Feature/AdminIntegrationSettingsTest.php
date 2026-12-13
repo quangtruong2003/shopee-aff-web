@@ -5,7 +5,11 @@ namespace Tests\Feature;
 use App\Filament\Pages\ManageSettings;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\TransactionalEmail;
+use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -196,5 +200,212 @@ class AdminIntegrationSettingsTest extends TestCase
         $savedAfterSave = AppSetting::current(fresh: true);
         $this->assertSame('CamCashLiveBot', $savedAfterSave->effectiveTelegramBotUsername());
         $this->assertSame('Stored Brand', $savedAfterSave->brand_name);
+    }
+
+    public function test_email_probe_reports_only_the_selected_saved_key_and_sender_result(): void
+    {
+        config([
+            'mail.default' => 'smtp',
+            'services.resend.from_address' => 'noreply@example.test',
+            'services.resend.backup_from_address' => 'noreply-backup@example.test',
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'resend_api_keys' => [
+                'primary' => ['re_saved_primary_first', 're_saved_primary_second'],
+                'backup' => ['re_saved_backup'],
+            ],
+        ]);
+        Cache::forget('email.resend.last_probe');
+        Cache::forget('email.resend.last_delivery');
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response([
+            'name' => 'validation_error',
+            'message' => 'The example.test domain is not verified.',
+        ], 403)]);
+
+        $page = Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'email'])
+            ->assertSee('Mailer mặc định: smtp')
+            ->assertSee('Key chính #1')
+            ->assertSee('Key chính #2')
+            ->assertSee('Key dự phòng #1')
+            ->set('data.resend_probe_credential', 'primary:1')
+            ->callAction('confirmSettings', arguments: ['operation' => 'testResendEmail'])
+            ->assertHasNoActionErrors()
+            ->assertSee('Key chính #2: Tên miền hoặc địa chỉ gửi chưa được xác minh cho key Resend này.')
+            ->assertDontSee('The example.test domain is not verified.');
+
+        Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer re_saved_primary_second')
+            && $request['to'] === [TransactionalEmail::RESEND_TEST_RECIPIENT]);
+        Http::assertSentCount(1);
+
+        $notification = $this->lastNotification();
+        $this->assertNotNull($notification);
+        $this->assertSame('danger', $notification->getStatus());
+        $this->assertSame('Key chính #2: Tên miền hoặc địa chỉ gửi chưa được xác minh cho key Resend này.', $notification->getTitle());
+        $this->assertStringNotContainsString('re_saved_primary_second', (string) $notification->getTitle());
+    }
+
+    public function test_email_probe_requires_saved_keys_and_does_not_test_an_unsaved_appended_key(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'resend_api_keys' => ['primary' => ['re_saved_primary'], 'backup' => []],
+        ]);
+        Http::preventStrayRequests();
+        Http::fake();
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'email'])
+            ->fillForm([
+                'resend_api_keys.primary' => [['key' => 're_saved_primary'], ['key' => 're_unsaved_appended']],
+                'resend_api_keys.backup' => [],
+            ])
+            ->callAction('confirmSettings', arguments: ['operation' => 'testResendEmail'])
+            ->assertHasNoActionErrors();
+
+        Http::assertNothingSent();
+        $this->assertSame(['re_saved_primary'], AppSetting::current(fresh: true)->resend_api_keys['primary']);
+        $this->assertSame('Lưu khóa Resend trước khi kiểm tra.', $this->lastNotification()?->getTitle());
+    }
+
+    public function test_email_probe_uses_the_operational_reauthentication_toggle(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => true,
+            'resend_api_keys' => ['primary' => ['re_saved_primary'], 'backup' => []],
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'probe-id'])]);
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'email'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'testResendEmail'])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_resend_key_save_stays_protected_and_changed_keys_clear_old_delivery_and_probe_statuses(): void
+    {
+        config(['services.resend.from_address' => 'noreply@example.test']);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'resend_api_keys' => ['primary' => ['re_old_saved_key'], 'backup' => []],
+        ]);
+        Cache::put('email.resend.last_delivery', ['status' => 'Khóa gửi bị từ chối', 'at' => '13/12/2026 12:00', 'http' => 401], now()->addHour());
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'probe-id'])]);
+        app(TransactionalEmail::class)->probeResend('primary:0');
+        $this->assertNotNull(app(TransactionalEmail::class)->lastResendProbe('primary:0'));
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'email'])
+            ->fillForm(['resend_api_keys.primary' => [['key' => 're_new_saved_key']], 'resend_api_keys.backup' => []])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        $this->assertSame(['re_old_saved_key'], AppSetting::current(fresh: true)->resend_api_keys['primary']);
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'email'])
+            ->fillForm(['resend_api_keys.primary' => [['key' => 're_new_saved_key']], 'resend_api_keys.backup' => []])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(['re_new_saved_key'], AppSetting::current(fresh: true)->resend_api_keys['primary']);
+        $this->assertNull(Cache::get('email.resend.last_delivery'));
+        $this->assertNull(app(TransactionalEmail::class)->lastResendProbe('primary:0'));
+    }
+
+    public function test_resend_probe_is_rate_limited_per_admin(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'resend_api_keys' => ['primary' => ['re_saved_primary'], 'backup' => []],
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'probe-id'])]);
+        $page = Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'email']);
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $page->callAction('confirmSettings', arguments: ['operation' => 'testResendEmail'])
+                ->assertHasNoActionErrors();
+        }
+
+        $page->callAction('confirmSettings', arguments: ['operation' => 'testResendEmail'])
+            ->assertHasNoActionErrors();
+
+        Http::assertSentCount(5);
+        $this->assertSame('Đã kiểm tra email quá nhiều lần. Vui lòng thử lại sau.', $this->lastNotification()?->getTitle());
+    }
+
+    public function test_read_only_telegram_probes_follow_operational_toggle_while_writes_stay_password_protected(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'telegram_bot_token' => '555:OPS_TOKEN',
+            'telegram_webhook_secret' => 'saved_webhook_secret',
+            'telegram_webhook_url' => 'https://example.test/api/telegram/webhook',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.telegram.org/bot555:OPS_TOKEN/getMe' => Http::response([
+                'ok' => true,
+                'result' => ['id' => 555, 'is_bot' => true, 'first_name' => 'Ops Bot', 'username' => 'OpsBot'],
+            ]),
+            'https://api.telegram.org/bot555:OPS_TOKEN/getWebhookInfo' => Http::response([
+                'ok' => true,
+                'result' => ['url' => 'https://example.test/api/telegram/webhook', 'pending_update_count' => 0],
+            ]),
+        ]);
+
+        Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'telegram'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'testTelegramBot'])
+            ->assertHasNoActionErrors();
+        Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'telegram'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'checkTelegramWebhook'])
+            ->assertHasNoActionErrors();
+
+        foreach (['syncTelegramCommands', 'registerTelegramWebhook', 'deleteTelegramWebhook'] as $operation) {
+            Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'telegram'])
+                ->callAction('confirmSettings', arguments: ['operation' => $operation], data: [])
+                ->assertHasActionErrors(['confirmation_password' => 'required']);
+        }
+        Livewire::actingAs($admin, 'admin')->test(ManageSettings::class, ['section' => 'telegram'])
+            ->callAction('sendTestTelegram', data: ['chat_id' => '888999'])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/setMyCommands')
+            || str_contains($request->url(), '/setWebhook')
+            || str_contains($request->url(), '/deleteWebhook')
+            || str_contains($request->url(), '/sendMessage'));
+    }
+
+    private function lastNotification(): ?Notification
+    {
+        $mailbox = app(NotificationMailbox::class);
+        $mailbox->flush();
+
+        $entries = $mailbox->pull();
+        if ($entries === []) {
+            return null;
+        }
+
+        return Notification::fromArray($entries[array_key_last($entries)]);
     }
 }

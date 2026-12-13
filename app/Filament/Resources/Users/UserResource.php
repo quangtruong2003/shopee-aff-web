@@ -74,10 +74,10 @@ class UserResource extends Resource
             ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
             ->color('warning')
             ->modalHeading(fn (User $record): string => "Điều chỉnh ví — {$record->name} (u{$record->id})")
-            ->modalDescription(fn (User $record): string => 'Số dư hiện tại — Chờ duyệt: '.number_format((int) $record->pending_balance, 0, ',', '.').'đ · Khả dụng: '.number_format((int) $record->available_balance, 0, ',', '.').'đ. Mọi thao tác đều được ghi vào sổ cái bất biến.'.(AdminStepUp::graceNotice() ? ' '.AdminStepUp::graceNotice() : ''))
+            ->modalDescription(fn (User $record): string => 'Số dư hiện tại — Chờ duyệt: '.number_format((int) $record->pending_balance, 0, ',', '.').'đ · Khả dụng: '.number_format((int) $record->available_balance, 0, ',', '.').'đ. Mọi thao tác đều được ghi vào sổ cái bất biến.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
             ->modalSubmitActionLabel('Xác nhận điều chỉnh')
             ->schema([
-                AdminStepUp::passwordField(graceEligible: true),
+                AdminStepUp::operationalPasswordField(),
                 Select::make('bucket')
                     ->label('Loại ví cần điều chỉnh')
                     ->options([
@@ -106,12 +106,7 @@ class UserResource extends Resource
                 /** @var User $admin */
                 $admin = auth()->user();
 
-                // Record only when the password was actually validated in this
-                // request: on the grace-skip path a fresh proof exists and
-                // must NOT be refreshed (fixed 10-min window, no sliding).
-                if (! AdminStepUp::hasFreshProof($admin)) {
-                    AdminStepUp::recordProof($admin);
-                }
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                 try {
                     $tx = app(WalletService::class)->adjustBalance(

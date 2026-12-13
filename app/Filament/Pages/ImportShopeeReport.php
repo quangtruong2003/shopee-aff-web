@@ -343,7 +343,7 @@ class ImportShopeeReport extends Page
             });
     }
 
-    public function performCommit(): void
+    private function performCommit(): void
     {
         /** @var User|null $admin */
         $admin = auth()->user();

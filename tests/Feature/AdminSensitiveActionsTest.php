@@ -18,6 +18,7 @@ use App\Models\ImportBatch;
 use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\User;
+use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\AddLiveTagClient;
 use App\Services\AddLiveTagConversionSyncService;
@@ -31,6 +32,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Mockery;
@@ -226,6 +228,51 @@ class AdminSensitiveActionsTest extends TestCase
 
         $this->assertSame(Withdrawal::STATUS_REJECTED, $withdrawal->fresh()->status);
         $this->assertSame($available, $this->member->fresh()->available_balance);
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+    }
+
+    public function test_wallet_adjustment_requires_password_when_operational_reauth_is_enabled(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current()->update(['admin_operational_reauth_required' => true]);
+        $availableBalance = $this->member->available_balance;
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListUsers::class)
+            ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
+                'bucket' => WalletTransaction::BUCKET_AVAILABLE,
+                'amount_vnd' => 25000,
+                'note' => 'Bù thưởng theo vận hành',
+            ])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        $this->assertSame($availableBalance, $this->member->fresh()->available_balance);
+        $this->assertSame(0, $this->member->walletTransactions()->count());
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+    }
+
+    public function test_wallet_adjustment_obeys_disabled_operational_reauth_and_keeps_ledger_audit(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current()->update(['admin_operational_reauth_required' => false]);
+        $availableBalance = $this->member->available_balance;
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListUsers::class)
+            ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
+                'bucket' => WalletTransaction::BUCKET_AVAILABLE,
+                'amount_vnd' => 25000,
+                'note' => 'Bù thưởng theo vận hành',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->assertSame($availableBalance + 25000, $this->member->fresh()->available_balance);
+        $transaction = $this->member->walletTransactions()->sole();
+        $this->assertSame(WalletTransaction::TYPE_ADMIN_ADJUST, $transaction->type);
+        $this->assertSame(25000, $transaction->amount_vnd);
+        $this->assertSame('Bù thưởng theo vận hành', $transaction->note);
+        $this->assertSame($this->admin->id, $transaction->created_by);
         $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
     }
 
@@ -625,6 +672,39 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertSame(2, CashbackOrder::count());
         $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
         $this->assertNull(session('admin.import_snapshot'));
+    }
+
+    public function test_import_commit_obeys_disabled_operational_reauth_without_creating_password_proof(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current()->update(['admin_operational_reauth_required' => false]);
+        $component = $this->stageImportPreview();
+
+        $component
+            ->callAction('commitImport', data: [])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->assertSame(1, ImportBatch::count());
+        $this->assertSame(2, CashbackOrder::count());
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+        $this->assertNull(session('admin.import_snapshot'));
+    }
+
+    public function test_import_commit_is_not_exposed_as_a_direct_livewire_method(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current()->update(['admin_operational_reauth_required' => false]);
+        $component = $this->stageImportPreview();
+
+        try {
+            $component->call('performCommit');
+            $this->fail('The import commit must only be reachable through its confirmed action.');
+        } catch (MethodNotFoundException) {
+        }
+
+        $this->assertSame(0, ImportBatch::count());
+        $this->assertSame(0, CashbackOrder::count());
     }
 
     public function test_import_commit_refuses_when_staged_props_tampered_after_dry_run(): void

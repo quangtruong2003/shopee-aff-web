@@ -150,7 +150,108 @@ class WalletHistoryService
             }
         }
 
-        return ['transaction' => $tx, 'entries' => $entries, 'references' => $this->references($user, $entries)];
+        return ['transaction' => $tx, 'entries' => $entries, 'references' => $this->references($user, $entries), 'reason' => $this->userFacingReason($user, $tx)];
+    }
+
+    private function userFacingReason(User $user, WalletTransaction $transaction): ?string
+    {
+        if ($transaction->type === WalletTransaction::TYPE_WITHDRAWAL_REFUND) {
+            return $this->withdrawalRefundReason($user, $transaction);
+        }
+
+        if ($transaction->type === WalletTransaction::TYPE_PENDING_ADJUST) {
+            return $this->pendingAdjustmentReason($user, $transaction);
+        }
+
+        if ($transaction->type === WalletTransaction::TYPE_CLAWBACK_DEDUCT) {
+            return $this->clawbackReason($user, $transaction);
+        }
+
+        return null;
+    }
+
+    private function pendingAdjustmentReason(User $user, WalletTransaction $transaction): string
+    {
+        $genericReason = 'Tiền chờ duyệt được điều chỉnh theo kết quả đối soát.';
+        if ($transaction->note === null) {
+            return $genericReason;
+        }
+
+        $order = $this->referencedOrder($user, $transaction);
+        if ($order === null) {
+            return $genericReason;
+        }
+
+        if ($transaction->amount_vnd < 0 && $transaction->note === "Hủy hoàn tiền chờ duyệt đơn #{$order->order_id}") {
+            return 'Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.';
+        }
+
+        if ($transaction->amount_vnd < 0 && $transaction->note === "Điều chỉnh chờ duyệt do clawback đơn #{$order->order_id}") {
+            return 'Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
+        }
+
+        if ($transaction->note === "Cập nhật hoa hồng đơn #{$order->order_id} (chênh lệch)") {
+            return 'Tiền chờ duyệt được cập nhật theo chênh lệch hoa hồng của đơn.';
+        }
+
+        return $genericReason;
+    }
+
+    private function clawbackReason(User $user, WalletTransaction $transaction): string
+    {
+        $genericReason = 'Tiền hoàn được thu hồi theo kết quả đối soát đơn hàng.';
+        $order = $this->referencedOrder($user, $transaction);
+        if ($order !== null && $transaction->note === "Truy thu (Clawback) đơn #{$order->order_id} sau khi Shopee điều chỉnh/hủy") {
+            return 'Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
+        }
+
+        return $genericReason;
+    }
+
+    private function referencedOrder(User $user, WalletTransaction $transaction): ?CashbackOrder
+    {
+        if ($transaction->reference_type !== (new CashbackOrder)->getMorphClass() || $transaction->reference_id === null) {
+            return null;
+        }
+
+        return CashbackOrder::query()->where('user_id', $user->id)->find($transaction->reference_id);
+    }
+
+    private function withdrawalRefundReason(User $user, WalletTransaction $transaction): ?string
+    {
+        $hasReference = $transaction->reference_type !== null || $transaction->reference_id !== null;
+        $withdrawal = $transaction->reference_type === (new Withdrawal)->getMorphClass() && $transaction->reference_id !== null
+            ? Withdrawal::query()->where('user_id', $user->id)->find($transaction->reference_id)
+            : null;
+
+        if (($hasReference && $withdrawal === null) || ($withdrawal !== null && $withdrawal->status !== Withdrawal::STATUS_REJECTED)) {
+            return null;
+        }
+
+        $reason = trim((string) ($withdrawal?->admin_note ?? ''));
+        if ($reason !== '') {
+            return $reason;
+        }
+
+        $note = $transaction->note;
+        $prefix = 'Hoàn tiền lệnh rút bị từ chối #';
+        if ($note === null || ! str_starts_with($note, $prefix)) {
+            return null;
+        }
+
+        $separator = strpos($note, ': ', strlen($prefix));
+        if ($separator === false) {
+            return null;
+        }
+
+        $transferCode = substr($note, strlen($prefix), $separator - strlen($prefix));
+        if ($transferCode === '' || ($withdrawal !== null && $withdrawal->transfer_code !== $transferCode)) {
+            return null;
+        }
+
+        $reason = trim(substr($note, $separator + 2));
+
+        return $reason !== '' ? $reason : null;
     }
 
     public static function mask(?string $number): string
