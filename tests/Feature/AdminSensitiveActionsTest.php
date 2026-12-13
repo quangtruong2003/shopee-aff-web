@@ -808,16 +808,16 @@ class AdminSensitiveActionsTest extends TestCase
             ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: [])
             ->assertHasActionErrors(['confirmation_password' => 'required']);
 
-        // Inline main-form leg: same always-password field, empty password.
+        // A direct save request also requires confirmation when the policy is enabled.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
             ->fillForm(['brand_name' => 'MustNotPersistEmpty', 'confirmation_password' => ''])
             ->call('save')
             ->assertHasFormErrors(['confirmation_password' => 'required']);
 
-        // Header send-test leg: same always-password field, empty password.
+        // Sending a test message is protected on the Telegram page as well.
         Livewire::actingAs($this->admin, 'admin')
-            ->test(ManageSettings::class)
+            ->test(ManageSettings::class, ['section' => 'telegram'])
             ->callAction('sendTestTelegram', data: ['chat_id' => '123456789'])
             ->assertHasActionErrors(['confirmation_password' => 'required']);
 
@@ -858,7 +858,7 @@ class AdminSensitiveActionsTest extends TestCase
             ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
-        $this->assertSame('Đã lưu cài đặt hệ thống', $this->lastNotification()?->getTitle());
+        $this->assertSame('Đã lưu Thương hiệu', $this->lastNotification()?->getTitle());
         $this->assertSame($issuedAt, session('admin.step_up.issued_at'));
         $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
     }

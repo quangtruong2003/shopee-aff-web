@@ -106,6 +106,17 @@ class ManageSettings extends Page
         foreach (self::SECTIONS as $section => $label) {
             $items[] = NavigationItem::make($label)
                 ->group(static::getNavigationGroup())
+                ->icon(match ($section) {
+                    'general' => Heroicon::OutlinedSwatch,
+                    'security' => Heroicon::OutlinedShieldCheck,
+                    'cashback' => Heroicon::OutlinedArrowsRightLeft,
+                    'withdrawals' => Heroicon::OutlinedBanknotes,
+                    'email' => Heroicon::OutlinedEnvelope,
+                    'telegram' => Heroicon::OutlinedPaperAirplane,
+                    'google' => Heroicon::OutlinedUserCircle,
+                    'shopee' => Heroicon::OutlinedShoppingBag,
+                    'vouchers' => Heroicon::OutlinedTicket,
+                })
                 ->url(static::getUrl(['section' => $section]))
                 ->activeWhen(fn (): bool => request()->routeIs(static::getRouteName())
                     && (request()->route('section') ?? request()->query('section') ?? 'general') === $section);
@@ -263,15 +274,15 @@ class ManageSettings extends Page
 
         $ip = (string) request()->ip();
         AdminStepUp::assertNotThrottled($user, $ip);
-        $validation = Validator::make($this->data ?? [], [
-            'confirmation_password' => ['required', 'string', 'max:4096', 'current_password:admin'],
-        ]);
+        $validation = Validator::make(['data' => $this->data ?? []], [
+            'data.confirmation_password' => ['bail', 'required', 'string', 'max:4096', 'current_password:admin'],
+        ], attributes: ['data.confirmation_password' => 'mật khẩu quản trị hiện tại']);
         if ($validation->fails()) {
             if (filled($this->data['confirmation_password'] ?? null)) {
                 AdminStepUp::recordFailure($user, $ip);
             }
-            throw ValidationException::withMessages(['data.confirmation_password' => $validation->errors()->first('confirmation_password')]);
         }
+        $validation->validate();
     }
 
     public function form(Schema $schema): Schema

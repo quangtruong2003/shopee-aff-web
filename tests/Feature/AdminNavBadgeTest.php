@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Resources\ArticleCategories\ArticleCategoryResource;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\LegalDocuments\LegalDocumentResource;
@@ -12,7 +13,6 @@ use App\Models\CashbackOrder;
 use App\Models\PrivacyRequest;
 use App\Models\User;
 use Filament\Facades\Filament;
-use Filament\Pages\Dashboard;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -36,7 +36,7 @@ class AdminNavBadgeTest extends TestCase
             ->values();
 
         $this->assertSame([
-            [null, Dashboard::getNavigationLabel(), Dashboard::getNavigationSort()],
+            [null, OperationsDashboard::getNavigationLabel(), OperationsDashboard::getNavigationSort()],
             ['Hoàn tiền & Đơn hàng', 'Đơn hoàn tiền', 1],
             ['Hoàn tiền & Đơn hàng', 'Import & Đồng bộ đơn', 2],
             ['Hoàn tiền & Đơn hàng', 'Lịch sử Import', 3],
@@ -54,12 +54,20 @@ class AdminNavBadgeTest extends TestCase
             ['SEO & Phân tích', 'Redirect 301', 4],
             ['Pháp lý & quyền riêng tư', 'Tài liệu pháp lý', 1],
             ['Pháp lý & quyền riêng tư', 'Yêu cầu dữ liệu và khiếu nại', 2],
-            ['Cấu hình hệ thống', 'Cài đặt hệ thống', 1],
-            ['Cấu hình hệ thống', 'Bảo mật tài khoản', 2],
+            ['Cài đặt hệ thống', 'Thương hiệu', -1],
+            ['Cài đặt hệ thống', 'Bảo mật & xác minh', -1],
+            ['Cài đặt hệ thống', 'Hoàn tiền', -1],
+            ['Cài đặt hệ thống', 'Rút tiền', -1],
+            ['Cài đặt hệ thống', 'Email Resend', -1],
+            ['Cài đặt hệ thống', 'Telegram', -1],
+            ['Cài đặt hệ thống', 'Google OAuth', -1],
+            ['Cài đặt hệ thống', 'API Shopee', -1],
+            ['Cài đặt hệ thống', 'Voucher', -1],
+            ['Cài đặt hệ thống', 'Bảo mật tài khoản', 2],
         ], $flat->all());
     }
 
-    public function test_every_grouped_item_has_icon_and_no_group_exceeds_four_items(): void
+    public function test_grouped_links_have_icons_and_settings_can_expand_its_own_pages(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin, 'admin');
@@ -72,7 +80,18 @@ class AdminNavBadgeTest extends TestCase
                 continue;
             }
 
-            $this->assertLessThanOrEqual(4, count($group->getItems()), "Group [{$label}] exceeds 4 items");
+            if ($label === 'Cài đặt hệ thống') {
+                $this->assertTrue($group->isCollapsible());
+                $this->assertTrue($group->isCollapsed());
+                $this->assertSame(
+                    ['general', 'security', 'cashback', 'withdrawals', 'email', 'telegram', 'google', 'shopee', 'vouchers'],
+                    collect($group->getItems())->map(fn ($item): ?string => parse_url($item->getUrl(), PHP_URL_PATH))
+                        ->filter(fn (?string $path): bool => str_starts_with($path ?? '', '/admin/manage-settings/'))
+                        ->map(fn (string $path): string => basename($path))->values()->all(),
+                );
+            } else {
+                $this->assertLessThanOrEqual(4, count($group->getItems()), "Group [{$label}] exceeds 4 items");
+            }
 
             foreach ($group->getItems() as $item) {
                 $this->assertNotNull($item->getIcon(), "Item [{$item->getLabel()}] in group [{$label}] has no icon");

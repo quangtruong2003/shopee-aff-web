@@ -91,7 +91,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
     await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('browser-fixture-123');
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await expect(page.getByText('Đã lưu cài đặt hệ thống', { exact: true })).toBeVisible();
+    await expect(page.getByText('Đã lưu Google OAuth', { exact: true })).toBeVisible();
     await page.reload();
     await expect(googleSecret).toHaveValue('browser-saved-google-secret');
     await expect(googleSecret).toHaveAttribute('type', 'password');
