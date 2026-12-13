@@ -59,12 +59,12 @@
         @if ($isAdmin)
             <span id="resultCashbackRate" class="num-tabular">Admin · Hoàn {{ $rate }}% hoa hồng</span>
         @else
-            <span id="resultCashbackRate">Hoàn tiền tự động</span>
+            <span id="resultCashbackRate">{{ auth()->check() ? 'Hoàn tiền cho đơn đủ điều kiện' : 'Đăng nhập để nhận hoàn tiền' }}</span>
         @endif
     </div>
 
     <div class="result-split">
-        {{-- Left Column: Product Info + Highlighted Cashback Spotlight + Actions --}}
+        {{-- Product and cashback: first on mobile, right on desktop. --}}
         <div class="result-col-product">
             <div class="result-product">
                 <a id="resultThumbLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
@@ -120,6 +120,10 @@
                 <div id="metaInfo" class="result-meta"></div>
             @endif
 
+            <div class="converter-voucher-link">
+                <div><h3>Voucher Shopee</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div>
+                <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
+            </div>
             <div class="result-actions">
                 <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                     Mở Shopee <x-ui-icon name="external" />
@@ -134,7 +138,7 @@
             </div>
         </div>
 
-        {{-- Right Column: Price History Panel (OPEN BY DEFAULT, Commission tab Admin-only) --}}
+        {{-- Price history: left on desktop, below product on mobile. --}}
         <div id="resultHistoryWrap" class="result-col-history result-history-wrap {{ $historyAvailable ? '' : 'hidden' }}">
             <button type="button" id="historyToggleBtn" class="result-history-toggle" aria-expanded="true" aria-controls="resultHistoryPanel">
                 <x-ui-icon name="chart" />
@@ -171,4 +175,15 @@
             </div>
         </div>
     </div>
+    @guest
+        <dialog id="converterCashbackDialog" class="guide-dialog converter-cashback-dialog" aria-labelledby="converter-cashback-title" aria-describedby="converter-cashback-description">
+            <form method="dialog" data-no-progress class="converter-dialog-close"><button type="submit" class="btn btn-ghost btn-sm" aria-label="Đóng"><x-ui-icon name="close" /></button></form>
+            <h2 id="converter-cashback-title" class="section-title">Đăng nhập để nhận hoàn tiền</h2>
+            <p id="converter-cashback-description">Đăng nhập và tạo lại link trước khi mua để giao dịch đủ điều kiện được ghi nhận vào ví. Link của khách chưa đăng nhập không ghi nhận tiền hoàn vào tài khoản.</p>
+            <div class="converter-dialog-estimate"><span>Hoàn tiền dự kiến</span><strong id="converterDialogEstimate" class="num-tabular">{{ $estimate !== null ? number_format($estimate, 0, ',', '.').'đ' : 'Chưa xác định' }}</strong></div>
+            <a class="btn btn-primary" href="{{ route('login') }}" data-converter-login autofocus>Đăng nhập ngay <x-ui-icon name="arrow" /></a>
+            <form method="dialog" data-no-progress class="converter-dialog-actions"><button type="submit" class="btn btn-secondary">Để sau</button><button id="converterContinueGuest" type="button" class="btn btn-ghost">Tiếp tục không hoàn tiền</button></form>
+            <p class="field-hint">Số tiền thực nhận phụ thuộc kết quả đối soát Shopee.</p>
+        </dialog>
+    @endguest
 </section>

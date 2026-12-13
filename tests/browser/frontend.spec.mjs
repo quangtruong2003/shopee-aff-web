@@ -638,7 +638,8 @@ test('converter page skeleton aligns with the utility form and recent links', as
         await page.setViewportSize({ width, height: 800 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         const form = await page.locator('#convertForm').boundingBox();
-        expect(form.width).toBeLessThanOrEqual(800);
+        const workspace = await page.locator('.sp-conv-card').boundingBox();
+        expect(Math.abs(form.width - workspace.width)).toBeLessThan(3);
     }
 });
 
@@ -685,6 +686,52 @@ test('converts a verified Shopee URL and opens an accessible help dialog', async
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
     await expect(page.getByRole('link', { name: 'Mở Shopee', exact: true })).toHaveAttribute('href', /^https:\/\/s\.shopee\.vn\//);
     await expect(page.getByRole('button', { name: 'Sao chép', exact: true })).toBeVisible();
+    await expect(page.locator('[data-converter-step="1"]')).toHaveAttribute('data-state', 'complete');
+    await expect(page.locator('[data-converter-step="2"]')).toHaveAttribute('data-state', 'complete');
+    await expect(page.locator('[data-converter-step="3"]')).toHaveAttribute('aria-current', 'step');
+    const openShopee = page.getByRole('link', { name: 'Mở Shopee', exact: true });
+    await openShopee.click();
+    const cashback = page.getByRole('dialog', { name: 'Đăng nhập để nhận hoàn tiền' });
+    await expect(cashback).toBeVisible();
+    await expect(cashback.locator('#converterDialogEstimate')).toHaveText(await page.locator('#resultEstCashback').textContent());
+    await expect(cashback.getByRole('link', { name: 'Đăng nhập ngay' })).toBeVisible();
+    await cashback.getByRole('button', { name: 'Để sau' }).click();
+    await expect(cashback).toBeHidden();
+    await expect(openShopee).toBeFocused();
+    await page.locator('#copyBtn').click();
+    await expect(cashback.getByRole('button', { name: 'Sao chép không hoàn tiền' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cashback).toBeHidden();
+});
+
+test('guest cashback dialog restores the original URL and creates a fresh member link after login', async ({ page }, testInfo) => {
+    await page.goto('/');
+    const input = page.locator('#shopeeInput');
+    const step = (number) => page.locator('[data-converter-step="' + number + '"]');
+    await expect(step(1)).toHaveAttribute('aria-current', 'step');
+    await expect(step(3)).toHaveAttribute('data-state', 'pending');
+    await input.fill(inputUrl);
+    await expect(step(2)).toHaveAttribute('aria-current', 'step');
+    await page.locator('#submitBtn').click();
+    await expect(page.locator('#resultBox')).toBeVisible();
+    const guestUrl = await page.locator('#outputUrl').inputValue();
+    await page.locator('#openLink').click();
+    await page.getByRole('link', { name: 'Đăng nhập ngay' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.locator('[name=email]').fill('browser-' + testInfo.project.name + '@example.test');
+    await page.locator('[name=password]').fill('browser-fixture-123');
+    const converted = page.waitForResponse(response => response.url().endsWith('/convert') && response.request().method() === 'POST');
+    await page.getByRole('main').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    expect((await converted).ok()).toBeTruthy();
+    await expect(page.locator('#resultBox')).toBeVisible();
+    await expect(page.locator('#shopeeInput')).toHaveValue(inputUrl);
+    await expect(page.locator('#outputUrl')).not.toHaveValue(guestUrl);
+    await expect(page.locator('#converterCashbackDialog')).toHaveCount(0);
+    await expect(step(3)).toHaveAttribute('aria-current', 'step');
+    await page.locator('#clearBtn').click();
+    await expect(step(1)).toHaveAttribute('aria-current', 'step');
+    await expect(step(2)).toHaveAttribute('data-state', 'pending');
 });
 
 test('signed-in customers can read the cashback steps and return to the guide link', async ({ page }, testInfo) => {

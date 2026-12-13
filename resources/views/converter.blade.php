@@ -30,6 +30,7 @@
                     data-shopee-hosts="{{ implode(',', array_column(config('shopee.countries', []), 'storefront')) }}"
                     data-recent-links-url="{{ $user ? route('converter.recent') : '' }}" class="commerce-form sp-conv-form">
                     @csrf
+                    @include('partials.converter-stepper', ['currentStep' => ! empty($serverResult['affiliate_link']) ? 3 : 1])
                     <div class="sp-input-block">
                         <div class="converter-field-head">
                             <label for="shopeeInput" class="sp-input-label">
@@ -44,11 +45,11 @@
 
                         <div class="sp-input-action-row">
                             <div class="sp-input-shell">
-                                <textarea id="shopeeInput" name="input" rows="1" maxlength="2048" required
+                                <input id="shopeeInput" name="input" type="text" value="{{ old('input') }}" maxlength="2048" required
                                     spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url"
                                     aria-describedby="converter-hint" @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
                                     placeholder="Dán link sản phẩm Shopee tại đây…"
-                                    class="sp-shopee-textarea">{{ old('input') }}</textarea>
+                                    class="sp-shopee-textarea">
                                 <button type="button" id="clearBtn" class="sp-clear-input" aria-label="Xóa link đã nhập" hidden><x-ui-icon name="close" /></button>
                             </div>
                             <button type="submit" id="submitBtn" class="btn btn-primary sp-conv-submit" data-slot="button">
@@ -87,7 +88,7 @@
                     @guest
                         <p class="converter-account-note">
                             <x-ui-icon name="info" />
-                            <span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> trước khi tạo link để đơn đủ điều kiện được ghi nhận vào ví.</span>
+                            <span><a class="text-link" href="{{ route('login') }}" data-converter-login>Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</span>
                         </p>
                     @endguest
                 </form>
