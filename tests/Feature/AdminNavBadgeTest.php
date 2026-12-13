@@ -83,7 +83,7 @@ class AdminNavBadgeTest extends TestCase
                 $this->assertTrue($group->isCollapsible());
                 $this->assertTrue($group->isCollapsed());
                 $this->assertSame(
-                    ['general', 'security', 'cashback', 'withdrawals', 'email', 'telegram', 'google', 'shopee', 'vouchers'],
+                    ['general', 'security', 'cashback', 'withdrawals', 'telegram', 'google', 'shopee', 'vouchers'],
                     collect($group->getItems())->map(fn ($item): ?string => parse_url($item->getUrl(), PHP_URL_PATH))
                         ->filter(fn (?string $path): bool => str_starts_with($path ?? '', '/admin/manage-settings/'))
                         ->map(fn (string $path): string => basename($path))->values()->all(),

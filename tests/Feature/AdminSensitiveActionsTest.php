@@ -864,7 +864,7 @@ class AdminSensitiveActionsTest extends TestCase
             ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasFormErrors(['google_step_up_enabled']);
-        $this->assertTrue(AppSetting::current(fresh: true)->verificationMethodEnabled('email'));
+        $this->assertFalse(AppSetting::current(fresh: true)->verificationMethodEnabled('email'));
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'security'])

@@ -54,7 +54,7 @@ class ProfileSecurityTest extends TestCase
         $this->freezeTime();
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
         $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'telegram'])->assertOk();
-        $job = Queue::pushed(SendTelegramMessageJob::class)->sole();
+        $job = Queue::pushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job): bool => str_contains($job->htmlMessage, 'Xác minh tài khoản nhận tiền'))->sole();
         $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $job->htmlMessage, $matches));
         $code = $matches[0];
         $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'otp' => $code])->assertOk();

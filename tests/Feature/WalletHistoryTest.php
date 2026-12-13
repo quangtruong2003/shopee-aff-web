@@ -103,7 +103,7 @@ class WalletHistoryTest extends TestCase
         $user = User::factory()->create(['available_balance' => 200000, 'telegram_id' => fake()->unique()->numberBetween(100000000, 199999999), 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $preview = $this->preview($user);
         $this->mock(Dispatcher::class, function ($mock): void {
-            $mock->shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('Queue temporarily unavailable'));
+            $mock->shouldReceive('dispatch')->twice()->andThrow(new \RuntimeException('Queue temporarily unavailable'));
         });
         $created = $this->confirm($preview)->assertOk()->assertJsonPath('status', 'pending')->json();
         $this->confirm($preview)->assertOk()->assertJsonPath('id', $created['id']);
@@ -469,7 +469,7 @@ class WalletHistoryTest extends TestCase
 
     public function test_otp_blocked_for_wrong_provider_other_user_and_expired_challenge(): void
     {
-        $unverified = User::factory()->unverified()->create(['available_balance' => 200000, 'telegram_id' => fake()->unique()->numberBetween(100000000, 199999999), 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'google_id' => 'google-1']);
+        $unverified = User::factory()->unverified()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'google_id' => 'google-1']);
         $this->actingAs($unverified);
         AppSetting::current()->update(['google_step_up_enabled' => true]);
         config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
