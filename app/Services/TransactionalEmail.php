@@ -90,10 +90,14 @@ class TransactionalEmail
                 return;
             }
 
-            $rejectedCredential = $response->status() === 401
-                || ($response->status() === 403 && $response->json('name') === 'restricted_api_key');
-            $unverifiedDomain = $response->status() === 403 && $response->json('name') === 'validation_error'
-                && str_contains((string) $response->json('message'), 'domain is not verified');
+            $status = $response->status();
+            $error = $response->json('name');
+            $reason = (string) $response->json('message');
+            $rejectedCredential = $status === 401
+                || ($status === 400 && $error === 'validation_error' && rtrim($reason, '.') === 'API key is invalid')
+                || ($status === 403 && $error === 'restricted_api_key');
+            $unverifiedDomain = $status === 403 && $error === 'validation_error'
+                && str_contains($reason, 'domain is not verified');
             if (! $rejectedCredential && ! $unverifiedDomain) {
                 throw new TransportException('Resend did not accept the email.');
             }

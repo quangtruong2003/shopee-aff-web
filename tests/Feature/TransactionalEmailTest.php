@@ -54,7 +54,7 @@ class TransactionalEmailTest extends TestCase
     }
 
     #[DataProvider('senderRejections')]
-    public function test_resend_uses_the_backup_account_after_a_definitive_sender_rejection(array $error): void
+    public function test_resend_uses_the_backup_account_after_a_definitive_sender_rejection(int $status, array $error): void
     {
         AppSetting::current()->update(['resend_api_keys' => [
             'primary' => ['re_fixture_revoked'],
@@ -62,7 +62,7 @@ class TransactionalEmailTest extends TestCase
         ]]);
         Http::preventStrayRequests();
         Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::sequence()
-            ->push($error, 403)
+            ->push($error, $status)
             ->push(['id' => 'test-message-id'])]);
 
         app(TransactionalEmail::class)->text('buyer@example.test', 'Test', 'Message');
@@ -79,8 +79,9 @@ class TransactionalEmailTest extends TestCase
     public static function senderRejections(): array
     {
         return [
-            'revoked key' => [['name' => 'restricted_api_key']],
-            'unverified sender' => [['name' => 'validation_error', 'message' => 'The hoantienshopee.online domain is not verified.']],
+            'invalid key' => [400, ['name' => 'validation_error', 'message' => 'API key is invalid']],
+            'revoked key' => [403, ['name' => 'restricted_api_key']],
+            'unverified sender' => [403, ['name' => 'validation_error', 'message' => 'The hoantienshopee.online domain is not verified.']],
         ];
     }
 
@@ -107,6 +108,7 @@ class TransactionalEmailTest extends TestCase
     public static function nonCredentialFailures(): array
     {
         return [
+            'invalid payload' => [400, 'validation_error'],
             'daily quota' => [429, 'daily_quota_exceeded'],
             'provider error' => [500, 'application_error'],
         ];
