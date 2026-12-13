@@ -422,6 +422,15 @@ function resolveAjaxSkeleton(stage, name, target) {
     return skeletons.find((el) => el.dataset.skeletonVariant === desired) || skeletons[0];
 }
 
+function expandDealSkeleton(root) {
+    const grid = root.querySelector('[data-deal-skeleton-count]');
+    const card = grid?.firstElementChild;
+    if (!card) return;
+    const count = Number(grid.dataset.dealSkeletonCount);
+    grid.removeAttribute('data-deal-skeleton-count');
+    for (let index = 1; index < count; index++) grid.append(card.cloneNode(true));
+}
+
 export async function loadAjaxContainer(name, url, options = {}) {
     const container = ajaxContainer(name);
     const content = container?.querySelector('[data-ajax-content]');
@@ -444,6 +453,7 @@ export async function loadAjaxContainer(name, url, options = {}) {
             const region = content.querySelector('[data-deals-results]');
             const skeleton = container.closest('[data-deals-root]')?.querySelector('template[data-deals-more-template]')?.content.querySelector('[data-skeleton-variant="' + kind + '"]')?.cloneNode(true);
             if (region && skeleton) {
+                expandDealSkeleton(skeleton);
                 region.replaceChildren(skeleton);
                 dealsViewUrl = '';
             }
@@ -892,7 +902,10 @@ function showPageSkeleton(main, target, label = '') {
     if (type === 'deals') {
         const tab = target.searchParams.get('tab') || 'products';
         const kind = tab === 'shops' && Number(target.searchParams.get('shop_id')) > 0 ? 'products' : tab;
-        for (const el of shell.querySelectorAll('[data-shell-deals-kind]')) el.hidden = el.dataset.shellDealsKind !== kind;
+        for (const panel of shell.querySelectorAll('[data-shell-deals-kind]')) {
+            panel.hidden = panel.dataset.shellDealsKind !== kind;
+            if (!panel.hidden) expandDealSkeleton(panel);
+        }
         for (const link of shell.querySelectorAll('[data-shell-deal-tab]')) link.dataset.active = String(link.dataset.shellDealTab === tab);
         const search = shell.querySelector('[data-shell-deals-query]');
         if (search) search.value = target.searchParams.get('q') || '';
@@ -3496,6 +3509,7 @@ function initDealsWorkspace() {
         const loading = container.querySelector('template[data-deals-more-template]')?.content.querySelector('[data-skeleton-variant="' + kind + '"]')?.cloneNode(true);
         const loadingItems = [];
         if (loading) {
+            expandDealSkeleton(loading);
             const grid = region.querySelector(gridSelector);
             const loadingGrid = loading.querySelector(gridSelector);
             if (grid && loadingGrid) {

@@ -1,8 +1,10 @@
-@props(['variant' => 'products'])
+@props(['variant' => 'products', 'compact' => false])
+@php($cardCount = $variant === 'products' ? 10 : 6)
+@php($renderCount = $compact ? 1 : $cardCount)
 @if ($variant === 'products')
 <div data-deals-pending data-skeleton-variant="products" aria-hidden="true">
-<div class="sp-grid">
-                                @for ($i = 0; $i < 10; $i++)
+<div class="sp-grid" @if ($compact) data-deal-skeleton-count="{{ $cardCount }}" @endif>
+                                @for ($i = 0; $i < $renderCount; $i++)
                                     <div class="sp-card sp-card--skel">
                                         <div class="sp-card-media">
                                             <div class="shimmer" style="width: 100%; height: 100%; border-radius: 0;"></div>
@@ -27,8 +29,8 @@
 </div>
 @elseif ($variant === 'campaigns')
 <div data-deals-pending data-skeleton-variant="campaigns" aria-hidden="true">
-<div class="sp-campaign-grid">
-                        @for ($i = 0; $i < 6; $i++)
+<div class="sp-campaign-grid" @if ($compact) data-deal-skeleton-count="{{ $cardCount }}" @endif>
+                        @for ($i = 0; $i < $renderCount; $i++)
                             <div class="sp-ticket sp-ticket--skel">
                                 <div class="sp-ticket-stub">
                                     <div class="sp-ticket-icon-box">
@@ -59,8 +61,8 @@
 </div>
 @else
 <div data-deals-pending data-skeleton-variant="shops" aria-hidden="true">
-<div class="sp-shop-grid">
-                        @for ($i = 0; $i < 6; $i++)
+<div class="sp-shop-grid" @if ($compact) data-deal-skeleton-count="{{ $cardCount }}" @endif>
+                        @for ($i = 0; $i < $renderCount; $i++)
                             <div class="sp-shop-card">
                                 <div class="sp-shop-top">
                                     <div class="sp-shop-avatar shimmer" style="border-radius: 4px; border: 0;"></div>

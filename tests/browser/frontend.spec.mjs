@@ -381,6 +381,7 @@ test('switches pages and shows destination skeleton immediately while the server
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal');
     await expect(main.getByText('Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.')).toBeVisible();
     await expect(main.locator('.sp-sort-bar:visible')).toContainText('Sắp xếp');
+    await expect(main.locator('[data-shell-deals-kind="products"] .sp-card--skel')).toHaveCount(10);
     await expect(main.locator('#convertForm')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
@@ -1503,6 +1504,12 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
 
 test('guest protected navigation shows login immediately and preserves the email login destination', async ({ page }, testInfo) => {
     await page.goto('/');
+    const template = page.locator('#page-navigation-template');
+    const templateSizes = await template.evaluate(node => ({
+        privatePages: node.content.querySelectorAll('[data-page-variant="orders"], [data-page-variant="wallet"], [data-page-variant="profile"]').length,
+        sampleProducts: node.content.querySelectorAll('[data-shell-deals-kind="products"] .sp-card--skel').length,
+    }));
+    expect(templateSizes).toEqual({ privatePages: 0, sampleProducts: 1 });
     const url = new URL('/orders', page.url()).href;
     let release;
     const gate = new Promise(resolve => { release = resolve; });
