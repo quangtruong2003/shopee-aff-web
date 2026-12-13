@@ -601,7 +601,6 @@ class TelegramBotService
         $emailLine = $linkedUser->email
             ? "• Email: <code>{$this->escapeHtml($linkedUser->email)}</code>\n"
             : '';
-        $rate = $linkedUser->effectiveCashbackRate($settings);
         $headline = $outcome['status'] === 'already_linked'
             ? "✅ <b>Tài khoản Telegram đã được liên kết với {$brandName}!</b>"
             : "✅ <b>Liên kết Telegram với {$brandName} thành công!</b>";
@@ -611,8 +610,7 @@ class TelegramBotService
             "{$headline}\n\n"
             ."• Thành viên: <b>{$nameEsc}</b>\n"
             .$emailLine
-            ."• Mã theo dõi: <code>{$linkedUser->trackingCode()}</code>\n"
-            ."• Mức hoàn tiền: <b>{$rate}%</b>\n\n"
+            ."• Mã theo dõi: <code>{$linkedUser->trackingCode()}</code>\n\n"
             .'Từ bây giờ bạn có thể dán trực tiếp link sản phẩm Shopee vào đây để nhận link hoàn tiền và nhận thông báo khi đơn về ví!',
             [
                 [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
@@ -695,7 +693,6 @@ class TelegramBotService
     {
         $settings = AppSetting::current();
         $brandName = $this->escapeHtml($settings->brand_name);
-        $rate = $user->effectiveCashbackRate($settings);
 
         $adminLines = $user->is_admin
             ? "\n\n🛠️ <b>Lệnh Quản trị:</b>\n"
@@ -711,14 +708,14 @@ class TelegramBotService
         if ($customWelcome !== '') {
             $rendered = strtr($this->escapeHtml($customWelcome), [
                 '{brand}' => "<b>{$brandName}</b>",
-                '{rate}' => "<b>{$rate}%</b>",
+                '{rate}' => 'theo điều kiện đơn hàng',
                 '{code}' => "<code>{$user->trackingCode()}</code>",
                 '{name}' => $this->escapeHtml((string) $user->name),
             ]);
             $text = $rendered.$adminLines;
         } else {
             $text = "👋 <b>Chào mừng bạn đến với {$brandName}!</b>\n\n"
-                ."📌 <b>Hướng dẫn nhận hoàn tiền ({$rate}%):</b>\n"
+                ."📌 <b>Hướng dẫn nhận hoàn tiền:</b>\n"
                 ."1. Mở ứng dụng Shopee → chọn sản phẩm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b>.\n"
                 ."2. Dán link trực tiếp vào khung chat này.\n"
                 ."3. Nhấn nút <b>🛒 Mở Shopee mua ngay</b> và thanh toán trong cùng phiên.\n\n"
@@ -799,7 +796,7 @@ class TelegramBotService
             ."• Chờ duyệt: <b>{$pendingFmt}</b>\n"
             ."• Khả dụng: <b>{$availableFmt}</b>\n"
             ."{$tierLine}\n"
-            ."• Mức hoàn tiền: <b>{$user->effectiveCashbackRate($settings)}%</b> · Mã: <code>{$user->trackingCode()}</code>\n\n"
+            ."• Mã theo dõi: <code>{$user->trackingCode()}</code>\n\n"
             .$statusLine;
 
         $this->sendMessage($chatId, $text, [
@@ -932,7 +929,6 @@ class TelegramBotService
         foreach ($links as $idx => $link) {
             $num = $idx + 1;
             $time = $link->created_at?->copy()->timezone(config('app.timezone', 'Asia/Ho_Chi_Minh'))->format('H:i d/m') ?? '';
-            $rate = (int) ($link->cashback_rate_snapshot ?? 70);
             $countryLabel = $countries[$link->country]['label'] ?? 'Việt Nam';
             $rawName = trim((string) ($link->product_name ?? ''));
             $hasRealName = $rawName !== '';
@@ -947,7 +943,7 @@ class TelegramBotService
             $xtraTag = $link->is_xtra ? ' · ⚡Xtra' : '';
 
             $lines[] = "{$num}. <b>{$this->escapeHtml($displayName)}</b>\n"
-                ."   🎁 Hoàn <b>{$rate}%</b>{$priceChunk}{$xtraTag} · 🕒 {$time}";
+                ."   🎁 Hoàn tiền{$priceChunk}{$xtraTag} · 🕒 {$time}";
 
             $btnLabel = $hasRealName
                 ? '🛒 Mua lại #'.$num.' · '.(mb_strlen($rawName) > 26 ? mb_substr($rawName, 0, 24).'…' : $rawName)
@@ -1227,7 +1223,6 @@ class TelegramBotService
             return;
         }
 
-        $rate = (int) $result['cashback_rate_snapshot'];
         $countries = config('shopee.countries', []);
         $countryLabel = $countries[$result['country'] ?? 'vn']['label'] ?? 'Việt Nam';
         $productName = trim((string) ($result['product_name'] ?? ''));
@@ -1260,18 +1255,6 @@ class TelegramBotService
             $detailLines[] = $priceLine;
         }
 
-        if (! empty($result['estimated_commission_rate']) && (! empty($result['seller_rate_percent']) || ! empty($result['shopee_rate_percent']))) {
-            $parts = [];
-            if (! empty($result['seller_rate_percent'])) {
-                $parts[] = 'Shop '.rtrim(rtrim(number_format((float) $result['seller_rate_percent'], 2, ',', ''), '0'), ',').'%';
-            }
-            if (! empty($result['shopee_rate_percent'])) {
-                $parts[] = 'Sàn '.rtrim(rtrim(number_format((float) $result['shopee_rate_percent'], 2, ',', ''), '0'), ',').'%';
-            }
-            $capTag = ! empty($result['is_capped']) ? ' (chạm trần Sàn)' : '';
-            $detailLines[] = '📊 Hoa hồng: <b>'.rtrim(rtrim(number_format((float) $result['estimated_commission_rate'], 2, ',', ''), '0'), ',').'%</b> ('.implode(' + ', $parts).')'.$capTag;
-        }
-
         if (! empty($result['product_rating']) || ! empty($result['product_sales'])) {
             $meta = [];
             if (! empty($result['product_rating'])) {
@@ -1282,8 +1265,6 @@ class TelegramBotService
             }
             $detailLines[] = implode(' · ', $meta);
         }
-
-        $detailLines[] = "🎁 Mức hoàn tiền đã khóa: <b>{$rate}%</b> hoa hồng Shopee";
 
         // Clean customer-facing Shopee product card — never exposes raw an_redir URL or robotic Shop/Item IDs.
         $text = "✅ <b>Link hoàn tiền Shopee đã sẵn sàng!</b>\n\n"
@@ -1378,9 +1359,6 @@ class TelegramBotService
             $meta = [];
             if ($price > 0) {
                 $meta[] = '₫'.number_format($price, 0, ',', '.');
-            }
-            if ($commRate > 0) {
-                $meta[] = 'HH '.rtrim(rtrim(number_format($commRate, 2, ',', ''), '0'), ',').'%';
             }
             if ($estCashback > 0) {
                 $meta[] = 'Hoàn ~<b>'.$this->formatVnd($estCashback).'</b>';

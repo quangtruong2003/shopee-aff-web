@@ -67,6 +67,8 @@ class AdminPanelProvider extends PanelProvider
                 Css::make('admin-panel', PublicAsset::url('filament-admin.css'))
                     ->html(fn (): string => e(PublicAsset::url('filament-admin.css'))),
             ])
+            ->databaseNotifications()
+            ->databaseNotificationsPollingInterval('15s')
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->navigationGroups([

@@ -50,7 +50,7 @@ class FilamentAdminTest extends TestCase
 
         Queue::fake();
 
-        AppSetting::current(fresh: true);
+        AppSetting::current(fresh: true)->update(['admin_operational_reauth_required' => true]);
 
         $this->admin = User::factory()->create([
             'name' => 'Admin Boss',
@@ -75,8 +75,13 @@ class FilamentAdminTest extends TestCase
         $this->actingAs($this->admin, 'web')->get('/admin')->assertRedirect('/admin/login');
 
         $this->actingAs($this->admin, 'admin')->get('/admin')->assertRedirect('/admin/login');
+        AppSetting::current()->update(['session_lifetime_minutes' => 60]);
         $this->actingAsVerifiedAdmin($this->admin)->get('/admin')->assertOk();
         $this->travel(31)->minutes();
+        $this->get('/admin')->assertOk();
+        $this->travel(31)->minutes();
+        $this->get('/admin')->assertOk();
+        $this->travel(61)->minutes();
         $this->get('/admin')->assertRedirect('/admin/login');
     }
 
@@ -352,7 +357,7 @@ class FilamentAdminTest extends TestCase
             'cashback' => ['default_cashback_rate' => 75, 'auto_unlock_completed' => true],
             'withdrawals' => [
                 'first_withdrawal_min_vnd' => 60000, 'subsequent_withdrawal_min_vnd' => 15000,
-                'withdrawal_fee_vnd' => 1100, 'bank_transfer_prefix' => 'htpro',
+                'withdrawal_fee_vnd' => 1100,
             ],
         ] as $section => $data) {
             Livewire::actingAs($this->admin, 'admin')
@@ -374,7 +379,7 @@ class FilamentAdminTest extends TestCase
         $this->assertSame(60000, $fresh->first_withdrawal_min_vnd);
         $this->assertSame(15000, $fresh->subsequent_withdrawal_min_vnd);
         $this->assertSame(1100, $fresh->withdrawal_fee_vnd);
-        $this->assertSame('HTPRO', $fresh->bank_transfer_prefix);
+        $this->assertSame('HOANTIEN', $fresh->bank_transfer_prefix);
     }
 
     public function test_admin_can_add_resend_keys_without_revealing_stored_keys(): void

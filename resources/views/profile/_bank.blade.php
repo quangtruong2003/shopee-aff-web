@@ -41,6 +41,24 @@
     @endif
     <button type="button" class="btn btn-secondary" data-profile-bank-edit>{{ $user->hasBankInfo()?'Thay đổi tài khoản':'Thêm tài khoản ngân hàng' }}</button>
     <div data-profile-bank-form></div>
-    @if($user->hasBankInfo())<form method="POST" action="{{ route('profile.bank.delete') }}" data-profile-form data-profile-dirty class="commerce-form">@csrf @method('DELETE')<label class="check-field"><input type="checkbox" name="confirmed" value="1" required> Tôi xác nhận xóa tài khoản mặc định, không xóa dữ liệu lệnh rút.</label><button type="submit" class="btn btn-secondary order-negative" disabled>Xóa tài khoản ngân hàng</button></form>@endif
+    @if($user->hasBankInfo())
+        <div class="settings-actions">
+            <button type="button" class="btn btn-secondary settings-unlink-trigger" data-profile-unlink-open="bank" aria-haspopup="dialog">Xóa tài khoản ngân hàng</button>
+            <dialog class="settings-connection-dialog" data-profile-unlink-dialog="bank" aria-labelledby="delete-bank-title" aria-describedby="delete-bank-description">
+                <form action="{{ route('profile.bank.delete') }}" method="POST" data-profile-form>
+                    @csrf
+                    @method('DELETE')
+                    <input type="hidden" name="confirmed" value="1">
+                    <h3 id="delete-bank-title">Xóa tài khoản ngân hàng?</h3>
+                    <p id="delete-bank-description" class="field-hint">Tài khoản {{ \App\Support\VietnamBanks::labelFor($user->bank_code) }} · {{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }} sẽ được gỡ khỏi hồ sơ. Dữ liệu lệnh rút đã tạo không thay đổi.</p>
+                    <p data-profile-dialog-error class="account-form-error" role="alert" hidden></p>
+                    <div class="settings-connection-dialog-actions">
+                        <button type="button" class="btn btn-secondary" data-profile-unlink-close autofocus>Quay lại</button>
+                        <button type="submit" class="btn settings-unlink-confirm">Xóa tài khoản</button>
+                    </div>
+                </form>
+            </dialog>
+        </div>
+    @endif
 @endif
 </section>

@@ -76,9 +76,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
     const confirmation = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
-    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('wrong-password');
-    await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
+    await expect(confirmation.getByLabel('Mật khẩu quản trị hiện tại')).toHaveCount(0);
     await confirmation.getByRole('button', { name: 'Huỷ thao tác' }).click();
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
@@ -90,7 +88,6 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const googleSecret = page.getByLabel('Google Client Secret', { exact: true });
     await googleSecret.fill('browser-saved-google-secret');
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
-    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill('browser-fixture-123');
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(page.getByText('Đã lưu Google OAuth', { exact: true })).toBeVisible();
     await page.reload();

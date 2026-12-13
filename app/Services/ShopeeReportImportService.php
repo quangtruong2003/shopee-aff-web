@@ -696,6 +696,15 @@ class ShopeeReportImportService
             'last_reconciled_at' => now(),
         ]);
 
+        if ($insertedRows > 0 || $clawbackRows > 0 || $errors !== []) {
+            app(AdminNotificationService::class)->send(
+                'Đã đối soát đơn hàng Shopee',
+                "Đợt #{$batch->id} · Mới {$insertedRows} · Cập nhật {$updatedRows} · Thu hồi {$clawbackRows}",
+                $clawbackRows > 0 || $errors !== [] ? 'warning' : 'success',
+                route('filament.admin.resources.cashback-orders.index'),
+            );
+        }
+
         return $batch->fresh();
     }
 

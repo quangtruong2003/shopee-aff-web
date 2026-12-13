@@ -89,7 +89,7 @@ class LegalCenterController extends Controller
             'orders' => ['query' => $user->cashbackOrders(), 'columns' => ['id', 'order_id', 'item_name', 'order_amount_vnd', 'cashback_amount_vnd', 'payout_status', 'ordered_at']],
             'wallet' => ['query' => $user->walletTransactions(), 'columns' => ['id', 'type', 'balance_bucket', 'amount_vnd', 'balance_before', 'balance_after', 'created_at']],
             'withdrawals' => ['query' => $user->withdrawals(), 'columns' => ['id', 'amount_vnd', 'fee_vnd', 'net_amount_vnd', 'bank_code', 'bank_account_number', 'bank_account_name', 'status', 'processed_at', 'created_at']],
-            'links' => ['query' => $user->convertedLinks(), 'columns' => ['id', 'item_id', 'product_name', 'clean_landing_url', 'source', 'cashback_rate_snapshot', 'ip_address', 'created_at']],
+            'links' => ['query' => $user->convertedLinks(), 'columns' => ['id', 'item_id', 'product_name', 'clean_landing_url', 'source', 'ip_address', 'created_at']],
             'requests' => ['query' => PrivacyRequest::query()->where('user_id', $user->id), 'columns' => ['id', 'reference', 'kind', 'status', 'message', 'created_at']],
         ];
         if ($format !== 'json') {

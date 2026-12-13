@@ -130,13 +130,13 @@
                                 <p class="sp-filter-title">Khoảng giá (đ)</p>
                                 <div class="sp-price-inputs"><input type="number" name="price_min" value="{{ $priceMin }}" min="0" step="1" inputmode="numeric" placeholder="Từ" aria-label="Giá tối thiểu"><span aria-hidden="true">–</span><input type="number" name="price_max" value="{{ $priceMax }}" min="0" step="1" inputmode="numeric" placeholder="Đến" aria-label="Giá tối đa"></div>
                             </div>
+                            @if ($isAdmin)
                             <fieldset class="sp-filter-group">
                                 <legend class="sp-filter-title">Tỷ lệ hoàn dự kiến</legend>
                                 @foreach ([null, 2, 5, 10] as $pct)
                                     <label class="sp-filter-radio"><input type="radio" name="cashback_min" value="{{ $pct }}" @checked($cashbackMin === null ? $pct === null : $pct !== null && (float) $cashbackMin === (float) $pct)> {{ $pct === null ? 'Tất cả' : 'Từ '.$pct.'%' }}</label>
                                 @endforeach
                             </fieldset>
-                            @if ($isAdmin)
                                 <div class="sp-filter-group"><label class="sp-filter-title" for="deal-comm">Hoa hồng gốc (%)</label><input id="deal-comm" name="comm_min" class="field-input" type="number" min="0" max="80" step="0.1" value="{{ $commMin }}"></div>
                             @endif
                             <fieldset class="sp-filter-group"><legend class="sp-filter-title">Đánh giá</legend>
@@ -231,7 +231,7 @@
                                         data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm Shopee' }}"
                                         data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}"
                                         data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}"
-                                        data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}"
+                                        @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}"
                                         data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
                                         <span class="sp-card-media">
                                             @if ($product['image'])

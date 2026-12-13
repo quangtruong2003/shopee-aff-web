@@ -31,7 +31,7 @@ class AdminSecretFieldsTest extends TestCase
             'services.google.client_secret' => 'env-google-secret',
         ]);
 
-        AppSetting::current(fresh: true);
+        AppSetting::current(fresh: true)->update(['admin_operational_reauth_required' => true]);
 
         $this->admin = User::factory()->create([
             'name' => 'Admin Boss',

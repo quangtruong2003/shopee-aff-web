@@ -365,12 +365,12 @@ class TelegramBotTest extends TestCase
         $sent = $this->recordedSendMessages();
         $this->assertCount(1, $sent);
 
-        // Must show clean human-friendly product title, locked rate, checkout reminder, and NOT expose raw an_redir or robotic Shop/Item IDs
+        // Must show clean human-friendly product title, private rate, checkout reminder, and NOT expose raw an_redir or robotic Shop/Item IDs
         $messageText = $sent[0]['text'];
         $this->assertStringContainsString('Ao Thun Cotton', $messageText);
         $this->assertStringNotContainsString('Shop ID:', $messageText);
         $this->assertStringNotContainsString('Item ID:', $messageText);
-        $this->assertStringContainsString('70%', $messageText);
+        $this->assertStringNotContainsString('70%', $messageText);
         $this->assertStringContainsString('trong cùng phiên', $messageText);
         $this->assertStringNotContainsString('an_redir', $messageText);
         $this->assertStringNotContainsString($converted->affiliate_link, $messageText);
@@ -1004,7 +1004,8 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Tai Nghe Bluetooth ANC Xtra', $photos[0]['caption']);
         $this->assertStringContainsString('Hoa hồng Xtra', $photos[0]['caption']);
         $this->assertStringContainsString('Thiết bị âm thanh', $photos[0]['caption']);
-        $this->assertStringContainsString('Shop 12% + Sàn 6%', $photos[0]['caption']);
+        $this->assertStringNotContainsString('Shop 12% + Sàn 6%', $photos[0]['caption']);
+        $this->assertStringContainsString('25.200đ', $photos[0]['caption']);
         $this->assertSame('price:45364504028', $photos[0]['reply_markup']['inline_keyboard'][2][0]['callback_data']);
 
         // 2. Tapping price history callback sends 90-day report with "Đang giá thấp nhất"

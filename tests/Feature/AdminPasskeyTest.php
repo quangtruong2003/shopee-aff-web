@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\AdminSessionSecurity;
+use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -141,5 +143,22 @@ class AdminPasskeyTest extends TestCase
 
         $this->get('/admin')->assertRedirect('/admin/login');
         $this->assertGuest('admin');
+    }
+
+    public function test_long_admin_session_does_not_extend_recent_passkey_verification(): void
+    {
+        AppSetting::current()->update(['session_lifetime_minutes' => 43200]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $key = $admin->passkeys()->create(['name' => 'Key', 'credential_id' => 'fixture-long-session', 'credential' => []]);
+        $this->actingAsVerifiedAdmin($admin)->withSession(['admin.authentication.passkey' => $key->id]);
+
+        $this->assertTrue(AdminSessionSecurity::hasRecentPasskey(session()->driver()));
+        $this->travel(6)->minutes();
+        $this->get('/admin')->assertOk();
+        $this->assertFalse(AdminSessionSecurity::hasRecentPasskey(session()->driver()));
+        $this->travel(1)->days();
+        $this->get('/admin')->assertOk();
+        $this->travel(31)->days();
+        $this->get('/admin')->assertRedirect('/admin/login');
     }
 }

@@ -8,19 +8,15 @@
         ['Nhận tiền vào ví', "Sau khi Shopee đối soát, bạn có thể rút về ngân hàng từ {$firstMin} lần đầu và {$nextMin} các lần sau."],
     ];
 @endphp
-@guest
 <section class="how-to" id="how-to" aria-labelledby="how-to-heading">
     <div class="section-heading">
         <div><h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2><a href="#how-to" data-cashback-guide class="text-link text-sm">Cách nhận hoàn tiền</a></div>
-        <a class="text-link btn btn-ghost btn-sm" href="{{ route('register') }}">Tạo tài khoản <x-ui-icon name="arrow" /></a>
+        @guest<a class="text-link btn btn-ghost btn-sm" href="{{ route('register') }}">Tạo tài khoản <x-ui-icon name="arrow" /></a>@endguest
     </div>
     <ol class="how-to-steps">
         @include('partials.cashback-steps')
     </ol>
 </section>
-@else
-    <a href="{{ route('seo.cashback-policy') }}" data-cashback-guide class="converter-guide-link text-link">Cách nhận hoàn tiền <x-ui-icon name="arrow" /></a>
-@endguest
 <dialog class="guide-dialog" data-cashback-guide-dialog aria-labelledby="cashback-guide-title" aria-describedby="cashback-guide-description">
     <h2 class="section-title" id="cashback-guide-title">Cách nhận hoàn tiền</h2>
     <p class="page-description" id="cashback-guide-description">Mua qua link vừa tạo để Shopee ghi nhận nguồn giới thiệu.</p>
@@ -31,7 +27,6 @@
         <button type="submit" class="btn btn-primary" autofocus>Đã hiểu</button>
     </form>
 </dialog>
-@guest
     @if ($telegramBotUsername)
         <section class="sp-panel-card telegram-row">
             <div class="sp-telegram-copy">
@@ -67,4 +62,3 @@
             @endforeach
         </div>
     </section>
-@endguest

@@ -93,35 +93,28 @@ test('footer adapts to viewport and auth layout without hiding legal links', asy
     await page.setViewportSize(original);
 });
 
-test('social login has matching primary controls and loads Telegram only on demand', async ({ page }) => {
+test('social login renders one Telegram action and recovers when the widget fails', async ({ page }) => {
     let widgetRequests = 0;
     await page.route('https://telegram.org/js/telegram-widget.js*', async route => {
         widgetRequests++;
         await route.abort();
     });
     for (const path of ['/login', '/register']) {
+        const before = widgetRequests;
         await page.goto(path);
         const main = page.locator('main');
         const google = main.locator('.auth-google');
         const telegram = main.locator('.auth-telegram-trigger');
-        const panel = main.locator('.auth-telegram-panel');
-        const fallback = main.getByRole('link', { name: 'Mở Bot Telegram' });
         await expect(google).toBeVisible();
         await expect(telegram).toBeVisible();
-        await expect(panel).toBeHidden();
+        await expect(main.locator('[data-telegram-widget]')).toBeHidden();
+        await expect(main.locator('.auth-telegram-panel')).toHaveCount(0);
+        await expect(telegram).toHaveAttribute('href', /https:\/\/t\.me\//);
         const first = await google.boundingBox();
         const second = await telegram.boundingBox();
         expect(Math.abs(first.width - second.width)).toBeLessThan(1);
         expect(Math.abs(first.height - second.height)).toBeLessThan(1);
-        const before = widgetRequests;
-        await expect(main.locator('[data-telegram-widget] script')).toHaveCount(0);
-        await telegram.click();
-        await expect(panel).toBeVisible();
-        await expect(fallback).toBeVisible();
-        await expect(main.locator('[data-telegram-status]')).toContainText('Không tải được Telegram');
         expect(widgetRequests).toBe(before + 1);
-        await telegram.click();
-        await expect(panel).toBeHidden();
     }
 });
 

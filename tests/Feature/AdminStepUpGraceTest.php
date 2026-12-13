@@ -28,7 +28,7 @@ class AdminStepUpGraceTest extends TestCase
     {
         parent::setUp();
 
-        AppSetting::current(fresh: true);
+        AppSetting::current(fresh: true)->update(['admin_operational_reauth_required' => true]);
 
         $this->admin = User::factory()->create(['is_admin' => true]);
         $this->member = User::factory()->create([
@@ -174,6 +174,7 @@ class AdminStepUpGraceTest extends TestCase
 
     public function test_grace_never_outlives_login_proof(): void
     {
+        AppSetting::current()->update(['session_lifetime_minutes' => 30]);
         $this->actingAsVerifiedAdmin($this->admin);
         AdminStepUp::recordProof($this->admin);
 

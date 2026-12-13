@@ -6,6 +6,7 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\AdminPasskeys;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\User;
+use App\Services\AdminNotificationService;
 use App\Services\CloudflareAdminAccess;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -107,6 +108,7 @@ class AdminPasskeyController extends Controller
         }
 
         Log::notice('Admin passkey registered.', ['admin_id' => $user->id, 'passkey_id' => $passkey->id]);
+        app(AdminNotificationService::class)->send('Đã thêm passkey quản trị', 'Tài khoản quản trị vừa đăng ký một passkey mới.', 'warning', AdminPasskeys::getUrl());
         Notification::make()->success()->title('Đã thêm passkey')->send();
 
         return response()->json(['redirect' => AdminPasskeys::getUrl()], 201);
@@ -137,6 +139,7 @@ class AdminPasskeyController extends Controller
             $delete($locked, $passkey);
         });
         Log::notice('Admin passkey revoked.', ['admin_id' => $user->id, 'passkey_id' => $key]);
+        app(AdminNotificationService::class)->send('Đã thu hồi passkey quản trị', 'Một passkey quản trị đã bị thu hồi.', 'warning', AdminPasskeys::getUrl());
         Notification::make()->success()->title('Đã xóa passkey')->send();
 
         return response()->json(['redirect' => AdminPasskeys::getUrl()]);
@@ -171,6 +174,7 @@ class AdminPasskeyController extends Controller
         });
 
         Log::notice('Admin passkey policy changed.', ['admin_id' => $user->id, 'enabled' => $enabled]);
+        app(AdminNotificationService::class)->send('Thay đổi chính sách passkey', $enabled ? 'Đã bật đăng nhập bằng passkey.' : 'Đã tắt đăng nhập bằng passkey.', 'warning', AdminPasskeys::getUrl());
 
         if (! $enabled && $request->session()->has('admin.authentication.passkey')) {
             Filament::auth()->logout();
@@ -204,6 +208,7 @@ class AdminPasskeyController extends Controller
         }
 
         Log::notice('Admin Cloudflare Access policy changed.', ['admin_id' => $user->id, 'enabled' => $enabled]);
+        app(AdminNotificationService::class)->send('Thay đổi Cloudflare Access', $enabled ? 'Đã bật Cloudflare Access.' : 'Đã tắt Cloudflare Access.', 'warning', AdminPasskeys::getUrl());
         Notification::make()->success()->title($enabled ? 'Đã bật Cloudflare Access' : 'Đã tắt Cloudflare Access')->send();
 
         return response()->json(['redirect' => AdminPasskeys::getUrl()]);

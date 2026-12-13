@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\AddLiveTagConversionSyncService;
+use App\Services\AdminNotificationService;
 use Illuminate\Console\Command;
 
 class SyncAddLiveTagConversionsCommand extends Command
@@ -46,6 +47,12 @@ class SyncAddLiveTagConversionsCommand extends Command
         $res = $syncService->commit($filters);
         if (! $res['ok'] || $res['batch'] === null) {
             $this->error($res['error'] ?? 'Đồng bộ đơn hàng thất bại.');
+            app(AdminNotificationService::class)->send(
+                'Đồng bộ đơn hàng Shopee chưa thành công',
+                'Kiểm tra kết nối, cấu hình API và nhật ký đồng bộ.',
+                'warning',
+                deduplicationKey: 'shopee-conversion-sync',
+            );
 
             return self::FAILURE;
         }

@@ -12,6 +12,7 @@ use App\Support\VietnamBanks;
 use Closure;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -479,22 +480,33 @@ class WalletService
                 return $e;
             }
 
-            $tempCode = 'TMP'.strtoupper(Str::random(16));
-            $withdrawal = Withdrawal::create([
-                'user_id' => $lockedUser->id,
-                'amount_vnd' => $amountVnd,
-                'fee_vnd' => $feeVnd,
-                'net_amount_vnd' => $netAmountVnd,
-                'bank_code' => $bank['code'],
-                'bank_account_number' => $resolvedAccountNo,
-                'bank_account_name' => $resolvedAccountName,
-                'transfer_code' => $tempCode,
-                'idempotency_key' => $confirmation['key'] ?? null,
-                'status' => Withdrawal::STATUS_PENDING,
-            ]);
-
-            $transferCode = $settings->sanitizedTransferPrefix().$withdrawal->id;
-            $withdrawal->update(['transfer_code' => $transferCode]);
+            $withdrawal = null;
+            for ($attempt = 0; $attempt < 10; $attempt++) {
+                $transferCode = 'RT'.random_int(1000000000, 9999999999);
+                try {
+                    $withdrawal = DB::transaction(fn (): Withdrawal => Withdrawal::create([
+                        'user_id' => $lockedUser->id,
+                        'amount_vnd' => $amountVnd,
+                        'fee_vnd' => $feeVnd,
+                        'net_amount_vnd' => $netAmountVnd,
+                        'bank_code' => $bank['code'],
+                        'bank_account_number' => $resolvedAccountNo,
+                        'bank_account_name' => $resolvedAccountName,
+                        'transfer_code' => $transferCode,
+                        'idempotency_key' => $confirmation['key'] ?? null,
+                        'status' => Withdrawal::STATUS_PENDING,
+                    ]));
+                    break;
+                } catch (UniqueConstraintViolationException $exception) {
+                    // Retry only transfer-code collisions; do not swallow other uniqueness failures.
+                    if (! Withdrawal::query()->where('transfer_code', $transferCode)->lockForUpdate()->exists()) {
+                        throw $exception;
+                    }
+                }
+            }
+            if (! $withdrawal instanceof Withdrawal) {
+                throw new DomainException('Không thể tạo mã lệnh rút. Vui lòng thử lại.');
+            }
 
             $this->recordLedgerEntry(
                 $lockedUser,
@@ -515,6 +527,11 @@ class WalletService
             throw $withdrawal;
         }
         if ($created) {
+            try {
+                $this->notifyUserNewWithdrawal($withdrawal);
+            } catch (Throwable $exception) {
+                Log::warning('Withdrawal customer notification dispatch failed.', ['withdrawal_id' => $withdrawal->id, 'exception_class' => $exception::class]);
+            }
             try {
                 $this->notifyAdminsNewWithdrawal($withdrawal);
             } catch (Throwable $exception) {
@@ -625,8 +642,40 @@ class WalletService
         return $processed;
     }
 
+    private function notifyUserNewWithdrawal(Withdrawal $withdrawal): void
+    {
+        $withdrawal->loadMissing('user');
+        if (! $withdrawal->user?->telegram_id) {
+            return;
+        }
+
+        $code = htmlspecialchars($withdrawal->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $amount = number_format((int) $withdrawal->amount_vnd, 0, ',', '.');
+        $fee = number_format((int) $withdrawal->fee_vnd, 0, ',', '.');
+        $net = number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.');
+
+        SendTelegramMessageJob::dispatch(
+            $withdrawal->user->telegram_id,
+            "✅ <b>Tạo lệnh rút tiền thành công</b>\n\n"
+            ."Mã lệnh: <code>{$code}</code>\n"
+            ."Số tiền rút: <b>{$amount}đ</b>\n"
+            ."Phí giao dịch: {$fee}đ\n"
+            ."Dự kiến nhận: <b>{$net}đ</b>\n"
+            ."Trạng thái: <b>Chờ xử lý</b>\n\n"
+            .'Hệ thống sẽ thông báo khi giao dịch được xử lý.',
+            [[['text' => 'Xem ví tiền', 'url' => route('wallet.index')]]],
+        )->afterCommit();
+    }
+
     private function notifyAdminsNewWithdrawal(Withdrawal $withdrawal): void
     {
+        app(AdminNotificationService::class)->send(
+            'Có yêu cầu rút tiền mới',
+            "Mã {$withdrawal->transfer_code} · ".number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.').'đ',
+            'warning',
+            route('filament.admin.resources.withdrawals.view', ['record' => $withdrawal]),
+        );
+
         $admins = User::query()
             ->where('is_admin', true)
             ->whereNotNull('telegram_id')
@@ -650,7 +699,7 @@ class WalletService
             .'Xem thông tin nhận tiền trong trang quản trị.';
 
         foreach ($admins as $admin) {
-            SendTelegramMessageJob::dispatch($admin->telegram_id, $message);
+            SendTelegramMessageJob::dispatch($admin->telegram_id, $message)->afterCommit();
         }
     }
 }

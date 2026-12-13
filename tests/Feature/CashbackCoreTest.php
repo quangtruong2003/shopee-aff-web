@@ -205,6 +205,8 @@ class CashbackCoreTest extends TestCase
             'telegram_id' => 999000111,
         ]);
 
+        $adminWithoutTelegram = User::factory()->create(['is_admin' => true, 'telegram_id' => null]);
+
         $user = User::factory()->create([
             'telegram_id' => 111222333,
             'bank_code' => 'VCB',
@@ -250,9 +252,12 @@ class CashbackCoreTest extends TestCase
         $wd1 = $wallet->createWithdrawal($user, 50000);
         $this->assertSame(70000, $user->fresh()->available_balance);
         $this->assertSame('NGUYEN VAN A', $wd1->bank_account_name);
-        $this->assertSame("HOANTIEN{$wd1->id}", $wd1->transfer_code);
+        $this->assertMatchesRegularExpression('/^RT[0-9]{10}$/', $wd1->transfer_code);
         $this->assertStringStartsWith('data:image/svg+xml;base64,', (string) $wd1->vietQrUrl());
         Queue::assertPushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job) => $job->chatId === 999000111);
+        Queue::assertPushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job) => $job->chatId === 111222333 && str_contains($job->htmlMessage, $wd1->transfer_code) && str_contains($job->htmlMessage, 'Chờ xử lý'));
+        $this->assertTrue($adminWithoutTelegram->notifications()->get()->contains(fn ($notification) => ($notification->data['title'] ?? '') === 'Có yêu cầu rút tiền mới'));
+        $this->assertSame(0, $user->notifications()->count());
 
         // Concurrent second pending withdrawal must be blocked
         try {
@@ -277,6 +282,8 @@ class CashbackCoreTest extends TestCase
         // Create & approve withdrawal with 2,000 VND fee
         AppSetting::current()->update(['withdrawal_fee_vnd' => 2000]);
         $wd2 = $wallet->createWithdrawal($user, 60000);
+        $this->assertMatchesRegularExpression('/^RT[0-9]{10}$/', $wd2->transfer_code);
+        $this->assertNotSame($wd1->transfer_code, $wd2->transfer_code);
         $this->assertSame(2000, $wd2->fee_vnd);
         $this->assertSame(58000, $wd2->net_amount_vnd);
         $this->assertStringContainsString('540558000', VietnamBanks::buildVietQrPayload($wd2->bank_code, $wd2->bank_account_number, $wd2->net_amount_vnd, $wd2->transfer_code));

@@ -132,6 +132,7 @@ class AppSetting extends Model
             'bank_cooldown_hours' => 0,
             'withdrawal_otp_required' => true,
             'session_lifetime_minutes' => 43200,
+            'admin_operational_reauth_required' => false,
             'last_reconciled_at' => null,
             'addlivetag_last_conversion_sync_at' => null,
         ];
@@ -349,7 +350,7 @@ class AppSetting extends Model
 
     public function operationalReauthRequired(): bool
     {
-        return $this->admin_operational_reauth_required ?? true;
+        return $this->admin_operational_reauth_required ?? false;
     }
 
     public function profileReauthRequired(): bool
