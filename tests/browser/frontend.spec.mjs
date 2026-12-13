@@ -568,6 +568,19 @@ test('guest home shell includes the complete readable guidance and preserves FAQ
         }
         return result;
     };
+    const originalViewport = page.viewportSize();
+    for (const width of [320, 390, 768, 1024, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        const sections = await snapshot(page.locator('main'));
+        const formBox = sections[1].box;
+        for (const section of sections) {
+            expect(Math.abs(section.box.x - formBox.x)).toBeLessThan(3);
+            expect(Math.abs(section.box.width - formBox.width)).toBeLessThan(3);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.setViewportSize(originalViewport);
+    await expect(page.locator('main .sp-conv-hero-mark')).toHaveCount(0);
     const before = await snapshot(page.locator('main'));
     await chooseNavigation(page, 'Voucher');
     await expect(page.locator('[data-voucher-root]')).toBeVisible();
