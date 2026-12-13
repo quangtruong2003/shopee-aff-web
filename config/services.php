@@ -20,6 +20,8 @@ return [
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),
+        'from_address' => env('RESEND_FROM_ADDRESS', 'noreply@hoantienshopee.online'),
+        'backup_from_address' => env('RESEND_BACKUP_FROM_ADDRESS', 'noreply@mail-backup.hoantienshopee.online'),
     ],
 
     'ses' => [

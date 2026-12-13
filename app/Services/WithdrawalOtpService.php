@@ -9,7 +9,6 @@ use App\Support\VietnamBanks;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 class WithdrawalOtpService
@@ -23,6 +22,7 @@ class WithdrawalOtpService
     public function __construct(
         private readonly ProfileSecurity $profileSecurity,
         private readonly EmailSendLimits $emailSendLimits,
+        private readonly TransactionalEmail $email,
     ) {}
 
     /**
@@ -93,7 +93,7 @@ class WithdrawalOtpService
         });
 
         try {
-            Mail::to($user->email)->send(new WithdrawalOtpMail(
+            $this->email->withdrawalOtp($user->email, new WithdrawalOtpMail(
                 otp: $otp,
                 amountVnd: (int) $confirmation['amount'],
                 feeVnd: (int) $confirmation['fee'],
@@ -215,14 +215,6 @@ class WithdrawalOtpService
 
     private function mailAvailable(): bool
     {
-        $driver = (string) config('mail.default');
-        $transport = config("mail.mailers.$driver.transport");
-
-        if (is_string($transport) && ! in_array($transport, ['log', 'array', 'failover', 'roundrobin'], true)) {
-            return true;
-        }
-
-        // Mail::fake() in tests swaps the mailer; allow array/log transports there.
-        return app()->environment('testing');
+        return $this->email->available() || app()->environment('testing');
     }
 }

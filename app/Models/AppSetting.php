@@ -25,6 +25,7 @@ use Throwable;
     'shopee_data_api_url',
     'shopee_data_api_key',
     'shopee_data_api_extra_keys',
+    'resend_api_keys',
     'accesstrade_api_token',
     'accesstrade_shopee_merchant',
     'addlivetag_vouchers_enabled',
@@ -47,7 +48,7 @@ class AppSetting extends Model
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
 
-    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
+    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token', 'resend_api_keys'];
 
     protected function casts(): array
     {
@@ -58,6 +59,7 @@ class AppSetting extends Model
             'shopee_open_api_secret' => 'encrypted',
             'shopee_data_api_key' => 'encrypted',
             'shopee_data_api_extra_keys' => 'encrypted:array',
+            'resend_api_keys' => 'encrypted:array',
             'accesstrade_api_token' => 'encrypted',
             'addlivetag_vouchers_enabled' => 'boolean',
             'shopee_data_api_base_rate' => 'float',

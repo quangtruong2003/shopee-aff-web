@@ -372,6 +372,43 @@ class FilamentAdminTest extends TestCase
         $this->assertSame('HTPRO', $fresh->bank_transfer_prefix);
     }
 
+    public function test_admin_can_add_resend_keys_without_revealing_stored_keys(): void
+    {
+        $first = 're_fixture_primary';
+        $second = 're_fixture_backup';
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => [$first]]]);
+
+        $page = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->assertDontSee($first)
+            ->fillForm(['new_resend_backup_api_keys' => [['key' => $second], ['key' => $second]], 'confirmation_password' => 'wrong-password'])
+            ->call('save')
+            ->assertHasFormErrors(['confirmation_password' => 'current_password']);
+        $this->assertSame(['primary' => [$first]], AppSetting::current()->resend_api_keys);
+
+        $page->fillForm(['confirmation_password' => 'password'])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertSet('data.new_resend_backup_api_keys', []);
+        $settings = AppSetting::current(fresh: true);
+        $this->assertSame(['primary' => [$first], 'backup' => [$second]], $settings->resend_api_keys);
+        $this->assertStringNotContainsString($second, $settings->getRawOriginal('resend_api_keys'));
+        $this->assertArrayNotHasKey('resend_api_keys', $settings->toArray());
+    }
+
+    public function test_admin_can_clear_resend_keys_from_the_settings_page(): void
+    {
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_fixture_primary']]]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->fillForm(['replace_resend_api_keys' => true, 'confirmation_password' => 'password'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull(AppSetting::current()->resend_api_keys);
+    }
+
     public function test_user_resource_prevents_direct_balance_edit_and_adjusts_via_wallet_service(): void
     {
         Livewire::actingAs($this->admin, 'admin')
