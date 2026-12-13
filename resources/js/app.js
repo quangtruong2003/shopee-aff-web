@@ -3113,6 +3113,25 @@ function initWithdrawalFlow() {
             if (otpRequest === controller) otpRequest = null;
         }
     }
+    const googleForm = root.querySelector('[data-wallet-google-form]');
+    const googleError = root.querySelector('[data-wallet-google-error]');
+    googleForm?.addEventListener('submit', async (event) => {
+        // ponytail: wallet page has no profile workspace handler; POST ourselves, follow payload.redirect to Google. Native fallback posts to controller (redirect branch) but validation errors would render nowhere — keep fetch.
+        event.preventDefault();
+        const btn = googleForm.querySelector('button[type="submit"]');
+        errorText(googleError, '');
+        if (btn) btn.disabled = true;
+        try {
+            const response = await fetch(googleForm.action, {method:'POST', credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''}, body:new FormData(googleForm)});
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không thể bắt đầu xác minh. Vui lòng thử lại.');
+            if (payload.redirect) { window.location.assign(payload.redirect); return; }
+            throw new Error(payload.message || 'Chưa mở được Google. Vui lòng thử lại.');
+        } catch (error) {
+            errorText(googleError, error instanceof TypeError ? 'Kết nối gián đoạn. Vui lòng thử lại.' : error.message);
+            if (btn) btn.disabled = false;
+        }
+    });
     otpSendButton?.addEventListener('click', requestOtp);
     otpInput?.addEventListener('input', () => {
         otpInput.value = otpInput.value.replace(/\D/g, '').slice(0, 6);
