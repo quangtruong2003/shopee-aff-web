@@ -80,15 +80,26 @@ class WalletController extends Controller
         if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
             return $this->json(['message' => 'Thông tin ngân hàng không hợp lệ.', 'errors' => [strlen($name) < 2 ? 'bank_account_name' : 'bank_account_number' => ['Kiểm tra thông tin tài khoản nhận tiền.']]], 422);
         }
-        if (! app(ProfileSecurity::class)->authorized($request, 'bank')) {
+        $needsOtpPreview = AppSetting::current()->withdrawalOtpRequired();
+        $previewChannel = $needsOtpPreview ? $user->withdrawalVerificationChannel() : 'none';
+        $security = app(ProfileSecurity::class);
+        $previewAuthorized = $previewChannel === 'google' && $needsOtpPreview ? $security->hasGrant($request, 'bank') : $security->authorized($request, 'bank');
+        if (! $previewAuthorized) {
             return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
         }
-        if (! $user->matchesBank($data['bank_code'], $number, $name) || $user->bankInCooldown()) {
-            return $this->json(['message' => 'Chỉ rút về tài khoản ngân hàng đã lưu và không trong thời gian chờ 24 giờ.', 'errors' => ['bank_code' => ['Cập nhật tài khoản tại hồ sơ và chờ đủ 24 giờ.']]], 422);
+        if (! $user->matchesBank($data['bank_code'], $number, $name)) {
+            return $this->json(['message' => 'Chỉ rút về tài khoản ngân hàng đã lưu.', 'errors' => ['bank_code' => ['Cập nhật tài khoản tại hồ sơ trước khi rút.']]], 422);
         }
-        $confirmation = ['user' => (int) $user->id, 'key' => (string) Str::uuid(), 'expires' => now()->addMinutes(5)->timestamp, 'amount' => $amount, 'fee' => $fee, 'minimum' => $eligibility['min_amount_vnd'], 'balance' => $eligibility['available_balance'], 'bank' => $data['bank_code'], 'number' => $number, 'name' => $name, 'save' => $request->boolean('save_bank_info')];
+        if ($user->bankInCooldown()) {
+            $endsAt = $user->bankCooldownEndsAt() ?? '';
 
-        return $this->json(['token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)), 'key' => $confirmation['key'], 'expires' => $confirmation['expires'], 'amount' => $amount, 'fee' => $fee, 'net' => $amount - $fee, 'balance_after' => $confirmation['balance'] - $amount, 'bank' => VietnamBanks::labelFor($data['bank_code']), 'number' => $number, 'name' => $name]);
+            return $this->json(['message' => 'Tài khoản ngân hàng mới có thể dùng từ '.$endsAt.'.', 'errors' => ['bank_code' => ['Tài khoản mới có thể dùng từ '.$endsAt.'.']]], 422);
+        }
+        $needsOtp = AppSetting::current()->withdrawalOtpRequired();
+        $channel = $needsOtp ? $user->withdrawalVerificationChannel() : 'none';
+        $confirmation = ['user' => (int) $user->id, 'key' => (string) Str::uuid(), 'expires' => now()->addMinutes(5)->timestamp, 'amount' => $amount, 'fee' => $fee, 'minimum' => $eligibility['min_amount_vnd'], 'balance' => $eligibility['available_balance'], 'bank' => $data['bank_code'], 'number' => $number, 'name' => $name, 'save' => $request->boolean('save_bank_info'), 'channel' => $channel];
+
+        return $this->json(['token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)), 'key' => $confirmation['key'], 'expires' => $confirmation['expires'], 'amount' => $amount, 'fee' => $fee, 'net' => $amount - $fee, 'balance_after' => $confirmation['balance'] - $amount, 'bank' => VietnamBanks::labelFor($data['bank_code']), 'number' => $number, 'name' => $name, 'channel' => $channel, 'otp_required' => $needsOtp]);
     }
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
@@ -112,29 +123,40 @@ class WalletController extends Controller
 
     public function storeWithdrawal(Request $request, WalletService $walletService, WithdrawalOtpService $otpService): JsonResponse
     {
+        $confirmation = $this->decodeConfirmation($request);
+        if ($confirmation instanceof JsonResponse) {
+            return $confirmation;
+        }
+        $settings = AppSetting::current();
+        $needsOtp = $settings->withdrawalOtpRequired();
+        $channel = $needsOtp ? ($request->user()->withdrawalVerificationChannel()) : 'none';
+        // ponytail: channel re-derived server-side, never trusted from client payload.
+        $confirmation['channel'] = $channel;
         $validator = Validator::make($request->all(), [
             'confirmation' => ['required', 'string', 'max:8192'],
-            'otp' => ['required', 'string', 'regex:/^\d{6}$/'],
+            'otp' => $needsOtp && $channel !== 'google' ? ['required', 'string', 'regex:/^\d{6}$/'] : ['nullable', 'string'],
         ], [
-            'otp.required' => 'Vui lòng nhập mã xác thực đã gửi qua email.',
+            'otp.required' => 'Vui lòng nhập mã xác thực đã gửi.',
             'otp.regex' => 'Mã xác thực gồm 6 chữ số.',
         ]);
         if ($validator->fails()) {
             return $this->json(['message' => 'Vui lòng kiểm tra và xác nhận lệnh rút trước khi gửi.', 'errors' => $validator->errors()], 422);
         }
         $validated = $validator->validated();
-        $confirmation = $this->decodeConfirmation($request);
-        if ($confirmation instanceof JsonResponse) {
-            return $confirmation;
-        }
         $alreadyExists = $request->user()->withdrawals()->where('idempotency_key', $confirmation['key'])->exists();
-        if (! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $alreadyExists) {
-            return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.'], 409);
+        if ($needsOtp && $channel === 'google' && ! app(ProfileSecurity::class)->hasGrant($request, 'bank') && ! $alreadyExists) {
+            // Google step-up is independent of profile_reauth_required: withdrawal_otp_required alone controls it. Grant lasts 5 min from Google reauth.
+            return $this->json(['message' => 'Xác minh Google đã hết hạn. Vui lòng xác minh lại trước khi rút.', 'errors' => ['reauth' => ['Xác minh qua Google, sau đó quay lại Ví tiền.']]], 422);
+        }
+        if ($settings->profileReauthRequired() && ! app(ProfileSecurity::class)->authorized($request, 'bank') && ! $alreadyExists && $channel !== 'google') {
+            return $this->json(['message' => 'Xác minh ngân hàng đã hết hạn. Vui lòng kiểm tra lại lệnh.', 'errors' => ['reauth' => ['Xác minh lại tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
         }
         try {
             if (! $alreadyExists) {
                 try {
-                    $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, $validated['otp']);
+                    if ($channel !== 'google') {
+                        $otpService->verifyAndConsume($request, $request->user()->fresh(), $confirmation, (string) ($validated['otp'] ?? ''));
+                    }
                 } catch (DomainException $e) {
                     // Concurrent duplicate submit: the twin request may have consumed
                     // the OTP and created the withdrawal — replay it idempotently.

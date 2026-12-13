@@ -80,6 +80,7 @@ class LegalCenterTest extends TestCase
 
     public function test_data_export_requires_fresh_verification_and_omits_secrets(): void
     {
+        AppSetting::current()->update(['profile_reauth_required' => true]);
         $owner = User::factory()->create(['name' => 'Export Owner']);
         $other = User::factory()->create(['name' => 'Other Account']);
         PrivacyRequest::submit($other, 'access', 'Other secret content');

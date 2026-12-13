@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendTelegramMessageJob;
 use App\Mail\WithdrawalOtpMail;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Models\WithdrawalOtpChallenge;
+use App\Services\ProfileSecurity;
 use App\Services\WalletService;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -279,6 +281,69 @@ class WalletHistoryTest extends TestCase
         $this->travel(6)->minutes();
         $this->postJson(route('wallet.withdraw'), ['confirmation' => $ownerPreview['token'], 'otp' => $ownerPreview['otp']])->assertConflict();
         $this->assertSame(0, $owner->withdrawals()->count());
+    }
+
+    public function test_google_user_withdraws_without_otp_but_needs_google_reauth_when_setting_on(): void
+    {
+        // profile_reauth_required stays OFF (default): Google step-up must still hold via raw grant. Channel is google only when Google OAuth is configured.
+        config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
+        AppSetting::current()->update(['profile_reauth_required' => false]);
+        $user = User::factory()->create(['available_balance' => 200000, 'password' => null, 'google_id' => 'google-owner', 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user);
+        $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable()->assertJsonValidationErrors('reauth');
+        app(ProfileSecurity::class)->grant(request(), 'bank');
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('channel', 'google')->assertJsonPath('otp_required', true)->json();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertUnprocessable();
+        $this->assertSame(0, WithdrawalOtpChallenge::count());
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk();
+        $this->assertSame(1, $user->withdrawals()->count());
+    }
+
+    public function test_telegram_only_user_receives_withdrawal_otp_via_bot(): void
+    {
+        Queue::fake();
+        AppSetting::current()->update(['telegram_bot_token' => 'test-token']);
+        $user = User::factory()->create(['available_balance' => 200000, 'email' => null, 'email_verified_at' => null, 'password' => null, 'telegram_id' => 555777999, 'telegram_username' => 'memberx', 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user);
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('channel', 'telegram')->json();
+        $info = $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $preview['token']])->assertOk()->assertJsonPath('channel', 'telegram')->json();
+        $this->assertStringContainsString('@', $info['masked_destination']);
+        Queue::assertPushed(SendTelegramMessageJob::class, fn ($job): bool => (int) $job->chatId === 555777999 && (bool) preg_match('/\b\d{6}\b/', $job->htmlMessage));
+        $challenge = WithdrawalOtpChallenge::query()->sole();
+        $this->assertSame('telegram', $challenge->channel);
+        $otp = null;
+        Queue::assertPushed(SendTelegramMessageJob::class, function ($job) use (&$otp): bool {
+            preg_match('/<b>(\d{6})<\/b>/', $job->htmlMessage, $m);
+            $otp = $m[1] ?? null;
+
+            return $otp !== null;
+        });
+        $this->assertNotNull($otp);
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $otp])->assertOk();
+        $this->assertSame(1, $user->withdrawals()->count());
+    }
+
+    public function test_bank_cooldown_blocks_preview_until_hours_pass(): void
+    {
+        AppSetting::current()->update(['bank_cooldown_hours' => 24]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN', 'bank_changed_at' => now()]);
+        $this->actingAs($user);
+        $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable()->assertJsonValidationErrors('bank_code');
+        $this->travel(23)->hours();
+        $this->postJson(route('wallet.preview'), $this->data())->assertUnprocessable();
+        $this->travel(2)->hours();
+        $this->postJson(route('wallet.preview'), $this->data())->assertOk();
+    }
+
+    public function test_withdrawal_otp_can_be_disabled_in_admin_settings(): void
+    {
+        AppSetting::current()->update(['withdrawal_otp_required' => false]);
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user);
+        $preview = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->assertJsonPath('otp_required', false)->json();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token']])->assertOk();
+        $this->assertSame(1, $user->withdrawals()->count());
+        $this->assertSame(0, WithdrawalOtpChallenge::count());
     }
 
     public function test_negative_balance_and_effective_minimum_explain_ineligibility(): void

@@ -97,6 +97,9 @@ class SocialAuthController extends Controller
                 if ($challenge['scope'] === 'privacy') {
                     return redirect()->route('seo.privacy-center')->with('success', 'Đã xác minh danh tính.');
                 }
+                if ($challenge['scope'] === 'bank' && ($challenge['return'] ?? null) === 'wallet') {
+                    return redirect()->route('wallet.index')->with('success', 'Đã xác minh danh tính qua Google. Tiếp tục rút tiền.');
+                }
 
                 return redirect()->route('profile.edit', ['section' => match ($challenge['scope']) {
                     'password' => 'security','email' => 'personal',default => $challenge['scope']

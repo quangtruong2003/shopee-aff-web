@@ -9,11 +9,11 @@ use Illuminate\Support\Facades\URL;
 
 class AuthPolicy
 {
-    public const MIN_LENGTH = 15;
+    public const MIN_LENGTH = 8;
 
     public const MAX_BYTES = 72;
 
-    public const COMMON = ['123456789012345', '1234567890123456', '12345678901234567890', '0123456789012345', 'passwordpassword', 'password123456789', 'password12345678', 'qwertyuiopasdfgh', 'qwertyuiop123456', 'adminadminadmin', 'administrator123', 'letmeinletmein123', 'iloveyouiloveyou', 'matkhaumatkhau123', 'matkhau123456789', '111111111111111', 'abcdef123456789', '123456789abcdefgh', 'password123456!'];
+    public const COMMON = ['password', 'password123', 'admin123', 'admin1234', 'qwertyui', 'qwerty123', 'iloveyou', '11111111', '12345678', '123456789', '1234567890', '123123123', 'abc123456', 'letmein123', 'matkhau123', '123456789012345', '1234567890123456', '12345678901234567890', '0123456789012345', 'passwordpassword', 'password123456789', 'password12345678', 'qwertyuiopasdfgh', 'qwertyuiop123456', 'adminadminadmin', 'administrator123', 'letmeinletmein123', 'iloveyouiloveyou', 'matkhaumatkhau123', 'matkhau123456789', '111111111111111', 'abcdef123456789', '123456789abcdefgh', 'password123456!'];
 
     public static function normalizeEmail(Request $request): void
     {
@@ -42,7 +42,7 @@ class AuthPolicy
     public static function passwordError(string $value): ?string
     {
         if (mb_strlen($value) < self::MIN_LENGTH) {
-            return 'Mật khẩu cần tối thiểu 15 ký tự.';
+            return 'Mật khẩu cần tối thiểu 8 ký tự.';
         }
         if (strlen($value) > self::MAX_BYTES || str_contains($value, "\0")) {
             return 'Mật khẩu không được vượt quá 72 byte hoặc chứa ký tự không hợp lệ.';

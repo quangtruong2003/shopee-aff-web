@@ -285,6 +285,27 @@ class ManageSettings extends Page
                                     ->maxLength(16)
                                     ->regex('/^[A-Za-z0-9]+$/')
                                     ->helperText('Chỉ gồm chữ cái không dấu và số, tự động chuyển IN HOA (VD: HOANTIEN -> HOANTIEN123).'),
+
+                                Toggle::make('profile_reauth_required')
+                                    ->label('Bắt xác minh lại ở hồ sơ / ngân hàng / rút tiền')
+                                    ->helperText('Tắt (mặc định): không hiện popup xác minh mật khẩu/Google/Telegram ở hồ sơ, thêm ngân hàng và rút tiền. Bật: khôi phục xác minh 5 phút như trước.')
+                                    ->inline(false),
+
+                                TextInput::make('bank_cooldown_hours')
+                                    ->label('Giờ chờ sau khi đổi ngân hàng (0 = rút ngay)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(0)
+                                    ->maxValue(168)
+                                    ->suffix('giờ')
+                                    ->required()
+                                    ->default(0)
+                                    ->helperText('Mặc định 0: thêm/đổi số tài khoản xong rút luôn. Đặt 24 nếu muốn giữ thời gian chờ cũ.'),
+
+                                Toggle::make('withdrawal_otp_required')
+                                    ->label('Bắt xác minh khi rút tiền (OTP / Google)')
+                                    ->helperText('Bật (mặc định): Google xác minh lại qua Google, Telegram nhận OTP qua bot, email nhận OTP qua email. Tắt: rút không cần bước xác minh này.')
+                                    ->inline(false),
                             ]),
                     ]),
                     Tab::make('Google OAuth')->key('google')->schema([
@@ -988,6 +1009,9 @@ class ManageSettings extends Page
             'subsequent_withdrawal_min_vnd' => (int) $state['subsequent_withdrawal_min_vnd'],
             'withdrawal_fee_vnd' => (int) $state['withdrawal_fee_vnd'],
             'bank_transfer_prefix' => substr($prefix, 0, 16),
+            'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
+            'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
+            'withdrawal_otp_required' => (bool) ($state['withdrawal_otp_required'] ?? true),
         ]);
         $newResendKeys = [
             'primary' => $state['new_resend_primary_api_keys'] ?? [],
@@ -1054,6 +1078,9 @@ class ManageSettings extends Page
             'subsequent_withdrawal_min_vnd' => $setting->subsequent_withdrawal_min_vnd,
             'withdrawal_fee_vnd' => $setting->withdrawal_fee_vnd,
             'bank_transfer_prefix' => $setting->bank_transfer_prefix,
+            'profile_reauth_required' => (bool) $setting->profile_reauth_required,
+            'bank_cooldown_hours' => (int) ($setting->bank_cooldown_hours ?? 0),
+            'withdrawal_otp_required' => $setting->withdrawal_otp_required === null ? true : (bool) $setting->withdrawal_otp_required,
         ]);
     }
 }

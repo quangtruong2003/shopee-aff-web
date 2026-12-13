@@ -78,7 +78,7 @@
                 <div class="commerce-form">
                     @if($kind === 'register')<x-auth-field id="register_name" name="name" label="Tên hiển thị" :shell="true" />@endif
                     <x-auth-field :id="$kind.'_email'" name="email" label="Email" type="email" :shell="true" />
-                    <x-auth-field :id="$kind.'_password'" name="password" label="Mật khẩu" type="password" :hint="$kind === 'register' ? 'Tối thiểu 15 ký tự. Có thể dùng một cụm từ dài dễ nhớ.' : null" :shell="true" />
+                    <x-auth-field :id="$kind.'_password'" name="password" label="Mật khẩu" type="password" :hint="$kind === 'register' ? 'Tối thiểu 8 ký tự. Có thể dùng một cụm từ dài dễ nhớ.' : null" :shell="true" />
                     @if($kind === 'register')
                         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" :shell="true" />
                         <label class="flex items-start gap-2"><input type="checkbox" disabled><span>Tôi đã đọc và đồng ý với Điều khoản sử dụng {{ \App\Models\LegalDocument::current('terms')->version }}. Tôi đã được thông báo về Chính sách bảo mật.</span></label>
