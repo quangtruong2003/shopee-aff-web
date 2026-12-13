@@ -385,16 +385,24 @@ class FilamentAdminTest extends TestCase
 
         $page = Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
-            ->assertDontSee($first)
-            ->fillForm(['new_resend_backup_api_keys' => [['key' => $second], ['key' => $second]], 'confirmation_password' => 'wrong-password'])
+            ->assertDontSee('isPasswordRevealed = true', false)
+            ->fillForm([
+                'resend_api_keys.primary' => [['key' => $first]],
+                'resend_api_keys.backup' => [['key' => $second], ['key' => $second]],
+                'confirmation_password' => 'wrong-password',
+            ])
             ->call('save')
             ->assertHasFormErrors(['confirmation_password' => 'current_password']);
         $this->assertSame(['primary' => [$first]], AppSetting::current()->resend_api_keys);
 
         $page->fillForm(['confirmation_password' => 'password'])
             ->call('save')
-            ->assertHasNoFormErrors()
-            ->assertSet('data.new_resend_backup_api_keys', []);
+            ->assertHasNoFormErrors();
+        $this->assertSame('re_fixture_primary', array_values(array_column(array_values($page->get('data.resend_api_keys.primary')), 'key'))[0] ?? null);
+        $this->assertSame('re_fixture_backup', array_values(array_column(array_values($page->get('data.resend_api_keys.backup')), 'key'))[0] ?? null);
+        $html = $page->html();
+        $this->assertStringContainsString('type="password"', $html);
+        $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
         $settings = AppSetting::current(fresh: true);
         $this->assertSame(['primary' => [$first], 'backup' => [$second]], $settings->resend_api_keys);
         $this->assertStringNotContainsString($second, $settings->getRawOriginal('resend_api_keys'));
@@ -407,7 +415,7 @@ class FilamentAdminTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class)
-            ->fillForm(['replace_resend_api_keys' => true, 'confirmation_password' => 'password'])
+            ->fillForm(['resend_api_keys.primary' => [], 'resend_api_keys.backup' => [], 'confirmation_password' => 'password'])
             ->call('save')
             ->assertHasNoFormErrors();
 

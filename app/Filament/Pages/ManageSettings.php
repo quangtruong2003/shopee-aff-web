@@ -24,7 +24,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -107,6 +107,74 @@ class ManageSettings extends Page
             ->extraInputAttributes(['spellcheck' => 'false', 'autocapitalize' => 'off']);
     }
 
+    /**
+     * @return array{db: string, env: string}|null
+     */
+    private function secretSource(string $field): ?array
+    {
+        $setting = AppSetting::current();
+
+        return match ($field) {
+            'telegram_bot_token' => ['db' => $setting->telegram_bot_token ?? '', 'env' => trim((string) config('services.telegram.bot_token', ''))],
+            'telegram_webhook_secret' => ['db' => $setting->telegram_webhook_secret ?? '', 'env' => trim((string) config('services.telegram.webhook_secret', ''))],
+            'google_client_secret' => ['db' => $setting->google_client_secret ?? '', 'env' => trim((string) config('services.google.client_secret', ''))],
+            'shopee_open_api_secret' => ['db' => $setting->shopee_open_api_secret ?? '', 'env' => trim((string) config('shopee.open_api_secret', ''))],
+            'shopee_data_api_key' => ['db' => $setting->shopee_data_api_key ?? '', 'env' => trim((string) config('shopee.data_api_key', ''))],
+            'accesstrade_api_token' => ['db' => $setting->accesstrade_api_token ?? '', 'env' => trim((string) config('vouchers.accesstrade_token', ''))],
+            default => null,
+        };
+    }
+
+    private function secretStatus(string $field): string
+    {
+        $source = $this->secretSource($field);
+
+        if ($source === null) {
+            return '';
+        }
+
+        return $source['db'] !== ''
+            ? 'Đã lưu tại admin'
+            : ($source['env'] !== '' ? 'Đang dùng key từ .env' : 'Chưa cấu hình');
+    }
+
+    private function clearConsequence(string $field): string
+    {
+        $source = $this->secretSource($field);
+
+        return ($source !== null && $source['env'] !== '')
+            ? 'Sau khi xoá, hệ thống sẽ dùng key trong .env.'
+            : 'Sau khi xoá, tính năng này sẽ chưa được cấu hình.';
+    }
+
+    private function clearSecretAction(string $field): Action
+    {
+        return Action::make('clear_'.$field)
+            ->label('Xoá key đã lưu')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedTrash)
+            ->button()
+            ->outlined()
+            ->requiresConfirmation()
+            ->modalHeading('Xoá key đã lưu khỏi admin?')
+            ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
+            ->schema([AdminStepUp::passwordField()])
+            ->action(function () use ($field): void {
+                AppSetting::current()->forceFill([$field => null])->save();
+                $this->fillFormFromSetting(AppSetting::current(fresh: true));
+                Notification::make()->title('Đã xoá key đã lưu.')->success()->send();
+                Log::notice('admin.secret.cleared', ['field' => $field, 'admin_id' => auth()->id()]);
+            });
+    }
+
+    /**
+     * @return list<Action>
+     */
+    private function clearSecretActions(string $field): array
+    {
+        return [$this->clearSecretAction($field)];
+    }
+
     public function confirmSettingsAction(): Action
     {
         return Action::make('confirmSettings')
@@ -183,8 +251,9 @@ class ManageSettings extends Page
                                 static::keyField('telegram_bot_token')
                                     ->label('Telegram Bot Token')
                                     ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
-                                    ->helperText('Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu.')
-                                    ->maxLength(255),
+                                    ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$this->secretStatus('telegram_bot_token'))
+                                    ->maxLength(255)
+                                    ->suffixActions($this->clearSecretActions('telegram_bot_token')),
 
                                 TextInput::make('telegram_bot_username')
                                     ->label('Username Bot Telegram')
@@ -196,10 +265,11 @@ class ManageSettings extends Page
                                 static::keyField('telegram_webhook_secret')
                                     ->label('Webhook Secret Token')
                                     ->placeholder('Bấm nút tạo mã ngẫu nhiên ở bên phải')
-                                    ->helperText('Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -).')
+                                    ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$this->secretStatus('telegram_webhook_secret'))
                                     ->maxLength(256)
                                     ->regex('/^[A-Za-z0-9_-]*$/')
-                                    ->suffixAction(
+                                    ->suffixActions([
+                                        $this->clearSecretAction('telegram_webhook_secret'),
                                         Action::make('generateWebhookSecret')
                                             ->label('Tạo mã')
                                             ->icon(Heroicon::OutlinedSparkles)
@@ -210,8 +280,8 @@ class ManageSettings extends Page
                                                     ->body('Bấm "Lưu cài đặt" để lưu và dùng khi đăng ký Webhook.')
                                                     ->info()
                                                     ->send();
-                                            })
-                                    ),
+                                            }),
+                                    ]),
 
                                 TextInput::make('telegram_webhook_url')
                                     ->label('URL Webhook tùy chỉnh (tùy chọn)')
@@ -306,7 +376,9 @@ class ManageSettings extends Page
                                 static::keyField('google_client_secret')
                                     ->label('Google Client Secret')
                                     ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
-                                    ->maxLength(255),
+                                    ->helperText(fn (): string => $this->secretStatus('google_client_secret'))
+                                    ->maxLength(255)
+                                    ->suffixActions($this->clearSecretActions('google_client_secret')),
 
                                 TextInput::make('google_redirect_uri')
                                     ->label('Authorized Redirect URI (tùy chọn)')
@@ -332,8 +404,8 @@ class ManageSettings extends Page
                                             ->trim()
                                             ->maxLength(255)
                                             ->placeholder('Nhập X-API-Key')
-                                            ->suffixAction($this->dataKeyTestAction())
-                                            ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Dùng cho mọi chức năng AddLiveTag.')),
+                                            ->suffixActions([...$this->clearSecretActions('shopee_data_api_key'), $this->dataKeyTestAction()])
+                                            ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Dùng cho mọi chức năng AddLiveTag.').' '.$this->secretStatus('shopee_data_api_key')),
 
                                         Repeater::make('shopee_data_api_extra_keys')
                                             ->label('Key bổ sung')
@@ -399,6 +471,8 @@ class ManageSettings extends Page
                                 static::keyField('shopee_open_api_secret')
                                     ->label('Shopee Open API Secret (Chính chủ — tùy chọn)')
                                     ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
+                                    ->helperText(fn (): string => $this->secretStatus('shopee_open_api_secret'))
+                                    ->suffixActions($this->clearSecretActions('shopee_open_api_secret'))
                                     ->maxLength(255),
                             ]),
                     ]),
@@ -410,7 +484,8 @@ class ManageSettings extends Page
                                 static::keyField('accesstrade_api_token')
                                     ->label('ACCESSTRADE API Access Token')
                                     ->maxLength(500)
-                                    ->helperText('Token được mã hóa khi lưu. Để trống nếu chưa có.'),
+                                    ->helperText(fn (): string => 'Token được mã hóa khi lưu. Để trống nếu chưa có. '.$this->secretStatus('accesstrade_api_token'))
+                                    ->suffixActions($this->clearSecretActions('accesstrade_api_token')),
                                 TextInput::make('accesstrade_shopee_merchant')
                                     ->label('Shopee Merchant ID (tùy chọn)')
                                     ->maxLength(100)
@@ -423,14 +498,10 @@ class ManageSettings extends Page
                     ]),
                     Tab::make('Email Resend')->key('email')->schema([
                         Section::make('Email giao dịch Resend')
-                            ->description('Dùng API key có quyền Sending access. Mỗi team Resend cần xác minh tên miền gửi của nhóm tương ứng.')
+                            ->description('Dùng API key có quyền Sending access. Mỗi team Resend cần xác minh tên miền gửi của nhóm tương ứng. Các dòng tự thay thế khi lưu; xoá dòng để xoá key.')
                             ->schema([
                                 $this->resendKeyField('primary', 'Khóa gửi chính', 'from_address'),
                                 $this->resendKeyField('backup', 'Khóa gửi dự phòng', 'backup_from_address'),
-                                Toggle::make('replace_resend_api_keys')
-                                    ->label('Thay danh sách API key đã lưu')
-                                    ->helperText('Bật tùy chọn này để thay bằng các khóa vừa nhập. Bật và để danh sách trống để xóa cấu hình Resend.')
-                                    ->inline(false),
                             ]),
                     ]),
                 ])->columnSpanFull(),
@@ -447,23 +518,25 @@ class ManageSettings extends Page
 
     private function resendKeyField(string $group, string $label, string $address): Repeater
     {
-        return Repeater::make('new_resend_'.$group.'_api_keys')
+        $storedCount = count(AppSetting::current()->resend_api_keys[$group] ?? []);
+
+        return Repeater::make('resend_api_keys.'.$group)
             ->label($label)
-            ->simple(TextInput::make('key')
-                ->label('API key')
-                ->password()
-                ->autocomplete('off')
-                ->trim()
-                ->required()
-                ->regex('/\Are_[A-Za-z0-9_-]{8,252}\z/')
-                ->maxLength(255))
+            ->schema([
+                static::keyField('key')
+                    ->label('API key')
+                    ->trim()
+                    ->maxLength(255)
+                    ->regex('/\Are_[A-Za-z0-9_-]{8,252}\z/')
+                    ->required(),
+            ])
             ->defaultItems(0)
-            ->maxItems(TransactionalEmail::MAX_RESEND_KEYS)
             ->addActionLabel('Thêm API key')
             ->helperText(fn (): string => sprintf(
-                'Địa chỉ gửi %s. Đã lưu %d khóa.',
+                'Địa chỉ gửi %s. %s %s',
                 config('services.resend.'.$address),
-                count(AppSetting::current()->resend_api_keys[$group] ?? []),
+                $storedCount > 0 ? 'Đã lưu tại admin' : 'Chưa cấu hình trong admin — mail dùng transport dự phòng',
+                $storedCount > 0 ? sprintf('(%d khóa).', $storedCount) : '.',
             ));
     }
 
@@ -1017,33 +1090,26 @@ class ManageSettings extends Page
         }
 
         $setting = AppSetting::current(fresh: true);
-        $setting->fill($attributes);
-        $newResendKeys = [
-            'primary' => $state['new_resend_primary_api_keys'] ?? [],
-            'backup' => $state['new_resend_backup_api_keys'] ?? [],
-        ];
-        $replaceResendKeys = (bool) ($state['replace_resend_api_keys'] ?? false);
-        if ($newResendKeys['primary'] === [] && $newResendKeys['backup'] === [] && ! $replaceResendKeys) {
-            $setting->save();
 
-            return $setting;
+        $resendKeys = [];
+        foreach (['primary', 'backup'] as $group) {
+            $groupKeys = [];
+            foreach ((array) ($state['resend_api_keys'][$group] ?? []) as $row) {
+                $value = is_array($row) ? trim((string) ($row['key'] ?? '')) : trim((string) $row);
+                if ($value !== '') {
+                    $groupKeys[] = $value;
+                }
+            }
+            $resendKeys[$group] = array_values(array_unique($groupKeys));
         }
 
-        DB::transaction(function () use ($setting, $newResendKeys, $replaceResendKeys): void {
-            $locked = AppSetting::query()->lockForUpdate()->findOrFail($setting->getKey());
-            $storedKeys = $replaceResendKeys ? [] : ($locked->resend_api_keys ?? []);
-            $keys = [];
-            foreach ($newResendKeys as $group => $groupKeys) {
-                $keys[$group] = array_values(array_unique([...($storedKeys[$group] ?? []), ...$groupKeys]));
-            }
-            $total = count($keys['primary']) + count($keys['backup']);
-            if ($total > TransactionalEmail::MAX_RESEND_KEYS) {
-                throw ValidationException::withMessages(['data.new_resend_primary_api_keys' => 'Tổng hai nhóm tối đa 5 API key Resend.']);
-            }
-            $setting->resend_api_keys = $total > 0 ? $keys : null;
-            $setting->save();
-        });
-        AppSetting::clearCache();
+        if (count($resendKeys['primary']) + count($resendKeys['backup']) > TransactionalEmail::MAX_RESEND_KEYS) {
+            throw ValidationException::withMessages(['data.resend_api_keys.primary' => 'Tối đa 5 key Resend cho cả primary và backup.']);
+        }
+
+        $attributes['resend_api_keys'] = ($resendKeys['primary'] === [] && $resendKeys['backup'] === []) ? null : $resendKeys;
+        $setting->fill($attributes);
+        $setting->save();
 
         return $setting;
     }
@@ -1067,9 +1133,10 @@ class ManageSettings extends Page
             'shopee_data_api_url' => $setting->shopee_data_api_url,
             'shopee_data_api_key' => $setting->shopee_data_api_key,
             'shopee_data_api_extra_keys' => $setting->shopee_data_api_extra_keys ?? [],
-            'new_resend_primary_api_keys' => [],
-            'new_resend_backup_api_keys' => [],
-            'replace_resend_api_keys' => false,
+            'resend_api_keys' => [
+                'primary' => array_map(fn (string $key): array => ['key' => $key], $setting->resend_api_keys['primary'] ?? []),
+                'backup' => array_map(fn (string $key): array => ['key' => $key], $setting->resend_api_keys['backup'] ?? []),
+            ],
             'accesstrade_api_token' => $setting->accesstrade_api_token,
             'accesstrade_shopee_merchant' => $setting->accesstrade_shopee_merchant,
             'addlivetag_vouchers_enabled' => (bool) $setting->addlivetag_vouchers_enabled,
