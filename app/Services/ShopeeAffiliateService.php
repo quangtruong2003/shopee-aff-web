@@ -515,6 +515,7 @@ class ShopeeAffiliateService
         if ($settings->isShopeeShortlinkEnabled() && $resolved['country'] === 'vn') {
             $shortResult = $this->tryShortenAffiliateLink(
                 $resolved['clean_landing_url'],
+                $affiliateId,
                 [$sub1, $sub2, $sub3, $persisted['converted_link']->attribution_code ?? 'c'.$persisted['converted_link']->id, $sub5Val],
                 $settings,
             );
@@ -545,14 +546,14 @@ class ShopeeAffiliateService
      *
      * @param  array<int, string|null>  $subIds
      */
-    public function tryShortenAffiliateLink(string $cleanLandingUrl, array $subIds = [], ?AppSetting $settings = null): ?string
+    public function tryShortenAffiliateLink(string $cleanLandingUrl, string $affiliateId, array $subIds = [], ?AppSetting $settings = null): ?string
     {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeShortlinkEnabled()) {
             return null;
         }
 
-        $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $subIds, $settings);
+        $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $affiliateId, $subIds, $settings);
         if (! $res['ok'] || empty($res['data'][0]['ok']) || empty($res['data'][0]['short_link'])) {
             return null;
         }
