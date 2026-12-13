@@ -446,12 +446,22 @@ test('shows known text and correctly positioned section skeletons on every custo
 });
 
 test('voucher filters, load more, copy and Back preserve state', async ({ page, context }) => {
+    const cspErrors = [];
+    page.on('console', message => {
+        if (message.type() === 'error' && message.text().includes('Content Security Policy')) cspErrors.push(message.text());
+    });
+    await page.route('https://example.test/voucher-artwork-*.png', route => route.fulfill({
+        contentType: 'image/png',
+        body: 'invalid artwork',
+    }));
     await page.goto('/ma-giam-gia-shopee');
     const root = page.locator('[data-voucher-root]');
     const cards = root.locator('[data-voucher-id]');
     await expect(cards).toHaveCount(24);
     await expect(root.locator('.voucher-result-meta')).toContainText('30');
     const first = cards.first();
+    await expect(first.locator('[data-image-placeholder]')).toBeVisible();
+    await expect(first.locator('[data-image-fallback]')).toBeHidden();
     const terms = first.getByRole('button', { name: 'Điều kiện', exact: true });
     await terms.scrollIntoViewIfNeeded();
     const initialCard = await first.boundingBox();
@@ -482,6 +492,11 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     await page.unroute(/ma-giam-gia-shopee\?page=2$/);
     await root.locator('[data-voucher-more]').click();
     await expect(cards).toHaveCount(30);
+    const appended = cards.filter({ hasText: 'BROWSER25' });
+    await appended.scrollIntoViewIfNeeded();
+    await expect(appended.locator('[data-image-placeholder]')).toBeVisible();
+    await expect(appended.locator('[data-image-fallback]')).toBeHidden();
+    expect(cspErrors).toEqual([]);
     expect(await cards.evaluateAll(nodes => new Set(nodes.map(n => n.dataset.voucherId)).size)).toBe(30);
     const originalViewport = page.viewportSize();
     for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
@@ -669,6 +684,20 @@ test('converts a verified Shopee URL and opens an accessible help dialog', async
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
     await expect(page.getByRole('link', { name: 'Mở Shopee', exact: true })).toHaveAttribute('href', /^https:\/\/s\.shopee\.vn\//);
     await expect(page.getByRole('button', { name: 'Sao chép', exact: true })).toBeVisible();
+});
+
+test('signed-in customers can read the cashback steps and return to the guide link', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/');
+
+    const guide = page.getByRole('link', { name: 'Cách nhận hoàn tiền' });
+    await guide.click();
+    const dialog = page.getByRole('dialog', { name: 'Cách nhận hoàn tiền' });
+    await expect(dialog.getByRole('listitem')).toHaveCount(3);
+    await expect(dialog.getByRole('button', { name: 'Đã hiểu' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Đã hiểu' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(guide).toBeFocused();
 });
 
 test('pasting a Shopee link preserves the viewport and keeps the result below the sticky header', async ({ page }) => {
@@ -884,8 +913,23 @@ test('reviews a withdrawal before submission and restores focus on cancel', asyn
     const review = dialog.locator('#openWithdrawConfirmBtn');
     await review.click();
     await expect(dialog.locator('#modalNetAmount')).toHaveText('50.001đ');
+    let resolveOtp;
+    const waitForEdit = new Promise(resolve => { resolveOtp = resolve; });
+    const otpEndpoint = '**/wallet/withdraw/otp';
+    const delayOtp = async (route) => {
+        await waitForEdit;
+        await route.fulfill({ json: { masked_email: 'cu@example.test', resend_after: 60 } }).catch(() => {});
+    };
+    await page.route(otpEndpoint, delayOtp);
+    const otpStarted = page.waitForRequest(request => request.url().endsWith('/wallet/withdraw/otp'));
+    await dialog.getByRole('button', { name: 'Gửi mã', exact: true }).click();
+    await otpStarted;
+    const otpCancelled = page.waitForEvent('requestfailed', request => request.url().endsWith('/wallet/withdraw/otp'));
     await page.keyboard.press('Escape');
     await expect(review).toBeVisible();
+    await otpCancelled;
+    resolveOtp();
+    await page.unroute(otpEndpoint, delayOtp);
     await expect(review).toBeFocused();
     await expect(amount).toHaveValue('50001');
     await page.keyboard.press('Escape');
@@ -1013,7 +1057,9 @@ test('account settings responsive navigation, dirty forms and protected bank det
     await workspace.getByLabel('Mật khẩu hiện tại').fill('wrong');
     await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
     await expect(workspace.getByText('Mật khẩu hiện tại không chính xác.',{exact:true})).toBeVisible();
+    await expect(workspace.getByLabel('Mật khẩu hiện tại')).toHaveAttribute('aria-invalid', 'true');
     await workspace.getByLabel('Mật khẩu hiện tại').fill('browser-fixture-123');
+    await expect(workspace.getByLabel('Mật khẩu hiện tại')).toHaveAttribute('aria-invalid', 'false');
     await workspace.getByRole('button',{name:'Xác minh',exact:true}).click();
     await workspace.getByRole('button',{name:'Thay đổi tài khoản'}).click();
     await expect(workspace.getByLabel('Số tài khoản',{exact:true})).toBeVisible();
@@ -1440,6 +1486,19 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await page.keyboard.press('End');
     await expect(page.locator('#historyReadout')).toContainText('01/12/2026');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
+
+    let attempted = false;
+    await page.route(/\/product-history\/45364504028\?days=30$/, async (route) => {
+        if (attempted) return route.fallback();
+        attempted = true;
+        await route.fulfill({ status: 503, json: { ok: false, error: 'Dịch vụ tạm thời gián đoạn.' } });
+    });
+    await page.getByRole('button', { name: '30 ngày', exact: true }).click();
+    const feedback = page.locator('#historyFeedback');
+    await expect(feedback.getByRole('status')).toHaveText('Dịch vụ tạm thời gián đoạn.');
+    await feedback.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(page.locator('#historyChartHost svg')).toBeVisible();
+    await expect(feedback).toBeHidden();
 });
 
 test('guest protected navigation shows login immediately and preserves the email login destination', async ({ page }, testInfo) => {

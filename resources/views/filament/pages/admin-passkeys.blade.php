@@ -123,6 +123,9 @@
                                 <x-filament::button type="submit" color="gray">Đổi tên</x-filament::button>
                                 <x-filament::button type="submit" color="danger" data-revoke :disabled="$passkeysEnabled && $passkeys->count() <= 1">Thu hồi</x-filament::button>
                             </div>
+                            @if ($passkeysEnabled && $passkeys->count() <= 1)
+                                <p class="admin-security-muted">Tắt passkey trước khi thu hồi khóa cuối cùng. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
+                            @endif
                             <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
                         </form>
                     </li>

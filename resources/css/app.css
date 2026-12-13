@@ -231,11 +231,11 @@ html:has(.header-account-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter
     height: 1.5px;
     background: currentColor;
     border-radius: 2px;
-    transition: top 220ms ease, transform 220ms ease;
+    transition: transform 180ms ease;
 }
 .site-menu-glyph span + span { top: 14px; }
-.site-menu-toggle[aria-expanded="true"] .site-menu-glyph span { top: 10px; transform: rotate(45deg); }
-.site-menu-toggle[aria-expanded="true"] .site-menu-glyph span + span { transform: rotate(-45deg); }
+.site-menu-toggle[aria-expanded="true"] .site-menu-glyph span { transform: translateY(3.5px) rotate(45deg); }
+.site-menu-toggle[aria-expanded="true"] .site-menu-glyph span + span { transform: translateY(-3.5px) rotate(-45deg); }
 
 .site-menu {
     position: absolute;
@@ -247,26 +247,35 @@ html:has(.header-account-dialog[open][data-scrollbar-gutter]) { scrollbar-gutter
     background: var(--card);
     color: var(--foreground);
     visibility: hidden;
-    clip-path: inset(0 0 100% 0);
-    transition: clip-path 260ms cubic-bezier(.22,.61,.36,1), visibility 260ms;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 180ms ease-out, transform 180ms ease-out, visibility 180ms;
 }
-.site-menu[data-open] { visibility: visible; clip-path: inset(0); }
+.site-menu[data-open] { visibility: visible; opacity: 1; transform: none; }
 .site-menu[data-instant] { transition: none; }
 html:has(.site-menu[data-open]) { overflow: hidden; }
 .site-header:has(.site-menu[data-open]) { border-bottom-color: transparent; }
 .site-menu-content { padding-block: clamp(20px, 4vw, 48px) 20px; }
 .site-menu-nav, .site-menu-secondary { display: flex; flex-direction: column; align-items: flex-start; }
-.site-menu-nav { align-items: stretch; gap: 8px; }
+.site-menu-nav { align-items: stretch; gap: 6px; }
 .site-menu-nav a {
-    display: flex;
-    min-height: 52px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 58px;
     align-items: center;
-    padding-block: 6px;
-    font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+    gap: 12px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    font-size: clamp(1.05rem, 2.5vw, 1.35rem);
     font-weight: 650;
     line-height: 1.3;
-    letter-spacing: -.045em;
+    letter-spacing: -.025em;
 }
+.site-menu-nav a[aria-current="page"] { border-color: #f3d4c8; background: var(--accent); }
+.site-menu-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-md); background: var(--muted); color: var(--muted-foreground); }
+.site-menu-nav a[aria-current="page"] .site-menu-icon { background: var(--card); color: var(--accent-foreground); }
+.site-menu-arrow { color: var(--muted-foreground); }
 .site-menu-account-row {
     display: flex;
     align-items: center;
@@ -305,20 +314,7 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 .site-menu-secondary .site-menu-logout { color: var(--destructive); }
 .site-menu-fallback { padding-block: 8px 16px; }
 .site-menu-fallback summary { min-height: 44px; padding-block: 10px; }
-.site-menu-fallback .site-menu-nav a { font-size: 1rem; letter-spacing: 0; }
-
-@media (prefers-reduced-motion: no-preference) {
-    .site-menu[data-open] .site-menu-nav > * { animation: site-menu-enter 280ms both; }
-    .site-menu[data-open] .site-menu-nav > :nth-child(2) { animation-delay: 18ms; }
-    .site-menu[data-open] .site-menu-nav > :nth-child(3) { animation-delay: 36ms; }
-    .site-menu[data-open] .site-menu-nav > :nth-child(4) { animation-delay: 54ms; }
-    .site-menu[data-open] .site-menu-nav > :nth-child(5) { animation-delay: 72ms; }
-    .site-menu[data-open] .site-menu-nav > :nth-child(6) { animation-delay: 90ms; }
-}
-@keyframes site-menu-enter {
-    from { opacity: 0; transform: translateY(-8px); }
-    to { opacity: 1; transform: translateY(0); }
-}
+.site-menu-fallback .site-menu-nav a { display: flex; min-height: 44px; font-size: 1rem; letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
     .site-menu, .site-menu-glyph span { transition: none; }
 }

@@ -10,6 +10,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use UnitEnum;
 
@@ -26,7 +27,7 @@ class PrivacyRequestResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('reference')->label('Mã')->copyable(),
+            TextColumn::make('reference')->label('Mã')->searchable()->copyable(),
             TextColumn::make('user_id')->label('Tài khoản'),
             TextColumn::make('kind')->label('Loại')->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state]),
             TextColumn::make('status')->label('Trạng thái')->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state])->badge(),
@@ -34,6 +35,10 @@ class PrivacyRequestResource extends Resource
             TextColumn::make('completion_due_at')->label('Mốc hoàn tất nội bộ')->dateTime('d/m/Y H:i')->sortable(),
             TextColumn::make('first_response_at')->label('Phản hồi đầu tiên')->dateTime('d/m/Y H:i'),
             TextColumn::make('created_at')->label('Tiếp nhận')->dateTime('d/m/Y H:i'),
+        ])->filters([
+            SelectFilter::make('status')
+                ->label('Trạng thái')
+                ->options(PrivacyRequest::STATUSES),
         ])->recordActions([
             Action::make('respond')->label('Xem và phản hồi')
                 ->modalHeading(fn (PrivacyRequest $record): string => 'Yêu cầu '.$record->reference)

@@ -61,7 +61,7 @@
             aria-expanded="false"
             aria-controls="{{ $id }}_panel"
             aria-invalid="{{ $error ? 'true' : 'false' }}"
-            @if ($error) aria-describedby="{{ $id }}_error" @endif
+            aria-describedby="{{ $id }}_error"
             @disabled($disabled)
             class="field-input bank-trigger"
         >
@@ -74,8 +74,8 @@
                 >
                     @if ($selectedBank)
                         <img src="{{ $selectedBank['logo'] }}" alt="" class="bank-logo-img" loading="lazy" decoding="async"
-                            onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
-                        <span class="bank-logo-fallback" hidden>{{ mb_substr($selectedBank['code'], 0, 4) }}</span>
+                            data-image-fallback>
+                        <span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr($selectedBank['code'], 0, 4) }}</span>
                     @endif
                 </span>
                 <span

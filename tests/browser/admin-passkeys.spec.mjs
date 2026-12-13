@@ -67,4 +67,17 @@ test('admin enters dashboard without MFA, registers a passkey, then signs in wit
     await page.getByRole('button', { name: 'Đăng nhập bằng passkey' }).click();
     await expect(page).toHaveURL(/\/admin\/?$/);
     await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
+    await expect(page.getByText('Tổng quan vận hành', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+    await page.screenshot({ path: testInfo.outputPath('dashboard.png') });
+
+    await page.goto(adminPage('/analytics'));
+    await expect(page.getByRole('heading', { name: 'Thống kê tăng trưởng' })).toBeVisible();
+    const from = page.getByLabel('Từ ngày');
+    const to = page.getByLabel('Đến ngày');
+    await page.getByRole('button', { name: 'Hôm nay', exact: true }).click();
+    await expect(from).toHaveValue(await to.inputValue());
+    await page.getByText('Xem bảng số liệu theo ngày', { exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: 'Ngày', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });

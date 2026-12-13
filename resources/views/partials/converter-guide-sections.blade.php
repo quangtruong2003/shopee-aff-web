@@ -2,6 +2,11 @@
     $firstMin = number_format((int) $converterSettings->first_withdrawal_min_vnd, 0, ',', '.').'đ';
     $nextMin = number_format((int) $converterSettings->subsequent_withdrawal_min_vnd, 0, ',', '.').'đ';
     $telegramBotUsername = $converterSettings->effectiveTelegramBotUsername();
+    $steps = [
+        ['Dán link sản phẩm', 'Sao chép đường dẫn từ nút Chia sẻ trên Shopee và dán vào ô tạo link.'],
+        ['Mua qua link vừa tạo', 'Bấm Mở Shopee và đặt đơn trong cùng phiên. Bạn vẫn dùng được mã giảm giá đủ điều kiện.'],
+        ['Nhận tiền vào ví', "Sau khi Shopee đối soát, bạn có thể rút về ngân hàng từ {$firstMin} lần đầu và {$nextMin} các lần sau."],
+    ];
 @endphp
 @guest
 <section class="how-to" id="how-to" aria-labelledby="how-to-heading">
@@ -10,24 +15,22 @@
         <a class="text-link btn btn-ghost btn-sm" href="{{ route('register') }}">Tạo tài khoản <x-ui-icon name="arrow" /></a>
     </div>
     <ol class="how-to-steps">
-        @foreach ([
-            ['Dán link sản phẩm', 'Sao chép đường dẫn từ nút Chia sẻ trên Shopee và dán vào ô tạo link.', 'clipboard'],
-            ['Mua qua link vừa tạo', 'Bấm Mở Shopee và đặt đơn trong cùng phiên. Bạn vẫn dùng được mã giảm giá đủ điều kiện.', 'external'],
-            ['Nhận tiền vào ví', "Sau khi Shopee đối soát, bạn có thể rút về ngân hàng từ {$firstMin} lần đầu và {$nextMin} các lần sau.", 'wallet'],
-        ] as [$step, $description, $stepIcon])
-            <li class="sp-step-card">
-                <div class="sp-step-head">
-                    <span class="step-index" aria-hidden="true">{{ $loop->iteration }}</span>
-
-                </div>
-                <div><h3>{{ $step }}</h3><p>{{ $description }}</p></div>
-            </li>
-        @endforeach
+        @include('partials.cashback-steps')
     </ol>
 </section>
 @else
-    <a href="#how-to" data-cashback-guide class="converter-guide-link text-link">Cách nhận hoàn tiền <x-ui-icon name="arrow" /></a>
+    <a href="{{ route('seo.cashback-policy') }}" data-cashback-guide class="converter-guide-link text-link">Cách nhận hoàn tiền <x-ui-icon name="arrow" /></a>
 @endguest
+<dialog class="guide-dialog" data-cashback-guide-dialog aria-labelledby="cashback-guide-title" aria-describedby="cashback-guide-description">
+    <h2 class="section-title" id="cashback-guide-title">Cách nhận hoàn tiền</h2>
+    <p class="page-description" id="cashback-guide-description">Mua qua link vừa tạo để Shopee ghi nhận nguồn giới thiệu.</p>
+    <ol class="guide-steps">
+        @include('partials.cashback-steps')
+    </ol>
+    <form method="dialog" data-no-progress>
+        <button type="submit" class="btn btn-primary" autofocus>Đã hiểu</button>
+    </form>
+</dialog>
 @guest
     @if ($telegramBotUsername)
         <section class="sp-panel-card telegram-row">

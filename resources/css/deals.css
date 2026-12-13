@@ -1323,7 +1323,7 @@
 .sp-filter-count { background: var(--muted); color: var(--foreground); }
 .sp-active-pills { gap: 8px; }
 .sp-grid, .sp-skeleton-grid { gap: 12px; }
-.sp-card, .sp-ticket, .sp-shop-card { border-radius: 4px; background: var(--card); transition: border-color 140ms; }
+.sp-card, .sp-ticket, .sp-shop-card { border-radius: 4px; background: var(--card); transition: border-color 140ms, box-shadow 140ms; }
 .sp-card:hover, .sp-ticket:hover, .sp-shop-card:hover { transform: none; box-shadow: none; border-color: var(--input); }
 .sp-card:hover .sp-open-btn, .sp-ticket:hover .sp-ticket-open { background: transparent; color: var(--primary); }
 .sp-card-link { width: 100%; text-align: left; cursor: pointer; }
@@ -1439,6 +1439,13 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
 .deals-workspace .sp-card :is(a, button), .deals-workspace .sp-ticket :is(a, button), .deals-workspace .sp-shop-card :is(a, button) {
     scroll-margin-top: calc(var(--deals-controls-top) + 52px - 84px);
 }
+.sp-card:focus-within, .sp-ticket:focus-within, .sp-shop-card:focus-within {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px rgb(190 58 35 / .12);
+}
+@media (hover: hover) {
+    .sp-card:hover, .sp-ticket:hover, .sp-shop-card:hover { box-shadow: 0 3px 10px rgb(28 25 23 / .08); }
+}
 @media (min-width: 1280px) {
     .deals-page { --deals-header-top: calc(69px + env(safe-area-inset-top, 0px)); }
     .deals-workspace .sp-sidebar {
@@ -1515,6 +1522,12 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
 @media (min-width: 1280px) and (min-height: 420px) {
     .sp-deals-enhanced [data-deals-catalog-pane] .sp-filter-trigger { display: none; }
 }
+@media (min-width: 1280px) and (pointer: coarse) {
+    .deals-workspace .sp-filter-disclosure summary,
+    .deals-workspace .sp-filter-radio,
+    .deals-workspace .sp-price-inputs input,
+    .deals-workspace .sp-deals-filter-form .field-input { min-height: 44px; }
+}
 .sp-deals-enhanced[data-auto-pagination] [data-deals-more][data-deals-auto]:not([data-deals-retry]) { display: none; }
 .sp-deals-enhanced[data-auto-pagination] [data-ajax-pagination]:has([data-deals-auto]) { min-height: 32px; }
 .sp-deals-enhanced[data-auto-pagination] [data-ajax-pagination]:has([data-deals-auto]:not([data-deals-retry])) { border: 0; }
@@ -1525,4 +1538,7 @@ html:has(.sp-deals-dialog[open]) { overflow: hidden; }
 }
 @media print {
     .deals-workspace :is(.deals-header-bar, .sp-search-bar, .sp-sort-bar, .sp-sidebar, .sp-filter-actions) { position: static; max-height: none; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sp-card, .sp-ticket, .sp-shop-card { transition: none; }
 }

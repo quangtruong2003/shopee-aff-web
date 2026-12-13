@@ -6,10 +6,9 @@
             <li>
                 <div class="recent-link-image">
                     @if ($link->product_image)
-                        <img src="{{ $link->product_image }}" alt="" width="48" height="48" loading="lazy" decoding="async">
-                    @else
-                        <x-ui-icon name="link" />
+                        <img src="{{ $link->product_image }}" alt="" width="48" height="48" loading="lazy" decoding="async" data-image-fallback>
                     @endif
+                    <span data-image-placeholder @if($link->product_image) hidden @endif><x-ui-icon name="link" /></span>
                 </div>
                 <div class="recent-link-details">
                     <a class="recent-link-title" data-analytics-link-id="{{ $link->id }}" href="{{ $link->affiliate_link }}" target="_blank" rel="noopener noreferrer">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>

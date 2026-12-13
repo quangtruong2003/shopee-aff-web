@@ -1,8 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Trung tâm quyền riêng tư')
+@section('description', 'Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.')
 @section('content')
-<section class="mx-auto max-w-3xl space-y-6">
-    <header class="space-y-2">
+<section class="mx-auto max-w-4xl space-y-6">
+    <header class="space-y-3 border-b border-[var(--border)] pb-5">
         <h1 class="page-title">Trung tâm quyền riêng tư</h1>
         <p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p>
     </header>
@@ -32,8 +33,8 @@
                 <form method="post" action="{{ route('legal.accept') }}" data-no-progress class="space-y-3">
                     @csrf
                     <input type="hidden" name="document_id" value="{{ $terms->id }}">
-                    <label class="flex items-start gap-2"><input type="checkbox" name="accept_terms" value="1" required><span>Tôi đã đọc và đồng ý với điều khoản sử dụng phiên bản {{ $terms->version }}.</span></label>
-                    @error('accept_terms')<p role="alert">{{ $message }}</p>@enderror
+                    <label for="privacy-accept-terms" class="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm leading-6"><input id="privacy-accept-terms" type="checkbox" name="accept_terms" value="1" required class="mt-1 h-4 w-4 shrink-0 accent-[var(--primary)]" @error('accept_terms') aria-invalid="true" aria-describedby="privacy-terms-error" @enderror><span>Tôi đã đọc và đồng ý với điều khoản sử dụng phiên bản {{ $terms->version }}.</span></label>
+                    @error('accept_terms')<p id="privacy-terms-error" class="account-form-error" role="alert">{{ $message }}</p>@enderror
                     <button class="btn btn-primary" type="submit">Xác nhận điều khoản</button>
                 </form>
             @endif
@@ -59,7 +60,7 @@
                     <form method="post" action="{{ route('profile.reauth') }}" data-no-progress class="space-y-2">
                         @csrf<input type="hidden" name="scope" value="privacy">
                         <label class="field-label" for="privacy-password">Mật khẩu hiện tại</label>
-                        <input id="privacy-password" name="current_password" type="password" autocomplete="current-password" required class="field-input w-full">
+                        <input id="privacy-password" name="current_password" type="password" autocomplete="current-password" required class="field-input w-full" @error('current_password') aria-invalid="true" aria-describedby="privacy-password-error" @enderror>
                         <button type="submit" class="btn btn-secondary">Xác minh</button>
                     </form>
                 @endif
@@ -71,7 +72,7 @@
                     <p class="field-hint">Sau khi bắt đầu, mở Bot, gửi /web và xác nhận liên kết trên cùng trình duyệt.</p>
                     <a class="text-link" href="https://t.me/{{ \App\Models\AppSetting::current()->effectiveTelegramBotUsername() }}" target="_blank" rel="noopener noreferrer">Mở Bot Telegram</a>
                 @endif
-                @error('current_password')<p role="alert">{{ $message }}</p>@enderror
+                @error('current_password')<p id="privacy-password-error" class="account-form-error" role="alert">{{ $message }}</p>@enderror
                 @error('reauth')<p role="alert">{{ $message }}</p>@enderror
             @endif
         </section>
@@ -80,15 +81,15 @@
             <p>Chọn quyền cần thực hiện. Việc gửi yêu cầu xóa không tự động xóa tài khoản, số dư hoặc giao dịch. Chúng tôi sẽ xác minh danh tính và xử lý theo quy định áp dụng.</p>
             <form method="post" action="{{ route('privacy.requests.store') }}" data-no-progress class="space-y-4">
                 @csrf
-                <div><label for="privacy-kind" class="field-label">Loại yêu cầu</label><select id="privacy-kind" class="field-input w-full" name="kind" required>@foreach(\App\Models\PrivacyRequest::KINDS as $key => $label)<option value="{{ $key }}" @selected(old('kind') === $key)>{{ $label }}</option>@endforeach</select>@error('kind')<p role="alert">{{ $message }}</p>@enderror</div>
-                <div><label for="privacy-message" class="field-label">Nội dung yêu cầu</label><textarea id="privacy-message" name="privacy_message" rows="5" maxlength="3000" required class="field-input w-full"></textarea><p class="field-hint">Không gửi mật khẩu, OTP, giấy tờ tùy thân hoặc toàn bộ số tài khoản ngân hàng.</p>@error('privacy_message')<p role="alert">{{ $message }}</p>@enderror</div>
+                <div class="space-y-1.5"><label for="privacy-kind" class="field-label">Loại yêu cầu</label><select id="privacy-kind" class="field-input w-full" name="kind" required @error('kind') aria-invalid="true" aria-describedby="privacy-kind-error" @enderror>@foreach(\App\Models\PrivacyRequest::KINDS as $key => $label)<option value="{{ $key }}" @selected(old('kind') === $key)>{{ $label }}</option>@endforeach</select>@error('kind')<p id="privacy-kind-error" class="account-form-error" role="alert">{{ $message }}</p>@enderror</div>
+                <div class="space-y-1.5"><label for="privacy-message" class="field-label">Nội dung yêu cầu</label><textarea id="privacy-message" name="privacy_message" rows="5" maxlength="3000" required class="field-input w-full" aria-describedby="privacy-message-hint @if($errors->has('privacy_message')) privacy-message-error @endif" @error('privacy_message') aria-invalid="true" @enderror></textarea><p id="privacy-message-hint" class="field-hint">Không gửi mật khẩu, OTP, giấy tờ tùy thân hoặc toàn bộ số tài khoản ngân hàng.</p>@error('privacy_message')<p id="privacy-message-error" class="account-form-error" role="alert">{{ $message }}</p>@enderror</div>
                 <button type="submit" class="btn btn-primary">Gửi yêu cầu</button>
             </form>
         </section>
         <section class="legal-panel space-y-3">
             <h2 class="section-title">Yêu cầu của tôi</h2>
             @forelse($requests as $record)
-                <a class="block border-b py-3 space-y-1 text-link" href="{{ route('privacy.requests.show', $record->reference) }}"><span>{{ \App\Models\PrivacyRequest::KINDS[$record->kind] }}</span><span class="block text-sm">{{ \App\Models\PrivacyRequest::STATUSES[$record->status] }} · {{ $record->created_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span></a>
+                <a class="block border-b border-[var(--border)] py-3 first:pt-0 text-link" href="{{ route('privacy.requests.show', $record->reference) }}"><span class="block">{{ \App\Models\PrivacyRequest::KINDS[$record->kind] }}</span><span class="mt-1 block text-sm font-normal text-[var(--muted-foreground)]">{{ \App\Models\PrivacyRequest::STATUSES[$record->status] }} · {{ $record->created_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span></a>
             @empty
                 <p>Chưa có yêu cầu nào.</p>
             @endforelse

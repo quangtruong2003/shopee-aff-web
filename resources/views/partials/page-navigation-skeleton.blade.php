@@ -3,7 +3,10 @@
         @foreach(config('seo.voucher_categories') as $slug => $topic)<span hidden data-shell-voucher-topic="{{ $slug }}" data-title="{{ $topic['title'] }}" data-guide="{{ $topic['guide'] }}" data-category="{{ $topic['category'] }}"></span>@endforeach
         <p class="sr-only" role="status">Đang tải nội dung trang…</p>
         <div data-page-variant="converter" class="sp-converter-page">
-            <header class="sp-conv-hero"><div class="sp-conv-hero-copy"><h1 class="page-title">Đổi link Shopee</h1><p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p></div></header>
+            <header class="sp-conv-hero">
+                <span class="sp-conv-hero-mark"><x-ui-icon name="link" /></span>
+                <div class="sp-conv-hero-copy"><h1 class="page-title">Đổi link Shopee</h1><p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p></div>
+            </header>
             <section class="sp-conv-card"><div class="converter-surface">
                 <div class="commerce-form sp-conv-form"><div class="sp-input-block">
                     <div class="converter-field-head"><span class="sp-input-label"><x-ui-icon name="link" /> Link sản phẩm</span><div class="sp-input-tools"><button type="button" class="sp-tool-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán link</button></div></div>

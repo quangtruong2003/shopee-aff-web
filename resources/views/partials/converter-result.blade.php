@@ -158,7 +158,10 @@
                 <div id="historyLoading" class="history-loading" hidden aria-hidden="true">
                     <x-history-loading />
                 </div>
-                <div id="historyFeedback" class="history-empty" hidden></div>
+                <div id="historyFeedback" class="history-empty converter-history-feedback" hidden>
+                    <p id="historyFeedbackText" role="status"></p>
+                    <button id="historyRetry" class="btn btn-secondary btn-sm" type="button" hidden><x-ui-icon name="refresh" /> Thử lại</button>
+                </div>
                 <div id="historyContent" hidden>
                     <div id="historyKpis" class="history-kpis"></div>
                     <div id="historyReadout" class="history-readout num-tabular" aria-live="polite"></div>

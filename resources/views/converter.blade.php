@@ -14,11 +14,11 @@
     <div class="sp-converter-page">
         {{-- Page heading and secondary actions --}}
         <header class="sp-conv-hero">
+            <span class="sp-conv-hero-mark"><x-ui-icon name="link" /></span>
             <div class="sp-conv-hero-copy">
                 <h1 class="page-title">Đổi link Shopee</h1>
                 <p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p>
             </div>
-
         </header>
 
         {{-- Converter and product result --}}
