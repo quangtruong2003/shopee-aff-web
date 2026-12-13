@@ -6,7 +6,6 @@ use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
-use App\Services\ShopeeProductMetadataService;
 use App\Services\TelegramBotService;
 use App\Services\TransactionalEmail;
 use BackedEnum;
@@ -25,6 +24,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -63,11 +63,6 @@ class ManageSettings extends Page
      * @var array<string, mixed>|null
      */
     public ?array $telegramStatus = null;
-
-    /**
-     * @var array<string, mixed>|null
-     */
-    public ?array $dataApiStatus = null;
 
     /** @var array<string, string> */
     #[Locked]
@@ -193,7 +188,7 @@ class ManageSettings extends Page
                 AdminStepUp::assertNotThrottled($user, (string) request()->ip());
 
                 $operation = $arguments['operation'] ?? '';
-                abort_unless(in_array($operation, ['save', 'testTelegramBot', 'syncTelegramCommands', 'registerTelegramWebhook', 'checkTelegramWebhook', 'deleteTelegramWebhook', 'testShopeeDataApi'], true), 403);
+                abort_unless(in_array($operation, ['save', 'testTelegramBot', 'syncTelegramCommands', 'registerTelegramWebhook', 'checkTelegramWebhook', 'deleteTelegramWebhook'], true), 403);
                 $this->data['confirmation_password'] = $data['confirmation_password'];
                 try {
                     $this->{$operation}();
@@ -273,6 +268,10 @@ class ManageSettings extends Page
                                         Action::make('generateWebhookSecret')
                                             ->label('Tạo mã')
                                             ->icon(Heroicon::OutlinedSparkles)
+                                            ->requiresConfirmation()
+                                            ->modalHeading('Tạo secret webhook mới?')
+                                            ->modalDescription('Secret cũ sẽ ngừng hoạt động sau khi lưu. Sau khi lưu phải đăng ký lại webhook.')
+                                            ->schema([AdminStepUp::passwordField()])
                                             ->action(function (): void {
                                                 $this->data['telegram_webhook_secret'] = Str::random(40);
                                                 Notification::make()
@@ -565,7 +564,9 @@ class ManageSettings extends Page
 
     private function dataKeyCheckId(string $key): string
     {
-        return hash('sha256', trim($key)."\0".trim((string) ($this->data['shopee_data_api_url'] ?? ''))."\0".(string) ($this->data['shopee_data_api_base_rate'] ?? '')."\0".(string) ($this->data['shopee_data_api_cap_vnd'] ?? ''));
+        $saved = AppSetting::current();
+
+        return hash('sha256', trim($key)."\0".trim($saved->effectiveShopeeDataApiUrl())."\0".(string) ($this->data['shopee_data_api_base_rate'] ?? '')."\0".(string) ($this->data['shopee_data_api_cap_vnd'] ?? ''));
     }
 
     private function checkDataKey(string $key): void
@@ -579,10 +580,27 @@ class ManageSettings extends Page
             return;
         }
 
+        $saved = AppSetting::current(fresh: true);
+        $url = $saved->effectiveShopeeDataApiUrl();
+
+        if (! str_starts_with(strtolower(trim($url)), 'https://')) {
+            Notification::make()->title('URL API phải dùng https để kiểm tra key.')->warning()->send();
+
+            return;
+        }
+
+        $throttleKey = 'addlivetag-probe:'.auth()->id();
+        if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
+            Notification::make()->title('Kiểm tra key quá nhiều lần. Vui lòng thử lại sau.')->warning()->send();
+
+            return;
+        }
+        RateLimiter::hit($throttleKey, 60);
+
         $settings = new AppSetting([
-            'shopee_data_api_url' => trim((string) ($this->data['shopee_data_api_url'] ?? '')) ?: null,
-            'shopee_data_api_base_rate' => is_numeric($this->data['shopee_data_api_base_rate'] ?? null) ? (float) $this->data['shopee_data_api_base_rate'] : null,
-            'shopee_data_api_cap_vnd' => is_numeric($this->data['shopee_data_api_cap_vnd'] ?? null) ? (int) $this->data['shopee_data_api_cap_vnd'] : null,
+            'shopee_data_api_url' => $url,
+            'shopee_data_api_base_rate' => $saved->shopee_data_api_base_rate,
+            'shopee_data_api_cap_vnd' => $saved->shopee_data_api_cap_vnd,
         ]);
 
         $started = hrtime(true);
@@ -624,10 +642,11 @@ class ManageSettings extends Page
 
     public function testTelegramBot(): void
     {
-        $setting = $this->persistSettings();
         $botService = app(TelegramBotService::class);
+        $formToken = trim((string) ($this->data['telegram_bot_token'] ?? ''));
+        $token = $formToken !== '' ? $formToken : $botService->botToken();
 
-        if ($botService->botToken() === '') {
+        if ($token === '') {
             Notification::make()
                 ->title('Chưa nhập Telegram Bot Token')
                 ->body('Hãy dán Bot Token từ @BotFather vào ô Telegram Bot Token rồi thử lại.')
@@ -638,11 +657,12 @@ class ManageSettings extends Page
         }
 
         try {
-            $res = $botService->getMe();
+            $res = $botService->getMe($token);
         } catch (Throwable $e) {
+            report(new \RuntimeException(str_replace($token, '***', $e->getMessage())));
             Notification::make()
                 ->title('Không kết nối được Telegram API')
-                ->body($e->getMessage())
+                ->body('Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -664,9 +684,7 @@ class ManageSettings extends Page
         $firstName = trim((string) ($bot['first_name'] ?? 'Telegram Bot'));
 
         if ($username !== '') {
-            $setting->telegram_bot_username = $username;
-            $setting->save();
-            $this->fillFormFromSetting($setting->fresh());
+            $this->data['telegram_bot_username'] = $username;
         }
 
         $this->telegramStatus = [
@@ -679,14 +697,13 @@ class ManageSettings extends Page
 
         Notification::make()
             ->title("Kết nối thành công: {$firstName}")
-            ->body($username !== '' ? "Đã tự động điền Username @{$username} và lưu vào hệ thống." : 'Bot hoạt động bình thường.')
+            ->body($username !== '' ? "Đã điền Username @{$username} vào biểu mẫu (chưa lưu)." : 'Bot hoạt động bình thường.')
             ->success()
             ->send();
     }
 
     public function syncTelegramCommands(): void
     {
-        $this->persistSettings();
         $botService = app(TelegramBotService::class);
 
         if ($botService->botToken() === '') {
@@ -701,9 +718,10 @@ class ManageSettings extends Page
         try {
             $res = $botService->setMyCommands();
         } catch (Throwable $e) {
+            report(new \RuntimeException(str_replace((string) $botService->botToken(), '***', $e->getMessage())));
             Notification::make()
                 ->title('Lỗi đồng bộ Menu lệnh')
-                ->body($e->getMessage())
+                ->body('Không kết nối được Telegram API. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -729,8 +747,24 @@ class ManageSettings extends Page
 
     public function registerTelegramWebhook(): void
     {
-        $setting = $this->persistSettings();
+        $setting = AppSetting::current(fresh: true);
         $botService = app(TelegramBotService::class);
+
+        $formToken = trim((string) ($this->data['telegram_bot_token'] ?? ''));
+        $formSecret = trim((string) ($this->data['telegram_webhook_secret'] ?? ''));
+        $savedToken = $setting->effectiveTelegramBotToken();
+        $savedSecret = $setting->effectiveTelegramWebhookSecret();
+
+        if (($formToken !== '' && ! hash_equals($savedToken, $formToken))
+            || ($formSecret !== '' && ! hash_equals($savedSecret, $formSecret))
+            || $savedSecret === '') {
+            Notification::make()
+                ->title('Lưu cấu hình trước khi đăng ký webhook.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         if ($botService->botToken() === '') {
             Notification::make()
@@ -741,14 +775,7 @@ class ManageSettings extends Page
             return;
         }
 
-        // Auto-generate a strong webhook secret if admin left it empty.
-        $secret = $setting->effectiveTelegramWebhookSecret();
-        if ($secret === '') {
-            $secret = Str::random(40);
-            $setting->telegram_webhook_secret = $secret;
-            $setting->save();
-            $this->fillFormFromSetting($setting->fresh());
-        }
+        $secret = $savedSecret;
 
         $webhookUrl = $setting->effectiveTelegramWebhookUrl();
         $host = strtolower((string) parse_url($webhookUrl, PHP_URL_HOST));
@@ -765,11 +792,12 @@ class ManageSettings extends Page
         }
 
         try {
-            $res = $botService->setWebhook($webhookUrl, $secret, false);
+            $res = $botService->setWebhook(url: $webhookUrl, secretToken: $secret, token: $botService->botToken());
         } catch (Throwable $e) {
+            report(new \RuntimeException(str_replace((string) $botService->botToken(), '***', $e->getMessage())));
             Notification::make()
                 ->title('Lỗi đăng ký Webhook')
-                ->body($e->getMessage())
+                ->body('Không kết nối được Telegram API. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -803,7 +831,6 @@ class ManageSettings extends Page
 
     public function checkTelegramWebhook(): void
     {
-        $this->persistSettings();
         $botService = app(TelegramBotService::class);
 
         if ($botService->botToken() === '') {
@@ -818,9 +845,10 @@ class ManageSettings extends Page
         try {
             $res = $botService->getWebhookInfo();
         } catch (Throwable $e) {
+            report(new \RuntimeException(str_replace((string) $botService->botToken(), '***', $e->getMessage())));
             Notification::make()
                 ->title('Không kiểm tra được Webhook')
-                ->body($e->getMessage())
+                ->body('Không kết nối được Telegram API. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -857,7 +885,6 @@ class ManageSettings extends Page
 
     public function deleteTelegramWebhook(): void
     {
-        $this->persistSettings();
         $botService = app(TelegramBotService::class);
 
         if ($botService->botToken() === '') {
@@ -872,9 +899,10 @@ class ManageSettings extends Page
         try {
             $res = $botService->deleteWebhook(false);
         } catch (Throwable $e) {
+            report(new \RuntimeException(str_replace((string) $botService->botToken(), '***', $e->getMessage())));
             Notification::make()
                 ->title('Lỗi xóa Webhook')
-                ->body($e->getMessage())
+                ->body('Không kết nối được Telegram API. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -906,68 +934,6 @@ class ManageSettings extends Page
             ->send();
     }
 
-    public function testShopeeDataApi(string $sampleItemId = '1589295236'): void
-    {
-        $setting = $this->persistSettings();
-        $this->fillFormFromSetting($setting);
-
-        if (! $setting->isShopeeDataApiConfigured()) {
-            Notification::make()
-                ->title('Chưa nhập Shopee Data API Key')
-                ->body('Hãy tạo API Key tại addlivetag.com rồi nhập key chính hoặc key bổ sung trước khi kiểm tra.')
-                ->warning()
-                ->send();
-
-            return;
-        }
-
-        $res = app(ShopeeProductMetadataService::class)->testDataApiConnection($sampleItemId, $setting);
-
-        if (! $res['ok'] || ! is_array($res['data'])) {
-            $this->dataApiStatus = [
-                'ok' => false,
-                'error' => $res['message'],
-                'endpoint' => $setting->effectiveShopeeDataApiUrl(),
-                'checked_at' => now()->format('H:i:s d/m/Y'),
-            ];
-
-            Notification::make()
-                ->title('Kiểm tra Product Data API thất bại')
-                ->body($res['message'])
-                ->danger()
-                ->send();
-
-            return;
-        }
-
-        $product = $res['data'];
-        $priceFormatted = ! empty($product['product_price_vnd'])
-            ? '₫'.number_format((int) $product['product_price_vnd'], 0, ',', '.')
-            : null;
-
-        $this->dataApiStatus = [
-            'ok' => true,
-            'endpoint' => $setting->effectiveShopeeDataApiUrl(),
-            'product_name' => $product['product_name'] ?? 'Sản phẩm mẫu',
-            'price_formatted' => $priceFormatted,
-            'rating' => $product['product_rating'] ?? null,
-            'sales' => $product['product_sales'] ?? null,
-            'category_name' => $product['category_name'] ?? null,
-            'is_xtra' => (bool) ($product['is_xtra'] ?? false),
-            'commission_rate' => $product['estimated_commission_rate'] ?? null,
-            'seller_rate_percent' => $product['seller_rate_percent'] ?? null,
-            'shopee_rate_percent' => $product['shopee_rate_percent'] ?? null,
-            'data_source' => $product['data_source'] ?? null,
-            'checked_at' => now()->format('H:i:s d/m/Y'),
-        ];
-
-        Notification::make()
-            ->title('Kết nối Product Data API thành công!')
-            ->body('Đã lấy thử: '.($product['product_name'] ?? 'OK').($priceFormatted ? " ({$priceFormatted})" : '').'. Web & Bot Telegram sẽ tự động hiển thị tên/giá sản phẩm cho mọi link Shopee mới!')
-            ->success()
-            ->send();
-    }
-
     protected function getHeaderActions(): array
     {
         return [
@@ -990,11 +956,12 @@ class ManageSettings extends Page
                     $user = auth()->user();
                     AdminStepUp::assertNotThrottled($user, (string) request()->ip());
 
-                    $this->data['confirmation_password'] = $data['confirmation_password'];
-                    $setting = $this->persistSettings();
+                    $setting = AppSetting::current(fresh: true);
                     $botService = app(TelegramBotService::class);
+                    $formToken = trim((string) ($this->data['telegram_bot_token'] ?? ''));
+                    $token = $formToken !== '' ? $formToken : $botService->botToken();
 
-                    if ($botService->botToken() === '') {
+                    if ($token === '') {
                         Notification::make()
                             ->title('Chưa có Telegram Bot Token')
                             ->warning()
@@ -1003,12 +970,24 @@ class ManageSettings extends Page
                         return;
                     }
 
-                    $res = $botService->sendMessage(
-                        $data['chat_id'],
-                        "✅ <b>Kết nối Bot Telegram thành công!</b>\n\n"
-                        ."• Hệ thống: <b>{$setting->brand_name}</b>\n"
-                        .'• Thời gian: <code>'.now()->format('H:i:s d/m/Y').'</code>'
-                    );
+                    try {
+                        $res = $botService->sendMessage(
+                            chatId: $data['chat_id'],
+                            text: "✅ <b>Kết nối Bot Telegram thành công!</b>\n\n"
+                            ."• Hệ thống: <b>{$setting->brand_name}</b>\n"
+                            .'• Thời gian: <code>'.now()->format('H:i:s d/m/Y').'</code>',
+                            token: $token,
+                        );
+                    } catch (Throwable $e) {
+                        report(new \RuntimeException(str_replace($token, '***', $e->getMessage())));
+                        Notification::make()
+                            ->title('Gửi tin nhắn test thất bại')
+                            ->body('Không kết nối được Telegram API. Vui lòng thử lại sau.')
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
 
                     if (! empty($res['ok'])) {
                         Notification::make()

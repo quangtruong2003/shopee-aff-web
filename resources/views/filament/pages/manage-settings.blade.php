@@ -24,50 +24,6 @@
             </div>
         @endif
 
-        @if ($dataApiStatus)
-            <div @class([
-                'shopee-admin-settings__status',
-                'shopee-admin-settings__status--success' => ! empty($dataApiStatus['ok']),
-                'shopee-admin-settings__status--error' => empty($dataApiStatus['ok']),
-            ]) role="status">
-                <div class="shopee-admin-settings__status-header">
-                    <strong>Trạng thái Shopee Product Data API</strong>
-                    <span class="shopee-admin-settings__time">Kiểm tra lúc {{ $dataApiStatus['checked_at'] ?? '' }}</span>
-                </div>
-                @if (! empty($dataApiStatus['ok']))
-                    <div>Sản phẩm thử nghiệm: <strong>{{ $dataApiStatus['product_name'] ?? '-' }}</strong>
-                        @if (! empty($dataApiStatus['price_formatted']))
-                            · Giá: <strong>{{ $dataApiStatus['price_formatted'] }}</strong>
-                        @endif
-                        @if (! empty($dataApiStatus['rating']))
-                            · ★ {{ number_format((float) $dataApiStatus['rating'], 1) }}
-                        @endif
-                        @if (! empty($dataApiStatus['is_xtra']))
-                            · <strong>⚡ Xtra</strong>
-                        @endif
-                    </div>
-                    @if (! empty($dataApiStatus['commission_rate']) || ! empty($dataApiStatus['category_name']))
-                        <div>
-                            @if (! empty($dataApiStatus['commission_rate']))
-                                Hoa hồng: <strong>{{ $dataApiStatus['commission_rate'] }}%</strong>
-                                @if (! empty($dataApiStatus['seller_rate_percent']) || ! empty($dataApiStatus['shopee_rate_percent']))
-                                    (Shop {{ $dataApiStatus['seller_rate_percent'] ?? 0 }}% + Sàn {{ $dataApiStatus['shopee_rate_percent'] ?? 0 }}%)
-                                @endif
-                            @endif
-                            @if (! empty($dataApiStatus['category_name']))
-                                · Danh mục: <strong>{{ $dataApiStatus['category_name'] }}</strong>
-                            @endif
-                            @if (! empty($dataApiStatus['data_source']))
-                                · Nguồn: <code>{{ $dataApiStatus['data_source'] }}</code>
-                            @endif
-                        </div>
-                    @endif
-                    <div>Endpoint: <code>{{ $dataApiStatus['endpoint'] ?? '' }}</code></div>
-                @else
-                    <div class="shopee-admin-settings__error">Lỗi: {{ $dataApiStatus['error'] ?? 'Không kết nối được API.' }}</div>
-                @endif
-            </div>
-        @endif
 
         <form wire:submit="mountAction('confirmSettings', { operation: 'save' })" class="shopee-admin-settings__form">
             {{ $this->form }}

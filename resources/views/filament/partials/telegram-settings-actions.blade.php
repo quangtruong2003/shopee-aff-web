@@ -5,8 +5,8 @@
     <x-filament::button type="button" color="gray" size="sm" icon="heroicon-o-bars-3-bottom-left" wire:click="mountAction('confirmSettings', { operation: 'syncTelegramCommands' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
         Đồng bộ Menu lệnh
     </x-filament::button>
-    <x-filament::button type="button" color="info" size="sm" icon="heroicon-o-globe-alt" wire:click="mountAction('confirmSettings', { operation: 'registerTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
-        Đăng ký Webhook
+    <x-filament::button type="button" color="info" size="sm" icon="heroicon-o-globe-alt" wire:click="mountAction('confirmSettings', { operation: 'registerTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction" title="Cần lưu cấu hình trước khi đăng ký">
+        Đăng ký Webhook (đã lưu)
     </x-filament::button>
     <x-filament::button type="button" color="gray" size="sm" icon="heroicon-o-information-circle" wire:click="mountAction('confirmSettings', { operation: 'checkTelegramWebhook' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
         Trạng thái Webhook
