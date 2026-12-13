@@ -2106,6 +2106,60 @@ function initConverter() {
     let pasteTimer;
     let shimmerTimer;
     let hasResult = !result.classList.contains('hidden');
+    const cashbackDialog = field('converterCashbackDialog');
+    const resumeKey = 'converter.pending-product-link';
+    let guestAction = null;
+    let allowGuestAction = false;
+    let dialogTrigger = null;
+
+    function updateSteps(step) {
+        form.querySelectorAll('[data-converter-step]').forEach((element) => {
+            const number = Number(element.dataset.converterStep);
+            element.dataset.state = number < step ? 'complete' : number === step ? 'active' : 'pending';
+            if (number === step) element.setAttribute('aria-current', 'step');
+            else element.removeAttribute('aria-current');
+        });
+    }
+
+    if (cashbackDialog) {
+        const guardGuestAction = (event) => {
+            if (allowGuestAction || !hasResult || typeof cashbackDialog.showModal !== 'function') return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            guestAction = event.currentTarget;
+            dialogTrigger = guestAction;
+            field('converterDialogEstimate').textContent = field('resultEstCashback').textContent;
+            field('converterContinueGuest').textContent = guestAction.id === 'copyBtn'
+                ? 'Sao chép không hoàn tiền' : 'Tiếp tục không hoàn tiền';
+            if (!cashbackDialog.open) cashbackDialog.showModal();
+        };
+        [field('openLink'), field('resultThumbLink'), field('copyBtn')].forEach((element) => {
+            element.addEventListener('click', guardGuestAction);
+            if (element instanceof HTMLAnchorElement) {
+                element.addEventListener('auxclick', guardGuestAction);
+            }
+        });
+        field('converterContinueGuest').addEventListener('click', () => {
+            const action = guestAction;
+            cashbackDialog.close();
+            if (!action) return;
+            allowGuestAction = true;
+            try { action.click(); } finally { allowGuestAction = false; }
+        });
+        cashbackDialog.addEventListener('close', () => {
+            dialogTrigger?.focus({ preventScroll: true });
+            guestAction = null;
+        });
+        document.querySelectorAll('.sp-converter-page [data-converter-login]').forEach((link) => {
+            link.addEventListener('click', () => {
+                const links = shopeeInputLinks(input.value.trim(), hosts);
+                try {
+                    if (links.length === 1) sessionStorage.setItem(resumeKey, links[0]);
+                    else sessionStorage.removeItem(resumeKey);
+                } catch { /* Storage is optional. */ }
+            });
+        });
+    }
 
     if (affiliate && !affiliate.value) {
         try { affiliate.value = localStorage.getItem('shopee_aff_id') || ''; } catch { /* Storage is optional. */ }
@@ -2119,6 +2173,7 @@ function initConverter() {
     }
 
     function loading(busy) {
+        updateSteps(hasResult ? 3 : busy ? 2 : shopeeInputLinks(input.value.trim(), hosts).length === 1 ? 2 : 1);
         submit.disabled = busy;
         submit.querySelector('[data-submit-label]').textContent = busy ? 'Đang tạo link…' : hasResult ? 'Xem kết quả' : 'Tạo link hoàn tiền';
         form.setAttribute('aria-busy', String(busy));
@@ -2353,7 +2408,7 @@ function initConverter() {
         field('resultThumbLink').href = data.affiliate_link;
         field('openLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
         field('resultThumbLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
-        text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : 'Hoàn tiền tự động');
+        text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : cashbackDialog ? 'Đăng nhập để nhận hoàn tiền' : 'Hoàn tiền cho đơn đủ điều kiện');
         text('resultCountryBadge', String(data.country || 'VN').toUpperCase());
         text('resultShopName', data.shop_name || '', Boolean(data.shop_name));
         text('resultProductName', title);
@@ -2541,7 +2596,7 @@ function initConverter() {
     });
 
     clear.hidden = !input.value;
-    if (hasResult) loading(false);
+    loading(false);
     paste.hidden = !navigator.clipboard?.readText;
     paste.addEventListener('click', async () => {
         try {
@@ -2567,6 +2622,19 @@ function initConverter() {
         historyController?.abort();
         historyController = null;
     }, { once: true });
+
+    if (!cashbackDialog) {
+        try {
+            const resume = sessionStorage.getItem(resumeKey);
+            sessionStorage.removeItem(resumeKey);
+            if (!hasResult && !input.value && resume && shopeeInputLinks(resume, hosts).length === 1) {
+                input.value = resume;
+                changed();
+                // Generate a new user-attributed link, never reuse a guest affiliate URL.
+                convert();
+            }
+        } catch { /* Storage is optional. */ }
+    }
 
     if (hasResult && result.dataset.historyEnabled === '1' && result.dataset.itemId && historyPanel && !historyPanel.hidden) {
         loadHistory();

@@ -960,3 +960,59 @@
     .sp-conv-hero { justify-content: center; padding-top: 12px; }
     .how-to-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 }
+
+/* Stone Commerce workspace: the checkout guide and result share the same width. */
+.sp-converter-page { gap: 24px; }
+.sp-conv-hero, .sp-conv-card { width: 100%; }
+.sp-conv-hero { justify-content: flex-start; padding-top: 0; }
+.sp-conv-hero-mark { border-radius: 6px; }
+.sp-conv-form { width: 100%; border: 1px solid var(--border); border-radius: 6px; box-shadow: none; }
+.converter-stepper { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
+.converter-stepper li { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; color: var(--muted-foreground); font-size: .8125rem; font-weight: 550; }
+.converter-stepper li:not(:last-child)::after { content: ''; position: absolute; inset-inline-end: -8px; top: 50%; width: 16px; height: 1px; background: var(--border); }
+.converter-stepper li[data-state="complete"]::after { background: var(--primary); }
+.converter-step-number { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 50%; background: var(--muted); font-variant-numeric: tabular-nums; }
+.converter-step-number .ui-icon { display: none; width: 16px; height: 16px; }
+.converter-stepper li[data-state="active"] { color: var(--primary); font-weight: 650; }
+.converter-stepper li[data-state="active"] .converter-step-number,
+.converter-stepper li[data-state="complete"] .converter-step-number { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.converter-stepper li[data-state="complete"] { color: var(--foreground); }
+.converter-stepper li[data-state="complete"] .converter-step-number > span { display: none; }
+.converter-stepper li[data-state="complete"] .converter-step-number .ui-icon { display: block; }
+.sp-shopee-textarea { height: 52px; min-height: 52px; max-height: 52px; resize: none; text-overflow: ellipsis; }
+.sp-conv-card .converter-error { width: 100%; }
+.converter-result { margin-top: 16px; padding: 0; border: 0; }
+.result-heading { padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--card); }
+.result-split { gap: 12px; align-items: start; }
+.result-split .result-col-product,
+.result-split .result-col-history { padding: clamp(14px,2vw,20px); border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.result-cashback-spotlight { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 0; border: 0; background: transparent; }
+.result-price-block { grid-row: 1; }
+.result-cashback-hero { padding: 14px; border: 1px solid var(--border); border-radius: 5px; background: var(--sp-orange-soft); }
+.result-cashback-hero .result-spot-label { color: var(--foreground); }
+#resultEstCashback { font-size: clamp(1.6rem,3vw,2.1rem); }
+.converter-voucher-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+.converter-voucher-link h3 { font-size: .875rem; font-weight: 600; }
+.converter-voucher-link p { font-size: .75rem; color: var(--muted-foreground); }
+.converter-voucher-link a { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; }
+.converter-cashback-dialog { width: min(460px, calc(100% - 24px)); border-radius: 8px; padding: 24px; }
+.converter-cashback-dialog[open] { display: grid; gap: 16px; }
+.converter-dialog-close { justify-self: end; margin: -12px -12px -10px 0; }
+.converter-cashback-dialog > h2 { font-size: 1.25rem; font-weight: 700; }
+.converter-cashback-dialog > p { color: var(--muted-foreground); font-size: .875rem; line-height: 1.55; }
+.converter-dialog-estimate { display: grid; gap: 4px; padding: 14px; background: var(--sp-orange-soft); border: 1px solid var(--border); border-radius: 5px; }
+.converter-dialog-estimate strong { color: var(--primary); font-size: 1.75rem; font-weight: 700; }
+.converter-cashback-dialog .converter-dialog-actions { display: flex; flex-wrap: wrap; width: 100%; justify-content: space-between; gap: 8px; }
+.converter-cashback-dialog > .btn-primary { width: 100%; }
+@media (min-width: 640px) {
+    .converter-stepper { gap: 24px; }
+    .converter-stepper li { font-size: .9375rem; }
+    .converter-stepper li:not(:last-child)::after { width: 48px; inset-inline-end: -24px; }
+    .result-cashback-hero { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+}
+@media (min-width: 920px) {
+    .result-split:has(.result-col-history:not(.hidden)) { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+    .result-split:has(.result-col-history:not(.hidden)) .result-col-product { grid-column: 2; grid-row: 1; padding: 20px; }
+    .result-split .result-col-history { grid-column: 1; grid-row: 1; padding: 20px; }
+    .result-split:has(.result-col-history:not(.hidden)) > * { align-self: stretch; }
+}

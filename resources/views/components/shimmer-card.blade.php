@@ -38,6 +38,7 @@
                 </div>
             </div>
             <p class="result-estimate-note">Số tiền thực nhận phụ thuộc vào kết quả đối soát của Shopee.</p>
+            <div class="converter-voucher-link"><div><h3>Voucher Shopee</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div><span class="shimmer-soft" style="width: 80px; height: 16px;"></span></div>
             <div class="result-actions">
                 <button type="button" class="btn btn-primary" disabled>Mở Shopee <x-ui-icon name="external" /></button>
                 <button type="button" class="btn btn-secondary" disabled><x-ui-icon name="copy" /> Sao chép</button>
