@@ -64,6 +64,8 @@ class AuthJourneyTest extends TestCase
 
     public function test_old_email_verification_routes_are_retired(): void
     {
+        $this->assertNull(config('services.resend'));
+        $this->assertNull(config('mail.mailers.resend'));
         $this->get(route('password.request'))->assertOk()->assertSee('Google hoặc Telegram');
         $this->post('/forgot-password', ['email' => 'member@example.test'])->assertMethodNotAllowed();
         $this->post('/reset-password')->assertNotFound();

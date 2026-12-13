@@ -36,6 +36,8 @@ return [
     */
 
     'mailers' => [
+        // Laravel merges built-in mailers into this list.
+        'resend' => null,
 
         'smtp' => [
             'transport' => 'smtp',
