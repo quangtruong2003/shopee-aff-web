@@ -32,6 +32,26 @@ class ImportBatchPolicy
         return false;
     }
 
+    public function deleteAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function reorder(User $user): bool
+    {
+        return false;
+    }
+
     public function restore(User $user, ImportBatch $model): bool
     {
         return false;

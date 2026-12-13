@@ -32,6 +32,26 @@ class SeoRedirectPolicy
         return (bool) $user->is_admin;
     }
 
+    public function deleteAny(User $user): bool
+    {
+        return (bool) $user->is_admin;
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return false;
+    }
+
+    public function reorder(User $user): bool
+    {
+        return false;
+    }
+
     public function restore(User $user, SeoRedirect $model): bool
     {
         return false;
