@@ -80,11 +80,9 @@ class WalletController extends Controller
         if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
             return $this->json(['message' => 'Thông tin ngân hàng không hợp lệ.', 'errors' => [strlen($name) < 2 ? 'bank_account_name' : 'bank_account_number' => ['Kiểm tra thông tin tài khoản nhận tiền.']]], 422);
         }
-        $needsOtpPreview = AppSetting::current()->withdrawalOtpRequired();
-        $previewChannel = $needsOtpPreview ? $user->withdrawalVerificationChannel() : 'none';
+        // Google channel: preview never demands the grant — step 2 shows the Google button, submit enforces it.
         $security = app(ProfileSecurity::class);
-        $previewAuthorized = $previewChannel === 'google' && $needsOtpPreview ? $security->hasGrant($request, 'bank') : $security->authorized($request, 'bank');
-        if (! $previewAuthorized) {
+        if (! $security->authorized($request, 'bank')) {
             return $this->json(['message' => 'Xác minh danh tính trước khi rút tiền.', 'errors' => ['reauth' => ['Xác minh tại mục Tài khoản ngân hàng, sau đó quay lại Ví tiền.']]], 422);
         }
         if (! $user->matchesBank($data['bank_code'], $number, $name)) {
