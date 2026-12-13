@@ -15,6 +15,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -64,11 +65,15 @@ class AdminPanelProvider extends PanelProvider
             ->assets([
                 Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
             ])
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->navigationGroups([
-                'Vận hành hoàn tiền',
-                'Thành viên & Ví',
-                'Cấu hình hệ thống',
+                'Hoàn tiền & Đơn hàng',
+                'Tài chính',
+                'Thành viên',
+                'Affiliate & Dữ liệu',
                 'SEO & Nội dung',
+                'Pháp lý & quyền riêng tư',
+                'Cấu hình hệ thống',
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

@@ -11,6 +11,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -71,6 +72,7 @@ class LegalDocumentResource extends Resource
                         abort_if($draft->published_at !== null, 409);
                         $draft->update(['published_at' => now(), 'effective_at' => now()]);
                     });
+                    Notification::make()->title('Đã xuất bản tài liệu pháp lý')->success()->send();
                 }),
         ])->defaultSort('id', 'desc');
     }

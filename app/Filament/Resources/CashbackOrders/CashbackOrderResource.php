@@ -29,7 +29,7 @@ class CashbackOrderResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Vận hành hoàn tiền';
+    protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
 
     protected static ?int $navigationSort = 2;
 
