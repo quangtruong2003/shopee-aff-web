@@ -7,6 +7,7 @@ use App\Mail\WithdrawalOtpMail;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\User;
+use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Models\WithdrawalOtpChallenge;
 use App\Services\ProfileSecurity;
@@ -140,6 +141,8 @@ class WalletHistoryTest extends TestCase
         app(WalletService::class)->rejectWithdrawal(Withdrawal::findOrFail($id), $admin, 'Sai thông tin tài khoản');
         $this->assertSame(200000, $user->fresh()->available_balance);
         $this->get(route('wallet.withdrawal', $id))->assertOk()->assertSee('Đã hoàn lại theo sổ ví')->assertSee('50.001đ')->assertSee('Sai thông tin tài khoản');
+        $refund = $user->walletTransactions()->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->firstOrFail();
+        $this->get(route('wallet.transaction', $refund->id))->assertOk()->assertSee('Lý do giao dịch:')->assertSee('Sai thông tin tài khoản');
         $this->confirm($one)->assertOk()->assertJsonPath('status', 'rejected');
         $this->assertSame(1, $user->withdrawals()->count());
         $this->assertSame(200000, $user->fresh()->available_balance);
@@ -147,6 +150,196 @@ class WalletHistoryTest extends TestCase
         $other = User::factory()->create();
         $this->actingAs($other)->get(route('wallet.withdrawal', $id))->assertNotFound();
         $this->postJson(route('wallet.status'), ['key' => $one['key']])->assertOk()->assertJsonPath('found', false);
+    }
+
+    public function test_historical_withdrawal_refund_uses_its_member_facing_ledger_reason(): void
+    {
+        $user = User::factory()->create();
+        $withdrawal = Withdrawal::create([
+            'user_id' => $user->id,
+            'amount_vnd' => 50000,
+            'fee_vnd' => 0,
+            'net_amount_vnd' => 50000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '0123456789',
+            'bank_account_name' => 'NGUYEN VAN AN',
+            'transfer_code' => 'LEGACY1',
+            'status' => Withdrawal::STATUS_REJECTED,
+            'admin_note' => null,
+            'processed_at' => now(),
+        ]);
+        $reason = 'Tài khoản ngân hàng không hợp lệ <script>alert(1)</script>';
+        $transaction = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_WITHDRAWAL_REFUND,
+            'balance_bucket' => WalletTransaction::BUCKET_AVAILABLE,
+            'amount_vnd' => 50000,
+            'balance_before' => 0,
+            'balance_after' => 50000,
+            'reference_type' => $withdrawal->getMorphClass(),
+            'reference_id' => $withdrawal->id,
+            'note' => "Hoàn tiền lệnh rút bị từ chối #{$withdrawal->transfer_code}: {$reason}",
+        ]);
+
+        $this->actingAs($user)->get(route('wallet.transaction', $transaction->id))
+            ->assertOk()
+            ->assertSee('Lý do giao dịch:')
+            ->assertSee($reason)
+            ->assertDontSee('<script>alert(1)</script>', false);
+    }
+
+    public function test_historical_order_transactions_use_recorded_reasons_or_a_generic_adjustment_reason(): void
+    {
+        $user = User::factory()->create();
+        $cancelledOrder = CashbackOrder::create([
+            'user_id' => $user->id,
+            'unique_item_key' => 'wallet-cancelled-history',
+            'order_id' => 'CANCELLED-HISTORY',
+            'shopee_status' => 'Cancelled',
+            'payout_status' => CashbackOrder::PAYOUT_CANCELLED,
+        ]);
+        $staleClawbackOrder = CashbackOrder::create([
+            'user_id' => $user->id,
+            'unique_item_key' => 'wallet-stale-clawback-history',
+            'order_id' => 'STALE-CLAWBACK-HISTORY',
+            'shopee_status' => 'Cancelled',
+            'payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
+            'has_clawback' => true,
+        ]);
+        $recordedCancellationOrder = CashbackOrder::create([
+            'user_id' => $user->id,
+            'unique_item_key' => 'wallet-recorded-cancellation',
+            'order_id' => 'RECORDED-CANCELLATION',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+        ]);
+        $recordedClawbackOrder = CashbackOrder::create([
+            'user_id' => $user->id,
+            'unique_item_key' => 'wallet-recorded-clawback',
+            'order_id' => 'RECORDED-CLAWBACK',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+        ]);
+        $cancelledAdjustment = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_PENDING_ADJUST,
+            'balance_bucket' => WalletTransaction::BUCKET_PENDING,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $cancelledOrder->getMorphClass(),
+            'reference_id' => $cancelledOrder->id,
+        ]);
+        $staleClawback = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_CLAWBACK_DEDUCT,
+            'balance_bucket' => WalletTransaction::BUCKET_AVAILABLE,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $staleClawbackOrder->getMorphClass(),
+            'reference_id' => $staleClawbackOrder->id,
+        ]);
+        $recordedCancellation = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_PENDING_ADJUST,
+            'balance_bucket' => WalletTransaction::BUCKET_PENDING,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $recordedCancellationOrder->getMorphClass(),
+            'reference_id' => $recordedCancellationOrder->id,
+            'note' => "Hủy hoàn tiền chờ duyệt đơn #{$recordedCancellationOrder->order_id}",
+        ]);
+        $recordedClawback = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_CLAWBACK_DEDUCT,
+            'balance_bucket' => WalletTransaction::BUCKET_AVAILABLE,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $recordedClawbackOrder->getMorphClass(),
+            'reference_id' => $recordedClawbackOrder->id,
+            'note' => "Truy thu (Clawback) đơn #{$recordedClawbackOrder->order_id} sau khi Shopee điều chỉnh/hủy",
+        ]);
+
+        $this->actingAs($user)->get(route('wallet.transaction', $cancelledAdjustment->id))
+            ->assertOk()
+            ->assertSee('Tiền chờ duyệt được điều chỉnh theo kết quả đối soát.')
+            ->assertDontSee('Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.');
+        $this->get(route('wallet.transaction', $staleClawback->id))
+            ->assertOk()
+            ->assertSee('Tiền hoàn được thu hồi theo kết quả đối soát đơn hàng.')
+            ->assertDontSee('Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.');
+        $this->get(route('wallet.transaction', $recordedCancellation->id))
+            ->assertOk()
+            ->assertSee('Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.');
+        $this->get(route('wallet.transaction', $recordedClawback->id))
+            ->assertOk()
+            ->assertSee('Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.');
+    }
+
+    public function test_transaction_detail_does_not_render_unclassified_internal_notes(): void
+    {
+        $user = User::factory()->create();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $adminAdjustment = app(WalletService::class)->adjustBalance($user, WalletTransaction::BUCKET_AVAILABLE, 10000, 'Internal audit note', $admin);
+        $order = CashbackOrder::create([
+            'user_id' => $user->id,
+            'unique_item_key' => 'wallet-internal-note',
+            'order_id' => 'INTERNAL-NOTE',
+            'shopee_status' => 'Completed',
+            'payout_status' => 'ready',
+        ]);
+        $pendingAdjustment = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_PENDING_ADJUST,
+            'balance_bucket' => WalletTransaction::BUCKET_PENDING,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $order->getMorphClass(),
+            'reference_id' => $order->id,
+            'note' => 'Internal attribution note',
+        ]);
+
+        $this->actingAs($user)->get(route('wallet.transaction', $adminAdjustment->id))
+            ->assertOk()
+            ->assertDontSee('Internal audit note');
+        $this->get(route('wallet.transaction', $pendingAdjustment->id))
+            ->assertOk()
+            ->assertSee('Tiền chờ duyệt được điều chỉnh theo kết quả đối soát.')
+            ->assertDontSee('Internal attribution note');
+    }
+
+    public function test_transaction_detail_does_not_read_another_members_order_reason(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $otherOrder = CashbackOrder::create([
+            'user_id' => $other->id,
+            'unique_item_key' => 'other-wallet-clawback',
+            'order_id' => 'OTHER-CLAWBACK',
+            'shopee_status' => 'Cancelled',
+            'payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
+            'has_clawback' => true,
+        ]);
+        $transaction = WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => WalletTransaction::TYPE_CLAWBACK_DEDUCT,
+            'balance_bucket' => WalletTransaction::BUCKET_AVAILABLE,
+            'amount_vnd' => -10000,
+            'balance_before' => 10000,
+            'balance_after' => 0,
+            'reference_type' => $otherOrder->getMorphClass(),
+            'reference_id' => $otherOrder->id,
+        ]);
+
+        $this->actingAs($user)->get(route('wallet.transaction', $transaction->id))
+            ->assertOk()
+            ->assertSee('Tiền hoàn được thu hồi theo kết quả đối soát đơn hàng.')
+            ->assertDontSee('OTHER-CLAWBACK')
+            ->assertDontSee('Shopee đã điều chỉnh tiền hoàn sau khi cộng ví.');
     }
 
     public function test_paired_transfers_are_one_event_but_export_and_bucket_filter_keep_original_entries(): void

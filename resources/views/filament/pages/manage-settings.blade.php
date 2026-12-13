@@ -25,10 +25,10 @@
         @endif
 
 
-        @if ($section === 'email' && ($outcome = app(\App\Services\TransactionalEmail::class)->lastResendOutcome()))
-            <div class="shopee-admin-settings__status" role="status">
-                <strong>{{ $outcome['status'] }}</strong>
-                <span>{{ $outcome['at'] }}{{ $outcome['http'] ? ' · HTTP '.$outcome['http'] : '' }}</span>
+        @if ($section === 'email' && ($probe = $this->resendProbeOutcome()))
+            <div class="shopee-admin-settings__status {{ $probe['status'] === 'success' ? 'shopee-admin-settings__status--success' : 'shopee-admin-settings__status--neutral' }}" role="status">
+                <strong>{{ $probe['credential_label'] }}: {{ $probe['message'] }}</strong>
+                <span>Kiểm tra lúc {{ $probe['checked_at'] }}</span>
             </div>
         @endif
 
@@ -36,6 +36,11 @@
             {{ $this->form }}
 
             <div class="shopee-admin-settings__actions">
+                @if ($section === 'email')
+                    <x-filament::button type="button" size="lg" color="gray" icon="heroicon-o-signal" wire:click="mountAction('confirmSettings', { operation: 'testResendEmail' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
+                        Kiểm tra gửi email
+                    </x-filament::button>
+                @endif
 
                 <x-filament::button type="button" size="lg" icon="heroicon-o-check-circle" wire:click="mountAction('confirmSettings', { operation: 'save' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
                     Lưu cài đặt

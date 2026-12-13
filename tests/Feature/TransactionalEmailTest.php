@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Mail\WithdrawalOtpMail;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\TransactionalEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
@@ -50,6 +53,121 @@ class TransactionalEmailTest extends TestCase
             && str_contains($request['subject'], 'Mã xác thực rút tiền')
             && str_contains($request['html'], 'Xác thực lệnh rút tiền')
             && ! str_contains($request['html'], '0123456789'));
+    }
+
+    public function test_resend_probe_checks_only_the_selected_saved_key_at_the_test_sink(): void
+    {
+        config([
+            'mail.default' => 'smtp',
+            'services.resend.from_address' => 'noreply@example.test',
+            'services.resend.backup_from_address' => 'noreply-backup@example.test',
+        ]);
+        AppSetting::current()->update(['resend_api_keys' => [
+            'primary' => ['re_saved_primary_first', 're_saved_primary_second'],
+            'backup' => ['re_saved_backup'],
+        ]]);
+        Cache::forget('email.resend.last_delivery');
+        Cache::forget('email.resend.last_probe');
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'resend_probe_message_id'])]);
+
+        $result = app(TransactionalEmail::class)->probeResend('primary:1');
+
+        $this->assertSame('success', $result['status']);
+        $this->assertSame('Key chính #2', $result['credential_label']);
+        $this->assertStringNotContainsString('resend_probe_message_id', (string) json_encode($result));
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer re_saved_primary_second')
+            && $request->hasHeader('Idempotency-Key')
+            && str_contains($request['from'], 'noreply@example.test')
+            && $request['to'] === [TransactionalEmail::RESEND_TEST_RECIPIENT]);
+        Http::assertSentCount(1);
+        $this->assertNull(app(TransactionalEmail::class)->lastResendOutcome());
+        $this->assertSame('Key chính #2', app(TransactionalEmail::class)->lastResendProbe('primary:1')['credential_label']);
+        $this->assertNull(app(TransactionalEmail::class)->lastResendProbe('primary:0'));
+    }
+
+    #[DataProvider('resendProbeFailures')]
+    public function test_resend_probe_returns_a_sanitized_scoped_failure(int $status, array $error, string $expectedStatus, string $expectedMessage): void
+    {
+        config(['services.resend.from_address' => 'noreply@example.test']);
+        AppSetting::current()->update(['resend_api_keys' => [
+            'primary' => ['re_saved_primary_first', 're_saved_primary_second'],
+            'backup' => ['re_saved_backup'],
+        ]]);
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response($error, $status)]);
+
+        $result = app(TransactionalEmail::class)->probeResend('primary:0');
+
+        $this->assertSame('Key chính #1', $result['credential_label']);
+        $this->assertSame($expectedStatus, $result['status']);
+        $this->assertSame($expectedMessage, $result['message']);
+        $this->assertStringNotContainsString('re_saved_primary_first', $result['message']);
+        Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer re_saved_primary_first'));
+        Http::assertSentCount(1);
+    }
+
+    public static function resendProbeFailures(): array
+    {
+        return [
+            'invalid credentials' => [401, ['name' => 'invalid_api_key', 'message' => 're_saved_primary_first rejected'], 'invalid_credentials', 'API key Resend không hợp lệ hoặc không có quyền gửi.'],
+            'unverified sender' => [403, ['name' => 'validation_error', 'message' => 'The example.test domain is not verified.'], 'sender_not_verified', 'Tên miền hoặc địa chỉ gửi chưa được xác minh cho key Resend này.'],
+            'provider throttle' => [429, ['name' => 'rate_limit_exceeded', 'message' => 'Sensitive quota details'], 'throttled', 'Resend đang giới hạn yêu cầu. Vui lòng thử lại sau.'],
+        ];
+    }
+
+    public function test_resend_probe_reports_network_failure_without_provider_details(): void
+    {
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_saved_primary_first']]]);
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::failedConnection()]);
+
+        $result = app(TransactionalEmail::class)->probeResend('primary:0');
+
+        $this->assertSame('network_error', $result['status']);
+        $this->assertSame('Không kết nối được Resend. Vui lòng kiểm tra mạng rồi thử lại.', $result['message']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_resend_probe_status_expires_when_selected_saved_key_changes(): void
+    {
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_saved_primary_first']]]);
+        Http::preventStrayRequests();
+        Http::fake([TransactionalEmail::RESEND_ENDPOINT => Http::response(['id' => 'resend_probe_message_id'])]);
+
+        app(TransactionalEmail::class)->probeResend('primary:0');
+        $this->assertNotNull(app(TransactionalEmail::class)->lastResendProbe('primary:0'));
+
+        AppSetting::current(fresh: true)->update(['resend_api_keys' => ['primary' => ['replacement_saved_key']]]);
+
+        $this->assertNull(app(TransactionalEmail::class)->lastResendProbe('primary:0'));
+    }
+
+    public function test_smtp_sends_text_before_saved_resend_keys(): void
+    {
+        config(['mail.default' => 'smtp']);
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_saved_primary_first']]]);
+        Http::preventStrayRequests();
+        Mail::shouldReceive('raw')->once()->with('SMTP body', \Mockery::type(\Closure::class));
+
+        app(TransactionalEmail::class)->text('buyer@example.test', 'Test subject', 'SMTP body');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_smtp_sends_withdrawal_otp_before_saved_resend_keys(): void
+    {
+        config(['mail.default' => 'smtp']);
+        AppSetting::current()->update(['resend_api_keys' => ['primary' => ['re_saved_primary_first']]]);
+        Http::preventStrayRequests();
+        Mail::fake();
+        $message = new WithdrawalOtpMail('123456', 50000, 2000, 48000, 'Vietcombank', '******6789');
+
+        app(TransactionalEmail::class)->withdrawalOtp('buyer@example.test', $message);
+
+        Mail::assertSent(WithdrawalOtpMail::class, fn (WithdrawalOtpMail $sent): bool => $sent->hasTo('buyer@example.test')
+            && $sent->otp === '123456');
+        Http::assertNothingSent();
     }
 
     #[DataProvider('senderRejections')]
