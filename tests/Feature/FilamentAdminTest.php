@@ -88,7 +88,7 @@ class FilamentAdminTest extends TestCase
             ->assertSet('stage', 'password')
             ->set('data.password', 'incorrect-password')
             ->call('authenticate')
-            ->assertHasErrors('data.email');
+            ->assertHasErrors('data.password');
         $this->assertGuest('admin');
 
         Livewire::test(AdminLogin::class)
@@ -101,7 +101,7 @@ class FilamentAdminTest extends TestCase
         $this->assertAuthenticatedAs($this->admin, 'admin');
         $this->assertSame($this->admin->id, session('admin.authentication.id'));
         $this->get('/admin')->assertOk();
-        $this->get('/admin/passkeys')->assertOk()->assertSee('Bật passkey')->assertSee('Đăng ký passkey');
+        $this->get('/admin/passkeys')->assertOk()->assertSee('Tạo passkey đầu tiên')->assertSee('Thêm passkey');
     }
 
     public function test_existing_totp_configuration_does_not_force_an_otp_challenge(): void

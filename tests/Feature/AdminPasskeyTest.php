@@ -71,6 +71,13 @@ class AdminPasskeyTest extends TestCase
         $this->assertFalse($admin->fresh()->adminPasskeysEnabled());
         $this->assertModelExists($key);
         $this->get('/admin')->assertRedirect('/admin/login');
+
+        $this->actingAsVerifiedAdmin($admin)
+            ->deleteJson(route('filament.admin.passkeys.revoke', $key->id), ['confirmation_password' => 'password'])
+            ->assertOk();
+        $this->assertModelMissing($key);
+        $this->patchJson(route('filament.admin.passkeys.status'), ['enabled' => true, 'confirmation_password' => 'password'])
+            ->assertUnprocessable();
     }
 
     public function test_cloudflare_access_changes_require_owner_and_recent_passkey_and_verify_remote_policy(): void
