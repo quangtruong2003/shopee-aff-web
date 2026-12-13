@@ -1029,10 +1029,11 @@ test('reviews a formatted withdrawal and recovers an uncertain double submit', a
     await withdrawal.getByRole('textbox', { name: 'Mã xác minh' }).fill('123456');
     const confirm = withdrawal.getByRole('button', { name: 'Xác nhận rút' });
     await expect(confirm).toBeEnabled();
-    let sends = 0;
+    const submittedTokens = [];
     await page.route('**/wallet/withdraw', async route => {
         if (route.request().method() !== 'POST') return route.continue();
-        sends++;
+        submittedTokens.push(route.request().postDataJSON().confirmation);
+        if (submittedTokens.length === 1) return route.abort('failed');
         const responses = await Promise.all([route.fetch(), route.fetch()]);
         expect(responses.every(response => response.ok())).toBe(true);
         const [first, second] = await Promise.all(responses.map(response => response.json()));
@@ -1041,7 +1042,11 @@ test('reviews a formatted withdrawal and recovers an uncertain double submit', a
     });
     await confirm.click();
     await expect(withdrawal.getByText('Chưa xác định được kết quả.', { exact: false })).toBeVisible();
-    expect(sends).toBe(1);
+    await withdrawal.getByRole('button', { name: 'Kiểm tra trạng thái' }).click();
+    await withdrawal.getByRole('button', { name: 'Gửi lại lệnh này' }).click();
+    await expect(withdrawal.getByText('Chưa xác định được kết quả.', { exact: false })).toBeVisible();
+    expect(submittedTokens).toHaveLength(2);
+    expect(submittedTokens[0]).toBe(submittedTokens[1]);
     await withdrawal.getByRole('button', { name: 'Kiểm tra trạng thái' }).click();
     await expect(page).toHaveURL(/\/wallet\?tab=withdrawals/);
     await expect(root.getByText('Đã gửi yêu cầu rút tiền',{exact:true})).toBeVisible();

@@ -3057,7 +3057,7 @@ async function postWallet(url, data) {
     return payload;
 }
 
-function initWithdrawalRecovery(root, onChange = () => {}) {
+function initWithdrawalRecovery(root, { onChange = () => {}, onMissing = () => false } = {}) {
     const storageKey = 'wallet-request:' + root.dataset.userId;
     const notice = root.querySelector('[data-wallet-recovery]');
     const message = root.querySelector('[data-wallet-recovery-text]');
@@ -3092,6 +3092,8 @@ function initWithdrawalRecovery(root, onChange = () => {}) {
                 message.textContent = 'Lệnh trước đã hết hạn. Anh/chị có thể tạo lệnh mới.';
                 notice.hidden = false;
                 checkButton.hidden = true;
+            } else if (onMissing(pending)) {
+                message.textContent = 'Chưa tìm thấy lệnh. Bạn có thể gửi lại đúng lệnh đang xem.';
             } else {
                 message.textContent = 'Chưa thấy lệnh trong lịch sử. Hãy kiểm tra lại sau khi thời hạn xác nhận kết thúc.';
             }
@@ -3201,7 +3203,19 @@ function initWithdrawalFlow() {
     let codeBusy = false;
     let resendAt = 0;
     let resendTimer;
-    const recovery = initWithdrawalRecovery(root, syncControls);
+    let retrySameRequest = false;
+    const recovery = initWithdrawalRecovery(root, {
+        onChange() {
+            if (!recovery.pending) retrySameRequest = false;
+            syncControls();
+        },
+        onMissing(pending) {
+            retrySameRequest = draft?.key === pending.key && Date.now() < draft.expires * 1000;
+            syncControls();
+
+            return retrySameRequest;
+        },
+    });
 
     function message(element, value = '') {
         element.textContent = value;
@@ -3233,8 +3247,12 @@ function initWithdrawalFlow() {
         preview.disabled = locked;
         edit.disabled = locked;
         googleForm.querySelector('button').disabled = locked || verified;
+        otpInput.disabled = locked;
+        sendCode.disabled = locked || codeBusy || Date.now() < resendAt;
         for (const option of methods) option.querySelector('input').disabled = locked;
-        confirm.disabled = locked || !draft || (method === 'google' ? !verified : !(otpSentFor === method && /^[0-9]{6}$/.test(otpInput.value)));
+        confirm.disabled = busy || (Boolean(recovery.pending) && !retrySameRequest) || !draft
+            || (method === 'google' ? !verified : !(otpSentFor === method && /^[0-9]{6}$/.test(otpInput.value)));
+        confirm.textContent = busy ? 'Đang gửi…' : retrySameRequest ? 'Gửi lại lệnh này' : 'Xác nhận rút';
     }
 
     function showMethod(value) {
@@ -3429,11 +3447,11 @@ function initWithdrawalFlow() {
         confirm.click();
     });
     confirm.addEventListener('click', async () => {
-        if (busy || recovery.pending || !draftIsCurrent()) return;
+        if (busy || (recovery.pending && !retrySameRequest) || !draftIsCurrent()) return;
+        retrySameRequest = false;
         busy = true;
         recovery.remember({ key: draft.key, expires: draft.expires });
         syncControls();
-        confirm.textContent = 'Đang gửi…';
         message(confirmError);
         try {
             const result = await postWallet(root.dataset.submitUrl, { confirmation: draft.token, method, otp: method === 'google' ? null : otpInput.value });
@@ -3448,7 +3466,6 @@ function initWithdrawalFlow() {
             }
         } finally {
             busy = false;
-            confirm.textContent = 'Xác nhận rút';
             syncControls();
         }
     });
