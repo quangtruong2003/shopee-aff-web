@@ -35,7 +35,7 @@ class ProfileController extends Controller
 
     public function reauth(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])]]);
+        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])], 'return' => ['nullable', Rule::in(['wallet'])]]);
         $user = $request->user();
         if (! in_array($data['scope'], ['email', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
             throw ValidationException::withMessages(['reauth' => 'Xác minh email trước khi thay đổi thông tin nhạy cảm.']);
@@ -47,7 +47,7 @@ class ProfileController extends Controller
         }
         $provider = $data['provider'] ?? '';
         if (($provider === 'google' && $user->google_id && AppSetting::current()->isGoogleConfigured()) || ($provider === 'telegram' && $user->telegram_id && AppSetting::current()->effectiveTelegramBotUsername())) {
-            $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp]);
+            $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp, 'return' => $data['return'] ?? null]);
 
             return $this->result($request, 'Tiếp tục xác minh qua phương thức đã liên kết.', $this->sectionFor($data['scope']), ['redirect' => $provider === 'google' ? route('auth.google.redirect') : null, 'telegram' => $provider === 'telegram']);
         }

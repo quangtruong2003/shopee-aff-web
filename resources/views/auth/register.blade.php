@@ -9,7 +9,7 @@
         @csrf
         <x-auth-field id="register_name" name="name" label="Tên hiển thị" autocomplete="name" />
         <x-auth-field id="register_email" name="email" label="Email" type="email" autocomplete="email" />
-        <x-auth-field id="register_password" name="password" label="Mật khẩu" type="password" autocomplete="new-password" hint="Tối thiểu 15 ký tự. Có thể dùng một cụm từ dài dễ nhớ." :new-password="true" />
+        <x-auth-field id="register_password" name="password" label="Mật khẩu" type="password" autocomplete="new-password" hint="Tối thiểu 8 ký tự. Có thể dùng một cụm từ dài dễ nhớ." :new-password="true" />
         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" autocomplete="new-password" />
         <input type="hidden" name="document_id" value="{{ $terms->id }}">
         <div class="border-t border-[var(--border)] pt-3">

@@ -8,7 +8,7 @@
     <form method="POST" action="{{ route('password.update') }}" class="commerce-form" data-auth-form data-loading-label="Đang cập nhật…" data-password-policy='@json(\App\Services\AuthPolicy::COMMON)'>
         @csrf<input type="hidden" name="token" value="{{ $token }}">
         <x-auth-field id="reset_email" name="email" label="Email" type="email" autocomplete="username" :value="$email" />
-        <x-auth-field id="reset_password" name="password" label="Mật khẩu mới" type="password" autocomplete="new-password" hint="Tối thiểu 15 ký tự." :new-password="true" />
+        <x-auth-field id="reset_password" name="password" label="Mật khẩu mới" type="password" autocomplete="new-password" hint="Tối thiểu 8 ký tự." :new-password="true" />
         <x-auth-field id="reset_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" autocomplete="new-password" />
         <button type="submit" class="btn btn-primary w-full">Đặt lại mật khẩu</button>
     </form>

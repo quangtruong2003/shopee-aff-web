@@ -26,6 +26,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_bank_data_is_not_rendered_until_scoped_reauth_and_existing_withdrawal_stays_unchanged(): void
     {
+        AppSetting::current()->update(['profile_reauth_required' => true]);
         $user = User::factory()->create(['bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'available_balance' => 100000]);
         $withdrawal = app(WalletService::class)->createWithdrawal($user, 50000);
         $this->actingAs($user);
@@ -69,11 +70,14 @@ class ProfileSecurityTest extends TestCase
             'bank_account_name' => 'SYNTHETIC MEMBER',
             'confirmed' => true,
         ])->assertOk();
+        $this->assertFalse($user->fresh()->bankInCooldown(), 'Default cooldown 0h: new bank usable immediately.');
+        AppSetting::current()->update(['bank_cooldown_hours' => 24]);
         $this->assertTrue($user->fresh()->bankInCooldown());
     }
 
     public function test_password_and_sensitive_grants_expire_and_legacy_route_cannot_change_credentials(): void
     {
+        AppSetting::current()->update(['profile_reauth_required' => true]);
         $user = User::factory()->create();
         $this->actingAs($user);
         $this->putJson(route('profile.account.update'), ['name' => 'New name', 'password' => 'Changed123-Longer', 'password_confirmation' => 'Changed123-Longer'])->assertUnprocessable();
@@ -122,7 +126,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_telegram_first_reauth_requires_fresh_single_use_magic_link_for_same_account(): void
     {
-        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot']);
+        AppSetting::current()->update(['telegram_bot_username' => 'ExampleBot', 'profile_reauth_required' => true]);
         $user = User::factory()->create(['email' => null, 'email_verified_at' => null, 'password' => null, 'telegram_id' => 1122334455]);
         $other = User::factory()->create(['telegram_id' => 2233445566]);
         $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'telegram'])->assertOk();
@@ -147,13 +151,14 @@ class ProfileSecurityTest extends TestCase
 
     public function test_wallet_cannot_bypass_bank_profile_security(): void
     {
+        AppSetting::current()->update(['profile_reauth_required' => true]);
         $user = User::factory()->create(['available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN']);
         $payload = ['amount_vnd' => 50000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'NGUYEN VAN AN', 'save_bank_info' => false];
         $this->actingAs($user)->postJson(route('wallet.preview'), $payload)->assertUnprocessable()->assertJsonValidationErrors('reauth');
         $this->reauth('bank');
         $preview = $this->postJson(route('wallet.preview'), $payload)->assertOk()->json();
         $this->travel(6)->minutes();
-        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => '123456'])->assertConflict();
+        $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => '123456'])->assertUnprocessable()->assertJsonValidationErrors('reauth');
         $this->assertSame('1234567890', $user->fresh()->bank_account_number);
         $this->assertSame(0, $user->withdrawals()->count());
     }
@@ -187,6 +192,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_google_reauthentication_requires_matching_provider_identity(): void
     {
+        AppSetting::current()->update(['profile_reauth_required' => true]);
         config(['services.google.client_id' => 'fixture-google', 'services.google.client_secret' => 'fixture-secret']);
         $user = User::factory()->create(['password' => null, 'google_id' => 'owner-identity']);
         $social = \Mockery::mock(\Laravel\Socialite\Two\User::class);

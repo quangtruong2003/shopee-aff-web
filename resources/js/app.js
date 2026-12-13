@@ -1587,7 +1587,7 @@ function initAuthForms(root = document) {
         let sending = false;
         const check = (v) => {
             const lower = v.toLowerCase();
-            const length = Array.from(v).length >= 15;
+            const length = Array.from(v).length >= 8;
             const bytes = new TextEncoder().encode(v).length <= 72 && !v.includes('\0');
             const known = common.includes(lower) || /^(.{1,5})\1+$/us.test(lower) || '0123456789012345678901234567890123456789'.includes(lower) || '9876543210987654321098765432109876543210'.includes(lower);
             return {length,bytes,common:!!v&&!known};
@@ -1599,7 +1599,7 @@ function initAuthForms(root = document) {
             if (input.name==='name' && (Array.from(value).length<2||Array.from(value).length>100)) return 'Tên hiển thị cần từ 2 đến 100 ký tự.';
             if (input.hasAttribute('data-new-password')) {
                 const rules=check(value);
-                if(!rules.length)return 'Mật khẩu cần tối thiểu 15 ký tự.';
+                if(!rules.length)return 'Mật khẩu cần tối thiểu 8 ký tự.';
                 if(!rules.bytes)return 'Mật khẩu không được vượt quá 72 byte hoặc chứa ký tự không hợp lệ.';
                 if(!rules.common)return 'Mật khẩu quá dễ đoán. Hãy chọn cụm mật khẩu khác.';
             }
@@ -3000,6 +3000,19 @@ function initWithdrawalFlow() {
     const otpError = root.querySelector('[data-wallet-otp-error]');
     const otpHint = root.querySelector('[data-wallet-otp-hint]');
     const otpCountdown = root.querySelector('[data-wallet-otp-countdown]');
+    const otpBlock = root.querySelector('[data-wallet-otp]');
+    const googleBlock = root.querySelector('[data-wallet-google]');
+    const otpLabel = root.querySelector('[data-wallet-otp-label]');
+    let channel = root.dataset.channel || 'email';
+    let otpRequired = root.dataset.otpRequired !== '0';
+    let isGoogleChannel = otpRequired && channel === 'google';
+    let isTelegramChannel = otpRequired && channel === 'telegram';
+    function applyChannelUI() {
+        if (googleBlock) googleBlock.hidden = !isGoogleChannel;
+        if (otpBlock) otpBlock.hidden = !otpRequired || isGoogleChannel;
+        if (otpLabel) otpLabel.textContent = isTelegramChannel ? 'Mã xác thực qua Telegram' : 'Mã xác thực qua email';
+    }
+    applyChannelUI();
     let otpTimer = null;
     let otpCooldownEnds = 0;
     let otpRequest = null;
@@ -3060,8 +3073,8 @@ function initWithdrawalFlow() {
         otpCooldownEnds = 0;
         if (otpInput) otpInput.value = '';
         errorText(otpError, '');
-        if (otpHint) otpHint.textContent = 'Nhập mã 6 số đã gửi tới email đã xác minh của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.';
-        confirmButton.disabled = true;
+        if (otpHint) otpHint.textContent = isTelegramChannel ? 'Nhập mã 6 số đã gửi qua Telegram của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.' : 'Nhập mã 6 số đã gửi tới email đã xác minh của bạn. Mã có hiệu lực 5 phút, dùng một lần cho lệnh này.';
+        confirmButton.disabled = !(!otpRequired || isGoogleChannel);
     }
     function startOtpCountdown(seconds) {
         otpCooldownEnds = Date.now() + Math.max(0, seconds) * 1000;
@@ -3087,7 +3100,7 @@ function initWithdrawalFlow() {
         try {
             const result = await post(root.dataset.otpUrl, {confirmation: confirmation.token}, controller.signal);
             if (otpRequest !== controller || !panel.open) return;
-            if (otpHint && result.masked_email) otpHint.textContent = 'Mã đã được gửi tới ' + result.masked_email + '. Nhập mã 6 số để xác nhận rút tiền.';
+            if (otpHint && (result.masked_destination || result.masked_email)) otpHint.textContent = 'Mã đã được gửi tới ' + (result.masked_destination || result.masked_email) + '. Nhập mã 6 số để xác nhận rút tiền.';
             startOtpCountdown(Number(result.resend_after) || 60);
             otpInput?.focus();
         } catch (error) {
@@ -3100,6 +3113,25 @@ function initWithdrawalFlow() {
             if (otpRequest === controller) otpRequest = null;
         }
     }
+    const googleForm = root.querySelector('[data-wallet-google-form]');
+    const googleError = root.querySelector('[data-wallet-google-error]');
+    googleForm?.addEventListener('submit', async (event) => {
+        // ponytail: wallet page has no profile workspace handler; POST ourselves, follow payload.redirect to Google. Native fallback posts to controller (redirect branch) but validation errors would render nowhere — keep fetch.
+        event.preventDefault();
+        const btn = googleForm.querySelector('button[type="submit"]');
+        errorText(googleError, '');
+        if (btn) btn.disabled = true;
+        try {
+            const response = await fetch(googleForm.action, {method:'POST', credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || ''}, body:new FormData(googleForm)});
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không thể bắt đầu xác minh. Vui lòng thử lại.');
+            if (payload.redirect) { window.location.assign(payload.redirect); return; }
+            throw new Error(payload.message || 'Chưa mở được Google. Vui lòng thử lại.');
+        } catch (error) {
+            errorText(googleError, error instanceof TypeError ? 'Kết nối gián đoạn. Vui lòng thử lại.' : error.message);
+            if (btn) btn.disabled = false;
+        }
+    });
     otpSendButton?.addEventListener('click', requestOtp);
     otpInput?.addEventListener('input', () => {
         otpInput.value = otpInput.value.replace(/\D/g, '').slice(0, 6);
@@ -3203,13 +3235,18 @@ function initWithdrawalFlow() {
             try {
                 const result=await post(root.dataset.previewUrl,data,controller.signal);
                 if(formRequest!==controller||!panel.open)return;
+                if (typeof result.otp_required === 'boolean') otpRequired = result.otp_required;
+                if (typeof result.channel === 'string') channel = result.channel;
+                isGoogleChannel = otpRequired && channel === 'google';
+                isTelegramChannel = otpRequired && channel === 'telegram';
+                applyChannelUI();
                 confirmation=result;
                 const fields={modalNetAmount:formatVnd(result.net),modalAmount:formatVnd(result.amount),modalFee:formatVnd(result.fee),modalBalanceAfter:formatVnd(result.balance_after),modalBankName:result.bank,modalAccountNumber:result.number,modalAccountName:result.name};
                 for(const [id,value] of Object.entries(fields))root.querySelector('#'+id).textContent=value;
                 formBody.hidden=true;review.hidden=false;
                 root.querySelector('#wallet-panel-title').textContent='Xác nhận lệnh rút';
                 resetOtp();
-                panel.scrollTop=0;otpSendButton.focus();
+                panel.scrollTop=0;((!otpRequired || isGoogleChannel) ? (isGoogleChannel ? (googleBlock?.querySelector('button') || confirmButton) : confirmButton) : otpSendButton)?.focus();
             }catch(error){
                 if(controller.signal.aborted)return;
                 errorText(form.querySelector('[data-wallet-form-error]'),error.message || 'Không thể kiểm tra lệnh rút.');
@@ -3261,7 +3298,7 @@ function initWithdrawalFlow() {
         if(sending || !confirmation || (pending && pending.key!==confirmation.key))return;
         if(Date.now()/1000 > confirmation.expires && !pending){errorText(confirmError,'Xác nhận đã hết hạn. Vui lòng chỉnh sửa và kiểm tra lại.');return;}
         const otp = (otpInput?.value || '').trim();
-        if (!/^\d{6}$/.test(otp)) { errorText(otpError,'Vui lòng nhập mã xác thực 6 chữ số đã gửi qua email.'); otpInput?.focus(); return; }
+        if (otpRequired && !isGoogleChannel && !/^\d{6}$/.test(otp)) { errorText(otpError,'Vui lòng nhập mã xác thực 6 chữ số đã gửi.'); otpInput?.focus(); return; }
         sending=true;
         rememberPending({key:confirmation.key,expires:confirmation.expires});
         confirmButton.disabled=true;editButton.disabled=true;confirmButton.textContent='Đang gửi yêu cầu…';
@@ -3269,18 +3306,18 @@ function initWithdrawalFlow() {
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),30000);
         try {
-            const result=await post(root.dataset.submitUrl,{confirmation:confirmation.token,otp},controller.signal);
+            const result=await post(root.dataset.submitUrl, isGoogleChannel || !otpRequired ? {confirmation:confirmation.token} : {confirmation:confirmation.token,otp},controller.signal);
             success(result);
         }catch(error){
             if(error.status===409||error.status===422){
                 rememberPending(null);
                 const otpFieldError = error.fields?.otp?.[0];
-                if (otpFieldError) errorText(otpError, otpFieldError);
-                else errorText(confirmError,error.message);
+                if (otpFieldError && otpRequired && !isGoogleChannel) errorText(otpError, otpFieldError);
+                else errorText(confirmError, otpFieldError || error.message);
                 if (!otpFieldError) confirmation=null;
                 editButton.disabled=false;
-                confirmButton.disabled = !confirmation || (otpInput?.value.length !== 6);
-                confirmButton.textContent = otpFieldError ? 'Xác nhận rút' : 'Kiểm tra lại';
+                confirmButton.disabled = !confirmation || (otpRequired && !isGoogleChannel && otpInput?.value.length !== 6);
+                confirmButton.textContent = otpFieldError ? 'Xác nhận rút' : (confirmation ? 'Xác nhận rút' : 'Kiểm tra lại');
             }else{
                 errorText(confirmError,'Chưa xác định được kết quả gửi lệnh. Kiểm tra trạng thái trước khi thử lại.');
                 panelCheck.hidden=false;confirmButton.textContent='Chưa xác định';

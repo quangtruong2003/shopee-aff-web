@@ -39,6 +39,10 @@ use Throwable;
     'subsequent_withdrawal_min_vnd',
     'withdrawal_fee_vnd',
     'bank_transfer_prefix',
+    'profile_reauth_required',
+    'bank_cooldown_hours',
+    'withdrawal_otp_required',
+    'session_lifetime_minutes',
     'last_reconciled_at',
     'addlivetag_last_conversion_sync_at',
 ])]
@@ -70,6 +74,10 @@ class AppSetting extends Model
             'first_withdrawal_min_vnd' => 'integer',
             'subsequent_withdrawal_min_vnd' => 'integer',
             'withdrawal_fee_vnd' => 'integer',
+            'profile_reauth_required' => 'boolean',
+            'bank_cooldown_hours' => 'integer',
+            'withdrawal_otp_required' => 'boolean',
+            'session_lifetime_minutes' => 'integer',
             'last_reconciled_at' => 'datetime',
             'addlivetag_last_conversion_sync_at' => 'datetime',
         ];
@@ -112,6 +120,10 @@ class AppSetting extends Model
             'subsequent_withdrawal_min_vnd' => 10000,
             'withdrawal_fee_vnd' => 0,
             'bank_transfer_prefix' => 'HOANTIEN',
+            'profile_reauth_required' => false,
+            'bank_cooldown_hours' => 0,
+            'withdrawal_otp_required' => true,
+            'session_lifetime_minutes' => 43200,
             'last_reconciled_at' => null,
             'addlivetag_last_conversion_sync_at' => null,
         ];
@@ -315,6 +327,30 @@ class AppSetting extends Model
         $val = trim((string) ($this->shopee_shortlink_aff_id ?? ''));
 
         return $val !== '' ? $val : null;
+    }
+
+    public function profileReauthRequired(): bool
+    {
+        return (bool) ($this->profile_reauth_required ?? false);
+    }
+
+    public function bankCooldownHours(): int
+    {
+        return max(0, min(168, (int) ($this->bank_cooldown_hours ?? 0)));
+    }
+
+    public function withdrawalOtpRequired(): bool
+    {
+        // ponytail: pre-migration rows (null) keep OTP on — fail closed for money movement.
+        return $this->withdrawal_otp_required === null || (bool) $this->withdrawal_otp_required;
+    }
+
+    public function sessionLifetimeMinutes(): int
+    {
+        // DB setting wins over SESSION_LIFETIME env (owner-tunable in admin, no hardcode in env).
+        $minutes = $this->session_lifetime_minutes === null ? (int) config('session.lifetime', 43200) : (int) $this->session_lifetime_minutes;
+
+        return max(1, min(525600, $minutes));
     }
 
     public function sanitizedTransferPrefix(): string

@@ -9,9 +9,9 @@
 @elseif(!$hasBank || $user->bankInCooldown() || !app(\App\Services\ProfileSecurity::class)->authorized(request(),'bank'))
     <div class="account-notice" data-tone="warning">
         @if(!$hasBank)
-            <p>Thêm tài khoản nhận tiền và chờ 24 giờ trước khi rút.</p>
+            <p>Thêm tài khoản nhận tiền trước khi rút.</p>
         @elseif($user->bankInCooldown())
-            <p>Tài khoản nhận tiền mới có thể sử dụng từ {{ $user->bank_changed_at->copy()->addDay()->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}.</p>
+            <p>Tài khoản nhận tiền mới có thể sử dụng từ {{ $user->bankCooldownEndsAt() }}.</p>
         @else
             <p>Vui lòng xác minh danh tính trước khi tạo lệnh rút.</p>
         @endif
@@ -32,7 +32,7 @@
             <div class="form-field"><label for="wallet_bank_account_name">Tên chủ tài khoản</label><input id="wallet_bank_account_name" name="bank_account_name" class="field-input" value="{{ $user->bank_account_name }}" data-ascii-uppercase maxlength="120" aria-invalid="false" aria-describedby="wallet_bank_account_name_error" required><p id="wallet_bank_account_name_error" data-wallet-error="bank_account_name" class="account-form-error" role="alert" hidden></p></div>
         </div>
     </fieldset>
-    <p class="field-hint">Chỉ có thể rút về tài khoản đã lưu. Mọi thay đổi cần chờ 24 giờ.</p>
+    <p class="field-hint">Chỉ có thể rút về tài khoản đã lưu.</p>
     <p class="field-hint">Thông tin được dùng để xử lý lệnh rút. VietQR không xác minh quyền sở hữu tài khoản.</p>
     <p data-wallet-form-error class="account-form-error" role="alert" hidden></p>
     <button type="submit" id="openWithdrawConfirmBtn" class="btn btn-primary w-full">Kiểm tra lệnh rút <x-ui-icon name="arrow" /></button>

@@ -26,7 +26,7 @@ class EmailSendLimits
 
     public function reserveWithdrawalOtp(int $userId): void
     {
-        $this->reserve(['withdrawal-otp:'.$userId], 'otp');
+        $this->reserve(['withdrawal-otp:'.$userId], 'otp', countDaily: false);
     }
 
     private function recipientKey(string $email): string
@@ -35,14 +35,14 @@ class EmailSendLimits
     }
 
     /** @param  list<string>  $keys */
-    private function reserve(array $keys, string $field): void
+    private function reserve(array $keys, string $field, bool $countDaily = true): void
     {
         try {
-            Cache::lock('security-mail:reserve', 10)->block(2, function () use ($keys, $field): void {
+            Cache::lock('security-mail:reserve', 10)->block(2, function () use ($keys, $field, $countDaily): void {
                 $now = now('UTC')->toImmutable();
                 $dayKey = 'security-mail:daily:'.$now->format('Y-m-d');
                 $sentToday = (int) Cache::get($dayKey, 0);
-                if ($sentToday >= (int) config('mail.security_daily_limit')) {
+                if ($countDaily && $sentToday >= (int) config('mail.security_daily_limit')) {
                     throw ValidationException::withMessages([$field => 'Hệ thống đã đạt giới hạn gửi email hôm nay. Vui lòng thử lại sau.']);
                 }
 
@@ -64,7 +64,9 @@ class EmailSendLimits
                 foreach ($recent as $key => $timestamps) {
                     Cache::put($key, [...$timestamps, $now->timestamp], self::WINDOW_SECONDS);
                 }
-                Cache::put($dayKey, $sentToday + 1, $now->addDay()->startOfDay());
+                if ($countDaily) {
+                    Cache::put($dayKey, $sentToday + 1, $now->addDay()->startOfDay());
+                }
             });
         } catch (LockTimeoutException) {
             throw ValidationException::withMessages([$field => 'Hệ thống đang bận gửi email. Vui lòng thử lại sau.']);
