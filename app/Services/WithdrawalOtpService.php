@@ -20,7 +20,10 @@ class WithdrawalOtpService
 
     public const RESEND_COOLDOWN_SECONDS = 60;
 
-    public function __construct(private readonly ProfileSecurity $profileSecurity) {}
+    public function __construct(
+        private readonly ProfileSecurity $profileSecurity,
+        private readonly EmailSendLimits $emailSendLimits,
+    ) {}
 
     /**
      * @param  array{user:int,key:string,expires:int,amount:int,fee:int,minimum:int,balance:int,bank:string,number:string,name:string,save:bool}  $confirmation
@@ -35,6 +38,8 @@ class WithdrawalOtpService
         if (! $this->mailAvailable()) {
             throw ValidationException::withMessages(['otp' => 'Chưa thể gửi mã xác thực qua email. Vui lòng thử lại sau.']);
         }
+
+        $this->emailSendLimits->reserveWithdrawalOtp($user->id);
 
         // Test seam for browser E2E (array mailer cannot deliver a real code):
         // fixed code only honored in the testing environment.
