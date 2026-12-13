@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\AddLiveTagTools;
 use App\Filament\Pages\ImportShopeeReport;
+use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\LegalDocuments\Pages\ManageLegalDocuments;
@@ -732,6 +733,89 @@ class AdminSensitiveActionsTest extends TestCase
         $this->assertStringContainsString('Đã xoá bản xem trước.', (string) $notification->getTitle());
         $this->assertNull(session('admin.import_snapshot'));
         $this->assertNull($component->get('preview'));
+    }
+
+    public function test_settings_save_rejects_grace_proof_without_password(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AdminStepUp::recordProof($this->admin);
+        $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
+
+        $brandBefore = AppSetting::current(fresh: true)->brand_name;
+
+        // Empty-password leg: fresh grace must not satisfy always-password.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: [])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        // Inline main-form leg: same always-password field, empty password.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->fillForm(['brand_name' => 'MustNotPersistEmpty', 'confirmation_password' => ''])
+            ->call('save')
+            ->assertHasFormErrors(['confirmation_password' => 'required']);
+
+        // Header send-test leg: same always-password field, empty password.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->callAction('sendTestTelegram', data: ['chat_id' => '123456789'])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        $this->assertSame($brandBefore, AppSetting::current(fresh: true)->brand_name);
+        $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
+    }
+
+    public function test_settings_save_throttled_after_five_wrong_passwords(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            Livewire::actingAs($this->admin, 'admin')
+                ->test(ManageSettings::class)
+                ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'wrong-password'])
+                ->assertHasActionErrors(['confirmation_password' => 'current_password']);
+        }
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasActionErrors(['confirmation_password' => AdminStepUp::THROTTLE_MESSAGE]);
+
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+    }
+
+    public function test_settings_save_does_not_consume_or_refresh_grace_proof(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AdminStepUp::recordProof($this->admin);
+        $issuedAt = session('admin.step_up.issued_at');
+        $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
+
+        $this->travel(5)->minutes();
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('Đã lưu cài đặt hệ thống', $this->lastNotification()?->getTitle());
+        $this->assertSame($issuedAt, session('admin.step_up.issued_at'));
+        $this->assertTrue(AdminStepUp::hasFreshProof($this->admin));
+    }
+
+    public function test_settings_save_without_existing_proof_does_not_mint_grace(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class)
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertNull(session('admin.step_up'));
+        $this->assertFalse(AdminStepUp::hasFreshProof($this->admin));
     }
 
     private function stageImportPreview(): Testable

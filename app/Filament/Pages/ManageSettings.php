@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
+use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\ShopeeProductMetadataService;
 use App\Services\TelegramBotService;
@@ -118,6 +119,11 @@ class ManageSettings extends Page
             ->modalSubmitActionLabel('Xác nhận')
             ->schema([AdminStepUp::passwordField()->dehydrated(true)])
             ->action(function (array $data, array $arguments): void {
+                // Always-password: settings changes never use grace (spec).
+                /** @var User $user */
+                $user = auth()->user();
+                AdminStepUp::assertNotThrottled($user, (string) request()->ip());
+
                 $operation = $arguments['operation'] ?? '';
                 abort_unless(in_array($operation, ['save', 'testTelegramBot', 'syncTelegramCommands', 'registerTelegramWebhook', 'checkTelegramWebhook', 'deleteTelegramWebhook', 'testShopeeDataApi'], true), 403);
                 $this->data['confirmation_password'] = $data['confirmation_password'];
@@ -433,6 +439,7 @@ class ManageSettings extends Page
                     ->extraAttributes(['class' => 'admin-step-up-inline'])
                     ->description('Nhập lại mật khẩu quản trị để lưu. Bảo vệ các secret cấu hình hệ thống khi phiên quản trị bị chiếm.')
                     ->schema([
+                        // Always-password: settings changes never use grace (spec).
                         AdminStepUp::passwordField(),
                     ]),
             ])
@@ -906,6 +913,11 @@ class ManageSettings extends Page
                         ->regex('/^-?\d+$/'),
                 ])
                 ->action(function (array $data): void {
+                    // Always-password: settings changes never use grace (spec).
+                    /** @var User $user */
+                    $user = auth()->user();
+                    AdminStepUp::assertNotThrottled($user, (string) request()->ip());
+
                     $this->data['confirmation_password'] = $data['confirmation_password'];
                     $setting = $this->persistSettings();
                     $botService = app(TelegramBotService::class);
