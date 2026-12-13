@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\EmailSendLimits;
 use App\Services\ProfileSecurity;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
@@ -118,7 +119,7 @@ class ProfileController extends Controller
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');
     }
 
-    public function requestEmail(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
+    public function requestEmail(Request $request, ProfileSecurity $security, EmailSendLimits $limits): JsonResponse|RedirectResponse
     {
         $security->require($request, 'email');
         if (! $security->mailAvailable()) {
@@ -131,6 +132,7 @@ class ProfileController extends Controller
         if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists() || ($user->email === $email && $user->email_verified_at)) {
             throw ValidationException::withMessages(['email' => 'Email này đã được sử dụng.']);
         }
+        $limits->reserveVerification($user->id, $email);
         $token = Str::random(64);
         DB::table('profile_email_changes')->upsert([['user_id' => $user->id, 'email' => $email, 'token_hash' => hash('sha256', $token), 'identity' => $security->fingerprint($user), 'expires_at' => now()->addMinutes(30)]], ['user_id'], ['email', 'token_hash', 'identity', 'expires_at']);
         try {

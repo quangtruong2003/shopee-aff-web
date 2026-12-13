@@ -108,9 +108,11 @@ class WalletHistoryTest extends TestCase
         $this->actingAs($user);
         AppSetting::current()->update(['withdrawal_fee_vnd' => 2000]);
         $this->confirm($preview)->assertConflict();
+        $this->travel(61)->seconds();
         $preview = $this->preview($user);
         $user->forceFill(['available_balance' => 199999])->save();
         $this->confirm($preview)->assertConflict();
+        $this->travel(61)->seconds();
         $preview = $this->preview($user);
         $this->travel(6)->minutes();
         $this->confirm($preview)->assertConflict();
@@ -125,6 +127,7 @@ class WalletHistoryTest extends TestCase
         $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
         $admin = User::factory()->create(['is_admin' => true]);
         $one = $this->preview($user);
+        $this->travel(61)->seconds();
         $two = $this->preview($user);
         $id = $this->confirm($one)->assertOk()->assertJsonPath('net', 48001)->json('id');
         $this->confirm($two)->assertConflict();
@@ -233,6 +236,28 @@ class WalletHistoryTest extends TestCase
         }
         $this->postJson(route('wallet.withdraw'), ['confirmation' => $preview['token'], 'otp' => $second])->assertConflict();
         $this->assertSame(0, $user->withdrawals()->count());
+    }
+
+    public function test_otp_cooldown_and_hourly_limit_apply_across_withdrawal_previews(): void
+    {
+        $this->freezeTime();
+        Mail::fake();
+        $user = User::factory()->create(['available_balance' => 200000, 'bank_code' => 'VCB', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN AN']);
+        $this->actingAs($user)->postJson(route('profile.reauth'), ['scope' => 'bank', 'current_password' => 'password'])->assertOk();
+        $first = $this->postJson(route('wallet.preview'), $this->data())->assertOk()->json('token');
+        $second = $this->postJson(route('wallet.preview'), $this->data(['amount_vnd' => 60000]))->assertOk()->json('token');
+
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $first])->assertOk();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $second])
+            ->assertUnprocessable()->assertJsonValidationErrors('otp');
+        for ($i = 0; $i < 2; $i++) {
+            $this->travel(61)->seconds();
+            $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $second])->assertOk();
+        }
+        $this->travel(61)->seconds();
+        $this->postJson(route('wallet.withdraw.otp'), ['confirmation' => $first])
+            ->assertUnprocessable()->assertJsonPath('errors.otp.0', 'Bạn đã gửi quá nhiều yêu cầu trong một giờ. Vui lòng thử lại sau.');
+        Mail::assertSent(WithdrawalOtpMail::class, 3);
     }
 
     public function test_otp_blocked_for_unverified_email_other_user_and_expired_challenge(): void

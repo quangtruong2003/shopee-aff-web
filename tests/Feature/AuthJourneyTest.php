@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LegalDocument;
 use App\Models\User;
+use App\Services\EmailSendLimits;
 use App\Services\WalletService;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -120,6 +121,42 @@ class AuthJourneyTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Liên kết không hợp lệ hoặc đã hết hạn');
         $this->postJson(route('password.update'), ['email' => $user->email, 'token' => $token, 'password' => 'Another long passphrase 123', 'password_confirmation' => 'Another long passphrase 123'])->assertSessionHasErrors('email');
         $this->assertTrue(Hash::check(self::SECRET, $user->fresh()->password));
+    }
+
+    public function test_verification_email_cooldown_and_hourly_limit_apply_per_account(): void
+    {
+        $this->freezeTime();
+        config(['mail.default' => 'smtp']);
+        Mail::shouldReceive('raw')->times(4);
+        $user = User::factory()->unverified()->create();
+        $other = User::factory()->unverified()->create();
+
+        $this->actingAs($user)->post(route('verification.send'))->assertSessionHas('success');
+        $this->post(route('verification.send'))->assertTooManyRequests();
+        for ($i = 0; $i < 2; $i++) {
+            $this->travel(61)->seconds();
+            $this->post(route('verification.send'))->assertSessionHas('success');
+        }
+        $this->travel(61)->seconds();
+        $this->post(route('verification.send'))
+            ->assertSessionHas('warning', 'Bạn đã gửi quá nhiều yêu cầu trong một giờ. Vui lòng thử lại sau.');
+
+        $this->actingAs($other)->post(route('verification.send'))->assertSessionHas('success');
+    }
+
+    public function test_security_email_budget_counts_withdrawal_codes_and_resets_at_utc_midnight(): void
+    {
+        $this->travelTo(now('UTC')->setTime(23, 59, 58));
+        config(['mail.default' => 'smtp', 'mail.security_daily_limit' => 1]);
+        Mail::shouldReceive('raw')->once();
+        $member = User::factory()->unverified()->create();
+
+        app(EmailSendLimits::class)->reserveWithdrawalOtp(User::factory()->create()->id);
+
+        $this->actingAs($member)->post(route('verification.send'))
+            ->assertSessionHas('warning', 'Hệ thống đã đạt giới hạn gửi email hôm nay. Vui lòng thử lại sau.');
+        $this->travel(61)->seconds();
+        $this->post(route('verification.send'))->assertSessionHas('success');
     }
 
     public function test_expired_reset_and_verification_links_cannot_modify_account(): void

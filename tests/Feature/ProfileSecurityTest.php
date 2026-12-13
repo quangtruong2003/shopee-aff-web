@@ -104,6 +104,7 @@ class ProfileSecurityTest extends TestCase
             }
         });
         $this->postJson(route('profile.email.request'), ['email' => 'first@example.test'])->assertOk();
+        $this->travel(61)->seconds();
         $this->reauth('email');
         $this->postJson(route('profile.email.request'), ['email' => 'new@example.test'])->assertOk();
         $this->assertCount(2, $tokens);
