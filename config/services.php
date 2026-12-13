@@ -14,6 +14,9 @@ return [
     |
     */
 
+    // Override Laravel's built-in Resend service configuration.
+    'resend' => null,
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
