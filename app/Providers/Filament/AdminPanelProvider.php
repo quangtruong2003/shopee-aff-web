@@ -65,6 +65,7 @@ class AdminPanelProvider extends PanelProvider
             ->assets([
                 Css::make('admin-panel', $adminStyles)->relativePublicPath("css/filament/admin-panel-{$adminStylesVersion}.css"),
             ])
+            ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->navigationGroups([
                 'Hoàn tiền & Đơn hàng',

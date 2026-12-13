@@ -1149,6 +1149,10 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-command-result > span:last-child { opacity: 0; }
 .admin-command-result[aria-selected=true] { background: var(--shopee-nav); }
 .admin-command-result[aria-selected=true] > span:last-child { opacity: 1; }
+.admin-command-row-icon-wrap { display: inline-flex; flex: none; }
+.admin-command-row-icon { width: 1.125rem; height: 1.125rem; }
+.admin-command-badge { flex: none; border-radius: 999px; padding: .05rem .5rem; font-size: .7rem; font-weight: 600; color: var(--shopee-ink); background: var(--shopee-warning, #f59e0b); }
+.admin-command-empty { padding: 1.25rem .75rem; text-align: center; color: var(--shopee-muted); font-size: .875rem; }
 .admin-command-footer { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; border-top: 1px solid var(--shopee-line); padding: .65rem .85rem; color: var(--shopee-muted); font-size: .75rem; }
 @media (max-width: 640px) { .admin-command-trigger span, .admin-command-trigger kbd { display: none; } .admin-command-trigger { min-height: 2.75rem; min-width: 2.75rem; justify-content: center; } .admin-command-dialog { margin-top: 1rem; } .admin-command-content { max-height: calc(100dvh - 2rem); } .admin-command-footer { display: none; } }
 
