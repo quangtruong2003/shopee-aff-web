@@ -232,7 +232,7 @@ class FilamentAdminTest extends TestCase
             'net_commission_vnd' => 50000,
             'cashback_rate_percent' => 70,
             'cashback_amount_vnd' => 35000,
-            'unlocked_amount_vnd' => 0,
+            'unlocked_amount_vnd' => 5000,
             'has_clawback' => true,
             'ordered_at' => now(),
         ]);
@@ -252,7 +252,7 @@ class FilamentAdminTest extends TestCase
             ->assertSee('1 lệnh')
             ->assertSee('1 đơn')
             ->assertSee('60.000 ₫')
-            ->assertSee('35.000 ₫');
+            ->assertSee('30.000 ₫');
 
         $adminUrls = [
             '/admin/manage-settings',

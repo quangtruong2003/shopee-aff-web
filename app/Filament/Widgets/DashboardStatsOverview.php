@@ -26,7 +26,7 @@ class DashboardStatsOverview extends StatsOverviewWidget
             ->selectRaw('COUNT(*) as total, COALESCE(SUM(amount_vnd), 0) as amount')
             ->first();
         $cashback = CashbackOrder::query()->whereIn('payout_status', [CashbackOrder::PAYOUT_PENDING, CashbackOrder::PAYOUT_READY])
-            ->selectRaw('COUNT(*) as total, COALESCE(SUM(cashback_amount_vnd), 0) as amount')
+            ->selectRaw('COUNT(*) as total, COALESCE(SUM(CASE WHEN cashback_amount_vnd > unlocked_amount_vnd THEN cashback_amount_vnd - unlocked_amount_vnd ELSE 0 END), 0) as amount')
             ->first();
         $available = User::query()->where('is_admin', false)->sum('available_balance');
         $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
