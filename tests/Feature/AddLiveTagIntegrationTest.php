@@ -757,6 +757,7 @@ class AddLiveTagIntegrationTest extends TestCase
         // 1. ManageSettings saves tier, cap, shortlink toggle & preserves Open API Option 3
         Livewire::test(ManageSettings::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'brand_name' => 'Shopee Cashback',
                 'default_cashback_rate' => 70,
                 'first_withdrawal_min_vnd' => 50000,
@@ -888,6 +889,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->call('runApiSyncDryRun')
             ->assertSet('previewSource', 'api')
             ->assertSee('ORD_UI_SYNC')
+            ->set('commitConfirmationPassword', 'password')
             ->call('commitImport')
             ->assertNotSet('lastBatchSummary', null);
 

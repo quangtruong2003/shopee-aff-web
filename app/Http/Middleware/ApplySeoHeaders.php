@@ -35,14 +35,13 @@ class ApplySeoHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        $isAdminPanel = $request->routeIs('filament.*') || $request->is('admin*');
         if ($isHtml && ! $response->headers->has('Content-Security-Policy')) {
-            $response->headers->set('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
-        }
-        if ($this->seo->isProductionHost($request) && $request->isSecure()) {
-            $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
-
-            if ($isHtml) {
-                $response->headers->set('Content-Security-Policy-Report-Only', implode('; ', [
+            // Filament/Livewire/Alpine rely on inline scripts; keep the minimal
+            // enforcing policy there. Public/app pages get the full policy.
+            $response->headers->set('Content-Security-Policy', $isAdminPanel
+                ? "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+                : implode('; ', [
                     "default-src 'self'",
                     "script-src 'self' https://www.googletagmanager.com https://telegram.org https://oauth.telegram.org",
                     "style-src 'self' 'unsafe-inline'",
@@ -52,8 +51,12 @@ class ApplySeoHeaders
                     'frame-src https://oauth.telegram.org',
                     "form-action 'self'",
                     "object-src 'none'",
+                    "base-uri 'self'",
+                    "frame-ancestors 'self'",
                 ]));
-            }
+        }
+        if ($this->seo->isProductionHost($request) && $request->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 
         return $response;

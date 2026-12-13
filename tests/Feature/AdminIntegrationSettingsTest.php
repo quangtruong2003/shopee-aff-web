@@ -161,6 +161,7 @@ class AdminIntegrationSettingsTest extends TestCase
 
         Livewire::test(ManageSettings::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'brand_name' => 'CamCash',
                 'telegram_bot_token' => '555:LIVE_TOKEN',
                 'telegram_webhook_url' => 'https://hoantien.vn/api/telegram/webhook',
@@ -172,9 +173,13 @@ class AdminIntegrationSettingsTest extends TestCase
             ])
             ->call('testTelegramBot')
             ->assertSet('data.telegram_bot_username', 'CamCashLiveBot')
+            ->set('data.confirmation_password', 'password')
             ->call('syncTelegramCommands')
+            ->set('data.confirmation_password', 'password')
             ->call('registerTelegramWebhook')
+            ->set('data.confirmation_password', 'password')
             ->call('checkTelegramWebhook')
+            ->set('data.confirmation_password', 'password')
             ->call('deleteTelegramWebhook')
             ->assertHasNoErrors();
 

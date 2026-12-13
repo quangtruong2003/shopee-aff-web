@@ -16,6 +16,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 use UnitEnum;
@@ -86,6 +87,8 @@ class ImportShopeeReport extends Page
      * @var array<string, mixed>|null
      */
     public ?array $stagedApiFilters = null;
+
+    public string $commitConfirmationPassword = '';
 
     public function mount(): void
     {
@@ -300,6 +303,16 @@ class ImportShopeeReport extends Page
 
     public function commitImport(): void
     {
+        if (! Hash::check($this->commitConfirmationPassword, auth()->user()?->getAuthPassword() ?? '')) {
+            Notification::make()
+                ->title('Cần xác thực lại mật khẩu quản trị')
+                ->body('Nhập mật khẩu quản trị hiện tại trước khi ghi dữ liệu vào hệ thống.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         if (! $this->canCommit()) {
             Notification::make()
                 ->title('Không thể xác nhận ghi vào hệ thống')
