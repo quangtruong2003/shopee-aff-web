@@ -18,11 +18,17 @@ class ArticleCategoryResource extends Resource
 {
     protected static ?string $model = ArticleCategory::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'Nội dung';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-folder';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Danh mục bài viết';
+
+    protected static ?string $modelLabel = 'Danh mục bài viết';
+
+    protected static ?string $pluralModelLabel = 'Danh mục bài viết';
 
     public static function form(Schema $schema): Schema
     {

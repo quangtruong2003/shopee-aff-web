@@ -17,7 +17,7 @@ class AddLiveTagTools extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Công cụ AddLiveTag';
 

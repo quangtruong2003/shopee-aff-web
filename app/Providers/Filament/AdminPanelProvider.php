@@ -71,7 +71,8 @@ class AdminPanelProvider extends PanelProvider
                 'Tài chính',
                 'Thành viên',
                 'Affiliate & Dữ liệu',
-                'SEO & Nội dung',
+                'Nội dung',
+                'SEO & Phân tích',
                 'Pháp lý & quyền riêng tư',
                 'Cấu hình hệ thống',
             ])

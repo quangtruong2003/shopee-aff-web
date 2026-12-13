@@ -13,6 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -22,11 +23,17 @@ class SeoMetadataResource extends Resource
 {
     protected static ?string $model = SeoMetadata::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Phân tích';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
 
-    protected static ?string $navigationLabel = 'Metadata';
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $navigationLabel = 'Metadata SEO';
+
+    protected static ?string $modelLabel = 'Metadata SEO';
+
+    protected static ?string $pluralModelLabel = 'Metadata SEO';
 
     public static function form(Schema $schema): Schema
     {

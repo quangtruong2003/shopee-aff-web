@@ -23,7 +23,13 @@ class PrivacyRequestResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $navigationLabel = 'Yêu cầu dữ liệu và khiếu nại';
+
+    protected static ?string $modelLabel = 'Yêu cầu dữ liệu và khiếu nại';
+
+    protected static ?string $pluralModelLabel = 'Yêu cầu dữ liệu và khiếu nại';
 
     public static function table(Table $table): Table
     {

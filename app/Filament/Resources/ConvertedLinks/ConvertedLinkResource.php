@@ -23,7 +23,7 @@ class ConvertedLinkResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Lịch sử đổi link';
 

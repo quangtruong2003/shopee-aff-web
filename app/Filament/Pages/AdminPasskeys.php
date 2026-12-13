@@ -4,8 +4,10 @@ namespace App\Filament\Pages;
 
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Services\CloudflareAdminAccess;
+use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
 
 class AdminPasskeys extends Page
 {
@@ -15,9 +17,13 @@ class AdminPasskeys extends Page
 
     protected static ?string $title = 'Bảo mật tài khoản';
 
-    protected static ?string $navigationLabel = 'Bảo mật';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
+
+    protected static ?string $navigationLabel = 'Bảo mật tài khoản';
 
     protected static string|\UnitEnum|null $navigationGroup = 'Cấu hình hệ thống';
+
+    protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool
     {

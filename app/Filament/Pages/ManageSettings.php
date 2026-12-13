@@ -36,7 +36,7 @@ class ManageSettings extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Cấu hình hệ thống';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Cài đặt hệ thống';
 

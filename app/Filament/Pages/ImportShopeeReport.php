@@ -27,7 +27,7 @@ class ImportShopeeReport extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Import & Đồng bộ đơn';
 

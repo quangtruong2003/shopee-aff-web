@@ -19,11 +19,17 @@ class SeoRedirectResource extends Resource
 {
     protected static ?string $model = SeoRedirect::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Phân tích';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-right-circle';
 
+    protected static ?int $navigationSort = 4;
+
     protected static ?string $navigationLabel = 'Redirect 301';
+
+    protected static ?string $modelLabel = 'Redirect 301';
+
+    protected static ?string $pluralModelLabel = 'Redirect 301';
 
     public static function form(Schema $schema): Schema
     {
