@@ -27,6 +27,9 @@ class AdminLogin extends Login
     #[Locked]
     public string $selectedEmail = '';
 
+    #[Locked]
+    public bool $passkeyUnavailable = false;
+
     #[Unexposed]
     public function mount(): void
     {
@@ -40,8 +43,8 @@ class AdminLogin extends Login
             ->label('Email quản trị')
             ->autocomplete('username')
             ->maxLength(254)
-            ->autofocus(fn (): bool => $this->stage === 'identifier')
-            ->readOnly(fn (): bool => $this->stage !== 'identifier');
+            ->visible(fn (): bool => $this->stage === 'identifier')
+            ->dehydratedWhenHidden();
     }
 
     protected function getPasswordFormComponent(): Component
@@ -63,6 +66,11 @@ class AdminLogin extends Login
             ->label(fn (): string => $this->stage === 'identifier' ? 'Tiếp tục' : 'Đăng nhập');
     }
 
+    protected function throwFailureValidationException(): never
+    {
+        throw ValidationException::withMessages(['data.password' => 'Email hoặc mật khẩu chưa đúng.']);
+    }
+
     #[Unexposed]
     public function getFormContentComponent(): Component
     {
@@ -74,18 +82,19 @@ class AdminLogin extends Login
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            $this->getFormContentComponent(),
-            $this->getMultiFactorChallengeFormContentComponent(),
             View::make('filament.auth.passkey-login')->viewData(fn (): array => [
                 'stage' => $this->stage,
                 'selectedEmail' => $this->selectedEmail,
+                'passkeyUnavailable' => $this->passkeyUnavailable,
                 'challenging' => filled($this->userUndertakingMultiFactorAuthentication),
             ]),
+            $this->getFormContentComponent(),
+            $this->getMultiFactorChallengeFormContentComponent(),
         ]);
     }
 
     #[Exposed]
-    public function usePassword(): void
+    public function usePassword(bool $passkeyUnavailable = false): void
     {
         if ($this->stage !== 'passkey') {
             return;
@@ -93,6 +102,7 @@ class AdminLogin extends Login
 
         session()->forget(['admin.passkey_account', 'admin.passkey_login_expires', 'passkey.verification_options']);
         $this->stage = 'password';
+        $this->passkeyUnavailable = $passkeyUnavailable;
     }
 
     #[Exposed]
@@ -101,6 +111,7 @@ class AdminLogin extends Login
         session()->forget(['admin.passkey_account', 'admin.passkey_login_expires', 'passkey.verification_options']);
         $this->stage = 'identifier';
         $this->selectedEmail = '';
+        $this->passkeyUnavailable = false;
         $this->userUndertakingMultiFactorAuthentication = null;
         $this->resetValidation();
         $this->form->fill();

@@ -1,136 +1,197 @@
 <x-filament-panels::page>
     @vite('resources/js/admin-passkeys.js')
 
-    <x-filament::section>
-        <x-slot name="heading">Phương thức đăng nhập</x-slot>
-        <x-slot name="description">Quản lý bảo mật riêng cho tài khoản quản trị này.</x-slot>
-        <div class="admin-security-overview">
-            <div class="admin-security-row">
-                <div>
-                    <strong>Passkey</strong>
-                    <p class="admin-security-muted">Xác minh bằng sinh trắc học hoặc khóa bảo mật. {{ $passkeys->count() }} khóa đã đăng ký.</p>
+    <div class="admin-security-settings">
+        <x-filament::section class="admin-security-primary">
+            <div class="admin-security-panel-heading">
+                <div class="admin-security-identity">
+                    <span class="admin-security-icon"><x-filament::icon icon="heroicon-o-key" /></span>
+                    <div>
+                        <h2>Passkey</h2>
+                        <p class="admin-security-muted">Đăng nhập bằng vân tay, khuôn mặt, PIN thiết bị hoặc khóa bảo mật.</p>
+                    </div>
                 </div>
-                <span class="admin-security-badge" data-active="{{ $passkeysEnabled ? 'true' : 'false' }}">{{ $passkeysEnabled ? 'Đang bật' : 'Chưa bật' }}</span>
+                <span class="admin-security-badge" data-active="{{ $passkeysEnabled ? 'true' : 'false' }}">
+                    {{ $passkeysEnabled ? 'Đang bật' : ($passkeys->isEmpty() ? 'Chưa thiết lập' : 'Đang tắt') }}
+                </span>
             </div>
-            @if ($passkeys->isNotEmpty())
-                <form data-admin-passkey="status" action="{{ route('filament.admin.passkeys.status') }}" method="post" class="admin-security-form">
-                    @csrf
-                    <input type="hidden" name="enabled" value="{{ $passkeysDisabled ? '1' : '0' }}">
-                    <label class="block space-y-2">
-                        <span>Mật khẩu quản trị hiện tại</span>
-                        <x-filament::input.wrapper>
-                            <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
-                        </x-filament::input.wrapper>
-                    </label>
-                    <x-filament::button type="submit" :color="$passkeysEnabled ? 'gray' : 'primary'" :disabled="$passkeysEnabled && ! $passkeySession">{{ $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey' }}</x-filament::button>
-                    @if ($passkeysEnabled)
-                        <p class="admin-security-muted">Để tắt, hãy xác minh bằng passkey trong vòng 5 phút và nhập mật khẩu. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
-                    @endif
-                    <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
-                </form>
+
+            @if ($passkeys->isEmpty())
+                <div class="admin-security-empty">
+                    <h3>Tạo passkey đầu tiên</h3>
+                    <p class="admin-security-muted">Xác nhận mật khẩu, sau đó chọn nơi lưu passkey trong hộp thoại của thiết bị.</p>
+                    <x-filament::button type="button" icon="heroicon-o-plus" data-passkey-open="add-passkey" aria-haspopup="dialog">
+                        Thêm passkey
+                    </x-filament::button>
+                </div>
             @else
-                <div>
-                    <x-filament::button tag="a" href="#register-passkey">Bật passkey</x-filament::button>
-                    <p class="admin-security-muted">Đăng ký passkey đầu tiên để bật. Bạn có thể bỏ qua và tiếp tục dùng mật khẩu.</p>
+                <div class="admin-security-row admin-security-list-heading">
+                    <h3>Passkey đã đăng ký <span class="admin-security-count">{{ $passkeys->count() }}</span></h3>
+                    <x-filament::button type="button" icon="heroicon-o-plus" data-passkey-open="add-passkey" aria-haspopup="dialog">
+                        Thêm passkey
+                    </x-filament::button>
                 </div>
-            @endif
-            <div class="admin-security-row admin-security-divider">
-                <div>
-                    <strong>Mật khẩu</strong>
-                    <p class="admin-security-muted">Luôn có thể đăng nhập bằng mật khẩu, kể cả khi đã bật passkey.</p>
-                </div>
-                <span class="admin-security-badge" data-active="true">Khả dụng</span>
-            </div>
-            <div class="admin-security-row admin-security-divider">
-                <div>
-                    <strong>Cloudflare Access</strong>
-                    <p class="admin-security-muted">Lớp bảo vệ trước khi truy cập admin, được quản lý tại Cloudflare Zero Trust.</p>
-                </div>
-                <span class="admin-security-badge" data-active="{{ $accessEnabled === true ? 'true' : 'false' }}">{{ $accessEnabled === true ? 'Đang bật' : ($accessEnabled === false ? 'Đang tắt' : 'Chưa xác minh') }}</span>
-            </div>
-            @if ($accessManageable && $accessEnabled !== null)
-                <form data-admin-passkey="access" action="{{ route('filament.admin.passkeys.cloudflare-access') }}" method="post" class="admin-security-form">
-                    @csrf
-                    <input type="hidden" name="enabled" value="{{ $accessEnabled ? '0' : '1' }}">
-                    <label class="block space-y-2">
-                        <span>Mật khẩu quản trị hiện tại</span>
-                        <x-filament::input.wrapper>
-                            <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
-                        </x-filament::input.wrapper>
-                    </label>
-                    <x-filament::button type="submit" :color="$accessEnabled ? 'gray' : 'primary'" :disabled="! $passkeySession || ! $passkeysEnabled">{{ $accessEnabled ? 'Tắt Cloudflare Access' : 'Bật Cloudflare Access' }}</x-filament::button>
-                    <p class="admin-security-muted">Yêu cầu phiên passkey trong vòng 5 phút. Thay đổi này áp dụng cho toàn bộ khu vực quản trị.</p>
-                    <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
-                </form>
-            @else
-                <p class="admin-security-muted">{{ $accessManageable ? 'Không thể xác minh trạng thái từ Cloudflare. Không thực hiện thay đổi.' : 'Chưa cấu hình quyền API quản lý Access cho tài khoản này.' }}</p>
-            @endif
-            <div>
-                <x-filament::button tag="a" href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" color="gray">Mở Cloudflare Zero Trust</x-filament::button>
-            </div>
-        </div>
-    </x-filament::section>
 
-    <x-filament::section>
-        <x-slot name="heading">Thêm passkey</x-slot>
-        <x-slot name="description">Dùng Windows Hello, Face ID, Touch ID, trình quản lý passkey của Chrome hoặc Android, hoặc khóa bảo mật. Trình duyệt sẽ mở hộp thoại xác thực của thiết bị.</x-slot>
+                @php($lastActivePasskey = $passkeysEnabled && $passkeys->count() === 1)
 
-        <form id="register-passkey" data-admin-passkey="register"
-            data-options-url="{{ route('filament.admin.passkeys.registration-options') }}"
-            action="{{ route('filament.admin.passkeys.register') }}" method="post" class="space-y-4">
-            @csrf
-            <label class="block space-y-2">
-                <span>Tên passkey</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input name="name" maxlength="80" required placeholder="Ví dụ Windows Hello trên laptop" />
-                </x-filament::input.wrapper>
-            </label>
-            <label class="block space-y-2">
-                <span>Mật khẩu quản trị hiện tại</span>
-                <x-filament::input.wrapper>
-                    <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
-                </x-filament::input.wrapper>
-            </label>
-            <x-filament::button type="submit">Đăng ký passkey</x-filament::button>
-            <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
-        </form>
-    </x-filament::section>
-
-    @if ($passkeys->isNotEmpty())
-        <x-filament::section>
-            <x-slot name="heading">Passkey đã đăng ký</x-slot>
-            <ul class="space-y-6">
-                @foreach ($passkeys as $passkey)
-                    <li>
-                        <form data-admin-passkey="manage"
-                            data-revoke-url="{{ route('filament.admin.passkeys.revoke', $passkey->id) }}"
-                            action="{{ route('filament.admin.passkeys.rename', $passkey->id) }}" method="post" class="space-y-3">
-                            @csrf
-                            <label class="block space-y-2">
-                                <span>Tên passkey</span>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input name="name" :value="$passkey->name" maxlength="80" required />
-                                </x-filament::input.wrapper>
-                            </label>
-                            <p class="admin-security-muted">Ngày tạo {{ $passkey->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }} · Dùng lần cuối {{ $passkey->last_used_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') ?? 'Chưa sử dụng' }}</p>
-                            <label class="block space-y-2">
-                                <span>Mật khẩu quản trị hiện tại</span>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input type="password" name="confirmation_password" autocomplete="current-password" required />
-                                </x-filament::input.wrapper>
-                            </label>
-                            <div class="flex flex-wrap gap-3">
-                                <x-filament::button type="submit" color="gray">Đổi tên</x-filament::button>
-                                <x-filament::button type="submit" color="danger" data-revoke :disabled="$passkeysEnabled && $passkeys->count() <= 1">Thu hồi</x-filament::button>
+                <ul class="admin-security-keys" role="list">
+                    @foreach ($passkeys as $passkey)
+                        @php($currentPasskey = $currentPasskeyId === $passkey->id)
+                        <li class="admin-security-key">
+                            <div class="admin-security-identity">
+                                <span class="admin-security-key-icon"><x-filament::icon icon="heroicon-o-key" /></span>
+                                <div>
+                                    <h4>{{ $passkey->name }}</h4>
+                                    @if ($currentPasskey)
+                                        <span class="admin-security-session-label">Dùng cho phiên này</span>
+                                    @endif
+                                    <dl class="admin-security-key-dates">
+                                        <div>
+                                            <dt>Ngày tạo</dt>
+                                            <dd>{{ $passkey->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Dùng gần nhất</dt>
+                                            <dd>{{ $passkey->last_used_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') ?? 'Chưa sử dụng' }}</dd>
+                                        </div>
+                                    </dl>
+                                </div>
                             </div>
-                            @if ($passkeysEnabled && $passkeys->count() <= 1)
-                                <p class="admin-security-muted">Tắt passkey trước khi thu hồi khóa cuối cùng. Bạn vẫn có thể đăng nhập bằng mật khẩu.</p>
-                            @endif
-                            <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
-                        </form>
-                    </li>
-                @endforeach
-            </ul>
+                            <div class="admin-security-actions">
+                                <x-filament::button type="button" color="gray" outlined
+                                    icon="heroicon-o-pencil" data-passkey-open="rename-passkey-{{ $passkey->id }}" aria-haspopup="dialog">
+                                    Đổi tên
+                                </x-filament::button>
+                                <x-filament::button type="button" color="danger" outlined
+                                    icon="heroicon-o-trash" data-passkey-open="delete-passkey-{{ $passkey->id }}" aria-haspopup="dialog"
+                                    :disabled="$lastActivePasskey">
+                                    Xóa
+                                </x-filament::button>
+                            </div>
+                            @include('filament.pages.partials.admin-passkey-dialog', [
+                                'id' => 'rename-passkey-'.$passkey->id,
+                                'title' => 'Đổi tên passkey',
+                                'mode' => 'rename',
+                                'action' => route('filament.admin.passkeys.rename', $passkey->id),
+                                'submitLabel' => 'Lưu tên mới',
+                                'name' => $passkey->name,
+                            ])
+                            @unless ($lastActivePasskey)
+                                @include('filament.pages.partials.admin-passkey-dialog', [
+                                    'id' => 'delete-passkey-'.$passkey->id,
+                                    'title' => 'Xóa passkey',
+                                    'description' => 'Passkey “'.$passkey->name.'” sẽ mất quyền đăng nhập. Các phiên dùng khóa này sẽ kết thúc.'
+                                        .($currentPasskey ? ' Bạn sẽ được đưa về trang đăng nhập.' : ''),
+                                    'mode' => 'revoke',
+                                    'action' => route('filament.admin.passkeys.revoke', $passkey->id),
+                                    'submitLabel' => 'Xóa passkey',
+                                    'danger' => true,
+                                ])
+                            @endunless
+                        </li>
+                    @endforeach
+                </ul>
+
+                @if ($lastActivePasskey)
+                    <p class="admin-security-guide">
+                        Đây là passkey đang bật cuối cùng. Hãy thêm một passkey dự phòng hoặc tắt đăng nhập bằng passkey trước khi xóa.
+                    </p>
+                @endif
+
+                <div class="admin-security-policy space-y-3">
+                    <div class="admin-security-row">
+                        <div>
+                            <h3>Ưu tiên passkey khi đăng nhập</h3>
+                            <p class="admin-security-muted">
+                                {{ $passkeysEnabled ? 'Hộp xác minh của thiết bị mở sau bước nhập email.' : 'Đăng nhập bằng mật khẩu. Bạn có thể bật lại các passkey đã lưu.' }}
+                            </p>
+                        </div>
+                        @if (! $passkeysEnabled || $recentPasskey)
+                            <x-filament::button type="button" color="gray" outlined data-passkey-open="passkey-policy" aria-haspopup="dialog">
+                                {{ $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey' }}
+                            </x-filament::button>
+                        @else
+                            <form action="{{ route('filament.admin.auth.logout') }}" method="post">
+                                @csrf
+                                <x-filament::button type="submit" color="gray" outlined>Đăng nhập lại</x-filament::button>
+                            </form>
+                        @endif
+                    </div>
+                    @if ($passkeysEnabled && ! $recentPasskey)
+                        <p class="admin-security-muted">Để tắt passkey, đăng xuất và xác minh lại bằng passkey trong vòng 5 phút trước khi thay đổi.</p>
+                    @endif
+                </div>
+            @endif
         </x-filament::section>
+
+        <div class="admin-security-secondary">
+            <x-filament::section heading="Mật khẩu" icon="heroicon-o-lock-closed">
+                <p class="admin-security-muted">Bạn có thể dùng mật khẩu từ mục Thử cách khác trên trang đăng nhập.</p>
+            </x-filament::section>
+
+            <x-filament::section heading="Cloudflare Access" icon="heroicon-o-shield-check">
+                <div class="admin-security-form">
+                    <div class="admin-security-row">
+                        <div><p class="admin-security-muted">Xác minh quyền truy cập trước khi vào khu vực quản trị.</p></div>
+                        <span class="admin-security-badge" data-active="{{ $accessEnabled === true ? 'true' : 'false' }}">
+                            {{ $accessEnabled === true ? 'Đang bật' : ($accessEnabled === false ? 'Đang tắt' : 'Chưa xác minh') }}
+                        </span>
+                    </div>
+                    @if ($accessManageable && $accessEnabled !== null && (! $recentPasskey || ! $passkeysEnabled))
+                        <p class="admin-security-muted">Xác minh bằng passkey trong vòng 5 phút trước khi thay đổi Cloudflare Access.</p>
+                    @endif
+                    <div class="admin-security-actions">
+                        @if ($accessManageable && $accessEnabled !== null && $recentPasskey && $passkeysEnabled)
+                            <x-filament::button type="button" color="gray" outlined data-passkey-open="access-policy" aria-haspopup="dialog">
+                                {{ $accessEnabled ? 'Tắt Cloudflare Access' : 'Bật Cloudflare Access' }}
+                            </x-filament::button>
+                        @endif
+                        <x-filament::button tag="a" href="https://one.dash.cloudflare.com/" target="_blank"
+                            rel="noopener noreferrer" color="gray" outlined icon="heroicon-o-arrow-top-right-on-square">
+                            Mở Cloudflare Zero Trust
+                        </x-filament::button>
+                    </div>
+                </div>
+            </x-filament::section>
+        </div>
+    </div>
+
+    @include('filament.pages.partials.admin-passkey-dialog', [
+        'id' => 'add-passkey',
+        'title' => 'Thêm passkey',
+        'description' => 'Đặt tên để dễ nhận ra passkey. Sau khi xác nhận mật khẩu, thiết bị sẽ hỏi nơi lưu khóa.',
+        'mode' => 'register',
+        'optionsUrl' => route('filament.admin.passkeys.registration-options'),
+        'action' => route('filament.admin.passkeys.register'),
+        'submitLabel' => 'Tạo passkey',
+        'name' => '',
+    ])
+
+    @if ($passkeys->isNotEmpty() && (! $passkeysEnabled || $recentPasskey))
+        @include('filament.pages.partials.admin-passkey-dialog', [
+            'id' => 'passkey-policy',
+            'title' => $passkeysEnabled ? 'Tắt đăng nhập bằng passkey' : 'Bật đăng nhập bằng passkey',
+            'description' => $passkeysEnabled
+                ? 'Các passkey đã lưu sẽ tạm ngừng hoạt động. Các phiên dùng passkey sẽ kết thúc, kể cả phiên này.'
+                : 'Thiết bị sẽ ưu tiên xác minh bằng passkey sau bước nhập email.',
+            'mode' => 'status',
+            'action' => route('filament.admin.passkeys.status'),
+            'submitLabel' => $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey',
+            'enabled' => ! $passkeysEnabled,
+            'danger' => $passkeysEnabled,
+        ])
+    @endif
+
+    @if ($accessManageable && $accessEnabled !== null && $recentPasskey && $passkeysEnabled)
+        @include('filament.pages.partials.admin-passkey-dialog', [
+            'id' => 'access-policy',
+            'title' => $accessEnabled ? 'Tắt Cloudflare Access' : 'Bật Cloudflare Access',
+            'description' => 'Thay đổi này áp dụng cho toàn bộ khu vực quản trị.',
+            'mode' => 'access',
+            'action' => route('filament.admin.passkeys.cloudflare-access'),
+            'submitLabel' => $accessEnabled ? 'Tắt Cloudflare Access' : 'Bật Cloudflare Access',
+            'enabled' => ! $accessEnabled,
+            'danger' => $accessEnabled,
+        ])
     @endif
 </x-filament-panels::page>

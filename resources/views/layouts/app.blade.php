@@ -26,8 +26,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#fafaf9">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('brand/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ \App\Support\PublicAsset::url('favicon.svg') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ \App\Support\PublicAsset::url('brand/apple-touch-icon.png') }}">
     <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền Shopee')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -198,10 +198,10 @@
                         <h2>Kết nối</h2>
                         <ul>
                             @if($footerTelegram)
-                                <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><img src="{{ asset('brand/telegram.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Telegram</a></li>
+                                <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/telegram.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Telegram</a></li>
                             @endif
-                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><img src="{{ asset('brand/zalo.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Zalo</a></li>
-                            <li><a href="mailto:{{ config('seo.identity.email') }}"><img src="{{ asset('brand/gmail.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Email</a></li>
+                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/zalo.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Zalo</a></li>
+                            <li><a href="mailto:{{ config('seo.identity.email') }}"><img src="{{ \App\Support\PublicAsset::url('brand/gmail.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Email</a></li>
                             @if($supportUrl && rtrim($supportUrl, '/') !== 'https://zalo.me/'.config('seo.identity.zalo_number') && rtrim($supportUrl, '/') !== 'https://t.me/'.$footerTelegram)
                                 <li><a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Kênh hỗ trợ khác <x-ui-icon name="external" /></a></li>
                             @endif

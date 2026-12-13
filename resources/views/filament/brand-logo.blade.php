@@ -3,7 +3,7 @@
 @endphp
 <div style="display: inline-flex; align-items: center; gap: 0.625rem;">
     <img
-        src="{{ asset('brand/logo-mark.svg') }}"
+        src="{{ \App\Support\PublicAsset::url('brand/logo-mark.svg') }}"
         alt="{{ $brandName }}"
         style="width: 2rem; height: 2rem; border-radius: 0.55rem; flex-shrink: 0; box-shadow: 0 2px 8px rgba(238, 77, 45, 0.25);"
     />

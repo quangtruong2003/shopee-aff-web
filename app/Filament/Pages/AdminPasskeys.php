@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Http\Middleware\AdminSessionSecurity;
 use App\Services\CloudflareAdminAccess;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -29,10 +30,10 @@ class AdminPasskeys extends Page
         $access = app(CloudflareAdminAccess::class);
 
         return [
-            'passkeys' => Filament::auth()->user()->passkeys()->orderByDesc('last_used_at')->orderBy('id')->get(['id', 'name', 'last_used_at', 'created_at']),
-            'passkeySession' => session()->has('admin.authentication.passkey'),
-            'passkeysEnabled' => Filament::auth()->user()->adminPasskeysEnabled(),
-            'passkeysDisabled' => $user->admin_passkey_disabled_at !== null,
+            'passkeys' => $user->passkeys()->orderByDesc('last_used_at')->orderBy('id')->get(['id', 'name', 'last_used_at', 'created_at']),
+            'currentPasskeyId' => session('admin.authentication.passkey'),
+            'recentPasskey' => AdminSessionSecurity::hasRecentPasskey(session()->driver()),
+            'passkeysEnabled' => $user->adminPasskeysEnabled(),
             'accessManageable' => $access->canManage($user),
             'accessEnabled' => $access->enabled($user),
         ];

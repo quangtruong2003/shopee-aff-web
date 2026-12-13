@@ -1,14 +1,18 @@
 import { expect, test } from '@playwright/test';
 
-test('admin enters dashboard without MFA, registers a passkey, then signs in with the device', async ({ page, context, baseURL }, testInfo) => {
+test('admin manages passkeys and signs in automatically after entering email', async ({ page, context, baseURL }, testInfo) => {
+    test.setTimeout(60_000);
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
     const adminPage = (path = '') => new URL('/admin' + path, origin).href;
+    const email = `browser-admin-${testInfo.project.name}@example.test`;
+    const fixturePassword = 'browser-fixture-123';
     const cdp = await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    const addAuthenticator = () => cdp.send('WebAuthn.addVirtualAuthenticator', {
         options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
+    const { authenticatorId } = await addAuthenticator();
 
     if (testInfo.project.name === 'tablet') {
         await page.addInitScript(() => {
@@ -18,58 +22,146 @@ test('admin enters dashboard without MFA, registers a passkey, then signs in wit
         });
     }
 
+    const emailInput = page.getByLabel('Email quản trị');
+    const passwordInput = page.locator('input[autocomplete=current-password]');
+    const continueWithEmail = async () => {
+        await emailInput.fill(email);
+        await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    };
+    const signInWithPassword = async (destination = '') => {
+        await passwordInput.fill(fixturePassword);
+        await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+        await expect(page).toHaveURL(adminPage(destination));
+    };
+
     await page.goto(adminPage('/login'));
-    const login = page.locator('form').filter({ has: page.locator('input[type=email]') });
-    await login.locator('input[type=email]').fill(`browser-admin-${testInfo.project.name}@example.test`);
-    await expect(login.locator('input[type=password]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
-    await login.getByRole('button', { name: 'Tiếp tục' }).click();
-    await login.locator('input[type=password]').fill('browser-fixture-123');
-    await login.locator('button[type=submit]').first().click();
-    await expect(page).toHaveURL(/\/admin\/?$/);
+    await expect(passwordInput).toHaveCount(0);
+    await continueWithEmail();
+    await expect(emailInput).toHaveCount(0);
+    await signInWithPassword();
     if (testInfo.project.name === 'tablet') {
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toHaveCount(0);
     } else {
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toBeVisible();
     }
 
+    const addButton = page.getByRole('button', { name: 'Thêm passkey', exact: true });
+    const addDialog = page.getByRole('dialog', { name: 'Thêm passkey' });
+    const managementPassword = (dialog) => dialog.getByLabel('Mật khẩu quản trị hiện tại');
+    const openRegistration = async (name) => {
+        await addButton.click();
+        await expect(addDialog).toBeVisible();
+        await expect(addDialog.getByLabel('Tên passkey')).toBeFocused();
+        await addDialog.getByLabel('Tên passkey').fill(name);
+    };
+    const savePasskey = async () => {
+        await managementPassword(addDialog).fill(fixturePassword);
+        await addDialog.getByRole('button', { name: 'Tạo passkey' }).click();
+        await expect(addDialog).toBeHidden();
+    };
+
     await page.goto(adminPage('/passkeys'));
-    await page.getByRole('link', { name: 'Bật passkey' }).click();
-    const registration = page.locator('[data-admin-passkey=register]');
-    await expect(registration).toBeVisible();
-    await registration.getByLabel('Tên passkey').fill('Browser passkey');
-    await registration.getByLabel('Mật khẩu quản trị hiện tại').fill('browser-fixture-123');
-    await registration.getByRole('button', { name: 'Đăng ký passkey' }).click();
-    const manage = page.locator('[data-admin-passkey=manage]');
-    await expect(manage.getByLabel('Tên passkey')).toHaveValue('Browser passkey');
-    await expect(page.getByText('Đang bật', { exact: true }).first()).toBeVisible();
-    await expect(manage.getByRole('button', { name: 'Thu hồi' })).toBeDisabled();
-    const csrf = await page.locator('[data-admin-passkey=register] input[name=_token]').inputValue();
-    const logout = await page.request.post(adminPage('/logout'), { headers: { 'X-CSRF-TOKEN': csrf }, maxRedirects: 0 });
-    expect(logout.status()).toBe(302);
-    await page.goto(adminPage('/login'));
-    await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
-    await login.locator('input[type=email]').fill(`browser-admin-${testInfo.project.name}@example.test`);
-    await login.getByRole('button', { name: 'Tiếp tục' }).click();
-    // Exercise fallback once; all device projects share the server's IP login rate limit.
+    await expect(page.getByRole('heading', { name: 'Tạo passkey đầu tiên' })).toBeVisible();
+    await openRegistration('Passkey chính');
     if (testInfo.project.name === 'desktop') {
-        await page.getByRole('button', { name: 'Thử cách khác (mật khẩu)' }).click();
-        await login.locator('input[type=password]').fill('browser-fixture-123');
-        await login.locator('button[type=submit]').first().click();
-        await expect(page).toHaveURL(/\/admin\/?$/);
-        await page.goto(adminPage('/passkeys'));
-        const fallbackCsrf = await registration.locator('input[name=_token]').inputValue();
-        expect((await page.request.post(adminPage('/logout'), { headers: { 'X-CSRF-TOKEN': fallbackCsrf }, maxRedirects: 0 })).status()).toBe(302);
-        await page.goto(adminPage('/login'));
-        await login.locator('input[type=email]').fill(`browser-admin-${testInfo.project.name}@example.test`);
-        await login.getByRole('button', { name: 'Tiếp tục' }).click();
+        await managementPassword(addDialog).fill('incorrect');
+        await addDialog.getByRole('button', { name: 'Tạo passkey' }).click();
+        await expect(addDialog.getByRole('status')).toContainText('Mật khẩu quản trị không đúng');
+        await expect(managementPassword(addDialog)).toHaveValue('');
+        await page.keyboard.press('Escape');
+        await expect(addDialog).toBeHidden();
+        await expect(addButton).toBeFocused();
+        await openRegistration('Passkey chính');
+        await page.screenshot({ path: testInfo.outputPath('add-passkey.png') });
     }
-    await page.getByRole('button', { name: 'Đăng nhập bằng passkey' }).click();
+    await savePasskey();
+    await expect(page.getByRole('heading', { name: 'Passkey chính' })).toBeVisible();
+    await expect(page.getByText('Đang bật', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Xóa', exact: true })).toBeDisabled();
+    await expect(page.getByText('Đây là passkey đang bật cuối cùng.', { exact: false })).toBeVisible();
+
+    const logout = async () => {
+        const csrf = await page.locator('#add-passkey input[name=_token]').inputValue();
+        const response = await page.request.post(adminPage('/logout'), { headers: { 'X-CSRF-TOKEN': csrf }, maxRedirects: 0 });
+        expect(response.status()).toBe(302);
+        await page.goto(adminPage('/login'));
+    };
+    await logout();
+
+    if (testInfo.project.name === 'desktop') {
+        await page.evaluate(() => {
+            navigator.credentials.get = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+        });
+        await continueWithEmail();
+        await expect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible();
+        await expect(page.locator('[data-passkey-status]')).toContainText('không tìm thấy passkey');
+        await expect(passwordInput).toHaveCount(0);
+        await page.getByRole('button', { name: 'Thử cách khác' }).click();
+        await expect(page.getByText(email, { exact: true })).toBeVisible();
+        await signInWithPassword();
+        await page.goto(adminPage('/passkeys'));
+        await logout();
+
+        await page.evaluate(() => {
+            const getCredential = navigator.credentials.get.bind(navigator.credentials);
+            navigator.credentials.get = () => {
+                navigator.credentials.get = getCredential;
+                return Promise.reject(new DOMException('', 'NotAllowedError'));
+            };
+        });
+        await continueWithEmail();
+        await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
+    } else {
+        await continueWithEmail();
+    }
+
     await expect(page).toHaveURL(/\/admin\/?$/);
-    await expect(page.getByRole('button', { name: 'Đăng nhập bằng passkey' })).toHaveCount(0);
     await expect(page.getByText('Tổng quan vận hành', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
     await page.screenshot({ path: testInfo.outputPath('dashboard.png') });
+
+    await page.goto(adminPage('/passkeys'));
+    await expect(page.getByText('Dùng cho phiên này')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+    await page.screenshot({ path: testInfo.outputPath('account-security.png') });
+
+    if (testInfo.project.name === 'desktop') {
+        await page.getByRole('button', { name: 'Đổi tên' }).click();
+        const renameDialog = page.getByRole('dialog', { name: 'Đổi tên passkey' });
+        await expect(renameDialog.getByLabel('Tên passkey')).toHaveValue('Passkey chính');
+        await renameDialog.getByLabel('Tên passkey').fill('Máy làm việc');
+        await managementPassword(renameDialog).fill(fixturePassword);
+        await renameDialog.getByRole('button', { name: 'Lưu tên mới' }).click();
+        await expect(page.getByRole('heading', { name: 'Máy làm việc' })).toBeVisible();
+
+        await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+        await addAuthenticator();
+        await openRegistration('Khóa dự phòng');
+        await savePasskey();
+        await expect(page.getByRole('heading', { name: 'Khóa dự phòng' })).toBeVisible();
+
+        const current = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Máy làm việc' }) });
+        await current.getByRole('button', { name: 'Xóa', exact: true }).click();
+        const revokeDialog = page.getByRole('dialog', { name: 'Xóa passkey' });
+        await expect(revokeDialog.getByText('Bạn sẽ được đưa về trang đăng nhập.', { exact: false })).toBeVisible();
+        await revokeDialog.getByRole('button', { name: 'Hủy' }).click();
+        await expect(current.getByRole('heading', { name: 'Máy làm việc' })).toBeVisible();
+        await current.getByRole('button', { name: 'Xóa', exact: true }).click();
+        await managementPassword(revokeDialog).fill(fixturePassword);
+        await revokeDialog.getByRole('button', { name: 'Xóa passkey', exact: true }).click();
+        await expect(page).toHaveURL(/\/admin\/login$/);
+
+        await page.evaluate(() => Object.defineProperty(window, 'PublicKeyCredential', { value: undefined }));
+        await continueWithEmail();
+        await expect(page.getByText('Trình duyệt này chưa hỗ trợ passkey. Hãy nhập mật khẩu để tiếp tục.')).toBeVisible();
+        await page.getByRole('button', { name: 'Đổi tài khoản' }).click();
+        await expect(emailInput).toBeEditable();
+        await expect(passwordInput).toHaveCount(0);
+        await continueWithEmail();
+        await signInWithPassword('/passkeys');
+        await expect(page.getByRole('heading', { name: 'Khóa dự phòng' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Máy làm việc' })).toHaveCount(0);
+    }
 
     await page.goto(adminPage('/analytics'));
     await expect(page.getByRole('heading', { name: 'Thống kê tăng trưởng' })).toBeVisible();

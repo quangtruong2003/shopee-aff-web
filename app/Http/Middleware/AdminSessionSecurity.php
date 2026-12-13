@@ -11,6 +11,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AdminSessionSecurity
 {
+    public static function hasRecentPasskey(Session $session): bool
+    {
+        return $session->has('admin.authentication.passkey')
+            && $session->get('admin.authentication.expires', 0) > now()->addMinutes(25)->timestamp;
+    }
+
     public static function record(Session $session, User $user, ?int $passkeyId = null): void
     {
         $session->put('admin.authentication', [
