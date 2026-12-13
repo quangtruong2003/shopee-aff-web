@@ -730,6 +730,7 @@ class AddLiveTagClient
      */
     public function createShortLinks(
         array $urls,
+        string $affiliateId,
         array $subIds = [],
         ?AppSetting $settings = null,
     ): array {
@@ -748,11 +749,12 @@ class AddLiveTagClient
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Thiếu URL cần rút gọn.', 'http_status' => null];
         }
 
-        $payload = ['urls' => $cleanUrls];
-        $affId = $settings->effectiveShopeeShortlinkAffId();
-        if ($affId !== null) {
-            $payload['aff_id'] = $affId;
+        $configuredAffiliateId = $settings->effectiveShopeeShortlinkAffId();
+        if (! preg_match('/^[0-9]+$/', $affiliateId) || ($configuredAffiliateId !== null && $configuredAffiliateId !== $affiliateId)) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Affiliate ID rút gọn không khớp tài khoản đang hoạt động.', 'http_status' => null];
         }
+
+        $payload = ['urls' => $cleanUrls, 'aff_id' => $affiliateId];
 
         foreach (array_values($subIds) as $index => $rawSub) {
             if ($index >= 5) {
@@ -792,6 +794,11 @@ class AddLiveTagClient
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => $friendly, 'http_status' => $status];
         }
 
+        $account = $json['account'] ?? null;
+        if (! is_array($account) || (string) ($account['aff_id'] ?? '') !== $affiliateId) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không xác minh được tài khoản Affiliate trả về từ AddLiveTag.', 'http_status' => $status];
+        }
+
         $items = [];
         foreach (is_array($json['data'] ?? null) ? $json['data'] : [] as $row) {
             if (! is_array($row)) {
@@ -800,10 +807,26 @@ class AddLiveTagClient
             $short = is_string($row['short_link'] ?? null) && filter_var($row['short_link'], FILTER_VALIDATE_URL)
                 ? trim($row['short_link'])
                 : null;
+            $long = is_string($row['long_link'] ?? null) ? parse_url($row['long_link']) : false;
+            $query = [];
+            if (is_array($long)) {
+                parse_str($long['query'] ?? '', $query);
+            }
+            $shortParts = $short !== null ? parse_url($short) : false;
+            $valid = is_array($shortParts)
+                && ($shortParts['scheme'] ?? '') === 'https'
+                && ($shortParts['host'] ?? '') === 's.shopee.vn'
+                && ! isset($shortParts['user']) && ! isset($shortParts['pass']) && ! isset($shortParts['port'])
+                && preg_match('~^/[A-Za-z0-9]+$~', $shortParts['path'] ?? '')
+                && ($shortParts['path'] ?? '') !== '/an_redir'
+                && is_array($long)
+                && ($long['scheme'] ?? '') === 'https'
+                && ($long['host'] ?? '') === 'shopee.vn'
+                && ($query['utm_source'] ?? null) === 'an_'.$affiliateId;
             $items[] = [
                 'input' => (string) ($row['input'] ?? ''),
-                'ok' => ! empty($row['ok']) && $short !== null,
-                'short_link' => $short,
+                'ok' => ! empty($row['ok']) && $valid,
+                'short_link' => $valid ? $short : null,
                 'long_link' => is_string($row['long_link'] ?? null) ? trim($row['long_link']) : null,
                 'error' => (string) ($row['error'] ?? ''),
             ];

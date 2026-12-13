@@ -578,14 +578,14 @@ class ManageSettings extends Page
                                 ->helperText('Trần hoa hồng Sàn mỗi đơn (mặc định 40.000đ, ví dụ nhập 20000 nếu tier tài khoản trần 20k). Không ảnh hưởng HH Xtra.'),
 
                             Toggle::make('shopee_shortlink_enabled')
-                                ->label('Tạo link rút gọn s.shopee.vn qua AddLiveTag')
-                                ->helperText('Cần gắn cookie affiliate trên addlivetag.com. Khi bật sẽ tự tạo link ngắn s.shopee.vn/xxxx kèm sub1..sub5 và tự động quay về link an_redir nếu cookie hết hạn hoặc gặp giới hạn 429.')
+                                ->label('Chế độ tạo link: AddLiveTag (bật) / Affiliate trực tiếp (tắt)')
+                                ->helperText('Tắt để kiểm thử link an_redir bằng Affiliate ID đang hoạt động, không gọi API rút gọn. Bật để thử link ngắn chính chủ; nếu không xác minh được tài khoản hoặc API lỗi, hệ thống dùng an_redir. Không ảnh hưởng API dữ liệu sản phẩm.')
                                 ->inline(false),
 
                             TextInput::make('shopee_shortlink_aff_id')
-                                ->label('Affiliate ID dùng cho link rút gọn (tùy chọn)')
-                                ->placeholder('Để trống = tài khoản còn cookie đầu tiên')
-                                ->helperText('Chỉ cần điền nếu tài khoản addlivetag.com có nhiều cookie affiliate và bạn muốn chỉ định 1 Affiliate ID cụ thể.')
+                                ->label('Affiliate ID đối chiếu cho AddLiveTag (tùy chọn)')
+                                ->placeholder('Để trống = Affiliate ID đang hoạt động')
+                                ->helperText('Luôn gửi Affiliate ID đang hoạt động tới API. Nếu nhập ở đây, ID phải khớp; nếu không, hệ thống chỉ dùng link trực tiếp.')
                                 ->maxLength(32),
 
                             TextInput::make('shopee_open_api_app_id')
