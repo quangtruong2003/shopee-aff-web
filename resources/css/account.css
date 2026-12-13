@@ -1641,6 +1641,40 @@ html:has(.order-detail-panel[open],.order-support-dialog[open]) { overflow:hidde
 .settings-provider > div { flex:1; min-width:100px; }
 .settings-notice { padding:12px; border:1px solid var(--border); border-radius:4px; font-size:.84rem; overflow-wrap:anywhere; }
 .settings-notice[data-tone="error"] { color:var(--destructive); }
+
+.settings-connections { gap:0; }
+.settings-connections-heading { display:grid; gap:5px; padding-bottom:14px; }
+.settings-connection { border-top:1px solid var(--border); padding:16px 0; display:grid; gap:12px; min-width:0; }
+.settings-connection:last-child { padding-bottom:0; }
+.settings-connection-row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:12px; }
+.settings-connection-logo { display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--border); border-radius:6px; background:var(--card); }
+.settings-connection-logo .provider-logo { width:24px; height:24px; }
+.settings-connection-info { display:grid; gap:3px; min-width:0; }
+.settings-connection-info strong { font-size:.94rem; font-weight:650; }
+.settings-connection-status { display:flex; align-items:center; gap:4px; font-size:.8rem; color:var(--muted-foreground); }
+.settings-connection-status[data-linked="true"] { color:light-dark(#166534,#86efac); }
+.settings-connection-status .ui-icon { width:15px; height:15px; flex:none; }
+.settings-connection-row > .btn, .settings-connection-row > form > .btn { min-height:44px; font-size:.8rem; white-space:nowrap; }
+.settings-unlink-trigger { color:var(--muted-foreground); }
+.settings-unlink-trigger:hover { color:var(--destructive); border-color:var(--destructive); }
+.settings-connection-pending { display:grid; gap:10px; background:var(--muted); }
+.settings-connection-pending-actions, .settings-connection-dialog-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.settings-connection-dialog { position:fixed; inset:0; margin:auto; padding:20px; width:min(420px,calc(100% - 32px)); max-height:calc(100% - 32px); overflow:auto; color:var(--foreground); background:var(--card); border:1px solid var(--border); border-radius:8px; box-shadow:0 12px 40px #0003; }
+.settings-connection-dialog::backdrop { background:#0006; }
+.settings-connection-dialog form { display:grid; gap:12px; }
+.settings-connection-dialog h3 { font-size:1.1rem; font-weight:650; }
+.settings-connection-dialog-actions { justify-content:flex-end; padding-top:4px; }
+.settings-unlink-confirm { background:var(--destructive); color:white; border:1px solid var(--destructive); }
+.settings-unlink-confirm:hover { filter:brightness(.9); }
+.settings-connections .settings-reauth { margin-top:0; padding-top:16px; }
+@media(max-width:420px) {
+    .settings-connection-row { grid-template-columns:40px minmax(0,1fr); gap:10px; }
+    .settings-connection-logo { width:40px; height:40px; }
+    .settings-connection-row > .btn, .settings-connection-row > form { grid-column:2; justify-self:start; }
+    .settings-connection-pending-actions > .btn { flex:1 1 auto; }
+    .settings-connection-dialog-actions > .btn { flex:1; }
+}
+
 .stone-settings [hidden] { display:none!important; }
 .settings-back { display:inline-flex; align-items:center; min-height:44px; }
 .settings-loading [data-shell-profile-content] { display:grid; gap:16px; }
