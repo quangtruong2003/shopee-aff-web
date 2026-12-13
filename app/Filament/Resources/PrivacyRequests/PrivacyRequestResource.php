@@ -31,6 +31,25 @@ class PrivacyRequestResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Yêu cầu dữ liệu và khiếu nại';
 
+    public static function getNavigationBadge(): ?string
+    {
+        $open = PrivacyRequest::query()
+            ->whereIn('status', ['received', 'reviewing'])
+            ->count();
+
+        return $open > 0 ? (string) $open : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        $overdue = PrivacyRequest::query()
+            ->whereIn('status', ['received', 'reviewing'])
+            ->where('response_due_at', '<', now())
+            ->exists();
+
+        return $overdue ? 'danger' : 'warning';
+    }
+
     public static function table(Table $table): Table
     {
         return $table->columns([
