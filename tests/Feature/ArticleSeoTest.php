@@ -38,6 +38,15 @@ class ArticleSeoTest extends TestCase
         }
     }
 
+    public function test_shared_article_url_is_canonical_and_excludes_tracking_parameters(): void
+    {
+        $article = Article::factory()->published()->create(['slug' => 'share-guide']);
+        $url = 'https://hoantienshopee.online/huong-dan/'.$article->slug;
+        $this->get($url.'?utm_source=example&ref=private')->assertOk()
+            ->assertSee('data-copy-text="'.$url.'"', false)
+            ->assertDontSee('data-copy-text="'.$url.'?', false);
+    }
+
     public function test_article_has_escaped_content_canonical_and_seo_override(): void
     {
         $this->app->instance('env', 'production');

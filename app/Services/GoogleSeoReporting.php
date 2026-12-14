@@ -123,6 +123,21 @@ class GoogleSeoReporting
             }
         }
 
+        $daily = [];
+        foreach ($this->post($token, $url, $period + ['dimensions' => ['date'], 'rowLimit' => 31])['rows'] ?? [] as $row) {
+            if (is_string($row['keys'][0] ?? null)) {
+                $daily[] = ['date' => $row['keys'][0]] + $this->metrics($row);
+            }
+        }
+        usort($daily, fn (array $a, array $b): int => strcmp($a['date'], $b['date']));
+        $queryPages = [];
+        $origin = rtrim(config('seo.origin'), '/').'/';
+        foreach ($this->post($token, $url, $period + ['dimensions' => ['query', 'page'], 'rowLimit' => 250])['rows'] ?? [] as $row) {
+            if (is_string($row['keys'][0] ?? null) && is_string($row['keys'][1] ?? null) && str_starts_with($row['keys'][1], $origin)) {
+                $queryPages[] = ['query' => mb_substr($row['keys'][0], 0, 300), 'page' => $row['keys'][1]] + $this->metrics($row);
+            }
+        }
+
         $inspections = [];
         foreach (SeoHealthMonitor::CORE_PATHS as $path) {
             $inspectionUrl = rtrim(config('seo.origin'), '/').$path;
@@ -139,7 +154,7 @@ class GoogleSeoReporting
             }
         }
 
-        return ['totals' => $this->metrics($totals), 'queries' => $rows, 'inspection' => $inspections['/'], 'inspections' => $inspections];
+        return ['totals' => $this->metrics($totals), 'queries' => $rows, 'daily' => $daily, 'query_pages' => $queryPages, 'inspection' => $inspections['/'], 'inspections' => $inspections];
     }
 
     private function metrics(array $row): array
@@ -148,7 +163,7 @@ class GoogleSeoReporting
             'clicks' => max(0, (int) ($row['clicks'] ?? 0)),
             'impressions' => max(0, (int) ($row['impressions'] ?? 0)),
             'ctr' => isset($row['ctr']) ? round((float) $row['ctr'] * 100, 2) : null,
-            'position' => isset($row['position']) ? round((float) $row['position'], 2) : null,
+            'position' => isset($row['position']) && (float) $row['position'] >= 1 ? round((float) $row['position'], 2) : null,
         ];
     }
 
