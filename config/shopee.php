@@ -16,6 +16,7 @@ return [
     'browser_shortlink' => [
         'enabled' => env('SHOPEE_BROWSER_SHORTLINK_ENABLED', false),
         'activation_required' => env('SHOPEE_BROWSER_SHORTLINK_ACTIVATION_REQUIRED', true),
+        'diagnostic_product_url' => env('SHOPEE_BROWSER_DIAGNOSTIC_PRODUCT_URL', 'https://shopee.vn/product/1608621545/43363310862'),
         'url' => env('SHOPEE_BROWSER_SHORTLINK_URL', 'http://127.0.0.1:8765'),
         'token' => env('SHOPEE_BROWSER_SHORTLINK_TOKEN'),
     ],

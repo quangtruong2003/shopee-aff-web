@@ -1,99 +1,53 @@
-# Shopee Affiliate browser worker (opt-in pilot)
+# Shopee Browser Worker
 
-No Shopee Open API App ID or App Secret is used. This is a local, operator-supervised
-integration with Shopee's Custom Link UI, not an official API. Verify that Shopee's
-current account terms permit automation before enabling it. Never bypass CAPTCHA,
-OTP, throttling, or other verification. The default is disabled.
+Windows companion for the official Shopee Affiliate Custom Link UI. Use only
+when the account and applicable terms permit automation. No Open API App ID,
+App Secret, exported cookies, password, OTP bypass, or CAPTCHA bypass.
 
-## Prepare and calibrate on Windows
+## Admin connection
 
-From the dedicated repository worktree:
+1. On the Windows machine with the installed launcher, open
+   /admin/shopee-browser-worker and click **Kết nối**, then **Mở Shopee**.
+2. Allow the browser to open the companion app if prompted. Sign in directly
+   on Shopee if the saved session is no longer valid.
+3. Keep the Admin tab open. The worker detects the visible Affiliate ID and
+   five Sub ID controls, then the server performs a diagnostic conversion.
+   It activates automatically only if the official short-link redirect proves
+   the exact product, affiliate ID and positional tracking.
+4. The dedicated Chromium window may be minimized. Closing it stops the
+   worker; use the same connection flow to reconnect.
 
-    npm ci
-    npx playwright install chromium
-    node scripts/shopee-browser-worker/worker.mjs --setup --calibrate
+The launcher uses a fixed Windows Script Host entrypoint and hidden PowerShell
+process; the operator never pastes pairing secrets or selects DOM elements.
+A single-use, five-minute admin-issued pairing ticket is redeemed over HTTPS.
+The locally generated worker token is protected by Windows DPAPI and stored
+encrypted in app settings. It authenticates the loopback-only HTTP worker over
+a private SSH reverse tunnel to the existing lg-termux host. No worker listener
+is exposed publicly. Register the protocol handler for the installed Windows
+user with wscript.exe, the fixed launch.vbs path, and one URI argument.
 
-Sign in directly in the dedicated Chromium window, then navigate to Account Settings.
-Follow the terminal instructions to click the numeric Affiliate ID, product field,
-all five Sub ID fields, Generate button and finally the short-link result after
-manually creating a diagnostic link. If the real UI differs (for example, fields
-are in a popup), do not enable the worker until the adapter is updated. No selector
-is claimed to be valid before this calibration. The worker refuses to overwrite
-an existing configuration; rename the old file yourself before recalibrating.
+## Verification
 
-The default configuration and dedicated browser profile reside in
-%LOCALAPPDATA%/shopee-affiliate-worker (or ~/shopee-affiliate-worker on other platforms).
-The profile contains sensitive session data: keep it on the operator's private
-machine, restrict OS permissions, and do not upload, copy into the repo, or share
-it. The configuration contains the account ID and selectors, but no password.
-The browser's own profile encryption and OS account protection are used; the worker
-does not export cookies.
+The worker checks visible account identity and each input before submit. The
+backend independently verifies a genuine short URL's official HTTPS desktop
+redirect, including exact affiliate ID, five positional Sub IDs (trailing
+empty slots may be omitted), and the canonical product. Missing, duplicate
+or mismatched tracking is rejected. Verification failure retains the existing
+fallback and never enables the worker automatically. The diagnostic product is
+configurable with SHOPEE_BROWSER_DIAGNOSTIC_PRODUCT_URL.
 
-## Start after confirming authorization
-
-Set SHOPEE_WORKER_AUTHORIZED=1 only if this use is permitted. Generate a strong
-random bearer token and store it securely as SHOPEE_WORKER_TOKEN; the same token
-is required by Laravel. Do not put it in source control or shell logs. The service
-binds only to 127.0.0.1:8765 and processes one job at a time.
-
-    node scripts/shopee-browser-worker/worker.mjs
-
-Laravel .env (local only):
-
-    SHOPEE_BROWSER_SHORTLINK_ENABLED=true
-    SHOPEE_BROWSER_SHORTLINK_URL=http://127.0.0.1:8765
-    SHOPEE_BROWSER_SHORTLINK_TOKEN=<same secret token>
-
-Clear the Laravel config cache after changing settings. Remote deployment is NOT
-configured by this pilot. It requires a private, authenticated HTTPS connection
-to the worker, a dedicated machine/profile, rate limits, availability monitoring,
-and approval after real-device and attribution tests.
-
-## Verification and failure behavior
-
-- Laravel sends the canonical product URL, the active affiliate ID and exactly
-  five positional Sub IDs. No cookie or user credential leaves the worker.
-- Worker compares the visible Affiliate ID, fills and rechecks all five input
-  values, and accepts only a fresh official short link in the calibrated field.
-- Laravel checks the echoed account/product/tracking values and independently
-  resolves the short link to the expected product using the existing resolver.
-- A real click/conversion report is still needed to confirm actual attribution.
-  Input/response checks do not prove commission eligibility or payout.
-- UI mismatch, stale output, login expiry, CAPTCHA, or unexpected output pauses
-  the worker. Inspect the dedicated browser, resolve manually, then restart.
-- Existing AddLiveTag provider remains opt-in and account-locked; if unavailable,
-  Laravel retains the existing an_redir fallback with is_short_affiliate_link=false.
-  The worker failure is logged as a reason code (no token, URLs or Sub IDs).
-- Authenticated GET /health returns busy/paused status; this is not a live
-  Shopee session or commission verification.
-- The existing synchronous converter is used for this local pilot; a durable queue,
-  admin health display, and production capacity planning remain follow-up work.
-- Generic campaign/voucher URLs use the existing separate flow; the worker
-  currently supports only canonical VN product URLs.
+The UI is deliberately conservative: unknown fields, multiple candidates,
+expired login, CAPTCHA and ambiguous new results cause a safe stop, not guessed
+input or challenge bypass. Keep the dedicated profile private and restrict its
+OS permissions. Logs do not include cookies, tokens or full user URLs.
+A desktop redirect is not proof of native app launch, actual commission payout
+or eligibility; those require real-device and official report verification.
 
 ## Tests
 
     node --test scripts/shopee-browser-worker/worker.test.mjs
     php artisan test --filter=ShopeeBrowserShortlinkTest
 
-The browser test uses real Chromium with a mocked affiliate UI, not a live session.
-Before activating production, verify a genuine generated link, exact product on
-iOS/Android (with and without the Shopee app), matching affiliate/sub IDs in the
-official report, expired sessions, concurrency, and end-to-end request latency.
-
-
-## Production admin pilot (Windows companion + private SSH)
-
-The admin page is at /admin/shopee-browser-worker. The Windows protocol
-shopee-aff-worker://open must be registered for the operator account, pointing
-only to the fixed start-windows.ps1 launcher. The launcher does not consume
-URI arguments or execute remotely supplied commands. It opens the dedicated
-browser on first setup and then starts a private SSH reverse tunnel to the
-existing lg-termux host; both ends bind to loopback port 8766. Keep the terminal
-open. The token is protected using Windows DPAPI and held in the server's
-encrypted application settings after the operator copies the pairing code locally and enters it in Admin. Never expose the local worker publicly.
-
-The page can create a diagnostic short link without enabling public traffic.
-Enable is account-bound and requires a fresh successful diagnostic and an
-operator confirmation. A cache clear disables activation (fail closed).
-The current worker is synchronous, single-job and not production-scale.
+The worker is a single-job synchronous companion; if it is offline, busy or
+incompatible, the existing affiliate fallback remains available. Generic
+campaign/voucher URLs keep their separate flow.

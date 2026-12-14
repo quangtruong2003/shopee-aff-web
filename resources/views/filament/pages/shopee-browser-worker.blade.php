@@ -1,23 +1,35 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">Kết nối trình duyệt Shopee Affiliate</x-slot>
-        <x-slot name="description">Không cần App ID hoặc App Secret. Phiên đăng nhập được giữ trên máy Windows đã cài worker, không truyền mật khẩu hoặc cookie về website.</x-slot>
-        <div class="space-y-4">
+        <x-slot name="heading">Kết nối Shopee Affiliate</x-slot>
+        <x-slot name="description">Đăng nhập trực tiếp trên Shopee. Không cần App ID, App Secret hoặc nhập mã ghép nối.</x-slot>
+        <div wire:poll.5s.keep-alive="refreshConnection" class="space-y-4">
+            @php
+                $labels = [
+                    'ready' => 'Đã kết nối', 'login_required' => 'Chờ đăng nhập Shopee',
+                    'account_mismatch' => 'Sai tài khoản Affiliate', 'unsupported_form' => 'Giao diện Shopee chưa tương thích',
+                    'operator_required' => 'Cần kiểm tra lại phiên Shopee', 'busy' => 'Đang xử lý',
+                    'verifying' => 'Đang xác minh link', 'diagnostic_failed' => 'Không xác minh được link kiểm thử',
+                    'connecting' => 'Đang kết nối', 'offline' => 'Chưa kết nối', 'not_configured' => 'Chưa kết nối',
+                ];
+            @endphp
             <div class="flex flex-wrap items-center gap-3">
-                <x-filament::badge :color="$this->active() ? 'success' : 'gray'">
-                    {{ $this->active() ? 'Đang bật tạo short link' : 'Chưa bật tạo short link' }}
-                </x-filament::badge>
-                <x-filament::button tag="a" href="shopee-aff-worker://open" icon="heroicon-o-arrow-top-right-on-square">
-                    Mở Shopee Browser Worker
-                </x-filament::button>
+                <x-filament::badge :color="$connectionStatus === 'ready' ? 'success' : 'gray'">{{ $labels[$connectionStatus] ?? 'Chưa sẵn sàng' }}</x-filament::badge>
+                <x-filament::badge :color="$this->active() ? 'success' : 'gray'">{{ $this->active() ? 'Đang bật tạo short link' : 'Chưa bật tạo short link' }}</x-filament::badge>
             </div>
-            <p class="text-sm text-gray-600 dark:text-gray-300">Nhấn nút trên máy Windows đã cài launcher và cho phép trình duyệt mở ứng dụng. Chọn sao chép mã ghép nối trong terminal, dán vào mục Ghép nối worker ở trên, sau đó đăng nhập trực tiếp trong Chromium và làm theo hướng dẫn hiệu chỉnh. Nếu Shopee yêu cầu xác minh, thao tác thủ công.</p>
-            <p class="text-sm text-gray-600 dark:text-gray-300">Sau khi kết nối, tạo một link kiểm thử, mở trên điện thoại và xác minh tracking. Chỉ bật tạo short link sau khi kiểm tra thành công. Nếu máy Windows tắt, hệ thống sẽ dùng cơ chế dự phòng hiện tại.</p>
+            @if ($launchUrl)
+                <x-filament::button tag="a" :href="$launchUrl" icon="heroicon-o-arrow-top-right-on-square">Mở Shopee</x-filament::button>
+                <p class="text-sm text-gray-600 dark:text-gray-300">Cho phép mở ứng dụng nếu trình duyệt hỏi, sau đó đăng nhập Shopee. Mã kết nối có hiệu lực 5 phút.</p>
+            @elseif ($connectionStatus !== 'ready')
+                <p class="text-sm text-gray-600 dark:text-gray-300">Chọn Kết nối rồi Mở Shopee trên máy Windows đã cài worker. Chỉ kết nối khi tài khoản được phép tự động hóa Custom Link. Hệ thống tự kiểm tra đúng Affiliate ID, sản phẩm và Sub ID trước khi bật tạo link.</p>
+            @endif
+            @if (in_array($connectionStatus, ['account_mismatch', 'unsupported_form', 'operator_required'], true))
+                <p class="text-sm text-gray-600 dark:text-gray-300">Kiểm tra tài khoản hoặc yêu cầu xác minh trong cửa sổ Shopee. Nếu vẫn chưa kết nối, đóng riêng cửa sổ worker rồi chọn Kết nối lại.</p>
+            @endif
+            @if ($connectionStatus === 'ready')
+                <p class="text-sm text-gray-600 dark:text-gray-300">Phiên Shopee đã được nhận diện. Có thể thu nhỏ Chromium; không đóng cửa sổ khi worker đang phục vụ. Hệ thống kiểm tra affiliate, sản phẩm và tracking trên mỗi short link.</p>
+            @endif
             @if ($diagnosticLink)
-                <div class="space-y-2">
-                    <p class="text-sm font-medium">Link kiểm thử đã tạo</p>
-                    <a href="{{ $diagnosticLink }}" target="_blank" rel="noopener noreferrer" class="break-all text-sm text-primary-600 underline">{{ $diagnosticLink }}</a>
-                </div>
+                <a href="{{ $diagnosticLink }}" target="_blank" rel="noopener noreferrer" class="break-all text-sm text-primary-600 underline">{{ $diagnosticLink }}</a>
             @endif
         </div>
     </x-filament::section>

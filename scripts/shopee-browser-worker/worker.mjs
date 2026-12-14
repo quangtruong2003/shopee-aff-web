@@ -6,6 +6,7 @@ import { resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+import { ACCOUNT, readCurrentAccount, verifyForm, generateAuto } from './auto-ui.mjs';
 
 const ORIGIN = 'https://affiliate.shopee.vn';
 const CUSTOM = ORIGIN + '/offer/custom_link';
@@ -182,25 +183,72 @@ async function main() {
     if(process.env.SHOPEE_WORKER_AUTHORIZED !== '1') fail('automation_not_authorized');
     const token=process.env.SHOPEE_WORKER_TOKEN || '';
     if(token.length<32) fail('worker_token_required');
-    const c=validateConfig(JSON.parse(await readFile(configPath,'utf8')));
+    const auto=process.argv.includes('--auto');
+    let accountId;
+    let c;
+    if(auto){
+        const ticket=process.env.SHOPEE_WORKER_PAIR_TICKET || '';
+        if(!/^[0-9a-f]{64}$/.test(ticket)||! /^[0-9a-f]{64}$/.test(token)) fail('pairing_required');
+        const res=await fetch('https://hoantienshopee.online/api/shopee-worker/pair',{
+            method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
+            body:JSON.stringify({ticket,token}),redirect:'error',signal:AbortSignal.timeout(10000)
+        });
+        if(!res.ok) fail('pairing_failed');
+        const data=await res.json();
+        if(data.ok!==true||! /^[0-9]{5,20}$/.test(data.affiliate_id)) fail('pairing_failed');
+        accountId=data.affiliate_id;
+        delete process.env.SHOPEE_WORKER_PAIR_TICKET;
+    }else{
+        c=validateConfig(JSON.parse(await readFile(configPath,'utf8')));
+        accountId=c.affiliateId;
+    }
     const port=Number(process.env.SHOPEE_WORKER_PORT || '8765');
     if(!Number.isInteger(port)||port<1024||port>65535) fail('invalid_port');
     const context=await chromium.launchPersistentContext(profile,{headless:false});
     const page=context.pages()[0] || await context.newPage();
     page.setDefaultTimeout(2500);
-    let busy=false, paused=false;
+    let busy=false, paused=false, status=auto?'connecting':'ready';
+    let stopped=false;
+    async function connect(){
+        // Initial navigation opens the official login when the session is absent.
+        await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:15000}).catch(()=>{});
+        const deadline=Date.now()+10*60*1000;
+        while(!stopped&&Date.now()<deadline){
+            try {
+                const u=new URL(page.url());
+                if(u.origin==='https://affiliate.shopee.vn' && (u.pathname==='/'||u.pathname.startsWith('/offer/'))){
+                    await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:8000}).catch(()=>{});
+                }
+                if(new URL(page.url()).origin==='https://affiliate.shopee.vn' && new URL(page.url()).pathname==='/account_setting'){
+                    // A login modal may share this route. Never reload it while the operator is signing in.
+                    const actual=await readCurrentAccount(page);
+                    if(actual){
+                        if(actual!==accountId){status='account_mismatch';return;}
+                        await verifyForm(page);
+                        status='ready';return;
+                    }
+                }
+                status='login_required';
+            }catch(e){
+                if(e.message==='unsupported_form'){status='unsupported_form';return;}
+                status='login_required';
+            }
+            await new Promise(resolve=>setTimeout(resolve,1500));
+        }
+        if(!stopped) status='operator_required';
+    }
     const server=createServer(async (req,res)=>{
         if(!equalToken(req.headers.authorization, 'Bearer '+token)) return reply(res,401,{ok:false,error:'unauthorized'});
-        if(req.method==='GET'&&req.url==='/health') return reply(res,paused?503:200,{ok:!paused,busy,paused});
+        if(req.method==='GET'&&req.url==='/health') return reply(res,status==='ready'&&!paused?200:503,{ok:status==='ready'&&!paused,busy,paused,status:paused?'operator_required':busy?'busy':status,affiliate_id:accountId});
         if(req.method!=='POST'||req.url!=='/v1/short-links') return reply(res,404,{ok:false});
-        if(paused||busy) return reply(res,503,{ok:false,error:paused?'operator_required':'busy'});
+        if(paused||busy||status!=='ready') return reply(res,503,{ok:false,error:paused?'operator_required':busy?'busy':status});
         busy=true;
         try {
             let job;
-            try { job=validateJob(await readJson(req),c.affiliateId); }
+            try { job=validateJob(await readJson(req),accountId); }
             catch { return reply(res,400,{ok:false,error:'invalid_job'}); }
             try {
-                const short_link=await generate(page,c,job);
+                const short_link=auto?await generateAuto(page,job):await generate(page,c,job);
                 return reply(res,200,{ok:true,...job,short_link});
             } catch {
                 // Fail closed. An operator must inspect and restart; no challenge bypass or retry.
@@ -212,9 +260,10 @@ async function main() {
     });
     server.requestTimeout=30000;
     server.listen(port,'127.0.0.1',()=>console.log('Shopee worker listening on loopback only.'));
-    const stop=async()=>{server.close();await context.close();};
+    if(auto) connect().catch(()=>{status='operator_required';});
+    const stop=async()=>{stopped=true;server.close();await context.close();};
     process.once('SIGINT',stop);process.once('SIGTERM',stop);
-    context.once('close',()=>server.close());
+    context.once('close',()=>{stopped=true;server.close();});
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
     main().catch(()=>{console.error('Worker startup failed; check configuration, profile and authorization.');process.exitCode=1;});

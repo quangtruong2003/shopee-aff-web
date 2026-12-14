@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ShopeeBrowserWorker;
+use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\ShopeeBrowserShortlinkClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class ShopeeBrowserShortlinkTest extends TestCase
@@ -34,7 +38,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
     {
         Http::fake([
             'http://127.0.0.1:8765/v1/short-links' => Http::response($this->payload()),
-            self::SHORT => Http::response('', 302, ['Location' => self::PRODUCT]),
+            self::SHORT => Http::response('', 302, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS)]),
         ]);
         $this->assertSame(self::SHORT, app(ShopeeBrowserShortlinkClient::class)->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
         Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/short-links') && $r['sub_ids'] === self::SLOTS && $r['affiliate_id'] === self::ACCOUNT && $r->hasHeader('Authorization', 'Bearer '.str_repeat('a', 32)));
@@ -44,7 +48,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
     {
         Http::fake([
             'http://127.0.0.1:8765/v1/short-links' => Http::response($this->payload()),
-            self::SHORT => Http::response('', 302, ['Location' => 'https://shopee.vn/product/123/999']),
+            self::SHORT => Http::response('', 302, ['Location' => $this->redirectUrl('https://shopee.vn/product/123/999', self::SLOTS)]),
         ]);
         $this->assertNull(app(ShopeeBrowserShortlinkClient::class)->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
     }
@@ -72,13 +76,16 @@ class ShopeeBrowserShortlinkTest extends TestCase
     public function test_converter_prefers_browser_worker_without_addlivetag_and_persists_tracking(): void
     {
         AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        $slots = [];
         Http::fake([
-            'http://127.0.0.1:8765/v1/short-links' => fn ($request) => Http::response([
-                'ok' => true,
-                ...$request->data(),
-                'short_link' => self::SHORT,
-            ]),
-            self::SHORT => Http::response('', 302, ['Location' => self::PRODUCT]),
+            'http://127.0.0.1:8765/v1/short-links' => function ($request) use (&$slots) {
+                $slots = $request['sub_ids'];
+
+                return Http::response(['ok' => true, ...$request->data(), 'short_link' => self::SHORT]);
+            },
+            self::SHORT => function () use (&$slots) {
+                return Http::response('', 302, ['Location' => $this->redirectUrl(self::PRODUCT, $slots)]);
+            },
         ]);
 
         $response = $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])
@@ -112,7 +119,70 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $this->get('/admin/shopee-browser-worker')->assertRedirect('/admin/login');
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAsVerifiedAdmin($admin)->get('/admin/shopee-browser-worker')
-            ->assertOk()->assertSee('Mở Shopee Browser Worker')->assertSee('shopee-aff-worker://open');
+            ->assertOk()->assertSee('Kết nối Shopee Affiliate')->assertSee('Kết nối');
+    }
+
+    public function test_rejects_actual_redirect_with_wrong_affiliate_or_tracking(): void
+    {
+        Http::fake([
+            'http://127.0.0.1:8765/v1/short-links' => Http::response($this->payload()),
+            self::SHORT => Http::sequence()
+                ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS, '99999999999')])
+                ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, ['other', '', 'web', 'link123', ''])])
+                ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS).'&utm_source=an_99999999999']),
+        ]);
+        for ($i = 0; $i < 3; $i++) {
+            $this->assertNull(app(ShopeeBrowserShortlinkClient::class)->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
+        }
+    }
+
+    public function test_one_click_ticket_is_admin_issued_account_bound_and_single_use(): void
+    {
+        config(['shopee.browser_shortlink.enabled' => false]);
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin);
+        $page = Livewire::test(ShopeeBrowserWorker::class)->callAction('connect')->assertSet('connectionStatus', 'connecting');
+        $url = $page->get('launchUrl');
+        $this->assertMatchesRegularExpression('~^shopee-aff-worker://connect/[0-9a-f]{64}$~D', $url);
+        $ticket = basename($url);
+        $token = str_repeat('b', 64);
+        $this->assertSame(hash('sha256', $ticket), Cache::get(ShopeeWorkerPairController::TICKET_KEY)['hash']);
+        $this->postJson('/api/shopee-worker/pair', ['ticket' => str_repeat('c', 64), 'token' => $token])->assertForbidden();
+        $this->postJson('/api/shopee-worker/pair', compact('ticket', 'token'))->assertOk()->assertJsonPath('affiliate_id', self::ACCOUNT);
+        $this->assertSame($token, AppSetting::current(fresh: true)->effectiveShopeeBrowserWorkerToken());
+        $this->assertFalse(app(ShopeeBrowserShortlinkClient::class)->enabled());
+        $this->assertSame('pending', Cache::get(ShopeeBrowserShortlinkClient::DIAGNOSTIC_KEY)['state']);
+        $this->postJson('/api/shopee-worker/pair', compact('ticket', 'token'))->assertForbidden();
+    }
+
+    public function test_connection_auto_activates_only_after_verified_diagnostic(): void
+    {
+        config(['shopee.browser_shortlink.enabled' => false, 'shopee.browser_shortlink.diagnostic_product_url' => self::PRODUCT]);
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        AppSetting::current(fresh: true)->update(['shopee_browser_worker_token' => str_repeat('b', 64)]);
+        Cache::put(ShopeeBrowserShortlinkClient::DIAGNOSTIC_KEY, ['affiliate_id' => self::ACCOUNT, 'state' => 'pending', 'generation' => 'test'], 60);
+        $slots = [];
+        Http::fake([
+            'http://127.0.0.1:8766/health' => Http::response(['ok' => true, 'busy' => false, 'status' => 'ready', 'affiliate_id' => self::ACCOUNT]),
+            'http://127.0.0.1:8766/v1/short-links' => function ($request) use (&$slots) {
+                $slots = $request['sub_ids'];
+
+                return Http::response(['ok' => true, ...$request->data(), 'short_link' => self::SHORT]);
+            },
+            self::SHORT => function () use (&$slots) {
+                return Http::response('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, $slots)]);
+            },
+        ]);
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
+        Livewire::test(ShopeeBrowserWorker::class)->assertSet('connectionStatus', 'ready')->assertSet('diagnosticLink', self::SHORT);
+        $this->assertTrue(app(ShopeeBrowserShortlinkClient::class)->enabled());
+        $this->assertSame('passed', Cache::get(ShopeeBrowserShortlinkClient::DIAGNOSTIC_KEY)['state']);
+    }
+
+    private function redirectUrl(string $product, array $slots, string $affiliate = self::ACCOUNT): string
+    {
+        return $product.'?'.http_build_query(['utm_source' => 'an_'.$affiliate, 'utm_content' => implode('-', $slots)]);
     }
 
     private function payload(): array
