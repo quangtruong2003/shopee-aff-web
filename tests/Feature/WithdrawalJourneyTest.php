@@ -13,6 +13,7 @@ use App\Models\Withdrawal;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -22,6 +23,7 @@ class WithdrawalJourneyTest extends TestCase
 
     public function test_converted_purchase_report_becomes_withdrawable_and_rejected_hold_is_returned(): void
     {
+        Http::fake(['https://api.telegram.org/botfixture-token/sendMessage' => Http::response(['ok' => true])]);
         AppSetting::current()->update(['auto_unlock_completed' => false, 'withdrawal_fee_vnd' => 2000, 'telegram_bot_token' => 'fixture-token', 'telegram_bot_username' => 'FixtureBot']);
         AffiliateAccount::create(['name' => 'Shopee journey', 'affiliate_id' => '17335480149', 'is_active' => true]);
         $admin = User::factory()->create(['is_admin' => true]);
@@ -54,6 +56,7 @@ class WithdrawalJourneyTest extends TestCase
         $this->assertSame(0, $user->fresh()->pending_balance);
         $this->assertSame(70000, $user->fresh()->available_balance);
 
+        Http::assertSent(fn ($request) => $request->url() === 'https://api.telegram.org/botfixture-token/sendMessage');
         Queue::fake([SendTelegramMessageJob::class]);
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
         $review = $this->postJson(route('wallet.preview'), ['amount_vnd' => 50000])
