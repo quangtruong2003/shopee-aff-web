@@ -159,9 +159,9 @@ class GoogleSeoReporting
         $values = $json['rows'][0]['metricValues'] ?? [];
 
         return [
-            'sessions' => max(0, (int) ($values[0]['value'] ?? 0)),
-            'active_users' => max(0, (int) ($values[1]['value'] ?? 0)),
-            'engaged_sessions' => max(0, (int) ($values[2]['value'] ?? 0)),
+            'sessions' => isset($values[0]['value']) ? max(0, (int) $values[0]['value']) : null,
+            'active_users' => isset($values[1]['value']) ? max(0, (int) $values[1]['value']) : null,
+            'engaged_sessions' => isset($values[2]['value']) ? max(0, (int) $values[2]['value']) : null,
             'thresholded' => (bool) ($json['metadata']['subjectToThresholding'] ?? false),
         ];
     }

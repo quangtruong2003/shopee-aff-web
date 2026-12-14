@@ -8,6 +8,7 @@ use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\SeoConversionTracker;
+use App\Services\SeoProductCandidates;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Database\Eloquent\Collection;
@@ -172,6 +173,8 @@ class LinkConverterController extends Controller
             $linkId = (int) $result['converted_link_id'];
             app(SeoConversionTracker::class)->capture($request, 'affiliate_link_created', $linkId, $linkId);
         }
+
+        app(SeoProductCandidates::class)->capture($request, $result, $result);
 
         // Build response payload; keep internal payout rate (%) and commission breakdown confidential to admins.
         $publicResult = [

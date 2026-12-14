@@ -13,6 +13,7 @@ return [
     'google_verification' => env('GOOGLE_SITE_VERIFICATION'),
     'bing_verification' => env('BING_SITE_VERIFICATION'),
     'product_sync_enabled' => env('SEO_PRODUCT_SYNC_ENABLED', false),
+    'candidate_collection_enabled' => env('SEO_CANDIDATE_COLLECTION_ENABLED', true),
     'product_sync_limit' => (int) env('SEO_PRODUCT_SYNC_LIMIT', 5),
     'product_sync_interval_hours' => (int) env('SEO_PRODUCT_SYNC_INTERVAL_HOURS', 6),
     'ga4_measurement_id' => env('GA4_MEASUREMENT_ID'),

@@ -10,6 +10,7 @@ use App\Services\GoogleSeoReporting;
 use App\Services\SeoManager;
 use BackedEnum;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
 class SeoCenter extends Page
@@ -42,6 +43,8 @@ class SeoCenter extends Page
             'keywordClusters' => config('seo-keywords', []),
             'keywordCount' => collect(config('seo-keywords', []))->sum(fn (array $cluster): int => count($cluster['terms'])),
             'productCandidates' => ProductSeoSnapshot::query()->count(),
+            'pendingCandidates' => DB::table('product_seo_candidates')->count(),
+            'keywordResearchCount' => collect(config('seo-keywords', []))->sum(fn (array $cluster): int => $cluster['research_count'] ?? 0),
             'productSyncLimit' => max(1, min(10, (int) config('seo.product_sync_limit', 5))),
             'productSyncHours' => (int) config('seo.product_sync_interval_hours', 6),
             'articles' => Article::query()->publiclyVisible()->count(),

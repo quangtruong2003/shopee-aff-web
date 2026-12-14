@@ -69,7 +69,7 @@
                             </table>
                         </div>
                     @else
-                        <p>Phiên organic: {{ number_format($data['sessions']) }} · Người dùng hoạt động: {{ number_format($data['active_users']) }} · Phiên tương tác: {{ number_format($data['engaged_sessions']) }}</p>
+                        <p>Phiên organic: {{ $data['sessions'] === null ? 'Chưa có dữ liệu' : number_format($data['sessions']) }} · Người dùng hoạt động: {{ $data['active_users'] === null ? '—' : number_format($data['active_users']) }} · Phiên tương tác: {{ $data['engaged_sessions'] === null ? '—' : number_format($data['engaged_sessions']) }}</p>
                         @if($data['thresholded'])<p>Google đã áp dụng ngưỡng bảo vệ dữ liệu cho báo cáo này.</p>@endif
                     @endif
                 @endif
@@ -78,7 +78,7 @@
         </x-filament::section>
 
         <x-filament::section heading="Bộ từ khóa SEO ({{ $keywordCount }})">
-            <p class="shopee-admin-seo__note">Danh sách ứng viên theo mục đích tìm kiếm; chưa xác minh lượng tìm kiếm, độ khó hoặc thứ hạng. Không tự động xuất bản trang cho từng từ khóa.</p>
+            <p class="shopee-admin-seo__note">Danh sách ứng viên theo mục đích tìm kiếm, gồm {{ $keywordResearchCount }} gợi ý Google Autocomplete tại Việt Nam thu thập ngày 14/12/2026. Chưa xác minh lượng tìm kiếm, độ khó hoặc thứ hạng. Không tự động xuất bản trang cho từng từ khóa.</p>
             @foreach ($keywordClusters as $cluster)
                 <details class="shopee-admin-seo__integration-row">
                     <summary>{{ $cluster['label'] }} · {{ count($cluster['terms']) }} từ khóa</summary>
@@ -90,6 +90,7 @@
 
         <x-filament::section heading="Chất lượng sản phẩm và ngân sách API">
             <p>{{ $products }} sản phẩm trong sitemap / {{ $productCandidates }} bản ghi sản phẩm. Không đồng nghĩa Google đã index.</p>
+            <p>{{ $pendingCandidates }} ứng viên đang chờ kiểm tra từ các lượt tra cứu. Chỉ xuất bản khi xác minh đúng shop, tên sản phẩm và lịch sử giá; ứng viên quá 30 ngày không có lượt tra cứu sẽ bị xóa.</p>
             <p>Ngưỡng nội bộ: 80/100, danh tính sản phẩm hợp lệ và tối thiểu 2 mốc giá. Đồng bộ tối đa {{ $productSyncLimit }} truy vấn lịch sử mỗi {{ $productSyncHours }} giờ khi được bật.</p>
             <p>Không đưa đơn hàng, mã theo dõi Affiliate hay lịch sử người dùng vào sitemap.</p>
             <p><a href="https://search.google.com/search-console" target="_blank" rel="noopener">Mở Google Search Console</a> · <a href="https://analytics.google.com/" target="_blank" rel="noopener">Mở Google Analytics</a></p>
