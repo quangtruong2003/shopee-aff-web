@@ -188,9 +188,11 @@ class FrontendAndAuthTest extends TestCase
                 ->assertSee('favicon.svg?v='.filemtime(public_path('favicon.svg')))
                 ->assertSee('brand/apple-touch-icon.png?v='.filemtime(public_path('brand/apple-touch-icon.png')))
                 ->assertSee('<div class="auth-telegram-options" data-telegram-options>', false)
-                ->assertSee('data-telegram-widget-template', false)
-                ->assertSee('data-telegram-login="HoanTienTestBot"', false)
-                ->assertSee('https://t.me/HoanTienTestBot', false);
+                ->assertSee('data-telegram-bot-id="123456"', false)
+                ->assertSee('data-telegram-callback="'.route('auth.telegram.callback').'"', false)
+                ->assertSee('https://t.me/HoanTienTestBot?start=web', false)
+                ->assertDontSee('data-telegram-widget-template', false)
+                ->assertDontSee('123456:TEST_BOT_TOKEN');
         }
     }
 

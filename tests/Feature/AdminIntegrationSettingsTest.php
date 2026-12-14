@@ -56,7 +56,14 @@ class AdminIntegrationSettingsTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('Tiếp tục với Google')
-            ->assertSee('data-telegram-login="MyShopeeBot"', false);
+            ->assertSee('Tiếp tục với Telegram')
+            ->assertSee('data-telegram-bot-id="999888"', false)
+            ->assertSee('data-telegram-callback="'.route('auth.telegram.callback').'"', false)
+            ->assertSee('https://t.me/MyShopeeBot?start=web', false)
+            ->assertDontSee('data-telegram-widget-template', false)
+            ->assertDontSee('999888:AA_SECRET_TOKEN')
+            ->assertDontSee('wh_secret_123456')
+            ->assertDontSee('google-db-secret');
     }
 
     public function test_telegram_webhook_myid_custom_welcome_and_localhost_fallback_work_from_db(): void

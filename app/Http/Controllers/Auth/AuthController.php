@@ -173,7 +173,7 @@ class AuthController extends Controller
     /**
      * Auto-hide social auth providers whose env keys are not configured.
      *
-     * @return array{googleEnabled: bool, telegramWidgetEnabled: bool, telegramBotUsername: ?string}
+     * @return array{googleEnabled: bool, telegramWidgetEnabled: bool, telegramBotUsername: ?string, telegramBotId: ?string}
      */
     private function providerFlags(): array
     {
@@ -183,6 +183,7 @@ class AuthController extends Controller
             'googleEnabled' => $settings->isGoogleConfigured(),
             'telegramWidgetEnabled' => $settings->isTelegramWidgetEnabled(),
             'telegramBotUsername' => $settings->isTelegramWidgetEnabled() ? $settings->effectiveTelegramBotUsername() : null,
+            'telegramBotId' => preg_match('/^([1-9][0-9]*):/', $settings->effectiveTelegramBotToken(), $match) ? $match[1] : null,
         ];
     }
 }
