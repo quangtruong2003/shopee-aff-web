@@ -512,7 +512,7 @@ class ShopeeAffiliateService
 
         $finalAffiliateLink = $persisted['built']['affiliate_link'];
         $isShortAffiliateLink = false;
-        if ($settings->isShopeeShortlinkEnabled() && $resolved['country'] === 'vn') {
+        if ($resolved['country'] === 'vn') {
             $shortResult = $this->tryShortenAffiliateLink(
                 $resolved['clean_landing_url'],
                 $affiliateId,
@@ -541,7 +541,7 @@ class ShopeeAffiliateService
     }
 
     /**
-     * Attempts to shorten a clean VN Shopee product URL via AddLiveTag Short Link API.
+     * Attempts the opt-in browser worker first, then the account-locked AddLiveTag API.
      * Always returns null on any error/429 so the caller falls back cleanly to `an_redir`.
      *
      * @param  array<int, string|null>  $subIds
@@ -549,6 +549,17 @@ class ShopeeAffiliateService
     public function tryShortenAffiliateLink(string $cleanLandingUrl, string $affiliateId, array $subIds = [], ?AppSetting $settings = null): ?string
     {
         $settings ??= AppSetting::current();
+        $browser = app(ShopeeBrowserShortlinkClient::class);
+        if ($browser->enabled()) {
+            $short = $browser->create($cleanLandingUrl, $affiliateId, $subIds);
+            if ($short !== null) {
+                return $short;
+            }
+
+            // Preserve service availability; the browser client logs the failure reason.
+            // The existing AddLiveTag provider remains opt-in and account-locked.
+        }
+
         if (! $settings->isShopeeShortlinkEnabled()) {
             return null;
         }

@@ -1,0 +1,17 @@
+{
+  "affiliateId": "12345678901",
+  "accountUrl": "https://affiliate.shopee.vn/REPLACE_WITH_ACCOUNT_SETTINGS_PATH",
+  "selectors": {
+    "accountId": "[REPLACE_WITH_EXACT_AFFILIATE_ID_ELEMENT]",
+    "product": "textarea[REPLACE_WITH_PRODUCT_FIELD]",
+    "subIds": [
+      "input[REPLACE_WITH_SUB1_FIELD]",
+      "input[REPLACE_WITH_SUB2_FIELD]",
+      "input[REPLACE_WITH_SUB3_FIELD]",
+      "input[REPLACE_WITH_SUB4_FIELD]",
+      "input[REPLACE_WITH_SUB5_FIELD]"
+    ],
+    "submit": "button[REPLACE_WITH_GENERATE_BUTTON]",
+    "result": "input[REPLACE_WITH_SHORT_LINK_RESULT]"
+  }
+}
