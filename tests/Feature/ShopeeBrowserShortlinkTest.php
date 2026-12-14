@@ -274,6 +274,42 @@ class ShopeeBrowserShortlinkTest extends TestCase
         }
     }
 
+    public function test_mobile_diagnostic_is_admin_only_and_does_not_preclick_or_persist_conversions(): void
+    {
+        Http::fake();
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        $this->get('/admin/shopee-mobile-link-diagnostic')->assertRedirect('/admin/login');
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
+        $this->get('/admin/shopee-mobile-link-diagnostic?shop=123&item=456')->assertOk()
+            ->assertSee('Kiểm thử mở Shopee trên mobile')
+            ->assertSee('Universal Link');
+        $response = $this->get('/admin/shopee-mobile-link-diagnostic?shop=123&item=456')->assertOk();
+        $variants = $response->viewData('variants');
+        $this->assertCount(3, $variants);
+        foreach ([0, 2] as $index) {
+            $this->assertSame('s.shopee.vn', parse_url($variants[$index]['url'], PHP_URL_HOST));
+            parse_str(parse_url($variants[$index]['url'], PHP_URL_QUERY), $query);
+            $this->assertSame(self::ACCOUNT, $query['affiliate_id']);
+            $this->assertSame($variants[$index]['subId'], $query['sub_id']);
+            $this->assertCount(5, explode('-', $query['sub_id']));
+        }
+        $this->assertSame('https://shopee.vn/universal-link/product/123/456', $query['origin_link']);
+        $redirect = $this->get($variants[1]['url'])->assertStatus(302);
+        $destination = $redirect->headers->get('Location');
+        $this->assertSame('s.shopee.vn', parse_url($destination, PHP_URL_HOST));
+        parse_str(parse_url($destination, PHP_URL_QUERY), $query);
+        $this->assertSame(self::ACCOUNT, $query['affiliate_id']);
+        $this->assertSame(self::PRODUCT, $query['origin_link']);
+        $this->assertSame($variants[1]['subId'], $query['sub_id']);
+        $this->assertCount(5, explode('-', $query['sub_id']));
+        $this->get('/admin/shopee-mobile-link-diagnostic?shop=https://example.com&item=456')->assertStatus(422);
+        $this->get('/admin/shopee-mobile-link-diagnostic/open/'.str_repeat('a', 24))->assertForbidden();
+        $this->travel(31)->minutes();
+        $this->get($variants[1]['url'])->assertForbidden();
+        $this->assertDatabaseCount('converted_links', 0);
+        Http::assertNothingSent();
+    }
+
     private function redirectUrl(string $product, array $slots, string $affiliate = self::ACCOUNT): string
     {
         return $product.'?'.http_build_query(['utm_source' => 'an_'.$affiliate, 'utm_content' => implode('-', $slots)]);

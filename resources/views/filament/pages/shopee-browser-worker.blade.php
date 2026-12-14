@@ -1,5 +1,10 @@
 <x-filament-panels::page>
     <x-filament::section>
+        <x-slot name="heading">Kiểm thử mở sản phẩm trên mobile</x-slot>
+        <x-slot name="description">So sánh link dài, link bọc qua website và Universal Link. Không ảnh hưởng luồng tạo link của khách hàng.</x-slot>
+        <x-filament::button tag="a" href="/admin/shopee-mobile-link-diagnostic" icon="heroicon-o-device-phone-mobile">Mở bộ kiểm thử</x-filament::button>
+    </x-filament::section>
+    <x-filament::section>
         <x-slot name="heading">Kết nối Shopee Affiliate</x-slot>
         <x-slot name="description">Đăng nhập trực tiếp trên Shopee. Không cần App ID, App Secret hoặc nhập mã ghép nối.</x-slot>
         <div wire:poll.5s.keep-alive="refreshConnection" class="space-y-4">
