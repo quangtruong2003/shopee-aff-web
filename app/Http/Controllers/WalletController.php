@@ -30,9 +30,9 @@ class WalletController extends Controller
 {
     public function index(Request $request, WalletService $walletService, WalletHistoryService $history): Response
     {
-        $user = $request->user();
+        $user = $history->balanceSnapshot($request->user());
         $filters = $history->filters($request);
-        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'), 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
+        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->held_balance, 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
 
         $partial = $request->boolean('partial') || $request->ajax();
 

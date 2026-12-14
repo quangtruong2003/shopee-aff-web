@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ShoppingPanel } from './shopping-panel'
+import { OrdersPanel, WalletPanel, FinanceDetailPanel, type FinanceDetail } from './finance-panel'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, CircleHelp, Compass, House, Link2, RefreshCw, ShieldCheck, ShoppingBag, UserRound, Wallet } from 'lucide-react'
 import { Button } from './ui/button'
@@ -10,6 +11,7 @@ type Account = {
     member_code: string
     available_balance: number
     pending_balance: number
+    held_balance: number
     email_verified: boolean
     web_linked: boolean
     terms_accepted: boolean
@@ -97,7 +99,25 @@ function App({ enabled }: { enabled: boolean }) {
     const [legalError, setLegalError] = useState('')
     const [accepted, setAccepted] = useState(false)
     const [busy, setBusy] = useState(false)
-    const shoppingApi = useCallback(<T,>(path: string, options?: RequestInit) => request<T>('/shopping' + path, token, options), [token])
+    const [financeRevision, setFinanceRevision] = useState(0)
+    const [financeDetail, setFinanceDetail] = useState<FinanceDetail | null>(null)
+    const [refreshing, setRefreshing] = useState(false)
+    const expireSession = useCallback(() => {
+        cacheToken()
+        setToken(undefined)
+        setAccount(null)
+        setFinanceDetail(null)
+        setError('Phiên đã hết hạn. Hãy đóng và mở lại ứng dụng từ Telegram.')
+    }, [])
+    const scopedApi = useCallback(async <T,>(path: string, options?: RequestInit) => {
+        try { return await request<T>(path, token, options) }
+        catch (error) {
+            if (error instanceof ApiError && error.status === 401) expireSession()
+            throw error
+        }
+    }, [token, expireSession])
+    const financeApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/finance' + path, options), [scopedApi])
+    const shoppingApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/shopping' + path, options), [scopedApi])
     const shoppingMode = params.get('section') === 'vouchers' ? 'vouchers' : params.get('section') === 'history' ? 'history' : params.get('section') === 'favorites' ? 'favorites' : params.get('section') === 'deals' ? 'deals' : 'convert'
 
     useEffect(() => {
@@ -153,6 +173,7 @@ function App({ enabled }: { enabled: boolean }) {
         if (!telegram) return
         const back = () => {
             if (document && account?.terms_accepted) setDocument(null)
+            else if (financeDetail) setFinanceDetail(null)
             else if (!document && tab !== 'home') setTab('home')
             else telegram.close()
         }
@@ -163,7 +184,7 @@ function App({ enabled }: { enabled: boolean }) {
             telegram.BackButton.offClick(back)
             telegram.BackButton.hide()
         }
-    }, [document, tab, account?.terms_accepted])
+    }, [document, tab, account?.terms_accepted, financeDetail])
 
     useEffect(() => {
         if (!document || !token || legal) return
@@ -172,18 +193,38 @@ function App({ enabled }: { enabled: boolean }) {
         return () => { active = false }
     }, [document, token, legal])
 
+    useEffect(() => {
+        if (!token) return
+        let active = true
+        const controller = new AbortController()
+        setRefreshing(true)
+        setError('')
+        request<{ account: Account }>('/account', token, { signal: controller.signal }).then(result => {
+            if (!active) return
+            setAccount(result.account)
+            if (!result.account.terms_accepted) setDocument('terms')
+        }).catch(error => {
+            if (!active) return
+            if (error instanceof ApiError && error.status === 401) expireSession()
+            else setError('Không thể làm mới tài khoản. Dữ liệu hiển thị có thể là lần tải trước.')
+        }).finally(() => { if (active) setRefreshing(false) })
+        return () => { active = false; controller.abort() }
+    }, [token, tab, financeRevision, expireSession])
+
+    useEffect(() => {
+        if (!token) return
+        const onVisible = () => { if (window.document.visibilityState === 'visible') setFinanceRevision(value => value + 1) }
+        window.document.addEventListener('visibilitychange', onVisible)
+        return () => window.document.removeEventListener('visibilitychange', onVisible)
+    }, [token])
+
     const switchTab = (next: Tab) => {
+        setFinanceDetail(null)
         setTab(next)
         window.scrollTo({ top: 0, behavior: 'instant' })
     }
-    const refresh = async () => {
-        if (!token || busy) return
-        setBusy(true)
-        setError('')
-        try {
-            setAccount((await request<{ account: Account }>('/account', token)).account)
-        } catch (error) { setError(errorMessage(error)) }
-        finally { setBusy(false) }
+    const refresh = () => {
+        if (token && !busy && !refreshing) setFinanceRevision(value => value + 1)
     }
     const accept = async () => {
         if (!token || !accepted || !legal?.terms.id || busy) return
@@ -248,12 +289,13 @@ function App({ enabled }: { enabled: boolean }) {
         <main className="mini-content" id="mini-main">
             <header className="mini-page-heading">
                 <div><p className="mini-brand">Hoàn tiền Shopee</p><h1>{tab === 'home' ? 'Chào ' + account.name : navigation.find(item => item.key === tab)?.label}</h1></div>
-                <button className="mini-icon-button" aria-label="Làm mới dữ liệu" disabled={busy} onClick={refresh}><RefreshCw size={20} /></button>
+                <button className="mini-icon-button" aria-label="Làm mới dữ liệu" disabled={busy || refreshing} aria-busy={refreshing} onClick={refresh}><RefreshCw size={20} /></button>
             </header>
             {error && <p role="alert" className="mini-error">{error}</p>}
-            {(tab === 'home' || tab === 'wallet') && <section className="mini-card mini-balance">
+            {tab === 'home' && <section className="mini-card mini-balance">
                 <p className="mini-muted">Số dư khả dụng</p><strong>{money(account.available_balance)}</strong>
                 <div className="mini-balance-row"><span>Đang chờ duyệt</span><b>{money(account.pending_balance)}</b></div>
+                <div className="mini-balance-row"><span>Đang rút</span><b>{money(account.held_balance)}</b></div>
                 {tab === 'home' && <Button variant="outline" onClick={() => switchTab('wallet')}>Xem ví tiền <ArrowRight size={16} /></Button>}
             </section>}
             {tab === 'home' && <>
@@ -261,8 +303,9 @@ function App({ enabled }: { enabled: boolean }) {
                 <section className="mini-card"><h2>Cách nhận hoàn tiền</h2><ol className="mini-steps"><li>Gửi link sản phẩm Shopee.</li><li>Mua hàng qua link hoàn tiền.</li><li>Theo dõi đơn và nhận tiền khi đủ điều kiện.</li></ol></section>
             </>}
             <div hidden={tab !== 'explore'}>{token && <ShoppingPanel api={shoppingApi} initialMode={shoppingMode} bulkEnabled={account.shopping_bulk_enabled} openLink={openShoppingLink} />}</div>
-            {tab === 'orders' && <section className="mini-card"><div className="mini-card-heading"><ShoppingBag size={22} /><h2>Theo dõi đơn hàng</h2></div><p>Xem các đơn gần đây trong bot bằng lệnh /don. Chi tiết và bộ lọc đơn hàng trong ứng dụng chưa được mở.</p><Button onClick={() => telegram?.close()}>Về chat <ArrowRight size={16} /></Button></section>}
-            {tab === 'wallet' && <section className="mini-card"><h2>Giao dịch và rút tiền</h2><p>Quản lý giao dịch và rút tiền trong Mini App chưa được mở. Quy trình rút tiền hiện tại vẫn yêu cầu xác thực OTP email trên website.</p><Button variant="outline" onClick={() => telegram?.close()}>Về chat</Button></section>}
+            {token && tab === 'orders' && <div hidden={financeDetail !== null}><OrdersPanel api={financeApi} revision={financeRevision} onDetail={detail => { setFinanceDetail(detail); window.scrollTo(0, 0) }} /></div>}
+            {token && tab === 'wallet' && <div hidden={financeDetail !== null}><WalletPanel api={financeApi} revision={financeRevision} initialHistory={params.get('section') === 'withdrawals' ? 'withdrawals' : 'ledger'} onDetail={detail => { setFinanceDetail(detail); window.scrollTo(0, 0) }} /></div>}
+            {token && financeDetail && (tab === 'orders' || tab === 'wallet') && <FinanceDetailPanel api={financeApi} detail={financeDetail} revision={financeRevision} onBack={() => setFinanceDetail(null)} />}
             {tab === 'profile' && <>
                 <section className="mini-card"><h2>Thông tin tài khoản</h2><dl className="mini-details"><div><dt>Mã thành viên</dt><dd>{account.member_code}</dd></div><div><dt>Telegram</dt><dd>Đã kết nối</dd></div><div><dt>Email</dt><dd>{account.email_verified ? 'Đã xác minh' : 'Chưa xác minh'}</dd></div><div><dt>Phương thức web</dt><dd>{account.web_linked ? 'Đã liên kết' : 'Telegram'}</dd></div></dl></section>
                 <section className="mini-card mini-actions"><Button variant="ghost" onClick={() => setDocument('terms')}><ShieldCheck size={20} /> Điều khoản sử dụng <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => setDocument('privacy')}><ShieldCheck size={20} /> Chính sách bảo mật <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => telegram?.close()}><CircleHelp size={20} /> Hỗ trợ trong chat <ArrowRight size={16} /></Button></section>

@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -91,7 +93,9 @@ class TelegramBotService
                 'help' => $this->handleHelp($chatId, $user),
                 'menu', 'cancel', 'back' => $this->handleReplyMenu($chatId, $user),
                 'vi' => $this->handleWallet($chatId, $user),
-                'don' => $this->handleOrders($chatId, $user),
+                'don' => $this->handleOrders($chatId, $user, $parsedCommand['args']),
+                'giaodich' => $this->handleFinanceHistory($chatId, $user, false, $parsedCommand['args']),
+                'lenhrut' => $this->handleFinanceHistory($chatId, $user, true, $parsedCommand['args']),
                 'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
                 'lichsu' => $this->handleRecentLinks($chatId, $user),
                 'deal' => $this->handleDeals($chatId, $user, $parsedCommand['args']),
@@ -731,6 +735,7 @@ class TelegramBotService
     {
         match ($action) {
             'orders' => $this->handleOrders($chatId, $user),
+            'wallet' => $this->handleWallet($chatId, $user),
             'deals' => $this->handleDeals($chatId, $user, ''),
             'history' => $this->handleRecentLinks($chatId, $user),
             'vouchers' => $this->handleShoppingVouchers($chatId),
@@ -837,6 +842,7 @@ class TelegramBotService
 
     private function handleWallet(int|string $chatId, User $user): void
     {
+        $user = app(WalletHistoryService::class)->balanceSnapshot($user);
         $settings = AppSetting::current();
         $eligibility = $this->walletService->getWithdrawalEligibility($user);
 
@@ -854,12 +860,16 @@ class TelegramBotService
         $text = "💰 <b>Ví hoàn tiền của bạn</b>\n\n"
             ."• Chờ duyệt: <b>{$pendingFmt}</b>\n"
             ."• Khả dụng: <b>{$availableFmt}</b>\n"
+            ."• Đang rút: <b>{$this->formatVnd((int) $user->held_balance)}</b>\n"
             ."{$tierLine}\n"
             ."• Mã theo dõi: <code>{$user->trackingCode()}</code>\n\n"
             .$statusLine;
 
         $this->sendMessage($chatId, $text, [
-            [['text' => '💰 Xem ví & Rút tiền', 'url' => $this->appUrl('/wallet')]],
+            [app(TelegramConversation::class)->available()
+                ? ['text' => 'Mở ví', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=wallet')]]
+                : ['text' => '💰 Xem ví & Rút tiền', 'url' => $this->appUrl('/wallet')]],
+            [['text' => 'Giao dịch ví', 'callback_data' => 'nav:ledger'], ['text' => 'Lệnh rút', 'callback_data' => 'nav:withdrawals']],
             [
                 ['text' => '📦 Đơn hàng', 'callback_data' => 'nav:orders'],
                 ['text' => '🔄 Làm mới', 'callback_data' => 'nav:wallet'],
@@ -867,64 +877,53 @@ class TelegramBotService
         ]);
     }
 
-    private function handleOrders(int|string $chatId, User $user): void
+    private function handleOrders(int|string $chatId, User $user, string $args = ''): void
     {
-        $settings = AppSetting::current();
-        $orders = CashbackOrder::query()
-            ->where('user_id', $user->id)
-            ->orderByDesc('ordered_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get();
-
-        $reconciledAt = $settings->last_reconciled_at !== null
-            ? $settings->last_reconciled_at->copy()->timezone(config('app.timezone', 'UTC'))->format('H:i d/m/Y')
+        $query = mb_substr(trim($args), 0, 100);
+        $finance = app(TelegramFinanceReadService::class);
+        $data = $finance->orders($user, Request::create('/', 'GET', ['q' => $query]), 5);
+        $reconciledAt = $data['last_reconciled_at'] !== null
+            ? Carbon::parse($data['last_reconciled_at'])->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y')
             : 'Chưa có kỳ đối soát';
-
-        if ($orders->isEmpty()) {
-            $this->sendMessage(
-                $chatId,
-                "📦 <b>Đơn hàng hoàn tiền gần đây</b>\n\n"
-                ."Bạn chưa có đơn hàng hoàn tiền nào được ghi nhận.\n"
-                ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n"
-                ."• Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
-                .'Hãy dán link sản phẩm Shopee vào đây và đặt hàng qua nút <b>🛒 Mở Shopee mua ngay</b> nhé!',
-                [
-                    [['text' => '📦 Xem trang Đơn hàng', 'url' => $this->appUrl('/orders')]],
-                ]
-            );
-
-            return;
+        $button = app(TelegramConversation::class)->available()
+            ? ['text' => 'Mở danh sách đơn hàng', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=orders')]]
+            : ['text' => '📦 Xem tất cả đơn hàng', 'url' => $this->appUrl('/orders')];
+        $lines = ['<b>Đơn hàng hoàn tiền gần đây</b>'];
+        if ($data['items'] === []) {
+            $lines[] = $query === '' ? 'Bạn chưa có đơn hàng hoàn tiền nào được ghi nhận.' : 'Không có đơn hàng phù hợp.';
+            $lines[] = 'Mã theo dõi của bạn: <code>'.$this->escapeHtml($user->trackingCode()).'</code>';
         }
-
-        $lines = ["📦 <b>5 đơn hàng hoàn tiền gần nhất</b>\n"];
-
-        foreach ($orders as $order) {
-            $emoji = $this->payoutStatusEmoji($order->payout_status);
-            $label = $this->escapeHtml($order->payoutStatusLabel());
-            $itemTitle = trim((string) ($order->item_name ?? ''));
-            if ($itemTitle === '') {
-                $itemTitle = $order->item_id ? "Sản phẩm #{$order->item_id}" : "Đơn #{$order->order_id}";
-            }
-            if (mb_strlen($itemTitle) > 60) {
-                $itemTitle = mb_substr($itemTitle, 0, 57).'...';
-            }
-
-            $itemEsc = $this->escapeHtml($itemTitle);
-            $orderIdEsc = $this->escapeHtml($order->order_id);
-            $cashbackFmt = $this->formatVnd((int) $order->cashback_amount_vnd);
-            $clawbackTag = $order->has_clawback ? ' ⚠️ <i>Truy thu</i>' : '';
-
-            $lines[] = "{$emoji} <b>{$label}</b> — <b>{$cashbackFmt}</b>{$clawbackTag}\n"
-                ."   {$itemEsc}\n"
-                ."   Mã đơn: <code>{$orderIdEsc}</code>";
+        foreach ($data['items'] as $order) {
+            $label = count($order['statuses']) > 1 ? 'Nhiều trạng thái' : ($order['statuses'][0]['label'] ?? 'Chưa xác định');
+            $name = mb_substr($order['name'], 0, 60);
+            $lines[] = '<b>'.$this->escapeHtml($label).'</b> — <b>'.$this->formatVnd($order['cashback'])."</b>\n"
+                .$this->escapeHtml($name).($order['item_count'] > 1 ? ' (+'.($order['item_count'] - 1).' sản phẩm)' : '')."\n"
+                .'Mã đơn: <code>'.$this->escapeHtml($order['order_id']).'</code>';
         }
+        $lines[] = 'Cập nhật đối soát lúc: <i>'.$this->escapeHtml($reconciledAt).'</i>';
+        $lines[] = 'Dùng /don kèm mã đơn hoặc tên sản phẩm để tìm nhanh.';
+        $this->sendMessage($chatId, implode("\n\n", $lines), [[$button]]);
+    }
 
-        $lines[] = "\n🕒 Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>";
-
-        $this->sendMessage($chatId, implode("\n", $lines), [
-            [['text' => '📦 Xem tất cả đơn hàng', 'url' => $this->appUrl('/orders')]],
-        ]);
+    private function handleFinanceHistory(int|string $chatId, User $user, bool $withdrawals, string $args = ''): void
+    {
+        $data = app(TelegramFinanceReadService::class)->ledger($user, Request::create('/', 'GET', [
+            'tab' => $withdrawals ? 'withdrawals' : 'ledger', 'q' => mb_substr(trim($args), 0, 100),
+        ]));
+        $lines = [$withdrawals ? '<b>Lệnh rút tiền gần đây</b>' : '<b>Giao dịch ví gần đây</b>'];
+        foreach (array_slice($data['items'], 0, 5) as $item) {
+            $lines[] = $this->escapeHtml($item['label']).' — <b>'.$this->formatVnd($item['amount']).'</b>'
+                .($withdrawals ? "\nMã lệnh: <code>".$this->escapeHtml($item['code']).'</code>' : "\n".($item['is_transfer'] ? 'Chờ duyệt → Khả dụng' : ($item['bucket'] === 'available' ? 'Ví khả dụng' : 'Ví chờ duyệt')).($item['reference'] ? ' · '.$this->escapeHtml($item['reference']) : ''))
+                ."\n".($item['created_at'] ? Carbon::parse($item['created_at'])->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') : 'Chưa có thời gian');
+        }
+        if (count($lines) === 1) {
+            $lines[] = 'Chưa có giao dịch phù hợp.';
+        }
+        $section = $withdrawals ? 'withdrawals' : 'ledger';
+        $button = app(TelegramConversation::class)->available()
+            ? ['text' => 'Xem lịch sử đầy đủ', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=wallet&section='.$section)]]
+            : ['text' => 'Xem lịch sử đầy đủ', 'url' => $this->appUrl('/wallet?tab='.$section)];
+        $this->sendMessage($chatId, implode("\n\n", $lines), [[$button]]);
     }
 
     private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void
@@ -1120,7 +1119,7 @@ class TelegramBotService
             $conversation = app(TelegramConversation::class);
             if ($conversation->available()
                 && is_int($message['message_id'] ?? null)
-                && preg_match('/\Atf:([a-f0-9]{16}):(home|shop|wallet|orders|deals|vouchers|history|withdraw|account|support|accept|run_orders|run_deals|run_history|run_vouchers|run_withdraw|run_account|run_support)\z/', $data, $matches)) {
+                && preg_match('/\Atf:([a-f0-9]{16}):(home|shop|wallet|orders|deals|vouchers|history|withdraw|account|support|accept|run_orders|run_wallet|run_deals|run_history|run_vouchers|run_withdraw|run_account|run_support)\z/', $data, $matches)) {
                 $conversation->callback($this, $chatId, $user, $callbackId, $message['message_id'], $matches[1], $matches[2]);
             } else {
                 $this->answerCallbackQuery($callbackId, 'Menu không còn khả dụng.');
@@ -1178,6 +1177,13 @@ class TelegramBotService
         if ($data === 'nav:orders') {
             $this->answerCallbackQuery($callbackId, 'Đang tải đơn hàng...');
             $this->handleOrders($chatId, $user);
+
+            return;
+        }
+
+        if ($data === 'nav:ledger' || $data === 'nav:withdrawals') {
+            $this->answerCallbackQuery($callbackId);
+            $this->handleFinanceHistory($chatId, $user, $data === 'nav:withdrawals');
 
             return;
         }
@@ -2100,18 +2106,6 @@ class TelegramBotService
         $progress = (int) $eligibility['progress_percent'];
 
         return "📈 Tiến độ mở khóa rút tiền: <b>{$progress}%</b> (cần thêm <b>{$shortfallFmt}</b> khả dụng).";
-    }
-
-    private function payoutStatusEmoji(string $status): string
-    {
-        return match ($status) {
-            CashbackOrder::PAYOUT_PENDING => '🟡',
-            CashbackOrder::PAYOUT_READY => '🔵',
-            CashbackOrder::PAYOUT_UNLOCKED => '🟢',
-            CashbackOrder::PAYOUT_CANCELLED => '⚪',
-            CashbackOrder::PAYOUT_CLAWBACK => '🔴',
-            default => '▫️',
-        };
     }
 
     private function buildSupportHint(AppSetting $settings): string

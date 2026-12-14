@@ -17,6 +17,13 @@ class WalletHistoryService
 
     public const STATUSES = ['all' => 'Tất cả trạng thái', 'pending' => 'Chờ duyệt', 'paid' => 'Đã chuyển khoản', 'rejected' => 'Đã từ chối'];
 
+    public function balanceSnapshot(User $user): User
+    {
+        return User::query()->whereKey($user->id)
+            ->withSum(['withdrawals as held_balance' => fn ($q) => $q->where('status', Withdrawal::STATUS_PENDING)], 'amount_vnd')
+            ->firstOrFail();
+    }
+
     public function filters(Request $request): array
     {
         $string = fn (string $key, string $default = ''): string => is_string($request->query($key)) ? trim($request->query($key)) : $default;

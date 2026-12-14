@@ -7,6 +7,7 @@ use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\TelegramAccountService;
 use App\Services\TelegramMiniAppInitData;
+use App\Services\WalletHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -105,11 +106,14 @@ class TelegramMiniAppController extends Controller
     /** @return array<string, mixed> */
     private function accountData(User $user): array
     {
+        $user = app(WalletHistoryService::class)->balanceSnapshot($user);
+
         return [
             'name' => $user->name,
             'member_code' => $user->trackingCode(),
             'available_balance' => (int) $user->available_balance,
             'pending_balance' => (int) $user->pending_balance,
+            'held_balance' => (int) $user->held_balance,
             'email_verified' => $user->email_verified_at !== null,
             'web_linked' => $user->google_id !== null || ($user->email_verified_at !== null && $user->password !== null),
             'terms_accepted' => LegalDocument::hasAccepted($user),

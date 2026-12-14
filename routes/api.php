@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ShopeeWorkerPairController;
+use App\Http\Controllers\TelegramFinanceController;
 use App\Http\Controllers\TelegramMiniAppController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\RequireTelegramMiniAppSession;
@@ -14,6 +15,14 @@ Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(functi
     Route::post('/session', [TelegramMiniAppController::class, 'launch'])->middleware('throttle:20,1,telegram-mini-launch')->name('launch');
     Route::middleware(RequireTelegramMiniAppSession::class)->group(function (): void {
         Route::prefix('shopping')->name('shopping.')->group(base_path('routes/shopping.php'));
+        Route::prefix('finance')->name('finance.')->middleware('throttle:90,1,telegram-finance')->group(function (): void {
+            Route::get('/wallet', [TelegramFinanceController::class, 'wallet'])->name('wallet');
+            Route::get('/orders', [TelegramFinanceController::class, 'orders'])->name('orders');
+            Route::get('/orders/detail', [TelegramFinanceController::class, 'order'])->name('order');
+            Route::get('/ledger', [TelegramFinanceController::class, 'ledger'])->name('ledger');
+            Route::get('/ledger/{id}', [TelegramFinanceController::class, 'transaction'])->where('id', '[1-9][0-9]{0,17}')->name('transaction');
+            Route::get('/withdrawals/{id}', [TelegramFinanceController::class, 'withdrawal'])->where('id', '[1-9][0-9]{0,17}')->name('withdrawal');
+        });
         Route::get('/account', [TelegramMiniAppController::class, 'account'])->middleware('throttle:90,1,telegram-mini-account')->name('account');
         Route::get('/terms', [TelegramMiniAppController::class, 'terms'])->middleware('throttle:30,1,telegram-mini-terms')->name('terms');
         Route::post('/terms', [TelegramMiniAppController::class, 'acceptTerms'])->middleware('throttle:10,1,telegram-mini-accept')->name('accept');

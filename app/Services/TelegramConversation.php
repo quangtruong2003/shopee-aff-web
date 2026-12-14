@@ -97,8 +97,10 @@ class TelegramConversation
         $version = bin2hex(random_bytes(8));
         $button = static fn (string $text, string $target): array => ['text' => $text, 'callback_data' => 'tf:'.$version.':'.$target];
         $app = fn (string $text, string $tab): array => ['text' => $text, 'web_app' => ['url' => $this->url($tab)]];
+        $user = app(WalletHistoryService::class)->balanceSnapshot($user);
         $balance = number_format((int) $user->available_balance, 0, ',', '.').' đ';
         $pending = number_format((int) $user->pending_balance, 0, ',', '.').' đ';
+        $held = number_format((int) $user->held_balance, 0, ',', '.').' đ';
         $name = htmlspecialchars($user->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $brand = htmlspecialchars(AppSetting::current()->brand_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -112,7 +114,7 @@ class TelegramConversation
                 ."Vui lòng đọc và chấp thuận điều khoản sử dụng (v{$terms->version}).";
             $keyboard = [[$app('Đọc điều khoản', 'terms')], [$button('Đồng ý và bắt đầu', 'accept')]];
         } elseif ($screen === 'home') {
-            $text = "<b>Chào {$name}</b>\n\nSố dư khả dụng: <b>{$balance}</b>\nChờ duyệt: {$pending}\n\nGửi link Shopee bất kỳ lúc nào để nhận link hoàn tiền.";
+            $text = "<b>Chào {$name}</b>\n\nSố dư khả dụng: <b>{$balance}</b>\nChờ duyệt: {$pending}\nĐang rút: {$held}\n\nGửi link Shopee bất kỳ lúc nào để nhận link hoàn tiền.";
             $keyboard = [
                 [$app('Mở ứng dụng', 'home')],
                 [$button('Đổi link', 'shop'), $button('Ví tiền', 'wallet')],
@@ -124,7 +126,7 @@ class TelegramConversation
         } else {
             [$text, $keyboard] = match ($screen) {
                 'shop' => ["<b>Đổi link hoàn tiền</b>\n\nSao chép đường dẫn sản phẩm từ Shopee rồi gửi trực tiếp vào chat này.", [[$app('Đổi link trong ứng dụng', 'explore')]]],
-                'wallet' => ["<b>Ví tiền</b>\n\nKhả dụng: <b>{$balance}</b>\nChờ duyệt: {$pending}", [[$app('Mở ví', 'wallet')]]],
+                'wallet' => ["<b>Ví tiền</b>\n\nKhả dụng: <b>{$balance}</b>\nChờ duyệt: {$pending}\nĐang rút: {$held}", [[$app('Mở ví', 'wallet')]]],
                 'orders' => ["<b>Đơn hàng</b>\n\nDùng /don để xem các đơn gần đây và kết quả đối soát.", [[$app('Mở đơn hàng', 'orders')]]],
                 'deals' => ["<b>Săn deal</b>\n\nDùng /deal hoặc /deal kèm từ khóa để tìm sản phẩm.", [[$app('Khám phá', 'explore&section=deals')]]],
                 'vouchers' => ["<b>Voucher</b>\n\nXem mã voucher tham khảo, kiểm tra điều kiện trên Shopee.", [[$app('Xem voucher', 'explore&section=vouchers')]]],
@@ -136,6 +138,7 @@ class TelegramConversation
             };
             $actionLabel = match ($screen) {
                 'orders' => 'Xem đơn gần đây',
+                'wallet' => 'Xem ví và giao dịch trong chat',
                 'deals' => 'Xem deal nổi bật',
                 'vouchers' => 'Xem voucher trong chat',
                 'history' => 'Xem lịch sử link',
