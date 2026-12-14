@@ -70,6 +70,63 @@ class SeoExpansionTest extends TestCase
         $this->get('https://hoantienshopee.online/sitemap-products.xml')->assertOk()->assertSee($p->publicSlug())->assertDontSee('999999999');
     }
 
+    public function test_invalid_price_history_is_not_linked_or_indexed(): void
+    {
+        $product = ProductSeoSnapshot::factory()->create(['price_points' => [now()->toDateString() => 100000]]);
+        $url = 'https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug();
+        $this->get($url)->assertNotFound();
+        $this->get('https://hoantienshopee.online/lich-su-gia-shopee')->assertOk()->assertDontSee($url);
+        $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()->assertDontSee('sitemap-products.xml');
+        $this->assertFalse($product->isEligibleForSeo());
+    }
+
+    public function test_price_catalog_pagination_is_crawlable_and_self_canonical(): void
+    {
+        ProductSeoSnapshot::factory()->count(51)->create();
+        $url = 'https://hoantienshopee.online/lich-su-gia-shopee';
+        $this->get($url)->assertOk()->assertSee('?page=2');
+        $this->get($url.'?page=2')->assertOk()->assertHeaderMissing('X-Robots-Tag')
+            ->assertSee('rel="canonical" href="'.$url.'?page=2"', false);
+        $this->get($url.'?page=3')->assertNotFound();
+        $this->get($url.'?page[]=1')->assertNotFound();
+        $this->assertDatabaseCount('converted_links', 0);
+    }
+
+    public function test_product_discovery_rotates_offer_pages_within_request_budget(): void
+    {
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'SEO_TEST_KEY']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://data.addlivetag.com/offers/product-offer.php*' => fn ($request) => Http::response([
+                'status' => 'success',
+                'hasNextPage' => (int) $request['page'] === 1,
+                'products' => [['itemId' => (int) $request['page'] + 100000, 'shopId' => 123456, 'name' => 'Sản phẩm xác minh', 'price' => 180000]],
+            ]),
+            'https://data.addlivetag.com/price-tracking/history.php*' => Http::response([
+                'items' => [[
+                    'status' => 'success',
+                    'price' => ['chart' => ['labels' => [now()->subDays(2)->toDateString(), now()->subDay()->toDateString()], 'price' => [200000, 180000]]],
+                ]],
+            ]),
+        ]);
+        $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
+        $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
+        $this->assertDatabaseHas('product_seo_snapshots', ['item_id' => '100001']);
+        $this->assertDatabaseHas('product_seo_snapshots', ['item_id' => '100002']);
+        Http::assertSentCount(4);
+    }
+
+    public function test_keyword_catalog_maps_unique_terms_to_real_public_routes(): void
+    {
+        $clusters = config('seo-keywords');
+        $terms = collect($clusters)->flatMap(fn (array $cluster): array => $cluster['terms']);
+        $this->assertGreaterThanOrEqual(100, $terms->count());
+        $this->assertCount($terms->count(), $terms->map(fn (string $term): string => mb_strtolower($term))->unique());
+        foreach ($clusters as $cluster) {
+            $this->assertArrayHasKey($cluster['route'], config('seo.pages'));
+        }
+    }
+
     public function test_admin_can_access_seo_center_and_non_admin_cannot(): void
     {
         $this->actingAs(User::factory()->create(['is_admin' => false]), 'admin')->get('/admin/seo-center')->assertForbidden();
@@ -220,13 +277,14 @@ class SeoExpansionTest extends TestCase
     public function test_deploy_article_seeder_is_idempotent_and_never_overwrites_reviewed_content(): void
     {
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
-        $this->assertDatabaseCount('articles', 20);
+        $this->assertDatabaseCount('articles', 24);
         $this->assertDatabaseCount('article_categories', 3);
+        $this->assertDatabaseHas('articles', ['slug' => 'check-gia-shopee-bang-link-rut-gon', 'status' => 'draft', 'reviewed' => false]);
         $this->assertSame(0, Article::query()->publiclyVisible()->count());
         $article = Article::query()->where('slug', 'cach-tao-link-hoan-tien-shopee')->firstOrFail();
         $article->update(['title' => 'Tiêu đề do quản trị chỉnh sửa', 'status' => 'published', 'reviewed' => true, 'published_at' => now()->subMinute()]);
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
-        $this->assertDatabaseCount('articles', 20);
+        $this->assertDatabaseCount('articles', 24);
         $this->assertSame('Tiêu đề do quản trị chỉnh sửa', $article->fresh()->title);
         $this->assertSame(1, Article::query()->publiclyVisible()->count());
     }

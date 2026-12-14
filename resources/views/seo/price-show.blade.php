@@ -15,6 +15,7 @@
         <p class="page-description">Nguồn dữ liệu: AddLiveTag. Đồng bộ <time datetime="{{ $product->observed_at->toIso8601String() }}">{{ $product->observed_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</time>. Không phải giá trực tiếp tại thời điểm thanh toán.</p>
     </header>
     @php($points = $product->price_points)
+    <p class="legal-panel">Giá tại mốc gần nhất ({{ $summary['last'] }}): <strong>{{ number_format($summary['latest'],0,',','.') }}đ</strong>. So sánh {{ $summary['count'] }} mốc giá thực tế trước khi mua; dữ liệu không phải giá thanh toán trực tiếp.</p>
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="legal-panel space-y-2"><dt class="text-sm text-[var(--muted-foreground)]">Thấp nhất ghi nhận</dt><dd class="text-xl font-semibold tabular-nums">{{ number_format($summary['min'],0,',','.') }}đ</dd></div>
         <div class="legal-panel space-y-2"><dt class="text-sm text-[var(--muted-foreground)]">Cao nhất ghi nhận</dt><dd class="text-xl font-semibold tabular-nums">{{ number_format($summary['max'],0,',','.') }}đ</dd></div>
@@ -42,7 +43,8 @@
     </div>
     <p class="page-description">Giá ghi nhận không bao gồm mọi voucher, phí vận chuyển hoặc thay đổi phân loại. Kiểm tra giá cuối cùng trước khi đặt hàng.</p>
     <div class="flex flex-wrap gap-2">
-        <a class="btn btn-primary" href="{{ route('deals.go',['item_id'=>$product->item_id,'shop_id'=>$product->shop_id]) }}" target="_blank" rel="sponsored nofollow noopener">Xem trên Shopee</a>
+        <a class="btn btn-primary" href="{{ route('converter.index', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Tạo link hoàn tiền</a>
+        <a class="btn btn-secondary" href="https://shopee.vn/product/{{ $product->shop_id }}/{{ $product->item_id }}" target="_blank" rel="nofollow noopener">Xem sản phẩm trên Shopee</a>
         <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tìm voucher</a>
     </div>
 </article>
