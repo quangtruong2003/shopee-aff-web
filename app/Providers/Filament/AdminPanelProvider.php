@@ -6,7 +6,6 @@ use App\Filament\Auth\AdminLogin;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Controllers\AdminRecordSearchController;
-use App\Http\Controllers\ShopeeMobileLinkDiagnosticController;
 use App\Http\Controllers\ShopeeWorkerConsoleController;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Support\PublicAsset;
@@ -50,10 +49,6 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->authenticatedRoutes(function (): void {
-                Route::get('shopee-mobile-link-diagnostic', [ShopeeMobileLinkDiagnosticController::class, 'show'])
-                    ->middleware('throttle:20,1,shopee-mobile-diagnostic')->name('shopee-mobile-link-diagnostic.show');
-                Route::get('shopee-mobile-link-diagnostic/open/{run}', [ShopeeMobileLinkDiagnosticController::class, 'open'])
-                    ->where('run', '[a-f0-9]{24}')->middleware('throttle:20,1,shopee-mobile-diagnostic-open')->name('shopee-mobile-link-diagnostic.open');
                 Route::get('shopee-worker-console', [ShopeeWorkerConsoleController::class, 'show'])
                     ->name('shopee-worker-console.show');
                 Route::get('shopee-worker-console/authorize', [ShopeeWorkerConsoleController::class, 'authorizeSocket'])
