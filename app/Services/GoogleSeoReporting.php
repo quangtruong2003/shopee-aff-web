@@ -115,7 +115,7 @@ class GoogleSeoReporting
         $url = 'https://www.googleapis.com/webmasters/v3/sites/'.rawurlencode($property).'/searchAnalytics/query';
         $period = ['startDate' => $start, 'endDate' => $end, 'type' => 'web', 'dataState' => 'final'];
         $totals = $this->post($token, $url, $period)['rows'][0] ?? [];
-        $queries = $this->post($token, $url, $period + ['dimensions' => ['query'], 'rowLimit' => 50])['rows'] ?? [];
+        $queries = $this->post($token, $url, $period + ['dimensions' => ['query'], 'rowLimit' => 250])['rows'] ?? [];
         $rows = [];
         foreach ($queries as $row) {
             if (is_string($row['keys'][0] ?? null)) {
@@ -123,19 +123,23 @@ class GoogleSeoReporting
             }
         }
 
-        $inspection = null;
-        try {
-            $index = $this->post($token, 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', [
-                'inspectionUrl' => rtrim(config('seo.origin'), '/').'/',
-                'siteUrl' => $property,
-                'languageCode' => 'vi-VN',
-            ])['inspectionResult']['indexStatusResult'] ?? [];
-            $inspection = array_intersect_key($index, array_flip(['verdict', 'coverageState', 'robotsTxtState', 'indexingState', 'pageFetchState', 'lastCrawlTime', 'googleCanonical', 'userCanonical']));
-        } catch (Throwable) {
-            // Search performance can still be available if URL Inspection is restricted.
+        $inspections = [];
+        foreach (SeoHealthMonitor::CORE_PATHS as $path) {
+            $inspectionUrl = rtrim(config('seo.origin'), '/').$path;
+            try {
+                $index = $this->post($token, 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', [
+                    'inspectionUrl' => $inspectionUrl,
+                    'siteUrl' => $property,
+                    'languageCode' => 'vi-VN',
+                ])['inspectionResult']['indexStatusResult'] ?? [];
+                $inspections[$path] = array_intersect_key($index, array_flip(['verdict', 'coverageState', 'robotsTxtState', 'indexingState', 'pageFetchState', 'lastCrawlTime', 'googleCanonical', 'userCanonical']));
+            } catch (Throwable) {
+                // Unavailable inspection is not a negative index verdict.
+                $inspections[$path] = null;
+            }
         }
 
-        return ['totals' => $this->metrics($totals), 'queries' => $rows, 'inspection' => $inspection];
+        return ['totals' => $this->metrics($totals), 'queries' => $rows, 'inspection' => $inspections['/'], 'inspections' => $inspections];
     }
 
     private function metrics(array $row): array
