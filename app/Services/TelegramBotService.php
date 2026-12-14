@@ -85,7 +85,7 @@ class TelegramBotService
 
         if ($parsedCommand !== null) {
             match ($parsedCommand['command']) {
-                'start' => $this->handleStart($chatId, $user),
+                'start' => $parsedCommand['args'] === 'web' ? $this->handleWebMagicLogin($chatId, $user) : $this->handleStart($chatId, $user),
                 'help' => $this->handleHelp($chatId, $user),
                 'menu' => $this->handleReplyMenu($chatId, $user),
                 'vi' => $this->handleWallet($chatId, $user),

@@ -93,27 +93,54 @@ test('footer adapts to viewport and auth layout without hiding legal links', asy
     await page.setViewportSize(original);
 });
 
-test('social login renders one Telegram action and recovers when the widget fails', async ({ page }) => {
+test('social login keeps Telegram stable and loads the widget only on desktop activation', async ({ page }, testInfo) => {
     let widgetRequests = 0;
+    let failWidget = false;
     await page.route('https://telegram.org/js/telegram-widget.js*', async route => {
         widgetRequests++;
-        await route.abort();
+        if (failWidget) return route.abort();
+        await route.fulfill({ contentType: 'application/javascript', body: "document.currentScript.parentElement.append(document.createElement('iframe'));" });
     });
+    await page.route('https://t.me/**', route => route.fulfill({ contentType: 'text/plain', body: 'Telegram app link' }));
+    const mobile = testInfo.project.name !== 'desktop';
     for (const path of ['/login', '/register']) {
+        failWidget = path === '/register';
         const before = widgetRequests;
         await page.goto(path);
         const main = page.locator('main');
         const google = main.locator('.auth-google');
         const telegram = main.locator('.auth-telegram-trigger');
+        const panel = main.locator('[data-telegram-panel]');
         await expect(google).toBeVisible();
         await expect(telegram).toBeVisible();
-        await expect(main.locator('[data-telegram-widget]')).toBeHidden();
-        await expect(main.locator('.auth-telegram-panel')).toHaveCount(0);
-        await expect(telegram).toHaveAttribute('href', /https:\/\/t\.me\//);
+        await expect(panel).toBeHidden();
+        await expect(telegram).toHaveAttribute('href', 'https://t.me/BrowserFixtureBot?start=web');
         const first = await google.boundingBox();
         const second = await telegram.boundingBox();
         expect(Math.abs(first.width - second.width)).toBeLessThan(1);
         expect(Math.abs(first.height - second.height)).toBeLessThan(1);
+        expect(widgetRequests).toBe(before);
+        await telegram.click();
+        if (mobile) {
+            await expect(page).toHaveURL('https://t.me/BrowserFixtureBot?start=web');
+            expect(widgetRequests).toBe(before);
+            continue;
+        }
+        await expect(panel).toBeVisible();
+        await expect(telegram).toHaveAttribute('aria-expanded', 'true');
+        if (failWidget) {
+            await expect(main.locator('[data-telegram-fallback]')).toBeVisible();
+            await expect(main.getByRole('link', { name: 'Mở Bot Telegram' })).toHaveAttribute('href', 'https://t.me/BrowserFixtureBot?start=web');
+        } else {
+            await expect(panel.locator('iframe')).toHaveCount(1);
+            await expect(panel.locator('[data-telegram-status]')).toBeHidden();
+        }
+        await expect(telegram).toBeVisible();
+        expect(widgetRequests).toBe(before + 1);
+        await telegram.click();
+        await expect(panel).toBeHidden();
+        await telegram.click();
+        await expect(panel).toBeVisible();
         expect(widgetRequests).toBe(before + 1);
     }
 });
