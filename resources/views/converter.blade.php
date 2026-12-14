@@ -16,7 +16,7 @@
         <header class="sp-conv-hero">
             <div class="sp-conv-hero-copy">
                 <h1 class="page-title">Đổi link Shopee</h1>
-                <p class="sp-conv-subtitle">Hoàn Tiền Shopee Online — dán link sản phẩm, kiểm tra giá và tạo link mua sắm hoàn tiền.</p>
+                <p class="sp-conv-subtitle">Dán link sản phẩm, mua sắm và nhận hoàn tiền.</p>
             </div>
         </header>
 
@@ -118,9 +118,10 @@
             </section>
         @endauth
 
+        @include('partials.converter-guide-sections', ['converterSettings' => $appSetting])
         <section class="sp-panel-card space-y-3" aria-labelledby="shopping-tools-heading">
             <h2 class="section-title" id="shopping-tools-heading">Công cụ mua sắm Shopee</h2>
-            <p>Tra cứu miễn phí trước khi quyết định mua. Đây là nền tảng độc lập, không phải website chính thức của Shopee.</p>
+            <p>Hoàn Tiền Shopee Online cung cấp công cụ tra cứu miễn phí trước khi quyết định mua. Đây là nền tảng độc lập, không phải website chính thức của Shopee.</p>
             <div class="flex flex-wrap gap-3">
                 <a class="btn btn-secondary" href="{{ route('seo.check-price') }}">Check giá Shopee</a>
                 <a class="btn btn-secondary" href="{{ route('seo.check-cashback') }}">Check hoàn tiền Shopee</a>
@@ -128,6 +129,5 @@
                 <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Voucher Shopee</a>
             </div>
         </section>
-        @include('partials.converter-guide-sections', ['converterSettings' => $appSetting])
     </div>
 @endsection
