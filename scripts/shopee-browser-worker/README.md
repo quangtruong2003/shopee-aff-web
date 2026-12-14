@@ -51,3 +51,30 @@ or eligibility; those require real-device and official report verification.
 The worker is a single-job synchronous companion; if it is offline, busy or
 incompatible, the existing affiliate fallback remains available. Generic
 campaign/voucher URLs keep their separate flow.
+
+
+## LG Termux server (production preferred)
+
+The LG provider uses the same shared form detection and Laravel redirect
+verification, but Puppeteer Core 26.1.0 controls native Termux Chromium via
+private inherited pipes, not a remote-debugging TCP listener. The Android
+version of Node cannot import upstream Playwright. Use the official Termux
+repositories to install Chromium, Node, termux-x11-nightly and xorg-xauth.
+Install the official Termux:X11 Android companion APK through Android's package
+installer (https://github.com/termux/termux-x11/releases/tag/nightly).
+No Ubuntu/desktop environment, VNC port, or Windows profile transfer is needed.
+
+On the server run the repository ops/install-lg-browser-worker.sh script
+with the absolute path to the worker source directory; it provisions a
+private persistent runtime and a runit service. The service starts without a
+browser until the admin requests connection, and restores its own session on
+restart. The Admin button targets LG if provisioned, opens the Shopee session
+on LG, and retains the prior provider until a validated diagnostic succeeds.
+Use AnyDesk to open Termux:X11 and authenticate directly with Shopee.
+Do not share the private storage, profile, X authority or worker token.
+The local token is only used by Laravel and the local worker at 127.0.0.1:8767.
+
+Production deploys ship the worker code and update the existing service when
+the runtime changes. Keep Android battery optimization disabled for Termux
+and Termux:X11 and keep the Termux service supervisor running. Actual LG
+login and a live short-link diagnostic are required before cutover.

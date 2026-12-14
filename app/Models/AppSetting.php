@@ -35,6 +35,7 @@ use Throwable;
     'shopee_shortlink_enabled',
     'shopee_shortlink_aff_id',
     'shopee_browser_worker_token',
+    'shopee_browser_worker_location',
     'default_cashback_rate',
     'auto_unlock_completed',
     'first_withdrawal_min_vnd',

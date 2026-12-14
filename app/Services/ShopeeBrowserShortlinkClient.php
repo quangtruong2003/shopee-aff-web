@@ -17,12 +17,37 @@ class ShopeeBrowserShortlinkClient
 
     public const DIAGNOSTIC_KEY = 'shopee.browser.worker.connection_diagnostic';
 
+    public function provider(): string
+    {
+        return AppSetting::current()->shopee_browser_worker_location === 'lg' ? 'lg' : 'windows';
+    }
+
+    public function lgAvailable(): bool
+    {
+        return $this->lgToken() !== '';
+    }
+
+    public function connectLg(string $affiliateId): bool
+    {
+        if (! $this->lgAvailable() || ! preg_match('/^[0-9]{5,20}$/D', $affiliateId)) {
+            return false;
+        }
+        try {
+            $response = Http::acceptJson()->withToken($this->lgToken())->withoutRedirecting()
+                ->connectTimeout(1)->timeout(3)->post('http://127.0.0.1:8767/v1/connect', ['affiliate_id' => $affiliateId]);
+
+            return $response->successful() && $response->json('ok') === true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     public function enabled(): bool
     {
         if (! $this->configured()) {
             return false;
         }
-        if ($this->storedToken() === '' && ! config('shopee.browser_shortlink.activation_required')) {
+        if ($this->provider() === 'windows' && $this->storedToken() === '' && ! config('shopee.browser_shortlink.activation_required')) {
             return true;
         }
 
@@ -31,25 +56,26 @@ class ShopeeBrowserShortlinkClient
         return $account !== null && Cache::get(self::ACTIVE_KEY) === (string) $account->affiliate_id;
     }
 
-    public function health(): string
+    public function health(?string $provider = null): string
     {
-        if (! $this->configured()) {
+        $provider ??= $this->provider();
+        if (! $this->configured($provider)) {
             return 'not_configured';
         }
-        [$url, $token] = $this->connection();
-        if ($url !== 'http://127.0.0.1:8766' || strlen($token) < 32) {
+        [$url, $token] = $this->connection($provider);
+        if ($url !== ($provider === 'lg' ? 'http://127.0.0.1:8767' : 'http://127.0.0.1:8766') || strlen($token) < 32) {
             return 'not_configured';
         }
         try {
             $response = Http::acceptJson()->withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(2)->get($url.'/health');
             $status = $response->json('status');
-            if (in_array($status, ['login_required', 'account_mismatch', 'unsupported_form', 'operator_required', 'connecting', 'busy'], true)) {
+            if (in_array($status, ['login_required', 'account_mismatch', 'unsupported_form', 'operator_required', 'connecting', 'busy', 'display_required', 'idle'], true)) {
                 return $status;
             }
             if ($response->successful() && $response->json('ok') === true && $response->json('busy') === false) {
                 $account = AffiliateAccount::active();
 
-                return $account && $response->json('affiliate_id') === (string) $account->affiliate_id ? 'ready' : 'account_mismatch';
+                return $account && $response->json('affiliate_id') === (string) $account->affiliate_id && ($provider !== 'lg' || $response->json('location') === 'lg') ? 'ready' : 'account_mismatch';
             }
 
             return 'not_ready';
@@ -58,13 +84,14 @@ class ShopeeBrowserShortlinkClient
         }
     }
 
-    public function create(string $productUrl, string $affiliateId, array $subIds, bool $diagnostic = false): ?string
+    public function create(string $productUrl, string $affiliateId, array $subIds, bool $diagnostic = false, ?string $provider = null): ?string
     {
-        if (! $this->enabled() && ! ($diagnostic && $this->configured())) {
+        $provider ??= $this->provider();
+        if ((! $diagnostic && ($provider !== $this->provider() || ! $this->enabled())) || ($diagnostic && ! $this->configured($provider))) {
             return null;
         }
 
-        [$url, $token] = $this->connection();
+        [$url, $token] = $this->connection($provider);
         $parts = parse_url($url);
         $local = is_array($parts) && in_array($parts['host'] ?? '', ['127.0.0.1', 'localhost'], true);
         if (! is_array($parts) || (! $local && ($parts['scheme'] ?? '') !== 'https')
@@ -154,8 +181,12 @@ class ShopeeBrowserShortlinkClient
         return ($service->parseCleanProductUrl($location)['clean_landing_url'] ?? null) === $product;
     }
 
-    public function configured(): bool
+    public function configured(?string $provider = null): bool
     {
+        if (($provider ?? $this->provider()) === 'lg') {
+            return $this->lgAvailable();
+        }
+
         return $this->storedToken() !== '' || (bool) config('shopee.browser_shortlink.enabled');
     }
 
@@ -164,8 +195,22 @@ class ShopeeBrowserShortlinkClient
         return AppSetting::current()->effectiveShopeeBrowserWorkerToken();
     }
 
-    private function connection(): array
+    private function lgToken(): string
     {
+        $path = (string) config('shopee.browser_shortlink.lg_token_path', storage_path('app/private/lg-browser-worker/token'));
+        if (! is_file($path) || ! is_readable($path)) {
+            return '';
+        }
+        $token = trim((string) @file_get_contents($path, false, null, 0, 128));
+
+        return preg_match('/^[0-9a-f]{64}$/D', $token) ? $token : '';
+    }
+
+    private function connection(string $provider): array
+    {
+        if ($provider === 'lg') {
+            return ['http://127.0.0.1:8767', $this->lgToken()];
+        }
         $token = $this->storedToken();
         if ($token !== '') {
             return ['http://127.0.0.1:8766', $token];

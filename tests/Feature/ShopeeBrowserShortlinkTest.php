@@ -180,6 +180,73 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $this->assertSame('passed', Cache::get(ShopeeBrowserShortlinkClient::DIAGNOSTIC_KEY)['state']);
     }
 
+    public function test_lg_migration_keeps_windows_until_verified_then_routes_only_to_lg(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lg-worker-');
+        try {
+            file_put_contents($file, str_repeat('d', 64));
+            config(['shopee.browser_shortlink.lg_token_path' => $file, 'shopee.browser_shortlink.enabled' => false,
+                'shopee.browser_shortlink.diagnostic_product_url' => self::PRODUCT]);
+            AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+            AppSetting::current(fresh: true)->update(['shopee_browser_worker_token' => str_repeat('b', 64)]);
+            Cache::forever(ShopeeBrowserShortlinkClient::ACTIVE_KEY, self::ACCOUNT);
+            $client = app(ShopeeBrowserShortlinkClient::class);
+            $this->assertSame('windows', $client->provider());
+            $this->assertTrue($client->enabled());
+            $slots = [];
+            Http::fake([
+                'http://127.0.0.1:8766/health' => Http::response(['ok' => true, 'busy' => false, 'status' => 'ready', 'affiliate_id' => self::ACCOUNT]),
+                'http://127.0.0.1:8767/v1/connect' => Http::response(['ok' => true, 'status' => 'connecting'], 202),
+                'http://127.0.0.1:8767/health' => Http::sequence()
+                    ->push(['ok' => false, 'status' => 'login_required', 'location' => 'lg'], 503)
+                    ->push(['ok' => true, 'busy' => false, 'status' => 'ready', 'affiliate_id' => self::ACCOUNT, 'location' => 'lg']),
+                'http://127.0.0.1:8767/v1/short-links' => function ($request) use (&$slots) {
+                    $slots = $request['sub_ids'];
+
+                    return Http::response(['ok' => true, ...$request->data(), 'short_link' => self::SHORT]);
+                },
+                self::SHORT => function () use (&$slots) {
+                    return Http::response('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, $slots)]);
+                },
+            ]);
+            $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
+            $page = Livewire::test(ShopeeBrowserWorker::class)->callAction('connect')
+                ->assertSet('launchUrl', null)->assertSet('connectionStatus', 'connecting');
+            $page->call('refreshConnection')->assertSet('connectionStatus', 'login_required');
+            $this->assertSame('windows', $client->provider());
+            $page->call('refreshConnection')->assertSet('connectionStatus', 'ready')->assertSet('diagnosticLink', self::SHORT);
+            $this->assertSame('lg', $client->provider());
+            $this->assertTrue($client->enabled());
+            $this->assertSame(self::SHORT, $client->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
+            Http::assertSent(fn ($r) => $r->url() === 'http://127.0.0.1:8767/v1/connect' && $r['affiliate_id'] === self::ACCOUNT);
+            Http::assertNotSent(fn ($r) => $r->url() === 'http://127.0.0.1:8766/v1/short-links');
+            $this->assertNull($client->create(self::PRODUCT, self::ACCOUNT, self::SLOTS, provider: 'windows'));
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_lg_wrong_account_cannot_activate_or_fall_back_to_windows_after_switch(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lg-worker-');
+        try {
+            file_put_contents($file, str_repeat('d', 64));
+            config(['shopee.browser_shortlink.lg_token_path' => $file, 'shopee.browser_shortlink.enabled' => false]);
+            AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+            AppSetting::current(fresh: true)->update(['shopee_browser_worker_location' => 'lg']);
+            Http::fake([
+                'http://127.0.0.1:8767/health' => Http::response(['ok' => true, 'busy' => false, 'status' => 'ready', 'affiliate_id' => '99999999999', 'location' => 'lg']),
+            ]);
+            $client = app(ShopeeBrowserShortlinkClient::class);
+            $this->assertSame('account_mismatch', $client->health());
+            $this->assertFalse($client->enabled());
+            $this->assertNull($client->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
+            Http::assertNotSent(fn ($r) => str_contains($r->url(), ':8766/'));
+        } finally {
+            unlink($file);
+        }
+    }
+
     private function redirectUrl(string $product, array $slots, string $affiliate = self::ACCOUNT): string
     {
         return $product.'?'.http_build_query(['utm_source' => 'an_'.$affiliate, 'utm_content' => implode('-', $slots)]);
