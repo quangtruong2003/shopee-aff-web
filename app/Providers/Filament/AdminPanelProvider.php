@@ -6,6 +6,7 @@ use App\Filament\Auth\AdminLogin;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Controllers\AdminRecordSearchController;
+use App\Http\Controllers\ShopeeWorkerConsoleController;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Support\PublicAsset;
 use Filament\Http\Middleware\Authenticate;
@@ -48,6 +49,10 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->authenticatedRoutes(function (): void {
+                Route::get('shopee-worker-console', [ShopeeWorkerConsoleController::class, 'show'])
+                    ->name('shopee-worker-console.show');
+                Route::get('shopee-worker-console/authorize', [ShopeeWorkerConsoleController::class, 'authorizeSocket'])
+                    ->middleware('throttle:30,1,lg-console')->name('shopee-worker-console.authorize');
                 Route::post('palette-search', AdminRecordSearchController::class)
                     ->middleware('throttle:60,1,admin-palette-search')
                     ->name('palette.search');

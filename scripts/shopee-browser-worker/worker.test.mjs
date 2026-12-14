@@ -85,3 +85,17 @@ test('LG adapter preserves exact field values and timeout semantics', async()=>{
     assert.equal(await page.locator('#sub1').inputValue(),'exact_1');
     assert.deepEqual(recorded,[['fill','#sub1',1500,'exact_1'],['click','#submit',2000]]);
 });
+
+import {grantVerifier} from './lg-console.mjs';
+import {createHmac} from 'node:crypto';
+test('LG console grants are short lived, signed and single use',()=>{
+    const token='test-only-token', now=1800000000;
+    const verify=grantVerifier(token,()=>now);
+    const grant=(expires,nonce)=>expires+'.'+nonce+'.'+createHmac('sha256',token).update('lg-console:'+expires+'.'+nonce).digest('hex');
+    const valid=grant(now+20,'a'.repeat(32));
+    assert.equal(verify(valid.slice(0,-1)+'z'),false);
+    assert.equal(verify(grant(now-1,'b'.repeat(32))),false);
+    assert.equal(verify(grant(now+60,'c'.repeat(32))),false);
+    assert.equal(verify(valid),true);
+    assert.equal(verify(valid),false);
+});

@@ -195,6 +195,11 @@ class ShopeeBrowserShortlinkClient
         return AppSetting::current()->effectiveShopeeBrowserWorkerToken();
     }
 
+    public function localLgConsoleToken(): string
+    {
+        return $this->lgToken();
+    }
+
     private function lgToken(): string
     {
         $path = (string) config('shopee.browser_shortlink.lg_token_path', storage_path('app/private/lg-browser-worker/token'));

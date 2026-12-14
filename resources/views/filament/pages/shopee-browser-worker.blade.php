@@ -5,7 +5,7 @@
         <div wire:poll.5s.keep-alive="refreshConnection" class="space-y-4">
             @php
                 $labels = [
-                    'ready' => 'Đã kết nối', 'display_required' => 'Cần mở Termux:X11 trên LG', 'idle' => 'Chưa kết nối', 'login_required' => 'Chờ đăng nhập Shopee',
+                    'ready' => 'Đã kết nối', 'display_required' => 'Màn hình LG chưa sẵn sàng', 'idle' => 'Chưa kết nối', 'login_required' => 'Chờ đăng nhập Shopee',
                     'account_mismatch' => 'Sai tài khoản Affiliate', 'unsupported_form' => 'Giao diện Shopee chưa tương thích',
                     'operator_required' => 'Cần kiểm tra lại phiên Shopee', 'busy' => 'Đang xử lý',
                     'verifying' => 'Đang xác minh link', 'diagnostic_failed' => 'Không xác minh được link kiểm thử',
@@ -18,7 +18,11 @@
             </div>
             @if ($this->lgAvailable())
                 <p class="text-sm font-medium">Máy chủ xử lý: {{ $this->workerProvider() === 'lg' ? 'LG Termux' : 'Windows (đang chuyển sang LG)' }}</p>
-                <p class="text-sm text-gray-600 dark:text-gray-300">Chọn Kết nối trên LG. Mở AnyDesk tới điện thoại LG, mở ứng dụng Termux:X11 và đăng nhập trực tiếp trên Shopee nếu cần. Giữ trang quản trị mở để hệ thống kiểm tra và tự chuyển sang LG sau khi xác minh short link. Không cần chạy worker trên Windows sau khi chuyển thành công.</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300">Chọn Kết nối trên LG. Sau đó mở Shopee ngay trong trình duyệt để đăng nhập nếu cần. Phiên được lưu riêng trên VPS; không cần AnyDesk hoặc bật máy Windows.</p>
+                @if ((int) session()->get('shopee_console_until', 0) >= now()->timestamp && in_array($connectionStatus, ['connecting', 'login_required', 'account_mismatch', 'operator_required', 'unsupported_form', 'display_required'], true))
+                    <x-filament::button tag="a" href="/admin/shopee-worker-console" target="_blank" rel="noopener noreferrer" icon="heroicon-o-arrow-top-right-on-square">Mở Shopee</x-filament::button>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">Giữ trang quản lý này mở để tự xác minh và kích hoạt short link sau khi đăng nhập.</p>
+                @endif
             @elseif ($launchUrl)
                 <x-filament::button tag="a" :href="$launchUrl" icon="heroicon-o-arrow-top-right-on-square">Mở Shopee</x-filament::button>
                 <p class="text-sm text-gray-600 dark:text-gray-300">Cho phép mở ứng dụng nếu trình duyệt hỏi, sau đó đăng nhập Shopee. Mã kết nối có hiệu lực 5 phút.</p>
@@ -29,7 +33,7 @@
                 <p class="text-sm text-gray-600 dark:text-gray-300">Kiểm tra tài khoản hoặc yêu cầu xác minh trong cửa sổ Shopee. Nếu vẫn chưa kết nối, đóng riêng cửa sổ worker rồi chọn Kết nối lại.</p>
             @endif
             @if ($connectionStatus === 'ready')
-                <p class="text-sm text-gray-600 dark:text-gray-300">Phiên Shopee đã được nhận diện. Hệ thống kiểm tra affiliate, sản phẩm và tracking trên mỗi short link. {{ $this->workerProvider() === 'lg' ? 'Có thể ngắt AnyDesk và tắt máy Windows.' : 'Có thể thu nhỏ Chromium; không đóng cửa sổ worker.' }}</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300">Phiên Shopee đã được nhận diện. Hệ thống kiểm tra affiliate, sản phẩm và tracking trên mỗi short link. {{ $this->workerProvider() === 'lg' ? 'Có thể đóng tab đăng nhập và tắt máy Windows.' : 'Có thể thu nhỏ Chromium; không đóng cửa sổ worker.' }}</p>
             @endif
             @if ($diagnosticLink)
                 <a href="{{ $diagnosticLink }}" target="_blank" rel="noopener noreferrer" class="break-all text-sm text-primary-600 underline">{{ $diagnosticLink }}</a>

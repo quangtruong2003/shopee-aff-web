@@ -247,6 +247,33 @@ class ShopeeBrowserShortlinkTest extends TestCase
         }
     }
 
+    public function test_lg_console_requires_verified_admin_session_and_explicit_connection(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'lg-console-');
+        try {
+            file_put_contents($file, str_repeat('d', 64));
+            config(['shopee.browser_shortlink.lg_token_path' => $file]);
+            $this->get('/admin/shopee-worker-console')->assertRedirect('/admin/login');
+            $this->get('/admin/shopee-worker-console/authorize')->assertRedirect('/admin/login');
+            $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
+            $this->get('/admin/shopee-worker-console')->assertForbidden();
+            $this->withSession(['shopee_console_until' => now()->subMinute()->timestamp])
+                ->get('/admin/shopee-worker-console')->assertForbidden();
+            $this->withSession(['shopee_console_until' => now()->addMinutes(15)->timestamp])
+                ->get('/admin/shopee-worker-console')->assertOk()->assertSee('Đăng nhập Shopee trên LG');
+            $this->get('/admin/shopee-worker-console/authorize')->assertForbidden();
+            $this->withHeaders(['Origin' => 'https://example.com'])->get('/admin/shopee-worker-console/authorize')->assertForbidden();
+            $r = $this->withHeaders(['Origin' => 'https://hoantienshopee.online'])->get('/admin/shopee-worker-console/authorize')->assertNoContent();
+            $grant = $r->headers->get('X-Shopee-Console-Grant');
+            $parts = explode('.', $grant);
+            $this->assertCount(3, $parts);
+            $this->assertSame(hash_hmac('sha256', 'lg-console:'.$parts[0].'.'.$parts[1], str_repeat('d', 64)), $parts[2]);
+            $this->assertLessThanOrEqual(now()->timestamp + 20, (int) $parts[0]);
+        } finally {
+            unlink($file);
+        }
+    }
+
     private function redirectUrl(string $product, array $slots, string $affiliate = self::ACCOUNT): string
     {
         return $product.'?'.http_build_query(['utm_source' => 'an_'.$affiliate, 'utm_content' => implode('-', $slots)]);
