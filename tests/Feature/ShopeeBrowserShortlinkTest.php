@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AffiliateAccount;
 use App\Models\ConvertedLink;
+use App\Models\User;
 use App\Services\ShopeeBrowserShortlinkClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -24,7 +26,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['shopee.browser_shortlink.enabled' => true, 'shopee.browser_shortlink.url' => 'http://127.0.0.1:8765', 'shopee.browser_shortlink.token' => str_repeat('a', 32)]);
+        config(['shopee.browser_shortlink.enabled' => true, 'shopee.browser_shortlink.activation_required' => false, 'shopee.browser_shortlink.url' => 'http://127.0.0.1:8765', 'shopee.browser_shortlink.token' => str_repeat('a', 32)]);
         Http::preventStrayRequests();
     }
 
@@ -88,6 +90,29 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $this->assertStringContainsString('guest-cb-web-', $link->sub_id);
         Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/short-links')
             && implode('-', array_slice($r['sub_ids'], 0, 4)) === $link->sub_id);
+    }
+
+    public function test_production_worker_requires_account_bound_activation(): void
+    {
+        config(['shopee.browser_shortlink.activation_required' => true]);
+        $account = AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        $client = app(ShopeeBrowserShortlinkClient::class);
+        Http::fake();
+        $this->assertFalse($client->enabled());
+        $this->assertNull($client->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
+        Http::assertNothingSent();
+        Cache::forever($client::ACTIVE_KEY, self::ACCOUNT);
+        $this->assertTrue($client->enabled());
+        $account->update(['affiliate_id' => '99999999999']);
+        $this->assertFalse($client->enabled());
+    }
+
+    public function test_admin_page_renders_launcher_and_is_not_public(): void
+    {
+        $this->get('/admin/shopee-browser-worker')->assertRedirect('/admin/login');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin)->get('/admin/shopee-browser-worker')
+            ->assertOk()->assertSee('Mở Shopee Browser Worker')->assertSee('shopee-aff-worker://open');
     }
 
     private function payload(): array

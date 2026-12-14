@@ -15,6 +15,7 @@ return [
     // Opt-in only after the account holder verifies Shopee permits this workflow.
     'browser_shortlink' => [
         'enabled' => env('SHOPEE_BROWSER_SHORTLINK_ENABLED', false),
+        'activation_required' => env('SHOPEE_BROWSER_SHORTLINK_ACTIVATION_REQUIRED', true),
         'url' => env('SHOPEE_BROWSER_SHORTLINK_URL', 'http://127.0.0.1:8765'),
         'token' => env('SHOPEE_BROWSER_SHORTLINK_TOKEN'),
     ],

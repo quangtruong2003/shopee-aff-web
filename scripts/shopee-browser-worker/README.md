@@ -80,3 +80,20 @@ The browser test uses real Chromium with a mocked affiliate UI, not a live sessi
 Before activating production, verify a genuine generated link, exact product on
 iOS/Android (with and without the Shopee app), matching affiliate/sub IDs in the
 official report, expired sessions, concurrency, and end-to-end request latency.
+
+
+## Production admin pilot (Windows companion + private SSH)
+
+The admin page is at /admin/shopee-browser-worker. The Windows protocol
+shopee-aff-worker://open must be registered for the operator account, pointing
+only to the fixed start-windows.ps1 launcher. The launcher does not consume
+URI arguments or execute remotely supplied commands. It opens the dedicated
+browser on first setup and then starts a private SSH reverse tunnel to the
+existing lg-termux host; both ends bind to loopback port 8766. Keep the terminal
+open. The token is protected using Windows DPAPI and held in the server's
+private environment configuration. Never expose the local worker publicly.
+
+The page can create a diagnostic short link without enabling public traffic.
+Enable is account-bound and requires a fresh successful diagnostic and an
+operator confirmation. A cache clear disables activation (fail closed).
+The current worker is synchronous, single-job and not production-scale.

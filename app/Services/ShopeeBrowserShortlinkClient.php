@@ -2,20 +2,57 @@
 
 namespace App\Services;
 
+use App\Models\AffiliateAccount;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ShopeeBrowserShortlinkClient
 {
+    public const ACTIVE_KEY = 'shopee.browser.worker.active_account';
+
+    public const VERIFIED_KEY = 'shopee.browser.worker.verified_account';
+
     public function enabled(): bool
     {
-        return (bool) config('shopee.browser_shortlink.enabled');
+        if (! config('shopee.browser_shortlink.enabled')) {
+            return false;
+        }
+        if (! config('shopee.browser_shortlink.activation_required')) {
+            return true;
+        }
+
+        $account = AffiliateAccount::active();
+
+        return $account !== null && Cache::get(self::ACTIVE_KEY) === (string) $account->affiliate_id;
     }
 
-    public function create(string $productUrl, string $affiliateId, array $subIds): ?string
+    public function health(): string
     {
-        if (! $this->enabled()) {
+        if (! config('shopee.browser_shortlink.enabled')) {
+            return 'not_configured';
+        }
+        $url = (string) config('shopee.browser_shortlink.url');
+        $token = (string) config('shopee.browser_shortlink.token');
+        if ($url !== 'http://127.0.0.1:8766' || strlen($token) < 32) {
+            return 'not_configured';
+        }
+        try {
+            $response = Http::acceptJson()->withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(2)->get($url.'/health');
+            if ($response->successful() && $response->json('ok') === true && $response->json('busy') === false) {
+                return 'ready';
+            }
+
+            return 'not_ready';
+        } catch (Throwable) {
+            return 'offline';
+        }
+    }
+
+    public function create(string $productUrl, string $affiliateId, array $subIds, bool $diagnostic = false): ?string
+    {
+        if (! $this->enabled() && ! ($diagnostic && config('shopee.browser_shortlink.enabled'))) {
             return null;
         }
 
