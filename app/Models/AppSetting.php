@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 #[Fillable([
+    'seo_openrouter_key',
+    'seo_openrouter_model',
     'brand_name',
     'brand_slogan',
     'support_url',
@@ -54,11 +56,12 @@ class AppSetting extends Model
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
 
-    protected $hidden = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
+    protected $hidden = ['seo_openrouter_key', 'telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
 
     protected function casts(): array
     {
         return [
+            'seo_openrouter_key' => 'encrypted',
             'telegram_bot_token' => 'encrypted',
             'telegram_webhook_secret' => 'encrypted',
             'google_client_secret' => 'encrypted',

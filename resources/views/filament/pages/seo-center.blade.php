@@ -1,5 +1,11 @@
 <x-filament-panels::page>
     <div class="shopee-admin-seo">
+        <x-filament::section heading="AI Content Engine · OpenRouter" collapsible>
+            <p>{{ $openRouterModel ? 'Model đã chọn: '.$openRouterModel : 'Chưa cấu hình OpenRouter.' }}</p>
+            <p class="shopee-admin-seo__note">Nhập key và chọn model từ nút Cấu hình OpenRouter. Kiểm tra API chỉ xác minh key. Tạo bài nháp theo từ khóa khi Admin xác nhận; tối đa 5 lượt gọi trong 24 giờ. Không có lịch gọi AI tự động, không gửi dữ liệu tài khoản hay đơn hàng.</p>
+            <p class="shopee-admin-seo__note">Bài AI phải được kiểm duyệt; model không tự nghiên cứu web hoặc xác minh giá/voucher thực tế.</p>
+        </x-filament::section>
+
         <x-filament::section heading="Trạng thái SEO">
             <div class="shopee-admin-seo__metrics">
                 <div class="shopee-admin-seo__metric">
