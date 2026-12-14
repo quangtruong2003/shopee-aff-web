@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -60,6 +62,37 @@ class AuthJourneyTest extends TestCase
         $this->travel(61)->seconds();
         $this->post(route('login.store'), ['email' => $user->email, 'password' => 'oldpass8'])->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_customer_logout_clears_customer_data_and_keeps_the_admin_session(): void
+    {
+        $customer = User::factory()->acceptedTerms()->create();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $customerGuard = Auth::guard('web');
+        $adminGuard = Auth::guard('admin');
+        $this->startSession();
+        $customerGuard->login($customer);
+        $adminGuard->login($admin);
+        AdminSessionSecurity::record(session()->driver(), $admin);
+        $this->withSession(['profile.reauth.bank' => ['expires' => now()->addMinute()->timestamp]]);
+
+        $cookie = config('session.cookie');
+        $oldSessionId = session()->getId();
+        $csrf = session()->token();
+
+        $this->withCookie($cookie, $oldSessionId)->post(route('logout'))
+            ->assertRedirect(route('converter.index'))
+            ->assertSessionMissing($customerGuard->getName())
+            ->assertSessionMissing('profile.reauth')
+            ->assertSessionHas($adminGuard->getName(), $admin->id)
+            ->assertSessionHas('admin.authentication.id', $admin->id)
+            ->assertSessionHas('_token', $csrf);
+        $this->assertNotSame($oldSessionId, session()->getId());
+        $this->assertGuest('web');
+
+        Auth::forgetGuards();
+        $this->withCookie($cookie, session()->getId())->get('/admin')->assertOk();
+        $this->assertAuthenticatedAs($admin, 'admin');
     }
 
     public function test_old_email_verification_routes_are_retired(): void
