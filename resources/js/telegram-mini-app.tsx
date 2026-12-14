@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ShoppingPanel } from './shopping-panel'
 import { PayoutPanel } from './payout-panel'
+import { AccountMergePanel, AccountSessionsPanel } from './account-merge-panel'
 import { OrdersPanel, WalletPanel, FinanceDetailPanel, type FinanceDetail } from './finance-panel'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, CircleHelp, Compass, House, Link2, RefreshCw, ShieldCheck, ShoppingBag, UserRound, Wallet } from 'lucide-react'
@@ -18,6 +19,7 @@ type Account = {
     terms_accepted: boolean
     shopping_bulk_enabled: boolean
     financial_writes_enabled: boolean
+    account_merge_enabled: boolean
 }
 type LegalDocument = { id?: number; title: string; version: string; sections: { title: string; body: string }[] }
 type Legal = { terms: LegalDocument; privacy: LegalDocument }
@@ -104,6 +106,7 @@ function App({ enabled }: { enabled: boolean }) {
     const [busy, setBusy] = useState(false)
     const [financeRevision, setFinanceRevision] = useState(0)
     const [financeDetail, setFinanceDetail] = useState<FinanceDetail | null>(null)
+    const [profilePanel, setProfilePanel] = useState<'merge' | 'sessions' | null>(null)
     const [payoutOpen, setPayoutOpen] = useState(initialTab === 'wallet' && params.get('section') === 'payout')
     const [refreshing, setRefreshing] = useState(false)
     const expireSession = useCallback(() => {
@@ -178,6 +181,7 @@ function App({ enabled }: { enabled: boolean }) {
         if (!telegram) return
         const back = () => {
             if (document && account?.terms_accepted) setDocument(null)
+            else if (profilePanel) setProfilePanel(null)
             else if (payoutOpen) setPayoutOpen(false)
             else if (financeDetail) setFinanceDetail(null)
             else if (!document && tab !== 'home') setTab('home')
@@ -190,7 +194,7 @@ function App({ enabled }: { enabled: boolean }) {
             telegram.BackButton.offClick(back)
             telegram.BackButton.hide()
         }
-    }, [document, tab, account?.terms_accepted, financeDetail, payoutOpen])
+    }, [document, tab, account?.terms_accepted, financeDetail, payoutOpen, profilePanel])
 
     useEffect(() => {
         if (!document || !token || legal) return
@@ -227,6 +231,7 @@ function App({ enabled }: { enabled: boolean }) {
     const switchTab = (next: Tab) => {
         setFinanceDetail(null)
         setPayoutOpen(false)
+        setProfilePanel(null)
         setTab(next)
         window.scrollTo({ top: 0, behavior: 'instant' })
     }
@@ -315,8 +320,12 @@ function App({ enabled }: { enabled: boolean }) {
             {token && tab === 'wallet' && <div hidden={financeDetail !== null || (payoutOpen && account.financial_writes_enabled)}><WalletPanel api={financeApi} revision={financeRevision} financialWritesEnabled={account.financial_writes_enabled} onPayout={openPayout} initialHistory={params.get('section') === 'withdrawals' ? 'withdrawals' : 'ledger'} onDetail={detail => { setFinanceDetail(detail); window.scrollTo(0, 0) }} /></div>}
             {token && tab === 'wallet' && payoutOpen && account.financial_writes_enabled && <PayoutPanel api={payoutApi} memberCode={account.member_code} onBack={() => { setPayoutOpen(false); setFinanceRevision(value => value + 1) }} onRefresh={() => setFinanceRevision(value => value + 1)} />}
             {token && financeDetail && (tab === 'orders' || tab === 'wallet') && <FinanceDetailPanel api={financeApi} detail={financeDetail} revision={financeRevision} onBack={() => setFinanceDetail(null)} />}
-            {tab === 'profile' && <>
+            {token && tab === 'profile' && profilePanel === 'merge' && account.account_merge_enabled && <AccountMergePanel api={scopedApi} onBack={() => setProfilePanel(null)} />}
+            {token && tab === 'profile' && profilePanel === 'sessions' && <AccountSessionsPanel api={scopedApi} onBack={() => setProfilePanel(null)} onEnd={expireSession} />}
+            {tab === 'profile' && !profilePanel && <>
                 <section className="mini-card"><h2>Thông tin tài khoản</h2><dl className="mini-details"><div><dt>Mã thành viên</dt><dd>{account.member_code}</dd></div><div><dt>Telegram</dt><dd>Đã kết nối</dd></div><div><dt>Email</dt><dd>{account.email_verified ? 'Đã xác minh' : 'Chưa xác minh'}</dd></div><div><dt>Phương thức web</dt><dd>{account.web_linked ? 'Đã liên kết' : 'Telegram'}</dd></div></dl></section>
+                {account.account_merge_enabled && <Button variant="outline" onClick={() => setProfilePanel('merge')}>Hợp nhất tài khoản</Button>}
+                <Button variant="outline" onClick={() => setProfilePanel('sessions')}>Quản lý phiên ứng dụng</Button>
                 {account.financial_writes_enabled && <Button variant="outline" onClick={openPayout}>Xác minh email và ngân hàng</Button>}
                 <section className="mini-card mini-actions"><Button variant="ghost" onClick={() => setDocument('terms')}><ShieldCheck size={20} /> Điều khoản sử dụng <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => setDocument('privacy')}><ShieldCheck size={20} /> Chính sách bảo mật <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => telegram?.close()}><CircleHelp size={20} /> Hỗ trợ trong chat <ArrowRight size={16} /></Button></section>
                 <Button variant="outline" disabled={busy} onClick={logout}>Kết thúc phiên ứng dụng</Button>

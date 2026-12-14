@@ -1873,6 +1873,7 @@ function initPageContent() {
     initWalletHistory();
     initWithdrawalFlow();
     initEmailEnrollment();
+    initAccountMerge();
     announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
@@ -3231,6 +3232,88 @@ function initWalletHistory() {
     });
 }
 
+
+function initAccountMerge() {
+    const root = document.querySelector('[data-account-merge]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = 'true';
+    const get = name => root.querySelector('[data-merge-' + name + ']');
+    const form = get('start');
+    const progress = get('progress');
+    const consent = get('consent');
+    const confirm = get('confirm');
+    let id = '';
+    let busy = false;
+    const money = value => new Intl.NumberFormat('vi-VN').format(value) + ' đ';
+    const act = async fn => {
+        if (busy) return;
+        busy = true;
+        get('error').hidden = true;
+        for (const button of root.querySelectorAll('button')) button.disabled = true;
+        try { await fn(); } catch (error) {
+            get('error').textContent = error.message;
+            get('error').hidden = false;
+        } finally {
+            busy = false;
+            for (const button of root.querySelectorAll('button')) button.disabled = false;
+            confirm.disabled = !consent.querySelector('input').checked;
+        }
+    };
+    const status = async () => {
+        const response = await fetch(root.dataset.url + '/' + id, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('Không kiểm tra được yêu cầu. Vui lòng đăng nhập lại nếu phiên đã hết hạn.');
+        const data = await response.json();
+        get('status').textContent = ({ issued: 'Đang chờ xác minh trong Telegram.', claimed: 'Đang chờ xác nhận từ tài khoản Telegram.', confirmed: 'Hai bên đã được xác minh. Kiểm tra kết quả dự kiến.', expired: 'Yêu cầu hết hạn.', cancelled: 'Yêu cầu đã hủy.', review: 'Đã chuyển yêu cầu sang xét duyệt. Chưa thay đổi số dư.', completed: 'Đã hợp nhất. Vui lòng đăng nhập lại.' })[data.status] || 'Không xác định';
+        if (data.preview) {
+            const preview = get('preview');
+            preview.replaceChildren();
+            for (const [label, value] of [['Tài khoản Telegram', data.preview.source], ['Tài khoản website', data.preview.target]]) {
+                const line = document.createElement('p');
+                line.textContent = label + ' · ' + value.member_code + ' · Khả dụng ' + money(value.available) + ' · Chờ duyệt ' + money(value.pending) + ' · ' + value.orders + ' mục đơn hàng';
+                preview.append(line);
+            }
+            const total = document.createElement('p');
+            total.textContent = data.preview.reasons.length ? 'Có xung đột cần xét duyệt; không chuyển tiền tự động.' : 'Dự kiến: Khả dụng ' + money(data.preview.total.available) + ' · Chờ duyệt ' + money(data.preview.total.pending);
+            preview.append(total);
+            preview.hidden = false;
+        }
+        confirm.hidden = consent.hidden = data.status !== 'confirmed';
+        consent.querySelector('input').checked = false;
+    };
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        void act(async () => {
+            const password = form.querySelector('input[type=password]');
+            const result = await postWallet(root.dataset.url, password ? { current_password: password.value } : {});
+            if (password) password.value = '';
+            const csrf = document.querySelector('meta[name="csrf-token"]');
+            if (csrf && result.csrf) csrf.content = result.csrf;
+            id = result.id;
+            get('code').value = result.code;
+            form.hidden = true;
+            progress.hidden = false;
+            get('status').textContent = 'Đang chờ xác minh trong Telegram.';
+        });
+    });
+    get('copy').addEventListener('click', () => void act(async () => { await navigator.clipboard.writeText(get('code').value); get('status').textContent = 'Đã sao chép mã.'; }));
+    get('check').addEventListener('click', () => void act(status));
+    consent.querySelector('input').addEventListener('change', event => { confirm.disabled = busy || !event.target.checked; });
+    confirm.addEventListener('click', () => void act(async () => {
+        const result = await postWallet(root.dataset.url + '/' + id + '/confirm', { confirmed: true });
+        get('code').value = '';
+        progress.hidden = true;
+        get('status').textContent = result.status === 'completed' ? 'Đã hợp nhất. Vui lòng đăng nhập lại.' : 'Yêu cầu cần xét duyệt. Số dư chưa thay đổi.';
+        get('login').hidden = result.status !== 'completed';
+    }));
+    get('cancel').addEventListener('click', () => void act(async () => {
+        const response = await fetch(root.dataset.url + '/' + id, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' } });
+        if (!response.ok) throw new Error('Không hủy được yêu cầu.');
+        get('code').value = '';
+        progress.hidden = true;
+        form.hidden = false;
+        get('status').textContent = 'Đã hủy yêu cầu.';
+    }));
+}
 
 function initEmailEnrollment() {
     const root = document.querySelector('[data-email-enrollment]');

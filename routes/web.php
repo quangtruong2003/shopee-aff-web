@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountMergeController;
 use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\SocialAuthController;
@@ -134,6 +135,14 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:10,1,wallet-withdraw')
         ->name('wallet.withdraw');
 
+    Route::prefix('/profile/merge')->name('profile.merge.')->middleware('throttle:15,1,account-merge-web')->group(function (): void {
+        Route::get('/', [AccountMergeController::class, 'show'])->name('show');
+        Route::post('/', [AccountMergeController::class, 'start'])->name('start');
+        Route::post('/google', [AccountMergeController::class, 'googleReauth'])->name('google');
+        Route::get('/{id}', [AccountMergeController::class, 'webStatus'])->whereUuid('id')->name('status');
+        Route::post('/{id}/confirm', [AccountMergeController::class, 'confirm'])->whereUuid('id')->name('confirm');
+        Route::delete('/{id}', [AccountMergeController::class, 'webCancel'])->whereUuid('id')->name('cancel');
+    });
     Route::get('/profile/verify-email', [TelegramPayoutController::class, 'emailForm'])->middleware('throttle:30,1,profile-email-form')->name('profile.email.form');
     Route::post('/profile/verify-email/send', [TelegramPayoutController::class, 'sendEmail'])->middleware('throttle:6,1,profile-email-send')->name('profile.email.send');
     Route::post('/profile/verify-email/confirm', [TelegramPayoutController::class, 'verifyEmail'])->middleware('throttle:15,1,profile-email-confirm')->name('profile.email.confirm');

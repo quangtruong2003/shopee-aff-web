@@ -26,6 +26,8 @@ class TelegramShoppingBulk
         RateLimiter::hit($key, 60);
 
         $ids = DB::transaction(function () use ($user, $urls, $connection): array {
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
             $batch = (string) Str::uuid();
             $ids = [];
             foreach ($urls as $i => $url) {
@@ -57,6 +59,8 @@ class TelegramShoppingBulk
         abort_unless($this->shopping->bulkEnabled(), 503);
         $connection = $this->queueConnection();
         $accepted = DB::transaction(function () use ($user, $id, $connection): bool {
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
             $count = DB::table('telegram_shopping_items')->where('id', $id)
                 ->where('user_id', $user->id)->where('telegram_id', $user->telegram_id)
                 ->where('status', 'failed')->where('attempts', '<', 3)->where('expires_at', '>', now())

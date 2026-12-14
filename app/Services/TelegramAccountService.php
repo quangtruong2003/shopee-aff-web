@@ -22,7 +22,7 @@ class TelegramAccountService
 
     public function resolve(int $telegramId, ?string $username, string $displayName): User
     {
-        $user = User::query()->where('telegram_id', $telegramId)->first();
+        $user = User::query()->where('telegram_id', $telegramId)->whereNull('merged_into_user_id')->first();
         if ($user === null) {
             try {
                 return User::create([
@@ -38,8 +38,8 @@ class TelegramAccountService
         }
 
         if ($username !== null && $user->telegram_username !== $username) {
-            $user->telegram_username = $username;
-            $user->save();
+            User::query()->whereKey($user->id)->whereNull('merged_into_user_id')->where('telegram_id', $telegramId)->update(['telegram_username' => $username]);
+            $user = User::query()->where('telegram_id', $telegramId)->whereNull('merged_into_user_id')->firstOrFail();
         }
 
         return $user;

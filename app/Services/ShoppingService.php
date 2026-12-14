@@ -84,32 +84,44 @@ class ShoppingService
 
     public function saveFavorite(User $user, int $linkId): void
     {
-        $this->requireTerms($user);
-        $link = $this->ownedLink($user, $linkId);
-        DB::table('shopping_favorites')->upsert([[
-            'user_id' => $user->id, 'country' => $link->country, 'shop_id' => $link->shop_id, 'item_id' => $link->item_id,
-            'converted_link_id' => $link->id, 'created_at' => now(), 'updated_at' => now(),
-        ]], ['user_id', 'country', 'shop_id', 'item_id'], ['converted_link_id', 'updated_at']);
+        DB::transaction(function () use ($user, $linkId): void {
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $this->requireTerms($user);
+            $link = $this->ownedLink($user, $linkId);
+            DB::table('shopping_favorites')->upsert([[
+                'user_id' => $user->id, 'country' => $link->country, 'shop_id' => $link->shop_id, 'item_id' => $link->item_id,
+                'converted_link_id' => $link->id, 'created_at' => now(), 'updated_at' => now(),
+            ]], ['user_id', 'country', 'shop_id', 'item_id'], ['converted_link_id', 'updated_at']);
+        });
     }
 
     public function removeFavorite(User $user, int $linkId): void
     {
-        $link = $this->ownedLink($user, $linkId);
-        DB::table('shopping_favorites')->where('user_id', $user->id)->where('country', $link->country)
-            ->where('shop_id', $link->shop_id)->where('item_id', $link->item_id)->delete();
+        DB::transaction(function () use ($user, $linkId): void {
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $link = $this->ownedLink($user, $linkId);
+            DB::table('shopping_favorites')->where('user_id', $user->id)->where('country', $link->country)
+                ->where('shop_id', $link->shop_id)->where('item_id', $link->item_id)->delete();
+        });
     }
 
     public function setPriceAlert(User $user, int $linkId, bool $enabled): void
     {
-        $this->requireTerms($user);
-        $link = $this->ownedLink($user, $linkId);
-        abort_if($enabled && ($link->country !== 'vn' || ! $user->telegram_id), 422, 'Cần sản phẩm Shopee Việt Nam và tài khoản Telegram để nhận báo giá.');
-        $query = DB::table('shopping_favorites')->where('user_id', $user->id)->where('country', $link->country)
-            ->where('shop_id', $link->shop_id)->where('item_id', $link->item_id);
-        abort_unless((clone $query)->exists(), 404);
-        (clone $query)->where('price_alert_enabled', '!=', $enabled)->update([
-            'price_alert_enabled' => $enabled, 'last_price_vnd' => null, 'price_checked_at' => null, 'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($user, $linkId, $enabled): void {
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $this->requireTerms($user);
+            $link = $this->ownedLink($user, $linkId);
+            abort_if($enabled && ($link->country !== 'vn' || ! $user->telegram_id), 422, 'Cần sản phẩm Shopee Việt Nam và tài khoản Telegram để nhận báo giá.');
+            $query = DB::table('shopping_favorites')->where('user_id', $user->id)->where('country', $link->country)
+                ->where('shop_id', $link->shop_id)->where('item_id', $link->item_id);
+            abort_unless((clone $query)->exists(), 404);
+            (clone $query)->where('price_alert_enabled', '!=', $enabled)->update([
+                'price_alert_enabled' => $enabled, 'last_price_vnd' => null, 'price_checked_at' => null, 'updated_at' => now(),
+            ]);
+        });
     }
 
     public function favorites(User $user, int $page = 1): array

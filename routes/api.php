@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountMergeController;
 use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Http\Controllers\TelegramFinanceController;
 use App\Http\Controllers\TelegramMiniAppController;
@@ -35,6 +36,14 @@ Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(functi
             Route::post('/confirm', [TelegramPayoutController::class, 'withdraw']);
             Route::get('/status', [TelegramPayoutController::class, 'status']);
         });
+        Route::prefix('merge')->middleware('throttle:15,1,account-merge-mini')->group(function (): void {
+            Route::post('/claim', [AccountMergeController::class, 'claim']);
+            Route::post('/{id}/confirm', [AccountMergeController::class, 'sourceConfirm'])->whereUuid('id');
+            Route::delete('/{id}', [AccountMergeController::class, 'miniCancel'])->whereUuid('id');
+        });
+        Route::get('/sessions', [AccountMergeController::class, 'sessions'])->middleware('throttle:30,1,mini-session-list');
+        Route::delete('/sessions/{id}', [AccountMergeController::class, 'revokeSession'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:15,1,mini-session-revoke');
+        Route::delete('/sessions', [AccountMergeController::class, 'revokeAll'])->middleware('throttle:5,1,mini-session-revoke-all');
         Route::get('/account', [TelegramMiniAppController::class, 'account'])->middleware('throttle:90,1,telegram-mini-account')->name('account');
         Route::get('/terms', [TelegramMiniAppController::class, 'terms'])->middleware('throttle:30,1,telegram-mini-terms')->name('terms');
         Route::post('/terms', [TelegramMiniAppController::class, 'acceptTerms'])->middleware('throttle:10,1,telegram-mini-accept')->name('accept');

@@ -24,6 +24,7 @@ class MiniAppSecurityCode
 
     public static function assertSession(Request $request, User $user): void
     {
+        CanonicalAccount::assertActive($user);
         abort_unless(config('services.telegram.financial_writes_enabled'), 503, 'Tính năng đang tạm tắt.');
         if (! $request->attributes->has('telegram_mini_session_id')) {
             abort_unless($request->hasSession() && $request->user()?->id === $user->id, 401);

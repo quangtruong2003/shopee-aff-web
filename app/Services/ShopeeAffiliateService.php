@@ -468,6 +468,10 @@ class ShopeeAffiliateService
             $sub3,
             $sub5Val
         ): array {
+            if ($user !== null) {
+                $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                CanonicalAccount::assertActive($user);
+            }
             $convertedLink = ConvertedLink::create([
                 'user_id' => $user?->id,
                 'affiliate_account_id' => $activeAccount?->id,

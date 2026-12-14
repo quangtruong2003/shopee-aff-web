@@ -35,6 +35,8 @@ class WalletTransaction extends Model
 
     public const TYPE_WITHDRAWAL_REFUND = 'withdrawal_refund';
 
+    public const TYPE_ACCOUNT_MERGE = 'account_merge';
+
     public const TYPE_ADMIN_ADJUST = 'admin_adjust';
 
     public const BUCKET_PENDING = 'pending';
@@ -85,6 +87,7 @@ class WalletTransaction extends Model
             self::TYPE_CLAWBACK_DEDUCT => 'Thu hồi tiền hoàn',
             self::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ lệnh rút',
             self::TYPE_WITHDRAWAL_REFUND => 'Hoàn lại tiền rút',
+            self::TYPE_ACCOUNT_MERGE => 'Chuyển số dư hợp nhất tài khoản',
             self::TYPE_ADMIN_ADJUST => 'Điều chỉnh số dư',
             default => (string) $this->type,
         };

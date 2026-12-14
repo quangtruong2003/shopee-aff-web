@@ -52,6 +52,7 @@ return [
         'shopping_bulk_enabled' => env('TELEGRAM_SHOPPING_BULK_ENABLED', false),
         'price_alerts_enabled' => env('TELEGRAM_PRICE_ALERTS_ENABLED', false),
         'financial_writes_enabled' => env('TELEGRAM_FINANCIAL_WRITES_ENABLED', false),
+        'account_merge_enabled' => env('TELEGRAM_ACCOUNT_MERGE_ENABLED', false),
     ],
 
 ];

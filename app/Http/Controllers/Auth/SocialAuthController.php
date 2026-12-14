@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\CanonicalAccount;
 use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
 use App\Services\TelegramAccountService;
@@ -133,6 +134,7 @@ class SocialAuthController extends Controller
             }
             $linked = DB::transaction(function () use ($currentUser, $googleId, $avatarUrl): bool {
                 $owner = User::query()->whereKey($currentUser->id)->lockForUpdate()->firstOrFail();
+                CanonicalAccount::assertActive($owner);
                 if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
                     return false;
                 }
@@ -309,7 +311,7 @@ class SocialAuthController extends Controller
         }
 
         $user = $record->user;
-        if ($user === null) {
+        if ($user === null || $user->fresh()?->merged_into_user_id !== null) {
             return redirect()
                 ->route('login')
                 ->with('error', 'Không tìm thấy tài khoản tương ứng với liên kết này.');

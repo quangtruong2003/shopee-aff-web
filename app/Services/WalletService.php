@@ -48,6 +48,7 @@ class WalletService
         return DB::transaction(function () use ($userId, $type, $bucket, $column, $amountVnd, $reference, $note, $actor, $operationId): WalletTransaction {
             /** @var User $lockedUser */
             $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($lockedUser);
 
             $before = (int) $lockedUser->{$column};
             $after = $before + $amountVnd;
@@ -381,6 +382,7 @@ class WalletService
         ): Withdrawal|DomainException {
             /** @var User $lockedUser */
             $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($lockedUser);
 
             if ($confirmation !== null) {
                 $existing = Withdrawal::query()->where('user_id', $userId)->where('idempotency_key', $confirmation['key'])->first();

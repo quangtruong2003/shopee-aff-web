@@ -55,6 +55,7 @@ class AdminNavBadgeTest extends TestCase
             ['SEO & Phân tích', 'Redirect 301', 4],
             ['Pháp lý & quyền riêng tư', 'Tài liệu pháp lý', 1],
             ['Pháp lý & quyền riêng tư', 'Yêu cầu dữ liệu và khiếu nại', 2],
+            ['Pháp lý & quyền riêng tư', 'Hợp nhất tài khoản', 3],
             ['Cài đặt hệ thống', 'Thương hiệu', -1],
             ['Cài đặt hệ thống', 'Bảo mật & xác minh', -1],
             ['Cài đặt hệ thống', 'Hoàn tiền', -1],

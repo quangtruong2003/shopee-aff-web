@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\ApplySeoHeaders;
+use App\Http\Middleware\RejectMergedAccount;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,9 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
         $middleware->encryptCookies(except: ['seo_analytics_optout']);
         $middleware->append(ApplySeoHeaders::class);
+        $middleware->web(append: [RejectMergedAccount::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['bank_account_number', 'bank_account_name', 'confirmation', 'confirmation_password', 'credential', 'otp', 'token', 'privacy_message']);
+        $exceptions->dontFlash(['bank_account_number', 'bank_account_name', 'confirmation', 'confirmation_password', 'credential', 'otp', 'token', 'privacy_message', 'merge_code', 'current_password']);
         $exceptions->render(fn (NotFoundHttpException $exception, Request $request) => app(SeoController::class)->redirectMissing($request));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

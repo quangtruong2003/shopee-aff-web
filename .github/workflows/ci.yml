@@ -55,6 +55,10 @@ jobs:
         run: npx playwright test tests/browser/telegram-payout.spec.mjs
         env:
           BROWSER_TEST_T04: '1'
+      - name: Browser account merge rollout tests
+        run: npx playwright test tests/browser/telegram-account-merge.spec.mjs
+        env:
+          BROWSER_TEST_T05: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -121,6 +125,10 @@ jobs:
         run: vendor/bin/phpunit tests/Feature/TelegramPayoutConcurrencyTest.php --no-progress
         env:
           RUN_T04_RACE_TESTS: '1'
+      - name: Concurrent account merge and finance (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/AccountMergeConcurrencyTest.php --no-progress
+        env:
+          RUN_T05_RACE_TESTS: '1'
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15

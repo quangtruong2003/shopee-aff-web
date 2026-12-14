@@ -421,7 +421,7 @@ class ShopeeReportImportService
                     }
                 }
 
-                $attribution = $this->resolveAttribution($row, $existing?->user_id);
+                $attribution = $this->resolveAttribution($row, $existing?->user_id, true);
                 $user = $attribution['user'];
                 $convertedLink = $attribution['converted_link'];
                 $canonicalStatus = $this->normalizeStatus($row['shopee_status'], $row['item_status']);
@@ -492,7 +492,7 @@ class ShopeeReportImportService
                             'message' => "🛍 <b>Đơn Shopee mới đã được ghi nhận!</b>\n\n"
                                 ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
                                 ."• Sản phẩm: {$itemEsc}\n"
-                                ."• Hoàn tiền dự kiến ({$rate}%): <b>+{$amtFmt}đ</b> (Chờ duyệt)\n\n"
+                                ."• Hoàn tiền dự kiến: <b>+{$amtFmt}đ</b> (Chờ duyệt)\n\n"
                                 .'Gõ /don hoặc /vi để theo dõi chi tiết.',
                         ];
                     }
@@ -509,7 +509,7 @@ class ShopeeReportImportService
 
                 // CASE 2: Re-import existing order item (snapshot rate is permanently locked!)
                 $lockedRate = (int) $existing->cashback_rate_percent;
-                $orderUser = $existing->user_id !== null ? User::query()->find($existing->user_id) : null;
+                $orderUser = $existing->user_id !== null ? $user : null;
                 $needsReview = $orderUser === null && ($existing->attribution_review || $attribution['review'] || $user !== null);
                 $targetCashback = ($orderUser !== null && $canonicalStatus !== 'cancelled')
                     ? $this->calculateCashbackVnd($row['net_commission_float'], $lockedRate)
@@ -648,7 +648,7 @@ class ShopeeReportImportService
                     'notify' => null,
                     'auto_unlock_order_id' => $shouldAutoUnlock ? $existing->id : null,
                 ];
-            });
+            }, 3);
 
             match ($rowResult['outcome']) {
                 'insert' => $insertedRows++,
@@ -870,10 +870,12 @@ class ShopeeReportImportService
      * @param  array<string, mixed>  $row
      * @return array{user: ?User, converted_link: ?ConvertedLink, review: bool}
      */
-    private function resolveAttribution(array $row, ?int $existingUserId = null): array
+    private function resolveAttribution(array $row, ?int $existingUserId = null, bool $lock = false): array
     {
         if ($existingUserId !== null) {
-            return ['user' => User::query()->find($existingUserId), 'converted_link' => null, 'review' => false];
+            $owner = User::query()->find($existingUserId);
+
+            return ['user' => $owner ? CanonicalAccount::resolve($owner, $lock) : null, 'converted_link' => null, 'review' => false];
         }
 
         $sub1 = (string) ($row['sub1'] ?? '');
@@ -894,13 +896,14 @@ class ShopeeReportImportService
             return ['user' => null, 'converted_link' => null, 'review' => true];
         }
 
+        $user = CanonicalAccount::resolve($user, $lock);
         if ($sub4 === '') {
             // General campaign links have only the opaque member code.
             return ['user' => $user, 'converted_link' => null, 'review' => false];
         }
 
         $link = preg_match('/^l[a-f0-9]{32}$/D', $sub4)
-            ? ConvertedLink::query()->where('attribution_code', $sub4)->first()
+            ? ($lock ? ConvertedLink::query()->lockForUpdate() : ConvertedLink::query())->where('attribution_code', $sub4)->first()
             : null;
         if ($link === null || $link->user_id !== $user->id) {
             return ['user' => null, 'converted_link' => null, 'review' => true];
@@ -924,6 +927,7 @@ class ShopeeReportImportService
         return DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
             $locked = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $member = User::query()->whereKey($member->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($member);
             if (! $locked->attribution_review || $locked->user_id !== null || $locked->cashback_amount_vnd !== 0 || $locked->unlocked_amount_vnd !== 0) {
                 throw new DomainException('Đơn hàng không còn đủ điều kiện đối soát.');
             }

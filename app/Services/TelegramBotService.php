@@ -544,6 +544,11 @@ class TelegramBotService
         string $tokenString,
     ): void {
         $settings = AppSetting::current();
+        if (config('services.telegram.account_merge_enabled')) {
+            $this->sendMessage($chatId, 'Mở mục Tài khoản liên kết trên website để tạo mã hợp nhất mới. Sau đó xác nhận trong Mini App.', [[['text' => 'Mở hồ sơ', 'url' => $this->appUrl('/profile/merge')]]]);
+
+            return;
+        }
 
         if ($tokenString === '') {
             $this->sendInvalidLinkTokenMessage($chatId);

@@ -20,7 +20,7 @@ class RequireTelegramMiniAppSession
             ->whereNull('revoked_at')->where('expires_at', '>', now())->first();
         abort_if($session === null, 401);
 
-        $user = User::query()->whereKey($session->user_id)->where('telegram_id', $session->telegram_id)->first();
+        $user = User::query()->whereKey($session->user_id)->where('telegram_id', $session->telegram_id)->whereNull('merged_into_user_id')->first();
         abort_if($user === null, 401);
 
         // Deliberately do not authenticate the web or admin guard.

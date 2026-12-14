@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CanonicalAccount;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,7 +46,8 @@ class PrivacyRequest extends Model
     {
         return DB::transaction(function () use ($user, $kind, $message): self {
             // Serialize per-account requests to prevent concurrent duplicates.
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
             if (self::query()->where('user_id', $user->id)->where('kind', $kind)->whereIn('status', ['received', 'reviewing', 'responded'])->exists()) {
                 throw ValidationException::withMessages(['kind' => 'Bạn đã có yêu cầu cùng loại đang được xử lý.']);
             }

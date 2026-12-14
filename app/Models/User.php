@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 
@@ -67,7 +68,16 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             $user->attribution_code ??= 'a'.bin2hex(random_bytes(16));
         });
 
+        static::deleting(function (User $user): void {
+            if ($user->merged_into_user_id !== null || DB::table('attribution_aliases')->where('canonical_user_id', $user->id)->exists()) {
+                throw new \DomainException('Không thể xóa tài khoản có lịch sử hợp nhất.');
+            }
+        });
+
         static::updating(function (User $user): void {
+            if ($user->getOriginal('merged_into_user_id') !== null) {
+                throw new \DomainException('Tài khoản đã hợp nhất không thể chỉnh sửa.');
+            }
             foreach (['bank_code', 'bank_account_number', 'bank_account_name'] as $column) {
                 if ($user->getOriginal($column) !== $user->getAttribute($column)) {
                     $user->bank_changed_at = now();

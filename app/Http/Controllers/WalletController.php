@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\AuthPolicy;
+use App\Services\CanonicalAccount;
 use App\Services\MiniAppSecurityCode;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
@@ -239,7 +240,7 @@ class WalletController extends Controller
     public function withdrawal(Request $request, int $id): Response
     {
         $withdrawal = $request->user()->withdrawals()->findOrFail($id);
-        $refund = $request->user()->walletTransactions()->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
+        $refund = WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($request->user()))->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
 
         return $this->privateView('wallet._withdrawal_detail', ['withdrawal' => $withdrawal, 'refund' => (int) $refund]);
     }

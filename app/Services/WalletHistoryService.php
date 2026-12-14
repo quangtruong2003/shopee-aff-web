@@ -13,13 +13,13 @@ use Illuminate\Support\Collection;
 
 class WalletHistoryService
 {
-    public const TYPES = ['all' => 'Tất cả giao dịch', 'pending_add' => 'Ghi nhận tiền hoàn', 'pending_adjust' => 'Điều chỉnh tiền chờ duyệt', 'unlock_to_available' => 'Cộng tiền hoàn khả dụng', 'clawback_deduct' => 'Thu hồi tiền hoàn', 'withdrawal_hold' => 'Tạm giữ lệnh rút', 'withdrawal_refund' => 'Hoàn lại tiền rút', 'admin_adjust' => 'Điều chỉnh số dư'];
+    public const TYPES = ['all' => 'Tất cả giao dịch', 'pending_add' => 'Ghi nhận tiền hoàn', 'pending_adjust' => 'Điều chỉnh tiền chờ duyệt', 'unlock_to_available' => 'Cộng tiền hoàn khả dụng', 'clawback_deduct' => 'Thu hồi tiền hoàn', 'withdrawal_hold' => 'Tạm giữ lệnh rút', 'withdrawal_refund' => 'Hoàn lại tiền rút', 'admin_adjust' => 'Điều chỉnh số dư', 'account_merge' => 'Chuyển số dư hợp nhất tài khoản'];
 
     public const STATUSES = ['all' => 'Tất cả trạng thái', 'pending' => 'Chờ duyệt', 'paid' => 'Đã chuyển khoản', 'rejected' => 'Đã từ chối'];
 
     public function balanceSnapshot(User $user): User
     {
-        return User::query()->whereKey($user->id)
+        return User::query()->whereKey($user->id)->whereNull('merged_into_user_id')
             ->withSum(['withdrawals as held_balance' => fn ($q) => $q->where('status', Withdrawal::STATUS_PENDING)], 'amount_vnd')
             ->firstOrFail();
     }
@@ -50,7 +50,7 @@ class WalletHistoryService
     {
         $withdrawals = $filters['tab'] === 'withdrawals';
         $query = $withdrawals ? Withdrawal::query() : WalletTransaction::query();
-        $query->where('user_id', $user->id);
+        $withdrawals ? $query->where('user_id', $user->id) : $query->whereIn('user_id', CanonicalAccount::ledgerOwners($user));
         if ($withdrawals && $filters['status'] !== 'all') {
             $query->where('status', $filters['status']);
         }
@@ -145,7 +145,7 @@ class WalletHistoryService
 
     public function detail(User $user, int $id): array
     {
-        $base = WalletTransaction::query()->where('user_id', $user->id);
+        $base = WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($user));
         $tx = (clone $base)->findOrFail($id);
         $entries = collect([$tx]);
         if ($tx->type === WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE && $tx->operation_id && $this->pairs(clone $base)->where('operation_id', $tx->operation_id)->exists()) {

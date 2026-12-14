@@ -117,7 +117,7 @@ class TelegramFinanceReadService
     {
         return DB::transaction(function () use ($user, $id): array {
             $row = $user->withdrawals()->findOrFail($id);
-            $refund = $user->walletTransactions()->where('reference_type', $row->getMorphClass())->where('reference_id', $row->id)
+            $refund = WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($user))->where('reference_type', $row->getMorphClass())->where('reference_id', $row->id)
                 ->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', WalletTransaction::BUCKET_AVAILABLE)->sum('amount_vnd');
 
             return ['item' => $this->withdrawalData($row), 'refund' => (int) $refund];
@@ -129,6 +129,7 @@ class TelegramFinanceReadService
         // Notes and internal actor/reference identifiers are intentionally not serialized.
         return [
             'id' => $tx->id, 'type' => $tx->type, 'label' => WalletHistoryService::TYPES[$tx->type] ?? 'Giao dịch ví',
+            'wallet_member' => 'u'.$tx->user_id,
             'bucket' => $tx->balance_bucket, 'amount' => (int) $tx->amount_vnd,
             'before' => (int) $tx->balance_before, 'after' => (int) $tx->balance_after,
             'is_transfer' => $paired, 'reference' => $reference, 'created_at' => $tx->created_at?->toIso8601String(),
