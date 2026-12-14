@@ -46,6 +46,7 @@ class AdminNavBadgeTest extends TestCase
             ['Affiliate & Dữ liệu', 'Tài khoản Affiliate', 1],
             ['Affiliate & Dữ liệu', 'Lịch sử đổi link', 2],
             ['Affiliate & Dữ liệu', 'Công cụ AddLiveTag', 3],
+            ['Affiliate & Dữ liệu', 'Shopee Browser Worker', 4],
             ['Nội dung', 'Bài viết', 1],
             ['Nội dung', 'Danh mục bài viết', 2],
             ['SEO & Phân tích', 'Thống kê tăng trưởng', 1],

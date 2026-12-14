@@ -24,6 +24,8 @@ class ShopeeBrowserWorker extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-computer-desktop';
 
+    protected static ?int $navigationSort = 4;
+
     protected static ?string $navigationLabel = 'Shopee Browser Worker';
 
     protected static ?string $title = 'Shopee Browser Worker';
