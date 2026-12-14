@@ -56,6 +56,14 @@
                         @else
                             <p>Chưa lấy được trạng thái index trang chủ.</p>
                         @endif
+                        @if(isset($data['inspections']))
+                            <details class="shopee-admin-seo__integration-row">
+                                <summary>URL Inspection · {{ count($data['inspections']) }} trang chính</summary>
+                                @foreach($data['inspections'] as $path => $inspection)
+                                    <p>{{ $path }} · {{ $inspection['verdict'] ?? 'Chưa xác minh' }} · {{ $inspection['coverageState'] ?? '—' }}</p>
+                                @endforeach
+                            </details>
+                        @endif
                         <div class="overflow-x-auto">
                             <table class="w-full text-left text-sm">
                                 <thead><tr><th scope="col">Truy vấn</th><th scope="col">Click</th><th scope="col">Impression</th><th scope="col">CTR</th><th scope="col">Vị trí</th></tr></thead>
@@ -75,6 +83,63 @@
                 @endif
             @endforeach
             <p class="shopee-admin-seo__note">Quyền đọc báo cáo sử dụng service account riêng, không phải mã đo lường GA4 hoặc thẻ xác minh GSC. Không hiển thị số 0 khi chưa có kết nối.</p>
+        </x-filament::section>
+
+        <x-filament::section heading="Kiểm toán SEO định kỳ" collapsible>
+            @if ($healthReport)
+                <p class="shopee-admin-seo__note">Kiểm tra {{ count($healthReport['checks']) }} URL · {{ $healthReport['issues'] }} URL có phát hiện · {{ $healthReport['checked_at'] }}. Kiểm tra HTTP và HTML của website, không phải kết quả Google Index hoặc Core Web Vitals.</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr><th scope="col">URL</th><th scope="col">HTTP</th><th scope="col">Thời gian (ms)</th><th scope="col">Phát hiện</th></tr></thead>
+                        <tbody>
+                            @foreach($healthReport['checks'] as $check)
+                                <tr><td class="break-all">{{ $check['url'] }}</td><td>{{ $check['status'] ?? '—' }}</td><td>{{ $check['ms'] }}</td><td>{{ $check['issues'] ? implode(', ', $check['issues']) : 'Không phát hiện lỗi' }}</td></tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <p>Chưa có kết quả kiểm toán. Lệnh seo:audit-health chạy hằng ngày lúc 05:20 giờ Việt Nam.</p>
+            @endif
+        </x-filament::section>
+
+        <x-filament::section heading="Cơ hội cải thiện thứ hạng" collapsible>
+            <p class="shopee-admin-seo__note">Dựa trên truy vấn GSC có ít nhất 10 impression trong kỳ, không phải điểm độ khó hoặc thứ hạng dự đoán.</p>
+            @if($opportunities['period'])
+                <p>Kỳ {{ implode(' – ', $opportunities['period']) }}{{ $opportunities['status'] === 'error' ? ' (dữ liệu lần đồng bộ thành công gần nhất)' : '' }}</p>
+            @endif
+            @forelse($opportunities['rows'] as $row)
+                <div class="shopee-admin-seo__integration-row">
+                    <div><strong>{{ $row['query'] }}</strong><p>{{ $row['recommendation'] }}</p></div>
+                    <span>{{ $row['impressions'] }} impression · Vị trí TB {{ $row['position'] }}</span>
+                </div>
+            @empty
+                <p>{{ $opportunities['period'] ? 'Chưa có đủ dữ liệu truy vấn để đề xuất.' : 'Chưa đồng bộ báo cáo Google Search Console vào Laravel.' }}</p>
+            @endforelse
+        </x-filament::section>
+
+        <x-filament::section heading="Từ khóa ưu tiên ({{ count($priorityKeywords) }})" collapsible collapsed>
+            <p class="shopee-admin-seo__note">Danh sách trọng tâm theo mức phù hợp với công cụ hiện có, không phải xếp hạng theo search volume. Dùng một trang đích cho các truy vấn cùng intent.</p>
+            <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+                <thead><tr><th scope="col">Từ khóa</th><th scope="col">Nhóm</th><th scope="col">Trang đích</th></tr></thead>
+                <tbody>@foreach($priorityKeywords as $keyword)<tr><td>{{ $keyword['term'] }}</td><td>{{ $keyword['cluster'] }}</td><td><a href="{{ route($keyword['route']) }}">{{ $keyword['intent'] }}</a></td></tr>@endforeach</tbody>
+            </table></div>
+        </x-filament::section>
+
+        <x-filament::section heading="Kế hoạch nội dung" collapsible>
+            <p class="shopee-admin-seo__note">Bản nháp phải được Admin duyệt trước khi xuất bản. Nội dung trên 90 ngày cần rà soát lại; không tự đổi ngày hoặc tự duyệt.</p>
+            <h3 class="font-medium">Bản nháp và bài chờ duyệt</h3>
+            @forelse($editorialQueue['drafts'] as $article)
+                <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}">{{ $article->title }}</a></p>
+            @empty
+                <p>Không có bài chờ duyệt.</p>
+            @endforelse
+            <h3 class="font-medium">Bài cần kiểm tra độ mới</h3>
+            @forelse($editorialQueue['review'] as $article)
+                <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}">{{ $article->title }}</a> · {{ $article->updated_at->format('d/m/Y') }}</p>
+            @empty
+                <p>Không có bài vượt ngưỡng 90 ngày.</p>
+            @endforelse
         </x-filament::section>
 
         <x-filament::section heading="Bộ từ khóa SEO ({{ $keywordCount }})">

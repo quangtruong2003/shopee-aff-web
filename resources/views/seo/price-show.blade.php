@@ -45,6 +45,7 @@
     <div class="flex flex-wrap gap-2">
         <a class="btn btn-primary" href="{{ route('converter.index', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Tạo link hoàn tiền</a>
         <a class="btn btn-secondary" href="https://shopee.vn/product/{{ $product->shop_id }}/{{ $product->item_id }}" target="_blank" rel="nofollow noopener">Xem sản phẩm trên Shopee</a>
+        <a class="btn btn-secondary" href="{{ route('seo.check-cashback', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Check hoàn tiền</a>
         <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tìm voucher</a>
     </div>
     @include('seo.related-guides', ['guides' => $guides])

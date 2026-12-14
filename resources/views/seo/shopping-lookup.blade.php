@@ -41,7 +41,11 @@
                 <p class="field-hint">Giá và tiền hoàn có thể thay đổi theo phân loại, voucher, điều kiện tài khoản và đối soát đơn hàng.</p>
                 <div class="flex flex-wrap gap-3">
                     <a class="btn btn-primary" href="{{ route('converter.index', ['product' => $result['url']]) }}">Tạo link hoàn tiền</a>
-                    <a class="btn btn-secondary" href="{{ route($isCashback ? 'seo.check-price' : 'seo.check-cashback') }}">{{ $isCashback ? 'Check giá' : 'Check hoàn tiền' }}</a>
+                    @if($result['history_url'])
+                        <a class="btn btn-secondary" href="{{ $result['history_url'] }}">Xem lịch sử giá sản phẩm</a>
+                    @endif
+                    <a class="btn btn-secondary" href="{{ route($isCashback ? 'seo.check-price' : 'seo.check-cashback', ['product' => $result['url']]) }}">{{ $isCashback ? 'Check giá' : 'Check hoàn tiền' }}</a>
+                    <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tìm voucher</a>
                 </div>
             </section>
         @endif

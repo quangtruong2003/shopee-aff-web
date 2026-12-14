@@ -69,6 +69,9 @@ class GoogleSeoReportingTest extends TestCase
         $this->assertSame(3, $gsc['data']['totals']['clicks']);
         $this->assertSame('check giá Shopee', $gsc['data']['queries'][0]['query']);
         $this->assertSame('PASS', $gsc['data']['inspection']['verdict']);
+        $this->assertCount(7, $gsc['data']['inspections']);
+        $this->assertSame('PASS', $gsc['data']['inspections']['/check-gia-shopee']['verdict']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/urlInspection/index:inspect') && $request['inspectionUrl'] === 'https://hoantienshopee.online/check-hoan-tien-shopee');
         $this->assertSame(6, $reporting->report('ga4')['data']['sessions']);
         Http::assertSent(fn ($request) => str_contains($request->url(), '/searchAnalytics/query') && $request->hasHeader('Authorization', 'Bearer test-token'));
         Http::assertSent(fn ($request) => str_contains($request->url(), ':runReport') && $request['dimensionFilter']['filter']['stringFilter']['value'] === 'Organic Search');

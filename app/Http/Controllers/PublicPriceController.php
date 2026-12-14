@@ -21,7 +21,8 @@ class PublicPriceController extends Controller
         $isCashback = $request->routeIs('seo.check-cashback', 'seo.check-cashback.submit');
         $result = null;
         $lookupError = null;
-        $input = '';
+        $prefill = $request->query('product');
+        $input = is_string($prefill) && preg_match('~^https://shopee\\.vn/product/[0-9]{1,20}/[0-9]{1,20}$~D', $prefill) ? $prefill : '';
 
         if ($request->isMethod('POST')) {
             $validated = $request->validate(['input' => ['required', 'string', 'max:2048']]);
@@ -32,7 +33,10 @@ class PublicPriceController extends Controller
                 $rate = $request->user()?->effectiveCashbackRate($settings) ?? (int) $settings->default_cashback_rate;
                 $data = $metadata->resolveMetadata($product['country'], $product['shop_id'], $product['item_id'], $product['product_slug_name'] ?? null, null, $rate);
                 app(SeoProductCandidates::class)->capture($request, $product, $data);
+                $snapshot = $product['country'] === 'vn' ? ProductSeoSnapshot::query()->publiclyVisible()
+                    ->where('item_id', $product['item_id'])->where('shop_id', $product['shop_id'])->first() : null;
                 $result = [
+                    'history_url' => $snapshot?->isEligibleForSeo() ? route('seo.price.show', ['slug' => $snapshot->slug, 'itemId' => $snapshot->item_id]) : null,
                     'name' => $data['product_name'],
                     'price' => $data['product_price_vnd'],
                     'cashback' => $data['estimated_cashback_vnd'],
