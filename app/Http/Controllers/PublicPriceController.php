@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
+use App\Models\Article;
 use App\Models\ProductSeoSnapshot;
 use App\Services\SeoProductCandidates;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -42,7 +44,9 @@ class PublicPriceController extends Controller
             }
         }
 
-        return view('seo.shopping-lookup', compact('isCashback', 'result', 'lookupError', 'input'));
+        $guides = $this->guides($isCashback ? 'hoan-tien' : 'lich-su-gia');
+
+        return view('seo.shopping-lookup', compact('isCashback', 'result', 'lookupError', 'input', 'guides'));
     }
 
     public function index(Request $request): View
@@ -53,7 +57,15 @@ class PublicPriceController extends Controller
         abort_if((int) $page > $products->lastPage(), 404);
         $products->setCollection($products->getCollection()->filter(fn (ProductSeoSnapshot $product): bool => $product->isEligibleForSeo())->values());
 
-        return view('seo.price-index', compact('products'));
+        $guides = $this->guides('lich-su-gia');
+
+        return view('seo.price-index', compact('products', 'guides'));
+    }
+
+    private function guides(string $category): Collection
+    {
+        return Article::query()->publiclyVisible()->whereHas('category', fn ($query) => $query->where('slug', $category))
+            ->latest('published_at')->orderByDesc('id')->limit(3)->get(['id', 'slug', 'title']);
     }
 
     public function show(Request $request, string $slug, string $itemId): View|RedirectResponse
@@ -82,6 +94,8 @@ class PublicPriceController extends Controller
         }
         $summary = ['min' => $min, 'max' => $max, 'avg' => (int) round(array_sum($prices) / count($prices)), 'first' => $dates[0], 'last' => end($dates), 'points' => implode(' ', $chartPoints), 'latest' => end($prices), 'count' => count($prices)];
 
-        return view('seo.price-show', compact('product', 'summary'));
+        $guides = $this->guides('lich-su-gia');
+
+        return view('seo.price-show', compact('product', 'summary', 'guides'));
     }
 }

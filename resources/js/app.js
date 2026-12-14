@@ -3729,7 +3729,9 @@ function initDealsWorkspace() {
         }
         const actions = panel('actions');
         actions.hidden = !activePreview.go;
-        actions.querySelector('[data-deal-go]').href = activePreview.go || '#';
+        const openButton = actions.querySelector('[data-deal-go]');
+        openButton.formAction = activePreview.go || '';
+        openButton.disabled = !activePreview.go;
         actions.querySelector('[data-deal-copy-go]').dataset.dealCopyGo = activePreview.go || '';
         preview.showModal();
         preview.scrollTop = 0;
@@ -3863,7 +3865,7 @@ function initDealsWorkspace() {
             loadMore(more);
         }
     });
-    // Direct "Mở Shopee": let native target="_blank" open /deals/go without popup-blocker issues,
+    // Native POST form with target="_blank" avoids popup blockers and crawler-generated conversions,
     // while giving instant tactile feedback that cashback conversion runs seamlessly in the background.
     container.addEventListener('click', (event) => {
         const goLink = event.target.closest('[data-deal-go]');
@@ -3900,7 +3902,10 @@ function initDealsWorkspace() {
         NavProgress.start();
         try {
             const response = await fetch(goUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
                 headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
                     Accept: 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
                 },

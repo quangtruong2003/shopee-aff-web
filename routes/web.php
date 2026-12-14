@@ -64,7 +64,7 @@ Route::get('/deals', [SeoController::class, 'legacyDeals'])->name('seo.legacy.de
 Route::get('/san-deal-shopee', [DealsController::class, 'index'])
     ->middleware('throttle:45,1,deals-index')
     ->name('deals.index');
-Route::get('/deals/go', [DealsController::class, 'go'])
+Route::match(['GET', 'HEAD', 'POST'], '/deals/go', [DealsController::class, 'go'])
     ->middleware('throttle:60,1,deals-go')
     ->name('deals.go');
 

@@ -30,5 +30,6 @@
         <p>Không. Lịch sử giá chỉ phản ánh các mốc dữ liệu đã ghi nhận; không thể suy ra giá cho những ngày thiếu dữ liệu. Mức giá thấp nhất trong bảng không phải mức thấp nhất mọi thời điểm, và có thể không đại diện cho từng phân loại sản phẩm.</p>
         <p><a class="text-link" href="{{ route('vouchers.index') }}">Tra cứu voucher Shopee</a> để kiểm tra thêm ưu đãi hoặc đọc <a class="text-link" href="{{ route('seo.cashback-policy') }}">điều kiện hoàn tiền</a> trước khi mua.</p>
     </section>
+    @include('seo.related-guides', ['guides' => $guides])
 </section>
 @endsection
