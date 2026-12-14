@@ -109,4 +109,24 @@ class SeoProductCandidatesTest extends TestCase
         app(SeoProductCandidates::class)->prune();
         $this->assertDatabaseCount('product_seo_candidates', 0);
     }
+
+    public function test_lookup_handoff_prefills_only_clean_shopee_url_and_links_matching_verified_history(): void
+    {
+        $product = ProductSeoSnapshot::factory()->create(['item_id' => '987654321', 'shop_id' => '123456']);
+        $url = 'https://shopee.vn/product/123456/987654321';
+        $this->get(route('seo.check-cashback', ['product' => $url]))->assertOk()->assertSee('value="'.$url.'"', false);
+        $this->get(route('seo.check-cashback', ['product' => 'https://example.org/']))->assertOk()->assertDontSee('value="https://example.org/"', false);
+        Http::assertNothingSent();
+
+        Http::fake([
+            'https://data.addlivetag.com/product-data/*' => Http::response([
+                'productInfo' => ['productName' => 'Verified product', 'shopId' => 123456, 'price' => 200000],
+            ]),
+        ]);
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0'])->post('/check-gia-shopee', ['input' => $url])
+            ->assertOk()->assertSee(route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id]));
+        $this->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/999999/987654321'])
+            ->assertOk()->assertDontSee('Xem lịch sử giá sản phẩm');
+        $this->assertDatabaseCount('converted_links', 0);
+    }
 }
