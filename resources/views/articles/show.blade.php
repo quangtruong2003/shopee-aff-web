@@ -13,6 +13,7 @@
     <header class="space-y-3 border-b border-[var(--border)] pb-5">
         <h1 class="page-title">{{ $article->title }}</h1>
         <p class="page-description">{{ $article->summary }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ rtrim(config('seo.origin'), '/').route('articles.show', ['slug' => $article->slug], false) }}" data-copy-toast="Đã sao chép đường dẫn bài hướng dẫn."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ bài hướng dẫn</span></button>
         <dl class="flex flex-wrap gap-x-5 gap-y-1 text-sm leading-6">
             <div class="flex gap-1.5"><dt class="text-[var(--muted-foreground)]">Tác giả</dt><dd>@if($article->publicAuthorName() === config('seo.identity.author'))<a class="text-link" href="{{ route('seo.about') }}#nguoi-phu-trach">{{ $article->publicAuthorName() }}</a>@else{{ $article->publicAuthorName() }}@endif</dd></div>
             <div class="flex gap-1.5"><dt class="text-[var(--muted-foreground)]">Xuất bản</dt><dd><time datetime="{{ $article->published_at->toIso8601String() }}">{{ $article->published_at->format('d/m/Y') }}</time></dd></div>

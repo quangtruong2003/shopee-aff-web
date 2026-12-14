@@ -10,6 +10,7 @@ use App\Services\GoogleSeoReporting;
 use App\Services\SeoGrowthPlanner;
 use App\Services\SeoHealthMonitor;
 use App\Services\SeoManager;
+use App\Services\SeoSearchInsights;
 use BackedEnum;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,7 @@ class SeoCenter extends Page
             'healthReport' => app(SeoHealthMonitor::class)->report(),
             'opportunities' => app(SeoGrowthPlanner::class)->opportunities(),
             'priorityKeywords' => app(SeoGrowthPlanner::class)->priorityKeywords(),
+            'searchInsights' => app(SeoSearchInsights::class)->report(),
             'editorialQueue' => app(SeoGrowthPlanner::class)->editorialQueue(),
             'googleReports' => ['gsc' => $googleReporting->report('gsc'), 'ga4' => $googleReporting->report('ga4')],
             'keywordClusters' => config('seo-keywords', []),

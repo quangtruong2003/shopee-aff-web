@@ -85,6 +85,40 @@
             <p class="shopee-admin-seo__note">Quyền đọc báo cáo sử dụng service account riêng, không phải mã đo lường GA4 hoặc thẻ xác minh GSC. Không hiển thị số 0 khi chưa có kết nối.</p>
         </x-filament::section>
 
+        <x-filament::section heading="Xu hướng tìm kiếm và trang đích" collapsible>
+            <p class="shopee-admin-seo__note">Vị trí trung bình từ GSC phản ánh những lượt hiển thị được Google ghi nhận, không phải kết quả rank tracking theo thiết bị cố định. Các truy vấn ẩn danh có thể không xuất hiện trong bảng trang đích.</p>
+            @if($searchInsights['data'])
+                @php($insight = $searchInsights['data'])
+                <p>{{ match($searchInsights['source']) { 'google_api' => 'Nguồn: Google API trực tiếp', 'google_api_stale' => 'Nguồn: Google API, báo cáo lần trước', default => 'Nguồn: bản chụp GSC được nhập thủ công, không phải kết nối trực tiếp; dữ liệu gần nhất có thể chưa đầy đủ' } }} · {{ $insight['from'] }} – {{ $insight['to'] }} · {{ $insight['synced_at'] }}</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr><th scope="col">Ngày (Pacific)</th><th scope="col">Click</th><th scope="col">Impression</th><th scope="col">CTR (%)</th><th scope="col">Vị trí TB</th></tr></thead>
+                        <tbody>@forelse($insight['daily'] as $row)
+                            <tr><td>{{ $row['date'] }}</td><td>{{ $row['clicks'] }}</td><td>{{ $row['impressions'] }}</td><td>{{ $row['ctr'] ?? '—' }}</td><td>{{ $row['position'] ?? '—' }}</td></tr>
+                        @empty<tr><td colspan="5">Không có ngày nào được trả về.</td></tr>@endforelse</tbody>
+                    </table>
+                </div>
+                <h3 class="font-medium">Từ khóa và URL được hiển thị</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr><th scope="col">Truy vấn</th><th scope="col">URL</th><th scope="col">Impression</th><th scope="col">Vị trí TB</th></tr></thead>
+                        <tbody>@forelse(array_slice($insight['query_pages'], 0, 50) as $row)
+                            <tr><td>{{ $row['query'] }}</td><td class="break-all">{{ $row['page'] }}</td><td>{{ $row['impressions'] }}</td><td>{{ $row['position'] ?? '—' }}</td></tr>
+                        @empty<tr><td colspan="4">Chưa có dữ liệu cặp truy vấn–trang đích.</td></tr>@endforelse</tbody>
+                    </table>
+                </div>
+                <h3 class="font-medium">Cảnh báo cạnh tranh từ khóa nội bộ</h3>
+                <p class="shopee-admin-seo__note">Tín hiệu cần xem xét: cùng truy vấn xuất hiện trên nhiều URL, mỗi URL ít nhất 5 impression. Không tự động đổi canonical, noindex hay redirect.</p>
+                @forelse($searchInsights['overlaps'] as $overlap)
+                    <details><summary>{{ $overlap['query'] }} · {{ $overlap['impressions'] }} impression cộng theo trang</summary>
+                        @foreach($overlap['pages'] as $row)<p class="break-all">{{ $row['page'] }} · {{ $row['impressions'] }} impression</p>@endforeach
+                    </details>
+                @empty<p>Chưa phát hiện tín hiệu trong mẫu báo cáo.</p>@endforelse
+            @else
+                <p>Chưa có báo cáo xu hướng. Không suy diễn từ khóa chưa xuất hiện thành thứ hạng 0.</p>
+            @endif
+        </x-filament::section>
+
         <x-filament::section heading="Kiểm toán SEO định kỳ" collapsible>
             @if ($healthReport)
                 <p class="shopee-admin-seo__note">Kiểm tra {{ count($healthReport['checks']) }} URL · {{ $healthReport['issues'] }} URL có phát hiện · {{ $healthReport['checked_at'] }}. Kiểm tra HTTP và HTML của website, không phải kết quả Google Index hoặc Core Web Vitals.</p>
