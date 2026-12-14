@@ -266,6 +266,50 @@ Nếu ngân sách 500.000 đồng và tổng thanh toán là 520.000 đồng, m�
 ## Kiểm tra trước khi đặt
 
 Tra cứu [deal](/san-deal-shopee), [voucher](/ma-giam-gia-shopee) và [lịch sử giá](/lich-su-gia-shopee). Kiểm tra ưu đãi tại Shopee và tránh mua thêm chỉ để đạt ngưỡng voucher. Ví dụ không phải lời hứa về ưu đãi hoặc tiền hoàn.'],
+            ['check-gia-shopee-bang-link-rut-gon', 'Cách check giá Shopee bằng link rút gọn trên điện thoại', 'Hướng dẫn tra cứu đúng sản phẩm từ liên kết chia sẻ và kiểm tra trường hợp không giải mã được link.', 'lich-su-gia', '## Sao chép liên kết đúng cách
+
+Mở trang của sản phẩm muốn kiểm tra, chọn chia sẻ và sao chép liên kết. Dán toàn bộ liên kết vào [công cụ check giá Shopee](/check-gia-shopee). Không cần đăng nhập chỉ để tra cứu giá.
+
+## Kiểm tra kết quả
+
+Đối chiếu tên sản phẩm và shop với trang đang xem. Một liên kết rút gọn có thể hết hạn hoặc dẫn đến chiến dịch thay vì một sản phẩm cụ thể. Nếu công cụ báo không tìm được sản phẩm, hãy quay lại đúng trang sản phẩm rồi sao chép liên kết mới. Không nhập mật khẩu hoặc OTP vào công cụ tra cứu.
+
+## Khi giá không khớp
+
+Giá ghi nhận có thể khác giá của phân loại bạn chọn hoặc giá sau voucher. Đọc ngày cập nhật và kiểm tra lại tổng thanh toán trong Shopee. Xem [lịch sử giá](/lich-su-gia-shopee) để có thêm dữ liệu trước khi mua.'],
+            ['check-gia-shopee-theo-phan-loai', 'Check giá Shopee: vì sao giá khác nhau giữa các phân loại?', 'So sánh đúng màu sắc, dung lượng, kích cỡ và bộ phụ kiện để tránh mua nhầm.', 'lich-su-gia', '## Một trang có nhiều mức giá
+
+Một trang sản phẩm có thể bán nhiều phiên bản hoặc bộ phụ kiện khác nhau. Giá hiển thị ban đầu có thể là mức thấp nhất trong nhóm. Sau khi chọn đúng phiên bản, giá bạn cần thanh toán có thể cao hơn.
+
+## Ví dụ đối chiếu
+
+Giả sử một trang bán tai nghe riêng với giá 150.000 đồng và bộ tai nghe kèm phụ kiện với giá 220.000 đồng. Mốc giá 150.000 đồng không chứng minh bộ đầy đủ đã từng được bán ở mức đó. Đây chỉ là ví dụ minh họa.
+
+## Trước khi mua
+
+Dán link vào [công cụ tra cứu giá](/check-gia-shopee), sau đó đối chiếu phân loại và tổng giá thanh toán. Chỉ so sánh với [lịch sử giá](/lich-su-gia-shopee) khi hiểu giới hạn của dữ liệu. Không suy ra mức giảm cho một phiên bản từ biểu đồ chung nếu nguồn không phân biệt phiên bản.'],
+            ['check-hoan-tien-shopee-khong-co-du-lieu', 'Check hoàn tiền Shopee báo chưa có dữ liệu thì làm gì?', 'Phân biệt thiếu dữ liệu ước tính với một sản phẩm không đủ điều kiện nhận hoàn tiền.', 'hoan-tien', '## Không có ước tính không đồng nghĩa bằng 0
+
+Khi nguồn dữ liệu không có thông tin giá hoặc hoa hồng phù hợp, hệ thống không thể đưa ra số tiền dự kiến đáng tin cậy. Điều đó chưa đủ để kết luận đơn hàng chắc chắn được hoàn hay không được hoàn.
+
+## Các bước kiểm tra
+
+Mở đúng sản phẩm, sao chép link mới và thử [check hoàn tiền Shopee](/check-hoan-tien-shopee). Nếu công cụ cảnh báo dữ liệu cũ hoặc chưa đủ dữ liệu, không dùng con số đó để lập ngân sách. Kiểm tra điều kiện chương trình tại [chính sách hoàn tiền](/chinh-sach-hoan-tien).
+
+## Nếu vẫn muốn mua
+
+Kiểm tra giá và voucher trong Shopee. Đăng nhập nền tảng trước khi tạo link mua hàng, nếu muốn gắn đơn đủ điều kiện với ví. Chỉ khoản hoàn đã được xác nhận và khả dụng mới có thể dùng để tính chi phí ròng.'],
+            ['so-sanh-gia-sau-voucher-va-hoan-tien-shopee', 'Cách so sánh giá Shopee sau voucher và tiền hoàn dự kiến', 'Mẫu so sánh hai giỏ hàng bằng tổng thanh toán thực tế và chi phí ròng có điều kiện.', 'voucher', '## Tách hai phép tính
+
+Tổng thanh toán gồm tiền hàng cộng phí vận chuyển và các khoản phí thực tế, trừ mức giảm được Shopee áp dụng. Chi phí ròng sau hoàn tiền chỉ được xác định khi khoản hoàn đủ điều kiện được xác nhận.
+
+## Ví dụ so sánh
+
+Giỏ A thanh toán 280.000 đồng, dự kiến hoàn 10.000 đồng. Giỏ B thanh toán 270.000 đồng, dự kiến hoàn 5.000 đồng. Nếu cả hai khoản hoàn đều được xác nhận, chi phí ròng lần lượt là 270.000 và 265.000 đồng. Nếu không có khoản hoàn, giá phải trả vẫn là 280.000 và 270.000 đồng. Đây là ví dụ, không phải ưu đãi đang có.
+
+## Thực hành
+
+Dùng [check giá](/check-gia-shopee), [kho voucher](/ma-giam-gia-shopee) và [check hoàn tiền](/check-hoan-tien-shopee) để thu thập dữ kiện. So sánh cùng sản phẩm, cùng phân loại và chỉ quyết định dựa trên khoản tiền bạn thực sự có thể thanh toán.'],
         ];
     }
 }

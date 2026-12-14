@@ -79,7 +79,7 @@ class SeoManager
             if (preg_match('/^utm_[a-z0-9_]+$/D', $key) || in_array($key, ['gclid', 'fbclid', 'msclkid'], true)) {
                 continue;
             }
-            if ($key === 'page' && in_array($route, ['vouchers.index', 'vouchers.category', 'articles.index', 'articles.category'], true) && is_scalar($value)
+            if ($key === 'page' && in_array($route, ['vouchers.index', 'vouchers.category', 'articles.index', 'articles.category', 'seo.price.index'], true) && is_scalar($value)
                 && preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $value)) {
                 continue;
             }
@@ -130,7 +130,7 @@ class SeoManager
         }
 
         $number = $request->query->all()['page'] ?? null;
-        if (in_array($route, ['vouchers.index', 'vouchers.category', 'articles.index', 'articles.category'], true) && is_scalar($number) && preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $number) && (int) $number > 1) {
+        if (in_array($route, ['vouchers.index', 'vouchers.category', 'articles.index', 'articles.category', 'seo.price.index'], true) && is_scalar($number) && preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $number) && (int) $number > 1) {
             $url .= '?page='.(int) $number;
         }
 
@@ -269,7 +269,10 @@ class SeoManager
             }
         }
         if (! in_array('seo.price.show', $excluded, true)) {
-            foreach (ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->limit(50000)->get(['slug', 'item_id', 'updated_at']) as $product) {
+            foreach (ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->limit(50000)->cursor() as $product) {
+                if (! $product->isEligibleForSeo()) {
+                    continue;
+                }
                 $groups['products'][] = ['url' => $this->origin().'/lich-su-gia-shopee/'.$product->publicSlug(), 'lastmod' => $product->updated_at->toAtomString()];
             }
         }
