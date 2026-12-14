@@ -2,13 +2,47 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ShopeeLinkException;
+use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
+use App\Services\ShopeeAffiliateService;
+use App\Services\ShopeeProductMetadataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class PublicPriceController extends Controller
 {
+    public function lookup(Request $request, ShopeeAffiliateService $affiliate, ShopeeProductMetadataService $metadata): View
+    {
+        $isCashback = $request->routeIs('seo.check-cashback', 'seo.check-cashback.submit');
+        $result = null;
+        $lookupError = null;
+        $input = '';
+
+        if ($request->isMethod('POST')) {
+            $validated = $request->validate(['input' => ['required', 'string', 'max:2048']]);
+            $input = $validated['input'];
+            try {
+                $product = $affiliate->resolveUrl($affiliate->extractUrl($input));
+                $settings = AppSetting::current();
+                $rate = $request->user()?->effectiveCashbackRate($settings) ?? (int) $settings->default_cashback_rate;
+                $data = $metadata->resolveMetadata($product['country'], $product['shop_id'], $product['item_id'], $product['product_slug_name'] ?? null, null, $rate);
+                $result = [
+                    'name' => $data['product_name'],
+                    'price' => $data['product_price_vnd'],
+                    'cashback' => $data['estimated_cashback_vnd'],
+                    'warning' => $data['data_warning'],
+                    'url' => $product['clean_landing_url'],
+                ];
+            } catch (ShopeeLinkException $e) {
+                $lookupError = $e->getMessage();
+            }
+        }
+
+        return view('seo.shopping-lookup', compact('isCashback', 'result', 'lookupError', 'input'));
+    }
+
     public function index(Request $request): View
     {
         $products = ProductSeoSnapshot::query()->publiclyVisible()->latest('observed_at')->limit(100)->get();

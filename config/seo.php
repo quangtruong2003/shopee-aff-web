@@ -2,6 +2,7 @@
 
 return [
     'origin' => 'https://hoantienshopee.online',
+    'site_name' => 'Hoàn Tiền Shopee Online',
     // Public contact and editorial information approved by the site operator.
     'identity' => [
         'operator' => 'Nguyễn Quang Trường',
@@ -34,7 +35,9 @@ return [
         'articles.index' => ['path' => '/huong-dan', 'title' => 'Hướng dẫn mua sắm và hoàn tiền Shopee', 'description' => 'Tìm hiểu cách tạo link hoàn tiền, theo dõi đơn hàng và sử dụng voucher khi mua sắm Shopee.'],
         'articles.show' => ['path' => '/huong-dan'],
         'articles.category' => ['path' => '/huong-dan/danh-muc'],
-        'converter.index' => ['path' => '/', 'title' => 'Hoàn tiền Shopee – Tạo link mua sắm hoàn tiền', 'description' => 'Tạo link mua hàng Shopee để nhận hoàn tiền khi đơn hàng đủ điều kiện. Theo dõi đơn, số dư và yêu cầu rút tiền về ngân hàng.'],
+        'converter.index' => ['path' => '/', 'title' => 'Hoàn Tiền Shopee Online – Check giá, Voucher & Hoàn tiền', 'description' => 'Dán link Shopee để kiểm tra giá, xem lịch sử giá, tìm voucher và ước tính tiền hoàn. Tạo link mua sắm để nhận hoàn tiền khi đủ điều kiện.'],
+        'seo.check-price' => ['path' => '/check-gia-shopee', 'title' => 'Check giá Shopee – Dán link kiểm tra giá sản phẩm', 'description' => 'Dán link sản phẩm Shopee để tra cứu giá ghi nhận mới nhất, so sánh lịch sử giá và kiểm tra ưu đãi trước khi mua.'],
+        'seo.check-cashback' => ['path' => '/check-hoan-tien-shopee', 'title' => 'Check hoàn tiền Shopee – Kiểm tra tiền hoàn dự kiến', 'description' => 'Dán link Shopee để ước tính tiền hoàn dự kiến theo sản phẩm. Tra cứu miễn phí, không cần đăng nhập để xem ước tính.'],
         'deals.index' => ['path' => '/san-deal-shopee', 'title' => 'Săn deal Shopee – Ưu đãi và hoàn tiền', 'description' => 'Khám phá ưu đãi mua sắm Shopee, so sánh thông tin sản phẩm và kiểm tra điều kiện hoàn tiền trước khi mua.'],
         'vouchers.index' => ['path' => '/ma-giam-gia-shopee', 'title' => 'Mã giảm giá Shopee – Tra cứu voucher', 'description' => 'Tra cứu voucher Shopee, mã giảm giá và miễn phí vận chuyển. Kiểm tra thời hạn, điều kiện áp dụng và trạng thái cập nhật.'],
     ],

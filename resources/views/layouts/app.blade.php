@@ -171,6 +171,8 @@
         $footerGroups = [
             'Khám phá' => [
                 ['Đổi link hoàn tiền', route('converter.index')],
+                ['Check giá Shopee', route('seo.check-price')],
+                ['Check hoàn tiền', route('seo.check-cashback')],
                 ['Săn deal Shopee', route('deals.index')],
                 ['Mã giảm giá', route('vouchers.index')],
                 ['Lịch sử giá', route('seo.price.index')],

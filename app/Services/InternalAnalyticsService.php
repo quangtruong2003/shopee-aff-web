@@ -13,11 +13,11 @@ use Throwable;
 
 class InternalAnalyticsService
 {
-    public const PAGES = ['converter.index' => 'converter', 'deals.index' => 'deals', 'vouchers.index' => 'vouchers', 'vouchers.category' => 'vouchers', 'articles.index' => 'guides', 'articles.category' => 'guides', 'articles.show' => 'guides', 'seo.price.index' => 'prices', 'seo.price.show' => 'prices', 'seo.about' => 'information', 'seo.contact' => 'information', 'seo.privacy' => 'information', 'seo.terms' => 'information', 'seo.cashback-policy' => 'information'];
+    public const PAGES = ['converter.index' => 'converter', 'seo.check-price' => 'check_price', 'seo.check-cashback' => 'check_cashback', 'deals.index' => 'deals', 'vouchers.index' => 'vouchers', 'vouchers.category' => 'vouchers', 'articles.index' => 'guides', 'articles.category' => 'guides', 'articles.show' => 'guides', 'seo.price.index' => 'prices', 'seo.price.show' => 'prices', 'seo.about' => 'information', 'seo.contact' => 'information', 'seo.privacy' => 'information', 'seo.terms' => 'information', 'seo.cashback-policy' => 'information'];
 
     public const CLICKS = ['converter', 'deals', 'history'];
 
-    public const LABELS = ['converter' => 'Đổi link', 'deals' => 'Săn deal', 'vouchers' => 'Voucher', 'guides' => 'Hướng dẫn', 'prices' => 'Lịch sử giá', 'information' => 'Thông tin', 'history' => 'Lịch sử link'];
+    public const LABELS = ['converter' => 'Đổi link', 'check_price' => 'Check giá', 'check_cashback' => 'Check hoàn tiền', 'deals' => 'Săn deal', 'vouchers' => 'Voucher', 'guides' => 'Hướng dẫn', 'prices' => 'Lịch sử giá', 'information' => 'Thông tin', 'history' => 'Lịch sử link'];
 
     public function eligible(Request $request): bool
     {
