@@ -51,14 +51,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node --test scripts/shopee-browser-worker/worker.test.mjs
       - run: npm run test:browser
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: browser-test-results
           path: test-results/
           if-no-files-found: ignore
           retention-days: 5
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-build
           path: public/build
@@ -139,7 +139,7 @@ jobs:
             anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
             dir:/repo --source-name shopee-aff-web -o cyclonedx-json > sbom.cdx.json
           jq -e 'any(.components[]; (.purl // "") | startswith("pkg:composer/")) and any(.components[]; (.purl // "") | startswith("pkg:npm/"))' sbom.cdx.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-sbom
           path: sbom.cdx.json
