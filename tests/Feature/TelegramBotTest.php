@@ -495,6 +495,24 @@ class TelegramBotTest extends TestCase
         $this->assertSame($magicToken->id, TelegramLinkToken::findValid(basename($webButton['url']), TelegramLinkToken::PURPOSE_MAGIC_LOGIN)?->id);
     }
 
+    public function test_mobile_telegram_start_web_issues_a_login_token_for_the_sender(): void
+    {
+        Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
+
+        $user = User::factory()->create(['telegram_id' => 900008]);
+        $this->postWebhook($this->privateMessageUpdate(900008, '/start web'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertCount(1, $sent);
+        $url = $sent[0]['reply_markup']['inline_keyboard'][0][0]['url'];
+        $this->assertStringStartsWith(self::APP_URL.'/auth/telegram/magic/', $url);
+        $token = TelegramLinkToken::findValid(basename($url), TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
+        $this->assertNotNull($token);
+        $this->assertSame($user->id, $token->user_id);
+        $this->assertNull($token->used_at);
+        $this->assertTrue($token->expires_at->greaterThan(now()->addMinutes(8)));
+    }
+
     public function test_admin_bulk_and_multi_link_replacement_and_non_admin_denial(): void
     {
         Http::fake([

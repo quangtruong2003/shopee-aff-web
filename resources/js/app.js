@@ -1605,40 +1605,58 @@ function initAuthForms(root = document) {
     for (const options of root.querySelectorAll('[data-telegram-options]')) {
         if (options.dataset.telegramInitialized) continue;
         options.dataset.telegramInitialized = 'true';
+        const trigger = options.querySelector('[data-telegram-trigger]');
+        const panel = options.querySelector('[data-telegram-panel]');
         const widget = options.querySelector('[data-telegram-widget]');
         const template = widget?.querySelector('[data-telegram-widget-template]');
         const original = template?.content.querySelector('script');
-        if (!original) continue;
-        const status = widget.querySelector('[data-telegram-status]');
-        const fallback = options.querySelector('[data-telegram-fallback]');
-        const script = document.createElement('script');
-        for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
-        let settled = false;
-        let observer;
-        let timer;
-        const fail = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            observer?.disconnect();
-            widget.hidden = true;
-            script.remove();
-            fallback.hidden = false;
-        };
-        const ready = () => {
-            if (settled || !widget.querySelector('iframe')) return;
-            settled = true;
-            clearTimeout(timer);
-            observer?.disconnect();
-            status.hidden = true;
-        };
-        observer = new MutationObserver(ready);
-        observer.observe(widget, {childList:true,subtree:true});
-        script.addEventListener('load', ready, {once:true});
-        script.addEventListener('error', fail, {once:true});
-        timer = setTimeout(fail, 8000);
-        template.remove();
-        widget.append(script);
+        if (!trigger || !panel || !original) continue;
+        const isMobile = /Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent)
+            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+            || (navigator.userAgentData?.mobile === true)
+            || matchMedia('(hover: none) and (pointer: coarse)').matches;
+        if (isMobile) continue;
+
+        trigger.setAttribute('aria-expanded', 'false');
+        let mounted = false;
+        trigger.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            panel.hidden = !panel.hidden;
+            trigger.setAttribute('aria-expanded', String(!panel.hidden));
+            if (panel.hidden || mounted) return;
+            mounted = true;
+            const status = widget.querySelector('[data-telegram-status]');
+            const fallback = options.querySelector('[data-telegram-fallback]');
+            const script = document.createElement('script');
+            for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
+            let settled = false;
+            let observer;
+            let timer;
+            const fail = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                observer?.disconnect();
+                widget.hidden = true;
+                script.remove();
+                fallback.hidden = false;
+            };
+            const ready = () => {
+                if (settled || !widget.querySelector('iframe')) return;
+                settled = true;
+                clearTimeout(timer);
+                observer?.disconnect();
+                status.hidden = true;
+            };
+            observer = new MutationObserver(ready);
+            observer.observe(widget, {childList:true,subtree:true});
+            script.addEventListener('load', ready, {once:true});
+            script.addEventListener('error', fail, {once:true});
+            timer = setTimeout(fail, 8000);
+            template.remove();
+            widget.append(script);
+        });
     }
     for (const form of root.querySelectorAll('[data-auth-form]')) {
         if (form.dataset.authInitialized) continue;

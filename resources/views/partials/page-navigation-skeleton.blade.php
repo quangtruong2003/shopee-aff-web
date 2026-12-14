@@ -67,11 +67,11 @@
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
                 <header class="auth-heading"><h1 class="page-title">{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
-                @php($shellSocial = $setting->isGoogleConfigured() || $setting->isTelegramWidgetEnabled())
+                @php($shellSocial = $setting->isGoogleConfigured() || $setting->effectiveTelegramBotUsername())
                 @if($shellSocial)
                     <div class="auth-providers">
                         @if($setting->isGoogleConfigured())<button type="button" class="btn btn-secondary auth-google w-full" disabled><x-provider-logo provider="google" /><span>Tiếp tục với Google</span></button>@endif
-                        @if($setting->isTelegramWidgetEnabled())<button type="button" class="btn btn-secondary auth-telegram-trigger w-full" disabled><x-provider-logo provider="telegram" /><span>Tiếp tục với Telegram</span></button>@endif
+                        @if($setting->effectiveTelegramBotUsername())<button type="button" class="btn btn-secondary auth-telegram-trigger w-full" disabled><x-provider-logo provider="telegram" /><span>Tiếp tục với Telegram</span></button>@endif
                         <p class="auth-divider"><span>Hoặc dùng email</span></p>
                     </div>
                 @endif

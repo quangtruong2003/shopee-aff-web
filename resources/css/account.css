@@ -88,6 +88,8 @@
 .auth-telegram-trigger::-webkit-details-marker { display: none; }
 .auth-telegram-trigger::marker { content: ""; }
 .auth-telegram-panel { display: grid; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid var(--border); border-radius: 4px; }
+.auth-telegram-panel[hidden] { display: none; }
+.auth-telegram-panel [data-telegram-fallback]:not([hidden]) { display: grid; gap: 10px; }
 .auth-switch { border-top: 1px solid var(--border); padding-top: 14px; color: var(--muted-foreground); font-size: .84rem; }
 
 /* ==========================================================================
