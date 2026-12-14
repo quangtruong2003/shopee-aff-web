@@ -78,3 +78,25 @@ Production deploys ship the worker code and update the existing service when
 the runtime changes. Keep Android battery optimization disabled for Termux
 and Termux:X11 and keep the Termux service supervisor running. Actual LG
 login and a live short-link diagnostic are required before cutover.
+
+
+### Admin remote sign-in
+
+The current LG runtime requires TigerVNC's Xvnc instead of the Android X11
+companion. Install the `tigervnc` package from the existing Termux X11
+repository. No physical display or Android app is needed. The RFB listener
+uses a mode-0600 Unix socket inside the mode-0700 worker directory and no TCP
+port. The noVNC frontend is loaded only on an authenticated Admin page.
+Caddy performs the existing Filament session authentication and strips
+client-supplied grant headers; the worker validates signed single-use grants
+and allows one connection for up to five minutes while login needs attention.
+The Admin connection authorization lasts 15 minutes. On successful account/form
+recognition or when a job is running the remote display disconnects. The
+browser profile remains private on LG. No cookies are exported to the
+database and no keyboard input is recorded. The actual Shopee session expiry
+is controlled by Shopee.
+
+Deploy installs the proxy route using a validated, rollback-capable patch of
+the existing loopback Caddy configuration. If an unknown configuration is
+encountered, the script fails rather than overwriting it. Keep the Admin
+management page open while signing in to complete the verified cutover.

@@ -55,7 +55,7 @@ touch "$release/.deployed"
 # Reinstall only on hosts where the LG companion was provisioned. Existing site
 # activation must not depend on Shopee login or a third-party session.
 if [[ -s "$app/storage/app/private/lg-browser-worker/token" && -f "$release/worker/lg-worker.mjs" ]]; then
-    bash "$release/ops/install-lg-browser-worker.sh" "$release/worker" || printf 'Warning: LG worker update failed; verified fallback remains available\n' >&2
+    bash "$release/ops/install-lg-browser-worker.sh" "$release/worker" && bash "$release/ops/install-lg-console-proxy.sh" || printf 'Warning: LG worker update failed; verified fallback remains available\n' >&2
 fi
 
 # Keep the active release and the four newest other completed releases.

@@ -7,6 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ACCOUNT, readCurrentAccount, verifyForm, generateAuto } from './auto-ui.mjs';
 import { adaptPage } from './lg-page.mjs';
+import { attachConsole } from './lg-console.mjs';
 
 const exec = promisify(execFile);
 const root = process.env.SHOPEE_LG_ROOT;
@@ -16,9 +17,11 @@ if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('invalid local token');
 const require = createRequire(join(root,'runtime','package.json'));
 const module = require('puppeteer-core');
 const puppeteer = module.default || module;
+const {WebSocketServer}=require('ws');
 const prefix = process.env.PREFIX;
 const display = ':84';
 const authority = join(root,'xauth');
+const rfbSocket = join(root,'rfb.sock');
 const accountFile = join(root,'account-id');
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 let accountId = (await readFile(accountFile,'utf8').catch(()=> '')).trim();
@@ -42,16 +45,11 @@ async function body(req) {
     for await (const chunk of req) { size+=chunk.length; if(size>4096) throw new Error('too_large');chunks.push(chunk); }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-async function openActivity() {
-    await exec('/system/bin/am',['start','--user','0','-n','com.termux.x11/com.termux.x11.MainActivity'],{timeout:5000}).catch(()=>{});
-}
 async function ensureDisplay() {
-    const result=await exec('/system/bin/pm',['path','com.termux.x11'],{timeout:5000}).catch(()=>({stdout:''}));
-    if (!result.stdout.includes('package:')) throw new Error('display_required');
     if (x11 && x11.exitCode===null && x11.signalCode===null) return;
     await writeFile(authority,'',{mode:0o600});
     await exec(join(prefix,'bin','xauth'),['-f',authority,'add',display,'.',randomBytes(16).toString('hex')],{timeout:5000});
-    x11=spawn(join(prefix,'bin','termux-x11'),[display,'-nolisten','tcp','-auth',authority],{stdio:'ignore'});
+    x11=spawn(join(prefix,'bin','Xvnc'),[display,'-geometry','1100x800','-depth','24','-nolisten','tcp','-auth',authority,'-rfbport','-1','-rfbunixpath',rfbSocket,'-rfbunixmode','0600','-SecurityTypes','None'],{stdio:'ignore'});
     x11.on('error',()=>{status='display_required';});
     x11.on('exit',()=>{if(!stopping){status='display_required';browser?.close().catch(()=>{});}});
     await sleep(1500);
@@ -64,7 +62,7 @@ async function ensureBrowser() {
         executablePath:join(prefix,'bin','chromium-browser'),
         pipe:true,headless:false,userDataDir:join(root,'profile'),defaultViewport:null,
         env:{...process.env,DISPLAY:display,XAUTHORITY:authority},
-        args:['--disable-gpu','--disable-dev-shm-usage','--window-size=1100,800','--no-first-run'],
+        args:['--disable-gpu','--disable-dev-shm-usage','--window-size=1100,800','--window-position=0,0','--kiosk','--no-first-run'],
         timeout:25000,
     });
     browser.once('disconnected',()=>{browser=undefined;page=undefined;if(!stopping&&status!=='display_required')status='connecting';});
@@ -114,9 +112,9 @@ const server=createServer(async(req,res)=>{
         ok:status==='ready'&&!busy&&!connecting,busy:busy||connecting,status:busy?'busy':status,affiliate_id:accountId,location:'lg',
     });
     if(req.method==='POST'&&req.url==='/v1/connect'){
-        if(busy||connecting)return reply(res,409,{ok:false,status:'busy'});
         let data;try{data=await body(req);}catch{return reply(res,400,{ok:false});}
         if(!validAccount(data.affiliate_id))return reply(res,400,{ok:false});
+        if(busy||connecting)return reply(res,accountId===data.affiliate_id?202:409,{ok:accountId===data.affiliate_id,status:'connecting'});
         if(accountId!==data.affiliate_id||status!=='ready'){
             accountId=data.affiliate_id;
             try {
@@ -126,7 +124,6 @@ const server=createServer(async(req,res)=>{
             // Never overwrite or import an existing Windows profile. The owner logs in directly.
             void connect();
         }
-        void openActivity();
         return reply(res,202,{ok:true,status});
     }
     if(req.method==='POST'&&req.url==='/v1/short-links'){
@@ -144,12 +141,14 @@ const server=createServer(async(req,res)=>{
     }
     return reply(res,404,{ok:false});
 });
+const closeConsole=attachConsole({server,WebSocketServer,token,socketPath:rfbSocket,
+    allowed:()=>Boolean(page&&browser?.connected&&!busy&&!stopping&&['connecting','login_required','account_mismatch','operator_required','unsupported_form'].includes(status))});
 server.requestTimeout=35000;
 server.listen(8767,'127.0.0.1',()=>console.log('LG browser worker listening locally'));
 timer=setInterval(()=>void tick(),4000);
 if(accountId)void connect();
 async function stop(){
-    if(stopping)return;stopping=true;clearInterval(timer);server.close();
+    if(stopping)return;stopping=true;clearInterval(timer);closeConsole();server.close();
     await browser?.close().catch(()=>{});x11?.kill();process.exit(0);
 }
 process.once('SIGTERM',stop);process.once('SIGINT',stop);

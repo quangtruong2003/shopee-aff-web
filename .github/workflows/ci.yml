@@ -33,6 +33,7 @@ jobs:
           npm audit --prefix scripts/shopee-browser-worker/lg-runtime --audit-level=high
           node --check scripts/shopee-browser-worker/lg-worker.mjs
           node --check scripts/shopee-browser-worker/lg-page.mjs
+          node --check scripts/shopee-browser-worker/lg-console.mjs
       - name: Static quality checks
         run: |
           vendor/bin/pint --test

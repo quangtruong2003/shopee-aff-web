@@ -158,6 +158,7 @@ class ShopeeBrowserWorker extends Page
                     $ticket = bin2hex(random_bytes(32));
                     $client = app(ShopeeBrowserShortlinkClient::class);
                     if ($client->lgAvailable() || $client->provider() === 'lg') {
+                        session()->put('shopee_console_until', now()->addMinutes(15)->timestamp);
                         if (! $client->connectLg((string) $account->affiliate_id)) {
                             Notification::make()->title('Worker LG chưa sẵn sàng')->body('Kiểm tra Termux trên LG.')->warning()->send();
 
@@ -253,6 +254,7 @@ class ShopeeBrowserWorker extends Page
                         Cache::forget(ShopeeBrowserShortlinkClient::DIAGNOSTIC_KEY);
                         Cache::forget(ShopeeWorkerPairController::TICKET_KEY);
                     });
+                    session()->forget('shopee_console_until');
                     Notification::make()->title('Đã tắt Browser Worker')->success()->send();
                 }),
         ];

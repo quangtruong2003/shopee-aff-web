@@ -105,6 +105,9 @@ jobs:
             "shopee-vps:apps/shopee-aff-web/releases/$release/ops/"
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash apps/shopee-aff-web/releases/$release/ops/deploy-termux.sh $release"
 
+      - name: Verify LG console protection
+        run: |
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'set -eu; app="$HOME/apps/shopee-aff-web"; if [ -s "$app/storage/app/private/lg-browser-worker/token" ]; then bash "$app/current/ops/install-lg-console-proxy.sh"; sv status "$PREFIX/var/service/shopee-browser-lg" | grep "^run:"; test "$(curl -sS --max-time 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:8767/health)" = 401; fi'
       - name: Validate GA4 Measurement Protocol
         run: |
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'cd "$HOME/apps/shopee-aff-web/current" && php artisan seo:send-conversions --validate --no-interaction'
