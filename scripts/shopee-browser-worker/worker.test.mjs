@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import { detectAccount, verifyForm, generateAuto } from './auto-ui.mjs';
 import { validateJob, extractShort, validateConfig, generate } from './worker.mjs';
 const job={product_url:'https://shopee.vn/product/123/456',affiliate_id:'12345678901',sub_ids:['user_1','','web','link123','']};
 test('preserves all five slots including empty interior slot',()=>assert.deepEqual(validateJob(job,job.affiliate_id),job));
@@ -42,4 +43,28 @@ test('real Chromium: fills exact slots, reads fresh result and rejects wrong acc
         account='99999999999';
         await assert.rejects(()=>generate(page,c,job),/account_mismatch/);
     } finally {await browser.close();}
+});
+
+test('auto UI recognizes disabled account field, exact named slots and new short link', async()=>{
+    const browser=await chromium.launch({headless:true});
+    try{
+        const page=await browser.newPage();
+        let account=job.affiliate_id, duplicate=false, stale=false;
+        await page.route('https://affiliate.shopee.vn/**',async route=>{
+            const path=new URL(route.request().url()).pathname;
+            const form='<label>Product link<textarea id="p"></textarea></label><button id="expand">Add Sub ID</button><section id="slots" hidden>'+
+                [1,2,3,4,5].map(i=>'<label>Sub ID '+i+'<input id="slot'+i+'"></label>').join('')+
+                '</section><button id="submit">Get Link</button><input id="result" readonly value="'+(stale?'https://s.shopee.vn/Old123':'')+'">'+
+                (duplicate?'<input placeholder="Sub ID 1">':'')+
+                '<script>document.querySelector("#expand").onclick=()=>document.querySelector("#slots").hidden=false;document.querySelector("#submit").onclick=()=>{if(!'+stale+')document.querySelector("#result").value="https://s.shopee.vn/Ab123"};</script>';
+            await route.fulfill({contentType:'text/html',body:path==='/account_setting'?'<div><label>Affiliate ID</label><div><input disabled value="'+account+'"></div></div>':form});
+        });
+        assert.equal(await detectAccount(page),job.affiliate_id);
+        assert.equal((await verifyForm(page)).subIds.length,5);
+        assert.equal(await generateAuto(page,job),'https://s.shopee.vn/Ab123');
+        assert.deepEqual(await Promise.all([1,2,3,4,5].map(i=>page.locator('#slot'+i).inputValue())),job.sub_ids);
+        account='99999999999'; await assert.rejects(()=>generateAuto(page,job),/account_mismatch/);
+        account=job.affiliate_id; duplicate=true; await assert.rejects(()=>verifyForm(page),/unsupported_form/);
+        duplicate=false; stale=true; await assert.rejects(()=>generateAuto(page,job),/no_fresh_result/);
+    }finally{await browser.close();}
 });
