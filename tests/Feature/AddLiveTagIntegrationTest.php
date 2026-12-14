@@ -616,7 +616,7 @@ class AddLiveTagIntegrationTest extends TestCase
             'shopee_data_api_key' => 'ALT_SHORT_KEY',
             'shopee_data_api_extra_keys' => ['ALT_SHORT_EXTRA_KEY'],
             'shopee_shortlink_enabled' => true,
-            'shopee_shortlink_aff_id' => '17335480149',
+            'shopee_shortlink_aff_id' => null,
         ]);
 
         Http::preventStrayRequests();
@@ -633,8 +633,26 @@ class AddLiveTagIntegrationTest extends TestCase
                         'input' => 'https://shopee.vn/product/1806348695/45364504028',
                         'ok' => true,
                         'short_link' => 'https://s.shopee.vn/ShortTest99',
-                        'long_link' => 'https://shopee.vn/product/1806348695/45364504028',
+                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_17335480149',
                         'error' => '',
+                    ]],
+                ], 200)
+                ->push([
+                    'ok' => true,
+                    'account' => ['id' => 2, 'aff_id' => '99999999999'],
+                    'data' => [[
+                        'ok' => true,
+                        'short_link' => 'https://s.shopee.vn/OtherAccount',
+                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_99999999999',
+                    ]],
+                ], 200)
+                ->push([
+                    'ok' => true,
+                    'account' => ['id' => 1, 'aff_id' => '17335480149'],
+                    'data' => [[
+                        'ok' => true,
+                        'short_link' => 'https://s.shopee.vn/WrongTracking',
+                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_99999999999',
                     ]],
                 ], 200)
                 ->push(['ok' => false, 'error' => 'rate_limited'], 429, ['Retry-After' => '60']),
@@ -647,7 +665,15 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertJsonPath('affiliate_link', 'https://s.shopee.vn/ShortTest99')
             ->assertJsonPath('is_short_affiliate_link', true);
 
-        // 2. 429 -> gracefully falls back to an_redir and sets cooldown
+        foreach (range(1, 2) as $attempt) {
+            $response = $this->actingAs($user)
+                ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
+                ->assertOk()
+                ->assertJsonPath('is_short_affiliate_link', false);
+            $this->assertStringContainsString('affiliate_id=17335480149', $response->json('affiliate_link'));
+        }
+
+        // 429 -> gracefully falls back to an_redir and sets cooldown
         $this->actingAs($user)
             ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
             ->assertOk()
@@ -656,8 +682,24 @@ class AddLiveTagIntegrationTest extends TestCase
         $this->assertGreaterThan(0, app(AddLiveTagClient::class)->shortlinkCooldownRemainingSeconds());
         Cache::forget(AddLiveTagClient::SHORTLINK_COOLDOWN_CACHE_KEY);
 
+        AppSetting::current(fresh: true)->update(['shopee_shortlink_enabled' => false]);
+        $response = $this->actingAs($user)
+            ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
+            ->assertOk()
+            ->assertJsonPath('is_short_affiliate_link', false);
+        $this->assertStringContainsString('affiliate_id=17335480149', $response->json('affiliate_link'));
+
+        AppSetting::current(fresh: true)->update(['shopee_shortlink_enabled' => true, 'shopee_shortlink_aff_id' => '99999999999']);
+        $this->actingAs($user)
+            ->postJson(route('converter.convert'), ['input' => 'https://shopee.vn/product/1806348695/45364504028'])
+            ->assertOk()
+            ->assertJsonPath('is_short_affiliate_link', false);
+
         $shortlinkRequests = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/shopee-link.php'));
-        $this->assertSame([['ALT_SHORT_KEY'], ['ALT_SHORT_KEY']], $shortlinkRequests
+        $this->assertCount(4, $shortlinkRequests);
+        $this->assertSame(array_fill(0, 4, '17335480149'), $shortlinkRequests
+            ->map(fn (array $exchange): string => $exchange[0]['aff_id'])->values()->all());
+        $this->assertSame(array_fill(0, 4, ['ALT_SHORT_KEY']), $shortlinkRequests
             ->map(fn (array $exchange): array => $exchange[0]->header('X-API-Key'))->values()->all());
     }
 

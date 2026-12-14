@@ -34,6 +34,7 @@ use Throwable;
     'shopee_data_api_cap_vnd',
     'shopee_shortlink_enabled',
     'shopee_shortlink_aff_id',
+    'shopee_browser_worker_token',
     'default_cashback_rate',
     'auto_unlock_completed',
     'first_withdrawal_min_vnd',
@@ -56,7 +57,7 @@ class AppSetting extends Model
 
     public const DEFAULT_SHOPEE_DATA_API_URL = 'https://data.addlivetag.com/product-data/product-data.php';
 
-    protected $hidden = ['seo_openrouter_key', 'telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
+    protected $hidden = ['shopee_browser_worker_token', 'seo_openrouter_key', 'telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'accesstrade_api_token'];
 
     protected function casts(): array
     {
@@ -73,6 +74,7 @@ class AppSetting extends Model
             'shopee_data_api_base_rate' => 'float',
             'shopee_data_api_cap_vnd' => 'integer',
             'shopee_shortlink_enabled' => 'boolean',
+            'shopee_browser_worker_token' => 'encrypted',
             'default_cashback_rate' => 'integer',
             'auto_unlock_completed' => 'boolean',
             'first_withdrawal_min_vnd' => 'integer',
@@ -326,6 +328,11 @@ class AppSetting extends Model
         }
 
         return (int) $val;
+    }
+
+    public function effectiveShopeeBrowserWorkerToken(): string
+    {
+        return $this->safeDecrypted('shopee_browser_worker_token');
     }
 
     public function isShopeeShortlinkEnabled(): bool

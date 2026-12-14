@@ -12,6 +12,14 @@ return [
     'addlivetag_data_base_url' => env('ADDLIVETAG_DATA_BASE_URL', 'https://data.addlivetag.com'),
     'addlivetag_api_base_url' => env('ADDLIVETAG_API_BASE_URL', 'https://addlivetag.com/api/v1'),
 
+    // Opt-in only after the account holder verifies Shopee permits this workflow.
+    'browser_shortlink' => [
+        'enabled' => env('SHOPEE_BROWSER_SHORTLINK_ENABLED', false),
+        'activation_required' => env('SHOPEE_BROWSER_SHORTLINK_ACTIVATION_REQUIRED', true),
+        'url' => env('SHOPEE_BROWSER_SHORTLINK_URL', 'http://127.0.0.1:8765'),
+        'token' => env('SHOPEE_BROWSER_SHORTLINK_TOKEN'),
+    ],
+
     'resolve_timeout_seconds' => 8,
     'max_redirect_hops' => 8,
 

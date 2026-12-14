@@ -114,8 +114,8 @@ class LinkConverterController extends Controller
 
                 $finalAffiliateLink = $built['affiliate_link'];
                 $isShortAffiliateLink = false;
-                if ($settings->isShopeeShortlinkEnabled() && $built['country'] === 'vn') {
-                    $shortUrl = $service->tryShortenAffiliateLink($built['clean_landing_url'], $subIds, $settings);
+                if ($built['country'] === 'vn') {
+                    $shortUrl = $service->tryShortenAffiliateLink($built['clean_landing_url'], $affiliateId, $subIds, $settings);
                     if ($shortUrl !== null) {
                         $finalAffiliateLink = $shortUrl;
                         $isShortAffiliateLink = true;
