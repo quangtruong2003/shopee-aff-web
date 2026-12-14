@@ -11,7 +11,7 @@
                     Mở Shopee Browser Worker
                 </x-filament::button>
             </div>
-            <p class="text-sm text-gray-600 dark:text-gray-300">Nhấn nút trên máy Windows đã cài launcher và cho phép trình duyệt mở ứng dụng. Đăng nhập trực tiếp trong Chromium, làm theo hướng dẫn hiệu chỉnh. Nếu Shopee yêu cầu xác minh, thao tác thủ công.</p>
+            <p class="text-sm text-gray-600 dark:text-gray-300">Nhấn nút trên máy Windows đã cài launcher và cho phép trình duyệt mở ứng dụng. Chọn sao chép mã ghép nối trong terminal, dán vào mục Ghép nối worker ở trên, sau đó đăng nhập trực tiếp trong Chromium và làm theo hướng dẫn hiệu chỉnh. Nếu Shopee yêu cầu xác minh, thao tác thủ công.</p>
             <p class="text-sm text-gray-600 dark:text-gray-300">Sau khi kết nối, tạo một link kiểm thử, mở trên điện thoại và xác minh tracking. Chỉ bật tạo short link sau khi kiểm tra thành công. Nếu máy Windows tắt, hệ thống sẽ dùng cơ chế dự phòng hiện tại.</p>
             @if ($diagnosticLink)
                 <div class="space-y-2">

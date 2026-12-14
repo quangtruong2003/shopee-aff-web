@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
 use BackedEnum;
@@ -48,6 +49,19 @@ class ShopeeBrowserWorker extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('pair')->label('Ghép nối worker')->icon('heroicon-o-lock-closed')
+                ->modalHeading('Ghép nối riêng tư')
+                ->modalDescription('Mở worker trên máy Windows và chọn sao chép mã ghép nối. Dán mã ở đây; hệ thống mã hóa khi lưu. Không nhập mật khẩu Shopee.')
+                ->schema([TextInput::make('token')->label('Mã ghép nối worker')->password()->autocomplete('off')->required()->regex('/^[0-9a-f]{64}$/D')->maxLength(64)])
+                ->action(function (array $data): void {
+                    abort_unless(static::canAccess(), 403);
+                    $settings = AppSetting::current(fresh: true);
+                    $settings->update(['shopee_browser_worker_token' => (string) $data['token']]);
+                    Cache::forget(ShopeeBrowserShortlinkClient::ACTIVE_KEY);
+                    Cache::forget(ShopeeBrowserShortlinkClient::VERIFIED_KEY);
+                    $this->diagnosticLink = null;
+                    Notification::make()->title('Đã lưu mã ghép nối. Kiểm tra kết nối worker.')->success()->send();
+                }),
             Action::make('refreshStatus')->label('Kiểm tra kết nối')->icon('heroicon-o-arrow-path')
                 ->action(function (): void {
                     abort_unless(static::canAccess(), 403);

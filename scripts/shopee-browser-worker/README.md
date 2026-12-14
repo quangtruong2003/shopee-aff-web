@@ -91,7 +91,7 @@ URI arguments or execute remotely supplied commands. It opens the dedicated
 browser on first setup and then starts a private SSH reverse tunnel to the
 existing lg-termux host; both ends bind to loopback port 8766. Keep the terminal
 open. The token is protected using Windows DPAPI and held in the server's
-private environment configuration. Never expose the local worker publicly.
+encrypted application settings after the operator copies the pairing code locally and enters it in Admin. Never expose the local worker publicly.
 
 The page can create a diagnostic short link without enabling public traffic.
 Enable is account-bound and requires a fresh successful diagnostic and an

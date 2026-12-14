@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -16,10 +17,10 @@ class ShopeeBrowserShortlinkClient
 
     public function enabled(): bool
     {
-        if (! config('shopee.browser_shortlink.enabled')) {
+        if (! $this->configured()) {
             return false;
         }
-        if (! config('shopee.browser_shortlink.activation_required')) {
+        if ($this->storedToken() === '' && ! config('shopee.browser_shortlink.activation_required')) {
             return true;
         }
 
@@ -30,11 +31,10 @@ class ShopeeBrowserShortlinkClient
 
     public function health(): string
     {
-        if (! config('shopee.browser_shortlink.enabled')) {
+        if (! $this->configured()) {
             return 'not_configured';
         }
-        $url = (string) config('shopee.browser_shortlink.url');
-        $token = (string) config('shopee.browser_shortlink.token');
+        [$url, $token] = $this->connection();
         if ($url !== 'http://127.0.0.1:8766' || strlen($token) < 32) {
             return 'not_configured';
         }
@@ -52,12 +52,11 @@ class ShopeeBrowserShortlinkClient
 
     public function create(string $productUrl, string $affiliateId, array $subIds, bool $diagnostic = false): ?string
     {
-        if (! $this->enabled() && ! ($diagnostic && config('shopee.browser_shortlink.enabled'))) {
+        if (! $this->enabled() && ! ($diagnostic && $this->configured())) {
             return null;
         }
 
-        $url = (string) config('shopee.browser_shortlink.url');
-        $token = (string) config('shopee.browser_shortlink.token');
+        [$url, $token] = $this->connection();
         $parts = parse_url($url);
         $local = is_array($parts) && in_array($parts['host'] ?? '', ['127.0.0.1', 'localhost'], true);
         if (! is_array($parts) || (! $local && ($parts['scheme'] ?? '') !== 'https')
@@ -107,6 +106,26 @@ class ShopeeBrowserShortlinkClient
         } catch (Throwable) {
             return $this->failure('worker_or_resolution_failed');
         }
+    }
+
+    public function configured(): bool
+    {
+        return $this->storedToken() !== '' || (bool) config('shopee.browser_shortlink.enabled');
+    }
+
+    private function storedToken(): string
+    {
+        return AppSetting::current()->effectiveShopeeBrowserWorkerToken();
+    }
+
+    private function connection(): array
+    {
+        $token = $this->storedToken();
+        if ($token !== '') {
+            return ['http://127.0.0.1:8766', $token];
+        }
+
+        return [(string) config('shopee.browser_shortlink.url'), (string) config('shopee.browser_shortlink.token')];
     }
 
     private function failure(string $reason): ?string
