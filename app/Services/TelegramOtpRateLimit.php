@@ -14,7 +14,7 @@ class TelegramOtpRateLimit
 
     private const COOLDOWN_SECONDS = 60;
 
-    public function reserve(string $action, int $userId): void
+    public function reserve(string $action, int|string $userId): void
     {
         try {
             // Preserve active cooldowns established by the previous limiter during rollout.
@@ -35,7 +35,7 @@ class TelegramOtpRateLimit
                 Cache::put($key, [...$recent, $now], self::WINDOW_SECONDS);
             });
         } catch (LockTimeoutException) {
-            throw ValidationException::withMessages(['otp' => 'Hệ thống đang bận gửi mã Telegram. Vui lòng thử lại sau.']);
+            throw ValidationException::withMessages(['otp' => 'Hệ thống đang bận gửi mã xác thực. Vui lòng thử lại sau.']);
         }
     }
 }

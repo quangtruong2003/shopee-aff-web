@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\AuthPolicy;
+use App\Services\MiniAppSecurityCode;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
 use App\Services\WalletHistoryService;
@@ -96,6 +97,8 @@ class WalletController extends Controller
             'number' => VietnamBanks::normalizeAccountNumber($user->bank_account_number),
             'name' => VietnamBanks::normalizeAccountName($user->bank_account_name),
             'bank_changed' => $user->bank_changed_at?->toISOString(),
+            'email_identity' => app(MiniAppSecurityCode::class)->identity($user),
+            'email_session' => app(WithdrawalOtpService::class)->emailSessionHash($request),
         ];
 
         return $this->json([
@@ -115,7 +118,7 @@ class WalletController extends Controller
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
-        $data = $request->validate(['method' => ['required', Rule::in(['telegram'])]]);
+        $data = $request->validate(['method' => ['required', Rule::in(config('services.telegram.financial_writes_enabled') ? ['email'] : ['telegram'])]]);
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
@@ -174,7 +177,7 @@ class WalletController extends Controller
             return $this->json($this->receipt($replay));
         }
         $data = $request->validate([
-            'method' => ['required', Rule::in(['telegram', 'google'])],
+            'method' => ['required', Rule::in(config('services.telegram.financial_writes_enabled') ? ['email'] : ['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
             'otp.required_unless' => 'Vui lòng nhập mã xác thực đã gửi.',

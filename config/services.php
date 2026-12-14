@@ -51,6 +51,7 @@ return [
         'mini_app_enabled' => env('TELEGRAM_MINI_APP_ENABLED', false),
         'shopping_bulk_enabled' => env('TELEGRAM_SHOPPING_BULK_ENABLED', false),
         'price_alerts_enabled' => env('TELEGRAM_PRICE_ALERTS_ENABLED', false),
+        'financial_writes_enabled' => env('TELEGRAM_FINANCIAL_WRITES_ENABLED', false),
     ],
 
 ];

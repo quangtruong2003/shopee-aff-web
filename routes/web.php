@@ -14,6 +14,7 @@ use App\Http\Controllers\PublicPriceController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SeoConversionController;
 use App\Http\Controllers\TelegramMiniAppController;
+use App\Http\Controllers\TelegramPayoutController;
 use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
@@ -133,6 +134,9 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:10,1,wallet-withdraw')
         ->name('wallet.withdraw');
 
+    Route::get('/profile/verify-email', [TelegramPayoutController::class, 'emailForm'])->middleware('throttle:30,1,profile-email-form')->name('profile.email.form');
+    Route::post('/profile/verify-email/send', [TelegramPayoutController::class, 'sendEmail'])->middleware('throttle:6,1,profile-email-send')->name('profile.email.send');
+    Route::post('/profile/verify-email/confirm', [TelegramPayoutController::class, 'verifyEmail'])->middleware('throttle:15,1,profile-email-confirm')->name('profile.email.confirm');
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->middleware('throttle:90,1,profile-index')->name('profile.edit');
     Route::post('/profile/reauth', [ProfileController::class, 'reauth'])->middleware('throttle:8,1,profile-reauth')->name('profile.reauth');

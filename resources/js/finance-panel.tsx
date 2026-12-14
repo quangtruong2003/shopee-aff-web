@@ -86,7 +86,7 @@ export function OrdersPanel({ api, revision, onDetail }: Shared) {
     </section>
 }
 
-export function WalletPanel({ api, revision, onDetail, initialHistory = 'ledger' }: Shared & { initialHistory?: 'ledger' | 'withdrawals' }) {
+export function WalletPanel({ api, revision, onDetail, initialHistory = 'ledger', financialWritesEnabled = false, onPayout }: Shared & { initialHistory?: 'ledger' | 'withdrawals'; financialWritesEnabled?: boolean; onPayout?: () => void }) {
     const [tab, setTab] = useState(initialHistory)
     const [query, setQuery] = useState('')
     const [search, setSearch] = useState('')
@@ -102,7 +102,7 @@ export function WalletPanel({ api, revision, onDetail, initialHistory = 'ledger'
     const history = useFinance<Page<Transaction | Withdrawal>>(api, '/ledger?' + params, revision)
     const selectTab = (next: 'ledger' | 'withdrawals') => { setTab(next); setPage(1); setQuery(''); setSearch('') }
     return <section className="finance-panel">
-        {wallet.data ? <><section className="mini-card mini-balance"><p className="mini-muted">Số dư khả dụng</p><strong>{money(wallet.data.balances.available)}</strong><Rows rows={ [['Đang chờ duyệt', money(wallet.data.balances.pending)], ['Đang rút (đã tạm giữ)', money(wallet.data.balances.held)], ['Đối soát gần nhất', date(wallet.data.last_reconciled_at)]] } /></section><section className="mini-card"><h2>Tài khoản nhận tiền</h2>{wallet.data.bank ? <Rows rows={ [['Ngân hàng', wallet.data.bank.name], ['Số tài khoản', wallet.data.bank.number]] } /> : <p>Chưa lưu ngân hàng.</p>}<p>Quản lý ngân hàng và tạo lệnh rút trong Mini App sẽ được mở ở bản nâng cấp tiếp theo. Không gửi thông tin ngân hàng hoặc OTP vào chat.</p></section></> : <Loading error={wallet.error} retry={wallet.retry} />}
+        {wallet.data ? <><section className="mini-card mini-balance"><p className="mini-muted">Số dư khả dụng</p><strong>{money(wallet.data.balances.available)}</strong><Rows rows={ [['Đang chờ duyệt', money(wallet.data.balances.pending)], ['Đang rút (đã tạm giữ)', money(wallet.data.balances.held)], ['Đối soát gần nhất', date(wallet.data.last_reconciled_at)]] } /></section><section className="mini-card"><h2>Tài khoản nhận tiền</h2>{wallet.data.bank ? <Rows rows={ [['Ngân hàng', wallet.data.bank.name], ['Số tài khoản', wallet.data.bank.number]] } /> : <p>Chưa lưu ngân hàng.</p>}{financialWritesEnabled ? <Button onClick={onPayout}>Rút tiền và quản lý ngân hàng</Button> : <p>Quản lý ngân hàng và tạo lệnh rút trong Mini App đang tạm tắt. Không gửi thông tin ngân hàng hoặc OTP vào chat.</p>}</section></> : <Loading error={wallet.error} retry={wallet.retry} />}
         <div className="finance-fields"><Button aria-pressed={tab === 'ledger'} variant={tab === 'ledger' ? 'default' : 'outline'} onClick={() => selectTab('ledger')}>Giao dịch ví</Button><Button aria-pressed={tab === 'withdrawals'} variant={tab === 'withdrawals' ? 'default' : 'outline'} onClick={() => selectTab('withdrawals')}>Lệnh rút tiền</Button></div>
         <form className="mini-card finance-filters" onSubmit={event => { event.preventDefault(); setSearch(query); setPage(1) }}>
             <label htmlFor="ledger-search">Tìm mã tham chiếu</label><div className="shopping-search"><input id="ledger-search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /><Button variant="outline" type="submit">Tìm</Button></div>

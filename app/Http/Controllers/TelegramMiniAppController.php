@@ -117,6 +117,7 @@ class TelegramMiniAppController extends Controller
             'email_verified' => $user->email_verified_at !== null,
             'web_linked' => $user->google_id !== null || ($user->email_verified_at !== null && $user->password !== null),
             'terms_accepted' => LegalDocument::hasAccepted($user),
+            'financial_writes_enabled' => (bool) config('services.telegram.financial_writes_enabled'),
             'shopping_bulk_enabled' => (bool) config('services.telegram.shopping_bulk_enabled'),
         ];
     }

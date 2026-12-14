@@ -51,6 +51,10 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node --test scripts/shopee-browser-worker/worker.test.mjs
       - run: npm run test:browser
+      - name: Browser payout rollout tests
+        run: npx playwright test tests/browser/telegram-payout.spec.mjs
+        env:
+          BROWSER_TEST_T04: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -113,6 +117,10 @@ jobs:
           php artisan config:show database.default
       - name: PHPUnit (MariaDB)
         run: php artisan test --compact
+      - name: Concurrent payout requests (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/TelegramPayoutConcurrencyTest.php --no-progress
+        env:
+          RUN_T04_RACE_TESTS: '1'
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15

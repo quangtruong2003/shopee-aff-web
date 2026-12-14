@@ -1872,6 +1872,7 @@ function initPageContent() {
     initAccountNameInputs();
     initWalletHistory();
     initWithdrawalFlow();
+    initEmailEnrollment();
     announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
@@ -3230,6 +3231,60 @@ function initWalletHistory() {
     });
 }
 
+
+function initEmailEnrollment() {
+    const root = document.querySelector('[data-email-enrollment]');
+    const form = root?.querySelector('[data-email-enroll-form]');
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = 'true';
+    const confirm = root.querySelector('[data-email-enroll-confirm]');
+    const address = form.querySelector('input');
+    const send = form.querySelector('button');
+    const otp = confirm.querySelector('input');
+    const error = root.querySelector('[data-email-enroll-error]');
+    const status = root.querySelector('[data-email-enroll-status]');
+    let challenge;
+    let busy = false;
+    let resendAt = 0;
+    const showError = value => { error.textContent = value; error.hidden = !value; };
+    const tick = () => {
+        if (!root.isConnected) return;
+        const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+        send.disabled = busy || remaining > 0;
+        send.textContent = remaining ? 'Gửi lại sau ' + remaining + ' giây' : 'Gửi mã email';
+        if (remaining) setTimeout(tick, 1000);
+    };
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy || Date.now() < resendAt) return;
+        busy = true;
+        tick();
+        showError('');
+        try {
+            const result = await postWallet(root.dataset.sendUrl, { email: address.value });
+            challenge = result.challenge;
+            address.readOnly = true;
+            resendAt = Date.now() + result.resend_after * 1000;
+            status.textContent = 'Đã gửi mã đến ' + result.masked_destination + '.';
+            confirm.hidden = false;
+            otp.value = '';
+            otp.focus();
+        } catch (e) { showError(e.message); }
+        finally { busy = false; tick(); }
+    });
+    confirm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy || !challenge) return;
+        busy = true;
+        confirm.querySelector('button').disabled = true;
+        showError('');
+        try {
+            await postWallet(root.dataset.confirmUrl, { email: address.value, challenge, otp: otp.value });
+            location.assign(root.dataset.returnUrl);
+        } catch (e) { showError(e.message); }
+        finally { busy = false; confirm.querySelector('button').disabled = false; }
+    });
+}
 
 function initWithdrawalFlow() {
     const root = document.querySelector('[data-withdrawal]');

@@ -38,8 +38,13 @@
                     <p>Tài khoản nhận tiền mới sẽ khả dụng từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</p>
                     <a class="text-link" href="{{ $bankUrl }}">Xem tài khoản nhận tiền</a>
                 @elseif($methods === [])
-                    <p>Thêm một phương thức xác minh danh tính để tiếp tục.</p>
-                    <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Quản lý phương thức xác minh</a>
+                    @if(config('services.telegram.financial_writes_enabled'))
+                        <p>Cần email đã xác minh để nhận OTP rút tiền.</p>
+                        <a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email</a>
+                    @else
+                        <p>Thêm một phương thức xác minh danh tính để tiếp tục.</p>
+                        <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Quản lý phương thức xác minh</a>
+                    @endif
                 @else
                     <p>Số dư khả dụng cần đạt {{ $money($minimum) }} để tạo lệnh rút.</p>
                 @endif
@@ -82,7 +87,7 @@
                     </dl>
                     <fieldset class="withdrawal-methods">
                         <legend>Phương thức xác minh</legend>
-                        @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $method => $label)
+                        @foreach(['google' => 'Google', 'telegram' => 'Telegram', 'email' => 'Email'] as $method => $label)
                             <label data-method-option="{{ $method }}" hidden><input type="radio" name="withdraw_method" value="{{ $method }}"> {{ $label }}</label>
                         @endforeach
                     </fieldset>

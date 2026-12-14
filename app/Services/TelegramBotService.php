@@ -928,6 +928,11 @@ class TelegramBotService
 
     private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void
     {
+        if (app(TelegramConversation::class)->available() && config('services.telegram.financial_writes_enabled')) {
+            $this->sendMessage($chatId, '<b>Rút tiền an toàn</b>'."\n\nMở ứng dụng để kiểm tra hạn mức, ngân hàng và xác nhận bằng OTP email. Không gửi mã OTP hoặc thông tin ngân hàng vào chat.", [[['text' => 'Rút tiền trong ứng dụng', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=wallet&section=payout')]]]]);
+
+            return;
+        }
         $eligibility = $this->walletService->getWithdrawalEligibility($user);
         $this->sendMessage(
             $chatId,
