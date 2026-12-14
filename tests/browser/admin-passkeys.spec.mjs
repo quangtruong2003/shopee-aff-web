@@ -34,6 +34,15 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await expect(page).toHaveURL(adminPage(destination));
     };
 
+    const customerPage = await context.newPage();
+    await customerPage.goto(new URL('/login', origin).href);
+    await customerPage.locator('[name=email]').fill(`browser-${testInfo.project.name}@example.test`);
+    await customerPage.locator('[name=password]').fill(fixturePassword);
+    await Promise.all([
+        customerPage.waitForURL(origin.href),
+        customerPage.getByRole('main').getByRole('button', { name: 'Đăng nhập', exact: true }).click(),
+    ]);
+
     await page.goto(adminPage('/login'));
     await expect(passwordInput).toHaveCount(0);
     await continueWithEmail();
@@ -54,6 +63,20 @@ test('admin manages passkeys and signs in automatically after entering email', a
             .getByRole('button', { name: 'Đóng thông báo' })
             .click();
     }
+
+    const customerProfile = new URL('/profile?section=personal', origin).href;
+    await customerPage.goto(customerProfile);
+    await expect(customerPage).toHaveURL(customerProfile);
+    await expect(customerPage.locator('#settings-section-heading')).toBeVisible();
+    const customerAccount = customerPage.locator('[data-account-open]');
+    await customerAccount.click();
+    const customerAccountDialog = customerPage.locator('#header-account-dialog');
+    await customerAccountDialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    const customerLogoutDialog = customerPage.getByRole('dialog', { name: 'Đăng xuất khỏi tài khoản?' });
+    await customerLogoutDialog.getByRole('button', { name: 'Đăng xuất' }).click();
+    await expect(customerAccount).toHaveCount(0);
+    await customerPage.close();
+
     const settingsMenu = page.locator('.fi-sidebar-group').filter({ has: page.getByRole('button', { name: 'Cài đặt hệ thống', exact: true }) });
     if (testInfo.project.name === 'desktop') {
         const parent = settingsMenu.getByRole('button', { name: 'Cài đặt hệ thống', exact: true });
@@ -68,7 +91,10 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const palette = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
     await expect(palette).toBeVisible();
     const search = palette.getByRole('combobox');
+    const paletteSearchResponse = page.waitForResponse((response) => response.request().method() === 'POST'
+        && new URL(response.url()).pathname.endsWith('/admin/palette-search'));
     await search.fill('google oauth');
+    expect((await paletteSearchResponse).status()).toBe(200);
     await expect(palette.getByRole('option')).toHaveCount(1);
     await search.press('Enter');
     await expect(page).toHaveURL(/manage-settings\/google$/);

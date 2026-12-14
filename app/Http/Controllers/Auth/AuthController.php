@@ -148,9 +148,22 @@ class AuthController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        Auth::guard('web')->logout();
+
+        $session = $request->session();
+        $adminKey = Auth::guard('admin')->getName();
+        // Keep the existing Admin proof and CSRF token for open Admin tabs.
+        $adminSession = $session->has([$adminKey, 'admin.authentication'])
+            ? $session->only([$adminKey, 'admin', 'passkey', 'password_hash_admin', '_token'])
+            : [];
+
+        $session->invalidate();
+
+        if ($adminSession === []) {
+            $session->regenerateToken();
+        } else {
+            $session->put($adminSession);
+        }
 
         return redirect()
             ->route('converter.index')
