@@ -120,7 +120,9 @@ class SeoExpansionTest extends TestCase
     {
         $clusters = config('seo-keywords');
         $terms = collect($clusters)->flatMap(fn (array $cluster): array => $cluster['terms']);
-        $this->assertGreaterThanOrEqual(100, $terms->count());
+        $this->assertGreaterThanOrEqual(500, $terms->count());
+        $this->assertLessThanOrEqual(2000, $terms->count());
+        $this->assertGreaterThanOrEqual(500, collect($clusters)->sum(fn (array $cluster): int => $cluster['research_count'] ?? 0));
         $this->assertCount($terms->count(), $terms->map(fn (string $term): string => mb_strtolower($term))->unique());
         foreach ($clusters as $cluster) {
             $this->assertArrayHasKey($cluster['route'], config('seo.pages'));

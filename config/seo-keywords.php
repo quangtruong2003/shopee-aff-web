@@ -1,6 +1,6 @@
 <?php
 
-return [
+$clusters = [
     'check-price' => [
         'label' => 'Tra cứu giá',
         'route' => 'seo.check-price',
@@ -185,3 +185,26 @@ return [
         ],
     ],
 ];
+
+$research = json_decode(file_get_contents(__DIR__.'/seo-keyword-research.json'), true, flags: JSON_THROW_ON_ERROR);
+$seen = [];
+foreach ($clusters as $key => $cluster) {
+    foreach ($cluster['terms'] as $term) {
+        $seen[mb_strtolower($term)] = true;
+    }
+}
+foreach ($research['clusters'] as $key => $rows) {
+    if (! isset($clusters[$key])) {
+        continue;
+    }
+    $clusters[$key]['research_count'] = count($rows);
+    foreach ($rows as $row) {
+        $term = $row['term'];
+        if (! isset($seen[mb_strtolower($term)])) {
+            $clusters[$key]['terms'][] = $term;
+            $seen[mb_strtolower($term)] = true;
+        }
+    }
+}
+
+return $clusters;

@@ -1001,8 +1001,12 @@ class AddLiveTagClient
             : ($sellerComVnd !== null && $sellerComVnd > 0);
         $isCapped = (bool) ($node['isCapped'] ?? false);
 
+        $rawShopId = $node['shopId'] ?? $node['shop_id'] ?? null;
+        $shopId = (is_string($rawShopId) || is_int($rawShopId)) && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $rawShopId) ? (string) $rawShopId : null;
+
         return [
             'product_name' => $productName,
+            'shop_id' => $shopId,
             'product_image' => $productImage,
             'product_price_vnd' => $priceVnd,
             'product_rating' => $rating,

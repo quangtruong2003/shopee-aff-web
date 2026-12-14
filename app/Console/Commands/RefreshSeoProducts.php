@@ -5,9 +5,11 @@ namespace App\Console\Commands;
 use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
 use App\Services\AddLiveTagClient;
+use App\Services\SeoProductCandidates;
 use DateTimeImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class RefreshSeoProducts extends Command
@@ -16,7 +18,7 @@ class RefreshSeoProducts extends Command
 
     protected $description = 'Refresh public price history from verified offer data';
 
-    public function handle(AddLiveTagClient $client): int
+    public function handle(AddLiveTagClient $client, SeoProductCandidates $queue): int
     {
         $settings = AppSetting::current();
         if (! $settings->isShopeeDataApiConfigured()) {
@@ -25,6 +27,33 @@ class RefreshSeoProducts extends Command
             return self::SUCCESS;
         }
         $limit = max(1, min(10, (int) ($this->option('limit') ?? config('seo.product_sync_limit', 5))));
+        $queue->prune();
+        $count = 0;
+        $candidateBudget = 0;
+        if (config('seo.candidate_collection_enabled', true)) {
+            // Reserve a bounded part of the existing history budget for actual lookups.
+            $pending = DB::table('product_seo_candidates')->where('next_attempt_at', '<=', now())
+                ->orderBy('next_attempt_at')->orderBy('id')->limit(max(1, intdiv($limit, 2)))->get();
+            foreach ($pending as $candidate) {
+                $candidateBudget++;
+                if ($this->promoteCandidate($client, $settings, $candidate)) {
+                    $count++;
+                    DB::table('product_seo_candidates')->where('id', $candidate->id)->delete();
+                } else {
+                    DB::table('product_seo_candidates')->where('id', $candidate->id)->update([
+                        'attempts' => min(65535, $candidate->attempts + 1),
+                        'next_attempt_at' => now()->addDays(min(7, $candidate->attempts + 1)),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+        }
+        $limit -= $candidateBudget;
+        if ($limit === 0) {
+            $this->info("Đã cập nhật {$count} sản phẩm đủ dữ liệu.");
+
+            return self::SUCCESS;
+        }
         $pageKey = 'seo.product-refresh.page.v2';
         $page = max(1, min(200, (int) Cache::get($pageKey, 1)));
         $feed = $client->getOffers('product', ['page' => $page, 'limit' => 25, 'sortType' => 1], $settings);
@@ -55,38 +84,83 @@ class RefreshSeoProducts extends Command
             Cache::forever($pageKey, ! empty($feed['has_next_page']) && $page < 200 ? $page + 1 : 1);
         }
         $candidates = $refresh->concat($discovery)->unique('item_id')->values();
-        $count = 0;
         foreach ($candidates as $item) {
             $id = (string) ($item['item_id'] ?? '');
             $shop = (string) ($item['shop_id'] ?? '');
             $name = trim((string) ($item['name'] ?? ''));
-            $result = $client->getPriceCommissionHistory($id, 'price', 90, changesOnly: true);
-            if (! $result['ok'] || $result['status'] !== 'success') {
-                continue;
+            if ($this->storeHistory($client, $id, $shop, $name)) {
+                $count++;
             }
-            $chart = $result['price']['chart'] ?? [];
-            $points = [];
-            foreach (($chart['labels'] ?? []) as $i => $date) {
-                $price = $chart['price'][$i] ?? null;
-                $parsed = is_string($date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
-                if ($parsed && $parsed->format('Y-m-d') === $date && $date >= now()->subDays(90)->toDateString() && $date <= now()->toDateString() && is_numeric($price) && $price > 0 && $price <= 1000000000) {
-                    $points[$date] = (int) $price;
-                }
-            }
-            if (count($points) < 2 || ! ProductSeoSnapshot::hasValidHistory($points)) {
-                continue;
-            }
-            ksort($points);
-            $product = ProductSeoSnapshot::query()->firstOrNew(['item_id' => $id]);
-            $product->fill(['shop_id' => $shop, 'slug' => $product->slug ?: trim(Str::limit(Str::slug($name), 100, ''), '-') ?: 'san-pham', 'name' => Str::limit($name, 250, ''), 'price_points' => $points, 'observed_at' => now()]);
-            if (! $product->isEligibleForSeo()) {
-                continue;
-            }
-            $product->save();
-            $count++;
         }
         $this->info("Đã cập nhật {$count} sản phẩm đủ dữ liệu.");
 
         return self::SUCCESS;
+    }
+
+    private function promoteCandidate(AddLiveTagClient $client, AppSetting $settings, object $candidate): bool
+    {
+        $id = (string) $candidate->item_id;
+        $shop = (string) $candidate->shop_id;
+        if (ProductSeoSnapshot::query()->publiclyVisible()->where('item_id', $id)->where('shop_id', $shop)->exists()) {
+            return true;
+        }
+
+        $result = $client->getProductData($id, $settings);
+        $data = $result['data'] ?? [];
+        if (! $result['ok'] || ! is_array($data) || AddLiveTagClient::isStaleProduct($data)) {
+            return false;
+        }
+
+        $name = trim((string) ($data['product_name'] ?? ''));
+        $verifiedShop = $data['shop_id'] ?? null;
+        if ($verifiedShop === null) {
+            // The item-only provider response may omit shop identity. Verify with
+            // a bounded shop catalog lookup rather than trusting pasted text or IDs.
+            $feed = $client->getOffers('shop_products', ['shopId' => $shop, 'limit' => 50], $settings);
+            if (! $feed['ok'] || $feed['stale']) {
+                return false;
+            }
+            $match = collect($feed['items'])->first(fn (array $item): bool => (string) ($item['item_id'] ?? '') === $id
+                && (string) ($item['shop_id'] ?? '') === $shop);
+            if (! $match) {
+                return false;
+            }
+            $verifiedShop = (string) $match['shop_id'];
+            $name = trim((string) ($match['name'] ?? $name));
+        }
+        if ((string) $verifiedShop !== $shop || mb_strlen($name) < 5) {
+            return false;
+        }
+
+        return $this->storeHistory($client, $id, $shop, $name);
+    }
+
+    private function storeHistory(AddLiveTagClient $client, string $id, string $shop, string $name): bool
+    {
+        $result = $client->getPriceCommissionHistory($id, 'price', 90, changesOnly: true);
+        if (! $result['ok'] || $result['status'] !== 'success') {
+            return false;
+        }
+        $chart = $result['price']['chart'] ?? [];
+        $points = [];
+        foreach (($chart['labels'] ?? []) as $i => $date) {
+            $price = $chart['price'][$i] ?? null;
+            $parsed = is_string($date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
+            if ($parsed && $parsed->format('Y-m-d') === $date && $date >= now()->subDays(90)->toDateString() && $date <= now()->toDateString() && is_numeric($price) && $price > 0 && $price <= 1000000000) {
+                $points[$date] = (int) $price;
+            }
+        }
+        if (count($points) < 2 || ! ProductSeoSnapshot::hasValidHistory($points)) {
+            return false;
+        }
+        ksort($points);
+        $product = ProductSeoSnapshot::query()->firstOrNew(['item_id' => $id]);
+        $product->fill(['shop_id' => $shop, 'slug' => $product->slug ?: trim(Str::limit(Str::slug($name), 100, ''), '-') ?: 'san-pham', 'name' => Str::limit($name, 250, ''), 'price_points' => $points, 'observed_at' => now()]);
+        if (! $product->isEligibleForSeo()) {
+            return false;
+        }
+        $product->save();
+
+        return true;
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
+use App\Services\SeoProductCandidates;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class PublicPriceController extends Controller
                 $settings = AppSetting::current();
                 $rate = $request->user()?->effectiveCashbackRate($settings) ?? (int) $settings->default_cashback_rate;
                 $data = $metadata->resolveMetadata($product['country'], $product['shop_id'], $product['item_id'], $product['product_slug_name'] ?? null, null, $rate);
+                app(SeoProductCandidates::class)->capture($request, $product, $data);
                 $result = [
                     'name' => $data['product_name'],
                     'price' => $data['product_price_vnd'],

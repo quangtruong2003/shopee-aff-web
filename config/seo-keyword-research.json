@@ -1,0 +1,3401 @@
+{
+  "source": "google_autocomplete",
+  "market": "VN",
+  "collected_on": "2026-12-14",
+  "seed_count": 654,
+  "raw_count": 939,
+  "clusters": {
+    "check-price": [
+      {
+        "term": "check giá shopee",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check giá shopee thấp nhất",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check giá shopee lich su",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check giá shopee rẻ nhất",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tool check giá shopee",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web check giá shopee",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra giá shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web kiểm tra giá shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra giá sản phẩm shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách kiểm tra giá trên shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra giá shopee",
+        "seed": "tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra cứu giá shopee",
+        "seed": "tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách mua shopee giá rẻ",
+        "seed": "cach mua shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "so sánh giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web so sánh giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "so sánh giá trên shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app so sánh giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tool so sánh giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "so sánh giá sản phẩm shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "công cụ so sánh giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách so sánh giá trên shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá shopee",
+        "seed": "gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá shopee tăng",
+        "seed": "gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá shopee thấp nhất",
+        "seed": "gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee giá rẻ",
+        "seed": "gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee check giá",
+        "seed": "shopee check gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá iphone shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá iphone 17 shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá iphone 15 shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá iphone 16 shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "iphone giá rẻ shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá iphone 15 pro max shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá đỡ ipad shopee",
+        "seed": "gia ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "ipad giá rẻ shopee",
+        "seed": "gia ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá đỡ laptop shopee",
+        "seed": "gia laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá để laptop shopee",
+        "seed": "gia laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá kê laptop shopee",
+        "seed": "gia laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "laptop giá rẻ shopee",
+        "seed": "gia laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tai nghe giá rẻ shopee",
+        "seed": "gia tai nghe shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tai nghe bluetooth giá rẻ shopee",
+        "seed": "gia tai nghe shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá điện thoại shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá đỡ điện thoại shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "điện thoại shopee giá rẻ",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tại sao giá điện thoại trên shopee lại rẻ",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "điện thoại giá kho shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá đỡ máy tính shopee",
+        "seed": "gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá treo màn hình máy tính shopee",
+        "seed": "gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "máy tính giá rẻ shopee",
+        "seed": "gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "máy tính bảng giá rẻ shopee",
+        "seed": "gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "đồ gia dụng shopee",
+        "seed": "gia do gia dung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mỹ phẩm giả trên shopee",
+        "seed": "gia my pham shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá treo quần áo shopee",
+        "seed": "gia quan ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá phơi quần áo shopee",
+        "seed": "gia quan ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "bàn phím giả cơ shopee",
+        "seed": "gia ban phim shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "bàn phím giá rẻ shopee",
+        "seed": "gia ban phim shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "bàn phím cơ giá rẻ shopee",
+        "seed": "gia ban phim shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá treo màn hình shopee",
+        "seed": "gia man hinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá đỡ màn hình shopee",
+        "seed": "gia man hinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "màn hình giá rẻ shopee",
+        "seed": "gia man hinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "máy ảnh giá rẻ shopee",
+        "seed": "gia may anh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check giá link shopee",
+        "seed": "check gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách kiểm tra giá sản phẩm shopee",
+        "seed": "kiem tra gia san pham shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra giá trên shopee",
+        "seed": "cach kiem tra gia tren shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra cứu giá sản phẩm shopee",
+        "seed": "tra cuu gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách mua hàng shopee giá rẻ nhất",
+        "seed": "cach mua shopee gia re",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee gia re",
+        "seed": "shopee gia re",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee giá rẻ 1k",
+        "seed": "shopee gia re",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee giá đỡ laptop",
+        "seed": "shopee gia lap",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "price-history": [
+      {
+        "term": "check giá đáy shopee",
+        "seed": "check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra giá đáy shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra lịch sử giá shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra giá thấp nhất shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra biến động giá shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch sử giá shopee",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check lịch sử giá shopee",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử giá shopee",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử giá shopee trên điện thoại",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch sử giảm giá shopee",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch sử giá trên shopee",
+        "seed": "lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "biểu đồ giá shopee",
+        "seed": "bieu do gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check biểu đồ giá shopee",
+        "seed": "bieu do gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem biểu đồ giá trên shopee",
+        "seed": "bieu do gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra lịch sử giá shopee",
+        "seed": "tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "so sánh lịch sử giá shopee",
+        "seed": "so sanh gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check sale ảo shopee",
+        "seed": "check sale ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee lich su gia",
+        "seed": "shopee lich su gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee check lịch sử giá",
+        "seed": "shopee lich su gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lich su gia shopee",
+        "seed": "shopee lich su gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web xem lịch sử giá shopee",
+        "seed": "lich su gia shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app check lịch sử giá shopee",
+        "seed": "lich su gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tool check lịch sử giá shopee",
+        "seed": "tool check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web check lịch sử giá shopee",
+        "seed": "web check gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách kiểm tra lịch sử giá shopee",
+        "seed": "kiem tra lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiểm tra lịch sử giá sản phẩm shopee",
+        "seed": "kiem tra gia san pham shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách kiểm tra giá thấp nhất trên shopee",
+        "seed": "kiem tra gia thap nhat shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách check lịch sử giá shopee",
+        "seed": "check lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check lịch sử giảm giá shopee",
+        "seed": "check lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check lịch sử giá sản phẩm shopee",
+        "seed": "check lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách xem lịch sử giá shopee",
+        "seed": "xem lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử giảm giá shopee",
+        "seed": "xem lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử giá sản phẩm shopee",
+        "seed": "xem lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử thay đổi giá shopee",
+        "seed": "xem lich su gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xem lịch sử giá trên shopee",
+        "seed": "lich su gia tren shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "check lịch sử giá trên shopee",
+        "seed": "lich su gia tren shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách xem lịch sử giá trên shopee",
+        "seed": "lich su gia tren shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra cứu lịch sử giá shopee",
+        "seed": "tra cuu gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra cứu biến động giá shopee",
+        "seed": "tra cuu gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "deals": [
+      {
+        "term": "kiểm tra giá sale shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee như nào",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee 0 đồng",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee vào ngày nào",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee vào khung giờ nào",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee khung giờ nào",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee live",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee 9 9",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee là gì",
+        "seed": "san sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn deal shopee",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn deal shopee như thế nào",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn deal shopee là gì",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal shopee",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn deal 1k shopee",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "nhóm săn deal shopee",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "ảnh săn deal shopee",
+        "seed": "san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee là gì",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee ở đâu",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee ngày nào",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee mấy giờ",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee khi nào",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee 7.7",
+        "seed": "flash sale shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale những ngày nào",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale những ngày nào trong tháng",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale 11.11",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày nào tháng 11",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale mấy giờ",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale tháng 9",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale vào những ngày nào",
+        "seed": "shopee sale",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee deal",
+        "seed": "shopee deal",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee deal là gì",
+        "seed": "shopee deal",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee deal top",
+        "seed": "shopee deal",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee deal 1k",
+        "seed": "shopee deal",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee hôm nay",
+        "seed": "san sale shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã săn sale shopee hôm nay",
+        "seed": "san sale shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giờ săn sale shopee hôm nay",
+        "seed": "san sale shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee cho người mới bắt đầu",
+        "seed": "san sale shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach san sale shopee",
+        "seed": "san sale shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cachs săn sale shopee",
+        "seed": "san sale shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee iphone",
+        "seed": "san sale iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale iphone shopee",
+        "seed": "san sale iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale iphone 17 pro max shopee",
+        "seed": "san sale iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale iphone 1k trên shopee",
+        "seed": "san sale iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã săn sale iphone 1k trên shopee",
+        "seed": "san sale iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale ipad shopee",
+        "seed": "san sale ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale ipad a16 shopee",
+        "seed": "san sale ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale ipad trên shopee",
+        "seed": "san sale ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale laptop shopee",
+        "seed": "san sale laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale điện thoại shopee",
+        "seed": "san sale dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "hội săn sale điện thoại shopee",
+        "seed": "san sale dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale điện thoại shopee",
+        "seed": "san sale dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale điện thoại 1k trên shopee",
+        "seed": "san sale dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee trên máy tính",
+        "seed": "san sale may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale quần áo trên shopee",
+        "seed": "san sale quan ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale bỉm trên shopee",
+        "seed": "san sale bim shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee ngày đôi",
+        "seed": "san sale shopee ngay doi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee ngày đôi",
+        "seed": "san sale shopee ngay doi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "khung gio san sale shopee",
+        "seed": "san sale shopee khung gio",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee tháng 2 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee tháng 1 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee tháng 8 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee tháng 2 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee tháng 10 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch săn sale shopee tháng 6 2026",
+        "seed": "san sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee web",
+        "seed": "san sale shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "trang web săn sale shopee",
+        "seed": "san sale shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale apple shopee",
+        "seed": "san sale shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app săn sale shopee",
+        "seed": "san sale shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee link",
+        "seed": "san sale shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee giá rẻ",
+        "seed": "san sale shopee gia re",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee 2026",
+        "seed": "flash sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee 8.8 2026",
+        "seed": "flash sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee 6.6 2026",
+        "seed": "flash sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee april 2026",
+        "seed": "flash sale shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web flash sale shopee",
+        "seed": "flash sale shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "apple flash sale shopee",
+        "seed": "flash sale shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link flash sale shopee",
+        "seed": "flash sale shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee 0 đồng",
+        "seed": "san sale shopee 0 dong",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee vào những ngày nào",
+        "seed": "san sale shopee vao ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "nên săn sale shopee vào ngày nào",
+        "seed": "san sale shopee vao ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee live",
+        "seed": "san sale shopee live",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn sale shopee 9/9",
+        "seed": "san sale shopee 9 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "khung giờ săn sale shopee 9 9",
+        "seed": "san sale shopee 9 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "hướng dẫn săn sale shopee 9 9",
+        "seed": "san sale shopee 9 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "hẹn giờ săn deal shopee là gì",
+        "seed": "san deal shopee la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal trên shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal 1k shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal svip shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal 0đ trên shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal sốc trên shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal hời trên shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn deal trên live shopee",
+        "seed": "cach san deal shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee la gi",
+        "seed": "flash sale shopee la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "flash sale shopee 7.7 2026",
+        "seed": "flash sale shopee 7.7",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale nhung ngay nao",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale những ngày nào trong tháng 8",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale những ngày nào tháng 1",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale vao nhung ngay nao",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee thường sale những ngày nào",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee siêu sale những ngày nào",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hay sale những ngày nào",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale lớn những ngày nào",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tháng 8 shopee sale những ngày nào",
+        "seed": "shopee sale nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 10",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 1",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 3",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 2",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 8",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 11",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 4",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy tháng 6",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale ngày mấy hàng tháng",
+        "seed": "shopee sale ngay may",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee 11.11 sale 2026",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee 11.11 sale duration",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee siêu sale 11.11",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee 11.11",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee big sale 11.11",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee flash sale 11.11",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee 11.11 sale until when",
+        "seed": "shopee sale 11.11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tháng 11 shopee sale những ngày nào",
+        "seed": "shopee sale ngay nao thang 11",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee thường sale mấy giờ",
+        "seed": "shopee sale may gio",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale tháng 9 2026",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "ngày shopee sale tháng 9",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch sale shopee tháng 9",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lịch sale shopee tháng 9 2026",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "siêu sale shopee tháng 9",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn sale shopee tháng 9",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "đợt sale shopee tháng 9",
+        "seed": "shopee sale thang 9",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale vào những ngày nào trong tháng",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee thường sale vào những ngày nào",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee săn sale vào những ngày nào",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hay sale vào những ngày nào",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sale lớn vào những ngày nào",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee sẽ sale vào những ngày nào",
+        "seed": "shopee sale vao nhung ngay nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "voucher": [
+      {
+        "term": "kiểm tra mã giảm giá shopee",
+        "seed": "kiem tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra mã giảm giá shopee",
+        "seed": "tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee mới nhất",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee vn",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 1 triệu cho đơn 0đ",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho mọi đơn hàng",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ hôm nay",
+        "seed": "ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 100k đơn 0đ",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 12 12",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee mới nhất",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 50k đơn 0đ",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 100k cho người mới",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 50",
+        "seed": "voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách dùng voucher shopee",
+        "seed": "cach dung voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách dùng voucher shopee trên máy tính",
+        "seed": "cach dung voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách dùng voucher shopee cho người mới",
+        "seed": "cach dung voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách dùng voucher shopee live",
+        "seed": "cach dung voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách dùng voucher shopee video",
+        "seed": "cach dung voucher shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher online",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher hôm nay",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher xtra",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher là gì",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher người mới",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher giảm giá",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher ở đâu",
+        "seed": "shopee voucher",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee mã giảm giá",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee mã giảm giá hôm nay",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hết mã giảm giá",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee cắt mã giảm giá",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee có mã giảm giá cho người mới không",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee khoá mã giảm giá",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee lọc mã giảm giá",
+        "seed": "shopee ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher deals",
+        "seed": "shopee deal",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay 0đ",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay cho người mới",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay là gì",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay 100k",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher giảm giá shopee hôm nay",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "các mã giảm giá shopee hôm nay",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "code mã giảm giá shopee hôm nay",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee mới nhất hôm nay",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee mới nhất 2026",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "các mã giảm giá shopee mới nhất",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ mới nhất",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 100k mới nhất",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "code mã giảm giá shopee mới nhất",
+        "seed": "ma giam gia shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho người mới hôm nay",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "các mã giảm giá shopee cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 100k cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá 300k shopee cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách lấy mã giảm giá shopee cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách áp mã giảm giá shopee cho người mới",
+        "seed": "ma giam gia shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach san ma giam gia shopee",
+        "seed": "ma giam gia shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach lay ma giam gia shopee",
+        "seed": "ma giam gia shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach ap ma giam gia shopee",
+        "seed": "ma giam gia shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee miễn phí",
+        "seed": "ma giam gia shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee hôm nay",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee hôm nay cho người mới",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee hôm nay",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee hôm nay 0đ",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn voucher shopee hôm nay",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee hôm nay 50k",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 0đ hôm nay",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee mới nhất hôm nay",
+        "seed": "voucher shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee mới nhất 2026",
+        "seed": "voucher shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee mới nhất",
+        "seed": "voucher shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee mới nhất",
+        "seed": "voucher shopee moi nhat",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee online",
+        "seed": "voucher shopee online",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee cho người mới không dùng được",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher 100k shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher 100k shopee cho người mới không dùng được",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher 50k shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách nhận voucher shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "các mã voucher shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher giảm 60k shopee cho người mới",
+        "seed": "voucher shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee miên phí",
+        "seed": "voucher shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee miễn phí",
+        "seed": "voucher shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá iphone shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher giảm giá iphone shopee",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee iphone 1k",
+        "seed": "gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá samsung shopee",
+        "seed": "gia samsung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee xiaomi",
+        "seed": "gia xiaomi shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá ipad shopee",
+        "seed": "gia ipad shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá điện thoại shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher giảm giá điện thoại shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn mã giảm giá điện thoại shopee",
+        "seed": "gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá mỹ phẩm shopee",
+        "seed": "gia my pham shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá quần áo shopee",
+        "seed": "gia quan ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee giày",
+        "seed": "gia giay shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá máy ảnh shopee",
+        "seed": "gia may anh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher iphone shopee",
+        "seed": "voucher iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee iphone 1k",
+        "seed": "voucher iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn voucher shopee iphone",
+        "seed": "voucher iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee iphone",
+        "seed": "voucher iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher samsung shopee",
+        "seed": "voucher samsung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher toko samsung shopee",
+        "seed": "voucher samsung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "samsung voucher code shopee",
+        "seed": "voucher samsung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher toko samsung di shopee",
+        "seed": "voucher samsung shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xiaomi shopee",
+        "seed": "voucher xiaomi shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "xiaomi voucher code shopee",
+        "seed": "voucher xiaomi shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xiaomi official store shopee",
+        "seed": "voucher xiaomi shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher toko xiaomi shopee",
+        "seed": "voucher xiaomi shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "oppo shopee voucher",
+        "seed": "voucher oppo shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "oppo shopee voucher code",
+        "seed": "voucher oppo shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee laptop",
+        "seed": "voucher laptop shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher điện thoại shopee",
+        "seed": "voucher dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher mua điện thoại shopee",
+        "seed": "voucher dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn voucher shopee điện thoại",
+        "seed": "voucher dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee điện thoại",
+        "seed": "voucher dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee mỹ phẩm",
+        "seed": "voucher my pham shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher quần áo shopee",
+        "seed": "voucher quan ao shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn mã giảm giá shopee iphone",
+        "seed": "ma giam gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee săn iphone",
+        "seed": "ma giam gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ iphone",
+        "seed": "ma giam gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách lấy mã giảm giá iphone trên shopee",
+        "seed": "ma giam gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn mã giảm giá shopee bằng iphone",
+        "seed": "ma giam gia iphone shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá mua điện thoại shopee",
+        "seed": "ma giam gia dien thoai shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "áp mã giảm giá shopee trên máy tính",
+        "seed": "ma giam gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách áp mã giảm giá shopee trên máy tính",
+        "seed": "ma giam gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách lấy mã giảm giá shopee trên máy tính",
+        "seed": "ma giam gia may tinh shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá giày dép shopee",
+        "seed": "ma giam gia giay shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá xem phim shopee",
+        "seed": "ma giam gia ban phim shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee toàn sàn",
+        "seed": "ma giam gia shopee toan san",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ toàn sàn",
+        "seed": "ma giam gia shopee toan san",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho đơn từ 0đ",
+        "seed": "ma giam gia shopee cho don tu",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho đơn từ 0đ hôm nay",
+        "seed": "ma giam gia shopee cho don tu",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee đơn đầu tiên",
+        "seed": "ma giam gia shopee don dau",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee lấy ở đâu",
+        "seed": "ma giam gia shopee cach lay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0đ 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá của shopee 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 1 1 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 3 3 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 8 8 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee tháng 5 2026",
+        "seed": "ma giam gia shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web mã giảm giá shopee",
+        "seed": "ma giam gia shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web lấy mã giảm giá shopee",
+        "seed": "ma giam gia shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web săn mã giảm giá shopee",
+        "seed": "ma giam gia shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "web áp mã giảm giá shopee",
+        "seed": "ma giam gia shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá apple shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app tìm mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách app mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách app mã giảm giá shopee trên máy tính",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app nhận mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link app mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app áp mã giảm giá shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách app nhiều mã giảm giá trên shopee",
+        "seed": "ma giam gia shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee link",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee gắn link",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee dán link",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tìm mã giảm giá shopee bằng link",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link lấy mã giảm giá shopee",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link áp mã giảm giá shopee",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link săn mã giảm giá shopee",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách lấy link mã giảm giá shopee",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "dán link tìm mã giảm giá shopee",
+        "seed": "ma giam gia shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá.mua hàng shopee",
+        "seed": "ma giam gia shopee mua hang",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee toàn sàn",
+        "seed": "voucher shopee toan san",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee extra",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee là gì",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee bao nhiêu",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee 2026",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee phí",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee mall",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher extra shopee giảm bao nhiêu",
+        "seed": "voucher shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee ngày đôi",
+        "seed": "voucher shopee ngay doi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee khung giờ",
+        "seed": "voucher shopee khung gio",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee đơn hàng đầu tiên",
+        "seed": "voucher shopee don dau",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach lay voucher shopee",
+        "seed": "voucher shopee cach lay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach su dung voucher shopee",
+        "seed": "voucher shopee cach su dung",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher 2026 code",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 1 1 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 7.7 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher 3.3 shopee 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 6.6 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 9.9 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee 2.2 2026",
+        "seed": "voucher shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee web",
+        "seed": "voucher shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher webtoon shopee",
+        "seed": "voucher shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee di web",
+        "seed": "voucher shopee web",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher apple shopee",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher app",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee apple voucher code",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "apply voucher shopee",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher applied",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher cannot be applied",
+        "seed": "voucher shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee link",
+        "seed": "voucher shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "link voucher shopee hari ini",
+        "seed": "voucher shopee link",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách kiểm tra mã giảm giá shopee",
+        "seed": "kiem tra ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiếm mã giảm giá shopee",
+        "seed": "kiem tra ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "kiếm mã giảm giá shopee ở đâu",
+        "seed": "kiem tra ma giam gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tra cứu mã giảm giá shopee",
+        "seed": "tra cuu gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách tra mã giảm giá shopee",
+        "seed": "cach tra gia shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee 0d",
+        "seed": "ma giam gia shopee 0d",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee vn hôm nay",
+        "seed": "ma giam gia shopee vn",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee napthe vn",
+        "seed": "ma giam gia shopee vn",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "lys vn shopee mã giảm giá",
+        "seed": "ma giam gia shopee vn",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "bloggiamgia vn shopee mã giảm giá",
+        "seed": "ma giam gia shopee vn",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee vn m ma giam gia",
+        "seed": "ma giam gia shopee vn",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho mọi đơn hàng hôm nay",
+        "seed": "ma giam gia shopee cho moi don hang",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee cho mọi đơn hàng 0đ",
+        "seed": "ma giam gia shopee cho moi don hang",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee 12/12",
+        "seed": "voucher shopee 12 12",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn voucher shopee 12 12",
+        "seed": "voucher shopee 12 12",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tổng hợp voucher shopee 12 12",
+        "seed": "voucher shopee 12 12",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee 12 12 voucher code",
+        "seed": "voucher shopee 12 12",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách săn voucher trên shopee 12/12",
+        "seed": "voucher shopee 12 12",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 100k đơn 0đ cho người mới",
+        "seed": "voucher shopee giam 100k cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 500k đơn 0đ",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 500k",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 50k",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 50 triệu",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm 50k cho người mới",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee giảm 50k",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee giảm 500k",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee giảm 50 triệu",
+        "seed": "voucher shopee giam 50",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code today",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code 100 off",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code 2026",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code free",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher code free shipping",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher codes 2026",
+        "seed": "shopee voucher code",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã shopee voucher hôm nay",
+        "seed": "shopee voucher hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee hôm nay 100k",
+        "seed": "shopee voucher hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee gói voucher xtra",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee live xtra",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee là gì",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee phí",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee phí bao nhiêu",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee bao nhiêu",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher xtra shopee khi nào nhận được",
+        "seed": "shopee voucher xtra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher la gi",
+        "seed": "shopee voucher la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã shopee voucher là gì",
+        "seed": "shopee voucher la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee voucher extra là gì",
+        "seed": "shopee voucher la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "giá sau.voucher shopee là gì",
+        "seed": "shopee voucher la gi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã shopee voucher người mới",
+        "seed": "shopee voucher nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee giảm giá hôm nay",
+        "seed": "shopee voucher giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã shopee voucher giảm giá",
+        "seed": "shopee voucher giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee ngày hôm nay",
+        "seed": "shopee ma giam gia hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee mất hết mã giảm giá",
+        "seed": "shopee het ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "bị shopee cắt mã giảm giá",
+        "seed": "shopee cat ma giam gia",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "cashback": [
+      {
+        "term": "cashback shopee",
+        "seed": "cashback shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cashback shopee là gì",
+        "seed": "cashback shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cashback shopee app",
+        "seed": "cashback shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "đổi link shopee",
+        "seed": "doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "đổi link shopee có mã toàn sàn",
+        "seed": "doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "chuyển đổi link shopee",
+        "seed": "doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "chuyển đổi link shopee để làm gì",
+        "seed": "doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "chuyển đổi link shopee trên máy tính",
+        "seed": "doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách mua shopee hoàn tiền",
+        "seed": "cach mua shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hoan tien",
+        "seed": "shopee hoan tien",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hoàn tiền nhưng không nhận được",
+        "seed": "shopee hoan tien",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cach hoan tien shopee",
+        "seed": "hoan tien shopee cach",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app hoàn tiền khi mua shopee",
+        "seed": "hoan tien khi mua shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app mua hàng shopee hoàn tiền",
+        "seed": "mua hang shopee hoan tien app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "app mua hàng shopee được hoàn tiền",
+        "seed": "mua hang shopee hoan tien app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee cashback apps",
+        "seed": "cashback shopee app",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "chuyển đổi link shopee là gì",
+        "seed": "chuyen doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách chuyển đổi link shopee",
+        "seed": "chuyen doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tool chuyển đổi link shopee",
+        "seed": "chuyen doi link shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mua shopee hoan tien",
+        "seed": "cach mua shopee hoan tien",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hoàn tiền lại ở đâu",
+        "seed": "shopee hoan tien o dau",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hoàn tiền về thẻ trong bao lâu",
+        "seed": "shopee hoan tien trong bao lau",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee thông báo hoàn tiền nhưng không nhận được",
+        "seed": "shopee hoan tien nhung khong nhan duoc",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee hoàn tiền như nào",
+        "seed": "shopee hoan tien nhu the nao",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "cashback-estimate": [
+      {
+        "term": "check hoàn tiền shopee",
+        "seed": "check hoan tien shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "cách check tiền hoàn shopee",
+        "seed": "check hoan tien shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ],
+    "shipping": [
+      {
+        "term": "mã freeship shopee",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee hôm nay",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee 300k",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee mới nhất",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee 0đ",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee 40k",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee hỏa tốc",
+        "seed": "ma freeship shopee",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship extra",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship ngày nào",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship voucher",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship mọi đơn hàng",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship 0đ",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee freeship hoả tốc",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "freeship shopee hôm nay",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee có freeship không",
+        "seed": "shopee freeship",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee hôm nay freeship",
+        "seed": "ma giam gia shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã giảm giá shopee miễn phí vận chuyển",
+        "seed": "ma giam gia shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee hôm nay free ship",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher freeship shopee hôm nay",
+        "seed": "voucher shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "voucher shopee miễn phí vận chuyển",
+        "seed": "voucher shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã voucher shopee miễn phí vận chuyển",
+        "seed": "voucher shopee mien phi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship 0đ shopee hôm nay",
+        "seed": "ma freeship shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship hỏa tốc shopee hôm nay",
+        "seed": "ma freeship shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "săn mã freeship 0đ shopee hôm nay",
+        "seed": "ma freeship shopee hom nay",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee cho người mới",
+        "seed": "ma freeship shopee cho nguoi moi",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "freeship extra shopee",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "freeship extra shopee phí",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "freeship extra shopee la gì",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "gói freeship extra shopee",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "phí freeship extra shopee 2026",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "tắt freeship extra shopee",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "phí freeship extra shopee mall",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mua freeship extra shopee",
+        "seed": "freeship shopee extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee cho đơn từ 0đ",
+        "seed": "freeship shopee cho don tu",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "mã freeship shopee 2026",
+        "seed": "freeship shopee 2026",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee bỏ freeship extra",
+        "seed": "shopee freeship extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "phí shopee freeship extra",
+        "seed": "shopee freeship extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      },
+      {
+        "term": "shopee còn gói freeship extra không",
+        "seed": "shopee freeship extra",
+        "source": "google_autocomplete",
+        "market": "VN"
+      }
+    ]
+  }
+}

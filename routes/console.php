@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\InternalAnalyticsService;
+use App\Services\SeoProductCandidates;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -16,5 +17,7 @@ Schedule::command('seo:sync-google-reports')->dailyAt('04:10')->timezone('Asia/H
 $seoSyncHours = (int) config('seo.product_sync_interval_hours', 6);
 $seoSyncHours = in_array($seoSyncHours, [1, 2, 3, 4, 6, 8, 12, 24], true) ? $seoSyncHours : 6;
 Schedule::command('seo:refresh-products')->cron('0 */'.$seoSyncHours.' * * *')->withoutOverlapping(30)->when(fn (): bool => (bool) config('seo.product_sync_enabled'));
+
+Schedule::call(fn () => app(SeoProductCandidates::class)->prune())->name('seo-candidate-prune')->dailyAt('03:30')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('internal-analytics-rollup')->dailyAt('03:15')->withoutOverlapping(30);
