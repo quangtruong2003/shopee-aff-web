@@ -105,6 +105,8 @@ Route::get('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handle
 
 // Authenticated Customer Routes
 Route::middleware('auth')->group(function (): void {
+    Route::view('/shopping', 'shopping')->name('shopping.index');
+    Route::prefix('shopping/data')->name('shopping.data.')->group(base_path('routes/shopping.php'));
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/recent-links', [LinkConverterController::class, 'recentLinks'])

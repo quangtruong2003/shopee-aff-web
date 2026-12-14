@@ -119,16 +119,16 @@ class TelegramConversation
                 [$button('Đơn hàng', 'orders'), $button('Săn deal', 'deals')],
                 [$button('Voucher', 'vouchers'), $button('Lịch sử link', 'history')],
                 [$button('Rút tiền', 'withdraw'), $button('Tài khoản', 'account')],
-                [$button('Hỗ trợ', 'support')],
+                [$app('Yêu thích', 'explore&section=favorites'), $button('Hỗ trợ', 'support')],
             ];
         } else {
             [$text, $keyboard] = match ($screen) {
-                'shop' => ["<b>Đổi link hoàn tiền</b>\n\nSao chép đường dẫn sản phẩm từ Shopee rồi gửi trực tiếp vào chat này.", []],
+                'shop' => ["<b>Đổi link hoàn tiền</b>\n\nSao chép đường dẫn sản phẩm từ Shopee rồi gửi trực tiếp vào chat này.", [[$app('Đổi link trong ứng dụng', 'explore')]]],
                 'wallet' => ["<b>Ví tiền</b>\n\nKhả dụng: <b>{$balance}</b>\nChờ duyệt: {$pending}", [[$app('Mở ví', 'wallet')]]],
                 'orders' => ["<b>Đơn hàng</b>\n\nDùng /don để xem các đơn gần đây và kết quả đối soát.", [[$app('Mở đơn hàng', 'orders')]]],
-                'deals' => ["<b>Săn deal</b>\n\nDùng /deal hoặc /deal kèm từ khóa để tìm sản phẩm.", [[$app('Khám phá', 'explore')]]],
-                'vouchers' => ["<b>Voucher</b>\n\nMã giảm giá sẽ được hiển thị trong khu Khám phá khi tích hợp hoàn tất.", [[$app('Khám phá', 'explore')]]],
-                'history' => ["<b>Lịch sử link</b>\n\nDùng /lichsu để xem các link đã đổi gần đây.", []],
+                'deals' => ["<b>Săn deal</b>\n\nDùng /deal hoặc /deal kèm từ khóa để tìm sản phẩm.", [[$app('Khám phá', 'explore&section=deals')]]],
+                'vouchers' => ["<b>Voucher</b>\n\nXem mã voucher tham khảo, kiểm tra điều kiện trên Shopee.", [[$app('Xem voucher', 'explore&section=vouchers')]]],
+                'history' => ["<b>Lịch sử link</b>\n\nDùng /lichsu để xem các link đã đổi gần đây.", [[$app('Lịch sử đầy đủ', 'explore&section=history')]]],
                 'withdraw' => ["<b>Rút tiền</b>\n\nDùng /rut để kiểm tra điều kiện hiện tại. Rút tiền trong Mini App chưa được mở.", [[$app('Mở ví', 'wallet')]]],
                 'account' => ["<b>Tài khoản</b>\n\n{$name}\nMã theo dõi: <code>{$user->trackingCode()}</code>\n\nDùng /web nếu muốn đăng nhập cùng tài khoản trên website.", [[$app('Mở cá nhân', 'profile')]]],
                 'support' => ["<b>Hỗ trợ</b>\n\nDùng /hotro nếu cần trợ giúp hoặc báo thiếu đơn. Không gửi mật khẩu, OTP hay thông tin ngân hàng qua chat.", []],
@@ -137,6 +137,7 @@ class TelegramConversation
             $actionLabel = match ($screen) {
                 'orders' => 'Xem đơn gần đây',
                 'deals' => 'Xem deal nổi bật',
+                'vouchers' => 'Xem voucher trong chat',
                 'history' => 'Xem lịch sử link',
                 'withdraw' => 'Kiểm tra điều kiện rút',
                 'account' => 'Đăng nhập website',

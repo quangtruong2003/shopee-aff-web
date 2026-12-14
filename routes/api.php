@@ -13,6 +13,7 @@ Route::post('/telegram/webhook', TelegramWebhookController::class)
 Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(function (): void {
     Route::post('/session', [TelegramMiniAppController::class, 'launch'])->middleware('throttle:20,1,telegram-mini-launch')->name('launch');
     Route::middleware(RequireTelegramMiniAppSession::class)->group(function (): void {
+        Route::prefix('shopping')->name('shopping.')->group(base_path('routes/shopping.php'));
         Route::get('/account', [TelegramMiniAppController::class, 'account'])->middleware('throttle:90,1,telegram-mini-account')->name('account');
         Route::get('/terms', [TelegramMiniAppController::class, 'terms'])->middleware('throttle:30,1,telegram-mini-terms')->name('terms');
         Route::post('/terms', [TelegramMiniAppController::class, 'acceptTerms'])->middleware('throttle:10,1,telegram-mini-accept')->name('accept');

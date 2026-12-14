@@ -6,14 +6,17 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 class TelegramBotService
@@ -92,6 +95,8 @@ class TelegramBotService
                 'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
                 'lichsu' => $this->handleRecentLinks($chatId, $user),
                 'deal' => $this->handleDeals($chatId, $user, $parsedCommand['args']),
+                'voucher' => $this->handleShoppingVouchers($chatId, $parsedCommand['args']),
+                'yeuthich' => $this->handleShoppingFavorites($chatId, $user),
                 'gia' => $this->handlePriceHistoryCommand($chatId, $user, $parsedCommand['args']),
                 'hotro' => $this->handleSupport($chatId, $user),
                 'web' => $this->handleWebMagicLogin($chatId, $user),
@@ -132,6 +137,16 @@ class TelegramBotService
         // Admin sending a post with 2+ Shopee links automatically triggers bulk caption replacement.
         if ($user->is_admin && count($shopeeUrls) >= 2) {
             $this->processAdminBulkText($chatId, $user, $rawText, null);
+
+            return;
+        }
+
+        if (count($shopeeUrls) > 1 && ! $user->is_admin) {
+            if (app(ShoppingService::class)->bulkEnabled()) {
+                $this->handleCustomerBulk($chatId, $user, $shopeeUrls);
+            } else {
+                $this->sendMessage($chatId, 'Đổi nhiều link đang tạm tắt. Vui lòng gửi từng link.');
+            }
 
             return;
         }
@@ -718,6 +733,7 @@ class TelegramBotService
             'orders' => $this->handleOrders($chatId, $user),
             'deals' => $this->handleDeals($chatId, $user, ''),
             'history' => $this->handleRecentLinks($chatId, $user),
+            'vouchers' => $this->handleShoppingVouchers($chatId),
             'withdraw' => $this->handleWithdraw($chatId, $user),
             'account' => $this->handleWebMagicLogin($chatId, $user),
             'support' => $this->handleSupport($chatId, $user),
@@ -1005,6 +1021,9 @@ class TelegramBotService
             ]];
         }
 
+        if (app(TelegramConversation::class)->available()) {
+            $buttons[] = [['text' => 'Lịch sử đầy đủ', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=history')]]];
+        }
         $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
     }
 
@@ -1101,10 +1120,42 @@ class TelegramBotService
             $conversation = app(TelegramConversation::class);
             if ($conversation->available()
                 && is_int($message['message_id'] ?? null)
-                && preg_match('/\Atf:([a-f0-9]{16}):(home|shop|wallet|orders|deals|vouchers|history|withdraw|account|support|accept|run_orders|run_deals|run_history|run_withdraw|run_account|run_support)\z/', $data, $matches)) {
+                && preg_match('/\Atf:([a-f0-9]{16}):(home|shop|wallet|orders|deals|vouchers|history|withdraw|account|support|accept|run_orders|run_deals|run_history|run_vouchers|run_withdraw|run_account|run_support)\z/', $data, $matches)) {
                 $conversation->callback($this, $chatId, $user, $callbackId, $message['message_id'], $matches[1], $matches[2]);
             } else {
                 $this->answerCallbackQuery($callbackId, 'Menu không còn khả dụng.');
+            }
+
+            return;
+        }
+
+        if (preg_match('/\Ashop:retry:(\d+)\z/', $data, $retry)) {
+            try {
+                $accepted = app(TelegramShoppingBulk::class)->retry($user, (int) $retry[1]);
+                $this->answerCallbackQuery($callbackId, $accepted ? 'Đã tiếp nhận yêu cầu thử lại.' : 'Link đã được xử lý hoặc hết hạn.');
+            } catch (Throwable) {
+                $this->answerCallbackQuery($callbackId, 'Chưa thể thử lại link này.', true);
+            }
+
+            return;
+        }
+
+        if (preg_match('/\Ashop:(save|remove):(\d+)\z/', $data, $favorite)) {
+            if (! LegalDocument::hasAccepted($user)) {
+                $this->answerCallbackQuery($callbackId, 'Vui lòng chấp thuận điều khoản.', true);
+
+                return;
+            }
+            try {
+                $shopping = app(ShoppingService::class);
+                if ($favorite[1] === 'save') {
+                    $shopping->saveFavorite($user, (int) $favorite[2]);
+                } else {
+                    $shopping->removeFavorite($user, (int) $favorite[2]);
+                }
+                $this->answerCallbackQuery($callbackId, $favorite[1] === 'save' ? 'Đã lưu yêu thích' : 'Đã bỏ yêu thích');
+            } catch (ModelNotFoundException) {
+                $this->answerCallbackQuery($callbackId, 'Link không còn khả dụng.', true);
             }
 
             return;
@@ -1269,12 +1320,13 @@ class TelegramBotService
 
     private function handleSingleShopeeLink(int|string $chatId, User $user, string $rawText): void
     {
+        if (! LegalDocument::hasAccepted($user)) {
+            $this->handleStart($chatId, $user);
+
+            return;
+        }
         try {
-            $result = $this->shopeeService->convertForUser(
-                input: $rawText,
-                user: $user,
-                source: ConvertedLink::SOURCE_TELEGRAM,
-            );
+            $result = app(ShoppingService::class)->convertRaw($user, $rawText, ConvertedLink::SOURCE_TELEGRAM);
         } catch (ShopeeLinkException $e) {
             $this->sendMessage(
                 $chatId,
@@ -1284,8 +1336,17 @@ class TelegramBotService
             );
 
             return;
+        } catch (HttpException $e) {
+            $this->sendMessage($chatId, $e->getStatusCode() === 429 ? 'Bạn đã đạt giới hạn đổi link. Vui lòng thử lại sau.' : 'Chưa thể đổi link. Vui lòng thử lại sau.');
+
+            return;
         }
 
+        $this->sendShoppingResult($chatId, $result);
+    }
+
+    public function sendShoppingResult(int|string $chatId, array $result, ?string $progress = null): void
+    {
         $countries = config('shopee.countries', []);
         $countryLabel = $countries[$result['country'] ?? 'vn']['label'] ?? 'Việt Nam';
         $productName = trim((string) ($result['product_name'] ?? ''));
@@ -1330,7 +1391,7 @@ class TelegramBotService
         }
 
         // Clean customer-facing Shopee product card — never exposes raw an_redir URL or robotic Shop/Item IDs.
-        $text = "✅ <b>Link hoàn tiền Shopee đã sẵn sàng!</b>\n\n"
+        $text = ($progress !== null ? '<b>'.$this->escapeHtml($progress)."</b>\n" : '')."✅ <b>Link hoàn tiền Shopee đã sẵn sàng!</b>\n\n"
             .implode("\n", $detailLines)."\n\n"
             .'💡 <i>Lưu ý: Bấm nút bên dưới để mở Shopee và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
 
@@ -1347,6 +1408,20 @@ class TelegramBotService
             $buttons[] = [
                 ['text' => '📈 Lịch sử giá 90 ngày', 'callback_data' => "price:{$result['item_id']}"],
             ];
+        }
+
+        if (app(TelegramConversation::class)->available()) {
+            $buttons[1] = [['text' => 'Mở ví', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=wallet')]]];
+            $buttons[] = [['text' => 'Lưu yêu thích', 'callback_data' => 'shop:save:'.$result['converted_link_id']]];
+            if (mb_strlen($result['affiliate_link']) <= 256) {
+                $buttons[] = [['text' => 'Sao chép link', 'copy_text' => ['text' => $result['affiliate_link']]]];
+            } else {
+                $buttons[] = [['text' => 'Sao chép link trong ứng dụng', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=history')]]];
+            }
+            $buttons[] = [['text' => 'Xem voucher', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=vouchers')]]];
+        }
+        if (! empty($result['data_warning'])) {
+            $text .= "\n\nDữ liệu sản phẩm có thể chưa được cập nhật.";
         }
 
         $productImage = trim((string) ($result['product_image'] ?? ''));
@@ -1451,7 +1526,9 @@ class TelegramBotService
         $dealsUrl = $keyword !== ''
             ? $this->appUrl('/san-deal-shopee?tab=products&q='.rawurlencode($keyword))
             : $this->appUrl('/san-deal-shopee');
-        $buttons[] = [['text' => '🌐 Xem thêm trên Săn deal Web', 'url' => $dealsUrl]];
+        $buttons[] = [app(TelegramConversation::class)->available()
+            ? ['text' => 'Xem thêm deal', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=deals')]]
+            : ['text' => '🌐 Xem thêm trên Săn deal Web', 'url' => $dealsUrl]];
 
         $lines[] = "\n💡 <i>Bấm nút <b>Tạo link #1–#5</b> bên dưới để nhận ảnh và link hoàn tiền ngay.</i>";
         $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
@@ -1793,9 +1870,81 @@ class TelegramBotService
         ]);
     }
 
+    private function handleCustomerBulk(int|string $chatId, User $user, array $urls): void
+    {
+        $urls = array_values(array_unique($urls));
+        if ($urls === [] || count($urls) > 10) {
+            $this->sendMessage($chatId, 'Gửi từ 1 đến 10 link Shopee để đổi hàng loạt.');
+
+            return;
+        }
+        if (! LegalDocument::hasAccepted($user)) {
+            $this->handleStart($chatId, $user);
+
+            return;
+        }
+        try {
+            app(TelegramShoppingBulk::class)->start($user, $urls);
+        } catch (HttpException $exception) {
+            $this->sendMessage($chatId, $exception->getStatusCode() === 429 ? 'Bạn đã đạt giới hạn đổi nhiều link. Vui lòng thử lại sau.' : 'Đổi nhiều link chưa khả dụng.');
+
+            return;
+        } catch (Throwable $exception) {
+            Log::warning('Telegram shopping batch acceptance failed', ['exception_class' => $exception::class]);
+            $this->sendMessage($chatId, 'Chưa thể tiếp nhận yêu cầu đổi nhiều link. Vui lòng thử lại sau.');
+
+            return;
+        }
+
+        $this->sendMessage($chatId, 'Đã tiếp nhận '.count($urls).' link. Kết quả từng link sẽ xuất hiện trong chat; có thể thử lại riêng link lỗi.');
+    }
+
+    private function handleShoppingVouchers(int|string $chatId, string $keyword = ''): void
+    {
+        $feed = app(ShoppingService::class)->vouchers(mb_substr($keyword, 0, 120));
+        $lines = ['<b>Voucher Shopee tham khảo</b>'];
+        foreach (array_slice($feed['items']->all(), 0, 5) as $item) {
+            $status = $item['stale'] || $item['status'] === 'unknown' ? 'Chưa xác minh hiệu lực' : ($item['status'] === 'upcoming' ? 'Sắp bắt đầu' : 'Trong thời gian công bố');
+            $lines[] = $this->escapeHtml(mb_substr($item['title'], 0, 100))."\n".($item['code'] !== '' ? '<code>'.$this->escapeHtml($item['code']).'</code> · ' : '').$status;
+        }
+        if (count($lines) === 1) {
+            $lines[] = 'Chưa có voucher để hiển thị.';
+        }
+        $lines[] = 'Kiểm tra điều kiện áp dụng trên Shopee.';
+        $buttons = app(TelegramConversation::class)->available() ? [[['text' => 'Xem thêm voucher', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=vouchers')]]]] : null;
+        $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
+    }
+
+    private function handleShoppingFavorites(int|string $chatId, User $user): void
+    {
+        $feed = app(ShoppingService::class)->favorites($user);
+        $lines = ['<b>Sản phẩm yêu thích</b>'];
+        $buttons = [];
+        foreach (array_slice($feed['items']->all(), 0, 5) as $i => $item) {
+            $num = $i + 1;
+            $lines[] = $num.'. '.$this->escapeHtml(mb_substr($item['product_name'], 0, 100));
+            $buttons[] = [
+                ['text' => 'Mở Shopee #'.$num, 'url' => $item['affiliate_link']],
+                ['text' => 'Bỏ lưu #'.$num, 'callback_data' => 'shop:remove:'.$item['id']],
+            ];
+        }
+        if (count($lines) === 1) {
+            $lines[] = 'Chưa có sản phẩm yêu thích. Lưu từ kết quả đổi link.';
+        }
+        if (app(TelegramConversation::class)->available()) {
+            $buttons[] = [['text' => 'Quản lý yêu thích', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=explore&section=favorites')]]];
+        }
+        $this->sendMessage($chatId, implode("\n\n", $lines), $buttons);
+    }
+
     private function handleAdminBulkCommand(int|string $chatId, User $user, string $args): void
     {
         if (! $user->is_admin) {
+            if (app(ShoppingService::class)->bulkEnabled()) {
+                $this->handleCustomerBulk($chatId, $user, $this->extractShopeeUrls($args));
+
+                return;
+            }
             $this->sendMessage($chatId, '⛔ Lệnh <code>/bulk</code> chỉ dành cho Quản trị viên.');
 
             return;

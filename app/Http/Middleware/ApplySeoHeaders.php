@@ -44,7 +44,7 @@ class ApplySeoHeaders
             // Telegram Web embeds Mini Apps in a cross-origin iframe. Scope the
             // exception to this page; the normal web/admin UI remains protected.
             $response->headers->remove('X-Frame-Options');
-            $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://web.telegram.org");
+            $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://web.telegram.org");
         }
         $isAdminPanel = $request->routeIs('filament.*') || $request->is('admin*');
         if ($isHtml && ! $response->headers->has('Content-Security-Policy')) {

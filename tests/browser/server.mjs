@@ -32,6 +32,8 @@ const env = {
     GOOGLE_REDIRECT_URI: 'http://127.0.0.1:' + port + '/auth/google/callback',
     TELEGRAM_BOT_USERNAME: 'BrowserFixtureBot',
     TELEGRAM_MINI_APP_ENABLED: 'true',
+    TELEGRAM_SHOPPING_BULK_ENABLED: 'true',
+    TELEGRAM_PRICE_ALERTS_ENABLED: 'false',
     TELEGRAM_WEBHOOK_SECRET: '',
     AUTH_REQUIRE_VERIFIED_ACCOUNT: 'false',
     GA4_ENABLED: 'false',

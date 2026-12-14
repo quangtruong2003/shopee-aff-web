@@ -2,6 +2,8 @@
 
 use App\Services\InternalAnalyticsService;
 use App\Services\SeoProductCandidates;
+use App\Services\ShoppingPriceAlerts;
+use App\Services\TelegramShoppingBulk;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -23,3 +25,6 @@ Schedule::command('seo:refresh-products')->cron('0 */'.$seoSyncHours.' * * *')->
 Schedule::call(fn () => app(SeoProductCandidates::class)->prune())->name('seo-candidate-prune')->dailyAt('03:30')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('internal-analytics-rollup')->dailyAt('03:15')->withoutOverlapping(30);
+
+Schedule::call(fn () => app(TelegramShoppingBulk::class)->prune())->name('telegram-shopping-prune')->hourly()->withoutOverlapping(10);
+Schedule::call(fn () => app(ShoppingPriceAlerts::class)->check())->name('shopping-price-alerts')->everyTenMinutes()->withoutOverlapping(10)->when(fn (): bool => (bool) config('services.telegram.price_alerts_enabled'));

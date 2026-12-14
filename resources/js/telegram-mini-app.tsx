@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { ShoppingPanel } from './shopping-panel'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, CircleHelp, Compass, House, Link2, RefreshCw, ShieldCheck, ShoppingBag, UserRound, Wallet } from 'lucide-react'
 import { Button } from './ui/button'
@@ -12,6 +13,7 @@ type Account = {
     email_verified: boolean
     web_linked: boolean
     terms_accepted: boolean
+    shopping_bulk_enabled: boolean
 }
 type LegalDocument = { id?: number; title: string; version: string; sections: { title: string; body: string }[] }
 type Legal = { terms: LegalDocument; privacy: LegalDocument }
@@ -21,6 +23,7 @@ type TelegramApp = {
     ready: () => void
     expand: () => void
     close: () => void
+    openLink?: (url: string) => void
     onEvent: (event: string, handler: () => void) => void
     offEvent: (event: string, handler: () => void) => void
     BackButton: { show: () => void; hide: () => void; onClick: (handler: () => void) => void; offClick: (handler: () => void) => void }
@@ -50,7 +53,12 @@ async function request<T>(path: string, token?: string, options: RequestInit = {
         cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     })
-    if (!response.ok) throw new ApiError(response.status)
+    if (!response.ok) {
+        const error = new ApiError(response.status)
+        const data = await response.json().catch(() => null)
+        error.message = response.status === 422 ? (data?.errors?.input?.[0] ?? 'Dữ liệu không hợp lệ.') : errorMessage(error)
+        throw error
+    }
     return response.status === 204 ? undefined as T : await response.json() as T
 }
 
@@ -89,6 +97,8 @@ function App({ enabled }: { enabled: boolean }) {
     const [legalError, setLegalError] = useState('')
     const [accepted, setAccepted] = useState(false)
     const [busy, setBusy] = useState(false)
+    const shoppingApi = useCallback(<T,>(path: string, options?: RequestInit) => request<T>('/shopping' + path, token, options), [token])
+    const shoppingMode = params.get('section') === 'vouchers' ? 'vouchers' : params.get('section') === 'history' ? 'history' : params.get('section') === 'favorites' ? 'favorites' : params.get('section') === 'deals' ? 'deals' : 'convert'
 
     useEffect(() => {
         const syncTheme = () => window.document.documentElement.dataset.theme = telegram?.colorScheme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -247,10 +257,10 @@ function App({ enabled }: { enabled: boolean }) {
                 {tab === 'home' && <Button variant="outline" onClick={() => switchTab('wallet')}>Xem ví tiền <ArrowRight size={16} /></Button>}
             </section>}
             {tab === 'home' && <>
-                <section className="mini-card"><div className="mini-card-heading"><Link2 size={22} /><h2>Đổi link hoàn tiền</h2></div><p>Sao chép link sản phẩm trên Shopee và gửi vào cuộc trò chuyện với bot.</p><Button onClick={() => telegram?.close()}>Về chat để gửi link <ArrowRight size={16} /></Button></section>
+                <section className="mini-card"><div className="mini-card-heading"><Link2 size={22} /><h2>Đổi link hoàn tiền</h2></div><p>Dán link sản phẩm hoặc gửi vào cuộc trò chuyện với bot.</p><Button onClick={() => switchTab('explore')}>Đổi link ngay <ArrowRight size={16} /></Button></section>
                 <section className="mini-card"><h2>Cách nhận hoàn tiền</h2><ol className="mini-steps"><li>Gửi link sản phẩm Shopee.</li><li>Mua hàng qua link hoàn tiền.</li><li>Theo dõi đơn và nhận tiền khi đủ điều kiện.</li></ol></section>
             </>}
-            {tab === 'explore' && <section className="mini-card"><div className="mini-card-heading"><Compass size={22} /><h2>Tìm ưu đãi Shopee</h2></div><p>Đổi link, săn deal và tra lịch sử giá đã có trong chat. Danh sách voucher và sản phẩm yêu thích trong ứng dụng chưa được mở.</p><Button onClick={() => telegram?.close()}>Về chat <ArrowRight size={16} /></Button></section>}
+            <div hidden={tab !== 'explore'}>{token && <ShoppingPanel api={shoppingApi} initialMode={shoppingMode} bulkEnabled={account.shopping_bulk_enabled} openLink={openShoppingLink} />}</div>
             {tab === 'orders' && <section className="mini-card"><div className="mini-card-heading"><ShoppingBag size={22} /><h2>Theo dõi đơn hàng</h2></div><p>Xem các đơn gần đây trong bot bằng lệnh /don. Chi tiết và bộ lọc đơn hàng trong ứng dụng chưa được mở.</p><Button onClick={() => telegram?.close()}>Về chat <ArrowRight size={16} /></Button></section>}
             {tab === 'wallet' && <section className="mini-card"><h2>Giao dịch và rút tiền</h2><p>Quản lý giao dịch và rút tiền trong Mini App chưa được mở. Quy trình rút tiền hiện tại vẫn yêu cầu xác thực OTP email trên website.</p><Button variant="outline" onClick={() => telegram?.close()}>Về chat</Button></section>}
             {tab === 'profile' && <>
@@ -265,5 +275,28 @@ function App({ enabled }: { enabled: boolean }) {
     </div>
 }
 
+function openShoppingLink(url: string) {
+    try {
+        const parsed = new URL(url)
+        if (parsed.protocol !== 'https:') return
+        if (telegram?.openLink) telegram.openLink(url)
+        else window.open(url, '_blank', 'noopener,noreferrer')
+    } catch { /* An invalid URL is never opened. */ }
+}
+
 const root = window.document.getElementById('telegram-mini-app')
 if (root) createRoot(root).render(<App enabled={root.dataset.enabled === 'true'} />)
+
+const webRoot = window.document.getElementById('web-shopping')
+async function webShoppingApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const response = await fetch('/shopping/data' + path, {
+        ...options, cache: 'no-store', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
+    })
+    if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        throw new Error(response.status === 422 ? (data?.errors?.input?.[0] ?? 'Dữ liệu không hợp lệ.') : response.status === 403 ? 'Vui lòng chấp thuận điều khoản.' : response.status === 401 || response.status === 419 ? 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.' : 'Không thể tải dữ liệu. Vui lòng thử lại.')
+    }
+    return await response.json() as T
+}
+if (webRoot) createRoot(webRoot).render(<ShoppingPanel api={webShoppingApi} bulkEnabled={webRoot.dataset.bulk === 'true'} initialMode={params.get('section') === 'history' ? 'history' : params.get('section') === 'favorites' ? 'favorites' : 'convert'} openLink={openShoppingLink} />)

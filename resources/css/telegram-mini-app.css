@@ -81,3 +81,23 @@ button:disabled { cursor: not-allowed; }
 .mini-checkbox { display: flex; align-items: flex-start; gap: 10px; font-size: .9375rem; line-height: 1.5; }
 .mini-checkbox input { flex: none; width: 20px; height: 20px; accent-color: var(--primary); margin-top: 1px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; scroll-behavior: auto !important; } }
+
+.shopping-panel { display:grid; gap:12px; min-width:0; }
+.shopping-tabs { display:flex; gap:4px; overflow-x:auto; padding:4px 0; scrollbar-width:thin; }
+.shopping-tabs button { flex:none; white-space:nowrap; }
+.shopping-panel input:not([type=checkbox]), .shopping-panel select, .shopping-panel textarea { display:block; width:100%; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:8px; color:var(--foreground); background:var(--card); font:inherit; }
+.shopping-panel textarea { resize:vertical; overflow-wrap:anywhere; }
+.shopping-panel label { font-size:14px; font-weight:500; }
+.shopping-search { display:flex; gap:8px; align-items:center; }
+.shopping-search input { flex:1; }
+.shopping-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+.shopping-actions > button, .shopping-actions > label { flex:1 1 110px; min-width:0; }
+.shopping-product-info { display:grid; grid-template-columns:76px minmax(0,1fr); gap:12px; align-items:start; }
+.shopping-product-info h2 { overflow-wrap:anywhere; }
+.shopping-thumb { width:76px; aspect-ratio:1; display:grid; place-items:center; border-radius:8px; overflow:hidden; background:var(--muted); color:var(--muted-foreground); }
+.shopping-thumb img { width:100%; height:100%; object-fit:cover; }
+.shopping-cashback { font-weight:650; color:var(--primary); }
+.shopping-detail svg { width:100%; color:var(--primary); }
+.shopping-panel code { overflow-wrap:anywhere; }
+.shopping-panel summary { cursor:pointer; font-size:14px; color:var(--muted-foreground); }
+.shopping-panel details textarea { margin-top:8px; }
