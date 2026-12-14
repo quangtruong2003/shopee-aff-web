@@ -19,6 +19,12 @@ class TelegramMiniAppInitData
      */
     public function verifiedTelegramId(string $initData, string $botToken, int $now): ?int
     {
+        return $this->verifiedLaunch($initData, $botToken, $now)['user']['id'] ?? null;
+    }
+
+    /** @return array{user: array<string, mixed>, hash: string}|null */
+    public function verifiedLaunch(string $initData, string $botToken, int $now): ?array
+    {
         if ($botToken === '' || $initData === '' || strlen($initData) > self::MAX_BYTES) {
             return null;
         }
@@ -81,6 +87,6 @@ class TelegramMiniAppInitData
             return null;
         }
 
-        return $id;
+        return ['user' => $user, 'hash' => $hash];
     }
 }

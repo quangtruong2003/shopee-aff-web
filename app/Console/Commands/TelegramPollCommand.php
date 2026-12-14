@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\TelegramBotService;
+use App\Services\TelegramUpdateInbox;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -18,7 +19,7 @@ class TelegramPollCommand extends Command
 
     private bool $shouldStop = false;
 
-    public function handle(TelegramBotService $botService): int
+    public function handle(TelegramBotService $botService, TelegramUpdateInbox $inbox): int
     {
         if ($botService->botToken() === '') {
             $this->error('Bot Token chưa được cấu hình (hãy nhập tại Filament Admin -> Cài đặt hệ thống hoặc .env).');
@@ -27,6 +28,11 @@ class TelegramPollCommand extends Command
         }
 
         $webhookInfo = $botService->getWebhookInfo();
+        if (empty($webhookInfo['ok'])) {
+            $this->error('Không xác minh được trạng thái webhook.');
+
+            return self::FAILURE;
+        }
         $activeWebhookUrl = trim((string) ($webhookInfo['result']['url'] ?? ''));
 
         if ($activeWebhookUrl !== '') {
@@ -70,7 +76,7 @@ class TelegramPollCommand extends Command
                     timeout: $once ? 0 : $timeout,
                 );
             } catch (Throwable $e) {
-                $this->error('Polling request failed: '.$e->getMessage());
+                $this->error('Polling request failed.');
                 if ($once) {
                     return self::FAILURE;
                 }
@@ -99,21 +105,23 @@ class TelegramPollCommand extends Command
                     continue;
                 }
 
-                $updateId = (int) ($update['update_id'] ?? 0);
-                if ($updateId > 0) {
-                    $offset = max($offset, $updateId + 1);
+                $updateId = $update['update_id'] ?? null;
+                if (! is_int($updateId) || $updateId < 0) {
+                    return self::FAILURE;
                 }
 
                 try {
-                    $botService->handleUpdate($update);
-                    $chatId = $update['message']['chat']['id'] ?? 'n/a';
-                    $this->line("Processed update #{$updateId} (chat={$chatId})");
+                    $inbox->accept($update, $botService->botToken());
+                    $offset = max($offset, $updateId + 1);
+                    $this->line("Accepted update #{$updateId}");
                 } catch (Throwable $e) {
-                    Log::error('Telegram polling update handling failed', [
+                    Log::error('Telegram polling acceptance failed', [
                         'update_id' => $updateId,
-                        'exception' => $e->getMessage(),
+                        'exception_class' => $e::class,
                     ]);
-                    $this->error("Error handling update #{$updateId}: {$e->getMessage()}");
+                    $this->error("Could not durably accept update #{$updateId}");
+
+                    return self::FAILURE;
                 }
             }
         } while (! $once && ! $this->shouldStop);

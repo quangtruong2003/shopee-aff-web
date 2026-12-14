@@ -166,6 +166,8 @@ class ProfileController extends Controller
             $user->update($provider === 'google' ? ['google_id' => null, 'google_avatar_url' => null] : ['telegram_id' => null, 'telegram_username' => null, 'telegram_avatar_url' => null]);
             if ($provider === 'telegram') {
                 $user->telegramLinkTokens()->whereNull('used_at')->update(['used_at' => now()]);
+                DB::table('telegram_mini_app_sessions')->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                DB::table('telegram_conversations')->where('user_id', $user->id)->delete();
             }
         });
         $request->user()->refresh();

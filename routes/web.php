@@ -13,6 +13,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicPriceController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SeoConversionController;
+use App\Http\Controllers\TelegramMiniAppController;
 use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,8 @@ Route::post('/analytics/internal', [InternalAnalyticsController::class, 'store']
 Route::get('/analytics/consent/status', [SeoConversionController::class, 'status'])->middleware('throttle:30,1,analytics-status')->name('analytics.status');
 Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
 Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
+
+Route::get('/telegram/mini-app', [TelegramMiniAppController::class, 'show'])->name('telegram.mini-app');
 
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
 Route::get('/indexnow-key.txt', [SeoController::class, 'indexNowKey'])->name('seo.indexnow.key');

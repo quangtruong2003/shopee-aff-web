@@ -52,7 +52,9 @@ class TelegramSetWebhookCommand extends Command
         }
 
         if (! str_starts_with(strtolower($webhookUrl), 'https://')) {
-            $this->warn("Warning: Telegram requires an HTTPS webhook URL in production (got {$webhookUrl}).");
+            $this->error('Telegram requires an HTTPS webhook URL.');
+
+            return self::FAILURE;
         }
 
         $secret = $settings->effectiveTelegramWebhookSecret();

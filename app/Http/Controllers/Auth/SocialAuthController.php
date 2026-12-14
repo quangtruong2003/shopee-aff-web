@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
+use App\Services\TelegramAccountService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -248,20 +249,12 @@ class SocialAuthController extends Controller
         if (! Cache::add('telegram-widget:'.hash('sha256', strtolower((string) $payload['hash'])), true, now()->addMinutes(6))) {
             return redirect()->route('login')->with('error', 'Yêu cầu Telegram đã được sử dụng.');
         }
-        // Case 2: Guest login or create Telegram-first user
-        $user = User::query()->where('telegram_id', $telegramId)->first();
-
-        if ($user === null) {
-            $user = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
-                'name' => $displayName,
-                'email' => null,
-                'password' => null,
-                'telegram_id' => $telegramId,
-                'telegram_username' => $telegramUsername,
-            ]);
-        } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
-            $user->update(['telegram_username' => $telegramUsername]);
-        }
+        // All Telegram entry points resolve the same canonical user.
+        $user = app(TelegramAccountService::class)->resolve(
+            $telegramId,
+            $telegramUsername !== null ? mb_substr($telegramUsername, 0, 64) : null,
+            mb_substr($displayName, 0, 255),
+        );
 
         $user->update(['telegram_avatar_url' => $avatarUrl]);
         Auth::login($user, false);

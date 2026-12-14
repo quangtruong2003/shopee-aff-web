@@ -11,7 +11,6 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -87,7 +86,7 @@ class TelegramBotService
             match ($parsedCommand['command']) {
                 'start' => $parsedCommand['args'] === 'web' ? $this->handleWebMagicLogin($chatId, $user) : $this->handleStart($chatId, $user),
                 'help' => $this->handleHelp($chatId, $user),
-                'menu' => $this->handleReplyMenu($chatId, $user),
+                'menu', 'cancel', 'back' => $this->handleReplyMenu($chatId, $user),
                 'vi' => $this->handleWallet($chatId, $user),
                 'don' => $this->handleOrders($chatId, $user),
                 'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
@@ -463,6 +462,50 @@ class TelegramBotService
         return is_array($json) ? $json : ['ok' => $response->successful(), 'status' => $response->status()];
     }
 
+    /** @param array<int, array<int, array<string, mixed>>> $keyboard */
+    public function replaceMenuMessage(int|string $chatId, ?int $messageId, string $text, array $keyboard): ?int
+    {
+        if ($messageId !== null) {
+            $response = Http::timeout(8)->post($this->apiUrl('editMessageText'), [
+                'chat_id' => $chatId,
+                'message_id' => $messageId,
+                'text' => $text,
+                'parse_mode' => 'HTML',
+                'disable_web_page_preview' => true,
+                'reply_markup' => ['inline_keyboard' => $keyboard],
+            ]);
+            if ($response->successful() && $response->json('ok') === true) {
+                return $messageId;
+            }
+            $description = strtolower((string) $response->json('description'));
+            if (str_contains($description, 'message is not modified')) {
+                return $messageId;
+            }
+            // Only fall back when Telegram definitively cannot edit this message.
+            if ($response->status() !== 400 || (! str_contains($description, 'message to edit not found')
+                && ! str_contains($description, "message can't be edited"))) {
+                return null;
+            }
+        }
+
+        $sent = $this->sendMessage($chatId, $text, $keyboard);
+        $id = $sent['result']['message_id'] ?? null;
+
+        return ($sent['ok'] ?? false) && is_int($id) && $id > 0 ? $id : null;
+    }
+
+    public function configureMiniAppMenu(int|string $chatId, string $url): void
+    {
+        try {
+            Http::timeout(4)->post($this->apiUrl('setChatMenuButton'), [
+                'chat_id' => $chatId,
+                'menu_button' => ['type' => 'web_app', 'text' => 'Mở ứng dụng', 'web_app' => ['url' => $url]],
+            ]);
+        } catch (Throwable) {
+            // The inline Web App button remains available.
+        }
+    }
+
     public function botToken(): string
     {
         return AppSetting::current()->effectiveTelegramBotToken();
@@ -537,14 +580,17 @@ class TelegramBotService
                     ];
                 }
 
-                // Safely transfer any harmless converted_links and remove the empty Telegram stub.
-                $existingTgUser->convertedLinks()->update(['user_id' => $webUser->id]);
-                $existingTgUser->telegramLinkTokens()->delete();
-                $existingTgUser->delete();
             }
 
             if (! $linkToken->consume()) {
                 return ['status' => 'invalid'];
+            }
+
+            if ($existingTgUser !== null) {
+                // Only a truly empty account may be removed. Existing link
+                // attribution must remain intact until the explicit merge flow.
+                $existingTgUser->telegramLinkTokens()->delete();
+                $existingTgUser->delete();
             }
 
             $webUser->telegram_id = $telegramId;
@@ -642,7 +688,7 @@ class TelegramBotService
             return false;
         }
 
-        if ($user->cashbackOrders()->exists()) {
+        if ($user->cashbackOrders()->exists() || $user->convertedLinks()->exists()) {
             return false;
         }
 
@@ -663,34 +709,31 @@ class TelegramBotService
 
     private function resolveOrCreateUser(int $telegramId, ?string $telegramUsername, string $displayName): User
     {
-        $existing = User::query()->where('telegram_id', $telegramId)->first();
-        if ($existing !== null) {
-            if ($telegramUsername !== null && $existing->telegram_username !== $telegramUsername) {
-                $existing->telegram_username = $telegramUsername;
-                $existing->save();
-            }
+        return app(TelegramAccountService::class)->resolve($telegramId, $telegramUsername, $displayName);
+    }
 
-            return $existing;
-        }
-
-        try {
-            return User::create([
-                'name' => $displayName,
-                'email' => null,
-                'password' => null,
-                'telegram_id' => $telegramId,
-                'telegram_username' => $telegramUsername,
-            ]);
-        } catch (QueryException) {
-            /** @var User $concurrent */
-            $concurrent = User::query()->where('telegram_id', $telegramId)->firstOrFail();
-
-            return $concurrent;
-        }
+    public function runMenuAction(int|string $chatId, User $user, string $action): void
+    {
+        match ($action) {
+            'orders' => $this->handleOrders($chatId, $user),
+            'deals' => $this->handleDeals($chatId, $user, ''),
+            'history' => $this->handleRecentLinks($chatId, $user),
+            'withdraw' => $this->handleWithdraw($chatId, $user),
+            'account' => $this->handleWebMagicLogin($chatId, $user),
+            'support' => $this->handleSupport($chatId, $user),
+            default => null,
+        };
     }
 
     private function handleStart(int|string $chatId, User $user): void
     {
+        $conversation = app(TelegramConversation::class);
+        if ($conversation->available()) {
+            $conversation->show($this, $chatId, $user);
+
+            return;
+        }
+
         $settings = AppSetting::current();
         $brandName = $this->escapeHtml($settings->brand_name);
 
@@ -884,6 +927,13 @@ class TelegramBotService
 
     private function handleReplyMenu(int|string $chatId, User $user): void
     {
+        $conversation = app(TelegramConversation::class);
+        if ($conversation->available()) {
+            $conversation->show($this, $chatId, $user);
+
+            return;
+        }
+
         $keyboard = [
             ['💰 Ví tiền', '🔥 Săn deal'],
             ['📦 Đơn hàng', '💸 Rút tiền'],
@@ -1046,6 +1096,19 @@ class TelegramBotService
             $this->normalizeUsername($from['username'] ?? null),
             $this->buildDisplayName($from, $telegramId),
         );
+
+        if (str_starts_with($data, 'tf:')) {
+            $conversation = app(TelegramConversation::class);
+            if ($conversation->available()
+                && is_int($message['message_id'] ?? null)
+                && preg_match('/\Atf:([a-f0-9]{16}):(home|shop|wallet|orders|deals|vouchers|history|withdraw|account|support|accept|run_orders|run_deals|run_history|run_withdraw|run_account|run_support)\z/', $data, $matches)) {
+                $conversation->callback($this, $chatId, $user, $callbackId, $message['message_id'], $matches[1], $matches[2]);
+            } else {
+                $this->answerCallbackQuery($callbackId, 'Menu không còn khả dụng.');
+            }
+
+            return;
+        }
 
         if ($data === 'menu:keyboard') {
             $this->answerCallbackQuery($callbackId, 'Đã bật bàn phím nhanh');
