@@ -52,6 +52,12 @@ php artisan seo:send-conversions --validate --no-interaction
 bash "$release/ops/activate-release.sh" "$release_id"
 touch "$release/.deployed"
 
+# Reinstall only on hosts where the LG companion was provisioned. Existing site
+# activation must not depend on Shopee login or a third-party session.
+if [[ -s "$app/storage/app/private/lg-browser-worker/token" && -f "$release/worker/lg-worker.mjs" ]]; then
+    bash "$release/ops/install-lg-browser-worker.sh" "$release/worker" || printf 'Warning: LG worker update failed; verified fallback remains available\n' >&2
+fi
+
 # Keep the active release and the four newest other completed releases.
 mapfile -t releases < <(find "$app/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' | sort -nr | cut -d' ' -f2-)
 kept=0

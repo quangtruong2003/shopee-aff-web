@@ -16,6 +16,7 @@ class ShopeeWorkerPairController
 
     public function __invoke(Request $request): JsonResponse
     {
+        abort_if(app(ShopeeBrowserShortlinkClient::class)->provider() === 'lg' || app(ShopeeBrowserShortlinkClient::class)->lgAvailable(), 403);
         $data = $request->validate([
             'ticket' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/D'],
             'token' => ['required', 'string', 'regex:/^[0-9a-f]{64}$/D'],

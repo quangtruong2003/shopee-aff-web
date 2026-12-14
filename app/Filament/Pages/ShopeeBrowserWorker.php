@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
 use BackedEnum;
@@ -59,12 +60,13 @@ class ShopeeBrowserWorker extends Page
         }
         $this->launchUrl = null;
         $client = app(ShopeeBrowserShortlinkClient::class);
-        $this->connectionStatus = $client->health();
+        $pending = Cache::get($client::DIAGNOSTIC_KEY);
+        $provider = is_array($pending) && ($pending['provider'] ?? null) === 'lg' ? 'lg' : $client->provider();
+        $this->connectionStatus = $client->health($provider);
         if ($this->connectionStatus !== 'ready') {
             return;
         }
 
-        $pending = Cache::get($client::DIAGNOSTIC_KEY);
         if (! is_array($pending)) {
             return;
         }
@@ -78,7 +80,7 @@ class ShopeeBrowserWorker extends Page
         }
 
         $this->connectionStatus = 'verifying';
-        Cache::lock($client::DIAGNOSTIC_KEY.'.lock', 60)->get(function () use ($client, $pending): void {
+        Cache::lock($client::DIAGNOSTIC_KEY.'.lock', 60)->get(function () use ($client, $pending, $provider): void {
             $current = Cache::get($client::DIAGNOSTIC_KEY);
             if ($current !== $pending) {
                 return;
@@ -87,25 +89,31 @@ class ShopeeBrowserWorker extends Page
             $link = null;
             if ($account && (string) $account->affiliate_id === $pending['affiliate_id']) {
                 $link = $client->create((string) config('shopee.browser_shortlink.diagnostic_product_url'), $pending['affiliate_id'],
-                    ['guest', 'diagnostic', 'web', 'test'.bin2hex(random_bytes(5)), ''], diagnostic: true);
+                    ['guest', 'diagnostic', 'web', 'test'.bin2hex(random_bytes(5)), ''], diagnostic: true, provider: $provider);
             }
             // Re-pairing or account changes invalidate this result even during a slow network request.
             if (Cache::get($client::DIAGNOSTIC_KEY) !== $pending || (string) AffiliateAccount::active()?->affiliate_id !== $pending['affiliate_id']) {
                 return;
             }
-            Cache::lock(ShopeeWorkerPairController::TICKET_KEY.'.lock', 10)->block(3, function () use ($client, $pending, $link): void {
+            Cache::lock(ShopeeWorkerPairController::TICKET_KEY.'.lock', 10)->block(3, function () use ($client, $pending, $link, $provider): void {
                 if (Cache::get($client::DIAGNOSTIC_KEY) !== $pending || (string) AffiliateAccount::active()?->affiliate_id !== $pending['affiliate_id']) {
                     return;
                 }
                 Cache::put($client::DIAGNOSTIC_KEY, [...$pending, 'state' => $link ? 'passed' : 'failed'], now()->addMinutes(30));
                 if ($link) {
+                    if ($provider === 'lg') {
+                        AppSetting::current(fresh: true)->update(['shopee_browser_worker_location' => 'lg']);
+                    }
                     Cache::forever($client::ACTIVE_KEY, $pending['affiliate_id']);
                     Cache::put($client::VERIFIED_KEY, $pending['affiliate_id'], now()->addMinutes(30));
                     $this->diagnosticLink = $link;
                     $this->connectionStatus = 'ready';
                     Notification::make()->title('Đã kết nối Shopee và xác minh link kiểm thử')->success()->send();
                 } else {
-                    Cache::forget($client::ACTIVE_KEY);
+                    // Do not interrupt a verified Windows worker while migrating.
+                    if ($client->provider() === $provider) {
+                        Cache::forget($client::ACTIVE_KEY);
+                    }
                     $this->connectionStatus = 'diagnostic_failed';
                     Notification::make()->title('Chưa xác minh được short link')->body('Hệ thống vẫn dùng phương án dự phòng.')->warning()->send();
                 }
@@ -118,11 +126,21 @@ class ShopeeBrowserWorker extends Page
         return app(ShopeeBrowserShortlinkClient::class)->enabled();
     }
 
+    public function lgAvailable(): bool
+    {
+        return app(ShopeeBrowserShortlinkClient::class)->lgAvailable();
+    }
+
+    public function workerProvider(): string
+    {
+        return app(ShopeeBrowserShortlinkClient::class)->provider();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('connect')->label('Kết nối')->icon('heroicon-o-link')
-                ->visible(fn (): bool => (! $this->active() || $this->connectionStatus !== 'ready') && ! in_array($this->connectionStatus, ['busy', 'verifying', 'login_required'], true))
+            Action::make('connect')->label(fn (): string => $this->lgAvailable() ? 'Kết nối trên LG' : 'Kết nối')->icon('heroicon-o-link')
+                ->visible(fn (): bool => ($this->lgAvailable() && $this->workerProvider() !== 'lg') || ((! $this->active() || $this->connectionStatus !== 'ready') && ! in_array($this->connectionStatus, ['busy', 'verifying'], true)))
                 ->action(function (): void {
                     abort_unless(static::canAccess(), 403);
                     $account = AffiliateAccount::active();
@@ -139,6 +157,26 @@ class ShopeeBrowserWorker extends Page
                     RateLimiter::hit('shopee.browser.connect', 60);
                     $ticket = bin2hex(random_bytes(32));
                     $client = app(ShopeeBrowserShortlinkClient::class);
+                    if ($client->lgAvailable() || $client->provider() === 'lg') {
+                        if (! $client->connectLg((string) $account->affiliate_id)) {
+                            Notification::make()->title('Worker LG chưa sẵn sàng')->body('Kiểm tra Termux trên LG.')->warning()->send();
+
+                            return;
+                        }
+                        Cache::lock(ShopeeWorkerPairController::TICKET_KEY.'.lock', 10)->block(3, function () use ($client, $account, $ticket): void {
+                            Cache::forget(ShopeeWorkerPairController::TICKET_KEY);
+                            Cache::put($client::DIAGNOSTIC_KEY, [
+                                'affiliate_id' => (string) $account->affiliate_id,
+                                'state' => 'pending',
+                                'provider' => 'lg',
+                                'generation' => hash('sha256', $ticket),
+                            ], now()->addHours(2));
+                        });
+                        $this->launchUrl = null;
+                        $this->connectionStatus = 'connecting';
+
+                        return;
+                    }
                     if ($client->health() === 'ready') {
                         Cache::put($client::DIAGNOSTIC_KEY, [
                             'affiliate_id' => (string) $account->affiliate_id,

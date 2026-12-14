@@ -99,6 +99,8 @@ jobs:
             app artisan bootstrap composer.json composer.lock config database public resources routes \
             -e "ssh -F $HOME/.ssh/shopee_config" \
             "shopee-vps:apps/shopee-aff-web/releases/$release/"
+          rsync -az scripts/shopee-browser-worker/ -e "ssh -F $HOME/.ssh/shopee_config" \
+            "shopee-vps:apps/shopee-aff-web/releases/$release/worker/"
           rsync -az .github/scripts/ -e "ssh -F $HOME/.ssh/shopee_config" \
             "shopee-vps:apps/shopee-aff-web/releases/$release/ops/"
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash apps/shopee-aff-web/releases/$release/ops/deploy-termux.sh $release"

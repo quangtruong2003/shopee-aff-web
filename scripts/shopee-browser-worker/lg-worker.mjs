@@ -1,0 +1,155 @@
+import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { ACCOUNT, readCurrentAccount, verifyForm, generateAuto } from './auto-ui.mjs';
+import { adaptPage } from './lg-page.mjs';
+
+const exec = promisify(execFile);
+const root = process.env.SHOPEE_LG_ROOT;
+if (!root || process.platform !== 'android') throw new Error('LG Termux runtime required');
+const token = (await readFile(join(root,'token'),'utf8')).trim();
+if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('invalid local token');
+const require = createRequire(join(root,'runtime','package.json'));
+const module = require('puppeteer-core');
+const puppeteer = module.default || module;
+const prefix = process.env.PREFIX;
+const display = ':84';
+const authority = join(root,'xauth');
+const accountFile = join(root,'account-id');
+const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+let accountId = (await readFile(accountFile,'utf8').catch(()=> '')).trim();
+if (!/^[0-9]{5,20}$/.test(accountId)) accountId = '';
+let status='idle', busy=false, connecting=false, stopping=false, browser, page, x11, timer;
+const validAccount = v => typeof v==='string' && /^[0-9]{5,20}$/.test(v);
+const validJob = job => job && validAccount(job.affiliate_id) && job.affiliate_id===accountId
+    && typeof job.product_url==='string' && /^https:\/\/shopee\.vn\/product\/[0-9]+\/[0-9]+$/.test(job.product_url) && job.product_url.trim()===job.product_url
+    && Array.isArray(job.sub_ids) && job.sub_ids.length===5
+    && job.sub_ids.every(x=>typeof x==='string' && /^[A-Za-z0-9_]{0,50}$/.test(x) && x.trim()===x);
+function reply(res, code, data) {
+    res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.end(JSON.stringify(data));
+}
+function auth(req) {
+    const a=Buffer.from(req.headers.authorization||''), b=Buffer.from('Bearer '+token);
+    return a.length===b.length&&timingSafeEqual(a,b);
+}
+async function body(req) {
+    let size=0; const chunks=[];
+    for await (const chunk of req) { size+=chunk.length; if(size>4096) throw new Error('too_large');chunks.push(chunk); }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+async function openActivity() {
+    await exec('/system/bin/am',['start','--user','0','-n','com.termux.x11/com.termux.x11.MainActivity'],{timeout:5000}).catch(()=>{});
+}
+async function ensureDisplay() {
+    const result=await exec('/system/bin/pm',['path','com.termux.x11'],{timeout:5000}).catch(()=>({stdout:''}));
+    if (!result.stdout.includes('package:')) throw new Error('display_required');
+    if (x11 && x11.exitCode===null && x11.signalCode===null) return;
+    await writeFile(authority,'',{mode:0o600});
+    await exec(join(prefix,'bin','xauth'),['-f',authority,'add',display,'.',randomBytes(16).toString('hex')],{timeout:5000});
+    x11=spawn(join(prefix,'bin','termux-x11'),[display,'-nolisten','tcp','-auth',authority],{stdio:'ignore'});
+    x11.on('error',()=>{status='display_required';});
+    x11.on('exit',()=>{if(!stopping){status='display_required';browser?.close().catch(()=>{});}});
+    await sleep(1500);
+    if(x11.exitCode!==null||x11.signalCode!==null) throw new Error('display_required');
+}
+async function ensureBrowser() {
+    await ensureDisplay();
+    if (browser?.connected && page) return;
+    browser=await puppeteer.launch({
+        executablePath:join(prefix,'bin','chromium-browser'),
+        pipe:true,headless:false,userDataDir:join(root,'profile'),defaultViewport:null,
+        env:{...process.env,DISPLAY:display,XAUTHORITY:authority},
+        args:['--disable-gpu','--disable-dev-shm-usage','--window-size=1100,800','--no-first-run'],
+        timeout:25000,
+    });
+    browser.once('disconnected',()=>{browser=undefined;page=undefined;if(!stopping&&status!=='display_required')status='connecting';});
+    const raw=(await browser.pages())[0]||await browser.newPage();
+    page=adaptPage(raw);
+    await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:12000}).catch(()=>{});
+}
+async function checkLogin() {
+    if(!page||busy||stopping)return;
+    const url=new URL(page.url());
+    if(url.origin==='https://affiliate.shopee.vn' && (url.pathname==='/'||url.pathname.startsWith('/offer/'))){
+        await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:10000}).catch(()=>{});
+    }
+    const current=new URL(page.url());
+    if(current.origin==='https://affiliate.shopee.vn'&&current.pathname==='/account_setting'){
+        const actual=await readCurrentAccount(page);
+        if(actual){
+            if(actual!==accountId){status='account_mismatch';return;}
+            await verifyForm(page);
+            status='ready';return;
+        }
+    }
+    status='login_required';
+}
+async function connect() {
+    if(connecting||busy||stopping||!accountId)return;
+    connecting=true;status='connecting';
+    try{
+        await ensureBrowser();
+        await checkLogin();
+    }catch(e){
+        status=['display_required','unsupported_form','account_mismatch','login_required'].includes(e.message)?e.message:'operator_required';
+    }finally{connecting=false;}
+}
+async function tick(){
+    if(stopping||busy||connecting||!accountId)return;
+    if(['display_required','connecting'].includes(status)){await connect();return;}
+    if(status==='login_required'){
+        connecting=true;
+        try{await checkLogin();}catch(e){status=e.message==='unsupported_form'?'unsupported_form':'login_required';}
+        finally{connecting=false;}
+    }
+}
+const server=createServer(async(req,res)=>{
+    if(!auth(req))return reply(res,401,{ok:false});
+    if(req.method==='GET'&&req.url==='/health')return reply(res,status==='ready'&&!busy&&!connecting?200:503,{
+        ok:status==='ready'&&!busy&&!connecting,busy:busy||connecting,status:busy?'busy':status,affiliate_id:accountId,location:'lg',
+    });
+    if(req.method==='POST'&&req.url==='/v1/connect'){
+        if(busy||connecting)return reply(res,409,{ok:false,status:'busy'});
+        let data;try{data=await body(req);}catch{return reply(res,400,{ok:false});}
+        if(!validAccount(data.affiliate_id))return reply(res,400,{ok:false});
+        if(accountId!==data.affiliate_id||status!=='ready'){
+            accountId=data.affiliate_id;
+            try {
+                await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600});
+                await rename(accountFile+'.tmp',accountFile);
+            } catch {return reply(res,500,{ok:false});}
+            // Never overwrite or import an existing Windows profile. The owner logs in directly.
+            void connect();
+        }
+        void openActivity();
+        return reply(res,202,{ok:true,status});
+    }
+    if(req.method==='POST'&&req.url==='/v1/short-links'){
+        if(busy||connecting||status!=='ready'||!page)return reply(res,503,{ok:false,status});
+        busy=true;
+        try{
+            const job=await body(req);
+            if(!validJob(job))return reply(res,400,{ok:false});
+            const short_link=await generateAuto(page,job);
+            return reply(res,200,{ok:true,product_url:job.product_url,affiliate_id:job.affiliate_id,sub_ids:job.sub_ids,short_link});
+        }catch(e){
+            status=['login_required','account_mismatch','unsupported_form'].includes(e.message)?e.message:'operator_required';
+            return reply(res,503,{ok:false,status});
+        }finally{busy=false;}
+    }
+    return reply(res,404,{ok:false});
+});
+server.requestTimeout=35000;
+server.listen(8767,'127.0.0.1',()=>console.log('LG browser worker listening locally'));
+timer=setInterval(()=>void tick(),4000);
+if(accountId)void connect();
+async function stop(){
+    if(stopping)return;stopping=true;clearInterval(timer);server.close();
+    await browser?.close().catch(()=>{});x11?.kill();process.exit(0);
+}
+process.once('SIGTERM',stop);process.once('SIGINT',stop);

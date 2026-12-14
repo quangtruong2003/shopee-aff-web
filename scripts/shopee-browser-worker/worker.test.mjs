@@ -68,3 +68,20 @@ test('auto UI recognizes disabled account field, exact named slots and new short
         duplicate=false; stale=true; await assert.rejects(()=>generateAuto(page,job),/no_fresh_result/);
     }finally{await browser.close();}
 });
+
+import { adaptPage } from './lg-page.mjs';
+test('LG adapter preserves exact field values and timeout semantics', async()=>{
+    const recorded=[];
+    const raw={
+        url:()=> 'https://affiliate.shopee.vn/account_setting',
+        goto:async(url,options)=>recorded.push(['goto',url,options]),
+        evaluate:async(fn,arg)=>fn(arg),
+        locator:selector=>({setTimeout:timeout=>({fill:async value=>recorded.push(['fill',selector,timeout,value]),click:async()=>recorded.push(['click',selector,timeout])})}),
+        $eval:async(selector,fn)=>fn({value:'exact_1'}),
+    };
+    const page=adaptPage(raw);
+    await page.locator('#sub1').fill('exact_1',{timeout:1500});
+    await page.locator('#submit').click({timeout:2000});
+    assert.equal(await page.locator('#sub1').inputValue(),'exact_1');
+    assert.deepEqual(recorded,[['fill','#sub1',1500,'exact_1'],['click','#submit',2000]]);
+});
