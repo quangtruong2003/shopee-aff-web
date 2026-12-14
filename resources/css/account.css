@@ -79,17 +79,9 @@
 .auth-providers { display: grid; gap: 12px; }
 .auth-divider { display: flex; align-items: center; gap: 10px; color: var(--muted-foreground); font-size: .78rem; }
 .auth-divider::before, .auth-divider::after { height: 1px; flex: 1; background: var(--border); content: ""; }
-.auth-telegram { display: grid; min-width: 0; min-height: 44px; place-items: center; }
-.auth-telegram[hidden], [data-telegram-fallback][hidden], .auth-telegram [hidden] { display: none; }
-.auth-telegram [data-telegram-status] { display: flex; align-items: center; gap: 8px; }
-.auth-telegram iframe { max-width: 100%; }
 .auth-telegram-options { min-width: 0; }
-.auth-telegram-trigger { list-style: none; cursor: pointer; }
-.auth-telegram-trigger::-webkit-details-marker { display: none; }
-.auth-telegram-trigger::marker { content: ""; }
-.auth-telegram-panel { display: grid; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid var(--border); border-radius: 4px; }
-.auth-telegram-panel[hidden] { display: none; }
-.auth-telegram-panel [data-telegram-fallback]:not([hidden]) { display: grid; gap: 10px; }
+.auth-telegram-trigger { cursor: pointer; }
+.auth-telegram-status:not([hidden]) { margin-top: 8px; }
 .auth-switch { border-top: 1px solid var(--border); padding-top: 14px; color: var(--muted-foreground); font-size: .84rem; }
 
 /* ==========================================================================

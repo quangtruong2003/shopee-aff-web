@@ -1606,56 +1606,46 @@ function initAuthForms(root = document) {
         if (options.dataset.telegramInitialized) continue;
         options.dataset.telegramInitialized = 'true';
         const trigger = options.querySelector('[data-telegram-trigger]');
-        const panel = options.querySelector('[data-telegram-panel]');
-        const widget = options.querySelector('[data-telegram-widget]');
-        const template = widget?.querySelector('[data-telegram-widget-template]');
-        const original = template?.content.querySelector('script');
-        if (!trigger || !panel || !original) continue;
+        if (!trigger) continue;
         const isMobile = /Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent)
             || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
             || (navigator.userAgentData?.mobile === true)
             || matchMedia('(hover: none) and (pointer: coarse)').matches;
         if (isMobile) continue;
 
-        trigger.setAttribute('aria-expanded', 'false');
-        let mounted = false;
+        // The legacy Telegram SDK supports custom buttons without embedding an iframe.
+        // Preload only on desktop so the popup opens synchronously from the click.
+        if (!window.Telegram?.Login?.auth && !document.querySelector('[data-telegram-login-sdk]')) {
+            const script = document.createElement('script');
+            script.src = 'https://telegram.org/js/telegram-widget.js?22';
+            script.async = true;
+            script.dataset.telegramLoginSdk = '';
+            script.addEventListener('error', () => script.remove(), { once: true });
+            document.head.append(script);
+        }
+        const status = options.querySelector('[data-telegram-status]');
         trigger.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            if (!window.Telegram?.Login?.auth) return; // Native Bot link remains the fallback.
             event.preventDefault();
-            panel.hidden = !panel.hidden;
-            trigger.setAttribute('aria-expanded', String(!panel.hidden));
-            if (panel.hidden || mounted) return;
-            mounted = true;
-            const status = widget.querySelector('[data-telegram-status]');
-            const fallback = options.querySelector('[data-telegram-fallback]');
-            const script = document.createElement('script');
-            for (const attr of original.attributes) script.setAttribute(attr.name, attr.value);
-            let settled = false;
-            let observer;
-            let timer;
-            const fail = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                observer?.disconnect();
-                widget.hidden = true;
-                script.remove();
-                fallback.hidden = false;
-            };
-            const ready = () => {
-                if (settled || !widget.querySelector('iframe')) return;
-                settled = true;
-                clearTimeout(timer);
-                observer?.disconnect();
-                status.hidden = true;
-            };
-            observer = new MutationObserver(ready);
-            observer.observe(widget, {childList:true,subtree:true});
-            script.addEventListener('load', ready, {once:true});
-            script.addEventListener('error', fail, {once:true});
-            timer = setTimeout(fail, 8000);
-            template.remove();
-            widget.append(script);
+            status.hidden = true;
+            try {
+                window.Telegram.Login.auth({ bot_id: trigger.dataset.telegramBotId, lang: 'vi' }, data => {
+                    if (!trigger.isConnected) return;
+                    if (!data || !data.id || !data.hash || !data.auth_date) {
+                        status.textContent = 'Chưa hoàn tất đăng nhập. Bạn có thể thử lại.';
+                        status.hidden = false;
+                        return;
+                    }
+                    const callback = new URL(trigger.dataset.telegramCallback, location.href);
+                    for (const key of ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash']) {
+                        if (data[key] !== undefined && data[key] !== null) callback.searchParams.set(key, String(data[key]));
+                    }
+                    location.assign(callback.href);
+                });
+            } catch {
+                location.assign(trigger.href);
+            }
         });
     }
     for (const form of root.querySelectorAll('[data-auth-form]')) {

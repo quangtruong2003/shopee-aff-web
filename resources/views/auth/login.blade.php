@@ -4,7 +4,7 @@
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Đăng nhập" description="Đăng nhập để theo dõi đơn và quản lý tiền hoàn." />
     <x-auth-notice />
-    <x-auth-providers :google-enabled="$googleEnabled" :telegram-widget-enabled="$telegramWidgetEnabled" :telegram-bot-username="$telegramBotUsername" />
+    <x-auth-providers :google-enabled="$googleEnabled" :telegram-widget-enabled="$telegramWidgetEnabled" :telegram-bot-username="$telegramBotUsername" :telegram-bot-id="$telegramBotId" />
     <form method="POST" action="{{ route('login.store') }}" class="commerce-form" data-auth-form data-auth-async data-loading-label="Đang đăng nhập…">
         @csrf
         <x-auth-field id="login_email" name="email" label="Email" type="email" autocomplete="username" />
