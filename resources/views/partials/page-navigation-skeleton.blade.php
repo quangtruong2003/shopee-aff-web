@@ -1,17 +1,39 @@
+@php
+    $shellAffiliateLocked = $affiliateIdLocked
+        ?? ($setting->effectiveShopeeFallbackAffiliateId() !== null
+            || \Illuminate\Support\Facades\Cache::remember(
+                'shell.affiliate_account_exists',
+                30,
+                static fn (): bool => \App\Models\AffiliateAccount::query()->where('is_active', true)->exists()
+            ));
+    $shellTermsVersion = \Illuminate\Support\Facades\Cache::remember(
+        'shell.current_terms_version',
+        30,
+        static fn (): ?string => \App\Models\LegalDocument::query()
+            ->where('kind', 'terms')
+            ->whereNotNull('published_at')
+            ->where('effective_at', '<=', now())
+            ->orderByDesc('effective_at')
+            ->orderByDesc('id')
+            ->value('version')
+    );
+    $shellTelegramEnabled = $setting->isTelegramWidgetEnabled();
+    $shellSocial = $setting->isGoogleConfigured() || $shellTelegramEnabled;
+@endphp
 <template id="page-navigation-template">
     <div data-page-skeleton class="page-loading-shell">
         @foreach(config('seo.voucher_categories') as $slug => $topic)<span hidden data-shell-voucher-topic="{{ $slug }}" data-title="{{ $topic['title'] }}" data-guide="{{ $topic['guide'] }}" data-category="{{ $topic['category'] }}"></span>@endforeach
         <p class="sr-only" role="status">Đang tải nội dung trang…</p>
         <div data-page-variant="converter" class="sp-converter-page">
             <header class="sp-conv-hero">
-                <div class="sp-conv-hero-copy"><h1 class="page-title">{{ $setting->effectiveHomeHeroTitle() }}</h1><p class="sp-conv-subtitle">{{ $setting->effectiveHomeHeroSubtitle() }}</p></div>
+                <div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $setting->effectiveHomeHeroTitle() }}</p><p class="sp-conv-subtitle">{{ $setting->effectiveHomeHeroSubtitle() }}</p></div>
             </header>
             <section class="sp-conv-card"><div class="converter-surface">
                 <div class="commerce-form sp-conv-form">@include('partials.converter-stepper', ['currentStep' => 1])<div class="sp-input-block">
                     <div class="converter-field-head"><span class="sp-input-label"><x-ui-icon name="link" /> Link sản phẩm</span><div class="sp-input-tools"><button type="button" class="sp-tool-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán link</button></div></div>
                     <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee tại đây…"></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                     <div class="sp-hint-row"><p class="field-hint">Hỗ trợ link sản phẩm và link chia sẻ từ ứng dụng Shopee.</p></div>
-                </div>@if($authUser?->is_admin || !($affiliateIdLocked ?? ($setting->effectiveShopeeFallbackAffiliateId() !== null || \App\Models\AffiliateAccount::query()->where('is_active', true)->exists())))<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
+                </div>@if($authUser?->is_admin || ! $shellAffiliateLocked)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
                 @guest<p class="converter-account-note"><x-ui-icon name="info" /><span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</span></p>@endguest</div>
             </div></section>
             @auth
@@ -19,8 +41,19 @@
             @endauth
             @include('partials.converter-guide-sections', ['converterSettings' => $setting])
         </div>
+        @foreach(['check-price' => ['Check giá Shopee', 'Dán link sản phẩm để tra cứu giá ghi nhận mới nhất trước khi mua.', 'Check giá'], 'check-cashback' => ['Check hoàn tiền Shopee', 'Dán link sản phẩm để xem số tiền hoàn dự kiến trước khi mua.', 'Check hoàn tiền']] as $lookupKind => [$lookupTitle, $lookupSub, $lookupBtn])
+            <div data-page-variant="{{ $lookupKind }}" class="sp-converter-page">
+                <header class="sp-conv-hero"><div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $lookupTitle }}</p><p class="sp-conv-subtitle">{{ $lookupSub }}</p></div></header>
+                <div class="commerce-form sp-conv-form">
+                    <span class="sp-input-label">Link sản phẩm Shopee</span>
+                    <div class="sp-input-action-row"><input type="text" class="field-input" disabled placeholder="Dán link sản phẩm Shopee"><button class="btn btn-primary sp-conv-submit" disabled>{{ $lookupBtn }}</button></div>
+                    <p class="field-hint">Miễn phí, không cần đăng nhập để tra cứu. Thao tác này không tạo link tiếp thị.</p>
+                </div>
+            </div>
+        @endforeach
         <div data-page-variant="deals" class="deals-page sp-deals-enhanced">
-            <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><h1 class="page-title">Săn deal</h1><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
+            <nav aria-label="Đường dẫn" class="deals-breadcrumb"><ol><li><a class="text-link inline-flex items-center" href="{{ route('converter.index') }}">Trang chủ</a></li><li aria-hidden="true">/</li><li aria-current="page">Săn deal Shopee</li></ol></nav>
+            <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><p class="page-title" data-shell-h1>Săn deal Shopee hoàn tiền</p><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
                 @guest<p class="deals-guest-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi mở Shopee để tiền hoàn được ghi nhận vào ví của bạn.</span></p>@endguest
             </header>
             <section class="deals-workspace">
@@ -35,10 +68,11 @@
             </section>
         </div>
         <div data-page-variant="vouchers" class="voucher-page">
-            <header class="voucher-page-head"><div><h1 class="page-title" data-shell-voucher-title>Voucher Shopee</h1><p class="page-description mt-2" data-shell-voucher-guide>Tìm mã giảm giá và ưu đãi trước khi mua sắm.</p></div><a class="voucher-official text-link" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kho mã trên Shopee <x-ui-icon name="external" /></a></header>
+            <nav class="voucher-breadcrumb" aria-label="Đường dẫn"><a href="{{ route('converter.index') }}">Trang chủ</a><span aria-hidden="true">/</span><span aria-current="page">Mã giảm giá Shopee</span></nav>
+            <header class="voucher-page-head"><div><p class="page-title" data-shell-h1 data-shell-voucher-title>Mã giảm giá &amp; Voucher Shopee</p><p class="page-description mt-2" data-shell-voucher-guide>Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.</p></div><a class="voucher-official text-link" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kho mã trên Shopee <x-ui-icon name="external" /></a></header>
             <section class="voucher-board">
                 <nav class="voucher-category-nav">@foreach(['all'=>'Tất cả','platform'=>'Shopee','vip'=>'ShopeeVIP','shop'=>'Shop','shipping'=>'Freeship','service'=>'Dịch vụ','scan'=>'Scan & Pay','other'=>'Khác'] as $key=>$label)<a data-shell-category="{{ $key }}" @if($loop->first) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>
-                <nav hidden data-shell-voucher-topic-row class="flex flex-wrap gap-3 px-4 py-2 text-sm" aria-label="Chủ đề voucher"><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span></nav>
+                <nav hidden data-shell-voucher-topic-row class="flex flex-wrap gap-3 py-2 text-sm" aria-label="Chủ đề voucher"><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span></nav>
                 <div class="voucher-toolbar"><div class="voucher-search"><div class="voucher-search-field"><x-ui-icon name="search" /><input data-shell-query class="field-input" disabled placeholder="Tìm mã, tên shop hoặc ưu đãi…"></div><select data-shell-type class="field-input" disabled><option value="all">Mọi ưu đãi</option><option value="discount">Giảm giá</option><option value="coin">Hoàn xu</option></select><select data-shell-voucher-status class="field-input" disabled>@foreach(['all'=>'Tất cả chưa hết hạn','active'=>'Trong thời hạn','upcoming'=>'Sắp diễn ra','unknown'=>'Chưa xác minh','expired'=>'Hết hạn / hết lượt'] as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button class="btn btn-primary" disabled>Tìm mã</button></div></div>
                 <div class="voucher-result-meta"><span><span class="shimmer-soft page-skel-count"></span> ưu đãi phù hợp</span><span>Thông tin cập nhật</span></div>
                 <x-voucher-loading />
@@ -46,32 +80,31 @@
         </div>
         @auth
         <div data-page-variant="orders" class="account-screen sp-account-page order-history">
-            <header class="order-page-heading"><div><h1 class="page-title">Đơn hàng</h1><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn Shopee.</p></div><button type="button" class="btn btn-secondary" disabled><x-ui-icon name="help" /> Báo thiếu đơn</button></header>
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Đơn hàng</p><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn Shopee.</p></div><button type="button" class="btn btn-secondary" disabled><x-ui-icon name="help" /> Báo thiếu đơn</button></header>
             <section class="sp-orders-board"><div class="order-history-content">
                 <div class="order-reconcile"><p class="sp-reconcile-time"><x-ui-icon name="clock" /> Cập nhật đối soát lúc <span class="shimmer-soft page-skel-time"></span></p><button class="btn btn-ghost" disabled><x-ui-icon name="refresh" /> Làm mới</button></div>
                 <x-order-summary />
-                <div class="order-workspace"><nav class="stone-tabs order-tabs">@foreach(\App\Services\OrderHistoryService::TABS as $key=>$label)<a data-shell-order-status="{{ $key }}" data-active="{{ $loop->first ? 'true' : 'false' }}">{{ $label }} <span class="shimmer-soft page-skel-count"></span></a>@endforeach</nav><x-order-filters :skeleton="true" /><div class="order-list-meta"><span><span class="shimmer-soft page-skel-count"></span> đơn phù hợp</span><button class="btn btn-secondary" disabled>Xuất CSV <x-ui-icon name="external" /></button></div><p class="order-filter-note">Bộ lọc chọn đơn có sản phẩm phù hợp; số tiền và chi tiết tính trên toàn bộ đơn. Một đơn có thể thuộc nhiều trạng thái.</p><x-order-loading /></div>
+                <div class="order-workspace"><nav class="stone-tabs order-tabs">@foreach(\App\Services\OrderHistoryService::TABS as $key=>$label)<a data-shell-order-status="{{ $key }}" data-active="{{ $loop->first ? 'true' : 'false' }}">{{ $label }} <span class="shimmer-soft page-skel-count"></span></a>@endforeach</nav><x-order-filters :skeleton="true" /><div class="order-list-meta"><span><span class="shimmer-soft page-skel-count"></span> đơn phù hợp</span><button class="btn btn-ghost" disabled>Xuất CSV <x-ui-icon name="external" /></button></div><p class="order-filter-note">Bộ lọc chọn đơn có sản phẩm phù hợp; số tiền và chi tiết tính trên toàn bộ đơn. Một đơn có thể thuộc nhiều trạng thái.</p><x-order-loading /></div>
             </div></section>
         </div>
         <div data-page-variant="wallet" class="account-screen sp-account-page finance-wallet">
-            <header class="order-page-heading"><div><h1 class="page-title">Ví tiền</h1><p class="page-description mt-2">Quản lý số dư, giao dịch và rút tiền về ngân hàng.</p></div><button type="button" class="btn btn-secondary" disabled><x-ui-icon name="refresh" /> Làm mới</button></header>
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Ví tiền</p><p class="page-description mt-2">Quản lý số dư, giao dịch và rút tiền về ngân hàng.</p></div><button type="button" class="btn btn-ghost" disabled><x-ui-icon name="refresh" /> Làm mới</button></header>
             <div class="wallet-workspace finance-workspace">
                 <x-wallet-summary />
                 <section class="wallet-activity"><h2 class="section-title">Hoạt động ví</h2><nav class="stone-tabs order-tabs"><a data-shell-wallet-tab="ledger" data-active="true">Giao dịch</a><a data-shell-wallet-tab="withdrawals">Lịch sử rút tiền</a></nav>
-                    @foreach(['ledger','withdrawals'] as $tab)<div data-shell-wallet-list="{{ $tab }}" @if($tab==='withdrawals') hidden @endif><x-wallet-filters :filters="['tab'=>$tab,'q'=>'','type'=>'all','bucket'=>'all','status'=>'all','range'=>'all','from'=>null,'to'=>null]" :skeleton="true" /><div class="order-list-meta"><span><span class="shimmer-soft page-skel-count"></span> kết quả</span><button class="btn btn-secondary" disabled>Xuất CSV <x-ui-icon name="external" /></button></div><x-wallet-loading :variant="$tab" /></div>@endforeach
+                    @foreach(['ledger','withdrawals'] as $tab)<div data-shell-wallet-list="{{ $tab }}" @if($tab==='withdrawals') hidden @endif><x-wallet-filters :filters="['tab'=>$tab,'q'=>'','type'=>'all','bucket'=>'all','status'=>'all','range'=>'all','from'=>null,'to'=>null]" :skeleton="true" /><div class="order-list-meta"><span><span class="shimmer-soft page-skel-count"></span> kết quả</span><button class="btn btn-ghost" disabled>Xuất CSV <x-ui-icon name="external" /></button></div><x-wallet-loading :variant="$tab" /></div>@endforeach
                 </section>
             </div>
         </div>
-        <div data-page-variant="profile" class="account-screen sp-account-page stone-settings"><header class="order-page-heading"><div><h1 class="page-title">Tài khoản</h1><p class="page-description mt-2">Quản lý thông tin cá nhân, bảo mật và tài khoản nhận tiền.</p></div></header><x-profile-loading /></div>
+        <div data-page-variant="profile" class="account-screen sp-account-page stone-settings"><header class="order-page-heading"><div><p class="page-title" data-shell-h1>Tài khoản</p><p class="page-description mt-2">Quản lý thông tin cá nhân, bảo mật và tài khoản nhận tiền.</p></div></header><x-profile-loading /></div>
         @endauth
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
-                <header class="auth-heading"><h1 class="page-title">{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</h1><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
-                @php($shellSocial = $setting->isGoogleConfigured() || $setting->effectiveTelegramBotUsername())
+                <header class="auth-heading"><p class="page-title" data-shell-h1>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</p><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
                 @if($shellSocial)
                     <div class="auth-providers">
                         @if($setting->isGoogleConfigured())<button type="button" class="btn btn-secondary auth-google w-full" disabled><x-provider-logo provider="google" /><span>Tiếp tục với Google</span></button>@endif
-                        @if($setting->effectiveTelegramBotUsername())<button type="button" class="btn btn-secondary auth-telegram-trigger w-full" disabled><x-provider-logo provider="telegram" /><span>Tiếp tục với Telegram</span></button>@endif
+                        @if($shellTelegramEnabled)<button type="button" class="btn btn-secondary auth-telegram-trigger w-full" disabled><x-provider-logo provider="telegram" /><span>Tiếp tục với Telegram</span></button>@endif
                         <p class="auth-divider"><span>Hoặc dùng email</span></p>
                     </div>
                 @endif
@@ -81,7 +114,7 @@
                     <x-auth-field :id="$kind.'_password'" name="password" label="Mật khẩu" type="password" :hint="$kind === 'register' ? 'Tối thiểu 8 ký tự. Có thể dùng một cụm từ dài dễ nhớ.' : null" :shell="true" />
                     @if($kind === 'register')
                         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" :shell="true" />
-                        <label class="flex items-start gap-2"><input type="checkbox" disabled><span>Tôi đã đọc và đồng ý với Điều khoản sử dụng {{ \App\Models\LegalDocument::current('terms')->version }}. Tôi đã được thông báo về Chính sách bảo mật.</span></label>
+                        <div class="auth-field auth-terms-box"><label class="auth-terms-label"><input type="checkbox" disabled><span>Tôi đã đọc và đồng ý với Điều khoản sử dụng{{ $shellTermsVersion ? ' '.$shellTermsVersion : '' }}. Tôi đã được thông báo về Chính sách bảo mật.</span></label></div>
                     @else
                         <div class="auth-options"><label class="check-field"><input type="checkbox" disabled><span>Ghi nhớ đăng nhập</span></label><span class="text-link">Quên mật khẩu?</span></div>
                     @endif
@@ -93,20 +126,37 @@
             </section>
         @endforeach
         <section data-page-variant="forgot" class="auth-layout stone-auth">
-            <header class="auth-heading"><h1 class="page-title">Quên mật khẩu?</h1><p class="page-description">Khôi phục quyền truy cập tài khoản.</p></header>
+            <header class="auth-heading"><p class="page-title" data-shell-h1>Quên mật khẩu?</p><p class="page-description">Khôi phục quyền truy cập tài khoản.</p></header>
             <p class="auth-switch">Quay lại đăng nhập</p>
         </section>
-        @foreach(['legal-privacy' => 'Chính sách bảo mật và dữ liệu cá nhân', 'legal-terms' => 'Điều khoản sử dụng'] as $kind => $title)
-            <article data-page-variant="{{ $kind }}" class="legal-document mx-auto max-w-5xl space-y-6 w-full">
-                <header class="space-y-3 border-b pb-5"><nav class="flex flex-wrap gap-2 text-sm"><span>Trang chủ</span><span>/</span><span>{{ $title }}</span></nav><h1 class="page-title">{{ $title }}</h1><p class="page-description">Phiên bản <span class="shimmer-soft page-skel-count"></span> · Hiệu lực từ <span class="shimmer-soft page-skel-time"></span></p></header>
+        @foreach([
+            'legal-privacy' => ['Chính sách bảo mật và dữ liệu cá nhân', null],
+            'legal-terms' => ['Điều khoản sử dụng', null],
+            'about' => ['Giới thiệu nền tảng Hoàn Tiền Shopee', '1. Nền tảng hoạt động như thế nào?'],
+            'cashback-policy' => ['Điều kiện nhận hoàn tiền Shopee', '1. Ghi nhận đơn hàng'],
+            'contact' => ['Liên hệ hỗ trợ', '1. Thông tin liên hệ'],
+            'guides' => ['Hướng dẫn hoàn tiền Shopee', '1. Bắt đầu mua sắm'],
+            'guide-category' => ['Chủ đề hướng dẫn', '1. Bắt đầu mua sắm'],
+        ] as $docKind => [$docTitle, $firstHeading])
+            <article data-page-variant="{{ $docKind }}" class="legal-document w-full mx-auto max-w-6xl space-y-7">
+                <header class="space-y-3 border-b border-[var(--border)] pb-6">
+                    <nav class="flex flex-wrap gap-2 text-sm text-[var(--muted-foreground)]"><span>Trang chủ</span><span aria-hidden="true">/</span><span>{{ $docTitle }}</span></nav>
+                    <p class="page-title" data-shell-h1>{{ $docTitle }}</p>
+                    <p class="page-description"><span class="shimmer-soft page-skel-line page-skel-short"></span></p>
+                </header>
                 <div class="legal-document-grid">
-                    <aside class="legal-toc legal-toc-skeleton"><h2 class="section-title">Mục lục</h2><div class="legal-toc-skeleton-lines" aria-hidden="true">@for($i=0;$i<8;$i++)<div class="legal-toc-skeleton-row"><span class="shimmer-soft page-skel-line"></span></div>@endfor</div></aside>
-                    <div class="space-y-6 min-w-0">@for($i=0;$i<4;$i++)<section class="space-y-3" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div>@for($j=0;$j<3;$j++)<div class="shimmer-soft page-skel-line"></div>@endfor<div class="shimmer-soft page-skel-line page-skel-short"></div></section>@endfor</div>
+                    <aside class="legal-toc legal-toc-skeleton"><h2 class="section-title">Mục lục</h2><div class="legal-toc-skeleton-lines" aria-hidden="true">@for($i=0;$i<5;$i++)<div class="legal-toc-skeleton-row"><span class="shimmer-soft page-skel-line"></span></div>@endfor</div></aside>
+                    <div class="space-y-6 min-w-0">
+                        @if($firstHeading)
+                            <section class="space-y-3"><h2 class="section-title">{{ $firstHeading }}</h2><div class="space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></div></section>
+                        @endif
+                        @for($i=0;$i<3;$i++)<section class="space-y-3" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div></section>@endfor
+                    </div>
                 </div>
             </article>
         @endforeach
-        <section data-page-variant="privacy-center" class="mx-auto max-w-3xl space-y-6 w-full">
-            <header class="space-y-2"><h1 class="page-title">Trung tâm quyền riêng tư</h1><p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p></header>
+        <section data-page-variant="privacy-center" class="mx-auto max-w-4xl space-y-6 w-full">
+            <header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Trung tâm quyền riêng tư</p><p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p></header>
             <section class="legal-panel space-y-4"><h2 class="section-title">Lựa chọn quyền riêng tư</h2><div class="privacy-setting"><div><strong>Cookie thiết yếu</strong><p>Duy trì phiên đăng nhập, bảo mật và vận hành.</p></div><span>Luôn bật</span></div><div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span class="shimmer-soft page-skel-time"></span></div><div class="space-y-2"><h3 class="font-semibold">Google Analytics tùy chọn</h3><button type="button" class="btn btn-secondary" disabled>Quản lý lựa chọn Analytics</button></div><span class="text-link">Đọc chính sách bảo mật</span></section>
             @auth
                 @foreach(['Chấp thuận điều khoản','Tải bản sao dữ liệu','Gửi yêu cầu hoặc khiếu nại','Yêu cầu của tôi'] as $heading)<section class="legal-panel space-y-3"><h2 class="section-title">{{ $heading }}</h2><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></section>@endforeach
@@ -115,22 +165,11 @@
             @endauth
         </section>
         <section data-page-variant="privacy-request" class="mx-auto max-w-3xl space-y-5 w-full">
-            <span class="text-link">Quay lại trung tâm quyền riêng tư</span><h1 class="page-title">Theo dõi yêu cầu dữ liệu cá nhân</h1><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line page-skel-short"></div>
+            <span class="text-link">Quay lại trung tâm quyền riêng tư</span><p class="page-title" data-shell-h1>Theo dõi yêu cầu dữ liệu cá nhân</p><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line page-skel-short"></div>
             @foreach(['Nội dung','Lịch sử xử lý'] as $heading)<section class="legal-panel space-y-3"><h2 class="section-title">{{ $heading }}</h2><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></section>@endforeach
         </section>
-        @include('partials.public-about', ['shell' => true])
-        @include('partials.public-cashback-policy', ['shell' => true])
-        @include('partials.public-contact', ['shell' => true])
-        @foreach(['guides','guide-category'] as $kind)
-            <x-document-layout :variant="$kind" :title="$kind === 'guides' ? 'Hướng dẫn hoàn tiền Shopee' : 'Chủ đề hướng dẫn'"
-                :sections="['quick-start' => '1. Bắt đầu mua sắm', 'article-list' => '2. Bài viết đã xuất bản']">
-                <x-slot:description>Tìm hiểu cách mua sắm, kiểm tra ưu đãi và theo dõi tiền hoàn.</x-slot:description>
-                <section class="space-y-3"><h2 class="section-title">1. Bắt đầu mua sắm</h2><p class="legal-paragraph">Đăng nhập, dán liên kết sản phẩm Shopee vào công cụ tạo link và mở link vừa tạo. Đơn hàng đủ điều kiện sẽ được ghi nhận sau khi hệ thống nhận dữ liệu đối soát.</p><p class="legal-paragraph">Tiền hoàn không phải là khoản giảm trực tiếp khi thanh toán. Mã giảm giá và điều kiện áp dụng cần được xác nhận trên Shopee.</p><div class="flex flex-wrap gap-3"><button class="text-link" disabled>Tạo link hoàn tiền</button><button class="text-link" disabled>Tra cứu voucher</button><button class="text-link" disabled>Săn deal Shopee</button></div></section>
-                <nav class="flex flex-wrap gap-3" aria-label="Chủ đề hướng dẫn"><span>Tất cả bài viết</span><span class="shimmer-soft page-skel-time"></span></nav><section class="space-y-4"><h2 class="section-title">2. Bài viết đã xuất bản</h2>@for($i=0;$i<4;$i++)<article class="border rounded-md p-4 space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-time"></div></article>@endfor</section>
-            </x-document-layout>
-        @endforeach
-        <article data-page-variant="guide-article" class="mx-auto max-w-3xl space-y-5 w-full"><nav>Trang chủ / Hướng dẫn</nav><header class="space-y-3"><h1 class="page-title" data-shell-dynamic-title>Hướng dẫn mua sắm</h1><div class="shimmer-soft page-skel-line"></div><p class="text-sm">Tác giả: <span class="shimmer-soft page-skel-time"></span></p></header><div class="space-y-4" aria-hidden="true">@for($i=0;$i<4;$i++)<div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
-        <section data-page-variant="price-index" class="space-y-5"><h1 class="page-title">Lịch sử giá Shopee</h1><p class="page-description">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p>@for($i=0;$i<4;$i++)<article class="border rounded-md p-4 space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div></article>@endfor</section>
-        <article data-page-variant="price-detail" class="mx-auto max-w-3xl space-y-5 w-full"><nav>Trang chủ / Lịch sử giá</nav><h1 class="page-title" data-shell-dynamic-title>Lịch sử giá sản phẩm</h1><p class="page-description">Nguồn dữ liệu: AddLiveTag. <span class="shimmer-soft page-skel-time"></span></p><div class="grid grid-cols-2 sm:grid-cols-3 gap-3">@foreach(['Thấp nhất ghi nhận','Cao nhất ghi nhận','Trung bình các mốc ghi nhận'] as $label)<div class="border rounded-md p-4 space-y-2"><p>{{ $label }}</p><div class="shimmer-soft page-skel-amount"></div></div>@endforeach</div><figure class="border rounded-md p-4 space-y-2"><figcaption class="section-title">Biến động giá ghi nhận</figcaption><div class="shimmer-soft aspect-[640/184] w-full"></div></figure><h2 class="section-title">Các mốc giá đã ghi nhận</h2><div class="space-y-3">@for($i=0;$i<5;$i++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
+        <article data-page-variant="guide-article" class="mx-auto max-w-3xl space-y-5 w-full"><nav class="text-sm text-[var(--muted-foreground)]">Trang chủ / Hướng dẫn</nav><header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1 data-shell-dynamic-title>Hướng dẫn mua sắm</p><div class="shimmer-soft page-skel-line"></div><p class="text-sm">Tác giả: <span class="shimmer-soft page-skel-time"></span></p></header><div class="space-y-4" aria-hidden="true">@for($i=0;$i<4;$i++)<div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
+        <section data-page-variant="price-index" class="mx-auto max-w-5xl space-y-6 w-full"><header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Lịch sử giá Shopee</p><p class="page-description">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p></header>@for($i=0;$i<4;$i++)<article class="legal-panel space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div></article>@endfor</section>
+        <article data-page-variant="price-detail" class="mx-auto max-w-4xl space-y-6 w-full"><nav class="text-sm text-[var(--muted-foreground)]">Trang chủ / Lịch sử giá</nav><p class="page-title" data-shell-h1 data-shell-dynamic-title>Lịch sử giá sản phẩm</p><p class="page-description">Nguồn dữ liệu: AddLiveTag. <span class="shimmer-soft page-skel-time"></span></p><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">@foreach(['Thấp nhất ghi nhận','Cao nhất ghi nhận','Trung bình các mốc ghi nhận'] as $label)<div class="legal-panel space-y-2"><p class="text-sm text-[var(--muted-foreground)]">{{ $label }}</p><div class="shimmer-soft page-skel-amount"></div></div>@endforeach</div><figure class="legal-panel space-y-2"><figcaption class="section-title">Biến động giá ghi nhận</figcaption><div class="shimmer-soft aspect-[640/184] w-full"></div></figure><h2 class="section-title">Các mốc giá đã ghi nhận</h2><div class="space-y-3">@for($i=0;$i<5;$i++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
     </div>
 </template>

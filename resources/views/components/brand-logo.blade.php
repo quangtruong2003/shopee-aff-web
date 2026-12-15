@@ -15,6 +15,12 @@
         'xl' => 'size-14',
         default => 'size-9',
     };
+    $pixelSize = match ($size) {
+        'sm' => 32,
+        'lg' => 44,
+        'xl' => 56,
+        default => 36,
+    };
     $textClass = match ($size) {
         'sm' => 'text-[15px]',
         'lg' => 'text-lg',
@@ -27,6 +33,9 @@
     <img
         src="{{ $logoUrl }}"
         alt="{{ $showText ? '' : $brandName }}"
+        @if ($showText) aria-hidden="true" @endif
+        width="{{ $pixelSize }}"
+        height="{{ $pixelSize }}"
         class="{{ $boxClass }} shrink-0 rounded-md"
         decoding="async"
     />

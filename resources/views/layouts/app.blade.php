@@ -9,20 +9,32 @@
     $announcementUrl = $announcementText !== null ? $setting->effectiveAnnouncementUrl() : null;
     $contactZalo = $setting->effectiveContactZaloNumber();
     $contactEmail = $setting->effectiveContactEmail();
-    $isAuthPage = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
     $authUser = auth()->user();
     $availableBalance = (int) ($authUser?->available_balance ?? 0);
-    $navItems = [
-        ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
-        ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
-        ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
-        ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
-        ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
-    ];
+    $isAuthPage = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
+    $navItems = $authUser
+        ? [
+            ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
+            ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
+            ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
+            ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
+            ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
+        ]
+        : [
+            ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
+            ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
+            ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
+            ['chart', 'Lịch sử giá', route('seo.price.index'), request()->routeIs('seo.price.*')],
+            ['list', 'Hướng dẫn', route('articles.index'), request()->routeIs('articles.*')],
+            ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
+            ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
+        ];
     $flashToasts = [];
-    foreach (['success' => 'success', 'status' => 'success', 'error' => 'error', 'warning' => 'warning', 'info' => 'info'] as $key => $tone) {
-        if (is_string(session($key))) {
-            $flashToasts[] = ['tone' => $tone, 'message' => session($key)];
+    if (! $isAuthPage) {
+        foreach (['success' => 'success', 'status' => 'success', 'error' => 'error', 'warning' => 'warning', 'info' => 'info'] as $key => $tone) {
+            if (is_string(session($key))) {
+                $flashToasts[] = ['tone' => $tone, 'message' => session($key)];
+            }
         }
     }
 @endphp
@@ -36,7 +48,10 @@
     @if($customFaviconUrl !== \App\Models\AppSetting::DEFAULT_FAVICON_URL)
         <link rel="icon" href="{{ $customFaviconUrl }}">
     @else
+        <link rel="icon" href="{{ \App\Support\PublicAsset::url('favicon.ico') }}" sizes="any">
         <link rel="icon" type="image/svg+xml" href="{{ \App\Support\PublicAsset::url('favicon.svg') }}">
+        <link rel="icon" type="image/png" sizes="48x48" href="{{ \App\Support\PublicAsset::url('brand/favicon-48.png') }}">
+        <link rel="icon" type="image/png" sizes="192x192" href="{{ \App\Support\PublicAsset::url('brand/favicon-192.png') }}">
         <link rel="apple-touch-icon" sizes="180x180" href="{{ \App\Support\PublicAsset::url('brand/apple-touch-icon.png') }}">
     @endif
     <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền Shopee')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
@@ -50,7 +65,7 @@
 <body>
     <a href="#main-content" class="skip-link">Chuyển đến nội dung chính</a>
     <div id="nav-progress-bar" aria-hidden="true"></div>
-    <div id="toast-root" data-flash-toasts='@json($flashToasts)' class="toast-root" aria-live="polite" aria-atomic="false"></div>
+    <div id="toast-root" popover="manual" data-flash-toasts='@json($flashToasts)' class="toast-root"></div>
     @if($announcementText !== null && ! $isAuthPage)
         <div role="region" aria-label="Thông báo hệ thống" class="border-b border-[var(--border)] bg-[var(--primary)] px-4 py-2 text-center text-sm font-medium text-white">
             <div class="app-container flex items-center justify-center gap-2">
@@ -68,7 +83,7 @@
             <a href="{{ route('converter.index') }}" class="site-brand">
                 <x-brand-logo size="sm" :name="$brandName" />
             </a>
-            <a class="auth-header-help" href="{{ $supportUrl ?: route('seo.contact') }}" @if($supportUrl) target="_blank" rel="noopener noreferrer" @endif>Hỗ trợ <x-ui-icon name="external" /></a>
+            <a class="auth-header-help" href="{{ $supportUrl ?: route('seo.contact') }}" @if($supportUrl) target="_blank" rel="noopener noreferrer" @endif>Hỗ trợ @if($supportUrl)<x-ui-icon name="external" />@endif</a>
             <nav aria-label="Điều hướng chính" class="desktop-nav">
                 @foreach ($navItems as [$icon, $label, $href, $active])
                     <a href="{{ $href }}" @if ($active) aria-current="page" @endif>{{ $label }}</a>
@@ -136,7 +151,9 @@
                         <a href="{{ route('wallet.index') }}" class="account-popover-balance">
                             <span>Số dư khả dụng</span><strong data-account-balance class="num-tabular">{{ number_format($availableBalance, 0, ',', '.') }}đ</strong>
                         </a>
-                        <div class="account-popover-balance"><span>Tiền hoàn đang chờ</span><strong class="num-tabular">{{ number_format((int) $authUser->pending_balance, 0, ',', '.') }}đ</strong></div>
+                        <a href="{{ route('orders.index', ['status' => 'pending']) }}" class="account-popover-balance">
+                            <span>Tiền hoàn đang chờ</span><strong class="num-tabular">{{ number_format((int) $authUser->pending_balance, 0, ',', '.') }}đ</strong>
+                        </a>
                     </div>
                     <nav class="account-popover-nav" aria-label="Quản lý tài khoản">
                         <a href="{{ route('profile.edit') }}"><x-ui-icon name="account" /> Hồ sơ cá nhân</a>
@@ -223,7 +240,7 @@
                     </div>
                     @foreach($footerGroups as $heading => $links)
                         <nav class="site-footer-group" aria-label="{{ $heading }}">
-                            <h2>{{ $heading }}</h2>
+                            <p class="site-footer-heading">{{ $heading }}</p>
                             <ul>
                                 @foreach($links as [$label, $href])
                                     <li><a href="{{ $href }}">{{ $label }}</a></li>
@@ -232,7 +249,7 @@
                         </nav>
                     @endforeach
                     <nav class="site-footer-group" aria-label="Kênh kết nối">
-                        <h2>Kết nối</h2>
+                        <p class="site-footer-heading">Kết nối</p>
                         <ul>
                             @if($footerTelegram)
                                 <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/telegram.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Telegram</a></li>
@@ -271,7 +288,7 @@
     @include('partials.page-navigation-skeleton')
     <template id="page-navigation-error-template">
         <section class="page-loading-shell">
-            <h1 class="page-title"></h1>
+            <p class="page-title" data-shell-h1></p>
             <div class="page-skel-panel page-navigation-error" role="alert">
                 <h2 class="section-title">Chưa tải được trang</h2>
                 <p class="page-description">Kiểm tra kết nối mạng rồi thử lại.</p>

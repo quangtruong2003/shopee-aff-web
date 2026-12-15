@@ -36,7 +36,9 @@ class AuthController extends Controller
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
             'email.regex' => 'Địa chỉ email không đúng định dạng.',
+            'email.max' => 'Địa chỉ email không được vượt quá 255 ký tự.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
+            'password.max' => 'Mật khẩu không hợp lệ.',
         ]);
 
         $email = strtolower(trim($credentials['email']));
@@ -78,8 +80,13 @@ class AuthController extends Controller
 
     public function forgotPassword(): Response
     {
+        $settings = AppSetting::current();
+        $externalSupport = trim((string) ($settings->support_url ?? ''));
+
         return response()->view('auth.forgot', [
-            'supportUrl' => AppSetting::current()->support_url ?? route('seo.contact'),
+            'appSetting' => $settings,
+            'supportUrl' => $externalSupport !== '' ? $externalSupport : route('seo.contact'),
+            'isExternalSupport' => $externalSupport !== '',
         ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
@@ -100,12 +107,17 @@ class AuthController extends Controller
         ], [
             'name.required' => 'Vui lòng nhập họ tên hoặc tên hiển thị.',
             'name.min' => 'Tên hiển thị cần tối thiểu 2 ký tự.',
+            'name.max' => 'Tên hiển thị không được vượt quá 100 ký tự.',
             'email.required' => 'Vui lòng nhập địa chỉ email.',
             'email.email' => 'Địa chỉ email không đúng định dạng.',
             'email.regex' => 'Địa chỉ email không đúng định dạng.',
+            'email.max' => 'Địa chỉ email không được vượt quá 255 ký tự.',
             'email.unique' => 'Email này đã được đăng ký. Bạn hãy thử đăng nhập nhé.',
             'password.required' => 'Vui lòng nhập mật khẩu.',
             'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
+            'accept_terms.accepted' => 'Vui lòng đồng ý với Điều khoản sử dụng để tiếp tục.',
+            'document_id.required' => 'Phiên bản điều khoản không hợp lệ. Vui lòng tải lại trang.',
+            'document_id.integer' => 'Phiên bản điều khoản không hợp lệ. Vui lòng tải lại trang.',
 
         ]);
 
@@ -173,13 +185,14 @@ class AuthController extends Controller
     /**
      * Auto-hide social auth providers whose env keys are not configured.
      *
-     * @return array{googleEnabled: bool, telegramWidgetEnabled: bool, telegramBotUsername: ?string, telegramBotId: ?string}
+     * @return array{appSetting: AppSetting, googleEnabled: bool, telegramWidgetEnabled: bool, telegramBotUsername: ?string, telegramBotId: ?string}
      */
     private function providerFlags(): array
     {
         $settings = AppSetting::current();
 
         return [
+            'appSetting' => $settings,
             'googleEnabled' => $settings->isGoogleConfigured(),
             'telegramWidgetEnabled' => $settings->isTelegramWidgetEnabled(),
             'telegramBotUsername' => $settings->isTelegramWidgetEnabled() ? $settings->effectiveTelegramBotUsername() : null,

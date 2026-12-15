@@ -53,23 +53,37 @@ class SeoController extends Controller
     {
         abort_unless($seo->isProductionHost($request), 404);
         $settings = AppSetting::current();
+        $articles = Article::query()->publiclyVisible()->with('category')->latest('published_at')->limit($settings->effectiveSeoRssLimit())->get();
         $xml = new XMLWriter;
         $xml->openMemory();
         $xml->startDocument('1.0', 'UTF-8');
         $xml->startElement('rss');
         $xml->writeAttribute('version', '2.0');
+        $xml->writeAttribute('xmlns:atom', 'http://www.w3.org/2005/Atom');
         $xml->startElement('channel');
         $xml->writeElement('title', $settings->effectiveSeoRssTitle());
         $xml->writeElement('link', $seo->origin().'/huong-dan');
         $xml->writeElement('description', $settings->effectiveSeoRssDescription());
         $xml->writeElement('language', 'vi');
-        foreach (Article::query()->publiclyVisible()->latest('published_at')->limit($settings->effectiveSeoRssLimit())->get() as $article) {
+        $xml->startElement('atom:link');
+        $xml->writeAttribute('href', $seo->origin().'/rss.xml');
+        $xml->writeAttribute('rel', 'self');
+        $xml->writeAttribute('type', 'application/rss+xml');
+        $xml->endElement();
+        $latestTimestamp = $articles->max(fn (Article $article): int => max($article->updated_at->timestamp, $article->published_at->timestamp));
+        if (is_int($latestTimestamp)) {
+            $xml->writeElement('lastBuildDate', now()->setTimestamp($latestTimestamp)->toRssString());
+        }
+        foreach ($articles as $article) {
             $url = $seo->origin().'/huong-dan/'.rawurlencode($article->slug);
             $xml->startElement('item');
             $xml->writeElement('title', $article->title);
             $xml->writeElement('link', $url);
             $xml->writeElement('guid', $url);
             $xml->writeElement('description', $article->summary);
+            if ($article->category) {
+                $xml->writeElement('category', $article->category->name);
+            }
             $xml->writeElement('pubDate', $article->published_at->toRssString());
             $xml->endElement();
         }
@@ -77,16 +91,23 @@ class SeoController extends Controller
         $xml->endElement();
         $xml->endDocument();
 
-        return response($xml->outputMemory(), 200, ['Content-Type' => 'application/rss+xml; charset=UTF-8']);
+        return response($xml->outputMemory(), 200, [
+            'Content-Type' => 'application/rss+xml; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=300',
+        ]);
     }
 
     public function sitemap(Request $request, SeoManager $seo): Response
     {
         abort_unless($seo->isProductionHost($request), 404);
         $xml = $this->xml('sitemapindex');
-        foreach (array_keys($seo->sitemapGroups()) as $group) {
+        foreach ($seo->sitemapGroups() as $group => $entries) {
             $xml->startElement('sitemap');
             $xml->writeElement('loc', $seo->origin().'/sitemap-'.$group.'.xml');
+            $lastmod = $this->latestLastmod($entries);
+            if ($lastmod !== null) {
+                $xml->writeElement('lastmod', $lastmod);
+            }
             $xml->endElement();
         }
 
@@ -96,7 +117,7 @@ class SeoController extends Controller
     public function sitemapGroup(Request $request, SeoManager $seo, string $group): Response
     {
         abort_unless($seo->isProductionHost($request), 404);
-        $entries = $seo->sitemapGroups()[$group] ?? [];
+        $entries = $seo->sitemapGroupEntries($group);
         abort_if($entries === [], 404);
         $xml = $this->xml('urlset');
         foreach ($entries as $entry) {
@@ -109,6 +130,29 @@ class SeoController extends Controller
         }
 
         return $this->finishXml($xml);
+    }
+
+    /**
+     * @param  list<array{url:string,lastmod:?string}>  $entries
+     */
+    private function latestLastmod(array $entries): ?string
+    {
+        $timestamps = [];
+        foreach ($entries as $entry) {
+            if (! is_string($entry['lastmod'] ?? null) || $entry['lastmod'] === '') {
+                continue;
+            }
+            $parsed = strtotime($entry['lastmod']);
+            if ($parsed !== false) {
+                $timestamps[$parsed] = $entry['lastmod'];
+            }
+        }
+        if ($timestamps === []) {
+            return null;
+        }
+        krsort($timestamps);
+
+        return reset($timestamps);
     }
 
     private function xml(string $root): XMLWriter
@@ -127,6 +171,9 @@ class SeoController extends Controller
         $xml->endElement();
         $xml->endDocument();
 
-        return response($xml->outputMemory(), 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+        return response($xml->outputMemory(), 200, [
+            'Content-Type' => 'application/xml; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=300',
+        ]);
     }
 }

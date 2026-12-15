@@ -256,7 +256,7 @@ test('synchronizes SEO metadata on soft navigation and removes private canonical
     await chooseNavigation(page, 'Voucher');
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/ma-giam-gia-shopee');
     await expect(page.locator('head meta[property="og:url"]')).toHaveAttribute('content', 'https://hoantienshopee.online/ma-giam-gia-shopee');
-    await expect(page.locator('head meta[name="description"]')).toHaveAttribute('content', /Tra cứu voucher Shopee/);
+    await expect(page.locator('head meta[name="description"]')).toHaveAttribute('content', /Tổng hợp mã giảm giá Shopee/);
     await page.goBack();
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/');
     await page.goto('/login');
@@ -416,7 +416,7 @@ test('switches pages and shows destination skeleton immediately while the server
     await expect(nav().getByRole('link', { name: 'Săn deal', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
     await expect(main.locator('[data-page-skeleton="deals"]')).toBeVisible();
     await expect(main).toHaveAttribute('aria-busy', 'true');
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal Shopee hoàn tiền');
     await expect(main.getByText('Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.')).toBeVisible();
     await expect(main.locator('.sp-sort-bar:visible')).toContainText('Sắp xếp');
     await expect(main.locator('[data-shell-deals-kind="products"] .sp-card--skel')).toHaveCount(10);
@@ -449,7 +449,7 @@ test('shows known text and correctly positioned section skeletons on every custo
     await signIn(page, testInfo.project.name);
     const main = page.locator('#main-content');
     const cases = [
-        ['/ma-giam-gia-shopee', 'Voucher', 'vouchers', 'Tìm mã giảm giá và ưu đãi trước khi mua sắm.', '.voucher-board', '.voucher-board'],
+        ['/ma-giam-gia-shopee', 'Voucher', 'vouchers', 'Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.', '.voucher-board', '.voucher-board'],
         ['/orders', 'Đơn hàng', 'orders', 'Chờ đối soát', '.sp-orders-board', '.sp-orders-board'],
         ['/wallet', 'Ví tiền', 'wallet', 'Số dư khả dụng', '.wallet-workspace', '.wallet-workspace'],
         ['/profile', 'Tài khoản', 'profile', 'Hồ sơ cá nhân', '.profile-workspace', '.profile-workspace'],
@@ -674,7 +674,7 @@ test('converter page skeleton aligns with the utility form and recent links', as
     await chooseNavigation(page, 'Đổi link');
     await started;
     const shell = page.locator('[data-page-skeleton]');
-    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Đổi link Shopee');
+    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Đổi link Hoàn Tiền Shopee');
     const before = await shell.locator('.sp-conv-card').boundingBox();
     const recentBefore = await shell.locator('.member-links').boundingBox();
     release();
@@ -715,7 +715,7 @@ test('keeps the destination selected on navigation failure and supports retry', 
 test('converts a verified Shopee URL and opens an accessible help dialog', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đổi link Shopee');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đổi link Hoàn Tiền Shopee');
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toHaveCSS('background-color', 'rgb(209, 61, 34)');
     await expect(page.locator('#errorBox')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));

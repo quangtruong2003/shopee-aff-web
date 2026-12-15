@@ -7,7 +7,7 @@
                 <div class="shimmer voucher-skeleton-title"></div>
                 <div class="shimmer-soft page-skel-line page-skel-short"></div>
             </div>
-            <div class="voucher-ticket-action"><button class="voucher-copy-btn btn btn-secondary" disabled>Sao chép</button></div>
+            <div class="voucher-ticket-action"><button type="button" class="voucher-copy-btn btn btn-secondary" disabled>Sao chép</button></div>
         </article>
     @endfor
 </div>

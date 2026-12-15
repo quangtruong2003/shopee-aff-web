@@ -150,4 +150,101 @@ class SeoFoundationTest extends TestCase
         $xml = simplexml_load_string($response->getContent());
         $this->assertSame(['https://hoantienshopee.online/lich-su-gia-shopee', 'https://hoantienshopee.online/lien-he', 'https://hoantienshopee.online/gioi-thieu', 'https://hoantienshopee.online/chinh-sach-hoan-tien', 'https://hoantienshopee.online/huong-dan', 'https://hoantienshopee.online/', 'https://hoantienshopee.online/check-gia-shopee', 'https://hoantienshopee.online/check-hoan-tien-shopee', 'https://hoantienshopee.online/san-deal-shopee', 'https://hoantienshopee.online/ma-giam-gia-shopee'], array_map(fn ($node): string => (string) $node->loc, iterator_to_array($xml->url, false)));
     }
+
+    public function test_home_emits_rich_graph_schema_hreflang_and_large_og_card(): void
+    {
+        $this->production();
+        AppSetting::current()->update(['telegram_bot_username' => 'HoanTienShopeeBot']);
+
+        $response = $this->get('https://hoantienshopee.online/');
+        $response->assertOk()
+            ->assertSee('rel="alternate" hreflang="vi-VN" href="https://hoantienshopee.online/"', false)
+            ->assertSee('rel="alternate" hreflang="x-default" href="https://hoantienshopee.online/"', false)
+            ->assertSee('property="og:image" content="https://hoantienshopee.online/brand/og-default.png"', false)
+            ->assertSee('property="og:image:width" content="1200"', false)
+            ->assertSee('property="og:image:height" content="630"', false)
+            ->assertSee('name="twitter:card" content="summary_large_image"', false);
+
+        $schema = $this->extractSchema($response->getContent());
+        $this->assertSame('https://schema.org', $schema['@context']);
+        $nodes = collect($schema['@graph'])->keyBy('@type');
+
+        $this->assertSame('ImageObject', $nodes['Organization']['logo']['@type']);
+        $this->assertContains('https://t.me/HoanTienShopeeBot', $nodes['Organization']['sameAs']);
+        $this->assertSame('SearchAction', $nodes['WebSite']['potentialAction']['@type']);
+        $this->assertSame('https://hoantienshopee.online/san-deal-shopee?q={search_term_string}', $nodes['WebSite']['potentialAction']['target']['urlTemplate']);
+        $this->assertSame('ShoppingApplication', $nodes['WebApplication']['applicationCategory']);
+        $this->assertSame('VND', $nodes['WebApplication']['offers']['priceCurrency']);
+        $this->assertCount(3, $nodes['HowTo']['step']);
+        $this->assertCount(5, $nodes['FAQPage']['mainEntity']);
+
+        $this->get('https://hoantienshopee.online/login')
+            ->assertOk()
+            ->assertDontSee('hreflang="vi-VN"', false);
+    }
+
+    public function test_public_hubs_and_tools_emit_breadcrumbs_collections_and_faqs(): void
+    {
+        $this->production();
+
+        foreach (['/check-gia-shopee', '/check-hoan-tien-shopee'] as $path) {
+            $types = collect($this->extractSchema($this->get('https://hoantienshopee.online'.$path)->assertOk()->getContent())['@graph'])
+                ->pluck('@type')
+                ->all();
+            $this->assertSame(['WebApplication', 'BreadcrumbList', 'FAQPage'], $types);
+        }
+
+        $voucherTypes = collect($this->extractSchema($this->get('https://hoantienshopee.online/ma-giam-gia-shopee')->assertOk()->getContent())['@graph'])
+            ->pluck('@type')
+            ->all();
+        $this->assertSame(['CollectionPage', 'BreadcrumbList', 'FAQPage'], $voucherTypes);
+
+        $dealGraph = collect($this->extractSchema($this->get('https://hoantienshopee.online/san-deal-shopee')->assertOk()->getContent())['@graph'])
+            ->keyBy('@type');
+        $this->assertSame('ItemList', $dealGraph['CollectionPage']['mainEntity']['@type']);
+        $this->assertCount(2, $dealGraph['BreadcrumbList']['itemListElement']);
+
+        $policyGraph = collect($this->extractSchema($this->get('https://hoantienshopee.online/chinh-sach-hoan-tien')->assertOk()->getContent())['@graph'])
+            ->keyBy('@type');
+        $this->assertArrayHasKey('WebPage', $policyGraph->all());
+        $this->assertCount(2, $policyGraph['BreadcrumbList']['itemListElement']);
+    }
+
+    public function test_robots_txt_and_brand_favicon_and_og_assets_are_valid(): void
+    {
+        $robots = file_get_contents(public_path('robots.txt'));
+        $this->assertIsString($robots);
+        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/'] as $disallowed) {
+            $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
+        }
+        $this->assertStringNotContainsString('Disallow: /login', $robots);
+        $this->assertStringContainsString('Sitemap: https://hoantienshopee.online/sitemap.xml', $robots);
+
+        $ico = file_get_contents(public_path('favicon.ico'));
+        $this->assertIsString($ico);
+        $this->assertGreaterThan(100, strlen($ico));
+        $this->assertSame("\x00\x00\x01\x00", substr($ico, 0, 4));
+
+        $fav48 = getimagesize(public_path('brand/favicon-48.png'));
+        $this->assertSame([48, 48], [$fav48[0], $fav48[1]]);
+
+        $fav192 = getimagesize(public_path('brand/favicon-192.png'));
+        $this->assertSame([192, 192], [$fav192[0], $fav192[1]]);
+
+        $ogPath = public_path('brand/og-default.png');
+        $og = getimagesize($ogPath);
+        $this->assertSame([1200, 630], [$og[0], $og[1]]);
+        $this->assertLessThanOrEqual(153600, filesize($ogPath));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extractSchema(string $html): array
+    {
+        $matched = preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $html, $match);
+        $this->assertSame(1, $matched);
+
+        return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
+    }
 }

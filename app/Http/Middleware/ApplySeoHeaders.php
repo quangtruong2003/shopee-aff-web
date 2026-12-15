@@ -26,6 +26,8 @@ class ApplySeoHeaders
 
         if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
             $response->headers->set('Cache-Control', $isHtml ? 'private, no-store, no-transform' : 'private, no-store');
+        } elseif ($isPublicFeed) {
+            $response->headers->set('Cache-Control', 'public, max-age=300');
         }
 
         $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center');

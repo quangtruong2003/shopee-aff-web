@@ -1,9 +1,21 @@
-@props(['title', 'sections', 'variant' => null])
+@props(['title', 'sections', 'variant' => null, 'breadcrumbs' => []])
 <article @if($variant) data-page-variant="{{ $variant }}" @endif class="legal-document w-full mx-auto max-w-6xl space-y-7">
     <header class="space-y-3 border-b border-[var(--border)] pb-6">
-        <nav aria-label="Đường dẫn" class="text-sm">
-            <ol class="flex flex-wrap items-center gap-2">
-                <li><a class="text-link" href="{{ route('converter.index') }}">Trang chủ</a></li>
+        <nav aria-label="Đường dẫn" class="page-breadcrumb text-sm">
+            <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <li><a class="text-link inline-flex min-h-11 items-center" href="{{ route('converter.index') }}">Trang chủ</a></li>
+                @foreach($breadcrumbs as $crumb)
+                    <li aria-hidden="true" class="text-[var(--muted-foreground)]">/</li>
+                    <li>
+                        @if(!empty($crumb['url']))
+                            <a class="text-link inline-flex min-h-11 items-center" href="{{ $crumb['url'] }}">{{ $crumb['label'] }}</a>
+                        @else
+                            <span class="inline-flex min-h-11 items-center text-[var(--muted-foreground)]">{{ $crumb['label'] }}</span>
+                        @endif
+                    </li>
+                @endforeach
+                <li aria-hidden="true" class="text-[var(--muted-foreground)]">/</li>
+                <li><span class="inline-flex min-h-11 items-center text-[var(--muted-foreground)]" aria-current="page">{{ $title }}</span></li>
             </ol>
         </nav>
         <h1 class="page-title">{{ $title }}</h1>

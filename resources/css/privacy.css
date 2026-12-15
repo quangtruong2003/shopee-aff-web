@@ -11,6 +11,8 @@
 .privacy-actions .btn,.privacy-dialog .btn{min-height:44px}
 .privacy-dialog{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
 .privacy-dialog::backdrop{background:rgb(28 25 23 / .32)}
+html:has(.privacy-dialog[open]){overflow:hidden}
+html:has(.privacy-dialog[open][data-scrollbar-gutter]){scrollbar-gutter:stable}
 .privacy-close{margin-left:auto;flex:none;width:44px;padding:0}
 .privacy-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding-block:12px}
 .privacy-setting strong{font-weight:600}.privacy-setting>span{font-size:.75rem;white-space:nowrap;color:var(--muted-foreground)}

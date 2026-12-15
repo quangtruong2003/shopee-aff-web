@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\User;
@@ -9,6 +10,7 @@ use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -28,18 +30,35 @@ class LegalCenterController extends Controller
 
     private function document(string $kind): View
     {
+        $document = LegalDocument::current($kind);
+
         return view('seo.legal-document', [
-            'document' => LegalDocument::current($kind),
-            'versions' => LegalDocument::query()->where('kind', $kind)->whereNotNull('published_at')->where('effective_at', '<=', now())->orderByDesc('effective_at')->get(['id', 'version', 'effective_at']),
+            'document' => $document,
+            'currentVersion' => $document->version,
+            'isArchived' => false,
+            'versions' => $this->publishedVersions($kind),
+            'appSetting' => AppSetting::current(),
         ]);
     }
 
     public function version(string $kind, string $version): View
     {
-        $document = LegalDocument::query()->where('kind', $kind)->where('version', $version)
-            ->whereNotNull('published_at')->where('effective_at', '<=', now())->firstOrFail();
+        $document = LegalDocument::query()
+            ->where('kind', $kind)
+            ->where('version', $version)
+            ->whereNotNull('published_at')
+            ->where('effective_at', '<=', now())
+            ->firstOrFail();
 
-        return view('seo.legal-document', ['document' => $document, 'versions' => collect()]);
+        $current = LegalDocument::current($kind);
+
+        return view('seo.legal-document', [
+            'document' => $document,
+            'currentVersion' => $current->version,
+            'isArchived' => $document->version !== $current->version,
+            'versions' => $this->publishedVersions($kind),
+            'appSetting' => AppSetting::current(),
+        ]);
     }
 
     public function center(Request $request): View
@@ -51,13 +70,25 @@ class LegalCenterController extends Controller
 
         $history = LegalDocument::query()->whereIn('id', $accepted->keys())->get();
         $exportAuthorized = $user && app(ProfileSecurity::class)->authorized($request, 'privacy');
+        $appSetting = AppSetting::current();
 
-        return view('seo.privacy-center', compact('terms', 'accepted', 'requests', 'history', 'exportAuthorized'));
+        return view('seo.privacy-center', compact('terms', 'accepted', 'requests', 'history', 'exportAuthorized', 'appSetting'));
     }
 
     public function accept(Request $request): RedirectResponse
     {
-        $validated = $request->validate(['document_id' => ['required', 'integer'], 'accept_terms' => ['accepted']]);
+        $validated = $request->validate(
+            [
+                'document_id' => ['required', 'integer'],
+                'accept_terms' => ['accepted'],
+            ],
+            [
+                'document_id.required' => 'Thiếu thông tin phiên bản điều khoản cần xác nhận.',
+                'document_id.integer' => 'Phiên bản điều khoản không hợp lệ.',
+                'accept_terms.accepted' => 'Vui lòng đánh dấu đồng ý với điều khoản sử dụng trước khi xác nhận.',
+            ],
+        );
+
         DB::transaction(function () use ($request, $validated): void {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             LegalDocument::recordAcceptance($user, (int) $validated['document_id']);
@@ -71,10 +102,20 @@ class LegalCenterController extends Controller
 
     public function submit(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(PrivacyRequest::KINDS))],
-            'privacy_message' => ['required', 'string', 'max:3000'],
-        ]);
+        $validated = $request->validate(
+            [
+                'kind' => ['required', Rule::in(array_keys(PrivacyRequest::KINDS))],
+                'privacy_message' => ['required', 'string', 'max:3000'],
+            ],
+            [
+                'kind.required' => 'Vui lòng chọn loại yêu cầu dữ liệu cá nhân.',
+                'kind.in' => 'Loại yêu cầu không hợp lệ.',
+                'privacy_message.required' => 'Vui lòng nhập nội dung yêu cầu của bạn.',
+                'privacy_message.string' => 'Nội dung yêu cầu không hợp lệ.',
+                'privacy_message.max' => 'Nội dung yêu cầu không được vượt quá 3.000 ký tự.',
+            ],
+        );
+
         $record = PrivacyRequest::submit($request->user(), $validated['kind'], $validated['privacy_message']);
 
         return redirect()->route('privacy.requests.show', $record->reference)->with('success', 'Yêu cầu đã được tiếp nhận.');
@@ -130,5 +171,18 @@ class LegalCenterController extends Controller
         $events = $record->events()->orderBy('id')->get();
 
         return view('seo.privacy-request', compact('record', 'events'));
+    }
+
+    /**
+     * @return Collection<int, LegalDocument>
+     */
+    private function publishedVersions(string $kind): Collection
+    {
+        return LegalDocument::query()
+            ->where('kind', $kind)
+            ->whereNotNull('published_at')
+            ->where('effective_at', '<=', now())
+            ->orderByDesc('effective_at')
+            ->get(['id', 'version', 'effective_at']);
     }
 }
