@@ -6,6 +6,7 @@ use App\Jobs\ConvertTelegramShoppingItem;
 use App\Jobs\ProcessTelegramUpdate;
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Services\GmailSmtp;
 use App\Services\LedgerIntegrity;
 use App\Services\MemberNotificationOutbox;
 use App\Services\SecurityEmailDelivery;
@@ -155,6 +156,24 @@ class TelegramReleaseGateTest extends TestCase
         $outbox->drain();
         $this->assertDatabaseHas('member_notifications', ['kind' => 'bank_changed', 'status' => 'in_app', 'delivered_at' => null]);
         $this->artisan('telegram:readiness', ['--strict' => true])->expectsOutputToContain('"mail_transport_configured": false')->assertExitCode(1);
+    }
+
+    public function test_admin_gmail_configuration_takes_precedence_for_otp_and_notification(): void
+    {
+        $member = User::factory()->acceptedTerms()->create(['telegram_id' => null]);
+        config(['services.telegram.outbox_enabled' => true, 'mail.default' => 'log']);
+        DB::table('gmail_smtp_settings')->insert(['id' => 1, 'email' => 'fixture@example.test', 'encrypted_password' => Crypt::encryptString(str_repeat('x', 16)), 'accepted_at' => now()]);
+        DB::table('member_notification_preferences')->insert(['user_id' => $member->id, 'email_fallback' => true]);
+        $this->partialMock(GmailSmtp::class, function ($mock) use ($member): void {
+            $mock->shouldReceive('sendUsing')->once()->with('fixture@example.test', str_repeat('x', 16), $member->email, 'Hoàn tiền Shopee – rút tiền', \Mockery::on(fn ($body) => str_contains($body, '123456')));
+            $mock->shouldReceive('sendUsing')->once()->with('fixture@example.test', str_repeat('x', 16), $member->email, 'Thông báo Hoàn tiền Shopee', \Mockery::type('string'));
+        });
+        app(SecurityEmailDelivery::class)->send($member->email, 'rút tiền', '123456');
+        $outbox = app(MemberNotificationOutbox::class);
+        $outbox->emit($member, 'bank_changed', '1');
+        $outbox->drain();
+        $this->assertDatabaseHas('member_notifications', ['kind' => 'bank_changed', 'status' => 'email_delivered']);
+        $this->artisan('telegram:readiness')->expectsOutputToContain('"mail_transport_configured": true')->assertExitCode(0);
     }
 
     public function test_polling_lock_blocks_second_worker_before_api_request(): void

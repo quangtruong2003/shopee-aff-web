@@ -10,7 +10,7 @@ function signedLaunch(id) {
 }
 
 test('Telegram Mini App authenticates, navigates and revokes a real session', async ({ page }, testInfo) => {
-    const id = 12345000 + ['desktop', 'tablet', 'mobile'].indexOf(testInfo.project.name)
+    const id = 12350000 + ['desktop', 'tablet', 'mobile'].indexOf(testInfo.project.name)
     const initData = signedLaunch(id)
     await page.route('https://telegram.org/js/telegram-web-app.js*', route => route.fulfill({
         contentType: 'application/javascript',

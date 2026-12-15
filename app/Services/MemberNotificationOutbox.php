@@ -209,6 +209,13 @@ class MemberNotificationOutbox
             return;
         }
         try {
+            $gmail = app(GmailSmtp::class);
+            if ($gmail->status() !== null) {
+                $gmail->send($user->email, 'Thông báo Hoàn tiền Shopee', $body);
+                $this->finish($id, 'email_delivered');
+
+                return;
+            }
             $mailer = (string) config('mail.default');
             $transport = config('mail.mailers.'.$mailer.'.transport');
             if (! in_array($transport, ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'mailgun', 'resend'], true) && ! (app()->environment('testing') && $transport === 'array')) {

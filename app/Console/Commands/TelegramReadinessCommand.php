@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\AppSetting;
+use App\Services\GmailSmtp;
 use App\Services\LedgerIntegrity;
 use App\Services\TelegramRuntime;
 use Illuminate\Console\Command;
@@ -25,7 +26,7 @@ class TelegramReadinessCommand extends Command
             'https_origin' => str_starts_with((string) config('app.url'), 'https://'),
             'bot_configured' => $settings->effectiveTelegramBotToken() !== '' && filled($settings->effectiveTelegramBotUsername()),
             'webhook_secret_configured' => $settings->effectiveTelegramWebhookSecret() !== '',
-            'mail_transport_configured' => in_array($mailer, ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'mailgun', 'resend'], true),
+            'mail_transport_configured' => app(GmailSmtp::class)->status() !== null || in_array($mailer, ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'mailgun', 'resend'], true),
             'atomic_database_queue' => $queue === 'database' && (config('queue.connections.database.connection') ?? config('database.default')) === config('database.default')
                 && ! config('queue.connections.database.after_commit') && (int) config('queue.connections.database.retry_after') > 80,
             'shared_cache' => config('cache.default') === 'database' || config('cache.default') === 'redis',

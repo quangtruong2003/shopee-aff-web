@@ -11,6 +11,12 @@ class SecurityEmailDelivery
     public function send(string $email, string $purpose, string $otp, string $context = ''): void
     {
         try {
+            $gmail = app(GmailSmtp::class);
+            if ($gmail->status() !== null) {
+                $gmail->send($email, 'Hoàn tiền Shopee – '.$purpose, "Mã xác thực {$purpose}: {$otp}\n{$context}\nMã dùng một lần, tối đa 5 phút. Không chia sẻ mã với bất kỳ ai.");
+
+                return;
+            }
             $mailer = (string) config('mail.default');
             $transport = config('mail.mailers.'.$mailer.'.transport');
             // Never fall back to log/array or a composite containing a log transport.
