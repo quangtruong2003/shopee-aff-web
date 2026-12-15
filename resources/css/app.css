@@ -635,4 +635,8 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 .legal-panel { border: 1px solid var(--border); padding: 20px; border-radius: var(--radius-md); background: var(--card); min-width: 0; overflow-wrap: anywhere; }
 .site-footer-group img { flex: none; width: 20px; height: 20px; object-fit: contain; }
 @media (min-width: 1024px) { .legal-document-grid { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); } }
+.step-index { color: var(--accent-foreground); }
+@media (max-width: 767px) {
+    .withdrawal-heading .text-link, .sp-converter-page .text-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
 @media print { .legal-document-grid { display: block; } .legal-toc, .site-header, .site-footer, .privacy-card { display: none !important; } }

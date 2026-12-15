@@ -1,19 +1,14 @@
-<!doctype html>
-<html lang="vi">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="robots" content="noindex, nofollow">
-    <meta name="referrer" content="no-referrer">
-    <title>Mua sắm · Hoàn tiền Shopee</title>
-    @vite(['resources/css/telegram-mini-app.css', 'resources/js/telegram-mini-app.tsx'])
-</head>
-<body>
-    <main class="mini-content">
-        <header class="mini-page-heading"><div><a href="{{ route('converter.index') }}">← Trang chủ</a><h1>Mua sắm của bạn</h1></div></header>
-        <div id="web-shopping" data-bulk="{{ \App\Services\TelegramRuntime::enabled('shopping_bulk_enabled') ? 'true' : 'false' }}"></div>
-        <noscript>Vui lòng bật JavaScript để quản lý mua sắm.</noscript>
-    </main>
-</body>
-</html>
+@extends('layouts.app')
+@section('title', 'Mua sắm của bạn')
+@section('content')
+    <div class="account-screen sp-account-page">
+        <header class="withdrawal-heading">
+            <a class="text-link" href="{{ route('converter.index') }}">← Về đổi link</a>
+            <h1 class="page-title">Mua sắm của bạn</h1>
+            <p class="page-description">Đổi link hoàn tiền, quản lý sản phẩm yêu thích, lịch sử link và voucher Shopee.</p>
+        </header>
+        <div class="mini-panel-scope" id="web-shopping" data-bulk="{{ \App\Services\TelegramRuntime::enabled('shopping_bulk_enabled') ? 'true' : 'false' }}"></div>
+        <noscript><p class="field-hint">Vui lòng bật JavaScript để quản lý mua sắm.</p></noscript>
+        @vite(['resources/css/telegram-mini-app.css', 'resources/js/telegram-mini-app.tsx'])
+    </div>
+@endsection

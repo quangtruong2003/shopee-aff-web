@@ -3715,7 +3715,8 @@ function initEmailEnrollment() {
     if (!form || form.dataset.ready) return;
     form.dataset.ready = 'true';
     const confirm = root.querySelector('[data-email-enroll-confirm]');
-    const address = form.querySelector('input');
+    const address = form.querySelector('input[name="email"]') || form.querySelector('input');
+    const currentPassword = form.querySelector('input[name="current_password"]');
     const send = form.querySelector('button');
     const otp = confirm.querySelector('input');
     const error = root.querySelector('[data-email-enroll-error]');
@@ -3738,9 +3739,12 @@ function initEmailEnrollment() {
         tick();
         showError('');
         try {
-            const result = await postWallet(root.dataset.sendUrl, { email: address.value });
+            const payload = { email: address.value };
+            if (currentPassword && currentPassword.value) payload.current_password = currentPassword.value;
+            const result = await postWallet(root.dataset.sendUrl, payload);
             challenge = result.challenge;
             address.readOnly = true;
+            if (currentPassword) currentPassword.readOnly = true;
             resendAt = Date.now() + result.resend_after * 1000;
             status.textContent = 'Đã gửi mã đến ' + result.masked_destination + '.';
             confirm.hidden = false;
@@ -3756,7 +3760,9 @@ function initEmailEnrollment() {
         confirm.querySelector('button').disabled = true;
         showError('');
         try {
-            await postWallet(root.dataset.confirmUrl, { email: address.value, challenge, otp: otp.value });
+            const payload = { email: address.value, challenge, otp: otp.value };
+            if (currentPassword && currentPassword.value) payload.current_password = currentPassword.value;
+            await postWallet(root.dataset.confirmUrl, payload);
             location.assign(root.dataset.returnUrl);
         } catch (e) { showError(e.message); }
         finally { busy = false; confirm.querySelector('button').disabled = false; }

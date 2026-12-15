@@ -7,7 +7,7 @@ import { cn } from './cn'
 export const Dialog = DialogPrimitive.Root
 export const DialogClose = DialogPrimitive.Close
 
-export function DialogContent({ className, children, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
+export function DialogContent({ className, children, closeLabel = 'Đóng', ...props }: ComponentProps<typeof DialogPrimitive.Content> & { closeLabel?: string }) {
     return (
         <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay data-slot="dialog-overlay" className="fixed inset-0 z-50 bg-foreground/45" />
@@ -16,7 +16,7 @@ export function DialogContent({ className, children, ...props }: ComponentProps<
                 {...props}>
                 {children}
                 <DialogPrimitive.Close asChild>
-                    <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2" aria-label="Đóng hướng dẫn">
+                    <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2" aria-label={closeLabel}>
                         <XIcon aria-hidden="true" />
                     </Button>
                 </DialogPrimitive.Close>
