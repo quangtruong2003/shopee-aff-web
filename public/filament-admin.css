@@ -1182,6 +1182,191 @@ html.dark .alt-badge--warn {
     border-top: 1px solid var(--shopee-line);
 }
 
+/* SEO Center report components: loaded by AdminPanelProvider, independent of Vite utility generation. */
+.shopee-admin-seo {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.shopee-admin-seo .fi-section,
+.shopee-admin-seo .fi-section-content-ctn,
+.shopee-admin-seo .fi-section-content {
+    min-width: 0;
+}
+
+.shopee-admin-seo .fi-section-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.875rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+}
+
+.shopee-admin-seo .shopee-admin-seo__note {
+    margin: 0;
+}
+
+.shopee-admin-seo a {
+    color: var(--shopee-link);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__subheading {
+    margin-top: 0.35rem;
+    color: var(--shopee-ink);
+    font-size: 0.9375rem;
+    font-weight: 650;
+    line-height: 1.5;
+}
+
+.shopee-admin-seo__table-scroll {
+    max-width: 100%;
+    min-width: 0;
+    max-height: 29rem;
+    overflow: auto;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.5rem;
+    background: var(--shopee-surface);
+}
+
+.shopee-admin-seo__table {
+    width: 100%;
+    min-width: 32rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8125rem;
+    text-align: left;
+    line-height: 1.5;
+}
+
+.shopee-admin-seo__table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--shopee-nav);
+    color: var(--shopee-muted);
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.shopee-admin-seo__table th,
+.shopee-admin-seo__table td {
+    padding: 0.65rem 0.8rem;
+    border-bottom: 1px solid var(--shopee-line);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.shopee-admin-seo__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.shopee-admin-seo__table tbody tr:hover {
+    background: var(--shopee-paper);
+}
+
+.shopee-admin-seo__wrap {
+    min-width: 10rem;
+    max-width: 30rem;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__details {
+    min-width: 0;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.5rem;
+    background: var(--shopee-paper);
+    overflow: clip;
+}
+
+.shopee-admin-seo__details > summary {
+    padding: 0.8rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__details[open] > summary {
+    border-bottom: 1px solid var(--shopee-line);
+}
+
+.shopee-admin-seo__details > :not(summary) {
+    margin: 0.75rem 1rem;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    list-style: none;
+    padding: 0;
+}
+
+.shopee-admin-seo__keywords li {
+    max-width: 100%;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.3rem;
+    background: var(--shopee-surface);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__empty {
+    padding: 0.8rem 1rem;
+    border: 1px dashed var(--shopee-line);
+    border-radius: 0.5rem;
+    background: var(--shopee-paper);
+    color: var(--shopee-muted);
+}
+
+.shopee-admin-seo__table .shopee-admin-seo__empty {
+    border: 0;
+    border-radius: 0;
+}
+
+.shopee-admin-seo .shopee-admin-seo__integration-status {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.shopee-admin-seo__integration-status[data-status="ok"] {
+    border-color: var(--shopee-success-line);
+    background: var(--shopee-success-surface);
+    color: var(--shopee-ink);
+}
+
+.shopee-admin-seo__integration-status[data-status="error"] {
+    border-color: var(--shopee-error-line);
+    background: var(--shopee-error-surface);
+    color: var(--shopee-error-ink);
+}
+
+.shopee-admin-seo :is(a, summary, .shopee-admin-seo__table-scroll):focus-visible {
+    outline: 2px solid var(--shopee-link);
+    outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+    .shopee-admin-seo .fi-section-content {
+        gap: 0.75rem;
+    }
+
+    .shopee-admin-seo__integration-row {
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .shopee-admin-seo__table th,
+    .shopee-admin-seo__table td {
+        padding: 0.6rem;
+    }
+}
+
 .shopee-admin-analytics__metric {
     min-width: 0;
 }
