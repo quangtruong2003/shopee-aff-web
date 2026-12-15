@@ -264,10 +264,11 @@ class SeoFoundationTest extends TestCase
         $this->assertSame(1, preg_match('~<main\b[^>]*>(.*?)</main>~s', $html, $mainMatch));
 
         $this->assertDoesNotMatchRegularExpression('/<a\b(?![^>]*\bhref=)[^>]*>/i', $mainMatch[1]);
-        $this->assertStringContainsString('<link rel="preconnect" href="https://cf.shopee.vn" crossorigin>', $html);
-        $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://cf.shopee.vn/file/vn-img-one_tn">', $html);
-        $this->assertStringContainsString('src="https://cf.shopee.vn/file/vn-img-one_tn" alt="" width="240" height="240"  fetchpriority="high"', $html);
-        $this->assertStringContainsString('src="https://cf.shopee.vn/file/vn-img-three_tn" alt="" width="240" height="240"  loading="lazy" decoding="async"', $html);
+        $this->assertStringContainsString('<link rel="preconnect" href="https://down-vn.img.susercontent.com">', $html);
+        $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp">', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp" alt="" width="240" height="240"  fetchpriority="high"', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-three@resize_w240_nl.webp" alt="" width="240" height="240"  loading="lazy" decoding="async"', $html);
+        $this->assertStringContainsString('<symbol id="sp-i-ext"', $html);
     }
 
     /**
