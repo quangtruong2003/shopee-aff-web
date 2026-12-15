@@ -1,8 +1,13 @@
 <section class="settings-card"><h3>Tài khoản nhận tiền</h3><p class="field-hint">Điền sẵn khi tạo lệnh rút tiền. Không ảnh hưởng các lệnh đã tạo.</p>
-@if($user->hasBankInfo())<div class="settings-bank-preview"><x-ui-icon name="bank" /><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>@else<p class="field-hint">Chưa lưu tài khoản ngân hàng.</p>@endif
+@if($user->hasBankInfo())
+    <div class="settings-bank-preview"><x-ui-icon name="bank" /><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>
+    @if($user->bankInCooldown())
+        <p class="account-notice" data-tone="warning"><x-ui-icon name="clock" /><span>Tài khoản ngân hàng mới lưu đang trong thời gian chờ bảo mật và sẽ khả dụng để rút tiền từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</span></p>
+    @endif
+@else<p class="field-hint">Chưa lưu tài khoản ngân hàng.</p>@endif
 @if(!$grants['bank'])
     @if(\App\Services\AuthPolicy::verificationRequired($user))
-        <p class="field-hint">Vui lòng <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> để tiếp tục.</p>
+        <p class="field-hint">Vui lòng <a class="text-link" data-profile-nav href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> để tiếp tục.</p>
     @else
         @php($methods = app(\App\Services\ProfileSecurity::class)->verificationMethods($user))
         <h4>Xác minh danh tính</h4>
@@ -15,7 +20,7 @@
                     <input type="hidden" name="scope" value="bank">
                     <input type="hidden" name="provider" value="{{ $method }}">
                     @if($method === 'google')<input type="hidden" name="popup" value="1">@endif
-                    <button type="submit" class="btn btn-secondary">{{ $label }}</button>
+                    <button type="submit" class="btn btn-secondary" @if($method === 'telegram') data-otp-resend-cooldown="60" @endif>{{ $label }}</button>
                 </form>
             @endforeach
         </div>
@@ -32,7 +37,7 @@
                 <button type="submit" class="btn btn-primary">Xác minh</button>
             </form>
         @elseif($methods === [])
-            <p class="field-hint">Thêm phương thức xác minh trong mục <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">Kết nối</a>.</p>
+            <p class="field-hint">Thêm phương thức xác minh trong mục <a class="text-link" data-profile-nav href="{{ route('profile.edit', ['section' => 'connections']) }}">Kết nối</a>.</p>
         @endif
     @endif
 @else

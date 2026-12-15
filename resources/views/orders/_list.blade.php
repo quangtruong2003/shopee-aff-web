@@ -15,7 +15,7 @@
                 $money = fn($value) => number_format($value,0,',','.').'đ';
             @endphp
             <div class="order-table-row" role="row" data-order-id="{{ $group->order_id }}">
-                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm Shopee' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@endif</div>
+                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm Shopee' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@endif</div>
                 <div class="order-row-date" role="cell"><span class="sr-only mobile-table-label">Ngày đặt: </span>@if($date)<time datetime="{{ $date->toIso8601String() }}">{{ $date->format('d/m/Y') }}<span>{{ $date->format('H:i') }}</span></time>@else Chưa rõ @endif</div>
                 <div class="order-row-value num-tabular" role="cell"><span class="order-mobile-label">Giá trị đơn</span>{{ $money($products->sum('order_amount_vnd')) }}</div>
                 <div class="order-row-status" role="cell"><span class="sr-only mobile-table-label">Trạng thái: </span><span class="order-status" data-status="{{ $status }}">{{ $tabs[$status] ?? 'Nhiều trạng thái' }}</span></div>
@@ -23,7 +23,7 @@
                     @if($status === 'pending' || $status === 'ready')<strong class="order-expected">{{ $money($remaining) }}</strong><small>{{ $status === 'pending' ? 'Dự kiến còn chờ' : 'Còn chờ cộng' }}</small>@if($credited !== 0)<small>Đã cộng: {{ $money($credited) }}</small>@endif
                     @elseif($status === 'unlocked')<strong class="order-positive">{{ $money($credited) }}</strong><small>Đã cộng ròng</small>
                     @elseif($status === 'clawback')<strong>{{ $money($credited) }}</strong><small>Đã cộng sau thu hồi</small>
-                    @elseif($status === 'cancelled')<strong>{{ $money($amount) }}</strong><small>Tiền hoàn hiện tại</small>
+                    @elseif($status === 'cancelled')<strong class="order-cancelled-amount">{{ $money($amount) }}</strong><small>Không áp dụng hoàn tiền</small>
                     @else<strong>{{ $money($amount) }}</strong><small>Hiện tại · cả đơn</small><small>Đã cộng {{ $money($credited) }} · Còn chờ {{ $money($remaining) }}</small>@endif
                 </div>
                 <div class="order-row-action" role="cell"><a class="btn btn-ghost" href="{{ route('orders.show',['order_id'=>$group->order_id]) }}" data-order-detail>Xem chi tiết <x-ui-icon name="arrow" /></a></div>

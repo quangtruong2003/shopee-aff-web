@@ -24,7 +24,7 @@ class MemberSupportRequestResource extends Resource
 {
     protected static ?string $model = MemberSupportRequest::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Thành viên';
+    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-lifebuoy';
 

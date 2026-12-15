@@ -11,6 +11,7 @@ export default defineConfig({
             fonts: [
                 bunny('Be Vietnam Pro', {
                     weights: [400, 500, 600, 700],
+                    subsets: ['vietnamese', 'latin'],
                     preload: [{ weight: 400 }, { weight: 700 }],
                     optimizedFallbacks: false,
                 }),

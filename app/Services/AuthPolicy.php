@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -53,7 +54,7 @@ class AuthPolicy
 
     public static function verificationRequired(User $user): bool
     {
-        return (bool) config('auth.require_verified_account', false) && ! $user->google_id && ! $user->telegram_id;
+        return AppSetting::current()->isVerifiedAccountRequired() && ! $user->google_id && ! $user->telegram_id;
     }
 
     public static function intended(Request $request): string

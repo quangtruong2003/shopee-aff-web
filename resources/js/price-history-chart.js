@@ -1,7 +1,20 @@
 const numberFormat = new Intl.NumberFormat('vi-VN');
+let chartReadoutCounter = 0;
 
 function formatVnd(amount) {
     return `${numberFormat.format(Math.round(Number(amount) || 0))}đ`;
+}
+
+function formatAxisPrice(value, range) {
+    if (value < 1000 || range < 2000) return formatVnd(value);
+    if (value >= 1_000_000) {
+        const decimals = range < 50_000 ? 3 : range < 300_000 ? 2 : 1;
+        return `${Number((value / 1_000_000).toFixed(decimals)).toLocaleString('vi-VN', { maximumFractionDigits: decimals })}tr`;
+    }
+    if (range < 10_000) {
+        return `${Number((value / 1000).toFixed(1)).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}k`;
+    }
+    return `${Math.round(value / 1000)}k`;
 }
 
 function formatPct(value) {
@@ -63,7 +76,8 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     const labels = points.map(point => point.label);
     const series = points.map(point => point.val);
 
-    // 1. Render 3 KPI summary tiles
+    // 1. Render 3 KPI summary tiles (when container provided)
+    if (kpisEl) {
     const kpiItems = isCommission
         ? [
             {
@@ -140,6 +154,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         kpiFrag.append(card);
     }
     kpisEl.replaceChildren(kpiFrag);
+    }
 
     // 2. Build Linear Area SVG Chart
     const width = 560;
@@ -169,6 +184,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         class: 'history-svg',
         role: 'presentation',
     });
+    svg.style.cursor = 'crosshair';
 
     // Horizontal reference gridlines (3 ticks: min, mid, max)
     const ticks = [yMin, (yMin + yMax) / 2, yMax];
@@ -193,7 +209,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         });
         label.textContent = isCommission
             ? formatPct(tickVal)
-            : (tickVal >= 1_000_000 ? `${(tickVal / 1_000_000).toFixed(1)}tr` : `${Math.round(tickVal / 1000)}k`);
+            : formatAxisPrice(tickVal, yRange);
         svg.append(label);
     }
 
@@ -298,6 +314,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         activeDot.setAttribute('cx', pt.x.toFixed(1));
         activeDot.setAttribute('cy', pt.y.toFixed(1));
 
+        if (!readoutEl) return;
         const dateText = formatFullDate(labels[activeIndex]);
         if (isCommission) {
             const sellerP = chart.sellerRatePercent?.[pt.sourceIndex];
@@ -340,9 +357,21 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     }
 
     svg.addEventListener('pointermove', (event) => {
-        if (event.pointerType === 'mouse' || event.buttons) selectIndex(indexFromClientX(event.clientX));
+        if (event.pointerType === 'mouse' || event.buttons || svg.hasPointerCapture?.(event.pointerId)) {
+            selectIndex(indexFromClientX(event.clientX));
+        }
     });
-    svg.addEventListener('pointerdown', (event) => selectIndex(indexFromClientX(event.clientX)));
+    svg.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'mouse') {
+            try { svg.setPointerCapture(event.pointerId); } catch { /* Optional pointer capture */ }
+        }
+        selectIndex(indexFromClientX(event.clientX));
+    });
+    chartHostEl.setAttribute('aria-roledescription', 'biểu đồ tương tác');
+    if (readoutEl) {
+        if (!readoutEl.id) readoutEl.id = `price-chart-readout-${++chartReadoutCounter}`;
+        chartHostEl.setAttribute('aria-describedby', readoutEl.id);
+    }
     chartHostEl.onkeydown = (event) => {
         if (event.key === 'ArrowLeft') {
             event.preventDefault();
@@ -362,6 +391,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
     chartHostEl.replaceChildren(svg);
     selectIndex(coords.length - 1);
 
+    if (footnoteEl) {
     const rangeDays = payload.range?.days || 90;
     if (isCommission) {
         footnoteEl.textContent = payload.normalized
@@ -384,6 +414,82 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             : '.';
         footnoteEl.replaceChildren(badge, document.createTextNode(`${detail} Dựa trên ${coords.length} mốc ghi nhận trong ${rangeDays} ngày; không dự báo giá. Chạm, di chuột hoặc dùng phím mũi tên để xem từng mốc.`));
     }
+    }
 
     return true;
+}
+
+/**
+ * Progressively enhances static SSR price charts (`[data-public-price-chart]`) on public price detail pages.
+ * Accepts `data-history-points` as either `{"YYYY-MM-DD": price}` or `[{date, label, price}]`.
+ */
+export function initPublicPriceCharts(root = document) {
+    for (const container of root.querySelectorAll('[data-public-price-chart]')) {
+        if (container.dataset.publicPriceInitialized === '1') continue;
+        const raw = container.dataset.historyPoints;
+        if (!raw) continue;
+
+        let parsed;
+        try {
+            parsed = JSON.parse(raw);
+        } catch {
+            continue;
+        }
+
+        const labels = [];
+        const prices = [];
+        if (Array.isArray(parsed)) {
+            for (const entry of parsed) {
+                if (!entry || typeof entry !== 'object') continue;
+                const date = String(entry.date ?? entry.label ?? '');
+                const price = Number(entry.price);
+                if (date && Number.isFinite(price) && price >= 0) {
+                    labels.push(date);
+                    prices.push(price);
+                }
+            }
+        } else if (parsed && typeof parsed === 'object') {
+            for (const [date, value] of Object.entries(parsed)) {
+                const price = Number(value);
+                if (date && Number.isFinite(price) && price >= 0) {
+                    labels.push(date);
+                    prices.push(price);
+                }
+            }
+        }
+
+        if (!labels.length) continue;
+
+        const host = container.querySelector('[data-public-price-host]') || container;
+        let readout = container.querySelector('[data-public-price-readout]');
+        if (!readout) {
+            readout = document.createElement('p');
+            readout.className = 'history-readout num-tabular';
+            readout.setAttribute('aria-live', 'polite');
+            host.before(readout);
+        }
+        readout.hidden = false;
+        host.classList.add('history-chart-host');
+        if (!host.hasAttribute('tabindex')) host.setAttribute('tabindex', '0');
+        if (!host.hasAttribute('role')) host.setAttribute('role', 'img');
+        if (!host.hasAttribute('aria-label')) host.setAttribute('aria-label', 'Biểu đồ lịch sử giá sản phẩm');
+
+        const rendered = renderHistoryView(
+            {
+                kpisEl: container.querySelector('[data-public-price-kpis]') || null,
+                readoutEl: readout,
+                chartHostEl: host,
+                footnoteEl: container.querySelector('[data-public-price-footnote]') || null,
+            },
+            {
+                price: { chart: { labels, price: prices } },
+                range: { days: 90 },
+            },
+            'price',
+        );
+
+        if (rendered) {
+            container.dataset.publicPriceInitialized = '1';
+        }
+    }
 }

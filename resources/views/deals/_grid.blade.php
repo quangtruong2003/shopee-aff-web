@@ -222,6 +222,7 @@
                             description="{{ $hasAnyFilter ? 'Trang dữ liệu này chưa có sản phẩm phù hợp. Hãy xem thêm hoặc điều chỉnh bộ lọc.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển danh mục hoặc dán trực tiếp link sản phẩm Shopee.' }}"
                             :action-label="$hasAnyFilter ? 'Xóa bộ lọc' : 'Về trang Đổi link'"
                             :action-href="$hasAnyFilter ? route('deals.index', array_filter(['tab' => $tab !== 'products' ? $tab : null, 'shop_id' => $shopId > 0 ? $shopId : null])) : route('converter.index')"
+                            :action-ajax="$hasAnyFilter"
                         />
                     @else
                         <div class="sp-grid">
@@ -235,7 +236,7 @@
                                         data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
                                         <span class="sp-card-media">
                                             @if ($product['image'])
-                                                <img src="{{ $product['image'] }}" alt="" width="240" height="240" @unless($loop->index < 4) loading="lazy" @endunless decoding="async" class="sp-card-img">
+                                                <img src="{{ $product['image'] }}" alt="" width="240" height="240" @if($loop->index < 2) fetchpriority="high" @elseif($loop->index >= 4) loading="lazy" @endif decoding="async" class="sp-card-img">
                                                 <span class="sp-card-fallback" hidden><x-ui-icon name="box" /></span>
                                             @else
                                                 <span class="sp-card-fallback"><x-ui-icon name="box" /></span>
@@ -248,10 +249,17 @@
                                             <span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span>
                                         </span>
                                     </button>
+                                    @if (! empty($product['public_price_url']))
+                                        <div class="sp-card-price-row">
+                                            <a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" class="sp-card-price-link">
+                                                <x-ui-icon name="chart" /> Lịch sử giá
+                                            </a>
+                                        </div>
+                                    @endif
                                     <div class="sp-card-foot">
                                         @if ($product['go_url'])
                                             <a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><x-ui-icon name="external" /></a>
-                                            <button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link hoàn tiền"><x-ui-icon name="copy" /></button>
+                                            <button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><x-ui-icon name="copy" /></button>
                                         @else
                                             <span class="sp-open-btn text-muted-foreground">Chưa có link</span>
                                         @endif
@@ -304,16 +312,19 @@
                     description="{{ $keyword !== '' ? 'Thử từ khóa khác ngắn gọn hơn hoặc xóa bộ lọc để xem toàn bộ ưu đãi nổi bật.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển tab khác hoặc dán trực tiếp link sản phẩm Shopee.' }}"
                     :action-label="$keyword !== '' ? 'Xem tất cả' : 'Về trang Đổi link'"
                     :action-href="$keyword !== '' ? route('deals.index', ['tab' => $tab]) : route('converter.index')"
+                    :action-ajax="$keyword !== ''"
                 />
             @elseif ($effectiveKind === 'shopee')
                 <div class="sp-campaign-grid">
                     @foreach ($feed['items'] as $offer)
                         @php($targetUrl = $offer['open_url'] ?? $offer['link'])
+                        @php($campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi Shopee'))
                         <article class="sp-ticket" data-deal-key="campaign:{{ sha1(($offer['link'] ?? '').'|'.($offer['name'] ?? '')) }}">
                             <div class="sp-ticket-stub">
                                 <div class="sp-ticket-icon-box">
                                     @if ($offer['image'])
-                                        <img src="{{ $offer['image'] }}" alt="" loading="lazy" decoding="async" class="sp-ticket-img">
+                                        <img src="{{ $offer['image'] }}" alt="" width="58" height="58" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" class="sp-ticket-img" data-image-fallback>
+                                        <span data-image-placeholder hidden><x-ui-icon name="tag" /></span>
                                     @else
                                         <x-ui-icon name="tag" />
                                     @endif
@@ -334,7 +345,7 @@
                                 </div>
 
                                 <h3 class="sp-ticket-title" title="{{ $offer['name'] }}">
-                                    {{ ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi Shopee') }}
+                                    {{ $campaignTitle }}
                                 </h3>
 
                                 <div class="sp-ticket-foot">
@@ -359,7 +370,7 @@
                                                 class="sp-ticket-copy"
                                                 data-copy-text="{{ $targetUrl }}"
                                                 data-copy-toast="Đã sao chép link chiến dịch hoàn tiền!"
-                                                aria-label="Sao chép link chiến dịch"
+                                                aria-label="Sao chép link {{ $campaignTitle }}"
                                                 title="Sao chép link chiến dịch">
                                                 <x-ui-icon name="copy" />
                                             </button>
@@ -378,7 +389,8 @@
                             @if($shop['shop_id'])<a class="sp-shop-top" href="{{ route('deals.index', ['tab'=>'shops','shop_id'=>$shop['shop_id']]) }}" data-ajax-link>@else<div class="sp-shop-top">@endif
                                 <div class="sp-shop-avatar">
                                     @if ($shop['image'])
-                                        <img src="{{ $shop['image'] }}" alt="" width="56" height="56" loading="lazy" decoding="async">
+                                        <img src="{{ $shop['image'] }}" alt="" width="56" height="56" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" data-image-fallback>
+                                        <span data-image-placeholder hidden><x-ui-icon name="store" /></span>
                                     @else
                                         <x-ui-icon name="store" />
                                     @endif

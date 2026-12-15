@@ -21,7 +21,7 @@ class ConvertedLinkResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedLink;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
+    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
 
     protected static ?int $navigationSort = 2;
 

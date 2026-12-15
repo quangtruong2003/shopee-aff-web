@@ -177,7 +177,7 @@ class SeoHealthMonitor
             'robots' => trim($xpath->evaluate('string(//head/meta[@name="robots"]/@content)')).' '.trim($xpath->evaluate('string(//head/meta[@name="googlebot"]/@content)')),
             'title' => trim($xpath->evaluate('string(//head/title)')),
             'description' => trim($xpath->evaluate('string(//head/meta[@name="description"]/@content)')),
-            'h1' => (int) $xpath->evaluate('count(//body//h1)'),
+            'h1' => (int) $xpath->evaluate('count(//body//h1[not(ancestor::template)])'),
         ];
     }
 }

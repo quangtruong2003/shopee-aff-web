@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Đơn hàng hoàn tiền | ' . ($appSetting->brand_name ?? config('app.name')))
+@section('title', 'Đơn hàng hoàn tiền | ' . ($appSetting->brand_name ?: config('app.name')))
 
 @section('content')
 <div class="account-screen sp-account-page order-history" data-order-root>
@@ -11,7 +11,6 @@
     <section class="sp-orders-board" data-ajax-container="orders" data-sync-url="true" aria-label="Lịch sử đơn hàng">
         <div data-ajax-content>@include('orders._content')</div>
     </section>
-    <template data-order-loading><x-order-loading /></template>
     <dialog class="order-detail-panel" data-order-dialog aria-labelledby="order-detail-title">
         <header class="order-panel-head"><h2 id="order-detail-title">Chi tiết đơn hàng</h2><button type="button" class="btn btn-ghost btn-icon" data-order-close aria-label="Đóng"><x-ui-icon name="close" /></button></header>
         <div data-order-detail-body></div>
@@ -22,7 +21,7 @@
             <p>Đơn hàng có thể chưa xuất hiện vì Shopee chưa gửi báo cáo ghi nhận. Nếu cần kiểm tra, hãy chuẩn bị:</p>
             <ul><li>Mã đơn hàng Shopee</li><li>Ngày đặt hàng</li><li>Link hoàn tiền đã sử dụng</li><li>Ảnh chụp đơn hàng (che thông tin cá nhân không cần thiết)</li></ul>
             <p class="field-hint">Không cung cấp mật khẩu, OTP hoặc thông tin đăng nhập ngân hàng.</p>
-            @if($supportUrl)<a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Liên hệ hỗ trợ <x-ui-icon name="external" /></a>@else<p class="field-hint">Kênh hỗ trợ chưa được cấu hình.</p>@endif
+            @if($supportUrl)<a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Liên hệ hỗ trợ <x-ui-icon name="external" /></a>@else<a href="{{ route('seo.contact') }}" class="btn btn-primary">Liên hệ hỗ trợ <x-ui-icon name="arrow" /></a>@endif
         </div>
     </dialog>
 </div>

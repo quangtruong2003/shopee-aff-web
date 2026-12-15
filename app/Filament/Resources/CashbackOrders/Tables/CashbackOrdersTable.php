@@ -51,9 +51,21 @@ class CashbackOrdersTable
                     ->searchable(),
 
                 TextColumn::make('shopee_status')
-                    ->label('TT Shopee')
+                    ->label('Trạng thái Shopee')
                     ->badge()
-                    ->color('gray'),
+                    ->formatStateUsing(fn (?string $state): string => match (strtolower(trim((string) $state))) {
+                        'pending', 'processing', 'chờ xác nhận' => 'Chờ xác nhận',
+                        'completed', 'hoàn thành', 'đã hoàn thành' => 'Hoàn thành',
+                        'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'Đã hủy',
+                        'unpaid', 'chưa thanh toán' => 'Chưa thanh toán',
+                        default => filled($state) ? (string) $state : '—',
+                    })
+                    ->color(fn (?string $state): string => match (strtolower(trim((string) $state))) {
+                        'completed', 'hoàn thành', 'đã hoàn thành' => 'success',
+                        'pending', 'processing', 'chờ xác nhận' => 'warning',
+                        'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'danger',
+                        default => 'gray',
+                    }),
 
                 TextColumn::make('payout_status')
                     ->label('Trạng thái hoàn')
@@ -68,27 +80,30 @@ class CashbackOrdersTable
                     }),
 
                 TextColumn::make('attribution_review')
-                    ->label('Đối soát')
+                    ->label('Cần đối soát')
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Cần xác minh' : '—')
-                    ->color(fn (bool $state): string => $state ? 'warning' : 'gray'),
+                    ->color(fn (bool $state): string => $state ? 'warning' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('has_clawback')
-                    ->label('Clawback')
+                    ->label('Truy thu')
                     ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'CLAWBACK' : '—')
-                    ->color(fn (bool $state): string => $state ? 'danger' : 'gray'),
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Có truy thu' : '—')
+                    ->color(fn (bool $state): string => $state ? 'danger' : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('net_commission_vnd')
-                    ->label('HH ròng')
+                    ->label('Hoa hồng ròng')
                     ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
                     ->alignEnd()
                     ->sortable(),
 
                 TextColumn::make('cashback_rate_percent')
-                    ->label('Tỷ lệ')
+                    ->label('Tỷ lệ hoàn')
                     ->formatStateUsing(fn (int $state): string => "{$state}%")
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('cashback_amount_vnd')
                     ->label('Tiền hoàn')
@@ -108,20 +123,23 @@ class CashbackOrdersTable
                 SelectFilter::make('payout_status')
                     ->label('Trạng thái hoàn')
                     ->options([
-                        CashbackOrder::PAYOUT_PENDING => 'Chờ duyệt (pending)',
-                        CashbackOrder::PAYOUT_READY => 'Chờ chốt kỳ (ready)',
-                        CashbackOrder::PAYOUT_UNLOCKED => 'Đã cộng ví (unlocked)',
-                        CashbackOrder::PAYOUT_CANCELLED => 'Đã hủy (cancelled)',
-                        CashbackOrder::PAYOUT_CLAWBACK => 'Truy thu (clawback)',
+                        CashbackOrder::PAYOUT_PENDING => 'Chờ duyệt',
+                        CashbackOrder::PAYOUT_READY => 'Chờ chốt kỳ',
+                        CashbackOrder::PAYOUT_UNLOCKED => 'Đã cộng ví',
+                        CashbackOrder::PAYOUT_CANCELLED => 'Đã hủy',
+                        CashbackOrder::PAYOUT_CLAWBACK => 'Truy thu',
                     ]),
 
                 TernaryFilter::make('attribution_review')->label('Cần đối soát người nhận'),
 
                 TernaryFilter::make('has_clawback')
-                    ->label('Cảnh báo Clawback')
-                    ->trueLabel('Chỉ đơn có Clawback')
-                    ->falseLabel('Không có Clawback'),
+                    ->label('Cảnh báo truy thu')
+                    ->trueLabel('Chỉ đơn có truy thu')
+                    ->falseLabel('Không có truy thu'),
             ])
+            ->emptyStateHeading('Chưa có đơn hoàn tiền nào')
+            ->emptyStateDescription('Đơn hàng sẽ xuất hiện tại đây sau khi bạn tải tệp báo cáo hoặc đồng bộ đơn từ mục Import & Đồng bộ đơn.')
+            ->emptyStateIcon(Heroicon::OutlinedShoppingBag)
             ->recordActions([
                 CashbackOrderResource::makeReviewAttributionAction(),
                 CashbackOrderResource::makeUnlockOrderAction(),
@@ -134,7 +152,7 @@ class CashbackOrdersTable
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('Chốt kỳ & Mở khóa tiền hàng loạt')
-                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" (ready) trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn khác sẽ tự động bỏ qua.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
+                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn ở trạng thái khác sẽ tự động bỏ qua.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
                     ->modalSubmitActionLabel('Xác nhận chốt kỳ')
                     ->schema([AdminStepUp::operationalPasswordField()])
                     ->deselectRecordsAfterCompletion()

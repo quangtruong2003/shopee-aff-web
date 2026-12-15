@@ -14,7 +14,6 @@ use App\Services\ShopeeAffiliateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class DealsController extends Controller
@@ -276,9 +275,9 @@ class DealsController extends Controller
             : ($activeCategory['keyword'] ?? '');
 
         $limit = match (true) {
-            $hasLocalFilters => 50,
-            $isProductGrid => 25,
-            default => 18,
+            $hasLocalFilters => $settings->effectiveDealsFilteredLimit(),
+            $isProductGrid => $settings->effectiveDealsPerPage(),
+            default => $settings->effectiveDealsCampaignsPerPage(),
         };
 
         $feed = [
@@ -297,9 +296,17 @@ class DealsController extends Controller
             'error' => null,
         ];
 
+        $isDefaultLanding = $tab === 'products'
+            && $keyword === ''
+            && $activeCategory === null
+            && $page === 1
+            && ! $hasLocalFilters
+            && $sortKey === '1'
+            && $shopId === 0;
         $browserNavigation = ! $request->boolean('partial')
             && ! $request->boolean('eager')
-            && $request->header('Sec-Fetch-Mode') === 'navigate';
+            && $request->header('Sec-Fetch-Mode') === 'navigate'
+            && ! $isDefaultLanding;
         $feedPending = $isConfigured && ($request->header('X-Deals-Shell') === '1' || $browserNavigation);
 
         if ($isConfigured) {
@@ -336,8 +343,12 @@ class DealsController extends Controller
                     );
                 }
 
-                if ($isProductGrid && $items !== [] && Schema::hasTable('product_seo_snapshots')) {
-                    $snapshots = ProductSeoSnapshot::query()->publiclyVisible()->whereIn('item_id', array_filter(array_column($items, 'item_id')))->get()->keyBy('item_id');
+                if ($isProductGrid && $items !== []) {
+                    $snapshots = ProductSeoSnapshot::query()
+                        ->publiclyVisible()
+                        ->whereIn('item_id', array_filter(array_column($items, 'item_id')))
+                        ->get()
+                        ->keyBy('item_id');
                     foreach ($items as &$item) {
                         $snapshot = $snapshots->get((string) ($item['item_id'] ?? ''));
                         $item['public_price_url'] = $snapshot && (string) $snapshot->shop_id === (string) ($item['shop_id'] ?? '') && ! empty($snapshot->price_points)
@@ -349,6 +360,21 @@ class DealsController extends Controller
 
                 $feed['items'] = $items;
                 $feed['count'] = count($items);
+
+                if ($isProductGrid && ! $request->boolean('partial') && $items !== []) {
+                    $seoItems = [];
+                    foreach (array_slice($items, 0, 12) as $dealItem) {
+                        if (! empty($dealItem['public_price_url']) && ! empty($dealItem['name'])) {
+                            $seoItems[] = [
+                                'name' => (string) $dealItem['name'],
+                                'url' => (string) $dealItem['public_price_url'],
+                            ];
+                        }
+                    }
+                    if ($seoItems !== []) {
+                        $request->attributes->set('seo.items', $seoItems);
+                    }
+                }
             }
         }
 

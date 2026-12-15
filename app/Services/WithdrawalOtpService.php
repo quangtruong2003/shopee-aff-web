@@ -51,7 +51,11 @@ class WithdrawalOtpService
         $payoutHash = $this->payoutHash($confirmation['bank'], $confirmation['number'], $confirmation['name'], $user->bank_changed_at?->timestamp);
         $destinationHash = hash_hmac('sha256', 'telegram:'.$user->telegram_id, $this->key());
 
-        $challenge = DB::transaction(function () use ($user, $confirmation, $otp, $sessionHash, $fingerprint, $payoutHash, $destinationHash, $channel): WithdrawalOtpChallenge {
+        $settings = AppSetting::current();
+        $resendCooldown = $settings->effectiveWithdrawalOtpResendCooldownSeconds();
+        $ttlMinutes = $settings->effectiveWithdrawalOtpTtlMinutes();
+
+        $challenge = DB::transaction(function () use ($user, $confirmation, $otp, $sessionHash, $fingerprint, $payoutHash, $destinationHash, $channel, $resendCooldown, $ttlMinutes): WithdrawalOtpChallenge {
             $existing = WithdrawalOtpChallenge::query()
                 ->where('user_id', $user->id)
                 ->where('idempotency_key', $confirmation['key'])
@@ -61,11 +65,11 @@ class WithdrawalOtpService
             if ($existing?->consumed_at !== null) {
                 throw ValidationException::withMessages(['otp' => 'Mã của lệnh này đã được sử dụng.']);
             }
-            if ($existing !== null && $existing->updated_at->diffInSeconds(now(), false) < self::RESEND_COOLDOWN_SECONDS) {
-                throw ValidationException::withMessages(['otp' => 'Vui lòng chờ 60 giây trước khi gửi lại mã.']);
+            if ($existing !== null && $existing->updated_at->diffInSeconds(now(), false) < $resendCooldown) {
+                throw ValidationException::withMessages(['otp' => "Vui lòng chờ {$resendCooldown} giây trước khi gửi lại mã."]);
             }
 
-            $expiresAt = now()->setTimestamp(min($confirmation['expires'], now()->addMinutes(self::TTL_MINUTES)->timestamp));
+            $expiresAt = now()->setTimestamp(min($confirmation['expires'], now()->addMinutes($ttlMinutes)->timestamp));
 
             $payload = [
                 'user_id' => (int) $user->id,
@@ -117,7 +121,7 @@ class WithdrawalOtpService
             'channel' => $channel,
             'masked_destination' => $maskedDestination,
             'expires_at' => $challenge->expires_at->timestamp,
-            'resend_after' => self::RESEND_COOLDOWN_SECONDS,
+            'resend_after' => $resendCooldown,
         ];
     }
 
@@ -226,7 +230,7 @@ class WithdrawalOtpService
                 throw new DomainException('Mã xác thực không hợp lệ hoặc đã được sử dụng.');
             }
 
-            if ($challenge->expires_at->lte(now()) || $challenge->attempts >= self::MAX_ATTEMPTS || ($email && (! $challenge->delivered_at || ! $challenge->email_verified_at?->equalTo($fresh->email_verified_at)))) {
+            if ($challenge->expires_at->lte(now()) || $challenge->attempts >= AppSetting::current()->effectiveWithdrawalOtpMaxAttempts() || ($email && (! $challenge->delivered_at || ! $challenge->email_verified_at?->equalTo($fresh->email_verified_at)))) {
                 throw new DomainException('Mã xác thực đã hết hạn. Vui lòng kiểm tra lại lệnh rút.');
             }
 

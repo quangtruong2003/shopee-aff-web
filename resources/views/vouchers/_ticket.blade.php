@@ -50,7 +50,7 @@
             @if ($validity)<span class="voucher-validity"><x-ui-icon name="clock" />{{ $validity }}</span>@endif
         </div>
         @if ($used !== null)
-            <div class="voucher-usage"><span>{{ $used >= 100 ? 'Đã hết lượt theo nguồn' : 'Đã sử dụng theo nguồn: '.number_format($used,0,',','.').'%' }}</span><progress max="100" value="{{ $used }}" aria-label="Tỷ lệ sử dụng theo nguồn"></progress></div>
+            <div class="voucher-usage"><span class="num-tabular">{{ $used >= 100 ? 'Đã hết lượt theo nguồn' : 'Đã sử dụng theo nguồn: '.number_format($used,0,',','.').'%' }}</span><progress max="100" value="{{ $used }}" aria-label="Tỷ lệ sử dụng theo nguồn"></progress></div>
         @endif
         @unless ($compact)
             <button type="button" class="voucher-terms-trigger" data-voucher-terms-open aria-haspopup="dialog" aria-controls="voucher-terms-dialog">Điều kiện <x-ui-icon name="chevron" /></button>
@@ -67,7 +67,7 @@
             @else<span class="voucher-disabled">{{ $stateLabel }}</span>@endif
         @else
             <span class="voucher-ticket-sub">{{ $noCodeRequired ? 'Không cần mã (theo nguồn)' : 'Chưa có thông tin mã' }}</span>
-            <a class="voucher-copy-btn btn btn-secondary" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer">Kiểm tra <x-ui-icon name="external" /></a>
+            <a class="voucher-copy-btn btn btn-secondary" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer nofollow" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
         @endif
     </div>
 </article>

@@ -223,7 +223,7 @@ class ShopeeProductMetadataService
      *   data: ?array<string, mixed>
      * }
      */
-    public function testDataApiConnection(string $sampleItemId = '1589295236', ?AppSetting $settings = null): array
+    public function testDataApiConnection(?string $sampleItemId = null, ?AppSetting $settings = null): array
     {
         $settings ??= AppSetting::current(fresh: true);
 
@@ -236,9 +236,9 @@ class ShopeeProductMetadataService
             ];
         }
 
-        $cleanItemId = preg_replace('/\D+/', '', $sampleItemId) ?? '';
+        $cleanItemId = preg_replace('/\D+/', '', (string) ($sampleItemId ?? '')) ?? '';
         if ($cleanItemId === '') {
-            $cleanItemId = '1589295236';
+            $cleanItemId = $settings->effectiveShopeeProbeItemId();
         }
 
         $result = $this->addLiveTag->getProductData($cleanItemId, $settings, bypassCache: true);
@@ -462,7 +462,7 @@ class ShopeeProductMetadataService
                 'estimated_commission_vnd' => null,
             ];
 
-            Cache::put($cacheKey, ['found' => true, 'data' => $data], 1800);
+            Cache::put($cacheKey, ['found' => true, 'data' => $data], $settings->effectiveShopeeOpenApiCacheTtlSeconds());
 
             return $data;
         } catch (Throwable) {

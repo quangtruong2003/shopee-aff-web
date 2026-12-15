@@ -581,6 +581,132 @@ class FrontendAndAuthTest extends TestCase
         $this->assertSame('Tên mới', $user->fresh()->name);
     }
 
+    public function test_auth_and_account_vietnamese_validation_and_edge_cases(): void
+    {
+        AppSetting::current()->update([
+            'support_url' => '',
+            'telegram_bot_username' => 'HoanTienBot',
+            'profile_reauth_required' => true,
+        ]);
+
+        // Forgot password falls back to contact route when support_url is empty string
+        $this->get(route('password.request'))
+            ->assertOk()
+            ->assertSee('href="'.route('seo.contact').'"', false);
+
+        // Register returns Vietnamese message when accept_terms is missing and exposes data-auth-field contract
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee('data-auth-field="accept_terms"', false)
+            ->assertSee('id="accept-terms-error"', false);
+
+        $fixturePass = str_repeat('a', 6).'12';
+
+        $this->postJson(route('register.store'), [
+            'document_id' => LegalDocument::current('terms')->id,
+            'name' => 'Nguyễn An',
+            'email' => 'an@example.test',
+            'password' => $fixturePass,
+            'password_confirmation' => $fixturePass,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.accept_terms.0', 'Vui lòng đồng ý với Điều khoản sử dụng để tiếp tục.');
+
+        // Profile bank validation uses Vietnamese messages and splits account name vs account number errors
+        $user = User::factory()->create(['available_balance' => 100000]);
+        $this->actingAs($user);
+        app(ProfileSecurity::class)->grant(request(), 'bank');
+
+        $this->putJson(route('profile.bank.update'), [
+            'bank_code' => 'VCB',
+            'bank_account_number' => '12345678',
+            'bank_account_name' => '123456',
+            'confirmed' => true,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('bank_account_name')
+            ->assertJsonMissingValidationErrors('bank_account_number');
+
+        // Pending Telegram link stays visible across repeated check refreshes until consumed
+        app(ProfileSecurity::class)->grant(request(), 'connections');
+        $linkUrl = $this->postJson(route('profile.telegram.link'))->assertOk()->json('telegram_url');
+        $this->get(route('profile.edit', ['section' => 'connections']))->assertOk()->assertSee($linkUrl, false);
+        $this->get(route('profile.edit', ['section' => 'connections', 'partial' => 1]))->assertOk()->assertSee($linkUrl, false);
+    }
+
+    public function test_telegram_only_user_linking_google_populates_verified_email_for_password_setup(): void
+    {
+        config([
+            'services.google.client_id' => 'test-google-id',
+            'services.google.client_secret' => 'test-google-secret',
+        ]);
+
+        $user = User::factory()->create([
+            'email' => null,
+            'email_verified_at' => null,
+            'password' => null,
+            'telegram_id' => 998877665,
+        ]);
+
+        $socialiteUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $socialiteUser->shouldReceive('getRaw')->andReturn(['email_verified' => true, 'picture' => 'https://lh3.googleusercontent.com/a/tg-linked']);
+        $socialiteUser->shouldReceive('getId')->andReturn('google-uid-tg-link');
+        $socialiteUser->shouldReceive('getEmail')->andReturn('tg.linked@example.com');
+        $socialiteUser->shouldReceive('getName')->andReturn('TG Linked');
+        $socialiteUser->shouldReceive('getNickname')->andReturn('tglinked');
+
+        $provider = Mockery::mock(SocialiteProvider::class);
+        $provider->shouldReceive('user')->once()->andReturn($socialiteUser);
+        Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
+
+        $this->actingAs($user);
+        $this->get(route('profile.edit', ['section' => 'connections']))->assertOk();
+        app(ProfileSecurity::class)->grant(request(), 'connections');
+        $this->withSession([
+            'profile.google_flow' => [
+                'user' => $user->id,
+                'mode' => 'link',
+                'expires' => now()->addMinutes(5)->timestamp,
+            ],
+        ])->get(route('auth.google.callback'))
+            ->assertRedirect(route('profile.edit', ['section' => 'connections']));
+
+        $fresh = $user->fresh();
+        $this->assertSame('google-uid-tg-link', $fresh->google_id);
+        $this->assertSame('tg.linked@example.com', $fresh->email);
+        $this->assertNotNull($fresh->email_verified_at);
+    }
+
+    public function test_withdrawal_detail_stages_and_withdraw_checklist_contracts(): void
+    {
+        $user = User::factory()->create(['available_balance' => 10000]);
+        $withdrawal = Withdrawal::create([
+            'user_id' => $user->id,
+            'amount_vnd' => 50000,
+            'fee_vnd' => 0,
+            'net_amount_vnd' => 50000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '0123456789',
+            'bank_account_name' => 'NGUYEN VAN AN',
+            'transfer_code' => 'RT9999999999',
+            'status' => Withdrawal::STATUS_REJECTED,
+            'admin_note' => 'Sai tên chủ tài khoản',
+            'processed_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('wallet.withdrawal', $withdrawal->id))
+            ->assertOk()
+            ->assertSee('data-detail-heading="Chi tiết yêu cầu rút tiền"', false)
+            ->assertSee('data-stage="failed"', false)
+            ->assertSee('aria-label="Hiện số tài khoản"', false);
+
+        $this->actingAs($user)
+            ->get(route('wallet.form'))
+            ->assertOk()
+            ->assertSee('Điều kiện rút tiền')
+            ->assertSee('withdrawal-checklist', false)
+            ->assertSee('Tạo link hoàn tiền');
+    }
+
     /**
      * @param  array<string, string>  $data
      */

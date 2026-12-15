@@ -132,13 +132,22 @@ class SocialAuthController extends Controller
             if (! $security->authorized($request, 'connections') || $currentUser->google_id) {
                 return redirect()->route('profile.edit', ['section' => 'connections'])->with('error', 'Không thể thay thế liên kết hiện tại.');
             }
-            $linked = DB::transaction(function () use ($currentUser, $googleId, $avatarUrl): bool {
+            $linked = DB::transaction(function () use ($currentUser, $googleId, $avatarUrl, $email, $verifiedEmail): bool {
                 $owner = User::query()->whereKey($currentUser->id)->lockForUpdate()->firstOrFail();
                 CanonicalAccount::assertActive($owner);
                 if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
                     return false;
                 }
-                $owner->update(['google_id' => $googleId, 'google_avatar_url' => $avatarUrl]);
+                $updates = ['google_id' => $googleId, 'google_avatar_url' => $avatarUrl];
+                $shouldVerifyEmail = false;
+                if ($owner->email === null && $verifiedEmail && $email !== null && ! User::query()->where('email', $email)->exists()) {
+                    $updates['email'] = $email;
+                    $shouldVerifyEmail = true;
+                }
+                $owner->update($updates);
+                if ($shouldVerifyEmail) {
+                    $owner->forceFill(['email_verified_at' => now()])->save();
+                }
 
                 return true;
             });
@@ -229,7 +238,14 @@ class SocialAuthController extends Controller
             $intent = Str::random(48);
             $request->session()->put('auth.telegram_payload', ['intent' => $intent, 'payload' => $payload]);
 
-            return response()->view('auth.telegram-confirm', ['name' => trim((string) ($payload['first_name'] ?? '').' '.(string) ($payload['last_name'] ?? '')), 'action' => route('auth.telegram.confirm'), 'intent' => $intent])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            return response()->view('auth.telegram-confirm', [
+                'appSetting' => AppSetting::current(),
+                'name' => trim((string) ($payload['first_name'] ?? '').' '.(string) ($payload['last_name'] ?? '')),
+                'username' => isset($payload['username']) && trim((string) $payload['username']) !== '' ? trim((string) $payload['username']) : null,
+                'isAuthenticated' => false,
+                'action' => route('auth.telegram.confirm'),
+                'intent' => $intent,
+            ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
         }
 
         $telegramId = (int) $payload['id'];
@@ -281,7 +297,13 @@ class SocialAuthController extends Controller
                 return redirect()->route('profile.edit')->with('error', 'Đăng xuất trước khi chuyển tài khoản.');
             }
 
-            return response()->view('auth.telegram-confirm', ['name' => $record->user->name, 'action' => route('auth.telegram.magic.confirm', ['token' => $token, 'to' => in_array($request->query('to'), ['wallet', 'orders'], true) ? $request->query('to') : null])])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            return response()->view('auth.telegram-confirm', [
+                'appSetting' => AppSetting::current(),
+                'name' => $record->user->name,
+                'username' => $record->user->telegram_username,
+                'isAuthenticated' => $request->user() !== null,
+                'action' => route('auth.telegram.magic.confirm', ['token' => $token, 'to' => in_array($request->query('to'), ['wallet', 'orders'], true) ? $request->query('to') : null]),
+            ])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
         }
 
         $challenge = $request->session()->get('profile.challenge');
@@ -377,7 +399,11 @@ class SocialAuthController extends Controller
 
     private function googleResult(string $scope, bool $verified): Response
     {
-        return response()->view('auth.google-verified', compact('scope', 'verified'))
+        return response()->view('auth.google-verified', [
+            'appSetting' => AppSetting::current(),
+            'scope' => $scope,
+            'verified' => $verified,
+        ])
             ->header('Cache-Control', 'private, no-store')
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }

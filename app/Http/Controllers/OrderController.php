@@ -16,7 +16,7 @@ class OrderController extends Controller
         $filters = $history->filters($request);
         $settings = AppSetting::current();
         $counts = $history->counts($user);
-        $orders = $history->groups($user, $filters)->paginate(10)->appends(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
+        $orders = $history->groups($user, $filters)->paginate($settings->effectiveOrdersPerPage())->appends(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
         $items = $history->items($user, $orders->pluck('order_id')->all());
         $data = [
             'appSetting' => $settings,
@@ -36,11 +36,24 @@ class OrderController extends Controller
 
     public function show(Request $request, OrderHistoryService $history): Response
     {
-        $data = $request->validate(['order_id' => ['required', 'string', 'max:64']]);
+        $data = $request->validate([
+            'order_id' => ['required', 'string', 'max:64'],
+        ], [
+            'order_id.required' => 'Vui lòng cung cấp mã đơn hàng.',
+            'order_id.string' => 'Mã đơn hàng không hợp lệ.',
+            'order_id.max' => 'Mã đơn hàng không hợp lệ.',
+        ]);
         $items = $history->items($request->user(), [$data['order_id']], true)->get($data['order_id']);
         abort_if(! $items || $items->isEmpty(), 404);
+        $settings = AppSetting::current();
 
-        return response()->view($request->ajax() ? 'orders._detail' : 'orders.show', ['orderId' => $data['order_id'], 'items' => $items, 'tabs' => OrderHistoryService::TABS, 'supportUrl' => AppSetting::current()->support_url])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        return response()->view($request->ajax() ? 'orders._detail' : 'orders.show', [
+            'appSetting' => $settings,
+            'orderId' => $data['order_id'],
+            'items' => $items,
+            'tabs' => OrderHistoryService::TABS,
+            'supportUrl' => $settings->support_url,
+        ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     public function export(Request $request, OrderHistoryService $history): StreamedResponse

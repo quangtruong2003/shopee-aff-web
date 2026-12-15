@@ -19,11 +19,11 @@ class AccountMergeRequestResource extends Resource
 {
     protected static ?string $model = AccountMergeRequest::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & quyền riêng tư';
+    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Hợp nhất tài khoản';
 

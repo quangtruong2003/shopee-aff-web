@@ -156,8 +156,9 @@ class ShopeeAffiliateService
             return [...$direct, 'was_short_link' => false];
         }
 
-        $maxHops = (int) config('shopee.max_redirect_hops', 8);
-        $timeout = (int) config('shopee.resolve_timeout_seconds', 8);
+        $settings = AppSetting::current();
+        $maxHops = $settings->effectiveShopeeMaxRedirectHops();
+        $timeout = $settings->effectiveShopeeResolveTimeoutSeconds();
 
         for ($hop = 0; $hop < $maxHops; $hop++) {
             try {
@@ -329,11 +330,13 @@ class ShopeeAffiliateService
             $path = $parts['path'] ?? '/';
             $cleanUrl = "https://{$storefront}{$path}";
 
+            $settings = AppSetting::current();
             $sub1 = $user !== null ? $user->attribution_code : 'guest';
-            $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: 'cb';
-            $sub3 = in_array($source, [ConvertedLink::SOURCE_WEB, ConvertedLink::SOURCE_TELEGRAM], true)
-                ? $source
-                : ConvertedLink::SOURCE_WEB;
+            $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign();
+            $sub3 = match ($source) {
+                ConvertedLink::SOURCE_TELEGRAM => ConvertedLink::SOURCE_TELEGRAM,
+                default => $settings->effectiveDefaultSub3Source(),
+            };
             $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
 
             $redirBase = $this->countries[$country]['redir'];
@@ -374,10 +377,10 @@ class ShopeeAffiliateService
     public function resolveActiveAffiliateAccount(?string $fallbackAffiliateId = null): array
     {
         $activeAccount = AffiliateAccount::active();
-        $envAffiliateId = trim((string) config('shopee.affiliate_id', ''));
+        $configuredFallback = AppSetting::current()->effectiveShopeeFallbackAffiliateId();
 
         $affiliateId = $activeAccount?->affiliate_id
-            ?? ($envAffiliateId !== '' ? $envAffiliateId : $fallbackAffiliateId);
+            ?? ($configuredFallback ?? $fallbackAffiliateId);
 
         return [
             'account' => $activeAccount,
@@ -420,11 +423,15 @@ class ShopeeAffiliateService
             ? $source
             : ConvertedLink::SOURCE_WEB;
 
+        $settings = AppSetting::current();
+
         $sub1 = $user !== null ? $user->attribution_code : 'guest';
         $sub2 = $campaign !== null && trim($campaign) !== ''
             ? trim($campaign)
-            : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: 'cb');
-        $sub3 = $safeSource;
+            : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
+        $sub3 = $safeSource === ConvertedLink::SOURCE_WEB
+            ? $settings->effectiveDefaultSub3Source()
+            : $safeSource;
         $sub5Val = trim((string) ($sub5 ?? ''));
 
         // Fail fast before outbound HTTP redirect resolution.
@@ -433,7 +440,6 @@ class ShopeeAffiliateService
         $extractedUrl = $this->extractUrl($input);
         $resolved = $this->resolveUrl($extractedUrl);
 
-        $settings = AppSetting::current();
         $rateSnapshot = $user !== null
             ? $user->effectiveCashbackRate($settings)
             : (int) $settings->default_cashback_rate;

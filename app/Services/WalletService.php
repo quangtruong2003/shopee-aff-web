@@ -250,7 +250,7 @@ class WalletService
             return true;
         });
 
-        if ($unlocked && $notifyTelegram && $telegramNotification !== null) {
+        if ($unlocked && $notifyTelegram && $telegramNotification !== null && AppSetting::current()->shouldTelegramNotifyUserUnlock()) {
             $amtFmt = number_format($telegramNotification['amount'], 0, ',', '.');
             $availFmt = number_format($telegramNotification['available'], 0, ',', '.');
             $orderIdEsc = htmlspecialchars((string) $telegramNotification['order_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -497,9 +497,10 @@ class WalletService
                 return $e;
             }
 
+            $prefix = $settings->sanitizedTransferPrefix();
             $withdrawal = null;
             for ($attempt = 0; $attempt < 10; $attempt++) {
-                $transferCode = 'RT'.random_int(1000000000, 9999999999);
+                $transferCode = $prefix.random_int(1000000000, 9999999999);
                 try {
                     $withdrawal = DB::transaction(fn (): Withdrawal => Withdrawal::create([
                         'user_id' => $lockedUser->id,
@@ -596,7 +597,7 @@ class WalletService
             return $locked->fresh('user');
         });
 
-        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id) {
+        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id && AppSetting::current()->shouldTelegramNotifyUserWithdrawal()) {
             $netFmt = number_format((int) $processed->net_amount_vnd, 0, ',', '.');
             $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bankEsc = htmlspecialchars($processed->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -656,7 +657,7 @@ class WalletService
             return $locked->fresh('user');
         });
 
-        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id) {
+        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id && AppSetting::current()->shouldTelegramNotifyUserWithdrawal()) {
             $amtFmt = number_format((int) $processed->amount_vnd, 0, ',', '.');
             $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $reasonEsc = htmlspecialchars($cleanReason, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -676,7 +677,7 @@ class WalletService
     private function notifyUserNewWithdrawal(Withdrawal $withdrawal): void
     {
         $withdrawal->loadMissing('user');
-        if (! $withdrawal->user?->telegram_id) {
+        if (! $withdrawal->user?->telegram_id || ! AppSetting::current()->shouldTelegramNotifyUserWithdrawal()) {
             return;
         }
 
@@ -706,6 +707,10 @@ class WalletService
             'warning',
             route('filament.admin.resources.withdrawals.view', ['record' => $withdrawal]),
         );
+
+        if (! AppSetting::current()->shouldTelegramNotifyAdminWithdrawal()) {
+            return;
+        }
 
         $admins = User::query()
             ->where('is_admin', true)

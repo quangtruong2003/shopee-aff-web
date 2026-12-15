@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
+use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
@@ -11,12 +12,21 @@ use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
+use App\Services\AdminNavigationBadgeService;
+use BackedEnum;
 use Filament\Pages\Dashboard;
+use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Url;
 
 class OperationsDashboard extends Dashboard
 {
     protected static ?string $slug = 'dashboard';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
+
+    protected static ?string $navigationLabel = 'Tổng quan';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $title = 'Tổng quan vận hành';
 
@@ -24,6 +34,11 @@ class OperationsDashboard extends Dashboard
 
     #[Url(except: '30')]
     public string $days = '30';
+
+    public function getSubheading(): ?string
+    {
+        return 'Theo dõi dòng tiền hoàn, hàng chờ rút tiền, cảnh báo truy thu và trạng thái các dịch vụ tích hợp.';
+    }
 
     protected function getViewData(): array
     {
@@ -59,6 +74,10 @@ class OperationsDashboard extends Dashboard
             ->limit(6)
             ->get(['id', 'transfer_code', 'amount_vnd', 'net_amount_vnd', 'created_at']);
 
+        $badges = app(AdminNavigationBadgeService::class);
+        $readyOrdersCount = $badges->readyCashbackOrdersCount();
+        $openPrivacyCount = $badges->openPrivacyRequestsCount();
+
         return [
             'range' => (string) $days,
             'series' => $series,
@@ -72,12 +91,18 @@ class OperationsDashboard extends Dashboard
             ]),
             'clawbacks' => CashbackOrder::query()->where('has_clawback', true)->count(),
             'clawbackUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['has_clawback' => ['value' => '1']]]),
+            'readyOrdersCount' => $readyOrdersCount,
+            'readyOrdersUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['payout_status' => ['value' => CashbackOrder::PAYOUT_READY]]]),
+            'openPrivacyCount' => $openPrivacyCount,
+            'privacyUrl' => PrivacyRequestResource::getUrl('index'),
             'linkCount' => ConvertedLink::query()->where('created_at', '>=', $start)->where('created_at', '<', $end)->count(),
             'linksUrl' => ConvertedLinkResource::getUrl('index'),
             'importUrl' => ImportShopeeReport::getUrl(),
             'lastImport' => ImportBatch::query()->latest('id')->value('created_at'),
             'telegramReady' => $settings->effectiveTelegramBotToken() !== '',
             'telegramUrl' => ManageSettings::getUrl(['section' => 'telegram']),
+            'shopeeApiReady' => $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured(),
+            'shopeeUrl' => ManageSettings::getUrl(['section' => 'shopee']),
         ];
     }
 }

@@ -19,7 +19,7 @@ class ProductSeoSnapshot extends Model
 
     public function scopePubliclyVisible(Builder $query): Builder
     {
-        return $query->where('observed_at', '>=', now()->subDays(7));
+        return $query->where('observed_at', '>=', now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()));
     }
 
     public static function hasValidHistory(array $points): bool
@@ -43,7 +43,8 @@ class ProductSeoSnapshot extends Model
         $identity = preg_match('/^[1-9][0-9]{4,19}$/D', (string) $this->item_id) && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $this->shop_id);
         $name = mb_strlen(trim((string) $this->name)) >= 5;
         $history = self::hasValidHistory($points);
-        $fresh = $this->observed_at && $this->observed_at->betweenIncluded(now()->subDays(7), now());
+        $freshnessDays = AppSetting::current()->effectiveSeoProductFreshnessDays();
+        $fresh = $this->observed_at && $this->observed_at->betweenIncluded(now()->subDays($freshnessDays), now());
         $recent = $history && max(array_keys($points)) >= now()->subDays(90)->toDateString();
 
         return ($identity ? 20 : 0) + ($name ? 20 : 0) + ($history ? 30 : 0) + ($fresh ? 20 : 0) + ($recent ? 10 : 0);
@@ -55,7 +56,7 @@ class ProductSeoSnapshot extends Model
             && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $this->shop_id)
             && mb_strlen(trim((string) $this->name)) >= 5
             && self::hasValidHistory($this->price_points ?? [])
-            && $this->observed_at?->betweenIncluded(now()->subDays(7), now())
+            && $this->observed_at?->betweenIncluded(now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()), now())
             && $this->qualityScore() >= 80;
     }
 

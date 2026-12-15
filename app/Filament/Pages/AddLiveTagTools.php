@@ -15,17 +15,30 @@ class AddLiveTagTools extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSparkles;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
+    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
 
     protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Công cụ AddLiveTag';
 
-    protected static ?string $title = 'Công cụ AddLiveTag (Thị trường · Giỏ Live · Batch)';
+    protected static ?string $title = 'Công cụ AddLiveTag';
 
     protected static ?string $slug = 'addlivetag-tools';
 
     protected string $view = 'filament.pages.addlivetag-tools';
+
+    public function getSubheading(): ?string
+    {
+        return 'Nghiên cứu thị trường Shopee theo từ khóa, gợi ý sản phẩm gắn giỏ Shopee Live và tra cứu tạo link hàng loạt tối đa 100 sản phẩm.';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Affiliate & Công cụ',
+            $this->getTitle(),
+        ];
+    }
 
     public static function canAccess(): bool
     {
@@ -100,6 +113,8 @@ class AddLiveTagTools extends Page
 
     public function setTab(string $tab): void
     {
+        abort_unless(static::canAccess(), 403);
+
         if (in_array($tab, ['market', 'live', 'batch'], true)) {
             $this->activeTab = $tab;
         }
@@ -107,8 +122,10 @@ class AddLiveTagTools extends Page
 
     public function runMarketSearch(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->activeTab = 'market';
-        $q = trim($this->marketQuery);
+        $q = mb_substr(trim($this->marketQuery), 0, 200);
         if ($q === '') {
             Notification::make()
                 ->title('Vui lòng nhập từ khóa phân tích')
@@ -118,13 +135,16 @@ class AddLiveTagTools extends Page
             return;
         }
 
+        $allowedSorts = ['revenue_all', 'revenue_30d', 'sales', 'sold_30d', 'comm_rate', 'growth', 'rating_star', 'price'];
+        $sort = in_array($this->marketSort, $allowedSorts, true) ? $this->marketSort : 'revenue_all';
+
         $res = app(AddLiveTagClient::class)->searchMarket($q, [
-            'sort' => $this->marketSort,
-            'price_min' => $this->marketPriceMin,
-            'price_max' => $this->marketPriceMax,
-            'commission_min' => $this->marketCommMin,
-            'sales_min' => $this->marketSalesMin,
-            'limit' => $this->marketLimit,
+            'sort' => $sort,
+            'price_min' => $this->marketPriceMin !== null ? max(0, $this->marketPriceMin) : null,
+            'price_max' => $this->marketPriceMax !== null ? max(0, $this->marketPriceMax) : null,
+            'commission_min' => $this->marketCommMin !== null ? max(0.0, min(80.0, $this->marketCommMin)) : null,
+            'sales_min' => $this->marketSalesMin !== null ? max(0, $this->marketSalesMin) : null,
+            'limit' => max(1, min(100, $this->marketLimit)),
             'include_gifts' => $this->marketIncludeGifts,
         ]);
 
@@ -144,16 +164,20 @@ class AddLiveTagTools extends Page
 
     public function runLiveCartSuggest(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->activeTab = 'live';
+        $mode = in_array($this->liveMode, ['hot', 'rising', 'commission'], true) ? $this->liveMode : 'hot';
+
         $res = app(AddLiveTagClient::class)->suggestLiveCart([
-            'mode' => $this->liveMode,
-            'q' => $this->liveQuery,
-            'price_min' => $this->livePriceMin,
-            'price_max' => $this->livePriceMax,
-            'commission_min' => $this->liveCommMin,
-            'sales_min' => $this->liveSalesMin,
-            'limit' => $this->liveLimit,
-            'max_per_shop' => $this->liveMaxPerShop,
+            'mode' => $mode,
+            'q' => mb_substr(trim($this->liveQuery), 0, 200),
+            'price_min' => $this->livePriceMin !== null ? max(0, $this->livePriceMin) : null,
+            'price_max' => $this->livePriceMax !== null ? max(0, $this->livePriceMax) : null,
+            'commission_min' => $this->liveCommMin !== null ? max(0.0, min(80.0, $this->liveCommMin)) : null,
+            'sales_min' => $this->liveSalesMin !== null ? max(0, $this->liveSalesMin) : null,
+            'limit' => max(1, min(200, $this->liveLimit)),
+            'max_per_shop' => max(1, min(20, $this->liveMaxPerShop)),
         ]);
 
         if (! $res['ok']) {
@@ -172,9 +196,11 @@ class AddLiveTagTools extends Page
 
     public function runBatchLookup(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->activeTab = 'batch';
         $lines = preg_split('/[\r\n,;]+/', trim($this->batchInput)) ?: [];
-        $items = array_values(array_filter(array_map('trim', $lines)));
+        $items = array_slice(array_values(array_filter(array_map('trim', $lines))), 0, 100);
 
         if ($items === []) {
             Notification::make()
@@ -204,10 +230,10 @@ class AddLiveTagTools extends Page
         }
 
         if (trim($this->batchSub1) !== '') {
-            $options['sub1'] = trim($this->batchSub1);
+            $options['sub1'] = mb_substr(trim($this->batchSub1), 0, 50);
         }
         if (trim($this->batchSub2) !== '') {
-            $options['sub2'] = trim($this->batchSub2);
+            $options['sub2'] = mb_substr(trim($this->batchSub2), 0, 50);
         }
 
         $client = app(AddLiveTagClient::class);
@@ -242,6 +268,7 @@ class AddLiveTagTools extends Page
 
     public function retryBatchPending(): void
     {
+        abort_unless(static::canAccess(), 403);
         if (! is_array($this->batchResult['products'] ?? null)) {
             Notification::make()
                 ->title('Chưa có batch nào để thử lại.')

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\WalletTransaction;
@@ -106,10 +107,11 @@ class WalletHistoryService
 
     public function history(User $user, array $filters): array
     {
+        $perPage = AppSetting::current()->effectiveWalletPerPage();
         $query = $this->query($user, $filters);
         $params = array_filter($filters, fn ($v) => $v !== null && $v !== '');
         if ($filters['tab'] === 'withdrawals') {
-            return ['withdrawals' => $query->latest('id')->paginate(10, ['*'], 'withdrawal_page')->appends($params)];
+            return ['withdrawals' => $query->latest('id')->paginate($perPage, ['*'], 'withdrawal_page')->appends($params)];
         }
         if ($filters['bucket'] === 'all') {
             $pairs = $this->pairs($query);
@@ -117,7 +119,7 @@ class WalletHistoryService
             $query->where(fn (Builder $q) => $q->whereNull('operation_id')->orWhereNotIn('operation_id', (clone $pairs)->select('operation_id'))->orWhereIn('id', (clone $pairs)->select([])->selectRaw('MAX(id)')))
                 ->whereNotIn('id', $legacy->select([])->selectRaw('MIN(id)'));
         }
-        $transactions = $query->latest('id')->paginate(10, ['*'], 'ledger_page')->appends($params);
+        $transactions = $query->latest('id')->paginate($perPage, ['*'], 'ledger_page')->appends($params);
         $pairIds = $filters['bucket'] === 'all' ? $this->pairs($this->query($user, $filters))->whereIn('operation_id', $transactions->getCollection()->pluck('operation_id')->filter()->all())->pluck('operation_id')->all() : [];
         $legacyIds = $filters['bucket'] === 'all' ? $this->legacyPairs($this->query($user, $filters))->havingRaw('MAX(id) IN ('.implode(',', array_fill(0, max(1, $transactions->count()), '?')).')', $transactions->count() ? $transactions->getCollection()->modelKeys() : [0])->get()->pluck('last_id')->map(fn ($id) => (int) $id)->all() : [];
         $refs = $this->references($user, $transactions->getCollection());

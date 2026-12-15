@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Rút tiền')
+@section('title', 'Rút tiền | ' . ($appSetting->brand_name ?: config('app.name')))
 @section('content')
 @php
     $available = max(0, $eligibility['available_balance']);
@@ -7,7 +7,18 @@
     $fee = $eligibility['fee_vnd'];
     $money = static fn (int $amount) => number_format($amount, 0, ',', '.').' ₫';
     $bankUrl = route('profile.edit', ['section' => 'bank']);
+    $connectionsUrl = route('profile.edit', ['section' => 'connections']);
+    $supportUrl = trim((string) ($appSetting->support_url ?? ''));
     $canWithdraw = $eligibility['can_withdraw'] && $user->hasBankInfo() && !$user->bankInCooldown() && $methods !== [];
+    $balanceReady = $eligibility['available_balance'] >= $minimum && ($eligibility['available_balance'] - $fee) > 0;
+    $bankReady = $user->hasBankInfo() && !$user->bankInCooldown();
+    $verifyReady = !$eligibility['needs_verification'] && $methods !== [];
+    $quickAmounts = [];
+    foreach (['Tối thiểu' => $minimum, '50%' => intdiv($available, 2), 'Tất cả' => $available] as $label => $value) {
+        if ($value >= $minimum && ! in_array($value, $quickAmounts, true)) {
+            $quickAmounts[$label] = $value;
+        }
+    }
 @endphp
 <div class="account-screen sp-account-page withdrawal-page" data-withdrawal data-user-id="{{ $user->id }}" data-preview-url="{{ route('wallet.preview') }}" data-otp-url="{{ route('wallet.withdraw.otp') }}" data-submit-url="{{ route('wallet.withdraw') }}" data-status-url="{{ route('wallet.status') }}" data-google-status-url="{{ route('wallet.withdraw.google.status', ['key' => 'KEY']) }}">
     <header class="withdrawal-heading">
@@ -26,30 +37,92 @@
                 @if(!\App\Services\TelegramRuntime::withdrawalAvailable())
                     <p>Chức năng tạo lệnh rút đang bảo trì. Bạn vẫn có thể kiểm tra số dư và trạng thái các lệnh đã gửi.</p>
                     <a class="btn btn-secondary" href="{{ route('wallet.index') }}">Xem ví tiền</a>
-                @elseif($eligibility['needs_verification'])
-                    <p>Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
-                    <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Liên kết tài khoản</a>
-                @elseif($eligibility['is_locked'])
-                    <p>Tài khoản đang tạm khóa chức năng rút tiền.</p>
-                @elseif($eligibility['has_pending_withdrawal'])
-                    <p>Lệnh rút gần nhất đang chờ xử lý.</p>
-                    <a class="btn btn-secondary" href="{{ route('wallet.index', ['tab' => 'withdrawals']) }}">Xem lệnh rút</a>
-                @elseif(!$user->hasBankInfo())
-                    <p>Thêm tài khoản ngân hàng nhận tiền để tiếp tục.</p>
-                    <a class="btn btn-secondary" href="{{ $bankUrl }}">Thêm tài khoản ngân hàng</a>
-                @elseif($user->bankInCooldown())
-                    <p>Tài khoản nhận tiền mới sẽ khả dụng từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</p>
-                    <a class="text-link" href="{{ $bankUrl }}">Xem tài khoản nhận tiền</a>
-                @elseif($methods === [])
-                    @if(\App\Services\TelegramRuntime::emailRequired())
-                        <p>Cần email đã xác minh để nhận OTP rút tiền.</p>
-                        <a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email</a>
-                    @else
-                        <p>Thêm một phương thức xác minh danh tính để tiếp tục.</p>
-                        <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Quản lý phương thức xác minh</a>
-                    @endif
                 @else
-                    <p>Số dư khả dụng cần đạt {{ $money($minimum) }} để tạo lệnh rút.</p>
+                <p class="field-hint">Hoàn tất các điều kiện bên dưới để gửi yêu cầu rút tiền về ngân hàng.</p>
+                <ul class="withdrawal-checklist">
+                    @if($eligibility['is_locked'])
+                        <li data-ready="blocked">
+                            <span class="withdrawal-check-icon"><x-ui-icon name="alert" /></span>
+                            <div class="withdrawal-check-body">
+                                <strong>Trạng thái tài khoản</strong>
+                                <p class="field-hint">Tài khoản đang tạm khóa chức năng rút tiền.</p>
+                                @if($supportUrl !== '')
+                                    <a class="btn btn-secondary" href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Liên hệ hỗ trợ <x-ui-icon name="external" /></a>
+                                @else
+                                    <a class="btn btn-secondary" href="{{ route('seo.contact') }}">Liên hệ hỗ trợ <x-ui-icon name="arrow" /></a>
+                                @endif
+                            </div>
+                        </li>
+                    @endif
+                    @if($eligibility['has_pending_withdrawal'])
+                        <li data-ready="pending">
+                            <span class="withdrawal-check-icon"><x-ui-icon name="clock" /></span>
+                            <div class="withdrawal-check-body">
+                                <strong>Lệnh rút đang chờ xử lý</strong>
+                                <p class="field-hint">Bạn đang có lệnh rút chờ duyệt. Vui lòng đợi xử lý xong trước khi tạo lệnh mới.</p>
+                                <a class="btn btn-secondary" href="{{ route('wallet.index', ['tab' => 'withdrawals']) }}">Xem lệnh rút</a>
+                            </div>
+                        </li>
+                    @endif
+                    <li data-ready="{{ $balanceReady ? 'true' : 'pending' }}">
+                        <span class="withdrawal-check-icon"><x-ui-icon :name="$balanceReady ? 'check' : 'wallet'" /></span>
+                        <div class="withdrawal-check-body">
+                            <strong>Số dư khả dụng từ {{ $money($minimum) }}</strong>
+                            @if($balanceReady)
+                                <p class="field-hint">Đủ điều kiện ({{ $money($eligibility['available_balance']) }}).</p>
+                            @elseif($eligibility['available_balance'] < 0)
+                                <p class="field-hint">Số dư đang âm ({{ $money($eligibility['available_balance']) }}) do bù trừ hoàn tiền.</p>
+                                <a class="btn btn-secondary" href="{{ route('wallet.index', ['type' => 'clawback_deduct']) }}">Xem giao dịch thu hồi</a>
+                            @else
+                                <p class="field-hint">Số dư khả dụng cần đạt {{ $money($minimum) }} (còn thiếu {{ $money($eligibility['shortfall_vnd']) }}).</p>
+                                <div class="inline-actions">
+                                    <a class="btn btn-primary" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
+                                    <a class="btn btn-secondary" href="{{ route('orders.index') }}">Xem đơn hàng</a>
+                                </div>
+                            @endif
+                        </div>
+                    </li>
+                    <li data-ready="{{ $bankReady ? 'true' : 'pending' }}">
+                        <span class="withdrawal-check-icon"><x-ui-icon :name="$bankReady ? 'check' : 'bank'" /></span>
+                        <div class="withdrawal-check-body">
+                            <strong>Tài khoản ngân hàng nhận tiền</strong>
+                            @if($bankReady)
+                                <p class="field-hint">{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }} · {{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p>
+                            @elseif(!$user->hasBankInfo())
+                                <p class="field-hint">Thêm tài khoản ngân hàng nhận tiền để tiếp tục.</p>
+                                <a class="btn btn-secondary" href="{{ $bankUrl }}">Thêm tài khoản ngân hàng</a>
+                            @else
+                                <p class="field-hint">Tài khoản nhận tiền mới sẽ khả dụng từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</p>
+                                <a class="btn btn-secondary" href="{{ $bankUrl }}">Xem tài khoản nhận tiền</a>
+                            @endif
+                        </div>
+                    </li>
+                    <li data-ready="{{ $verifyReady ? 'true' : 'pending' }}">
+                        <span class="withdrawal-check-icon"><x-ui-icon :name="$verifyReady ? 'check' : 'shield'" /></span>
+                        <div class="withdrawal-check-body">
+                            @if(\App\Services\TelegramRuntime::emailRequired())
+                                <strong>Xác minh email nhận OTP rút tiền</strong>
+                                @if($verifyReady)
+                                    <p class="field-hint">Email đã sẵn sàng nhận mã xác thực khi gửi lệnh rút.</p>
+                                @else
+                                    <p class="field-hint">Cần email đã xác minh để nhận OTP rút tiền.</p>
+                                    <a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email</a>
+                                @endif
+                            @else
+                                <strong>Phương thức xác minh (Google hoặc Telegram)</strong>
+                                @if($verifyReady)
+                                    <p class="field-hint">Đã sẵn sàng xác minh khi gửi lệnh rút.</p>
+                                @elseif($eligibility['needs_verification'])
+                                    <p class="field-hint">Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
+                                    <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Liên kết tài khoản</a>
+                                @else
+                                    <p class="field-hint">Thêm một phương thức xác minh danh tính để tiếp tục.</p>
+                                    <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Quản lý phương thức xác minh</a>
+                                @endif
+                            @endif
+                        </div>
+                    </li>
+                </ul>
                 @endif
             @else
                 <form id="withdrawForm" method="POST" action="{{ route('wallet.preview') }}" class="commerce-form withdrawal-step" data-min-vnd="{{ $minimum }}" data-available-vnd="{{ $available }}" data-fee-vnd="{{ $fee }}">
@@ -63,11 +136,13 @@
                         </div>
                         <p id="withdrawAmountHint" class="field-hint">Tối thiểu {{ $money($minimum) }}</p>
                         <p id="withdrawAmountError" data-amount-error class="account-form-error" role="alert" hidden></p>
-                        <div class="wallet-quick-amounts">
-                            @foreach(['Tối thiểu' => $minimum, '50%' => intdiv($available, 2), 'Tất cả' => $available] as $label => $value)
-                                @if($value >= $minimum)<button type="button" class="btn btn-secondary" data-fill-amount="{{ $value }}">{{ $label }}</button>@endif
-                            @endforeach
-                        </div>
+                        @if(count($quickAmounts) > 0)
+                            <div class="wallet-quick-amounts">
+                                @foreach($quickAmounts as $label => $value)
+                                    <button type="button" class="btn btn-secondary" data-fill-amount="{{ $value }}">{{ $label }}</button>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                     <div class="withdrawal-destination">
                         <div>
@@ -82,6 +157,7 @@
                 </form>
                 <section class="withdrawal-step" data-withdrawal-review hidden>
                     <h2 data-review-heading tabindex="-1">Xác minh lệnh rút</h2>
+                    <p class="withdraw-expiry" data-withdraw-countdown hidden></p>
                     <dl class="withdrawal-review-details">
                         <div><dt>Số tiền rút</dt><dd class="num-tabular" data-review="amount"></dd></div>
                         <div><dt>Ngân hàng</dt><dd data-review="bank"></dd></div>

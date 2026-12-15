@@ -9,7 +9,9 @@ use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Controllers\AdminRecordSearchController;
 use App\Http\Controllers\ShopeeWorkerConsoleController;
 use App\Http\Middleware\AdminSessionSecurity;
+use App\Models\AppSetting;
 use App\Support\PublicAsset;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -19,6 +21,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -27,6 +30,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Throwable;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -36,13 +40,21 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->brandName('Shopee Cashback Admin')
+            ->brandName(fn (): string => self::resolveBrandName())
             ->brandLogo(fn () => view('filament.brand-logo'))
             ->brandLogoHeight('2.25rem')
-            ->favicon(PublicAsset::url('favicon.svg'))
+            ->favicon(fn (): string => self::resolveFaviconUrl())
+            ->font(
+                'Be Vietnam Pro',
+                url: fn (): ?string => self::localBeVietnamProUrl(),
+                provider: LocalFontProvider::class,
+            )
             ->authGuard('admin')
             ->strictAuthorization()
             ->login(AdminLogin::class)
+            ->sidebarCollapsibleOnDesktop()
+            ->breadcrumbs(true, hasNavigationHierarchy: true)
+            ->unsavedChangesAlerts()
             ->routes(function (): void {
                 Route::prefix('passkeys/login')->name('passkeys.')->middleware('throttle:10,1,admin-passkey-login')->group(function (): void {
                     Route::post('options', [AdminPasskeyController::class, 'loginOptions'])->block(10, 10)->name('login-options');
@@ -67,26 +79,40 @@ class AdminPanelProvider extends PanelProvider
                     Route::delete('{key}', [AdminPasskeyController::class, 'revoke'])->whereNumber('key')->name('revoke');
                 });
             })
-            ->colors([
-                'primary' => Color::hex('#d13d22'),
+            ->colors(fn (): array => [
+                'primary' => Color::hex(self::resolvePrimaryHex()),
             ])
             ->assets([
                 Css::make('admin-panel', PublicAsset::url('filament-admin.css'))
                     ->html(fn (): string => e(PublicAsset::url('filament-admin.css'))),
             ])
             ->databaseNotifications()
-            ->databaseNotificationsPollingInterval('15s')
+            ->databaseNotificationsPollingInterval(fn (): ?string => self::resolveNotificationPollingInterval())
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
             ->navigationGroups([
-                'Hoàn tiền & Đơn hàng',
-                'Tài chính',
-                'Thành viên',
-                'Affiliate & Dữ liệu',
-                'Nội dung',
-                'SEO & Phân tích',
-                'Pháp lý & quyền riêng tư',
-                NavigationGroup::make('Cài đặt hệ thống')->collapsed(),
+                NavigationGroup::make('Đơn hàng & Hoàn tiền')
+                    ->icon(Heroicon::OutlinedShoppingBag)
+                    ->collapsible(true),
+                NavigationGroup::make('Tài chính & Thành viên')
+                    ->icon(Heroicon::OutlinedBanknotes)
+                    ->collapsible(true),
+                NavigationGroup::make('Affiliate & Công cụ')
+                    ->icon(Heroicon::OutlinedLink)
+                    ->collapsed(),
+                NavigationGroup::make('Nội dung & Blog')
+                    ->icon(Heroicon::OutlinedNewspaper)
+                    ->collapsed(),
+                NavigationGroup::make('SEO & Tăng trưởng')
+                    ->icon(Heroicon::OutlinedChartBar)
+                    ->collapsed(),
+                NavigationGroup::make('Pháp lý & Riêng tư')
+                    ->icon(Heroicon::OutlinedScale)
+                    ->collapsed(),
+                NavigationGroup::make('Cài đặt & Hệ thống')
+                    ->icon(Heroicon::OutlinedCog6Tooth)
+                    ->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -106,5 +132,91 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
                 AdminSessionSecurity::class,
             ], isPersistent: true);
+    }
+
+    private static function resolveBrandName(): string
+    {
+        return self::safeSetting(static function (AppSetting $setting): string {
+            $name = trim((string) $setting->brand_name);
+
+            return $name !== '' ? $name.' Admin' : 'Shopee Cashback Admin';
+        }, 'Shopee Cashback Admin');
+    }
+
+    private static function resolveFaviconUrl(): string
+    {
+        $fallback = PublicAsset::url('favicon.svg');
+
+        return self::safeSetting(static function (AppSetting $setting) use ($fallback): string {
+            if (method_exists($setting, 'effectiveBrandFaviconUrl')) {
+                $url = trim((string) $setting->effectiveBrandFaviconUrl());
+                if ($url === '' || $url === AppSetting::DEFAULT_FAVICON_URL) {
+                    return $fallback;
+                }
+
+                return $url;
+            }
+
+            return $fallback;
+        }, $fallback);
+    }
+
+    private static function resolvePrimaryHex(): string
+    {
+        return self::safeSetting(static function (AppSetting $setting): string {
+            if (method_exists($setting, 'effectiveBrandPrimaryColor')) {
+                $hex = trim((string) $setting->effectiveBrandPrimaryColor());
+                if (preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1) {
+                    return $hex;
+                }
+            }
+
+            return '#d13d22';
+        }, '#d13d22');
+    }
+
+    private static function resolveNotificationPollingInterval(): ?string
+    {
+        return self::safeSetting(static function (AppSetting $setting): ?string {
+            if (method_exists($setting, 'effectiveAdminNotificationsPollingSeconds')) {
+                $seconds = (int) $setting->effectiveAdminNotificationsPollingSeconds();
+
+                return $seconds > 0 ? "{$seconds}s" : null;
+            }
+
+            return '60s';
+        }, '60s');
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(AppSetting): T  $resolver
+     * @param  T  $fallback
+     * @return T
+     */
+    private static function safeSetting(callable $resolver, mixed $fallback): mixed
+    {
+        try {
+            return $resolver(AppSetting::current());
+        } catch (Throwable) {
+            return $fallback;
+        }
+    }
+
+    private static function localBeVietnamProUrl(): ?string
+    {
+        $manifestPath = public_path('build/fonts-manifest.json');
+        if (! is_file($manifestPath)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) file_get_contents($manifestPath), true);
+        $file = is_array($decoded) ? ($decoded['style']['file'] ?? null) : null;
+        if (! is_string($file) || $file === '' || ! is_file(public_path('build/'.$file))) {
+            return null;
+        }
+
+        return asset('build/'.$file);
     }
 }

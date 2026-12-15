@@ -27,14 +27,39 @@ class ProfileController extends Controller
         $settings = AppSetting::current();
         $section = $request->query('section');
         $section = in_array($section, ['personal', 'security', 'bank', 'connections'], true) ? $section : 'overview';
-        $data = ['appSetting' => $settings, 'user' => $user, 'section' => $section, 'googleEnabled' => $settings->isGoogleConfigured(), 'telegramBotUsername' => $settings->effectiveTelegramBotUsername(), 'hasPassword' => ! empty($user->getAuthPassword()), 'canUnlink' => ['google' => $security->canUnlink($user, 'google'), 'telegram' => $security->canUnlink($user, 'telegram')], 'grants' => collect(ProfileSecurity::SCOPES)->mapWithKeys(fn ($scope) => [$scope => $security->authorized($request, $scope)])->all(), 'telegramLinkUrl' => session('telegram_link_url'), 'telegramLinkExpiresAt' => session('telegram_link_expires_at')];
+        [$telegramLinkUrl, $telegramLinkExpiresAt] = $this->resolvePendingTelegramLink($request, $user);
+
+        $data = [
+            'appSetting' => $settings,
+            'user' => $user,
+            'section' => $section,
+            'googleEnabled' => $settings->isGoogleConfigured(),
+            'telegramBotUsername' => $settings->effectiveTelegramBotUsername(),
+            'hasPassword' => ! empty($user->getAuthPassword()),
+            'canUnlink' => ['google' => $security->canUnlink($user, 'google'), 'telegram' => $security->canUnlink($user, 'telegram')],
+            'grants' => collect(ProfileSecurity::SCOPES)->mapWithKeys(fn ($scope) => [$scope => $security->authorized($request, $scope)])->all(),
+            'telegramLinkUrl' => $telegramLinkUrl,
+            'telegramLinkExpiresAt' => $telegramLinkExpiresAt,
+        ];
 
         return response()->view($request->ajax() || $request->boolean('partial') ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
     }
 
     public function reauth(Request $request, ProfileSecurity $security, AccountVerificationCode $codes): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['scope' => ['required', Rule::in(ProfileSecurity::SCOPES)], 'current_password' => ['nullable', 'string', 'max:4096'], 'provider' => ['nullable', Rule::in(['google', 'telegram'])], 'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'], 'popup' => ['nullable', 'boolean']]);
+        $data = $request->validate([
+            'scope' => ['required', Rule::in(ProfileSecurity::SCOPES)],
+            'current_password' => ['nullable', 'string', 'max:4096'],
+            'provider' => ['nullable', Rule::in(['google', 'telegram'])],
+            'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'],
+            'popup' => ['nullable', 'boolean'],
+        ], [
+            'scope.required' => 'Thiếu phạm vi xác minh.',
+            'scope.in' => 'Phạm vi xác minh không hợp lệ.',
+            'current_password.max' => 'Mật khẩu hiện tại không hợp lệ.',
+            'provider.in' => 'Phương thức xác minh không hợp lệ.',
+            'otp.regex' => 'Mã xác minh gồm 6 chữ số.',
+        ]);
         $user = $request->user();
         if (! in_array($data['scope'], ['password', 'connections', 'privacy'], true) && AuthPolicy::verificationRequired($user)) {
             throw ValidationException::withMessages(['reauth' => 'Hãy liên kết Google hoặc Telegram trước khi thay đổi thông tin nhạy cảm.']);
@@ -72,7 +97,17 @@ class ProfileController extends Controller
 
     public function updateAccount(Request $request): JsonResponse|RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:100'], 'email' => ['prohibited'], 'password' => ['prohibited']]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'email' => ['prohibited'],
+            'password' => ['prohibited'],
+        ], [
+            'name.required' => 'Vui lòng nhập tên hiển thị.',
+            'name.min' => 'Tên hiển thị cần tối thiểu 2 ký tự.',
+            'name.max' => 'Tên hiển thị không được vượt quá 100 ký tự.',
+            'email.prohibited' => 'Không thể thay đổi email tại mục này.',
+            'password.prohibited' => 'Không thể thay đổi mật khẩu tại mục này.',
+        ]);
         DB::transaction(function () use ($request, $data): void {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             CanonicalAccount::assertActive($user);
@@ -117,11 +152,33 @@ class ProfileController extends Controller
     public function updateBank(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
         $security->require($request, 'bank');
-        $data = $request->validate(['bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))], 'bank_account_number' => ['required', 'string', 'min:4', 'max:40'], 'bank_account_name' => ['required', 'string', 'min:2', 'max:120'], 'confirmed' => ['accepted']]);
+        $data = $request->validate([
+            'bank_code' => ['required', 'string', Rule::in(array_keys(VietnamBanks::all()))],
+            'bank_account_number' => ['required', 'string', 'min:4', 'max:40'],
+            'bank_account_name' => ['required', 'string', 'min:2', 'max:120'],
+            'confirmed' => ['accepted'],
+        ], [
+            'bank_code.required' => 'Vui lòng chọn ngân hàng nhận tiền.',
+            'bank_code.in' => 'Ngân hàng nhận tiền không hợp lệ.',
+            'bank_account_number.required' => 'Vui lòng nhập số tài khoản ngân hàng.',
+            'bank_account_number.min' => 'Số tài khoản ngân hàng cần tối thiểu 4 ký tự.',
+            'bank_account_number.max' => 'Số tài khoản ngân hàng không được vượt quá 40 ký tự.',
+            'bank_account_name.required' => 'Vui lòng nhập tên chủ tài khoản.',
+            'bank_account_name.min' => 'Tên chủ tài khoản cần tối thiểu 2 ký tự.',
+            'bank_account_name.max' => 'Tên chủ tài khoản không được vượt quá 120 ký tự.',
+            'confirmed.accepted' => 'Vui lòng xác nhận bạn đã kiểm tra kỹ thông tin ngân hàng.',
+        ]);
         $number = VietnamBanks::normalizeAccountNumber($data['bank_account_number']);
         $name = VietnamBanks::normalizeAccountName($data['bank_account_name']);
-        if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
-            throw ValidationException::withMessages(['bank_account_number' => 'Kiểm tra số tài khoản và tên chủ tài khoản.']);
+        $errors = [];
+        if (strlen($number) < 4 || strlen($number) > 32) {
+            $errors['bank_account_number'] = 'Số tài khoản ngân hàng cần từ 4 đến 32 ký tự chữ hoặc số.';
+        }
+        if (strlen($name) < 2) {
+            $errors['bank_account_name'] = 'Tên chủ tài khoản cần tối thiểu 2 chữ cái không dấu.';
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
         $user = DB::transaction(function () use ($request, $data, $number, $name, $security): User {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
@@ -145,7 +202,11 @@ class ProfileController extends Controller
     public function deleteBank(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
         $security->require($request, 'bank');
-        $request->validate(['confirmed' => ['accepted']]);
+        $request->validate([
+            'confirmed' => ['accepted'],
+        ], [
+            'confirmed.accepted' => 'Vui lòng xác nhận trước khi xóa tài khoản ngân hàng.',
+        ]);
         $user = DB::transaction(function () use ($request, $security): User {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             CanonicalAccount::assertActive($user);
@@ -183,17 +244,31 @@ class ProfileController extends Controller
             return TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_LINK_TELEGRAM, 10);
         });
         $url = "https://t.me/{$bot}?start=link_{$token->plainToken}";
+        $expiresLabel = $token->expires_at->timezone('Asia/Ho_Chi_Minh')->format('H:i');
         $request->session()->forget('profile.reauth.connections');
+        $request->session()->put('profile.telegram_link', [
+            'user' => $user->id,
+            'url' => $url,
+            'expires_at' => $token->expires_at->timestamp,
+            'expires_label' => $expiresLabel,
+        ]);
         $request->session()->flash('telegram_link_url', $url);
-        $request->session()->flash('telegram_link_expires_at', $token->expires_at->format('H:i'));
+        $request->session()->flash('telegram_link_expires_at', $expiresLabel);
 
-        return $this->result($request, 'Đã tạo liên kết Telegram.', 'connections', ['telegram_url' => $url]);
+        return $this->result($request, 'Đã tạo liên kết Telegram.', 'connections', [
+            'telegram_url' => $url,
+            'expires_at' => $expiresLabel,
+        ]);
     }
 
     public function unlink(Request $request, ProfileSecurity $security, string $provider): JsonResponse|RedirectResponse
     {
         $security->require($request, 'connections');
-        $request->validate(['confirmed' => ['accepted']]);
+        $request->validate([
+            'confirmed' => ['accepted'],
+        ], [
+            'confirmed.accepted' => 'Vui lòng xác nhận trước khi hủy liên kết.',
+        ]);
         abort_unless(in_array($provider, ['google', 'telegram'], true), 404);
         DB::transaction(function () use ($request, $provider, $security): void {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
@@ -212,6 +287,37 @@ class ProfileController extends Controller
         $security->revokeOtherSessions($request);
 
         return $this->result($request, 'Đã hủy liên kết.', 'connections');
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolvePendingTelegramLink(Request $request, User $user): array
+    {
+        if ($user->telegram_id) {
+            $request->session()->forget('profile.telegram_link');
+
+            return [null, null];
+        }
+
+        $pending = $request->session()->get('profile.telegram_link');
+        if (is_array($pending) && ($pending['user'] ?? null) === $user->id && ($pending['expires_at'] ?? 0) > now()->timestamp && is_string($pending['url'] ?? null)) {
+            $hasActiveToken = $user->telegramLinkTokens()
+                ->where('purpose', TelegramLinkToken::PURPOSE_LINK_TELEGRAM)
+                ->whereNull('used_at')
+                ->where('expires_at', '>', now())
+                ->exists();
+
+            if ($hasActiveToken) {
+                return [$pending['url'], is_string($pending['expires_label'] ?? null) ? $pending['expires_label'] : null];
+            }
+
+            $request->session()->forget('profile.telegram_link');
+        }
+
+        $flashed = session('telegram_link_url');
+
+        return [is_string($flashed) ? $flashed : null, is_string(session('telegram_link_expires_at')) ? session('telegram_link_expires_at') : null];
     }
 
     private function sectionFor(string $scope): string

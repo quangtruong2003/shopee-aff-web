@@ -1,4 +1,5 @@
 @php
+    $setting = \App\Models\AppSetting::current();
     $sections = [
         'hoat-dong' => '1. Nền tảng hoạt động như thế nào?',
         'nguoi-phu-trach' => '2. Người vận hành và phụ trách nội dung',
@@ -6,7 +7,7 @@
         'noi-dung' => '4. Nguyên tắc nội dung',
     ];
 @endphp
-<x-document-layout title="Giới thiệu nền tảng Hoàn Tiền Shopee" :variant="$shell ? 'about' : null" :sections="$sections">
+<x-document-layout title="Giới thiệu nền tảng Hoàn Tiền Shopee" :variant="($shell ?? false) ? 'about' : null" :sections="$sections">
     <x-slot:description>Công cụ hỗ trợ mua sắm và theo dõi tiền hoàn từ đơn hàng đủ điều kiện.</x-slot:description>
     <section id="hoat-dong" class="space-y-4">
         <h2 class="section-title">{{ $sections['hoat-dong'] }}</h2>
@@ -16,10 +17,10 @@
     <section id="nguoi-phu-trach" class="space-y-4">
         <h2 class="section-title">{{ $sections['nguoi-phu-trach'] }}</h2>
         <dl class="grid gap-4 sm:grid-cols-2">
-            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Đơn vị vận hành</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">{{ config('seo.identity.operator') }}</dd></div>
-            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Tác giả và người phụ trách nội dung</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">@if($shell ?? false)<span class="shimmer-soft page-skel-time" aria-hidden="true"></span>@else{{ config('seo.identity.author') }}@endif</dd></div>
-            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Email hỗ trợ</dt><dd class="mt-1 break-all text-sm leading-relaxed text-[var(--muted-foreground)]"><a class="text-link" href="mailto:{{ config('seo.identity.email') }}">{{ config('seo.identity.email') }}</a></dd></div>
-            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Zalo hỗ trợ</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]"><a class="text-link" href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer">{{ config('seo.identity.zalo_number') }}</a></dd></div>
+            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Đơn vị vận hành</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">{{ $setting->effectiveContactOperatorName() }}</dd></div>
+            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Tác giả và người phụ trách nội dung</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]">@if($shell ?? false)<span class="shimmer-soft page-skel-time" aria-hidden="true"></span>@else{{ $setting->effectiveContactAuthorName() }}@endif</dd></div>
+            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Email hỗ trợ</dt><dd class="mt-1 break-all text-sm leading-relaxed text-[var(--muted-foreground)]"><a class="text-link" href="mailto:{{ $setting->effectiveContactEmail() }}">{{ $setting->effectiveContactEmail() }}</a></dd></div>
+            <div class="border-l-2 border-[var(--border)] pl-3"><dt class="font-semibold">Zalo hỗ trợ</dt><dd class="mt-1 text-sm leading-relaxed text-[var(--muted-foreground)]"><a class="text-link inline-flex items-center gap-1" href="https://zalo.me/{{ $setting->effectiveContactZaloNumber() }}" target="_blank" rel="noopener noreferrer">{{ $setting->effectiveContactZaloNumber() }} <x-ui-icon name="external" /></a></dd></div>
         </dl>
         <p class="legal-paragraph">Người phụ trách nội dung tiếp nhận phản hồi về các hướng dẫn, thông tin giá và ưu đãi. Xem <a class="text-link" href="{{ route('seo.contact') }}">các kênh liên hệ</a> để gửi yêu cầu hỗ trợ hoặc đính chính.</p>
     </section>

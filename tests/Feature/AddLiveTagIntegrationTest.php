@@ -917,12 +917,12 @@ class AddLiveTagIntegrationTest extends TestCase
             ->call('setTab', 'live')
             ->call('runLiveCartSuggest')
             ->assertSee('Khăn giấy treo tường Top Gia')
-            ->assertSee('Copy cụm 1 (1 link)')
+            ->assertSee('Sao chép cụm 1 (1 link)')
             ->call('setTab', 'batch')
             ->set('batchInput', "1589295236\n45364504028")
             ->call('runBatchLookup')
             ->assertSee('SP Batch 1')
-            ->assertSee('Quét lại 1 mục stale/skipped');
+            ->assertSee('Quét lại 1 mục cần làm mới');
 
         // 3. ImportShopeeReport: API Sync Dry-run + Commit
         Livewire::test(ImportShopeeReport::class)

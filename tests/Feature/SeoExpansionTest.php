@@ -10,8 +10,10 @@ use App\Models\SeoMetadata;
 use App\Models\SeoRedirect;
 use App\Models\User;
 use App\Models\VoucherFeed;
+use App\Services\SeoManager;
 use Database\Seeders\ArticleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -289,5 +291,89 @@ class SeoExpansionTest extends TestCase
         $this->assertDatabaseCount('articles', 24);
         $this->assertSame('Tiêu đề do quản trị chỉnh sửa', $article->fresh()->title);
         $this->assertSame(1, Article::query()->publiclyVisible()->count());
+    }
+
+    public function test_paginated_listing_has_unique_page_title_description_and_prev_next_links(): void
+    {
+        ProductSeoSnapshot::factory()->count(51)->create();
+        $url = 'https://hoantienshopee.online/lich-su-gia-shopee';
+
+        $page2 = $this->get($url.'?page=2')->assertOk();
+        $page2->assertSee('– Trang 2</title>', false)
+            ->assertSee('(Trang 2)"', false)
+            ->assertSee('rel="prev" href="'.$url.'"', false)
+            ->assertSee('rel="alternate" hreflang="vi-VN" href="'.$url.'?page=2"', false);
+
+        $request = Request::create($url.'?page=2', 'GET');
+        $request->setRouteResolver(fn () => app('router')->getRoutes()->getByName('seo.price.index'));
+        $request->attributes->set('seo.pagination', [
+            'prev' => $url.'?page=1',
+            'next' => $url.'?page=3&utm_source=test',
+        ]);
+        $meta = app(SeoManager::class)->metadata($request, 'Brand', 'Fallback', 'Desc');
+        $this->assertSame($url, $meta['prev']);
+        $this->assertSame($url.'?page=3', $meta['next']);
+    }
+
+    public function test_product_price_page_emits_product_aggregate_offer_and_breadcrumb_schema(): void
+    {
+        $product = ProductSeoSnapshot::factory()->create([
+            'item_id' => '234567890',
+            'slug' => 'tai-nghe-bluetooth',
+            'name' => 'Tai nghe Bluetooth không dây',
+            'price_points' => [
+                now()->subDays(5)->toDateString() => 220000,
+                now()->subDays(2)->toDateString() => 150000,
+                now()->subDay()->toDateString() => 180000,
+            ],
+        ]);
+
+        $response = $this->get('https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug())->assertOk();
+        preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $response->getContent(), $match);
+        $schema = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
+        $nodes = collect($schema['@graph'])->keyBy('@type');
+
+        $this->assertSame('234567890', $nodes['Product']['sku']);
+        $this->assertSame('AggregateOffer', $nodes['Product']['offers']['@type']);
+        $this->assertSame('VND', $nodes['Product']['offers']['priceCurrency']);
+        $this->assertSame(150000, $nodes['Product']['offers']['lowPrice']);
+        $this->assertSame(220000, $nodes['Product']['offers']['highPrice']);
+        $this->assertSame(3, $nodes['Product']['offers']['offerCount']);
+        $this->assertArrayNotHasKey('availability', $nodes['Product']['offers']);
+        $this->assertCount(3, $nodes['BreadcrumbList']['itemListElement']);
+    }
+
+    public function test_sitemaps_and_rss_set_public_cache_control_lastmod_and_atom_metadata(): void
+    {
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => false]);
+        $category = ArticleCategory::factory()->create(['slug' => 'meo-mua-sam', 'name' => 'Mẹo mua sắm']);
+        Article::factory()->published()->create(['slug' => 'bai-huong-dan-rss', 'article_category_id' => $category->id]);
+        ProductSeoSnapshot::factory()->create();
+        VoucherFeed::query()->create([
+            'source' => 'accesstrade',
+            'synced_at' => now(),
+            'items' => [[
+                'id' => 'ship-rss-1', 'source' => 'accesstrade', 'title' => 'Freeship Shopee', 'description' => 'Giảm phí vận chuyển',
+                'code' => 'SHIPNOW', 'starts_at' => now()->subHour()->timestamp, 'ends_at' => now()->addHour()->timestamp,
+            ]],
+        ]);
+
+        $index = $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk();
+        $this->assertStringContainsString('public', (string) $index->headers->get('Cache-Control'));
+        $this->assertStringContainsString('max-age=300', (string) $index->headers->get('Cache-Control'));
+        $index->assertSee('<lastmod>', false);
+
+        foreach (['categories', 'vouchers', 'articles', 'products'] as $group) {
+            $groupRes = $this->get('https://hoantienshopee.online/sitemap-'.$group.'.xml')->assertOk();
+            $this->assertStringContainsString('public', (string) $groupRes->headers->get('Cache-Control'));
+            $groupRes->assertSee('<lastmod>', false);
+        }
+
+        $rss = $this->get('https://hoantienshopee.online/rss.xml')->assertOk();
+        $this->assertStringContainsString('public', (string) $rss->headers->get('Cache-Control'));
+        $rss->assertSee('xmlns:atom="http://www.w3.org/2005/Atom"', false)
+            ->assertSee('rel="self"', false)
+            ->assertSee('<lastBuildDate>', false)
+            ->assertSee('<category>Mẹo mua sắm</category>', false);
     }
 }

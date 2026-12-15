@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\WalletTransaction;
 use Carbon\CarbonImmutable;
@@ -21,7 +22,7 @@ class InternalAnalyticsService
 
     public function eligible(Request $request): bool
     {
-        return config('internal-analytics.enabled') && ! $request->user()?->is_admin
+        return AppSetting::current()->isInternalAnalyticsEnabled() && ! $request->user()?->is_admin
             && ! preg_match('/bot|crawler|spider|headless|preview|curl|wget/i', (string) $request->userAgent())
             && ! preg_match('/prefetch|prerender/i', $request->header('Sec-Purpose', '').' '.$request->header('Purpose', ''));
     }

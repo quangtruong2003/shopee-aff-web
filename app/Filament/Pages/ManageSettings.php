@@ -3,29 +3,31 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Pages\Settings\Schemas\CommerceSettingsSchema;
+use App\Filament\Pages\Settings\Schemas\GrowthSettingsSchema;
+use App\Filament\Pages\Settings\Schemas\IntegrationsSettingsSchema;
+use App\Filament\Pages\Settings\Schemas\SecuritySettingsSchema;
+use App\Filament\Pages\Settings\Schemas\WebsiteSettingsSchema;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
+use App\Services\OpenRouterSeo;
 use App\Services\TelegramBotService;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
+use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
+use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Pages\Page;
 use Filament\Panel;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
@@ -34,7 +36,7 @@ class ManageSettings extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Cài đặt hệ thống';
+    protected static string|UnitEnum|null $navigationGroup = 'Cài đặt & Hệ thống';
 
     protected static ?int $navigationSort = 1;
 
@@ -44,37 +46,102 @@ class ManageSettings extends Page
 
     protected static ?string $slug = 'manage-settings';
 
+    protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Start;
+
     protected string $view = 'filament.pages.manage-settings';
 
-    private const SECTIONS = [
-        'general' => 'Thương hiệu',
-        'security' => 'Bảo mật & xác minh',
-        'cashback' => 'Hoàn tiền',
-        'withdrawals' => 'Rút tiền',
-        'telegram' => 'Telegram',
-        'google' => 'Google OAuth',
-        'shopee' => 'API Shopee',
-        'vouchers' => 'Voucher',
-    ];
-
-    private const SECTION_FIELDS = [
-        'general' => ['brand_name', 'brand_slogan', 'support_url'],
-        'security' => ['profile_reauth_required', 'google_step_up_enabled', 'telegram_step_up_enabled', 'admin_operational_reauth_required', 'session_lifetime_minutes'],
-        'cashback' => ['default_cashback_rate', 'auto_unlock_completed'],
-        'withdrawals' => ['first_withdrawal_min_vnd', 'subsequent_withdrawal_min_vnd', 'withdrawal_fee_vnd', 'bank_cooldown_hours'],
-        'telegram' => ['telegram_bot_username', 'telegram_bot_token', 'telegram_webhook_secret', 'telegram_webhook_url', 'telegram_welcome_message'],
-        'google' => ['google_client_id', 'google_client_secret', 'google_redirect_uri'],
-        'shopee' => ['shopee_open_api_app_id', 'shopee_open_api_secret', 'shopee_data_api_url', 'shopee_data_api_key', 'shopee_data_api_extra_keys', 'shopee_data_api_base_rate', 'shopee_data_api_cap_vnd', 'shopee_shortlink_enabled', 'shopee_shortlink_aff_id'],
-        'vouchers' => ['accesstrade_api_token', 'accesstrade_shopee_merchant', 'addlivetag_vouchers_enabled'],
+    /**
+     * @var array<string, array{label: string, group: string, icon: Heroicon, subheading: string, keywords: string}>
+     */
+    private const SECTION_META = [
+        'general' => [
+            'label' => 'Thương hiệu',
+            'group' => 'Website & Nội dung',
+            'icon' => Heroicon::OutlinedSwatch,
+            'subheading' => 'Tên thương hiệu, khẩu hiệu, logo, favicon, màu chủ đạo và thông tin liên hệ công khai.',
+            'keywords' => 'thuong hieu brand logo favicon mau sac lien he zalo email cskh',
+        ],
+        'storefront' => [
+            'label' => 'Hiển thị & Trang chủ',
+            'group' => 'Website & Nội dung',
+            'icon' => Heroicon::OutlinedWindow,
+            'subheading' => 'Thanh thông báo đầu trang, tiêu đề trang chủ, chân trang và giới hạn phân trang công khai.',
+            'keywords' => 'trang chu hero banner thong bao chan trang footer phan trang pagination deals',
+        ],
+        'cashback' => [
+            'label' => 'Hoàn tiền',
+            'group' => 'Hoàn tiền & Rút tiền',
+            'icon' => Heroicon::OutlinedArrowsRightLeft,
+            'subheading' => 'Tỷ lệ hoàn tiền mặc định, chế độ tự động mở khóa và nhãn Sub ID mặc định.',
+            'keywords' => 'hoan tien cashback ty le rate sub2 sub3 tu dong mo khoa',
+        ],
+        'withdrawals' => [
+            'label' => 'Rút tiền',
+            'group' => 'Hoàn tiền & Rút tiền',
+            'icon' => Heroicon::OutlinedBanknotes,
+            'subheading' => 'Hạn mức rút 2 tầng, phí rút, tiền tố mã chuyển khoản VietQR và giới hạn mã OTP.',
+            'keywords' => 'rut tien withdrawal han muc phi chuyen khoan vietqr prefix otp cooldown',
+        ],
+        'shopee' => [
+            'label' => 'API Shopee',
+            'group' => 'Tích hợp & API',
+            'icon' => Heroicon::OutlinedShoppingBag,
+            'subheading' => 'Khóa API AddLiveTag (chia tải), link rút gọn s.shopee.vn, Shopee Open API và thời gian chờ.',
+            'keywords' => 'shopee api addlivetag key shortlink open api cache timeout affiliate',
+        ],
+        'telegram' => [
+            'label' => 'Telegram',
+            'group' => 'Tích hợp & API',
+            'icon' => Heroicon::OutlinedPaperAirplane,
+            'subheading' => 'Cấu hình Bot Telegram, Webhook, lời chào /start và tùy chọn thông báo tự động.',
+            'keywords' => 'telegram bot token webhook polling thong bao',
+        ],
+        'google' => [
+            'label' => 'Google OAuth',
+            'group' => 'Tích hợp & API',
+            'icon' => Heroicon::OutlinedUserCircle,
+            'subheading' => 'Kết nối đăng nhập nhanh và xác minh rút tiền qua tài khoản Google.',
+            'keywords' => 'google oauth client id secret redirect dang nhap',
+        ],
+        'vouchers' => [
+            'label' => 'Voucher',
+            'group' => 'Tích hợp & API',
+            'icon' => Heroicon::OutlinedTicket,
+            'subheading' => 'Nguồn dữ liệu kho voucher ACCESSTRADE / AddLiveTag và chu kỳ làm mới.',
+            'keywords' => 'voucher ma giam gia accesstrade addlivetag cache',
+        ],
+        'seo' => [
+            'label' => 'SEO & Tìm kiếm',
+            'group' => 'SEO, AI & Phân tích',
+            'icon' => Heroicon::OutlinedGlobeAlt,
+            'subheading' => 'Tên miền canonical, mã xác minh Google/Bing, IndexNow, đồng bộ lịch sử giá và RSS.',
+            'keywords' => 'seo sitemap canonical google bing indexnow rss dong bo lich su gia',
+        ],
+        'analytics' => [
+            'label' => 'Đo lường & GA4',
+            'group' => 'SEO, AI & Phân tích',
+            'icon' => Heroicon::OutlinedChartBarSquare,
+            'subheading' => 'Bộ đếm tăng trưởng nội bộ, thẻ Google Analytics 4 và đồng bộ báo cáo GSC / GA4.',
+            'keywords' => 'analytics do luong ga4 gsc google search console bo dem noi bo',
+        ],
+        'ai' => [
+            'label' => 'AI Nội dung',
+            'group' => 'SEO, AI & Phân tích',
+            'icon' => Heroicon::OutlinedSparkles,
+            'subheading' => 'Khóa API OpenRouter, model văn bản, hạn mức tạo bài nháp mỗi ngày và chỉ dẫn hệ thống.',
+            'keywords' => 'ai openrouter tao bai nhap model prompt token',
+        ],
+        'security' => [
+            'label' => 'Bảo mật & xác minh',
+            'group' => 'Bảo mật & Hệ thống',
+            'icon' => Heroicon::OutlinedShieldCheck,
+            'subheading' => 'Kênh xác minh tài chính thành viên, thời hạn đăng nhập, xác thực thao tác và thông báo Admin.',
+            'keywords' => 'bao mat security xac minh otp phien dang nhap step up thong bao admin',
+        ],
     ];
 
     #[Locked]
     public string $section = 'general';
-
-    public static function canAccess(): bool
-    {
-        return (bool) auth()->user()?->is_admin;
-    }
 
     /**
      * @var array<string, mixed>|null
@@ -92,6 +159,11 @@ class ManageSettings extends Page
     #[Locked]
     public array $dataApiKeyChecks = [];
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->is_admin;
+    }
+
     public static function getRoutePath(Panel $panel): string
     {
         return parent::getRoutePath($panel).'/{section?}';
@@ -99,66 +171,150 @@ class ManageSettings extends Page
 
     public static function getNavigationItems(): array
     {
-        $items = [];
-        foreach (self::SECTIONS as $section => $label) {
-            $items[] = NavigationItem::make($label)
+        return [
+            NavigationItem::make(static::getNavigationLabel())
+                ->key(static::class)
                 ->group(static::getNavigationGroup())
-                ->icon(match ($section) {
-                    'general' => Heroicon::OutlinedSwatch,
-                    'security' => Heroicon::OutlinedShieldCheck,
-                    'cashback' => Heroicon::OutlinedArrowsRightLeft,
-                    'withdrawals' => Heroicon::OutlinedBanknotes,
-                    'telegram' => Heroicon::OutlinedPaperAirplane,
-                    'google' => Heroicon::OutlinedUserCircle,
-                    'shopee' => Heroicon::OutlinedShoppingBag,
-                    'vouchers' => Heroicon::OutlinedTicket,
-                })
-                ->url(static::getUrl(['section' => $section]))
-                ->activeWhen(fn (): bool => request()->routeIs(static::getRouteName())
-                    && (request()->route('section') ?? request()->query('section') ?? 'general') === $section);
+                ->icon(static::getNavigationIcon())
+                ->sort(static::getNavigationSort())
+                ->url(static::getUrl())
+                ->activeWhen(fn (): bool => request()->routeIs(static::getRouteName())),
+        ];
+    }
+
+    /**
+     * @return list<array{label: string, group: string, url: string, icon: Heroicon, keywords: string}>
+     */
+    public static function paletteEntries(): array
+    {
+        $entries = [];
+        foreach (self::SECTION_META as $section => $meta) {
+            $entries[] = [
+                'label' => $meta['label'],
+                'group' => 'Cài đặt · '.$meta['group'],
+                'url' => static::getUrl(['section' => $section]),
+                'icon' => $meta['icon'],
+                'keywords' => 'cai dat settings cau hinh '.$meta['keywords'],
+            ];
         }
 
-        return $items;
+        return $entries;
+    }
+
+    public function getSubNavigation(): array
+    {
+        $grouped = [];
+
+        foreach (self::SECTION_META as $section => $meta) {
+            $groupLabel = $meta['group'];
+            $grouped[$groupLabel] ??= [];
+            $grouped[$groupLabel][] = NavigationItem::make($meta['label'])
+                ->icon($meta['icon'])
+                ->url(static::getUrl(['section' => $section]))
+                ->isActiveWhen(fn (): bool => $this->section === $section);
+        }
+
+        $navigation = [];
+        foreach ($grouped as $groupLabel => $items) {
+            $navigation[] = NavigationGroup::make($groupLabel)
+                ->collapsible(false)
+                ->items($items);
+        }
+
+        return $navigation;
     }
 
     public function getTitle(): string
     {
-        return self::SECTIONS[$this->section];
+        return self::SECTION_META[$this->section]['label'] ?? 'Cài đặt hệ thống';
     }
 
-    private static function keyField(string $name, ?string $label = null): TextInput
+    public function getSubheading(): ?string
     {
-        return TextInput::make($name)
-            ->label($label)
-            ->password()
-            ->revealable()
-            ->copyable()
-            ->trim()
-            ->autocomplete('off')
-            ->extraInputAttributes(['spellcheck' => 'false', 'autocapitalize' => 'off']);
+        return self::SECTION_META[$this->section]['subheading'] ?? null;
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Cài đặt & Hệ thống',
+            static::getUrl() => 'Cài đặt hệ thống',
+            $this->getTitle(),
+        ];
+    }
+
+    public function mount(?string $section = null): void
+    {
+        $section ??= request()->query('section') ?? 'general';
+        abort_unless(is_string($section) && isset(self::SECTION_META[$section]), 404);
+        $this->section = $section;
+
+        if (request()->routeIs(static::getRouteName()) && ! request()->route('section') && request()->query('section')) {
+            $this->redirect(static::getUrl(['section' => $section]));
+        }
+
+        $setting = AppSetting::current(fresh: true);
+
+        $this->lastReconciledAt = $setting->last_reconciled_at?->format('d/m/Y H:i:s');
+        $this->fillFormFromSetting($setting);
+    }
+
+    protected function getViewData(): array
+    {
+        return [
+            'sectionStatusBanner' => $this->buildSectionStatusBanner(AppSetting::current()),
+        ];
     }
 
     /**
-     * @return array{db: string, env: string}|null
+     * @return array{tone: string, title: string, detail?: string, meta?: string}|null
      */
-    private function secretSource(string $field): ?array
+    private function buildSectionStatusBanner(AppSetting $setting): ?array
     {
-        $setting = AppSetting::current();
-
-        return match ($field) {
-            'telegram_bot_token' => ['db' => $setting->telegram_bot_token ?? '', 'env' => trim((string) config('services.telegram.bot_token', ''))],
-            'telegram_webhook_secret' => ['db' => $setting->telegram_webhook_secret ?? '', 'env' => trim((string) config('services.telegram.webhook_secret', ''))],
-            'google_client_secret' => ['db' => $setting->google_client_secret ?? '', 'env' => trim((string) config('services.google.client_secret', ''))],
-            'shopee_open_api_secret' => ['db' => $setting->shopee_open_api_secret ?? '', 'env' => trim((string) config('shopee.open_api_secret', ''))],
-            'shopee_data_api_key' => ['db' => $setting->shopee_data_api_key ?? '', 'env' => trim((string) config('shopee.data_api_key', ''))],
-            'accesstrade_api_token' => ['db' => $setting->accesstrade_api_token ?? '', 'env' => trim((string) config('vouchers.accesstrade_token', ''))],
+        return match ($this->section) {
+            'shopee' => [
+                'tone' => ($setting->isShopeeDataApiConfigured() || $setting->isShopeeOpenApiConfigured()) ? 'success' : 'neutral',
+                'title' => $setting->isShopeeOpenApiConfigured()
+                    ? 'Đang kết nối Shopee Open API + AddLiveTag'
+                    : ($setting->isShopeeDataApiConfigured()
+                        ? 'Đang kết nối AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' API key hoạt động)'
+                        : 'Chưa cấu hình khóa API dữ liệu Shopee'),
+                'detail' => $setting->isShopeeDataApiConfigured()
+                    ? 'Endpoint: '.$setting->effectiveShopeeDataApiUrl()
+                    : 'Dán ít nhất 1 X-API-Key bên dưới để bật tra cứu giá, lịch sử giá và đồng bộ đơn.',
+            ],
+            'telegram' => [
+                'tone' => $setting->isTelegramConfigured() ? 'success' : 'neutral',
+                'title' => $setting->isTelegramConfigured()
+                    ? 'Bot Telegram đã sẵn sàng'.($setting->effectiveTelegramBotUsername() ? ' (@'.$setting->effectiveTelegramBotUsername().')' : '')
+                    : 'Chưa cấu hình Bot Telegram',
+                'detail' => 'Webhook mặc định: '.$setting->effectiveTelegramWebhookUrl(),
+            ],
+            'google' => [
+                'tone' => $setting->isGoogleConfigured() ? 'success' : 'neutral',
+                'title' => $setting->isGoogleConfigured() ? 'Đăng nhập Google OAuth đang hoạt động' : 'Google OAuth chưa được kích hoạt',
+                'detail' => 'Callback URI: '.$setting->effectiveGoogleRedirectUri(),
+            ],
+            'vouchers' => [
+                'tone' => ($setting->effectiveAccessTradeToken() !== '' || $setting->effectiveAddLiveTagVouchersEnabled()) ? 'success' : 'neutral',
+                'title' => 'Trạng thái nguồn kho Voucher',
+                'detail' => 'ACCESSTRADE: '.($setting->effectiveAccessTradeToken() !== '' ? 'Đã có token' : 'Chưa cấu hình')
+                    .' · AddLiveTag Voucher: '.($setting->effectiveAddLiveTagVouchersEnabled() ? 'Đang bật' : 'Đang tắt'),
+            ],
+            'ai' => [
+                'tone' => $setting->isOpenRouterConfigured() ? 'success' : 'neutral',
+                'title' => $setting->isOpenRouterConfigured()
+                    ? 'OpenRouter AI sẵn sàng · Model: '.$setting->effectiveOpenRouterModel()
+                    : 'Chưa cấu hình OpenRouter AI',
+                'detail' => 'Giới hạn hiện tại: '.$setting->effectiveOpenRouterDailyLimit().' bài nháp / 24 giờ · tối đa '.number_format($setting->effectiveOpenRouterMaxTokens(), 0, ',', '.').' tokens.',
+            ],
             default => null,
         };
     }
 
     private function secretStatus(string $field): string
     {
-        $source = $this->secretSource($field);
+        $source = AppSetting::current()->secretSource($field);
 
         if ($source === null) {
             return '';
@@ -171,7 +327,7 @@ class ManageSettings extends Page
 
     private function clearConsequence(string $field): string
     {
-        $source = $this->secretSource($field);
+        $source = AppSetting::current()->secretSource($field);
 
         return ($source !== null && $source['env'] !== '')
             ? 'Sau khi xoá, hệ thống sẽ dùng key trong .env.'
@@ -186,6 +342,7 @@ class ManageSettings extends Page
             ->icon(Heroicon::OutlinedTrash)
             ->button()
             ->outlined()
+            ->size('xs')
             ->requiresConfirmation()
             ->modalHeading('Xoá key đã lưu khỏi admin?')
             ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
@@ -204,6 +361,95 @@ class ManageSettings extends Page
     private function clearSecretActions(string $field): array
     {
         return [$this->clearSecretAction($field)];
+    }
+
+    private function generateWebhookSecretAction(): Action
+    {
+        return Action::make('generateWebhookSecret')
+            ->label('Tạo mã')
+            ->icon(Heroicon::OutlinedSparkles)
+            ->button()
+            ->outlined()
+            ->size('xs')
+            ->requiresConfirmation()
+            ->modalHeading('Tạo secret webhook mới?')
+            ->modalDescription('Secret cũ sẽ ngừng hoạt động sau khi lưu. Sau khi lưu phải đăng ký lại webhook.')
+            ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
+            ->action(function (): void {
+                $this->data['telegram_webhook_secret'] = Str::random(40);
+                Notification::make()
+                    ->title('Đã tạo Webhook Secret mới')
+                    ->body('Bấm "Lưu cài đặt" để lưu và dùng khi đăng ký Webhook.')
+                    ->info()
+                    ->send();
+            });
+    }
+
+    private function openRouterTestAction(): Action
+    {
+        return Action::make('testOpenRouterKey')
+            ->label('Kiểm tra')
+            ->icon(Heroicon::OutlinedSignal)
+            ->color('gray')
+            ->button()
+            ->outlined()
+            ->size('xs')
+            ->tooltip('Xác minh khóa OpenRouter, không lưu cấu hình và không tiêu token')
+            ->action(function (): void {
+                abort_unless(static::canAccess(), 403);
+
+                $formKey = trim((string) ($this->data['seo_openrouter_key'] ?? ''));
+                $key = $formKey !== '' ? $formKey : AppSetting::current(fresh: true)->effectiveOpenRouterKey();
+
+                if ($key === '') {
+                    Notification::make()->title('Nhập OpenRouter API key trước khi kiểm tra.')->warning()->send();
+
+                    return;
+                }
+
+                if (RateLimiter::tooManyAttempts('seo.openrouter.key-check', 5)) {
+                    Notification::make()->title('Quá nhiều lần kiểm tra key. Vui lòng thử lại sau.')->warning()->send();
+
+                    return;
+                }
+                RateLimiter::hit('seo.openrouter.key-check', 60);
+
+                try {
+                    $ok = app(OpenRouterSeo::class)->verifyKey($key);
+                } catch (Throwable) {
+                    $ok = false;
+                }
+
+                Notification::make()
+                    ->title($ok ? 'API key OpenRouter hợp lệ' : 'API key OpenRouter không hợp lệ hoặc không phản hồi')
+                    ->status($ok ? 'success' : 'danger')
+                    ->send();
+            });
+    }
+
+    public function resetSectionDefaultsAction(): Action
+    {
+        return Action::make('resetSectionDefaults')
+            ->modalHeading('Khôi phục mặc định mục này?')
+            ->modalDescription('Tất cả thông số thông thường trong mục "'.$this->getTitle().'" sẽ trở về giá trị mặc định. Các khóa API / secret đã lưu mã hóa sẽ KHÔNG bị xóa.')
+            ->modalSubmitActionLabel('Khôi phục mặc định')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
+            ->action(function (): void {
+                abort_unless(static::canAccess(), 403);
+
+                $setting = AppSetting::current(fresh: true);
+                $setting->resetSectionToDefaults($this->section);
+                $this->fillFormFromSetting(AppSetting::current(fresh: true));
+                $this->dispatch('settings-saved');
+
+                Notification::make()
+                    ->title('Đã khôi phục mặc định mục '.$this->getTitle())
+                    ->body('Các khóa bí mật đã lưu vẫn được giữ nguyên.')
+                    ->success()
+                    ->send();
+            });
     }
 
     public function confirmSettingsAction(): Action
@@ -244,21 +490,6 @@ class ManageSettings extends Page
             });
     }
 
-    public function mount(?string $section = null): void
-    {
-        $section ??= request()->query('section') ?? 'general';
-        abort_unless(is_string($section) && isset(self::SECTIONS[$section]), 404);
-        $this->section = $section;
-        if (request()->routeIs(static::getRouteName()) && ! request()->route('section') && request()->query('section')) {
-            $this->redirect(static::getUrl(['section' => $section]));
-        }
-
-        $setting = AppSetting::current(fresh: true);
-
-        $this->lastReconciledAt = $setting->last_reconciled_at?->format('d/m/Y H:i:s');
-        $this->fillFormFromSetting($setting);
-    }
-
     private function settingsPasswordRequired(string $operation): bool
     {
         return AppSetting::current()->operationalReauthRequired();
@@ -290,339 +521,44 @@ class ManageSettings extends Page
         $defaultWebhookUrl = rtrim((string) config('app.url', ''), '/').'/api/telegram/webhook';
         $defaultGoogleCallback = rtrim((string) config('app.url', ''), '/').'/auth/google/callback';
 
+        $components = match ($this->section) {
+            'general' => WebsiteSettingsSchema::general(),
+            'storefront' => WebsiteSettingsSchema::storefront(),
+            'cashback' => CommerceSettingsSchema::cashback(),
+            'withdrawals' => CommerceSettingsSchema::withdrawals(),
+            'shopee' => IntegrationsSettingsSchema::shopee(
+                secretStatus: $this->secretStatus(...),
+                clearSecretActions: $this->clearSecretActions(...),
+                dataKeyTestAction: $this->dataKeyTestAction(...),
+                dataKeyCheckText: $this->dataKeyCheckText(...),
+            ),
+            'telegram' => IntegrationsSettingsSchema::telegram(
+                defaultWebhookUrl: $defaultWebhookUrl,
+                secretStatus: $this->secretStatus(...),
+                clearSecretAction: $this->clearSecretAction(...),
+                generateWebhookSecretAction: $this->generateWebhookSecretAction(...),
+            ),
+            'google' => IntegrationsSettingsSchema::google(
+                defaultGoogleCallback: $defaultGoogleCallback,
+                secretStatus: $this->secretStatus(...),
+                clearSecretActions: $this->clearSecretActions(...),
+            ),
+            'vouchers' => IntegrationsSettingsSchema::vouchers(
+                secretStatus: $this->secretStatus(...),
+                clearSecretActions: $this->clearSecretActions(...),
+            ),
+            'seo' => GrowthSettingsSchema::seo(),
+            'analytics' => GrowthSettingsSchema::analytics(),
+            'ai' => GrowthSettingsSchema::ai(
+                secretStatus: $this->secretStatus(...),
+                clearSecretActions: $this->clearSecretActions(...),
+                openRouterTestAction: $this->openRouterTestAction(...),
+            ),
+            'security' => SecuritySettingsSchema::security(),
+        };
+
         return $schema
-            ->components(match ($this->section) {
-                'general' => [
-                    Section::make('Thương hiệu & Hỗ trợ')
-                        ->description('Hiển thị trên giao diện người dùng, tiêu đề trang và liên kết chăm sóc khách hàng.')
-                        ->columns(2)
-                        ->schema([
-                            TextInput::make('brand_name')
-                                ->label('Tên thương hiệu')
-                                ->placeholder('Shopee Cashback')
-                                ->helperText('Tên hiển thị trên website, trang đăng nhập và tiêu đề trang.')
-                                ->required()
-                                ->maxLength(120),
-
-                            TextInput::make('brand_slogan')
-                                ->label('Khẩu hiệu (Slogan)')
-                                ->placeholder('Hoàn tiền Shopee minh bạch')
-                                ->helperText('Mô tả ngắn hiển thị cùng tên thương hiệu.')
-                                ->maxLength(255),
-
-                            TextInput::make('support_url')
-                                ->label('Link CSKH / Báo thiếu đơn')
-                                ->placeholder('https://t.me/your_support_handle')
-                                ->helperText('Đường dẫn để người dùng liên hệ về đơn hàng hoặc ví.')
-                                ->url()
-                                ->maxLength(500)
-                                ->columnSpanFull(),
-                        ]),
-                ],
-                'telegram' => [
-                    Section::make('Cấu hình Bot Telegram')
-                        ->description('Dán Bot Token lấy từ @BotFather tại đây (lưu mã hóa trong CSDL, không cần sửa file .env).')
-                        ->columns(2)
-                        ->schema([
-                            static::keyField('telegram_bot_token')
-                                ->label('Telegram Bot Token')
-                                ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
-                                ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$this->secretStatus('telegram_bot_token'))
-                                ->maxLength(255)
-                                ->suffixActions($this->clearSecretActions('telegram_bot_token')),
-
-                            TextInput::make('telegram_bot_username')
-                                ->label('Username Bot Telegram')
-                                ->prefix('@')
-                                ->placeholder('YourShopeeCashbackBot')
-                                ->helperText('Tự động điền khi bấm "Kiểm tra Bot & Lấy Username". Không cần nhập ký tự @.')
-                                ->maxLength(100),
-
-                            static::keyField('telegram_webhook_secret')
-                                ->label('Webhook Secret Token')
-                                ->placeholder('Bấm nút tạo mã ngẫu nhiên ở bên phải')
-                                ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$this->secretStatus('telegram_webhook_secret'))
-                                ->maxLength(256)
-                                ->regex('/^[A-Za-z0-9_-]*$/')
-                                ->suffixActions([
-                                    $this->clearSecretAction('telegram_webhook_secret'),
-                                    Action::make('generateWebhookSecret')
-                                        ->label('Tạo mã')
-                                        ->icon(Heroicon::OutlinedSparkles)
-                                        ->requiresConfirmation()
-                                        ->modalHeading('Tạo secret webhook mới?')
-                                        ->modalDescription('Secret cũ sẽ ngừng hoạt động sau khi lưu. Sau khi lưu phải đăng ký lại webhook.')
-                                        ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
-                                        ->action(function (): void {
-                                            $this->data['telegram_webhook_secret'] = Str::random(40);
-                                            Notification::make()
-                                                ->title('Đã tạo Webhook Secret mới')
-                                                ->body('Bấm "Lưu cài đặt" để lưu và dùng khi đăng ký Webhook.')
-                                                ->info()
-                                                ->send();
-                                        }),
-                                ]),
-
-                            TextInput::make('telegram_webhook_url')
-                                ->label('URL Webhook tùy chỉnh (tùy chọn)')
-                                ->placeholder($defaultWebhookUrl)
-                                ->url()
-                                ->maxLength(500)
-                                ->helperText("Để trống sẽ tự dùng: {$defaultWebhookUrl}. Khi chạy local Herd muốn test webhook có thể dán URL HTTPS từ herd share / Cloudflare Tunnel."),
-
-                            Textarea::make('telegram_welcome_message')
-                                ->label('Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)')
-                                ->rows(4)
-                                ->placeholder("Để trống để dùng mẫu hướng dẫn mặc định.\nBiến hỗ trợ: {brand}, {code}, {name}")
-                                ->helperText('Hỗ trợ biến tự động: {brand} (tên web), {code} (mã u<id>), {name} (tên khách).')
-                                ->maxLength(2000)
-                                ->columnSpanFull(),
-                        ]),
-                    View::make('filament.partials.telegram-settings-actions')->columnSpanFull(),
-                ],
-                'cashback' => [
-                    Section::make('Chính sách hoàn tiền')
-                        ->description('Tỷ lệ hoàn tiền mặc định áp dụng khi tạo link mới (các đơn đã khóa tỷ lệ sẽ không bị thay đổi).')
-                        ->columns(2)
-                        ->schema([
-                            TextInput::make('default_cashback_rate')
-                                ->label('Tỷ lệ hoàn tiền mặc định (%)')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(0)
-                                ->maxValue(100)
-                                ->suffix('%')
-                                ->required()
-                                ->helperText('Ví dụ: 70 nghĩa là hoàn 70% hoa hồng ròng Shopee cho thành viên.'),
-
-                            Toggle::make('auto_unlock_completed')
-                                ->label('Tự động mở khóa tiền khi đơn Hoàn thành')
-                                ->helperText('Bật: tự chuyển sang ví Khả dụng lúc Import. Tắt: chuyển trạng thái "Chờ chốt kỳ" để Admin duyệt mở khóa theo kỳ.')
-                                ->inline(false),
-                        ]),
-                ],
-                'withdrawals' => [
-                    Section::make('Hạn mức rút tiền & Chuyển khoản')
-                        ->description('Cấu hình hạn mức 2 tầng (lần rút đầu tiên và các lần tiếp theo), phí rút và tiền tố mã chuyển khoản.')
-                        ->columns(2)
-                        ->schema([
-                            TextInput::make('first_withdrawal_min_vnd')
-                                ->label('Hạn mức rút lần đầu (VNĐ)')
-                                ->helperText('Số tiền tối thiểu cho khách chưa có lệnh rút đã thanh toán.')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(1000)
-                                ->suffix('VNĐ')
-                                ->required()
-                                ->default(50000),
-
-                            TextInput::make('subsequent_withdrawal_min_vnd')
-                                ->label('Hạn mức rút các lần sau (VNĐ)')
-                                ->helperText('Số tiền tối thiểu sau khi khách đã có lệnh rút được thanh toán.')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(1000)
-                                ->suffix('VNĐ')
-                                ->required()
-                                ->default(10000),
-
-                            TextInput::make('withdrawal_fee_vnd')
-                                ->label('Phí rút tiền (VNĐ)')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(0)
-                                ->suffix('VNĐ')
-                                ->required()
-                                ->default(0)
-                                ->helperText('Nhập 0 để miễn phí rút tiền.'),
-
-                            TextInput::make('bank_cooldown_hours')
-                                ->label('Giờ chờ sau khi đổi ngân hàng (0 = rút ngay)')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(0)
-                                ->maxValue(168)
-                                ->suffix('giờ')
-                                ->required()
-                                ->default(0)
-                                ->helperText('Mặc định 0: thêm/đổi số tài khoản xong rút luôn. Đặt 24 nếu muốn giữ thời gian chờ cũ.'),
-                        ]),
-                ],
-                'security' => [
-                    Section::make('Phương thức xác minh tài chính')
-                        ->description('Áp dụng khi rút tiền và xác minh lại tài khoản nhận tiền. Cần bật Google hoặc Telegram.')
-                        ->columns(['sm' => 2, 'lg' => 3])
-                        ->schema([
-                            Toggle::make('google_step_up_enabled')
-                                ->label('Google')
-                                ->helperText('Khách xác minh lại bằng tài khoản Google đã liên kết.')
-                                ->inline(false),
-                            Toggle::make('telegram_step_up_enabled')
-                                ->label('Telegram OTP')
-                                ->helperText('Gửi mã một lần qua bot tới tài khoản Telegram đã liên kết.')
-                                ->inline(false),
-                        ]),
-                    Section::make('Phiên đăng nhập và bảo mật hồ sơ')
-                        ->columns(2)
-                        ->schema([
-                            Toggle::make('profile_reauth_required')
-                                ->label('Yêu cầu xác minh lại hồ sơ')
-                                ->helperText('Khi bật, quyền xác minh ở mục tài khoản ngân hàng có hiệu lực 5 phút.')
-                                ->inline(false),
-                            TextInput::make('session_lifetime_minutes')
-                                ->label('Thời gian đăng nhập')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(1)
-                                ->maxValue(525600)
-                                ->suffix('phút')
-                                ->required()
-                                ->default(43200)
-                                ->helperText('43.200 phút tương đương 30 ngày. Áp dụng từ lần tải trang tiếp theo.'),
-                        ]),
-                    Section::make('Xác nhận thao tác Admin')
-                        ->schema([
-                            Toggle::make('admin_operational_reauth_required')
-                                ->label('Xác thực lại khi vận hành (tùy chọn)')
-                                ->helperText('Mặc định tắt: các thao tác vận hành chỉ cần xác nhận dialog. Đổi mật khẩu và quản lý passkey luôn yêu cầu xác thực riêng.')
-                                ->inline(false),
-                        ]),
-                ],
-                'google' => [
-                    Section::make('Đăng nhập Google OAuth (tùy chọn)')
-                        ->description('Điền Client ID & Client Secret để bật nút "Tiếp tục với Google" trên trang Đăng nhập/Đăng ký (để trống sẽ tự ẩn nút).')
-                        ->columns(2)
-                        ->schema([
-                            TextInput::make('google_client_id')
-                                ->label('Google Client ID')
-                                ->placeholder('xxxxxxxx.apps.googleusercontent.com')
-                                ->helperText('Mã ứng dụng web trong Google Cloud Console, cùng ứng dụng với Client Secret.')
-                                ->maxLength(255),
-
-                            static::keyField('google_client_secret')
-                                ->label('Google Client Secret')
-                                ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
-                                ->helperText(fn (): string => $this->secretStatus('google_client_secret').'. Chỉ nhập giá trị mới khi cần thay khóa.')
-                                ->maxLength(255)
-                                ->suffixActions($this->clearSecretActions('google_client_secret')),
-
-                            TextInput::make('google_redirect_uri')
-                                ->label('Authorized Redirect URI (tùy chọn)')
-                                ->placeholder($defaultGoogleCallback)
-                                ->url()
-                                ->maxLength(500)
-                                ->helperText("Mặc định dùng: {$defaultGoogleCallback} — hãy khai báo đúng URL này trong Google Cloud Console.")
-                                ->columnSpanFull(),
-                        ]),
-                ],
-                'shopee' => [
-                    Section::make('Dữ liệu sản phẩm & API Shopee (AddLiveTag + Open API)')
-                        ->description('Hệ thống ưu tiên Shopee Affiliate Open API chính chủ nếu đã cấu hình, sau đó tự động dùng trọn bộ API từ addlivetag.com (Product Data, Lịch sử giá, Săn deal Offers, Rút gọn link, Đồng bộ đơn hàng, Phân tích thị trường & Giỏ Live).')
-                        ->columns(2)
-                        ->schema([
-                            Section::make('API Key AddLiveTag')
-                                ->description('Tất cả key hợp lệ chia đều lượt tra cứu dữ liệu (Round Robin). Key chính vẫn dùng riêng cho rút gọn link và đồng bộ đơn theo tài khoản Affiliate.')
-                                ->columns(1)
-                                ->columnSpanFull()
-                                ->schema([
-                                    static::keyField('shopee_data_api_key')
-                                        ->label('Key chính')
-                                        ->trim()
-                                        ->maxLength(255)
-                                        ->placeholder('Nhập X-API-Key')
-                                        ->suffixActions([...$this->clearSecretActions('shopee_data_api_key'), $this->dataKeyTestAction()])
-                                        ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Dùng cho mọi chức năng AddLiveTag.').' '.$this->secretStatus('shopee_data_api_key')),
-
-                                    Repeater::make('shopee_data_api_extra_keys')
-                                        ->label('Key bổ sung')
-                                        ->simple(static::keyField('key')
-                                            ->label('X-API-Key')
-                                            ->trim()
-                                            ->regex('/\A[!-~]*\z/')
-                                            ->maxLength(255)
-                                            ->placeholder('Nhập X-API-Key bổ sung')
-                                            ->suffixAction($this->dataKeyTestAction())
-                                            ->helperText(fn (TextInput $component): string => $this->dataKeyCheckText((string) $component->getState(), 'Chưa kiểm tra')))
-                                        ->defaultItems(0)
-                                        ->maxItems(10)
-                                        ->reorderable(false)
-                                        ->addActionLabel('Thêm key bổ sung')
-                                        ->helperText('Mỗi key đang hoạt động nhận một lượt theo vòng. Key gặp HTTP 429 được tạm nghỉ theo Retry-After; các key còn lại chia đều lượt. Kiểm tra từng key không lưu cài đặt và có thể sử dụng hạn mức API.'),
-
-                                    TextInput::make('shopee_data_api_url')
-                                        ->label('URL Product Data API (tùy chọn)')
-                                        ->placeholder(AppSetting::DEFAULT_SHOPEE_DATA_API_URL)
-                                        ->url()
-                                        ->helperText('Để trống để dùng endpoint mặc định.')
-                                        ->maxLength(500),
-                                ]),
-
-                            TextInput::make('shopee_data_api_base_rate')
-                                ->label('Tier % Hoa hồng Sàn của tài khoản (base_rate — tùy chọn)')
-                                ->numeric()
-                                ->minValue(0)
-                                ->maxValue(50)
-                                ->step('0.01')
-                                ->suffix('%')
-                                ->placeholder('VD: 8 hoặc 3.5')
-                                ->helperText('Giúp chuẩn hóa % hoa hồng Sàn trên thẻ sản phẩm & biểu đồ lịch sử hoa hồng theo đúng tier tài khoản affiliate của bạn.'),
-
-                            TextInput::make('shopee_data_api_cap_vnd')
-                                ->label('Trần Hoa hồng Sàn VNĐ (cap — tùy chọn)')
-                                ->numeric()
-                                ->integer()
-                                ->minValue(0)
-                                ->maxValue(500000)
-                                ->suffix('VNĐ')
-                                ->placeholder('40000')
-                                ->helperText('Trần hoa hồng Sàn mỗi đơn (mặc định 40.000đ, ví dụ nhập 20000 nếu tier tài khoản trần 20k). Không ảnh hưởng HH Xtra.'),
-
-                            Toggle::make('shopee_shortlink_enabled')
-                                ->label('Chế độ tạo link: AddLiveTag (bật) / Affiliate trực tiếp (tắt)')
-                                ->helperText('Tắt để kiểm thử link an_redir bằng Affiliate ID đang hoạt động, không gọi API rút gọn. Bật để thử link ngắn chính chủ; nếu không xác minh được tài khoản hoặc API lỗi, hệ thống dùng an_redir. Không ảnh hưởng API dữ liệu sản phẩm.')
-                                ->inline(false),
-
-                            TextInput::make('shopee_shortlink_aff_id')
-                                ->label('Affiliate ID đối chiếu cho AddLiveTag (tùy chọn)')
-                                ->placeholder('Để trống = Affiliate ID đang hoạt động')
-                                ->helperText('Luôn gửi Affiliate ID đang hoạt động tới API. Nếu nhập ở đây, ID phải khớp; nếu không, hệ thống chỉ dùng link trực tiếp.')
-                                ->maxLength(32),
-
-                            TextInput::make('shopee_open_api_app_id')
-                                ->label('Shopee Open API App ID (Chính chủ — ưu tiên #1 khi có)')
-                                ->placeholder('173xxxxxxx')
-                                ->helperText('Dự phòng cho sau này khi tài khoản được Shopee duyệt Affiliate Open API.')
-                                ->maxLength(64),
-
-                            static::keyField('shopee_open_api_secret')
-                                ->label('Shopee Open API Secret (Chính chủ — tùy chọn)')
-                                ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
-                                ->helperText(fn (): string => $this->secretStatus('shopee_open_api_secret'))
-                                ->suffixActions($this->clearSecretActions('shopee_open_api_secret'))
-                                ->maxLength(255),
-                        ]),
-                ],
-                'vouchers' => [
-                    Section::make('Kho voucher Shopee')
-                        ->description('Chỉ bật nguồn khi đã xác nhận quyền sử dụng dữ liệu. Không sử dụng affiliate link của nhà cung cấp voucher.')
-                        ->columns(2)
-                        ->schema([
-                            static::keyField('accesstrade_api_token')
-                                ->label('ACCESSTRADE API Access Token')
-                                ->maxLength(500)
-                                ->helperText(fn (): string => 'Token được mã hóa khi lưu. Để trống nếu chưa có. '.$this->secretStatus('accesstrade_api_token'))
-                                ->suffixActions($this->clearSecretActions('accesstrade_api_token')),
-                            TextInput::make('accesstrade_shopee_merchant')
-                                ->label('Shopee Merchant ID (tùy chọn)')
-                                ->maxLength(100)
-                                ->helperText('Để trống để tự tìm Shopee trong danh sách nhà cung cấp.'),
-                            Toggle::make('addlivetag_vouchers_enabled')
-                                ->label('Bật nguồn voucher AddLiveTag')
-                                ->helperText('Chỉ bật khi được phép sử dụng. Nguồn chỉ có mã, không xác minh thời hạn.')
-                                ->inline(false),
-                        ]),
-                ],
-            })
+            ->components($components)
             ->statePath('data');
     }
 
@@ -634,6 +570,7 @@ class ManageSettings extends Page
             ->color('gray')
             ->button()
             ->outlined()
+            ->size('xs')
             ->tooltip('Kiểm tra riêng key này, không lưu cấu hình')
             ->action(function (Action $action): void {
                 $component = $action->getSchemaComponent();
@@ -691,7 +628,7 @@ class ManageSettings extends Page
         ]);
 
         $started = hrtime(true);
-        $result = app(AddLiveTagClient::class)->getProductData('1589295236', $settings, onlyApiKey: $key);
+        $result = app(AddLiveTagClient::class)->getProductData($saved->effectiveShopeeProbeItemId(), $settings, onlyApiKey: $key);
         $elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
         $status = $result['http_status'] ?? null;
         $message = $result['ok'] ? 'Kết nối thành công' : match ($status) {
@@ -724,6 +661,7 @@ class ManageSettings extends Page
             $this->data['confirmation_password'] = null;
         }
         $this->fillFormFromSetting($setting);
+        $this->dispatch('settings-saved');
 
         Notification::make()
             ->title('Đã lưu '.$this->getTitle())
@@ -867,7 +805,6 @@ class ManageSettings extends Page
         }
 
         $secret = $savedSecret;
-
         $webhookUrl = $setting->effectiveTelegramWebhookUrl();
         $host = strtolower((string) parse_url($webhookUrl, PHP_URL_HOST));
 
@@ -1037,7 +974,7 @@ class ManageSettings extends Page
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->color('gray')
                 ->requiresConfirmation()
-                ->form([
+                ->schema(fn (): array => [
                     ...(AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()->dehydrated(true)] : []),
                     TextInput::make('chat_id')
                         ->label('Telegram Chat ID nhận tin test')
@@ -1107,99 +1044,16 @@ class ManageSettings extends Page
     private function persistSettings(): AppSetting
     {
         try {
-            $state = array_intersect_key($this->form->getState(), array_flip(self::SECTION_FIELDS[$this->section]));
+            $state = array_intersect_key($this->form->getState(), array_flip(AppSetting::sectionFields($this->section)));
         } finally {
             $this->data['confirmation_password'] = null;
         }
 
-        $botUsername = ltrim(trim((string) ($state['telegram_bot_username'] ?? '')), '@');
-
-        $extraKeys = [];
-        foreach ((array) ($state['shopee_data_api_extra_keys'] ?? []) as $extraKey) {
-            $extraKey = is_array($extraKey) ? (string) ($extraKey['key'] ?? '') : (string) $extraKey;
-            $extraKey = trim($extraKey);
-            if ($extraKey !== '') {
-                $extraKeys[] = $extraKey;
-            }
-        }
-
-        $secretFields = ['telegram_bot_token', 'telegram_webhook_secret', 'google_client_secret', 'shopee_open_api_secret', 'shopee_data_api_key', 'accesstrade_api_token'];
-        $attributes = [
-            'brand_name' => trim((string) ($state['brand_name'] ?? '')),
-            'brand_slogan' => filled($state['brand_slogan'] ?? null) ? trim((string) $state['brand_slogan']) : null,
-            'support_url' => filled($state['support_url'] ?? null) ? trim((string) $state['support_url']) : null,
-            'telegram_bot_username' => $botUsername !== '' ? $botUsername : null,
-            'telegram_bot_token' => filled($state['telegram_bot_token'] ?? null) ? trim((string) $state['telegram_bot_token']) : null,
-            'telegram_webhook_secret' => filled($state['telegram_webhook_secret'] ?? null) ? trim((string) $state['telegram_webhook_secret']) : null,
-            'telegram_webhook_url' => filled($state['telegram_webhook_url'] ?? null) ? trim((string) $state['telegram_webhook_url']) : null,
-            'telegram_welcome_message' => filled($state['telegram_welcome_message'] ?? null) ? trim((string) $state['telegram_welcome_message']) : null,
-            'google_client_id' => filled($state['google_client_id'] ?? null) ? trim((string) $state['google_client_id']) : null,
-            'google_client_secret' => filled($state['google_client_secret'] ?? null) ? trim((string) $state['google_client_secret']) : null,
-            'google_redirect_uri' => filled($state['google_redirect_uri'] ?? null) ? trim((string) $state['google_redirect_uri']) : null,
-            'shopee_open_api_app_id' => filled($state['shopee_open_api_app_id'] ?? null) ? trim((string) $state['shopee_open_api_app_id']) : null,
-            'shopee_open_api_secret' => filled($state['shopee_open_api_secret'] ?? null) ? trim((string) $state['shopee_open_api_secret']) : null,
-            'shopee_data_api_url' => filled($state['shopee_data_api_url'] ?? null) ? trim((string) $state['shopee_data_api_url']) : null,
-            'shopee_data_api_key' => filled($state['shopee_data_api_key'] ?? null) ? trim((string) $state['shopee_data_api_key']) : null,
-            'accesstrade_api_token' => filled($state['accesstrade_api_token'] ?? null) ? trim((string) $state['accesstrade_api_token']) : null,
-            'accesstrade_shopee_merchant' => filled($state['accesstrade_shopee_merchant'] ?? null) ? trim((string) $state['accesstrade_shopee_merchant']) : null,
-            'addlivetag_vouchers_enabled' => (bool) ($state['addlivetag_vouchers_enabled'] ?? false),
-            'shopee_data_api_extra_keys' => array_values(array_unique($extraKeys)) ?: null,
-            'shopee_data_api_base_rate' => filled($state['shopee_data_api_base_rate'] ?? null) ? round((float) $state['shopee_data_api_base_rate'], 2) : null,
-            'shopee_data_api_cap_vnd' => filled($state['shopee_data_api_cap_vnd'] ?? null) ? (int) $state['shopee_data_api_cap_vnd'] : null,
-            'shopee_shortlink_enabled' => (bool) ($state['shopee_shortlink_enabled'] ?? false),
-            'shopee_shortlink_aff_id' => filled($state['shopee_shortlink_aff_id'] ?? null) ? trim((string) $state['shopee_shortlink_aff_id']) : null,
-            'default_cashback_rate' => (int) ($state['default_cashback_rate'] ?? 0),
-            'auto_unlock_completed' => (bool) ($state['auto_unlock_completed'] ?? false),
-            'first_withdrawal_min_vnd' => (int) ($state['first_withdrawal_min_vnd'] ?? 0),
-            'subsequent_withdrawal_min_vnd' => (int) ($state['subsequent_withdrawal_min_vnd'] ?? 0),
-            'withdrawal_fee_vnd' => (int) ($state['withdrawal_fee_vnd'] ?? 0),
-            'profile_reauth_required' => (bool) ($state['profile_reauth_required'] ?? false),
-            'google_step_up_enabled' => (bool) ($state['google_step_up_enabled'] ?? true),
-            'telegram_step_up_enabled' => (bool) ($state['telegram_step_up_enabled'] ?? true),
-            'admin_operational_reauth_required' => (bool) ($state['admin_operational_reauth_required'] ?? false),
-            'bank_cooldown_hours' => max(0, min(168, (int) ($state['bank_cooldown_hours'] ?? 0))),
-            'session_lifetime_minutes' => max(1, min(525600, (int) ($state['session_lifetime_minutes'] ?? 43200))),
-        ];
-
-        foreach ($secretFields as $secretField) {
-            if (blank($attributes[$secretField] ?? null)) {
-                unset($attributes[$secretField]);
-            }
-        }
-
         $setting = AppSetting::current(fresh: true);
+        $result = $setting->applySectionPayload($this->section, $state);
 
-        $attributes = array_intersect_key($attributes, array_flip(self::SECTION_FIELDS[$this->section]));
-
-        if ($this->section === 'security'
-            && ! $attributes['google_step_up_enabled']
-            && ! $attributes['telegram_step_up_enabled']) {
-            throw ValidationException::withMessages(['data.google_step_up_enabled' => 'Hãy bật ít nhất một phương thức xác minh Google hoặc Telegram.']);
-        }
-
-        // ponytail: audit log lists changed secret field NAMES only (never values); upgrade path: structured secret-change event if log queries need it.
-        // Blank-keep singletons are unset from $attributes above, so they never count as changed. Only log when >=1 secret changed — unrelated settings saves stay silent.
-        $changedSecretFields = [];
-        foreach ($secretFields as $secretField) {
-            if (array_key_exists($secretField, $attributes) && $attributes[$secretField] !== $setting->{$secretField}) {
-                $changedSecretFields[] = $secretField;
-            }
-        }
-        $newExtraKeys = $attributes['shopee_data_api_extra_keys'] ?? null;
-        $currentExtraKeys = $setting->shopee_data_api_extra_keys;
-        $changedExtraKeys = is_array($currentExtraKeys)
-            ? (array_values(array_unique($newExtraKeys ?? [])) !== array_values(array_unique($currentExtraKeys)))
-            : ($newExtraKeys !== null);
-        if ($this->section === 'shopee' && $changedExtraKeys) {
-            $changedSecretFields[] = 'shopee_data_api_extra_keys';
-        }
-        // ponytail: fixed order — singletons in schema order, then extra lists; no sorting needed for audit readability.
-
-        $setting->fill($attributes);
-        $setting->save();
-
-        if ($changedSecretFields !== []) {
-            Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $changedSecretFields]);
+        if ($result['saved_secrets'] !== []) {
+            Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $result['saved_secrets']]);
         }
 
         return $setting;
@@ -1207,17 +1061,14 @@ class ManageSettings extends Page
 
     private function fillFormFromSetting(AppSetting $setting): void
     {
-        $data = $setting->only(self::SECTION_FIELDS[$this->section]);
-        if ($this->section === 'security') {
-            foreach (['google', 'telegram'] as $method) {
-                $data[$method.'_step_up_enabled'] = $setting->verificationMethodEnabled($method);
+        $data = $setting->formStateForSection($this->section);
+
+        // Reload stored singleton secrets into masked type="password" inputs so reveal/copy works on demand.
+        // Blank submission still preserves stored ciphertext via AppSetting::applySectionPayload().
+        foreach (AppSetting::singletonSecretAttributes() as $secretField) {
+            if (array_key_exists($secretField, $data)) {
+                $data[$secretField] = $setting->safeDecrypted($secretField);
             }
-            $data['profile_reauth_required'] = (bool) $setting->profile_reauth_required;
-            $data['admin_operational_reauth_required'] = $setting->operationalReauthRequired();
-            $data['session_lifetime_minutes'] = (int) ($setting->session_lifetime_minutes ?? 43200);
-        }
-        if ($this->section === 'withdrawals') {
-            $data['bank_cooldown_hours'] = $setting->bankCooldownHours();
         }
 
         $this->form->fill($data);

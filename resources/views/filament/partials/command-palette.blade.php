@@ -2,41 +2,92 @@
     @php
         $commands = [];
         $keywordsByPath = [
-            '/admin/withdrawals' => 'rút tiền withdraw tien',
-            '/admin/cashback-orders' => 'hoàn tiền cashback don hang',
-            '/admin/privacy-requests' => 'quyền riêng tư privacy',
-            '/admin/manage-settings' => 'cài đặt settings cau hinh',
-            '/admin/import-shopee-report' => 'import nhap lieu shopee bao cao',
+            '/admin' => 'dashboard tong quan van hanh trang chu',
+            '/admin/cashback-orders' => 'hoan tien cashback don hang doi soat chot ky clawback',
+            '/admin/import-shopee-report' => 'import nhap lieu shopee bao cao csv xlsx dong bo api',
+            '/admin/import-batches' => 'lich su import dot nhap bao cao',
+            '/admin/withdrawals' => 'rut tien withdraw tien vietqr chuyen khoan duyet lenh',
+            '/admin/wallet-transactions' => 'so cai vi giao dich bien dong so du ledger',
+            '/admin/users' => 'thanh vien nguoi dung user vip khoa rut dieu chinh vi',
+            '/admin/affiliate-accounts' => 'tai khoan affiliate shopee sub id',
+            '/admin/converted-links' => 'lich su doi link rut gon an_redir',
+            '/admin/addlivetag-tools' => 'cong cu addlivetag thi truong gio live batch 100',
+            '/admin/shopee-browser-worker' => 'shopee browser worker lg termux trinh duyet rut gon link',
+            '/admin/articles' => 'bai viet blog huong dan tin tuc',
+            '/admin/article-categories' => 'danh muc bai viet chuyen muc',
+            '/admin/analytics' => 'thong ke tang truong luot xem click dang ky csv',
+            '/admin/seo-center' => 'trung tam seo center sitemap gsc ga4 openrouter tu khoa',
+            '/admin/seo-metadatas' => 'metadata seo title description noindex',
+            '/admin/seo-redirects' => 'chuyen huong redirect 301 url cu',
+            '/admin/legal-documents' => 'tai lieu phap ly dieu khoan bao mat',
+            '/admin/privacy-requests' => 'quyen rieng tu privacy yeu cau du lieu khieu nai',
+            '/admin/manage-settings' => 'cai dat settings cau hinh he thong',
+            '/admin/gmail-smtp' => 'email smtp gmail gui thu xac minh mat khau ung dung',
+            '/admin/passkeys' => 'bao mat tai khoan admin passkey cloudflare access dang nhap',
         ];
         $icons = [];
+        $renderIcon = static function (mixed $icon) use (&$icons): ?string {
+            $iconName = match (true) {
+                $icon instanceof \Filament\Support\Contracts\ScalableIcon => $icon->getIconForSize(\Filament\Support\Enums\IconSize::Medium),
+                $icon instanceof \BackedEnum => (string) $icon->value,
+                is_string($icon) => $icon,
+                default => null,
+            };
+
+            if ($iconName && ! isset($icons[$iconName])) {
+                $icons[$iconName] = \Illuminate\Support\Facades\Blade::render('<x-filament::icon :icon="$icon" class="admin-command-row-icon" />', ['icon' => $iconName]);
+            }
+
+            return $iconName;
+        };
+
+        $seenUrls = [];
+
         foreach (filament()->getNavigation() as $group) {
             foreach ($group->getItems() as $item) {
                 foreach ([$item, ...$item->getChildItems()] as $entry) {
-                    if ($entry->getUrl()) {
-                        try {
-                            $icon = $entry->getIcon();
-                        } catch (\LogicException) {
-                            $icon = null;
-                        }
-                        $iconName = match (true) {
-                            $icon instanceof \Filament\Support\Contracts\ScalableIcon => $icon->getIconForSize(\Filament\Support\Enums\IconSize::Medium),
-                            $icon instanceof \BackedEnum => (string) $icon->value,
-                            is_string($icon) => $icon,
-                            default => null,
-                        };
-                        if ($iconName && ! isset($icons[$iconName])) {
-                            $icons[$iconName] = \Illuminate\Support\Facades\Blade::render('<x-filament::icon :icon="$icon" class="admin-command-row-icon" />', ['icon' => $iconName]);
-                        }
-                        $commands[] = [
-                            'label' => (string) $entry->getLabel(),
-                            'group' => (string) ($group->getLabel() ?? 'Tổng quan'),
-                            'url' => $entry->getUrl(),
-                            'icon' => $iconName,
-                            'keywords' => $keywordsByPath[parse_url($entry->getUrl(), PHP_URL_PATH)] ?? '',
-                            'badge' => $entry->getBadge(),
-                        ];
+                    $url = $entry->getUrl();
+                    if (! $url) {
+                        continue;
                     }
+                    $seenUrls[$url] = true;
+                    try {
+                        $icon = $entry->getIcon();
+                    } catch (\LogicException) {
+                        $icon = null;
+                    }
+                    $iconName = $renderIcon($icon);
+                    $badge = $entry->getBadge();
+                    $badgeColor = $badge !== null ? $entry->getBadgeColor($badge) : null;
+                    $commands[] = [
+                        'label' => (string) $entry->getLabel(),
+                        'group' => (string) ($group->getLabel() ?? 'Tổng quan'),
+                        'url' => $url,
+                        'icon' => $iconName,
+                        'keywords' => $keywordsByPath[parse_url($url, PHP_URL_PATH)] ?? '',
+                        'badge' => $badge,
+                        'badgeColor' => is_string($badgeColor) ? $badgeColor : 'warning',
+                    ];
                 }
+            }
+        }
+
+        if (method_exists(\App\Filament\Pages\ManageSettings::class, 'paletteEntries')) {
+            foreach (\App\Filament\Pages\ManageSettings::paletteEntries() as $entry) {
+                $url = $entry['url'] ?? null;
+                if (! is_string($url) || $url === '' || isset($seenUrls[$url])) {
+                    continue;
+                }
+                $seenUrls[$url] = true;
+                $commands[] = [
+                    'label' => (string) $entry['label'],
+                    'group' => (string) ($entry['group'] ?? 'Cài đặt hệ thống'),
+                    'url' => $url,
+                    'icon' => $renderIcon($entry['icon'] ?? null),
+                    'keywords' => (string) ($entry['keywords'] ?? ''),
+                    'badge' => null,
+                    'badgeColor' => null,
+                ];
             }
         }
     @endphp
@@ -44,16 +95,15 @@
         entries: @js($commands), icons: @js($icons), query: '', selected: 0, recent: [], adminId: @js(auth('admin')->id()),
         records: [], recordGroups: [], recordsLoading: false, recordsError: false,
         searchUrl: @js(route('filament.admin.palette.search')), debounceTimer: null, fetchSeq: 0, activeFetch: null,
-        // Recents keyed per admin in localStorage; legacy sessionStorage key discarded (no migration). Keying prevents cross-admin display; recents are NOT cleared on logout.
-        normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd') },
+        normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') },
         get results() {
             const words = this.normalize(this.query).trim().split(/\s+/).filter(Boolean)
             if (!words.length) {
                 const recentItems = this.recent.map(recent => {
                     const localNav = recent.kind === 'record' ? null : this.entries.find(entry => entry.url === recent.url)
                     const base = recent.kind === 'record'
-                        ? { kind: 'record', label: recent.label || '', url: recent.url, group: this.typeLabel(recent.type), icon: null, badge: null, type: recent.type || '' }
-                        : localNav || { kind: 'nav', label: recent.label || '', url: recent.url, group: recent.group || '', icon: null, badge: null }
+                        ? { kind: 'record', label: recent.label || '', url: recent.url, group: this.typeLabel(recent.type), icon: null, badge: null, badgeColor: null, type: recent.type || '' }
+                        : localNav || { kind: 'nav', label: recent.label || '', url: recent.url, group: recent.group || '', icon: null, badge: null, badgeColor: null }
                     return { ...base, kind: base.kind || 'nav', section: 'Đã xem gần đây' }
                 })
                 const recentUrls = new Set(recentItems.map(item => item.url))
@@ -71,7 +121,6 @@
             this.selected = count ? Math.max(0, Math.min(this.selected, count - 1)) : 0
         },
         scheduleSearch() {
-            // Records only for queries the endpoint can answer; clearing cancels in-flight work.
             clearTimeout(this.debounceTimer)
             this.activeFetch?.abort()
             this.fetchSeq++
@@ -92,7 +141,6 @@
                     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
                     body: JSON.stringify({ query }),
                 })
-                // Redirected (expired session) or non-JSON bodies must not be trusted as results.
                 const data = response.redirected ? null : await response.json().catch(() => null)
                 if (seq !== this.fetchSeq || controller.signal.aborted) return
                 if (!response.ok || !data || !Array.isArray(data.results)) throw new Error('search failed')
@@ -115,7 +163,6 @@
             this.records = []; this.recordGroups = []; this.recordsLoading = false; this.recordsError = false
             try {
                 const stored = JSON.parse(localStorage.getItem('admin-command-recent:' + this.adminId) || '[]')
-                // ponytail: legacy recents were bare URL strings — upgrade loses label/group, nav fallback renders URL label; upgrade path: drop string branch once all admins visited post-deploy.
                 this.recent = (Array.isArray(stored) ? stored : []).filter(item => (typeof item === 'string' && item) || (item && typeof item === 'object' && typeof item.url === 'string' && item.url))
                     .map(item => typeof item === 'string' ? { kind: 'nav', label: item, url: item } : item).slice(0, 5)
             } catch { this.recent = [] }
@@ -154,13 +201,12 @@
             <div class="admin-command-content">
                 <div class="admin-command-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
-                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, chức năng, cài đặt..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off">
+                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off">
                     <button type="button" x-on:click="close()" aria-label="Đóng tìm kiếm"><kbd>Esc</kbd></button>
                 </div>
                 <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm">
                     <template x-for="(entry, index) in results" :key="index + ':' + entry.kind + ':' + entry.url">
                         <div>
-                            {{-- ponytail: header-on-section-change replaces grouped x-for; indexOf on getter results always -1 (fresh spread objects). --}}
                             <div class="admin-command-section" role="presentation" x-show="index === 0 || results[index - 1].section !== entry.section" x-text="entry.section"></div>
                             <div class="admin-command-result" :class="{ 'admin-command-record': entry.kind === 'record' }" role="option" x-bind:id="'admin-command-result-' + index" x-bind:aria-selected="index === selected" x-on:mousemove="selected = index" x-on:click="visit(entry)">
                                 <span class="admin-command-row-icon-wrap" x-html="entry.icon ? (icons[entry.icon] || '') : ''"></span>
@@ -168,7 +214,7 @@
                                     <span x-text="entry.label"></span>
                                     <small class="admin-command-row-sub" x-show="entry.kind === 'record' && entry.subtitle" x-text="entry.subtitle"></small>
                                 </span>
-                                <span class="admin-command-badge" x-show="entry.badge || (entry.kind === 'record' && entry.status)" x-text="entry.badge || entry.status"></span>
+                                <span class="admin-command-badge" x-bind:data-tone="entry.badgeColor || 'neutral'" x-show="entry.badge || (entry.kind === 'record' && entry.status)" x-text="entry.badge || entry.status"></span>
                                 <small x-show="entry.kind !== 'record'" x-text="entry.group"></small>
                                 <span aria-hidden="true">↵</span>
                             </div>

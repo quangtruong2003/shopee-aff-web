@@ -76,8 +76,8 @@ class OpenRouterSeo
     {
         abort_unless(auth()->user()?->is_admin, 403);
         $settings = AppSetting::current(fresh: true);
-        $key = $settings->seo_openrouter_key ?? '';
-        $model = $settings->seo_openrouter_model ?? '';
+        $key = $settings->effectiveOpenRouterKey();
+        $model = $settings->effectiveOpenRouterModel();
         if ($key === '' || ! $this->validModel($model) || ! array_key_exists($keyword, $this->keywords())) {
             throw new DomainException('Hãy lưu API key, model và chọn từ khóa hợp lệ.');
         }
@@ -105,17 +105,18 @@ class OpenRouterSeo
             if (Article::query()->where('slug', $slug)->exists()) {
                 throw new DomainException('Chủ đề đã có bài.');
             }
-            if (RateLimiter::tooManyAttempts('seo.openrouter.daily', 5)) {
-                throw new DomainException('Đã đạt giới hạn 5 lượt tạo bài trong 24 giờ.');
+            $dailyLimit = $settings->effectiveOpenRouterDailyLimit();
+            if (RateLimiter::tooManyAttempts('seo.openrouter.daily', $dailyLimit)) {
+                throw new DomainException("Đã đạt giới hạn {$dailyLimit} lượt tạo bài trong 24 giờ.");
             }
             RateLimiter::hit('seo.openrouter.daily', 86400);
             try {
                 $response = Http::withToken($key)->acceptJson()->withoutRedirecting()->connectTimeout(5)->timeout(55)->post(self::BASE.'/chat/completions', [
                     'model' => $model,
                     'stream' => false,
-                    'max_tokens' => 3000,
+                    'max_tokens' => $settings->effectiveOpenRouterMaxTokens(),
                     'messages' => [
-                        ['role' => 'system', 'content' => 'Soạn bản nháp hướng dẫn mua sắm tiếng Việt cho Hoàn Tiền Shopee Online, nền tảng độc lập với Shopee. Chỉ dùng thông tin được cung cấp và kiến thức phổ thông; không bịa giá, voucher, thống kê, quy định, nguồn hoặc cam kết hoàn tiền. Không giả vờ đã nghiên cứu web. Ví dụ giả định phải ghi rõ minh họa. Chỉ dùng Markdown, không HTML, không link ngoài. Link nội bộ nếu phù hợp: /check-gia-shopee, /check-hoan-tien-shopee, /lich-su-gia-shopee, /ma-giam-gia-shopee, /chinh-sach-hoan-tien. Trả duy nhất JSON với title, summary, body, seo_title, seo_description; body là Markdown tiếng Việt có H2 và các bước hữu ích, tối thiểu 600 ký tự. Không tự nhận đã xác minh bài.'],
+                        ['role' => 'system', 'content' => $settings->effectiveOpenRouterSystemPrompt()],
                         ['role' => 'user', 'content' => 'Từ khóa mục tiêu: '.$keyword.'. Viết một hướng dẫn đúng nhu cầu, không nhồi từ khóa. Tiền hoàn chỉ được xác nhận khi đơn đáp ứng điều kiện đối soát. Giá cuối cùng kiểm tra trong Shopee.'],
                     ],
                 ]);

@@ -36,14 +36,15 @@ class TelegramLinkToken extends Model
         return $this->belongsTo(User::class);
     }
 
-    public static function issue(User $user, string $purpose, int $ttlMinutes = 10): self
+    public static function issue(User $user, string $purpose, ?int $ttlMinutes = null): self
     {
+        $ttl = $ttlMinutes ?? AppSetting::current()->effectiveTelegramLinkTokenTtlMinutes();
         $plainToken = bin2hex(random_bytes(16));
         $record = static::create([
             'token' => hash('sha256', $plainToken),
             'user_id' => $user->id,
             'purpose' => $purpose,
-            'expires_at' => now()->addMinutes($ttlMinutes),
+            'expires_at' => now()->addMinutes($ttl),
             'used_at' => null,
         ]);
         $record->plainToken = $plainToken;

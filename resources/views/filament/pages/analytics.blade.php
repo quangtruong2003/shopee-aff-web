@@ -4,7 +4,13 @@
             <form wire:submit="applyRange" class="shopee-admin-analytics__range-form">
                 <div class="shopee-admin-analytics__presets" role="group" aria-label="Khoảng thời gian nhanh">
                     @foreach ([1 => 'Hôm nay', 7 => '7 ngày', 30 => '30 ngày', 90 => '90 ngày'] as $days => $label)
-                        <x-filament::button type="button" color="gray" wire:click="preset({{ $days }})" wire:loading.attr="disabled" wire:target="preset">
+                        <x-filament::button
+                            type="button"
+                            :color="$activePreset === $days ? 'primary' : 'gray'"
+                            wire:click="preset({{ $days }})"
+                            wire:loading.attr="disabled"
+                            wire:target="preset"
+                        >
                             {{ $label }}
                         </x-filament::button>
                     @endforeach
@@ -18,23 +24,39 @@
                         Đến ngày
                         <x-filament::input.wrapper><x-filament::input type="date" wire:model="toDate" /></x-filament::input.wrapper>
                     </label>
-                    <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="applyRange">Áp dụng</x-filament::button>
+                    <x-filament::button type="submit" wire:loading.attr="disabled" wire:target="applyRange">
+                        <span wire:loading.remove wire:target="applyRange">Áp dụng</span>
+                        <span wire:loading wire:target="applyRange">Đang tải…</span>
+                    </x-filament::button>
                     <x-filament::button type="button" color="gray" wire:click="export" wire:loading.attr="disabled" wire:target="export">Xuất CSV</x-filament::button>
                 </div>
                 @error('fromDate')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
                 @error('toDate')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
             </form>
             <p class="shopee-admin-analytics__note" aria-live="polite">
-                Múi giờ Việt Nam · {{ $appliedFrom }} đến {{ $appliedTo }} · Bộ đếm nội bộ {{ $enabled ? 'đang bật' : 'đã tắt' }}.
+                Múi giờ Việt Nam · {{ $appliedFrom }} đến {{ $appliedTo }} · Bộ đếm nội bộ <strong>{{ $enabled ? 'đang bật' : 'đã tắt' }}</strong>
+                · <a href="{{ $settingsUrl }}" class="alt-link">Cấu hình đo lường →</a>
             </p>
         </x-filament::section>
 
         <div class="shopee-admin-analytics__metrics">
             @foreach (['views' => 'Lượt xem công khai', 'registrations' => 'Đăng ký mới', 'links' => 'Link đã tạo', 'clicks' => 'Lượt mở link quan sát được', 'orders' => 'Đơn ghi nhận lần đầu', 'paid' => 'Đơn được cộng ví lần đầu', 'credited' => 'Tiền đã cộng ví (VND)'] as $key => $label)
+                @php
+                    $currVal = (int) ($report[$key] ?? 0);
+                    $prevVal = (int) ($previous[$key] ?? 0);
+                    $deltaPct = $prevVal > 0 ? round((($currVal - $prevVal) / $prevVal) * 100, 1) : ($currVal > 0 ? 100.0 : 0.0);
+                    $deltaTone = $currVal > $prevVal ? 'up' : ($currVal < $prevVal ? 'down' : 'flat');
+                    $deltaSign = $deltaPct > 0 ? '+' : '';
+                @endphp
                 <x-filament::section class="shopee-admin-analytics__metric">
                     <p class="shopee-admin-analytics__metric-label">{{ $label }}</p>
-                    <p class="shopee-admin-analytics__metric-value">{{ number_format($report[$key], 0, ',', '.') }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">Kỳ trước: {{ number_format($previous[$key], 0, ',', '.') }}</p>
+                    <p class="shopee-admin-analytics__metric-value">{{ number_format($currVal, 0, ',', '.') }}</p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Kỳ trước: {{ number_format($prevVal, 0, ',', '.') }}
+                        <span class="shopee-admin-analytics__delta shopee-admin-analytics__delta--{{ $deltaTone }}">
+                            {{ $deltaSign }}{{ number_format($deltaPct, 1, ',', '.') }}%
+                        </span>
+                    </p>
                 </x-filament::section>
             @endforeach
         </div>
@@ -44,12 +66,13 @@
                 Lượt xem và mở link là số lượt ước tính, không phải số khách duy nhất; không có dữ liệu lịch sử trước khi triển khai bộ đếm.
             </p>
             @php($peak = max(1, ...array_column($report['days'], 'views'), ...array_column($report['days'], 'clicks'), ...array_column($report['days'], 'links')))
-            <svg class="shopee-admin-analytics__chart" viewBox="0 0 640 180" role="img" aria-label="Biểu đồ lượt xem, mở link và tạo link theo ngày">
-                @foreach ([0, 1, 2, 3, 4] as $i)
-                    <path d="M0 {{ 10 + $i * 40 }} H640" stroke="currentColor" opacity=".10" />
+            <svg class="shopee-admin-analytics__chart" viewBox="0 0 640 190" role="img" aria-label="Biểu đồ lượt xem, mở link và tạo link theo ngày">
+                @foreach ([0 => $peak, 1 => (int) round($peak * 0.75), 2 => (int) round($peak * 0.5), 3 => (int) round($peak * 0.25), 4 => 0] as $i => $tickVal)
+                    <path d="M44 {{ 12 + $i * 40 }} H636" stroke="currentColor" opacity=".10" />
+                    <text x="40" y="{{ 16 + $i * 40 }}" text-anchor="end" fill="currentColor" opacity=".55" font-size="10">{{ number_format($tickVal, 0, ',', '.') }}</text>
                 @endforeach
                 @foreach (['views' => 'views', 'clicks' => 'clicks', 'links' => 'links'] as $key => $series)
-                    <polyline class="shopee-admin-analytics__series--{{ $series }}" fill="none" stroke-width="2" points="{{ collect(array_values($report['days']))->map(fn ($row, $i) => round(8 + $i * 624 / max(1, count($report['days']) - 1), 2).','.round(170 - 160 * $row[$key] / $peak, 2))->implode(' ') }}" />
+                    <polyline class="shopee-admin-analytics__series--{{ $series }}" fill="none" stroke-width="2" points="{{ collect(array_values($report['days']))->map(fn ($row, $i) => round(48 + $i * 584 / max(1, count($report['days']) - 1), 2).','.round(172 - 160 * $row[$key] / $peak, 2))->implode(' ') }}" />
                 @endforeach
             </svg>
             <div class="shopee-admin-analytics__chart-caption">
@@ -91,7 +114,7 @@
                     <div class="shopee-admin-analytics__breakdown-row"><span>{{ $label }}</span><strong>{{ number_format($report['sources'][$key] ?? 0, 0, ',', '.') }}</strong></div>
                 @endforeach
                 <p class="shopee-admin-analytics__note">
-                    Tiền cộng ví là tổng ghi có trước clawback, không phải lợi nhuận. Đối soát tài chính dùng Dashboard vận hành.
+                    Tiền cộng ví là tổng ghi có trước truy thu, không phải lợi nhuận. Đối soát tài chính dùng Tổng quan vận hành.
                 </p>
             </x-filament::section>
         </div>

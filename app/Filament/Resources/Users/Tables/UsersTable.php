@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users\Tables;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -33,14 +34,16 @@ class UsersTable
                 TextColumn::make('email')
                     ->label('Email')
                     ->placeholder('—')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
 
                 TextColumn::make('telegram_username')
                     ->label('Telegram')
                     ->formatStateUsing(fn (?string $state): ?string => filled($state) ? '@'.ltrim($state, '@') : null)
                     ->description(fn (User $record): ?string => $record->telegram_id ? "ID: {$record->telegram_id}" : null)
                     ->placeholder('—')
-                    ->searchable(['telegram_username', 'telegram_id']),
+                    ->searchable(['telegram_username', 'telegram_id'])
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('pending_balance')
                     ->label('Ví Chờ duyệt')
@@ -61,17 +64,20 @@ class UsersTable
                     ->badge()
                     ->formatStateUsing(fn (?int $state): ?string => $state !== null ? "{$state}%" : null)
                     ->placeholder('Mặc định')
-                    ->color('warning'),
+                    ->color('warning')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 IconColumn::make('withdrawal_locked')
                     ->label('Khóa rút')
                     ->boolean()
                     ->trueColor('danger')
-                    ->falseColor('gray'),
+                    ->falseColor('gray')
+                    ->toggleable(),
 
                 IconColumn::make('is_admin')
-                    ->label('Admin')
-                    ->boolean(),
+                    ->label('Quản trị')
+                    ->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 TernaryFilter::make('is_admin')
@@ -85,6 +91,9 @@ class UsersTable
                         false: fn (Builder $query): Builder => $query->whereNull('custom_cashback_rate'),
                     ),
             ])
+            ->emptyStateHeading('Chưa có thành viên nào')
+            ->emptyStateDescription('Danh sách tài khoản thành viên và số dư ví sẽ hiển thị tại đây.')
+            ->emptyStateIcon(Heroicon::OutlinedUsers)
             ->recordActions([
                 UserResource::makeAdjustWalletAction(),
                 EditAction::make(),

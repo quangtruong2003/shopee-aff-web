@@ -9,6 +9,7 @@ use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
 use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
+use App\Services\AdminNavigationBadgeService;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use BackedEnum;
@@ -30,7 +31,7 @@ class CashbackOrderResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingBag;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
+    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng & Hoàn tiền';
 
     protected static ?int $navigationSort = 1;
 
@@ -62,9 +63,7 @@ class CashbackOrderResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $readyCount = CashbackOrder::query()
-            ->where('payout_status', CashbackOrder::PAYOUT_READY)
-            ->count();
+        $readyCount = AdminNavigationBadgeService::readyCashbackOrdersCount();
 
         return $readyCount > 0 ? (string) $readyCount : null;
     }

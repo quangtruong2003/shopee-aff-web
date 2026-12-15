@@ -6,12 +6,20 @@
 ])
 
 @php
-    $brandName = $name ?: (class_exists(\App\Models\AppSetting::class) ? \App\Models\AppSetting::current()->brand_name : config('app.name', 'Shopee Cashback'));
+    $setting = class_exists(\App\Models\AppSetting::class) ? \App\Models\AppSetting::current() : null;
+    $brandName = $name ?: ($setting?->brand_name ?: config('app.name', 'Shopee Cashback'));
+    $logoUrl = $setting?->effectiveBrandLogoUrl() ?: \App\Support\PublicAsset::url('brand/logo-mark.svg');
     $boxClass = match ($size) {
         'sm' => 'size-8',
         'lg' => 'size-11',
         'xl' => 'size-14',
         default => 'size-9',
+    };
+    $pixelSize = match ($size) {
+        'sm' => 32,
+        'lg' => 44,
+        'xl' => 56,
+        default => 36,
     };
     $textClass = match ($size) {
         'sm' => 'text-[15px]',
@@ -23,8 +31,11 @@
 
 <span {{ $attributes->class('inline-flex min-w-0 items-center gap-2 select-none') }}>
     <img
-        src="{{ \App\Support\PublicAsset::url('brand/logo-mark.svg') }}"
+        src="{{ $logoUrl }}"
         alt="{{ $showText ? '' : $brandName }}"
+        @if ($showText) aria-hidden="true" @endif
+        width="{{ $pixelSize }}"
+        height="{{ $pixelSize }}"
         class="{{ $boxClass }} shrink-0 rounded-md"
         decoding="async"
     />

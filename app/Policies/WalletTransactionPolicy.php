@@ -24,7 +24,7 @@ class WalletTransactionPolicy
 
     public function update(User $user, WalletTransaction $model): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function delete(User $user, WalletTransaction $model): bool

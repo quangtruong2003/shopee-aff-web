@@ -2,9 +2,23 @@
     $ledger = $activeTab === 'ledger';
     $rows = $ledger ? $transactions : $withdrawals;
     $money = fn($v) => number_format($v,0,',','.').'đ';
+    $filtered = (bool) ($filters['q'] || $filters['range'] !== 'all' || ($ledger ? ($filters['bucket'] !== 'all' || $filters['type'] !== 'all') : $filters['status'] !== 'all'));
 @endphp
 @if($rows->isEmpty())
-    <x-empty-state icon="wallet" :title="$filters['q'] || $filters['range']!=='all' || $filters['bucket']!=='all' || $filters['type']!=='all' || $filters['status']!=='all' ? 'Không có giao dịch phù hợp' : ($ledger ? 'Chưa có giao dịch' : 'Chưa có lịch sử rút tiền')" :description="$ledger ? 'Các bút toán hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện tại đây.' : 'Bạn có thể yêu cầu rút khi số dư khả dụng đủ điều kiện.'" />
+    <div class="sp-empty-card">
+        <x-empty-state icon="wallet" :title="$filtered ? 'Không có giao dịch phù hợp' : ($ledger ? 'Chưa có giao dịch' : 'Chưa có lịch sử rút tiền')" :description="$filtered ? 'Hãy thử đổi từ khóa, bộ lọc hoặc khoảng thời gian.' : ($ledger ? 'Các bút toán hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện tại đây.' : 'Bạn có thể yêu cầu rút khi số dư khả dụng đủ điều kiện.')">
+            <x-slot:actions>
+                @if($filtered)
+                    <a href="{{ route('wallet.index', ['tab' => $activeTab]) }}" data-ajax-link data-ajax-target="wallet" class="btn btn-secondary">Xóa bộ lọc</a>
+                @elseif($ledger)
+                    <a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a>
+                    <a href="{{ route('orders.index') }}" class="btn btn-ghost">Xem đơn hàng</a>
+                @else
+                    <a href="{{ route('wallet.form') }}" class="btn btn-primary">Rút tiền</a>
+                @endif
+            </x-slot:actions>
+        </x-empty-state>
+    </div>
 @else
     <div class="finance-table" role="table" aria-label="{{ $ledger?'Giao dịch ví':'Lịch sử rút tiền' }}">
         <div class="finance-table-head" role="row"><span role="columnheader">{{ $ledger?'Giao dịch':'Mã lệnh / Ngân hàng' }}</span><span role="columnheader">{{ $ledger?'Loại số dư':'Trạng thái' }}</span><span role="columnheader">Thời gian</span><span role="columnheader">Số tiền</span><span role="columnheader"><span class="sr-only">Chi tiết</span></span></div>

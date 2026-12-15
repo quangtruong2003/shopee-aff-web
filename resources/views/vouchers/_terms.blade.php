@@ -33,7 +33,7 @@
         @foreach (array_filter($facts, fn ($value) => filled($value)) as $name => $value)
             <div>
                 <dt>{{ $name }}</dt>
-                <dd>{{ $value }}</dd>
+                <dd class="num-tabular">{{ $value }}</dd>
             </div>
         @endforeach
     </dl>

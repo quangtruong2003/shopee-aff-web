@@ -73,7 +73,7 @@
                     aria-hidden="true"
                 >
                     @if ($selectedBank)
-                        <img src="{{ $selectedBank['logo'] }}" alt="" class="bank-logo-img" loading="lazy" decoding="async"
+                        <img src="{{ $selectedBank['logo'] }}" alt="" width="36" height="22" class="bank-logo-img" loading="lazy" decoding="async"
                             data-image-fallback>
                         <span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr($selectedBank['code'], 0, 4) }}</span>
                     @endif

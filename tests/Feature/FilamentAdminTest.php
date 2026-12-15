@@ -379,7 +379,7 @@ class FilamentAdminTest extends TestCase
         $this->assertSame(60000, $fresh->first_withdrawal_min_vnd);
         $this->assertSame(15000, $fresh->subsequent_withdrawal_min_vnd);
         $this->assertSame(1100, $fresh->withdrawal_fee_vnd);
-        $this->assertSame('HOANTIEN', $fresh->bank_transfer_prefix);
+        $this->assertSame(AppSetting::DEFAULT_TRANSFER_PREFIX, $fresh->bank_transfer_prefix);
     }
 
     public function test_user_resource_prevents_direct_balance_edit_and_adjusts_via_wallet_service(): void

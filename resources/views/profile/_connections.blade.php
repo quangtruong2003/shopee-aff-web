@@ -65,7 +65,7 @@
             </div>
             @if($provider === 'telegram' && !$linked && $available)
                 <div data-profile-telegram-link @if(!$pending) hidden @endif class="settings-notice settings-connection-pending">
-                    <p>Hoàn tất liên kết trong Bot Telegram, sau đó quay lại kiểm tra. Liên kết chỉ sử dụng một lần và có hiệu lực 10 phút.</p>
+                    <p>Hoàn tất liên kết trong Bot Telegram, sau đó quay lại kiểm tra. Liên kết chỉ sử dụng một lần và có hiệu lực 10 phút @if(! empty($telegramLinkExpiresAt))(đến <strong>{{ $telegramLinkExpiresAt }}</strong>)@endif.</p>
                     <div class="settings-connection-pending-actions">
                         <a data-profile-telegram-url class="btn btn-primary" href="{{ $pending ? $telegramLinkUrl : '#' }}" target="_blank" rel="noopener noreferrer">Mở Bot Telegram <x-ui-icon name="external" /></a>
                         <button type="button" data-profile-refresh class="btn btn-secondary"><x-ui-icon name="refresh" /> Kiểm tra liên kết</button>

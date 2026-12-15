@@ -16,15 +16,23 @@ class TelegramCenter extends Page
 {
     protected string $view = 'filament.pages.telegram-center';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Thành viên';
+    protected static string|UnitEnum|null $navigationGroup = 'Tài chính & Thành viên';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chat-bubble-left-right';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Telegram Center';
 
     protected static ?string $title = 'Telegram Center';
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Tài chính & Thành viên',
+            $this->getTitle(),
+        ];
+    }
 
     public string $reason = '';
 

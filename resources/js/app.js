@@ -47,7 +47,7 @@ export function stripVietnameseDiacritics(value) {
 export function normalizeBankAccountName(value) {
     return stripVietnameseDiacritics(value)
         .toUpperCase()
-        .replace(/[^A-Z0-9\s]/g, ' ')
+        .replace(/[^A-Z\s]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -70,13 +70,14 @@ export async function copyToClipboard(text) {
     }
 
     const previousFocus = document.activeElement;
+    const host = document.querySelector('dialog[open]') || document.body;
     const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
     textarea.style.pointerEvents = 'none';
-    document.body.appendChild(textarea);
+    host.appendChild(textarea);
     textarea.select();
 
     try {
@@ -85,7 +86,7 @@ export async function copyToClipboard(text) {
         return false;
     } finally {
         textarea.remove();
-        previousFocus?.focus({ preventScroll: true });
+        previousFocus?.focus?.({ preventScroll: true });
     }
 }
 
@@ -185,7 +186,8 @@ const NavProgress = (() => {
             if (event.defaultPrevented) return;
             const form = event.target;
             if (!(form instanceof HTMLFormElement)) return;
-            if (form.hasAttribute('data-no-progress') || form.hasAttribute('data-ajax-form')) return;
+            if (form.method === 'dialog' || form.getAttribute('method')?.toLowerCase() === 'dialog'
+                || form.hasAttribute('data-no-progress') || form.hasAttribute('data-ajax-form')) return;
             start();
         });
 
@@ -234,23 +236,62 @@ export function showToast(message, tone = 'info', duration = 3800) {
     closeBtn.innerHTML = "<svg class=\"ui-icon\" fill=\"none\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" /></svg>";
 
     let dismissed = false;
+    let dismissTimer = null;
+    let remaining = duration;
+    let timerStartedAt = 0;
+
+    const cleanup = () => {
+        item.remove();
+        if (root.children.length === 0 && typeof root.hidePopover === 'function') {
+            try { root.hidePopover(); } catch { /* Popover may already be closed. */ }
+        }
+    };
+
     const dismiss = () => {
         if (dismissed) return;
         dismissed = true;
-        if (reducedMotion.matches) { item.remove(); return; }
+        clearTimeout(dismissTimer);
+        if (reducedMotion.matches) { cleanup(); return; }
         const animation = item.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 130 });
-        if (animation) animation.finished.then(() => item.remove(), () => item.remove());
-        else item.remove();
+        if (animation) animation.finished.then(cleanup, cleanup);
+        else cleanup();
+    };
+
+    const scheduleDismiss = (delay) => {
+        if (delay <= 0 || dismissed) return;
+        clearTimeout(dismissTimer);
+        timerStartedAt = Date.now();
+        dismissTimer = setTimeout(dismiss, delay);
+    };
+
+    const pauseDismiss = () => {
+        if (duration <= 0 || dismissed || !dismissTimer) return;
+        clearTimeout(dismissTimer);
+        dismissTimer = null;
+        remaining = Math.max(800, remaining - (Date.now() - timerStartedAt));
     };
 
     closeBtn.addEventListener('click', dismiss);
+    item.addEventListener('mouseenter', pauseDismiss);
+    item.addEventListener('focusin', pauseDismiss);
+    item.addEventListener('mouseleave', () => scheduleDismiss(remaining));
+    item.addEventListener('focusout', (event) => {
+        if (!item.contains(event.relatedTarget)) scheduleDismiss(remaining);
+    });
 
     item.append(iconWrap, textWrap, closeBtn);
     root.appendChild(item);
+    if (typeof root.showPopover === 'function') {
+        try {
+            if (!root.matches(':popover-open')) root.showPopover();
+        } catch {
+            // Fall back to fixed z-index positioning when popover is unsupported.
+        }
+    }
     reveal(item);
 
     if (duration > 0) {
-        setTimeout(dismiss, duration);
+        scheduleDismiss(duration);
     }
 }
 
@@ -305,6 +346,13 @@ function initCopyButtons() {
         const successMsg = btn.getAttribute('data-copy-toast') || 'Đã sao chép vào bộ nhớ tạm.';
         if (!btn.hasAttribute('data-voucher-copy')) showToast(successMsg, 'success', 2400);
 
+        const doneDuration = btn.hasAttribute('data-voucher-copy') ? 2000 : 1800;
+        btn.dataset.copied = 'true';
+        clearTimeout(btn._copiedStateTimer);
+        btn._copiedStateTimer = setTimeout(() => {
+            delete btn.dataset.copied;
+        }, doneDuration);
+
         const labelEl = btn.querySelector('[data-copy-label]');
         if (labelEl) {
             const original = labelEl.dataset.originalLabel || labelEl.textContent;
@@ -313,7 +361,17 @@ function initCopyButtons() {
             clearTimeout(btn._copyTimer);
             btn._copyTimer = setTimeout(() => {
                 labelEl.textContent = original;
-            }, btn.hasAttribute('data-voucher-copy') ? 2000 : 1600);
+            }, doneDuration);
+        } else if (!btn.querySelector('[data-copied-icon]')) {
+            const icon = btn.querySelector('svg.ui-icon');
+            if (icon) {
+                if (!btn._origIconHtml) btn._origIconHtml = icon.innerHTML;
+                icon.innerHTML = '<path d="M20 6 9 17l-5-5" />';
+                clearTimeout(btn._copyTimer);
+                btn._copyTimer = setTimeout(() => {
+                    if (icon.isConnected && btn._origIconHtml) icon.innerHTML = btn._origIconHtml;
+                }, doneDuration);
+            }
         }
     });
 }
@@ -518,6 +576,11 @@ export async function loadAjaxContainer(name, url, options = {}) {
                 pauseAnalytics();
                 history.pushState(null, '', target);
             }
+            if (!content.querySelector('[data-deals-pending]')) {
+                feedback.remove();
+                dealsViewUrl = target.href;
+                return true;
+            }
         }
 
         const response = await fetch(fetchUrl, {
@@ -539,6 +602,13 @@ export async function loadAjaxContainer(name, url, options = {}) {
         if (ajaxControllers.get(name) !== controller) return false;
         if (typeof data !== 'string') throw new Error('Invalid partial response');
 
+        const activeInside = content.contains(document.activeElement) ? document.activeElement : null;
+        const focusSelector = activeInside?.id
+            ? '#' + CSS.escape(activeInside.id)
+            : activeInside?.getAttribute('name')
+                ? `[name="${CSS.escape(activeInside.getAttribute('name'))}"]`
+                : null;
+
         if (name === 'deals' && content.querySelector('[data-deals-pending]')) {
             const next = document.createElement('template');
             next.innerHTML = data;
@@ -558,6 +628,15 @@ export async function loadAjaxContainer(name, url, options = {}) {
             content.innerHTML = data;
         }
         feedback.remove();
+        if (activeInside && !options.paginated && !content.contains(document.activeElement)) {
+            const restored = (focusSelector && content.querySelector(focusSelector))
+                || container.querySelector('[data-ajax-tabs] [aria-current="page"]')
+                || content.querySelector('h2, h3');
+            if (restored) {
+                if (restored.matches('h2, h3')) restored.tabIndex = -1;
+                restored.focus({ preventScroll: true });
+            }
+        }
         if (name === 'deals') { dealsViewUrl = target.href; enhanceDeals(); }
         if (container.dataset.syncUrl === 'true') {
             updateFilterTabs(container, target);
@@ -719,6 +798,7 @@ function syncAccountIdentity(workspace) {
     syncAvatars();
 }
 function initAccountMenu() {
+    let logoutTrigger = null;
     document.addEventListener('load', event => {
         if (event.target.matches?.('img[data-user-avatar]')) settleAvatar(event.target);
     }, true);
@@ -727,14 +807,17 @@ function initAccountMenu() {
     }, true);
     document.addEventListener('click', event => {
         const logout = document.getElementById('header-logout-dialog');
-        if (event.target.closest('[data-logout-open]') && logout) {
+        const logoutOpen = event.target.closest('[data-logout-open], [data-open-logout-dialog]');
+        if (logoutOpen && logout) {
+            logoutTrigger = logoutOpen.matches('[data-logout-open]')
+                ? document.querySelector('[data-account-open]')
+                : logoutOpen;
             closeAccountMenu();
             if (!logout.open) logout.showModal();
             return;
         }
-        if (event.target.closest('[data-logout-close]') && logout?.open) {
+        if (logout?.open && (event.target === logout || event.target.closest('[data-logout-close]'))) {
             logout.close();
-            document.querySelector('[data-account-open]')?.focus();
             return;
         }
         const trigger = event.target.closest('[data-account-open]');
@@ -754,7 +837,14 @@ function initAccountMenu() {
         }
     });
     document.addEventListener('close', event => {
-        if (event.target.id === 'header-account-dialog') document.querySelector('[data-account-open]')?.setAttribute('aria-expanded', 'false');
+        if (event.target.id === 'header-account-dialog') {
+            document.querySelector('[data-account-open]')?.setAttribute('aria-expanded', 'false');
+        }
+        if (event.target.id === 'header-logout-dialog') {
+            const target = logoutTrigger?.isConnected ? logoutTrigger : document.querySelector('[data-account-open]');
+            logoutTrigger = null;
+            target?.focus({ preventScroll: true });
+        }
     }, true);
     window.addEventListener('resize', () => {
         if (document.getElementById('header-account-dialog')?.open) positionAccountMenu();
@@ -801,9 +891,11 @@ function initSiteMenu() {
 
 /* Page navigation: the destination shell is available before the network response. */
 const pageRoutes = {
-    '/': { title: 'Đổi link Shopee', type: 'converter' },
-    '/san-deal-shopee': { title: 'Săn deal', type: 'deals' },
-    '/ma-giam-gia-shopee': { title: 'Voucher Shopee', type: 'vouchers' },
+    '/': { title: 'Đổi link Hoàn Tiền Shopee', type: 'converter' },
+    '/san-deal-shopee': { title: 'Săn deal Shopee hoàn tiền', type: 'deals' },
+    '/ma-giam-gia-shopee': { title: 'Mã giảm giá & Voucher Shopee', type: 'vouchers' },
+    '/check-gia-shopee': { title: 'Check giá Shopee', type: 'check-price' },
+    '/check-hoan-tien-shopee': { title: 'Check hoàn tiền Shopee', type: 'check-cashback' },
     '/orders': { title: 'Đơn hàng', type: 'orders' },
     '/wallet': { title: 'Ví tiền', type: 'wallet' },
     '/profile': { title: 'Tài khoản', type: 'profile' },
@@ -847,10 +939,27 @@ function updatePageNavigation(url) {
     for (const link of document.querySelectorAll('.desktop-nav a, #site-menu a[href]:not(.site-menu-balance)')) {
         const destination = new URL(link.href);
         const path = destination.pathname;
-        const active = destination.origin === url.origin && (path === url.pathname || (path === '/ma-giam-gia-shopee' && url.pathname.startsWith(path + '/')) || (link.closest('.desktop-nav') && path === '/login' && url.pathname === '/register'));
+        const prefixPaths = ['/ma-giam-gia-shopee', '/huong-dan', '/lich-su-gia-shopee'];
+        const active = destination.origin === url.origin && (
+            path === url.pathname
+            || (prefixPaths.includes(path) && url.pathname.startsWith(path + '/'))
+            || (link.closest('.desktop-nav') && path === '/login' && url.pathname === '/register')
+        );
         if (active) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     }
+}
+
+function promoteShellHeading(root) {
+    const placeholder = root.querySelector('[data-shell-h1]');
+    if (!placeholder) return root.querySelector('h1');
+    const heading = document.createElement('h1');
+    for (const attr of placeholder.attributes) {
+        if (attr.name !== 'data-shell-h1') heading.setAttribute(attr.name, attr.value);
+    }
+    heading.append(...placeholder.childNodes);
+    placeholder.replaceWith(heading);
+    return heading;
 }
 
 let pageRevealAnimation = null;
@@ -895,9 +1004,9 @@ function showPageSkeleton(main, target, label = '') {
     const variant = Array.from(source.querySelectorAll('[data-page-variant]')).find(node => node.dataset.pageVariant === (type === 'voucher-category' ? 'vouchers' : type));
     if (status) shell.append(status.cloneNode(true));
     if (variant) shell.append(variant.cloneNode(true));
-    if (['guide-article', 'price-detail', 'guide-category'].includes(type) && label) {
-        const heading = shell.querySelector('h1');
-        heading.textContent = type === 'price-detail' ? 'Lịch sử giá ' + label : label;
+    const shellHeading = promoteShellHeading(shell);
+    if (['guide-article', 'price-detail', 'guide-category'].includes(type) && label && shellHeading) {
+        shellHeading.textContent = type === 'price-detail' ? 'Lịch sử giá ' + label : label;
     }
     if (type === 'voucher-category') {
         const topicRow = shell.querySelector('[data-shell-voucher-topic-row]');
@@ -1002,9 +1111,14 @@ function initVoucherWorkspace() {
     const termsDialog = root.querySelector('[data-voucher-terms-dialog]');
     const termsContent = termsDialog.querySelector('[data-voucher-terms-content]');
     const termsActions = termsDialog.querySelector('[data-voucher-terms-actions]');
+    let activeTermsTrigger = null;
     if (typeof termsDialog.showModal === 'function') root.setAttribute('data-voucher-terms-enhanced', '');
     termsDialog.addEventListener('click', event => {
         if (event.target === termsDialog) termsDialog.close();
+    });
+    termsDialog.addEventListener('close', () => {
+        if (activeTermsTrigger?.isConnected) activeTermsTrigger.focus({ preventScroll: true });
+        activeTermsTrigger = null;
     });
     let viewUrl = location.href;
     let committedHtml = board.innerHTML;
@@ -1212,6 +1326,7 @@ function initVoucherWorkspace() {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const termsTrigger = event.target.closest('[data-voucher-terms-open]');
         if (termsTrigger) {
+            activeTermsTrigger = termsTrigger;
             const card = termsTrigger.closest('[data-voucher-id]');
             const content = card.querySelector('[data-voucher-terms] .voucher-terms-body');
             const copy = card.querySelector('[data-voucher-copy]')?.cloneNode(true);
@@ -1270,15 +1385,26 @@ function initOrderWorkspace() {
     const body = root.querySelector('[data-order-detail-body]');
     let request = null;
     let trigger = null;
+    let supportTrigger = null;
     function cancelDetail() {
         request?.abort();
         request = null;
     }
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.close();
+    });
+    support.addEventListener('click', event => {
+        if (event.target === support) support.close();
+    });
     dialog.addEventListener('close', () => {
         cancelDetail();
         body.replaceChildren();
         if (trigger?.isConnected) trigger.focus({ preventScroll: true });
         trigger = null;
+    });
+    support.addEventListener('close', () => {
+        if (supportTrigger?.isConnected) supportTrigger.focus({ preventScroll: true });
+        supportTrigger = null;
     });
     function closePanels() {
         cancelDetail();
@@ -1364,7 +1490,12 @@ function initOrderWorkspace() {
             event.target.closest('dialog')?.close();
             return;
         }
-        if (event.target.closest('[data-order-support]')) { if (!support.open) support.showModal(); return; }
+        const supportBtn = event.target.closest('[data-order-support]');
+        if (supportBtn) {
+            supportTrigger = supportBtn;
+            if (!support.open) support.showModal();
+            return;
+        }
         if (event.target.closest('[data-order-refresh]')) { loadAjaxContainer('orders', location.href, { syncUrl:false }); return; }
         const link = event.target.closest('[data-order-detail]');
         if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -1403,19 +1534,49 @@ function initProfileWorkspace() {
     let pickerController = null;
     let saving = false;
     let snapshots = new WeakMap();
+    let unlinkTrigger = null;
+    let otpCooldownTimer = null;
+    let bankGooglePending = false;
     const signal = pageLifecycle.signal;
     function showNotice(message, error = false) {
         notice.textContent = message || '';
         notice.hidden = !message;
         notice.dataset.tone = error ? 'error' : 'success';
+        if (message) {
+            const rect = notice.getBoundingClientRect();
+            if (rect.top < 72 || rect.bottom > window.innerHeight) {
+                notice.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'nearest' });
+            }
+        }
+    }
+    function startOtpCooldown(button, seconds = 60) {
+        if (!button) return;
+        clearTimeout(otpCooldownTimer);
+        const baseLabel = button.dataset.otpBaseLabel || button.textContent.trim();
+        button.dataset.otpBaseLabel = baseLabel;
+        const until = Date.now() + seconds * 1000;
+        const tick = () => {
+            if (!button.isConnected) return;
+            const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+            if (left <= 0) {
+                button.disabled = false;
+                button.textContent = baseLabel;
+                return;
+            }
+            button.disabled = true;
+            button.textContent = `Gửi lại sau ${left}s`;
+            otpCooldownTimer = setTimeout(tick, 1000);
+        };
+        tick();
     }
     function serialize(form) {
         return JSON.stringify([...new FormData(form)].filter(([name]) => name !== '_token'));
     }
     function syncForm(form) {
         const dirty = serialize(form) !== snapshots.get(form);
+        const missingBank = [...form.querySelectorAll('[data-bank-value]')].some(input => !input.value.trim());
         for (const btn of form.querySelectorAll('button[type="submit"],button[type="reset"]')) {
-            btn.disabled = !dirty || (btn.type === 'submit' && !form.checkValidity());
+            btn.disabled = !dirty || (btn.type === 'submit' && (missingBank || !form.checkValidity()));
         }
         return dirty;
     }
@@ -1426,8 +1587,8 @@ function initProfileWorkspace() {
         }
     }
     function dirty() { return [...region.querySelectorAll('[data-profile-dirty]')].some(form=>serialize(form)!==snapshots.get(form)); }
-    function allowLeave() { return !saving && (!dirty() || window.confirm('Anh có thay đổi chưa lưu. Rời khỏi mục cài đặt này?')); }
-    function resetBank() { bankRequest?.abort(); bankRequest=null; pickerController?.abort(); pickerController=null; }
+    function allowLeave() { return !saving && (!dirty() || window.confirm('Bạn có thay đổi chưa lưu. Rời khỏi mục cài đặt này?')); }
+    function resetBank() { bankRequest?.abort(); bankRequest=null; pickerController?.abort(); pickerController=null; clearTimeout(otpCooldownTimer); otpCooldownTimer=null; bankGooglePending=false; }
     async function navigate(target, {push=true,force=false,focus=true}={}) {
         if (!force && !allowLeave()) return false;
         resetBank();
@@ -1469,6 +1630,20 @@ function initProfileWorkspace() {
     // Store only URL and form baselines in this live page, never in navigation caches.
     profileWorkspace={allowLeave,currentUrl:()=>current,pop(target){if(!allowLeave()){history.pushState(null,'',current);return;}navigate(target,{push:false,force:true});}};
     window.addEventListener('beforeunload',event=>{if(dirty()||saving){event.preventDefault();event.returnValue='';}},{signal});
+    document.addEventListener('visibilitychange', async () => {
+        if (document.hidden || !bankGooglePending || !root.isConnected || !region.querySelector('[data-bank-google]')) return;
+        try {
+            const response = await fetch(root.dataset.bankUrl, {
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (response.ok && !response.redirected) {
+                bankGooglePending = false;
+                location.reload();
+            }
+        } catch { /* Wait for manual retry or next visibility return. */ }
+    }, { signal });
     signal.addEventListener('abort',()=>{request?.abort();resetBank();},{once:true});
     root.addEventListener('input', event => {
         const control = event.target;
@@ -1478,9 +1653,25 @@ function initProfileWorkspace() {
         if (feedback) setFieldFeedback(feedback);
         if (form.matches('[data-profile-dirty]')) syncForm(form);
     });
-    root.addEventListener('change',event=>{const form=event.target.closest('[data-profile-dirty]');if(form)syncForm(form);if(event.target.matches('[data-profile-show-password]'))for(const input of form.querySelectorAll('[autocomplete="new-password"]'))input.type=event.target.checked?'text':'password';});
+    root.addEventListener('change', event => {
+        const control = event.target;
+        const profileForm = control.closest('[data-profile-form]');
+        if (profileForm) {
+            const feedback = profileForm.querySelector(`[data-profile-error="${CSS.escape(control.name ?? '')}"]:not([hidden])`);
+            if (feedback) setFieldFeedback(feedback);
+        }
+        const form = control.closest('[data-profile-dirty]');
+        if (form) syncForm(form);
+        if (control.matches('[data-profile-show-password]') && form) {
+            for (const input of form.querySelectorAll('[autocomplete="new-password"]')) input.type = control.checked ? 'text' : 'password';
+        }
+    });
     root.addEventListener('reset',event=>{const form=event.target;if(form.matches('[data-profile-dirty]'))setTimeout(()=>syncForm(form),0);});
     root.addEventListener('click',async event=>{
+        if (event.target.matches?.('[data-profile-unlink-dialog]') && event.target.open) {
+            event.target.close();
+            return;
+        }
         const link=event.target.closest('[data-profile-nav]');
         if(link&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();showNotice('');navigate(new URL(link.href));return;}
         const unlink = event.target.closest('[data-profile-unlink-open]');
@@ -1489,6 +1680,14 @@ function initProfileWorkspace() {
             const error = dialog.querySelector('[data-profile-dialog-error]');
             error.hidden = true;
             error.textContent = '';
+            unlinkTrigger = unlink;
+            if (!dialog.dataset.closeBound) {
+                dialog.dataset.closeBound = '1';
+                dialog.addEventListener('close', () => {
+                    if (unlinkTrigger?.isConnected) unlinkTrigger.focus({ preventScroll: true });
+                    unlinkTrigger = null;
+                });
+            }
             if (!dialog.open) dialog.showModal();
             return;
         }
@@ -1513,29 +1712,40 @@ function initProfileWorkspace() {
         const googleForm = event.target.closest('[data-bank-google]');
         if (googleForm) {
             event.preventDefault();
+            bankGooglePending = true;
             const status = region.querySelector('[data-bank-google-status]');
             status.textContent = 'Hoàn tất xác minh trong tab Google.';
             try {
                 await openGoogleVerification(googleForm, { scope: 'bank', provider: 'google', popup: true });
             } catch (error) {
+                bankGooglePending = false;
                 status.textContent = error.message;
             }
             return;
         }
         const form=event.target.closest('[data-profile-form]');
-        if(!form)return;
+        if(!form || event.defaultPrevented)return;
         event.preventDefault();
         if(saving||!form.checkValidity())return;
         saving=true;
         const buttons=[...form.querySelectorAll('button[type="submit"]')];
-        buttons.forEach(btn=>btn.disabled=true);
+        const savedLabels = new Map();
+        for (const btn of buttons) {
+            savedLabels.set(btn, btn.textContent);
+            btn.disabled = true;
+            const spin = document.createElement('span');
+            spin.className = 'auth-loading-spinner';
+            spin.setAttribute('aria-hidden', 'true');
+            btn.replaceChildren(spin, document.createTextNode('Đang xử lý…'));
+        }
         showNotice('');
         const dialogError = form.querySelector('[data-profile-dialog-error]');
         if (dialogError) { dialogError.hidden = true; dialogError.textContent = ''; }
         for (const field of form.querySelectorAll('[data-profile-error]')) setFieldFeedback(field);
+        let otpCooldownButton = null;
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:new FormData(form)});
-            const payload=await response.json();
+            const payload=await response.json().catch(()=>({}));
             if(!response.ok){
                 let firstInvalid;
                 for (const [key, errors] of Object.entries(payload.errors || {})) {
@@ -1549,6 +1759,7 @@ function initProfileWorkspace() {
                     const authField = form.querySelector(`[data-auth-field="${CSS.escape(name)}"]`);
                     if (!authField) continue;
                     authField.dataset.invalid = 'true';
+                    authField.dataset.serverError = 'true';
                     const control = authField.querySelector('input');
                     control.setAttribute('aria-invalid', 'true');
                     const message = authField.querySelector('[data-auth-error]');
@@ -1560,13 +1771,25 @@ function initProfileWorkspace() {
                     firstInvalid.focus();
                     return;
                 }
-                throw new Error(Object.values(payload.errors||{}).flat()[0]||payload.message||'Không thể lưu thay đổi.');
+                const fallback = response.status === 419
+                    ? 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và thử lại.'
+                    : response.status === 429
+                        ? 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
+                        : response.status >= 500
+                            ? 'Hệ thống đang bận. Vui lòng thử lại sau ít phút.'
+                            : 'Không thể lưu thay đổi.';
+                throw new Error(Object.values(payload.errors||{}).flat()[0]||payload.message||fallback);
             }
             if(payload.csrf){document.querySelector('meta[name="csrf-token"]').content=payload.csrf;for(const token of document.querySelectorAll('input[name="_token"]'))token.value=payload.csrf;}
             for(const field of form.querySelectorAll('input[type="password"],input[autocomplete="new-password"]'))field.value='';
             snapshots.set(form,serialize(form));
             if(payload.redirect){window.location.assign(payload.redirect);return;}
-            if(payload.telegram){form.querySelector('[data-telegram-instructions]').hidden=false;showNotice(payload.message);return;}
+            if(payload.telegram){
+                const instructions = form.querySelector('[data-telegram-instructions]');
+                if (instructions) instructions.hidden = false;
+                showNotice(payload.message);
+                return;
+            }
             if(payload.telegram_url){
                 const box=region.querySelector('[data-profile-telegram-link]');
                 if (box) {
@@ -1583,6 +1806,11 @@ function initProfileWorkspace() {
             const unlinkDialog = form.closest('[data-profile-unlink-dialog]');
             unlinkDialog?.close();
             showNotice(payload.message);
+            const cooldownBtn = form.querySelector('[data-otp-resend-cooldown]');
+            if (cooldownBtn) {
+                otpCooldownButton = cooldownBtn;
+                region.querySelector('#bank-verification-code')?.focus();
+            }
             if (!payload.stay) await navigate(new URL(payload.url),{force:true,focus:!!unlinkDialog});
         } catch (error) {
             const message = error instanceof TypeError || error instanceof SyntaxError
@@ -1593,7 +1821,19 @@ function initProfileWorkspace() {
                 dialogError.hidden = false;
             } else showNotice(message, true);
         }
-        finally{saving=false;if(form.isConnected){if(form.matches('[data-profile-dirty]'))syncForm(form);else buttons.forEach(btn=>btn.disabled=false);}}
+        finally{
+            saving=false;
+            if(form.isConnected){
+                for (const btn of buttons) {
+                    if (savedLabels.has(btn)) btn.textContent = savedLabels.get(btn);
+                }
+                if(form.matches('[data-profile-dirty]'))syncForm(form);
+                else buttons.forEach(btn=>btn.disabled=false);
+                if (otpCooldownButton) {
+                    startOtpCooldown(otpCooldownButton, Number(otpCooldownButton.dataset.otpResendCooldown) || 60);
+                }
+            }
+        }
     });
     initForms();
 }
@@ -1667,6 +1907,14 @@ function initAuthForms(root = document) {
             return {length,bytes,common:!!v&&!known};
         };
         function errorFor(input) {
+            if (input.type === 'checkbox') {
+                if ((input.required || input.name === 'accept_terms') && !input.checked) {
+                    return input.name === 'accept_terms'
+                        ? 'Vui lòng đồng ý với điều khoản sử dụng để tiếp tục.'
+                        : 'Vui lòng đánh dấu mục này để tiếp tục.';
+                }
+                return '';
+            }
             const value = input.name==='password'||input.name==='password_confirmation' ? input.value : input.value.trim();
             if (!value) return {email:'Vui lòng nhập địa chỉ email.',name:'Vui lòng nhập tên hiển thị.',password:'Vui lòng nhập mật khẩu.',password_confirmation:'Vui lòng nhập lại mật khẩu.'}[input.name] || 'Vui lòng nhập thông tin.';
             if (input.name==='email' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || value.length>255 || input.validity.typeMismatch)) return 'Địa chỉ email không đúng định dạng.';
@@ -1714,6 +1962,11 @@ function initAuthForms(root = document) {
                 render(field);
                 if(input===password&&confirmation?.value){const confirmField=confirmation.closest('[data-auth-field]');if(confirmField)render(confirmField,true);}
             });
+            input.addEventListener('change',()=>{
+                field.removeAttribute('data-server-error');
+                touched.add(input);
+                render(field);
+            });
             const toggle=field.querySelector('[data-auth-toggle]');
             toggle?.addEventListener('click',()=>{
                 const shown=input.type==='password';input.type=shown?'text':'password';
@@ -1724,13 +1977,13 @@ function initAuthForms(root = document) {
         if(email && !email.value && authEmailDraft && form.closest('.stone-auth'))email.value=authEmailDraft;
         form.noValidate=true;
         form.addEventListener('submit',async event=>{
-            if(sending){event.preventDefault();event.stopImmediatePropagation();return;}
+            if(sending){event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();return;}
             submitted=true;
             for(const field of fields)field.removeAttribute('data-server-error');
             if(email)email.value=email.value.trim().toLowerCase();
             const invalid=fields.filter(field=>render(field,true));
             if(invalid.length||!form.checkValidity()){
-                event.preventDefault();event.stopImmediatePropagation();
+                event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
                 (invalid[0]?.querySelector('input')||form.querySelector(':invalid'))?.focus();
                 return;
             }
@@ -1860,9 +2113,87 @@ function initLegalToc() {
     update();
 }
 
+function initLookupForms() {
+    for (const form of document.querySelectorAll('[data-lookup-form]')) {
+        if (form.dataset.lookupInit === '1') continue;
+        form.dataset.lookupInit = '1';
+
+        const pasteBtn = form.querySelector('[data-paste-target]');
+        if (pasteBtn) {
+            const target = document.getElementById(pasteBtn.dataset.pasteTarget);
+            if (target && navigator.clipboard?.readText) {
+                pasteBtn.hidden = false;
+                pasteBtn.addEventListener('click', async () => {
+                    try {
+                        const text = (await navigator.clipboard.readText()).trim();
+                        if (!text) {
+                            showToast('Chưa có link trong bộ nhớ tạm.', 'warning');
+                            return;
+                        }
+                        target.value = text;
+                        target.dispatchEvent(new Event('input', { bubbles: true }));
+                        target.focus();
+                    } catch {
+                        showToast('Bạn có thể nhấn giữ ô nhập để dán link.', 'info');
+                        target.focus();
+                    }
+                });
+            }
+        }
+
+        const clearBtn = form.querySelector('[data-clear-target]');
+        if (clearBtn) {
+            const target = document.getElementById(clearBtn.dataset.clearTarget);
+            if (target) {
+                const syncClear = () => { clearBtn.hidden = !target.value; };
+                syncClear();
+                target.addEventListener('input', syncClear);
+                clearBtn.addEventListener('click', () => {
+                    target.value = '';
+                    syncClear();
+                    target.focus();
+                });
+            }
+        }
+
+        const submitBtn = form.querySelector('button[type="submit"][data-submit-pending-label]');
+        if (submitBtn) {
+            const origLabel = submitBtn.textContent;
+            form.addEventListener('submit', () => {
+                if (!form.checkValidity()) return;
+                submitBtn.disabled = true;
+                submitBtn.textContent = submitBtn.dataset.submitPendingLabel || 'Đang tra cứu…';
+            });
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = origLabel;
+                }
+            }, { signal: pageLifecycle.signal });
+        }
+    }
+}
+
+function initCharCounters() {
+    for (const field of document.querySelectorAll('[data-char-count]')) {
+        if (field.dataset.charCountInit === '1') continue;
+        field.dataset.charCountInit = '1';
+        const output = document.getElementById(field.dataset.charCount);
+        if (!output) continue;
+        const max = Number(field.getAttribute('maxlength')) || 3000;
+        const update = () => {
+            output.textContent = `${field.value.length.toLocaleString('vi-VN')} / ${max.toLocaleString('vi-VN')}`;
+        };
+        update();
+        field.addEventListener('input', update);
+    }
+}
+
 function initPageContent() {
     syncAvatars();
     initLegalToc();
+    initLookupForms();
+    initCharCounters();
     initConverter();
     initDealsWorkspace();
     initVoucherWorkspace();
@@ -1877,6 +2208,11 @@ function initPageContent() {
     announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
+    if (document.querySelector('[data-public-price-chart]')) {
+        import('./price-history-chart')
+            .then(({ initPublicPriceCharts }) => initPublicPriceCharts())
+            .catch(() => {});
+    }
     const deferred = document.querySelector('[data-deferred-deals]');
     if (deferred) {
         deferred.removeAttribute('data-deferred-deals');
@@ -1888,7 +2224,8 @@ function showPageError(main, target) {
     main.removeAttribute('aria-busy');
     const template = document.getElementById('page-navigation-error-template');
     main.replaceChildren(template.content.cloneNode(true));
-    main.querySelector('h1').textContent = pageRoute(target.pathname).title;
+    const heading = promoteShellHeading(main);
+    if (heading) heading.textContent = pageRoute(target.pathname).title;
     main.querySelector('[data-page-retry]').addEventListener('click', () => navigatePage(target, { historyMode: 'none' }));
     const fallback = main.querySelector('[data-page-full-reload]');
     fallback.href = target.href;
@@ -2060,7 +2397,7 @@ function initPageNavigation() {
             return;
         }
         event.preventDefault();
-        navigatePage(target, { label: link.textContent.trim() });
+        navigatePage(target, { label: (link.dataset.navLabel || link.textContent || '').trim() });
     });
 
     // The voucher search is a GET-only navigation. Mutating forms stay native.
@@ -2118,9 +2455,9 @@ function initAjaxContainers() {
         if (!name) return;
         event.preventDefault();
         const paginated = link.closest('[data-ajax-pagination]') !== null;
-        loadAjaxContainer(name, link.href, { syncUrl: true }).then((loaded) => {
-            if (!loaded || !paginated || !container || ['orders','wallet'].includes(name)) return;
-            const heading = container.querySelector('h2, h3');
+        loadAjaxContainer(name, link.href, { syncUrl: true, paginated }).then((loaded) => {
+            if (!loaded || !paginated || !container) return;
+            const heading = container.querySelector('h2, h3') || container.querySelector('[data-ajax-content]');
             if (heading) {
                 heading.tabIndex = -1;
                 heading.focus({ preventScroll: true });
@@ -2224,8 +2561,12 @@ function initConverter() {
             allowGuestAction = true;
             try { action.click(); } finally { allowGuestAction = false; }
         });
+        cashbackDialog.addEventListener('click', (event) => {
+            if (event.target === cashbackDialog) cashbackDialog.close();
+        });
         cashbackDialog.addEventListener('close', () => {
-            dialogTrigger?.focus({ preventScroll: true });
+            if (dialogTrigger?.isConnected) dialogTrigger.focus({ preventScroll: true });
+            dialogTrigger = null;
             guestAction = null;
         });
         document.querySelectorAll('.sp-converter-page [data-converter-login]').forEach((link) => {
@@ -2732,7 +3073,12 @@ function initCashbackGuide() {
             reveal(dialog);
         }
     });
-    dialog.addEventListener('close', () => link.focus({ preventScroll: true }));
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        if (link.isConnected) link.focus({ preventScroll: true });
+    });
 }
 
 function initBankPickers(signal = pageLifecycle.signal) {
@@ -2760,6 +3106,7 @@ function initBankPickers(signal = pageLifecycle.signal) {
             banks = [];
         }
 
+        const initialValue = hiddenInput.value;
         let isOpen = false;
         let filtered = banks;
         let activeIndex = -1;
@@ -2778,6 +3125,8 @@ function initBankPickers(signal = pageLifecycle.signal) {
                 const img = document.createElement('img');
                 img.src = bank.logo;
                 img.alt = '';
+                img.width = 28;
+                img.height = 28;
                 img.className = 'bank-logo-img';
                 img.loading = 'lazy';
                 img.decoding = 'async';
@@ -2903,6 +3252,10 @@ function initBankPickers(signal = pageLifecycle.signal) {
 
         function openPanel() {
             isOpen = true;
+            const rect = triggerBtn.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const flipUp = spaceBelow < 320 && rect.top > spaceBelow;
+            panel.dataset.placement = flipUp ? 'top' : 'bottom';
             panel.classList.remove('hidden');
             triggerBtn.setAttribute('aria-expanded', 'true');
             searchInput?.setAttribute('aria-expanded', 'true');
@@ -2910,6 +3263,9 @@ function initBankPickers(signal = pageLifecycle.signal) {
             activeIndex = -1;
             if (searchInput) searchInput.value = '';
             renderOptions();
+            if (window.innerWidth < 768) {
+                picker.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
+            }
             requestAnimationFrame(() => searchInput?.focus());
         }
 
@@ -2979,6 +3335,19 @@ function initBankPickers(signal = pageLifecycle.signal) {
         picker.addEventListener('focusout', (event) => {
             if (event.relatedTarget && !picker.contains(event.relatedTarget)) closePanel();
         });
+        picker.closest('form')?.addEventListener('reset', () => {
+            hiddenInput.value = initialValue;
+            const bank = findByCode(initialValue);
+            if (bank) {
+                hiddenInput.dataset.bankLabel = `${bank.shortName} (${bank.code})`;
+                hiddenInput.dataset.bankBin = bank.bin;
+            } else {
+                delete hiddenInput.dataset.bankLabel;
+                delete hiddenInput.dataset.bankBin;
+            }
+            syncTrigger(bank);
+            closePanel();
+        }, { signal });
 
         // Initial trigger state
         const initial = findByCode(hiddenInput.value);
@@ -3008,7 +3377,7 @@ function initAccountNameInputs() {
         input.addEventListener('compositionend', () => {
             composing = false;
             const pos = input.selectionStart;
-            const normalized = stripVietnameseDiacritics(input.value).toUpperCase().replace(/[^A-Z0-9\s]/g, '');
+            const normalized = stripVietnameseDiacritics(input.value).toUpperCase().replace(/[^A-Z\s]/g, '');
             if (input.value !== normalized) {
                 input.value = normalized;
                 if (typeof pos === 'number') {
@@ -3021,7 +3390,7 @@ function initAccountNameInputs() {
             if (composing) return;
             const pos = input.selectionStart;
             const raw = input.value;
-            const upper = stripVietnameseDiacritics(raw).toUpperCase().replace(/[^A-Z0-9\s]/g, '');
+            const upper = stripVietnameseDiacritics(raw).toUpperCase().replace(/[^A-Z\s]/g, '');
             if (raw !== upper) {
                 input.value = upper;
                 if (typeof pos === 'number') {
@@ -3077,7 +3446,7 @@ googleVerification?.addEventListener('message', ({ data }) => {
     }
     if (data?.scope === 'bank' && document.querySelector('[data-bank-google]')) {
         if (data.verified) location.reload();
-        else document.querySelector('[data-bank-google-status]').textContent = 'Chưa xác minh được Google. Anh/chị có thể thử lại.';
+        else document.querySelector('[data-bank-google-status]').textContent = 'Chưa xác minh được Google. Bạn có thể thử lại.';
     }
 });
 document.addEventListener('visibilitychange', () => {
@@ -3111,9 +3480,16 @@ async function postWallet(url, data) {
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
         body: JSON.stringify(data),
     });
-    const payload = await response.json();
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-        const error = new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không xử lý được yêu cầu.');
+        const fallback = response.status === 419
+            ? 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và thử lại.'
+            : response.status === 429
+                ? 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
+                : response.status >= 500
+                    ? 'Hệ thống đang bận. Vui lòng thử lại sau ít phút.'
+                    : 'Không xử lý được yêu cầu.';
+        const error = new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || fallback);
         error.status = response.status;
         throw error;
     }
@@ -3153,7 +3529,7 @@ function initWithdrawalRecovery(root, { onChange = () => {}, onMissing = () => f
                 if (location.href !== result.url) location.assign(result.url);
             } else if (Date.now() >= (pending.expires + 60) * 1000) {
                 remember(null);
-                message.textContent = 'Lệnh trước đã hết hạn. Anh/chị có thể tạo lệnh mới.';
+                message.textContent = 'Lệnh trước đã hết hạn. Bạn có thể tạo lệnh mới.';
                 notice.hidden = false;
                 checkButton.hidden = true;
             } else if (onMissing(pending)) {
@@ -3188,9 +3564,20 @@ function initWalletHistory() {
     walletViewUrl = location.href;
     const detail = root.querySelector('[data-wallet-detail-dialog]');
     const detailBody = root.querySelector('[data-wallet-detail-body]');
+    const detailTitle = detail?.querySelector('[data-wallet-detail-title], #wallet-detail-title');
     let detailRequest;
     let detailTrigger;
     syncWalletBalance();
+    function closeDetail() {
+        detailRequest?.abort();
+        detailRequest = null;
+        if (detail?.open) detail.close();
+    }
+    root.addEventListener('wallet:changing', closeDetail);
+    pageLifecycle.signal.addEventListener('abort', closeDetail, { once: true });
+    detail?.addEventListener('click', (event) => {
+        if (event.target === detail) detail.close();
+    });
     function filter(form){
         const url=new URL(form.action);
         for(const [key,value] of new FormData(form)){const str=String(value).trim();if(str && !(str==='all'&&key!=='q'))url.searchParams.set(key,str);}
@@ -3207,6 +3594,7 @@ function initWalletHistory() {
     });
     async function openDetail(trigger){
         detailTrigger=trigger;detailRequest?.abort();
+        if (detailTitle) detailTitle.textContent = 'Chi tiết giao dịch';
         if(!detail.open)detail.showModal();
         detailBody.innerHTML='<p class="field-hint" role="status">Đang tải chi tiết…</p>';
         const controller=new AbortController();detailRequest=controller;
@@ -3216,7 +3604,11 @@ function initWalletHistory() {
             const template=document.createElement('template');template.innerHTML=await response.text();
             const content=template.content.querySelector('.wallet-detail-content');
             if(!content)throw new Error('detail');
-            if(detailRequest===controller&&detail.open)detailBody.replaceChildren(content);
+            if(detailRequest===controller&&detail.open){
+                const heading = content.dataset.detailHeading || content.querySelector('[data-detail-heading]')?.dataset.detailHeading;
+                if (detailTitle && heading) detailTitle.textContent = heading;
+                detailBody.replaceChildren(content);
+            }
         }catch{if(controller.signal.aborted)return;detailBody.textContent='Chưa tải được chi tiết. ';const retry=document.createElement('button');retry.className='btn btn-secondary';retry.textContent='Thử lại';retry.addEventListener('click',()=>openDetail(trigger));detailBody.append(retry);}
     }
     root.addEventListener('click',event=>{
@@ -3228,7 +3620,9 @@ function initWalletHistory() {
     initWithdrawalRecovery(root);
     detail.addEventListener('close', () => {
         detailRequest?.abort();
-        detailTrigger?.focus();
+        detailRequest = null;
+        if (detailTrigger?.isConnected) detailTrigger.focus({ preventScroll: true });
+        detailTrigger = null;
     });
 }
 
@@ -3389,6 +3783,7 @@ function initWithdrawalFlow() {
     const amountError = root.querySelector('[data-amount-error]');
     const previewError = root.querySelector('[data-preview-error]');
     const confirmError = root.querySelector('[data-confirm-error]');
+    const countdownEl = root.querySelector('[data-withdraw-countdown]');
     const methods = [...root.querySelectorAll('[data-method-option]')];
     const minimum = Number(form.dataset.minVnd);
     const available = Number(form.dataset.availableVnd);
@@ -3403,7 +3798,12 @@ function initWithdrawalFlow() {
     let codeBusy = false;
     let resendAt = 0;
     let resendTimer;
+    let expiryTimer;
     let retrySameRequest = false;
+    pageLifecycle.signal.addEventListener('abort', () => {
+        clearTimeout(resendTimer);
+        clearTimeout(expiryTimer);
+    }, { once: true });
     const recovery = initWithdrawalRecovery(root, {
         onChange() {
             if (!recovery.pending) retrySameRequest = false;
@@ -3474,6 +3874,30 @@ function initWithdrawalFlow() {
         if (seconds) resendTimer = setTimeout(tickResend, 1000);
     }
 
+    function tickExpiry() {
+        clearTimeout(expiryTimer);
+        if (!countdownEl) return;
+        if (!root.isConnected || !draft || !Number.isFinite(draft.expires)) {
+            countdownEl.hidden = true;
+            countdownEl.textContent = '';
+            delete countdownEl.dataset.expired;
+            return;
+        }
+        const left = Math.max(0, Math.ceil((draft.expires * 1000 - Date.now()) / 1000));
+        countdownEl.hidden = false;
+        if (left <= 0) {
+            countdownEl.textContent = 'Phiên xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.';
+            countdownEl.dataset.expired = 'true';
+            syncControls();
+            return;
+        }
+        delete countdownEl.dataset.expired;
+        const mins = Math.floor(left / 60);
+        const secs = String(left % 60).padStart(2, '0');
+        countdownEl.textContent = `Phiên xác nhận còn hiệu lực ${mins}:${secs}`;
+        expiryTimer = setTimeout(tickExpiry, 1000);
+    }
+
     amount.addEventListener('input', () => {
         const cursor = amount.selectionStart ?? amount.value.length;
         const leftDigits = amount.value.slice(0, cursor).replace(/[^0-9]/g, '').length;
@@ -3487,11 +3911,12 @@ function initWithdrawalFlow() {
         amount.setSelectionRange(position, position);
         amount.removeAttribute('aria-invalid');
         message(amountError);
+        message(previewError);
         syncAmount();
     });
     amount.addEventListener('paste', event => {
         const pasted = event.clipboardData?.getData('text').trim();
-        if (pasted && !/^(?:\d+|\d{1,3}(?:[.\s]\d{3})+)(?:\s*(?:₫|đ|VNĐ))?$/iu.test(pasted)) {
+        if (pasted && !/^(?:\d+|\d{1,3}(?:[.,\s]\d{3})+)(?:\s*(?:₫|đ|VNĐ))?$/iu.test(pasted)) {
             event.preventDefault();
             amount.setAttribute('aria-invalid', 'true');
             message(amountError, 'Nhập số tiền nguyên theo đơn vị đồng.');
@@ -3500,6 +3925,7 @@ function initWithdrawalFlow() {
     root.querySelectorAll('[data-fill-amount]').forEach(button => button.addEventListener('click', () => {
         amount.value = withdrawalMoney.format(Number(button.dataset.fillAmount));
         message(amountError);
+        message(previewError);
         amount.removeAttribute('aria-invalid');
         syncAmount();
         amount.focus();
@@ -3510,7 +3936,12 @@ function initWithdrawalFlow() {
         if (busy || recovery.pending) return;
         const value = valueOfAmount();
         if (!validAmount(value)) {
-            message(amountError, 'Kiểm tra mức rút tối thiểu và số dư khả dụng.');
+            const detailMsg = !Number.isSafeInteger(value) || value <= 0
+                ? 'Vui lòng nhập số tiền cần rút.'
+                : value < minimum
+                    ? `Số tiền rút tối thiểu là ${withdrawalCurrency(minimum)}.`
+                    : `Số tiền vượt quá số dư khả dụng (${withdrawalCurrency(available)}).`;
+            message(amountError, detailMsg);
             amount.setAttribute('aria-invalid', 'true');
             amount.focus();
             return;
@@ -3536,6 +3967,7 @@ function initWithdrawalFlow() {
             googleStatus.textContent = '';
             showMethod(preferred);
             tickResend();
+            tickExpiry();
             review.querySelector('[data-review-heading]').focus();
         } catch (error) {
             message(previewError, error.message || 'Không kiểm tra được lệnh rút.');
@@ -3551,6 +3983,8 @@ function initWithdrawalFlow() {
         googleStarted = false;
         otpSentFor = null;
         clearTimeout(resendTimer);
+        clearTimeout(expiryTimer);
+        tickExpiry();
         review.hidden = true;
         form.hidden = false;
         syncAmount();
@@ -3594,11 +4028,13 @@ function initWithdrawalFlow() {
             if (!response.ok || key !== draft?.key) return;
             const status = await response.json();
             if (key !== draft?.key) return;
-            document.querySelector('meta[name="csrf-token"]').content = status.csrf;
-            googleForm.elements._token.value = status.csrf;
-            form.elements._token.value = status.csrf;
+            if (status.csrf) {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.content = status.csrf;
+                for (const token of document.querySelectorAll('input[name="_token"]')) token.value = status.csrf;
+            }
             verified = status.verified;
-            if (verified) googleStatus.textContent = 'Đã xác minh Google. Anh/chị có thể xác nhận lệnh rút.';
+            if (verified) googleStatus.textContent = 'Đã xác minh Google. Bạn có thể xác nhận lệnh rút.';
             syncControls();
         } catch {
             googleStatus.textContent = 'Chưa nhận được kết quả. Quay lại tab này sau khi xác minh.';
@@ -3724,12 +4160,18 @@ function initDealsWorkspace() {
     container.addEventListener('deals:rendered', observeMore);
     let activePreview = null;
     let previewDays = 90;
+    let filterTrigger = null;
+    let previewTrigger = null;
+    let emptyAutoLoads = 0;
     const historyCache = new Map();
     const panel = (name) => preview?.querySelector('[data-preview-' + name + ']');
-    const closeFilter = () => {
+    const restoreFilterForm = () => {
         if (filterForm && filterHome?.isConnected) filterHome.append(filterForm);
         filterForm = null;
         filterHome = null;
+    };
+    const closeFilter = () => {
+        restoreFilterForm();
         if (filterDialog?.open) filterDialog.close();
     };
     const closePreview = () => {
@@ -3738,8 +4180,28 @@ function initDealsWorkspace() {
         activePreview = null;
         if (preview?.open) preview.close();
     };
-    filterDialog?.addEventListener('close', closeFilter);
-    preview?.addEventListener('close', closePreview);
+    filterDialog?.addEventListener('click', (event) => {
+        if (event.target === filterDialog) closeFilter();
+    });
+    preview?.addEventListener('click', (event) => {
+        if (event.target === preview) closePreview();
+    });
+    filterDialog?.addEventListener('close', () => {
+        restoreFilterForm();
+        const target = filterTrigger;
+        filterTrigger = null;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+    });
+    preview?.addEventListener('close', () => {
+        historyRequest?.abort();
+        historyRequest = null;
+        activePreview = null;
+        const copyStatus = panel('copy-status');
+        if (copyStatus) { copyStatus.hidden = true; copyStatus.textContent = ''; }
+        const target = previewTrigger;
+        previewTrigger = null;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+    });
     const desktop = window.matchMedia('(min-width: 1280px)');
     const onResize = () => {
         if (desktop.matches) closeFilter();
@@ -3764,6 +4226,7 @@ function initDealsWorkspace() {
         }
     }
     container.addEventListener('deals:changing', () => {
+        emptyAutoLoads = 0;
         closeFilter();
         closePreview();
         cancelMore();
@@ -3851,8 +4314,11 @@ function initDealsWorkspace() {
 
     function openPreview(button) {
         if (!preview || preview.open) return;
+        previewTrigger = button;
         activePreview = button.dataset;
         previewDays = 90;
+        const copyStatus = panel('copy-status');
+        if (copyStatus) { copyStatus.hidden = true; copyStatus.textContent = ''; }
         for (const range of preview.querySelectorAll('[data-preview-days]')) range.setAttribute('aria-pressed', String(range.dataset.previewDays === '90'));
         panel('name').textContent = activePreview.name;
         panel('shop').textContent = activePreview.shop || 'Shopee';
@@ -3928,6 +4394,7 @@ function initDealsWorkspace() {
             for (const item of loadingItems) item.remove();
             let grid = region.querySelector(gridSelector);
             const nextGrid = incoming.querySelector(gridSelector);
+            let addedCount = 0;
             if (nextGrid) {
                 if (!grid) {
                     grid = document.createElement('div');
@@ -3941,14 +4408,27 @@ function initDealsWorkspace() {
                     if (key && keys.has(key)) continue;
                     if (key) keys.add(key);
                     grid.append(item);
+                    addedCount++;
                 }
             }
+            if (addedCount > 0) emptyAutoLoads = 0;
+            else if (automatic) emptyAutoLoads++;
             const nextPager = incoming.querySelector('[data-ajax-pagination]');
             const nextLink = nextPager?.querySelector('[data-deals-more]');
             const nextPage = nextLink ? Number(new URL(nextLink.getAttribute('href'), location.href).searchParams.get('page')) : 0;
             const currentPage = Number(target.searchParams.get('page'));
-            if (nextPager && (!nextLink || (nextPage > currentPage && nextPage <= 50))) pager.replaceWith(nextPager);
-            else {
+            if (nextPager && (!nextLink || (nextPage > currentPage && nextPage <= 50))) {
+                if (automatic && emptyAutoLoads >= 2 && nextLink) {
+                    nextLink.setAttribute('data-deals-retry', '');
+                    nextLink.textContent = 'Xem thêm';
+                    const pauseNotice = document.createElement('p');
+                    pauseNotice.className = 'sp-deals-more-status';
+                    pauseNotice.setAttribute('role', 'status');
+                    pauseNotice.textContent = 'Chưa có thêm sản phẩm mới. Nhấn Xem thêm để tiếp tục tải.';
+                    pager.before(pauseNotice);
+                }
+                pager.replaceWith(nextPager);
+            } else {
                 const done = document.createElement('p');
                 done.className = 'sp-deals-more-status';
                 done.textContent = 'Đã đến cuối danh sách';
@@ -3982,6 +4462,7 @@ function initDealsWorkspace() {
             filterHome = container.querySelector('[data-deals-filter-home]');
             filterForm = filterHome?.querySelector('form');
             if (filterForm) {
+                filterTrigger = trigger;
                 filterDialog.querySelector('[data-deals-filter-host]').append(filterForm);
                 filterDialog.showModal();
             }
@@ -4006,6 +4487,7 @@ function initDealsWorkspace() {
         const more = event.target.closest('[data-deals-more]');
         if (more && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
+            emptyAutoLoads = 0;
             loadMore(more);
         }
     });
@@ -4065,9 +4547,27 @@ function initDealsWorkspace() {
 
             copyBtn.dataset.copied = 'true';
             clearTimeout(copyBtn._copiedTimer);
+            const copyLabel = copyBtn.querySelector('[data-copy-label]');
+            if (copyLabel) {
+                const orig = copyLabel.dataset.originalLabel || copyLabel.textContent;
+                copyLabel.dataset.originalLabel = orig;
+                copyLabel.textContent = 'Đã sao chép';
+            }
+            const copyStatus = copyBtn.closest('[data-deals-preview-dialog]') ? panel('copy-status') : null;
+            if (copyStatus) {
+                copyStatus.textContent = 'Đã sao chép link hoàn tiền Shopee!';
+                copyStatus.hidden = false;
+            }
             copyBtn._copiedTimer = setTimeout(() => {
                 delete copyBtn.dataset.copied;
-            }, 1600);
+                if (copyLabel?.isConnected && copyLabel.dataset.originalLabel) {
+                    copyLabel.textContent = copyLabel.dataset.originalLabel;
+                }
+                if (copyStatus?.isConnected) {
+                    copyStatus.hidden = true;
+                    copyStatus.textContent = '';
+                }
+            }, 2000);
             showToast('Đã sao chép link hoàn tiền Shopee!', 'success', 2400);
         } catch {
             showToast('Kết nối bị gián đoạn, vui lòng thử lại.', 'error');

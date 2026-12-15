@@ -15,15 +15,28 @@ class AdminPasskeys extends Page
 
     protected static ?string $slug = 'passkeys';
 
-    protected static ?string $title = 'Bảo mật tài khoản';
+    protected static ?string $title = 'Bảo mật tài khoản Admin';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static ?string $navigationLabel = 'Bảo mật tài khoản';
+    protected static ?string $navigationLabel = 'Bảo mật tài khoản Admin';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Cài đặt hệ thống';
+    protected static string|\UnitEnum|null $navigationGroup = 'Cài đặt & Hệ thống';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
+
+    public function getSubheading(): ?string
+    {
+        return 'Quản lý Passkey (vân tay, Face ID, Windows Hello) và chính sách đăng nhập riêng cho tài khoản quản trị của bạn.';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Cài đặt & Hệ thống',
+            $this->getTitle(),
+        ];
+    }
 
     public static function canAccess(): bool
     {
