@@ -66,6 +66,7 @@ class AdminNavBadgeTest extends TestCase
             ['Cài đặt hệ thống', 'Google OAuth', -1],
             ['Cài đặt hệ thống', 'API Shopee', -1],
             ['Cài đặt hệ thống', 'Voucher', -1],
+            ['Cài đặt hệ thống', 'Email SMTP', 1],
             ['Cài đặt hệ thống', 'Bảo mật tài khoản', 2],
         ], $flat->all());
     }

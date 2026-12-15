@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
 use App\Filament\Widgets\DashboardStatsOverview;
+use App\Http\Controllers\AdminGmailSmtpController;
 use App\Http\Controllers\AdminPasskeyController;
 use App\Http\Controllers\AdminRecordSearchController;
 use App\Http\Controllers\ShopeeWorkerConsoleController;
@@ -49,6 +50,7 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->authenticatedRoutes(function (): void {
+                Route::post('gmail-smtp/save', [AdminGmailSmtpController::class, 'store'])->middleware('throttle:3,1,admin-gmail-smtp')->block(20, 20)->name('gmail-smtp.store');
                 Route::get('shopee-worker-console', [ShopeeWorkerConsoleController::class, 'show'])
                     ->name('shopee-worker-console.show');
                 Route::get('shopee-worker-console/authorize', [ShopeeWorkerConsoleController::class, 'authorizeSocket'])
