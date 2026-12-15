@@ -11,7 +11,8 @@ $app->instance('request', Request::create('/'));
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 
-if (! $app->environment('testing') || ! in_array(config('database.connections.'.config('database.default').'.database'), ['shopee_t04_test', 'shopee_test'], true)) {
+$databaseName = (string) config('database.connections.'.config('database.default').'.database');
+if (! $app->environment('testing') || $databaseName === 'shopee_aff_web' || ! preg_match('/^[a-z0-9_]+_test(?:_tmp)?$/i', $databaseName)) {
     exit(2);
 }
 config(['services.telegram.mini_app_enabled' => true, 'services.telegram.financial_writes_enabled' => true, 'cache.default' => 'array', 'queue.default' => 'sync']);

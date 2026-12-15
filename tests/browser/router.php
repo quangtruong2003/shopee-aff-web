@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\OtpCodeGenerator;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
@@ -23,7 +24,14 @@ if ($path !== '/' && is_file($root.'/public'.$path)) {
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
 
-$app->booted(function (): void {
+$app->booted(function () use ($app): void {
+    $app->singleton(OtpCodeGenerator::class, static fn (): OtpCodeGenerator => new class extends OtpCodeGenerator
+    {
+        public function generate(): string
+        {
+            return '123456';
+        }
+    });
     Http::fake(['https://api.telegram.org/bot123456:browser-fixture-token/sendMessage' => Http::response(['ok' => true])]);
     Socialite::extend('google', function (): GoogleProvider {
         $provider = Socialite::buildProvider(GoogleProvider::class, config('services.google'));

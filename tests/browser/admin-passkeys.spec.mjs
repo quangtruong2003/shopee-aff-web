@@ -119,8 +119,10 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(page.getByText('Đã lưu Google OAuth', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(googleSecret).toHaveValue('browser-saved-google-secret');
+    await expect(googleSecret).toHaveValue('');
+    await expect(googleSecret).toHaveAttribute('placeholder', 'Đã cấu hình — để trống để giữ nguyên');
     await expect(googleSecret).toHaveAttribute('type', 'password');
+    expect(await page.content()).not.toContain('browser-saved-google-secret');
     await expect(page.locator('section.admin-step-up-inline')).not.toBeVisible();
 
     const addButton = page.getByRole('button', { name: 'Thêm passkey', exact: true });

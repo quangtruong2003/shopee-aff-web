@@ -14,7 +14,8 @@ require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->instance('request', Request::create('/'));
 $app->make(Kernel::class)->bootstrap();
-if (! $app->environment('testing') || ! in_array(config('database.connections.'.config('database.default').'.database'), ['shopee_t05_test', 'shopee_test'], true)) {
+$databaseName = (string) config('database.connections.'.config('database.default').'.database');
+if (! $app->environment('testing') || $databaseName === 'shopee_aff_web' || ! preg_match('/^[a-z0-9_]+_test(?:_tmp)?$/i', $databaseName)) {
     exit(2);
 }
 config(['cache.default' => 'array', 'queue.default' => 'sync', 'services.telegram.account_merge_enabled' => true]);

@@ -16,7 +16,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.5'
-          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip
+          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip, gd
           coverage: none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -105,7 +105,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.5'
-          extensions: mbstring, pdo_mysql, pdo_sqlite, intl, curl, xml, bcmath, zip
+          extensions: mbstring, pdo_mysql, pdo_sqlite, intl, curl, xml, bcmath, zip, gd
           coverage: none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -129,6 +129,10 @@ jobs:
         run: vendor/bin/phpunit tests/Feature/AccountMergeConcurrencyTest.php --no-progress
         env:
           RUN_T05_RACE_TESTS: '1'
+      - name: Concurrent lock ordering, outbox, webhook and OTP hardening (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/TelegramConcurrencyHardeningTest.php --no-progress
+        env:
+          RUN_CONCURRENCY_TESTS: '1'
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 
 test('shopping conversion, partial bulk failure, favorites and filtered history', async ({ page }, testInfo) => {
-    const id = 12345000 + ['desktop', 'tablet', 'mobile'].indexOf(testInfo.project.name)
+    const id = 12351000 + ['desktop', 'tablet', 'mobile'].indexOf(testInfo.project.name)
     const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: 'shopping-' + id, user: JSON.stringify({ id, first_name: 'Minh' }) }
     const data = Object.keys(fields).sort().map(key => key + '=' + fields[key]).join('\n')
     fields.hash = createHmac('sha256', createHmac('sha256', 'WebAppData').update('123456:browser-fixture-token').digest()).update(data).digest('hex')

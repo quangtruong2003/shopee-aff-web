@@ -17,10 +17,18 @@ use Tests\TestCase;
 
 class TelegramPayoutConcurrencyTest extends TestCase
 {
+    private static function isDisposableMariaDb(): bool
+    {
+        $database = (string) DB::connection()->getDatabaseName();
+
+        return in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
+            && $database !== 'shopee_aff_web'
+            && (bool) preg_match('/^[a-z0-9_]+_test(?:_tmp)?$/i', $database);
+    }
+
     public function test_concurrent_requests_with_same_and_different_keys(): void
     {
-        if (env('RUN_T04_RACE_TESTS') !== '1' || ! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)
-            || ! in_array(DB::connection()->getDatabaseName(), ['shopee_t04_test', 'shopee_test'], true)) {
+        if (env('RUN_T04_RACE_TESTS') !== '1' || ! self::isDisposableMariaDb()) {
             $this->markTestSkipped('Requires opt-in isolated MariaDB fixture.');
         }
 
@@ -30,40 +38,55 @@ class TelegramPayoutConcurrencyTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true])]);
 
-        foreach ([true, false] as $sameKey) {
-            $code = '';
-            $this->mock(SecurityEmailDelivery::class, function ($mock) use (&$code): void {
-                $mock->shouldReceive('send')->andReturnUsing(function ($email, $purpose, $otp) use (&$code): void {
-                    $code = $otp;
+        $createdUserIds = [];
+        try {
+            foreach ([true, false] as $sameKey) {
+                $code = '';
+                $this->mock(SecurityEmailDelivery::class, function ($mock) use (&$code): void {
+                    $mock->shouldReceive('send')->andReturnUsing(function ($email, $purpose, $otp) use (&$code): void {
+                        $code = $otp;
+                    });
                 });
-            });
-            $user = User::factory()->acceptedTerms()->create(['telegram_id' => random_int(900000000, 999999999), 'available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'FIXTURE RACE']);
-            $fields = ['auth_date' => (string) now()->timestamp, 'query_id' => (string) Str::uuid(), 'user' => json_encode(['id' => $user->telegram_id, 'first_name' => 'Fixture'], JSON_THROW_ON_ERROR)];
-            ksort($fields);
-            $pairs = [];
-            foreach ($fields as $key => $value) {
-                $pairs[] = $key.'='.$value;
+                $user = User::factory()->acceptedTerms()->create(['telegram_id' => random_int(900000000, 999999999), 'available_balance' => 100000, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'FIXTURE RACE']);
+                $createdUserIds[] = $user->id;
+                $fields = ['auth_date' => (string) now()->timestamp, 'query_id' => (string) Str::uuid(), 'user' => json_encode(['id' => $user->telegram_id, 'first_name' => 'Fixture'], JSON_THROW_ON_ERROR)];
+                ksort($fields);
+                $pairs = [];
+                foreach ($fields as $key => $value) {
+                    $pairs[] = $key.'='.$value;
+                }
+                $fields['hash'] = hash_hmac('sha256', implode("\n", $pairs), hash_hmac('sha256', '123456:race-fixture', 'WebAppData', true));
+                $token = $this->postJson('/api/telegram/mini-app/session', ['init_data' => http_build_query($fields, '', '&', PHP_QUERY_RFC3986)])->assertCreated()->json('token');
+                $first = $this->draft($token, $code);
+                $second = $first;
+                if (! $sameKey) {
+                    $this->travel(61)->seconds();
+                    $second = $this->draft($token, $code);
+                    $this->travelBack();
+                }
+                $responses = $this->race($token, [$first, $second]);
+                $statuses = array_column($responses, 'status');
+                sort($statuses);
+                $this->assertSame($sameKey ? [200, 200] : [200, 409], $statuses);
+                if ($sameKey) {
+                    $this->assertSame($responses[0]['data']['id'], $responses[1]['data']['id']);
+                }
+                $this->assertSame(1, Withdrawal::query()->where('user_id', $user->id)->count());
+                $this->assertSame(1, WalletTransaction::query()->where('user_id', $user->id)->where('type', 'withdrawal_hold')->count());
+                $this->assertSame(40000, $user->fresh()->available_balance);
+                $this->assertSame(1, WithdrawalOtpChallenge::query()->where('user_id', $user->id)->whereNotNull('consumed_at')->count());
             }
-            $fields['hash'] = hash_hmac('sha256', implode("\n", $pairs), hash_hmac('sha256', '123456:race-fixture', 'WebAppData', true));
-            $token = $this->postJson('/api/telegram/mini-app/session', ['init_data' => http_build_query($fields, '', '&', PHP_QUERY_RFC3986)])->assertCreated()->json('token');
-            $first = $this->draft($token, $code);
-            $second = $first;
-            if (! $sameKey) {
-                $this->travel(61)->seconds();
-                $second = $this->draft($token, $code);
-                $this->travelBack();
+        } finally {
+            if ($createdUserIds !== []) {
+                DB::table('member_notifications')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('member_notification_preferences')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('wallet_transactions')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('withdrawals')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('withdrawal_otp_challenges')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('telegram_mini_app_sessions')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('legal_acceptances')->whereIn('user_id', $createdUserIds)->delete();
+                DB::table('users')->whereIn('id', $createdUserIds)->delete();
             }
-            $responses = $this->race($token, [$first, $second]);
-            $statuses = array_column($responses, 'status');
-            sort($statuses);
-            $this->assertSame($sameKey ? [200, 200] : [200, 409], $statuses);
-            if ($sameKey) {
-                $this->assertSame($responses[0]['data']['id'], $responses[1]['data']['id']);
-            }
-            $this->assertSame(1, Withdrawal::query()->where('user_id', $user->id)->count());
-            $this->assertSame(1, WalletTransaction::query()->where('user_id', $user->id)->where('type', 'withdrawal_hold')->count());
-            $this->assertSame(40000, $user->fresh()->available_balance);
-            $this->assertSame(1, WithdrawalOtpChallenge::query()->where('user_id', $user->id)->whereNotNull('consumed_at')->count());
         }
     }
 
