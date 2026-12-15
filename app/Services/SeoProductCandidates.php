@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -13,7 +14,7 @@ class SeoProductCandidates
 {
     public function capture(Request $request, array $product, array $metadata): void
     {
-        if (! config('seo.candidate_collection_enabled', true)
+        if (! AppSetting::current()->isSeoCandidateCollectionEnabled()
             || ! $request->isMethod('POST')
             || ! $request->routeIs('converter.convert', 'seo.check-price.submit', 'seo.check-cashback.submit')
             || ! $request->userAgent()

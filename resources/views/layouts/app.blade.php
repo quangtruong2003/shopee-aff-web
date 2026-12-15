@@ -3,6 +3,13 @@
     $brandName = $setting->brand_name ?: config('app.name', 'Shopee Hoàn Tiền');
     $brandSlogan = $setting->brand_slogan ?: 'Đổi link Shopee, theo dõi đơn và rút tiền về ngân hàng.';
     $supportUrl = $setting->support_url;
+    $customPrimaryColor = $setting->effectiveBrandPrimaryColor();
+    $customFaviconUrl = $setting->effectiveBrandFaviconUrl();
+    $announcementText = $setting->isAnnouncementEnabled() ? $setting->effectiveAnnouncementText() : null;
+    $announcementUrl = $announcementText !== null ? $setting->effectiveAnnouncementUrl() : null;
+    $contactZalo = $setting->effectiveContactZaloNumber();
+    $contactEmail = $setting->effectiveContactEmail();
+    $isAuthPage = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
     $authUser = auth()->user();
     $availableBalance = (int) ($authUser?->available_balance ?? 0);
     $navItems = [
@@ -26,17 +33,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#fafaf9">
-    <link rel="icon" type="image/svg+xml" href="{{ \App\Support\PublicAsset::url('favicon.svg') }}">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ \App\Support\PublicAsset::url('brand/apple-touch-icon.png') }}">
+    @if($customFaviconUrl !== \App\Models\AppSetting::DEFAULT_FAVICON_URL)
+        <link rel="icon" href="{{ $customFaviconUrl }}">
+    @else
+        <link rel="icon" type="image/svg+xml" href="{{ \App\Support\PublicAsset::url('favicon.svg') }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ \App\Support\PublicAsset::url('brand/apple-touch-icon.png') }}">
+    @endif
     <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền Shopee')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if($customPrimaryColor !== \App\Models\AppSetting::DEFAULT_BRAND_PRIMARY_COLOR)
+        <style>:root{--primary:{{ $customPrimaryColor }};--brand:{{ $customPrimaryColor }};}</style>
+    @endif
     @stack('head')
 </head>
 <body>
     <a href="#main-content" class="skip-link">Chuyển đến nội dung chính</a>
     <div id="nav-progress-bar" aria-hidden="true"></div>
     <div id="toast-root" data-flash-toasts='@json($flashToasts)' class="toast-root" aria-live="polite" aria-atomic="false"></div>
+    @if($announcementText !== null && ! $isAuthPage)
+        <div role="region" aria-label="Thông báo hệ thống" class="border-b border-[var(--border)] bg-[var(--primary)] px-4 py-2 text-center text-sm font-medium text-white">
+            <div class="app-container flex items-center justify-center gap-2">
+                @if($announcementUrl !== null)
+                    <a href="{{ $announcementUrl }}" class="underline-offset-2 hover:underline">{{ $announcementText }}</a>
+                @else
+                    <span>{{ $announcementText }}</span>
+                @endif
+            </div>
+        </div>
+    @endif
 
     <header class="site-header" data-authenticated="{{ $authUser ? 'true' : 'false' }}">
         <div class="app-container site-header-inner">
@@ -166,7 +191,7 @@
     </main>
 
     @php
-        $compactFooter = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
+        $compactFooter = $isAuthPage;
         $footerTelegram = $setting->isTelegramConfigured() ? $setting->effectiveTelegramBotUsername() : null;
         $footerGroups = [
             'Khám phá' => [
@@ -194,7 +219,7 @@
                 <div class="site-footer-grid">
                     <div class="site-footer-brand">
                         <a class="site-footer-brand-link" href="{{ route('converter.index') }}"><x-brand-logo :name="$brandName" /></a>
-                        <p>Mua sắm thông minh, tiết kiệm hơn với hoàn tiền, voucher và công cụ theo dõi giá Shopee.</p>
+                        <p>{{ $setting->effectiveFooterDescription() }}</p>
                     </div>
                     @foreach($footerGroups as $heading => $links)
                         <nav class="site-footer-group" aria-label="{{ $heading }}">
@@ -212,15 +237,19 @@
                             @if($footerTelegram)
                                 <li><a href="https://t.me/{{ $footerTelegram }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/telegram.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Telegram</a></li>
                             @endif
-                            <li><a href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/zalo.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Zalo</a></li>
-                            <li><a href="mailto:{{ config('seo.identity.email') }}"><img src="{{ \App\Support\PublicAsset::url('brand/gmail.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Email</a></li>
-                            @if($supportUrl && rtrim($supportUrl, '/') !== 'https://zalo.me/'.config('seo.identity.zalo_number') && rtrim($supportUrl, '/') !== 'https://t.me/'.$footerTelegram)
+                            @if($contactZalo !== '')
+                                <li><a href="https://zalo.me/{{ $contactZalo }}" target="_blank" rel="noopener noreferrer"><img src="{{ \App\Support\PublicAsset::url('brand/zalo.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Zalo</a></li>
+                            @endif
+                            @if($contactEmail !== '')
+                                <li><a href="mailto:{{ $contactEmail }}"><img src="{{ \App\Support\PublicAsset::url('brand/gmail.svg') }}" width="20" height="20" alt="" aria-hidden="true"> Email</a></li>
+                            @endif
+                            @if($supportUrl && rtrim($supportUrl, '/') !== 'https://zalo.me/'.$contactZalo && rtrim($supportUrl, '/') !== 'https://t.me/'.$footerTelegram)
                                 <li><a href="{{ $supportUrl }}" target="_blank" rel="noopener noreferrer">Kênh hỗ trợ khác <x-ui-icon name="external" /></a></li>
                             @endif
                         </ul>
                     </nav>
                 </div>
-                <p class="site-footer-disclosure">Nền tảng độc lập, không phải website chính thức của Shopee. Website có sử dụng liên kết tiếp thị và có thể nhận hoa hồng từ giao dịch đủ điều kiện.</p>
+                <p class="site-footer-disclosure">{{ $setting->effectiveFooterDisclosure() }}</p>
             @endunless
             <div class="site-footer-bottom">
                 <p class="site-footer-copyright">© {{ now()->year }} {{ $brandName }}</p>

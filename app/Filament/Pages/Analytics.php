@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\AppSetting;
 use App\Services\InternalAnalyticsService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -16,7 +17,7 @@ class Analytics extends Page
 {
     protected string $view = 'filament.pages.analytics';
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Phân tích';
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
@@ -36,6 +37,22 @@ class Analytics extends Page
     #[Locked]
     public string $appliedTo = '';
 
+    #[Locked]
+    public ?int $activePreset = 7;
+
+    public function getSubheading(): ?string
+    {
+        return 'Theo dõi lượt xem công khai, lượt tạo/mở link affiliate, đăng ký mới và tiền hoàn cộng ví theo khoảng thời gian.';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'SEO & Tăng trưởng',
+            $this->getTitle(),
+        ];
+    }
+
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;
@@ -53,10 +70,11 @@ class Analytics extends Page
         $today = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
         $this->fromDate = $today->subDays($days - 1)->toDateString();
         $this->toDate = $today->toDateString();
-        $this->applyRange();
+        $this->activePreset = $days;
+        $this->applyRange(keepPreset: true);
     }
 
-    public function applyRange(): void
+    public function applyRange(bool $keepPreset = false): void
     {
         abort_unless(static::canAccess(), 403);
         $this->validate(['fromDate' => ['required', 'date_format:Y-m-d'], 'toDate' => ['required', 'date_format:Y-m-d', 'after_or_equal:fromDate', 'before_or_equal:'.now('Asia/Ho_Chi_Minh')->toDateString()]]);
@@ -67,6 +85,9 @@ class Analytics extends Page
         }
         $this->appliedFrom = $this->fromDate;
         $this->appliedTo = $this->toDate;
+        if (! $keepPreset) {
+            $this->activePreset = null;
+        }
     }
 
     protected function getViewData(): array
@@ -76,8 +97,19 @@ class Analytics extends Page
         $to = CarbonImmutable::parse($this->appliedTo, 'Asia/Ho_Chi_Minh');
         $length = (int) $from->diffInDays($to) + 1;
         $analytics = app(InternalAnalyticsService::class);
+        $setting = AppSetting::current();
+        $enabled = method_exists($setting, 'isInternalAnalyticsEnabled')
+            ? $setting->isInternalAnalyticsEnabled()
+            : (bool) config('internal-analytics.enabled');
 
-        return ['report' => $analytics->report($from, $to), 'previous' => $analytics->report($from->subDays($length), $from->subDay()), 'labels' => InternalAnalyticsService::LABELS, 'archive' => $analytics->monthlyReport(), 'enabled' => (bool) config('internal-analytics.enabled')];
+        return [
+            'report' => $analytics->report($from, $to),
+            'previous' => $analytics->report($from->subDays($length), $from->subDay()),
+            'labels' => InternalAnalyticsService::LABELS,
+            'archive' => $analytics->monthlyReport(),
+            'enabled' => $enabled,
+            'settingsUrl' => ManageSettings::getUrl(['section' => 'analytics']),
+        ];
     }
 
     public function export(): StreamedResponse

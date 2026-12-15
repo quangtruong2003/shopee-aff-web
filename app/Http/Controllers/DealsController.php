@@ -276,9 +276,9 @@ class DealsController extends Controller
             : ($activeCategory['keyword'] ?? '');
 
         $limit = match (true) {
-            $hasLocalFilters => 50,
-            $isProductGrid => 25,
-            default => 18,
+            $hasLocalFilters => $settings->effectiveDealsFilteredLimit(),
+            $isProductGrid => $settings->effectiveDealsPerPage(),
+            default => $settings->effectiveDealsCampaignsPerPage(),
         };
 
         $feed = [

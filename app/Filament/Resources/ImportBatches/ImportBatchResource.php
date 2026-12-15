@@ -21,7 +21,7 @@ class ImportBatchResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentArrowUp;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
+    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng & Hoàn tiền';
 
     protected static ?int $navigationSort = 3;
 

@@ -1,4 +1,9 @@
 @props(['seo', 'brand'])
+@php
+    $seoSetting = \App\Models\AppSetting::current();
+    $googleVerification = $seoSetting->effectiveSeoGoogleVerification();
+    $bingVerification = $seoSetting->effectiveSeoBingVerification();
+@endphp
 <title data-seo>{{ $seo['title'] }}</title>
 @if(app(\App\Services\InternalAnalyticsService::class)->eligible(request()) && ($group=\App\Services\InternalAnalyticsService::PAGES[request()->route()?->getName()] ?? null))
     <meta data-seo name="internal-analytics-page" content="{{ $group }}">
@@ -11,13 +16,13 @@
     @endif
 @endif
 @if(app(\App\Services\SeoManager::class)->isProductionHost(request()))
-    @if(config('seo.google_verification'))
-        <meta data-seo name="google-site-verification" content="{{ config('seo.google_verification') }}">
+    @if($googleVerification)
+        <meta data-seo name="google-site-verification" content="{{ $googleVerification }}">
     @endif
-    @if(config('seo.bing_verification'))
-        <meta data-seo name="msvalidate.01" content="{{ config('seo.bing_verification') }}">
+    @if($bingVerification)
+        <meta data-seo name="msvalidate.01" content="{{ $bingVerification }}">
     @endif
-    <link data-seo rel="alternate" type="application/rss+xml" title="Hướng dẫn hoàn tiền Shopee" href="{{ route('seo.rss') }}">
+    <link data-seo rel="alternate" type="application/rss+xml" title="{{ $seoSetting->effectiveSeoRssTitle() }}" href="{{ route('seo.rss') }}">
 @endif
 <meta data-seo name="description" content="{{ $seo['description'] }}">
 <meta data-seo name="robots" content="{{ $seo['robots'] }}">
@@ -27,7 +32,7 @@
 @endif
 <meta data-seo property="og:type" content="{{ $seo['type'] ?? 'website' }}">
 <meta data-seo property="og:locale" content="vi_VN">
-<meta data-seo property="og:site_name" content="{{ config('seo.site_name', $brand) }}">
+<meta data-seo property="og:site_name" content="{{ $seoSetting->effectiveSeoSiteName() }}">
 <meta data-seo property="og:title" content="{{ $seo['title'] }}">
 <meta data-seo property="og:description" content="{{ $seo['description'] }}">
 <meta data-seo property="og:image" content="{{ $seo['image'] }}">

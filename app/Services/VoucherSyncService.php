@@ -22,7 +22,7 @@ class VoucherSyncService
     {
         return array_keys(array_filter([
             'accesstrade' => filled($this->token()),
-            'addlivetag' => (bool) (AppSetting::current()->addlivetag_vouchers_enabled || config('vouchers.addlivetag_enabled')),
+            'addlivetag' => AppSetting::current()->effectiveAddLiveTagVouchersEnabled(),
         ]));
     }
 
@@ -51,7 +51,7 @@ class VoucherSyncService
 
     private function token(): string
     {
-        return trim((string) (AppSetting::current()->accesstrade_api_token ?: config('vouchers.accesstrade_token')));
+        return AppSetting::current()->effectiveAccessTradeToken();
     }
 
     private function accessTrade(): array
@@ -67,7 +67,7 @@ class VoucherSyncService
             throw: false,
         );
 
-        $merchant = trim((string) (AppSetting::current()->accesstrade_shopee_merchant ?: config('vouchers.accesstrade_merchant')));
+        $merchant = AppSetting::current()->effectiveAccessTradeMerchant();
         if ($merchant === '') {
             $merchants = $this->rows($http->get(self::AT_URL.'/merchant_list')->throw()->json(), ['data', 'merchants']);
             foreach ($merchants as $row) {

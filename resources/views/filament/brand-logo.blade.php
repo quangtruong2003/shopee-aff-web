@@ -1,14 +1,30 @@
 @php
-    $brandName = \App\Models\AppSetting::current()->brand_name ?: 'Shopee Cashback';
+    $setting = null;
+    try {
+        $setting = \App\Models\AppSetting::current();
+    } catch (\Throwable) {
+        $setting = null;
+    }
+
+    $brandName = trim((string) ($setting?->brand_name ?: 'Shopee Cashback'));
+    $brandBadge = ($setting && method_exists($setting, 'effectiveAdminBrandLabel'))
+        ? $setting->effectiveAdminBrandLabel()
+        : 'QUẢN TRỊ';
+    $customLogo = ($setting && method_exists($setting, 'effectiveBrandLogoUrl'))
+        ? $setting->effectiveBrandLogoUrl()
+        : null;
+    $logoUrl = filled($customLogo)
+        ? $customLogo
+        : \App\Support\PublicAsset::url('brand/logo-mark.svg');
 @endphp
-<div style="display: inline-flex; align-items: center; gap: 0.625rem;">
+<div class="shopee-admin-brand">
     <img
-        src="{{ \App\Support\PublicAsset::url('brand/logo-mark.svg') }}"
+        src="{{ $logoUrl }}"
         alt="{{ $brandName }}"
-        style="width: 2rem; height: 2rem; border-radius: 0.55rem; flex-shrink: 0; box-shadow: 0 2px 8px rgba(238, 77, 45, 0.25);"
+        class="shopee-admin-brand__mark"
     />
-    <div style="display: flex; flex-direction: column; line-height: 1.15; text-align: left;">
-        <span style="font-weight: 700; font-size: 0.95rem; letter-spacing: -0.015em;">{{ $brandName }}</span>
-        <span style="font-size: 0.68rem; font-weight: 600; opacity: 0.65; letter-spacing: 0.04em; text-transform: uppercase;">Admin</span>
+    <div class="shopee-admin-brand__copy">
+        <span class="shopee-admin-brand__name">{{ $brandName }}</span>
+        <span class="shopee-admin-brand__badge">{{ $brandBadge }}</span>
     </div>
 </div>

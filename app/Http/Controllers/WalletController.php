@@ -64,7 +64,7 @@ class WalletController extends Controller
             'amount_vnd.min' => 'Số tiền rút không hợp lệ.',
         ]);
         $user = $request->user()->fresh();
-        AppSetting::current(true);
+        $settings = AppSetting::current(true);
         $eligibility = $walletService->getWithdrawalEligibility($user);
         $amount = (int) $data['amount_vnd'];
         $fee = $eligibility['fee_vnd'];
@@ -87,7 +87,7 @@ class WalletController extends Controller
             'user' => $user->id,
             'identity' => app(ProfileSecurity::class)->fingerprint($user),
             'key' => (string) Str::uuid(),
-            'expires' => now()->addMinutes(5)->timestamp,
+            'expires' => now()->addMinutes($settings->effectiveWithdrawalConfirmationTtlMinutes())->timestamp,
             'amount' => $amount,
             'fee' => $fee,
             'minimum' => $eligibility['min_amount_vnd'],

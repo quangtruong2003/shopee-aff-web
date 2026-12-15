@@ -37,41 +37,41 @@ class AdminNavBadgeTest extends TestCase
 
         $this->assertSame([
             [null, OperationsDashboard::getNavigationLabel(), OperationsDashboard::getNavigationSort()],
-            ['Hoàn tiền & Đơn hàng', 'Đơn hoàn tiền', 1],
-            ['Hoàn tiền & Đơn hàng', 'Import & Đồng bộ đơn', 2],
-            ['Hoàn tiền & Đơn hàng', 'Lịch sử Import', 3],
-            ['Tài chính', 'Lệnh rút tiền', 1],
-            ['Tài chính', 'Sổ cái ví', 2],
-            ['Thành viên', 'Người dùng', 1],
-            ['Affiliate & Dữ liệu', 'Tài khoản Affiliate', 1],
-            ['Affiliate & Dữ liệu', 'Lịch sử đổi link', 2],
-            ['Affiliate & Dữ liệu', 'Công cụ AddLiveTag', 3],
-            ['Affiliate & Dữ liệu', 'Shopee Browser Worker', 4],
-            ['Nội dung', 'Bài viết', 1],
-            ['Nội dung', 'Danh mục bài viết', 2],
-            ['SEO & Phân tích', 'Thống kê tăng trưởng', 1],
-            ['SEO & Phân tích', 'SEO Center', 2],
-            ['SEO & Phân tích', 'Metadata SEO', 3],
-            ['SEO & Phân tích', 'Redirect 301', 4],
-            ['Pháp lý & quyền riêng tư', 'Tài liệu pháp lý', 1],
-            ['Pháp lý & quyền riêng tư', 'Yêu cầu dữ liệu và khiếu nại', 2],
-            ['Cài đặt hệ thống', 'Thương hiệu', -1],
-            ['Cài đặt hệ thống', 'Bảo mật & xác minh', -1],
-            ['Cài đặt hệ thống', 'Hoàn tiền', -1],
-            ['Cài đặt hệ thống', 'Rút tiền', -1],
-            ['Cài đặt hệ thống', 'Telegram', -1],
-            ['Cài đặt hệ thống', 'Google OAuth', -1],
-            ['Cài đặt hệ thống', 'API Shopee', -1],
-            ['Cài đặt hệ thống', 'Voucher', -1],
-            ['Cài đặt hệ thống', 'Email SMTP', 1],
-            ['Cài đặt hệ thống', 'Bảo mật tài khoản', 2],
+            ['Đơn hàng & Hoàn tiền', 'Đơn hoàn tiền', 1],
+            ['Đơn hàng & Hoàn tiền', 'Import & Đồng bộ đơn', 2],
+            ['Đơn hàng & Hoàn tiền', 'Lịch sử Import', 3],
+            ['Tài chính & Thành viên', 'Lệnh rút tiền', 1],
+            ['Tài chính & Thành viên', 'Sổ cái ví', 2],
+            ['Tài chính & Thành viên', 'Thành viên', 3],
+            ['Affiliate & Công cụ', 'Tài khoản Affiliate', 1],
+            ['Affiliate & Công cụ', 'Lịch sử đổi link', 2],
+            ['Affiliate & Công cụ', 'Công cụ AddLiveTag', 3],
+            ['Affiliate & Công cụ', 'Shopee Browser Worker', 4],
+            ['Nội dung & Blog', 'Bài viết', 1],
+            ['Nội dung & Blog', 'Danh mục bài viết', 2],
+            ['SEO & Tăng trưởng', 'Thống kê tăng trưởng', 1],
+            ['SEO & Tăng trưởng', 'Trung tâm SEO', 2],
+            ['SEO & Tăng trưởng', 'Metadata SEO', 3],
+            ['SEO & Tăng trưởng', 'Chuyển hướng 301', 4],
+            ['Pháp lý & Riêng tư', 'Tài liệu pháp lý', 1],
+            ['Pháp lý & Riêng tư', 'Yêu cầu & Khiếu nại', 2],
+            ['Cài đặt & Hệ thống', 'Cài đặt hệ thống', 1],
+            ['Cài đặt & Hệ thống', 'Email SMTP', 2],
+            ['Cài đặt & Hệ thống', 'Bảo mật tài khoản Admin', 3],
         ], $flat->all());
     }
 
-    public function test_grouped_links_have_icons_and_settings_can_expand_its_own_pages(): void
+    public function test_grouped_links_have_icons_and_parent_child_hierarchy_is_balanced(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin, 'admin');
+
+        $panel = Filament::getCurrentOrDefaultPanel();
+        $this->assertTrue($panel->isSidebarCollapsibleOnDesktop());
+        $this->assertTrue($panel->hasNavigationHierarchyInBreadcrumbs());
+        $this->assertTrue($panel->hasUnsavedChangesAlerts());
+
+        $expandedParents = ['Đơn hàng & Hoàn tiền', 'Tài chính & Thành viên'];
 
         foreach (Filament::getNavigation() as $group) {
             $label = $group->getLabel();
@@ -81,18 +81,18 @@ class AdminNavBadgeTest extends TestCase
                 continue;
             }
 
-            if ($label === 'Cài đặt hệ thống') {
-                $this->assertTrue($group->isCollapsible());
-                $this->assertTrue($group->isCollapsed());
-                $this->assertSame(
-                    ['general', 'security', 'cashback', 'withdrawals', 'telegram', 'google', 'shopee', 'vouchers'],
-                    collect($group->getItems())->map(fn ($item): ?string => parse_url($item->getUrl(), PHP_URL_PATH))
-                        ->filter(fn (?string $path): bool => str_starts_with($path ?? '', '/admin/manage-settings/'))
-                        ->map(fn (string $path): string => basename($path))->values()->all(),
-                );
+            $this->assertNotNull($group->getIcon(), "Parent group [{$label}] must have an icon");
+            $this->assertTrue($group->isCollapsible(), "Parent group [{$label}] must be collapsible");
+
+            if (in_array($label, $expandedParents, true)) {
+                $this->assertFalse($group->isCollapsed(), "Operational parent [{$label}] should be expanded by default");
             } else {
-                $this->assertLessThanOrEqual(4, count($group->getItems()), "Group [{$label}] exceeds 4 items");
+                $this->assertTrue($group->isCollapsed(), "Secondary parent [{$label}] should be collapsed by default");
             }
+
+            $count = count($group->getItems());
+            $this->assertGreaterThanOrEqual(2, $count, "Parent group [{$label}] must not be a 1-item orphan");
+            $this->assertLessThanOrEqual(4, $count, "Parent group [{$label}] must not cram more than 4 items");
 
             foreach ($group->getItems() as $item) {
                 $this->assertNotNull($item->getIcon(), "Item [{$item->getLabel()}] in group [{$label}] has no icon");
@@ -106,9 +106,9 @@ class AdminNavBadgeTest extends TestCase
         $cases = [
             ArticleCategoryResource::class => 'Danh mục bài viết',
             LegalDocumentResource::class => 'Tài liệu pháp lý',
-            PrivacyRequestResource::class => 'Yêu cầu dữ liệu và khiếu nại',
+            PrivacyRequestResource::class => 'Yêu cầu & Khiếu nại',
             SeoMetadataResource::class => 'Metadata SEO',
-            SeoRedirectResource::class => 'Redirect 301',
+            SeoRedirectResource::class => 'Chuyển hướng 301',
         ];
 
         foreach ($cases as $resource => $expected) {

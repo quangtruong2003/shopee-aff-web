@@ -102,20 +102,42 @@ class AdminStepUp
         return "admin-step-up:{$user->getKey()}:{$ip}";
     }
 
+    public static function proofMinutes(): int
+    {
+        return AppSetting::current()->effectiveAdminStepUpProofMinutes();
+    }
+
+    public static function maxFailures(): int
+    {
+        return AppSetting::current()->effectiveAdminStepUpMaxFailures();
+    }
+
+    public static function throttleMinutes(): int
+    {
+        return AppSetting::current()->effectiveAdminStepUpThrottleMinutes();
+    }
+
+    public static function throttleMessage(): string
+    {
+        $minutes = static::throttleMinutes();
+
+        return "Quá nhiều lần nhập sai. Vui lòng thử lại sau {$minutes} phút.";
+    }
+
     public static function assertNotThrottled(User $user, string $ip): void
     {
-        if (RateLimiter::tooManyAttempts(static::throttleKey($user, $ip), static::MAX_FAILURES)) {
+        if (RateLimiter::tooManyAttempts(static::throttleKey($user, $ip), static::maxFailures())) {
             Log::notice('admin.step_up.throttled', ['admin_id' => $user->getKey()]);
 
             throw ValidationException::withMessages([
-                'confirmation_password' => static::THROTTLE_MESSAGE,
+                'confirmation_password' => static::throttleMessage(),
             ]);
         }
     }
 
     public static function recordFailure(User $user, string $ip): void
     {
-        RateLimiter::hit(static::throttleKey($user, $ip), static::THROTTLE_MINUTES * 60);
+        RateLimiter::hit(static::throttleKey($user, $ip), static::throttleMinutes() * 60);
         Log::notice('admin.step_up.failure', ['admin_id' => $user->getKey()]);
     }
 
@@ -138,7 +160,7 @@ class AdminStepUp
         $valid = ($proof['id'] ?? null) === $user->getAuthIdentifier()
             && $issuedAt > 0
             && $issuedAt <= now()->timestamp
-            && $issuedAt > now()->subMinutes(static::PROOF_MINUTES)->timestamp
+            && $issuedAt > now()->subMinutes(static::proofMinutes())->timestamp
             && $loginExpires > now()->timestamp
             && hash_equals(
                 hash('sha256', (string) $user->getAuthPassword()),
@@ -198,9 +220,9 @@ class AdminStepUp
 
                 $ip = (string) request()->ip();
 
-                if (RateLimiter::tooManyAttempts(AdminStepUp::throttleKey($user, $ip), AdminStepUp::MAX_FAILURES)) {
+                if (RateLimiter::tooManyAttempts(AdminStepUp::throttleKey($user, $ip), AdminStepUp::maxFailures())) {
                     Log::notice('admin.step_up.throttled', ['admin_id' => $user->getKey()]);
-                    $fail(AdminStepUp::THROTTLE_MESSAGE);
+                    $fail(AdminStepUp::throttleMessage());
 
                     return;
                 }

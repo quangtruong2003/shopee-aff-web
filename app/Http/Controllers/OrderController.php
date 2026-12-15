@@ -16,7 +16,7 @@ class OrderController extends Controller
         $filters = $history->filters($request);
         $settings = AppSetting::current();
         $counts = $history->counts($user);
-        $orders = $history->groups($user, $filters)->paginate(10)->appends(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
+        $orders = $history->groups($user, $filters)->paginate($settings->effectiveOrdersPerPage())->appends(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
         $items = $history->items($user, $orders->pluck('order_id')->all());
         $data = [
             'appSetting' => $settings,

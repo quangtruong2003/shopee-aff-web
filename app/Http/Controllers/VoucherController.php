@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Http\Request;
@@ -55,7 +56,8 @@ class VoucherController extends Controller
             $request->attributes->set('seo_voucher_eligible', ($counts['active'] ?? 0) > 0);
         }
         $page = (int) ($query['page'] ?? 1);
-        $vouchers = new LengthAwarePaginator($items->forPage($page, 24)->values(), $items->count(), 24, $page, ['path' => $request->url(), 'query' => $request->only(['q', 'status', 'type', 'category'])]);
+        $perPage = AppSetting::current()->effectiveVouchersPerPage();
+        $vouchers = new LengthAwarePaginator($items->forPage($page, $perPage)->values(), $items->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->only(['q', 'status', 'type', 'category'])]);
 
         abort_if($page > $vouchers->lastPage(), 404);
 

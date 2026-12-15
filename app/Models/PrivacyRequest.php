@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdminNavigationBadgeService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +32,12 @@ class PrivacyRequest extends Model
         return ['message' => 'encrypted', 'response_due_at' => 'datetime', 'completion_due_at' => 'datetime', 'first_response_at' => 'datetime', 'closed_at' => 'datetime'];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AdminNavigationBadgeService::flush());
+        static::deleted(static fn () => AdminNavigationBadgeService::flush());
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -53,7 +60,7 @@ class PrivacyRequest extends Model
                 'reference' => (string) Str::uuid(), 'user_id' => $user->id, 'kind' => $kind,
                 'status' => 'received', 'message' => $message,
                 // Conservative internal response target, not a statutory deadline calculator.
-                'response_due_at' => now()->addDays(2),
+                'response_due_at' => now()->addDays(AppSetting::current()->effectivePrivacyResponseDueDays()),
                 'completion_due_at' => match ($kind) {
                     'access', 'correct' => now()->addDays(10),
                     'restrict', 'object', 'withdraw_consent' => now()->addDays(15),

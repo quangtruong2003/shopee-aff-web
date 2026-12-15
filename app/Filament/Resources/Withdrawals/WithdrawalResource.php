@@ -9,6 +9,7 @@ use App\Filament\Resources\Withdrawals\Schemas\WithdrawalInfolist;
 use App\Filament\Resources\Withdrawals\Tables\WithdrawalsTable;
 use App\Models\User;
 use App\Models\Withdrawal;
+use App\Services\AdminNavigationBadgeService;
 use App\Services\WalletService;
 use BackedEnum;
 use DomainException;
@@ -30,7 +31,7 @@ class WithdrawalResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Tài chính';
+    protected static string|UnitEnum|null $navigationGroup = 'Tài chính & Thành viên';
 
     protected static ?int $navigationSort = 1;
 
@@ -62,9 +63,7 @@ class WithdrawalResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pendingCount = Withdrawal::query()
-            ->where('status', Withdrawal::STATUS_PENDING)
-            ->count();
+        $pendingCount = AdminNavigationBadgeService::pendingWithdrawalsCount();
 
         return $pendingCount > 0 ? (string) $pendingCount : null;
     }

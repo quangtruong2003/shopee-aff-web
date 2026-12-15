@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ConvertedLinks\Tables;
 
 use App\Models\ConvertedLink;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -46,13 +47,14 @@ class ConvertedLinksTable
                     ->label('Quốc gia')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => strtoupper($state))
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('shop_id')
-                    ->label('Shop ID')
+                    ->label('Mã gian hàng')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('item_id')
-                    ->label('Item ID')
+                    ->label('Mã sản phẩm')
                     ->searchable(),
                 TextColumn::make('product_name')
                     ->label('Sản phẩm')
@@ -65,20 +67,21 @@ class ConvertedLinksTable
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_xtra')
-                    ->label('Xtra')
+                    ->label('Shopee Xtra')
                     ->boolean()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('sub_id')
                     ->label('Sub ID')
                     ->placeholder('—')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('affiliate_id')
                     ->label('Affiliate ID')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('affiliate_link')
-                    ->label('Link an_redir')
-                    ->limit(40)
+                    ->label('Link Affiliate')
+                    ->limit(36)
                     ->copyable()
                     ->copyMessage('Đã sao chép link affiliate'),
                 IconColumn::make('was_short_link')
@@ -86,7 +89,7 @@ class ConvertedLinksTable
                     ->boolean()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('ip_address')
-                    ->label('IP')
+                    ->label('Địa chỉ IP')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
@@ -97,6 +100,9 @@ class ConvertedLinksTable
                         ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
                     ]),
             ])
+            ->emptyStateHeading('Chưa có lịch sử đổi link nào')
+            ->emptyStateDescription('Các liên kết Shopee được thành viên chuyển đổi trên Website hoặc Telegram sẽ hiển thị tại đây.')
+            ->emptyStateIcon(Heroicon::OutlinedLink)
             ->recordActions([
                 ViewAction::make(),
             ]);

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ImportBatches\Tables;
 
 use App\Models\ImportBatch;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -58,7 +59,7 @@ class ImportBatchesTable
                     ->alignEnd(),
 
                 TextColumn::make('clawback_rows')
-                    ->label('Clawback')
+                    ->label('Truy thu')
                     ->badge()
                     ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray')
                     ->alignEnd(),
@@ -76,6 +77,9 @@ class ImportBatchesTable
                     ->alignEnd()
                     ->sortable(),
             ])
+            ->emptyStateHeading('Chưa có đợt import nào')
+            ->emptyStateDescription('Lịch sử đối soát sẽ được ghi lại mỗi khi bạn tải tệp báo cáo hoặc đồng bộ đơn hàng từ Shopee.')
+            ->emptyStateIcon(Heroicon::OutlinedDocumentArrowUp)
             ->recordActions([
                 ViewAction::make(),
             ]);

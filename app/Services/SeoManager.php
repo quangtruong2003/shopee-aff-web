@@ -2,18 +2,22 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\ArticleCategory;
 use App\Models\ProductSeoSnapshot;
 use App\Models\SeoMetadata;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Throwable;
 
 class SeoManager
 {
     public function origin(): string
     {
-        return rtrim(config('seo.origin'), '/');
+        $settings = $this->safeSettings();
+
+        return $settings !== null ? $settings->effectiveSeoOrigin() : rtrim((string) config('seo.origin', 'https://hoantienshopee.online'), '/');
     }
 
     public function isProductionHost(Request $request): bool
@@ -24,16 +28,19 @@ class SeoManager
 
     public function indexNowKey(): ?string
     {
-        $key = config('seo.indexnow_key');
+        $settings = $this->safeSettings();
+        $key = $settings !== null ? $settings->effectiveSeoIndexNowKey() : config('seo.indexnow_key');
 
         return is_string($key) && preg_match('/^[a-zA-Z0-9-]{8,128}$/D', $key) ? $key : null;
     }
 
     public function analyticsId(Request $request): ?string
     {
-        $id = config('seo.ga4_measurement_id');
+        $settings = $this->safeSettings();
+        $enabled = $settings !== null ? $settings->isGa4Enabled() : (bool) config('seo.ga4_enabled');
+        $id = $settings !== null ? $settings->effectiveGa4MeasurementId() : config('seo.ga4_measurement_id');
 
-        return $this->isProductionHost($request) && config('seo.ga4_enabled') && is_string($id) && preg_match('/^G-[A-Z0-9]{4,20}$/D', $id) ? $id : null;
+        return $this->isProductionHost($request) && $enabled && is_string($id) && preg_match('/^G-[A-Z0-9]{4,20}$/D', $id) ? $id : null;
     }
 
     public function override(Request $request): ?SeoMetadata
@@ -139,17 +146,20 @@ class SeoManager
 
     private function publisher(string $brand): array
     {
+        $settings = $this->safeSettings();
+        $contactEmail = $settings !== null ? $settings->effectiveContactEmail() : (string) config('seo.identity.email');
+
         return [
             '@type' => 'Organization',
             '@id' => $this->origin().'/#organization',
             'name' => $brand,
             'url' => $this->origin().'/',
             'logo' => $this->origin().'/brand/logo-512.png',
-            'email' => config('seo.identity.email'),
+            'email' => $contactEmail,
             'contactPoint' => [
                 '@type' => 'ContactPoint',
                 'contactType' => 'customer support',
-                'email' => config('seo.identity.email'),
+                'email' => $contactEmail,
                 'url' => $this->origin().'/lien-he',
                 'availableLanguage' => 'vi',
             ],
@@ -158,17 +168,32 @@ class SeoManager
 
     private function editorialAuthor(): array
     {
+        $settings = $this->safeSettings();
+        $authorName = $settings !== null ? $settings->effectiveContactAuthorName() : (string) config('seo.identity.author');
+
         return [
             '@type' => 'Person',
             '@id' => $this->origin().'/gioi-thieu#nguoi-phu-trach',
-            'name' => config('seo.identity.author'),
+            'name' => $authorName,
             'url' => $this->origin().'/gioi-thieu#nguoi-phu-trach',
             'jobTitle' => 'Người vận hành và phụ trách nội dung',
         ];
     }
 
+    private function safeSettings(): ?AppSetting
+    {
+        try {
+            return AppSetting::current();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     public function metadata(Request $request, string $brand, string $fallbackTitle, string $fallbackDescription): array
     {
+        $settings = $this->safeSettings();
+        $siteName = $settings !== null ? $settings->effectiveSeoSiteName() : (string) config('seo.site_name', $brand);
+        $defaultAuthor = $settings !== null ? $settings->effectiveContactAuthorName() : (string) config('seo.identity.author');
         $page = config('seo.pages')[$request->route()?->getName()] ?? null;
         $indexable = $this->isIndexable($request);
         $schema = [];
@@ -180,8 +205,8 @@ class SeoManager
             $schema = [
                 '@context' => 'https://schema.org',
                 '@graph' => [
-                    $this->publisher(config('seo.site_name', $brand)),
-                    ['@type' => 'WebSite', '@id' => $this->origin().'/#website', 'name' => config('seo.site_name', $brand), 'alternateName' => parse_url($this->origin(), PHP_URL_HOST), 'url' => $this->origin().'/', 'inLanguage' => 'vi-VN', 'publisher' => ['@id' => $this->origin().'/#organization']],
+                    $this->publisher($siteName),
+                    ['@type' => 'WebSite', '@id' => $this->origin().'/#website', 'name' => $siteName, 'alternateName' => parse_url($this->origin(), PHP_URL_HOST), 'url' => $this->origin().'/', 'inLanguage' => 'vi-VN', 'publisher' => ['@id' => $this->origin().'/#organization']],
                 ],
             ];
         }
@@ -208,7 +233,7 @@ class SeoManager
                 'mainEntityOfPage' => $this->canonical($request),
                 'inLanguage' => 'vi-VN',
                 'publisher' => ['@type' => 'Organization', '@id' => $this->origin().'/#organization', 'name' => $brand, 'url' => $this->origin().'/', 'logo' => $this->origin().'/brand/logo-512.png'],
-                'author' => $article->publicAuthorName() === config('seo.identity.author') ? $this->editorialAuthor() : ['@type' => 'Person', 'name' => $article->publicAuthorName()],
+                'author' => $article->publicAuthorName() === $defaultAuthor ? $this->editorialAuthor() : ['@type' => 'Person', 'name' => $article->publicAuthorName()],
             ];
         }
 

@@ -1,5 +1,25 @@
 <x-filament-panels::page>
-    <div class="shopee-admin-settings" x-data x-init="$nextTick(() => { if ($store.sidebar.groupIsCollapsed('Cài đặt hệ thống')) $store.sidebar.toggleCollapsedGroup('Cài đặt hệ thống') })">
+    <div
+        class="shopee-admin-settings"
+        x-data="{ dirty: false }"
+        x-on:input.capture="dirty = true"
+        x-on:change.capture="dirty = true"
+        x-on:settings-saved.window="dirty = false"
+    >
+        @if (! empty($sectionStatusBanner))
+            <div class="shopee-admin-settings__status shopee-admin-settings__status--{{ $sectionStatusBanner['tone'] ?? 'neutral' }}" role="status">
+                <div class="shopee-admin-settings__status-header">
+                    <strong>{{ $sectionStatusBanner['title'] }}</strong>
+                    @if (! empty($sectionStatusBanner['meta']))
+                        <span class="shopee-admin-settings__time">{{ $sectionStatusBanner['meta'] }}</span>
+                    @endif
+                </div>
+                @if (! empty($sectionStatusBanner['detail']))
+                    <div>{{ $sectionStatusBanner['detail'] }}</div>
+                @endif
+            </div>
+        @endif
+
         @if ($section === 'shopee' && $lastReconciledAt)
             <div class="shopee-admin-settings__status shopee-admin-settings__status--success" role="status">
                 <span><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</span>
@@ -23,13 +43,45 @@
                 @endif
             </div>
         @endif
+
         <form wire:submit="mountAction('confirmSettings', { operation: 'save' })" class="shopee-admin-settings__form">
             {{ $this->form }}
 
             <div class="shopee-admin-settings__actions">
-                <x-filament::button type="button" size="lg" icon="heroicon-o-check-circle" wire:click="mountAction('confirmSettings', { operation: 'save' })" wire:loading.attr="disabled" wire:target="mountAction,callMountedAction">
-                    Lưu cài đặt
-                </x-filament::button>
+                <div class="shopee-admin-settings__actions-left">
+                    <span x-show="dirty" x-cloak class="shopee-admin-settings__dirty-pill" role="status" aria-live="polite">
+                        Có thay đổi chưa lưu
+                    </span>
+                    <span x-show="!dirty" class="shopee-admin-settings__saved-pill">
+                        Đang hiển thị cấu hình hiện tại
+                    </span>
+                    <x-filament::button
+                        type="button"
+                        color="gray"
+                        size="sm"
+                        outlined
+                        icon="heroicon-o-arrow-uturn-left"
+                        wire:click="mountAction('resetSectionDefaults')"
+                        wire:loading.attr="disabled"
+                        wire:target="mountAction,callMountedAction"
+                    >
+                        Khôi phục mặc định mục này
+                    </x-filament::button>
+                </div>
+
+                <div class="shopee-admin-settings__actions-right">
+                    <x-filament::button
+                        type="button"
+                        size="lg"
+                        icon="heroicon-o-check-circle"
+                        wire:click="mountAction('confirmSettings', { operation: 'save' })"
+                        wire:loading.attr="disabled"
+                        wire:target="mountAction,callMountedAction"
+                    >
+                        <span wire:loading.remove wire:target="mountAction,callMountedAction">Lưu cài đặt</span>
+                        <span wire:loading wire:target="mountAction,callMountedAction">Đang lưu…</span>
+                    </x-filament::button>
+                </div>
             </div>
         </form>
     </div>

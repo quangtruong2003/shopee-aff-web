@@ -23,7 +23,7 @@ class ArticleResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'Nội dung & Blog';
 
     protected static ?int $navigationSort = 1;
 

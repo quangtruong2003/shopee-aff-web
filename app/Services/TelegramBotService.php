@@ -1189,17 +1189,18 @@ class TelegramBotService
 
     private function handleWebMagicLogin(int|string $chatId, User $user): void
     {
-        $token = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, 10);
+        $ttlMinutes = AppSetting::current()->effectiveTelegramLinkTokenTtlMinutes();
+        $token = TelegramLinkToken::issue($user, TelegramLinkToken::PURPOSE_MAGIC_LOGIN, $ttlMinutes);
         $magicUrl = $this->appUrl('/auth/telegram/magic/'.$token->plainToken);
 
         $this->sendMessage(
             $chatId,
             "🔐 <b>Đăng nhập nhanh vào Website</b>\n\n"
             ."Nhấn nút bên dưới để mở Website và tự động đăng nhập vào tài khoản <code>{$user->trackingCode()}</code> của bạn.\n"
-            ."• Hiệu lực: <b>10 phút</b> (dùng 1 lần).\n"
+            ."• Hiệu lực: <b>{$ttlMinutes} phút</b> (dùng 1 lần).\n"
             .'• Bạn có thể vào mục Tài khoản để thêm Email & mật khẩu nếu muốn đăng nhập trên thiết bị khác.',
             [
-                [['text' => '🔐 Mở Web (tự đăng nhập 10 phút)', 'url' => $magicUrl]],
+                [['text' => "🔐 Mở Web (tự đăng nhập {$ttlMinutes} phút)", 'url' => $magicUrl]],
             ]
         );
     }

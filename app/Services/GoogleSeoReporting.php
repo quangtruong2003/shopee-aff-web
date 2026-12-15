@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use Firebase\JWT\JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -14,11 +15,14 @@ class GoogleSeoReporting
 
     public function configured(string $source): bool
     {
-        return (bool) config('seo.google_reporting_enabled')
+        $settings = AppSetting::current();
+        $origin = $settings->effectiveSeoOrigin();
+
+        return $settings->isSeoGoogleReportingEnabled()
             && is_readable((string) config('seo.google_reporting_credential_file'))
             && match ($source) {
-                'gsc' => in_array(config('seo.gsc_property'), ['sc-domain:'.parse_url(config('seo.origin'), PHP_URL_HOST), rtrim(config('seo.origin'), '/').'/'], true),
-                'ga4' => preg_match('/^[1-9][0-9]{0,19}$/D', (string) config('seo.ga4_property_id')) === 1,
+                'gsc' => in_array($settings->effectiveSeoGscProperty(), ['sc-domain:'.parse_url($origin, PHP_URL_HOST), $origin.'/'], true),
+                'ga4' => preg_match('/^[1-9][0-9]{0,19}$/D', (string) ($settings->effectiveSeoGa4PropertyId() ?? '')) === 1,
                 default => false,
             };
     }
@@ -64,7 +68,8 @@ class GoogleSeoReporting
 
     private function cacheKey(string $source): string
     {
-        $property = $source === 'gsc' ? config('seo.gsc_property') : config('seo.ga4_property_id');
+        $settings = AppSetting::current();
+        $property = $source === 'gsc' ? $settings->effectiveSeoGscProperty() : ($settings->effectiveSeoGa4PropertyId() ?? '');
 
         return 'seo.google-report.v1.'.$source.'.'.hash('sha256', (string) $property);
     }
@@ -111,7 +116,9 @@ class GoogleSeoReporting
 
     private function searchConsole(string $token, string $start, string $end): array
     {
-        $property = config('seo.gsc_property');
+        $settings = AppSetting::current();
+        $property = $settings->effectiveSeoGscProperty();
+        $baseOrigin = $settings->effectiveSeoOrigin();
         $url = 'https://www.googleapis.com/webmasters/v3/sites/'.rawurlencode($property).'/searchAnalytics/query';
         $period = ['startDate' => $start, 'endDate' => $end, 'type' => 'web', 'dataState' => 'final'];
         $totals = $this->post($token, $url, $period)['rows'][0] ?? [];
@@ -131,7 +138,7 @@ class GoogleSeoReporting
         }
         usort($daily, fn (array $a, array $b): int => strcmp($a['date'], $b['date']));
         $queryPages = [];
-        $origin = rtrim(config('seo.origin'), '/').'/';
+        $origin = $baseOrigin.'/';
         foreach ($this->post($token, $url, $period + ['dimensions' => ['query', 'page'], 'rowLimit' => 250])['rows'] ?? [] as $row) {
             if (is_string($row['keys'][0] ?? null) && is_string($row['keys'][1] ?? null) && str_starts_with($row['keys'][1], $origin)) {
                 $queryPages[] = ['query' => mb_substr($row['keys'][0], 0, 300), 'page' => $row['keys'][1]] + $this->metrics($row);
@@ -140,7 +147,7 @@ class GoogleSeoReporting
 
         $inspections = [];
         foreach (SeoHealthMonitor::CORE_PATHS as $path) {
-            $inspectionUrl = rtrim(config('seo.origin'), '/').$path;
+            $inspectionUrl = $baseOrigin.$path;
             try {
                 $index = $this->post($token, 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', [
                     'inspectionUrl' => $inspectionUrl,
@@ -169,7 +176,7 @@ class GoogleSeoReporting
 
     private function analytics(string $token, string $start, string $end): array
     {
-        $property = config('seo.ga4_property_id');
+        $property = (string) (AppSetting::current()->effectiveSeoGa4PropertyId() ?? '');
         $json = $this->post($token, 'https://analyticsdata.googleapis.com/v1beta/properties/'.$property.':runReport', [
             'dateRanges' => [['startDate' => $start, 'endDate' => $end]],
             'metrics' => [['name' => 'sessions'], ['name' => 'activeUsers'], ['name' => 'engagedSessions']],

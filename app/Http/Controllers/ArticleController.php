@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\ArticleCategory;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ class ArticleController extends Controller
     public function index(Request $request): View
     {
         $page = $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
-        $articles = Article::query()->publiclyVisible()->with('category')->latest('published_at')->paginate(20);
+        $articles = Article::query()->publiclyVisible()->with('category')->latest('published_at')->paginate(AppSetting::current()->effectiveArticlesPerPage());
         $categories = ArticleCategory::query()->whereHas('articles', fn ($query) => $query->publiclyVisible())->orderBy('name')->get();
         abort_if((int) ($page['page'] ?? 1) > $articles->lastPage(), 404);
 
@@ -23,7 +24,7 @@ class ArticleController extends Controller
     {
         $request->validate(['page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
         $category = ArticleCategory::query()->where('slug', $slug)->firstOrFail();
-        $articles = $category->articles()->publiclyVisible()->with('category')->latest('published_at')->paginate(20);
+        $articles = $category->articles()->publiclyVisible()->with('category')->latest('published_at')->paginate(AppSetting::current()->effectiveArticlesPerPage());
         abort_if($articles->total() === 0 || $articles->currentPage() > $articles->lastPage(), 404);
         $request->attributes->set('seo_article_category', $category);
         $categories = ArticleCategory::query()->whereHas('articles', fn ($query) => $query->publiclyVisible())->orderBy('name')->get();

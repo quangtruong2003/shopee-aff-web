@@ -21,7 +21,7 @@ class WalletTransactionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Tài chính';
+    protected static string|UnitEnum|null $navigationGroup = 'Tài chính & Thành viên';
 
     protected static ?int $navigationSort = 2;
 

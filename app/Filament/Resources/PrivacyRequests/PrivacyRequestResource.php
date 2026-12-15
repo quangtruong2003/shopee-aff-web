@@ -4,15 +4,21 @@ namespace App\Filament\Resources\PrivacyRequests;
 
 use App\Filament\Resources\PrivacyRequests\Pages\ManagePrivacyRequests;
 use App\Models\PrivacyRequest;
+use App\Services\AdminNavigationBadgeService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
@@ -21,86 +27,193 @@ class PrivacyRequestResource extends Resource
 {
     protected static ?string $model = PrivacyRequest::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & quyền riêng tư';
+    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Yêu cầu dữ liệu và khiếu nại';
+    protected static ?string $navigationLabel = 'Yêu cầu & Khiếu nại';
 
-    protected static ?string $modelLabel = 'Yêu cầu dữ liệu và khiếu nại';
+    protected static ?string $modelLabel = 'Yêu cầu & Khiếu nại';
 
-    protected static ?string $pluralModelLabel = 'Yêu cầu dữ liệu và khiếu nại';
+    protected static ?string $pluralModelLabel = 'Yêu cầu & Khiếu nại';
 
     public static function getNavigationBadge(): ?string
     {
-        $open = PrivacyRequest::query()
-            ->whereIn('status', ['received', 'reviewing'])
-            ->count();
+        $open = AdminNavigationBadgeService::openPrivacyRequestsCount();
 
         return $open > 0 ? (string) $open : null;
     }
 
     public static function getNavigationBadgeColor(): ?string
     {
-        $overdue = PrivacyRequest::query()
-            ->whereIn('status', ['received', 'reviewing'])
-            ->where('response_due_at', '<', now())
-            ->exists();
-
-        return $overdue ? 'danger' : 'warning';
+        return AdminNavigationBadgeService::hasOverduePrivacyRequests() ? 'danger' : 'warning';
     }
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
-            TextColumn::make('reference')->label('Mã')->searchable()->copyable(),
-            TextColumn::make('user_id')->label('Tài khoản'),
-            TextColumn::make('kind')->label('Loại')->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state]),
-            TextColumn::make('status')->label('Trạng thái')->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state])->badge(),
-            TextColumn::make('response_due_at')->label('Mốc phản hồi nội bộ')->dateTime('d/m/Y H:i'),
-            TextColumn::make('completion_due_at')->label('Mốc hoàn tất nội bộ')->dateTime('d/m/Y H:i')->sortable(),
-            TextColumn::make('first_response_at')->label('Phản hồi đầu tiên')->dateTime('d/m/Y H:i'),
-            TextColumn::make('created_at')->label('Tiếp nhận')->dateTime('d/m/Y H:i'),
-        ])->filters([
-            SelectFilter::make('status')
-                ->label('Trạng thái')
-                ->options(PrivacyRequest::STATUSES),
-        ])->recordActions([
-            Action::make('respond')->label('Xem và phản hồi')
-                ->modalHeading(fn (PrivacyRequest $record): string => 'Yêu cầu '.$record->reference)
-                ->schema([
-                    Textarea::make('request_message')->label('Nội dung yêu cầu')->disabled()->dehydrated(false),
-                    Textarea::make('history')->label('Lịch sử')->disabled()->dehydrated(false),
-                    Select::make('status')->label('Trạng thái mới')->options([
-                        'reviewing' => 'Đang xác minh', 'responded' => 'Đã phản hồi', 'closed' => 'Đã kết thúc',
-                    ])->required(),
-                    Textarea::make('message')->label('Phản hồi cho người dùng')->required()->maxLength(3000)
-                        ->helperText('Không gửi bí mật hoặc dữ liệu nhạy cảm chưa được xác minh. Trạng thái không tự động xóa dữ liệu.'),
-                ])->fillForm(fn (PrivacyRequest $record): array => [
-                    'request_message' => $record->message,
-                    'history' => $record->events()->orderBy('id')->get()->map(fn ($event) => $event->created_at->format('d/m/Y H:i').' — '.$event->message)->implode("\n"),
-                ])->visible(fn (PrivacyRequest $record): bool => $record->status !== 'closed')
-                ->action(function (PrivacyRequest $record, array $data): void {
-                    try {
-                        $record->respond(auth()->user(), $data['status'], $data['message']);
-                        Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
-                    } catch (ValidationException $e) {
-                        $message = $e->validator->errors()->first();
+        return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name'))
+            ->columns([
+                TextColumn::make('reference')
+                    ->label('Mã yêu cầu')
+                    ->limit(18)
+                    ->tooltip(fn (PrivacyRequest $record): string => $record->reference)
+                    ->searchable()
+                    ->copyable(),
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}")
+                    ->placeholder('—')
+                    ->searchable(),
+                TextColumn::make('kind')
+                    ->label('Loại yêu cầu')
+                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state)
+                    ->wrap(),
+                TextColumn::make('status')
+                    ->label('Trạng thái')
+                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        'received' => 'warning',
+                        'reviewing' => 'info',
+                        'responded' => 'success',
+                        'closed' => 'gray',
+                        default => 'gray',
+                    })
+                    ->badge(),
+                TextColumn::make('response_due_at')
+                    ->label('Mốc phản hồi nội bộ')
+                    ->dateTime('d/m/Y H:i')
+                    ->color(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'danger' : null)
+                    ->weight(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'bold' : null)
+                    ->description(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'Quá mốc phản hồi' : null)
+                    ->sortable(),
+                TextColumn::make('completion_due_at')
+                    ->label('Mốc hoàn tất nội bộ')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('first_response_at')
+                    ->label('Phản hồi đầu tiên')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('Chưa phản hồi')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('created_at')
+                    ->label('Tiếp nhận')
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Trạng thái')
+                    ->options(PrivacyRequest::STATUSES),
+            ])
+            ->emptyStateHeading('Chưa có yêu cầu dữ liệu hoặc khiếu nại nào')
+            ->emptyStateDescription('Các yêu cầu quyền riêng tư và khiếu nại do thành viên gửi sẽ xuất hiện tại đây để theo dõi và phản hồi.')
+            ->emptyStateIcon(Heroicon::OutlinedShieldCheck)
+            ->recordActions([
+                ViewAction::make()
+                    ->label('Xem chi tiết')
+                    ->modalHeading(fn (PrivacyRequest $record): string => 'Chi tiết yêu cầu '.$record->reference)
+                    ->modalWidth('3xl')
+                    ->schema([
+                        Section::make('Thông tin chung')
+                            ->columns(2)
+                            ->schema([
+                                TextEntry::make('reference')
+                                    ->label('Mã yêu cầu')
+                                    ->copyable(),
+                                TextEntry::make('user.name')
+                                    ->label('Thành viên')
+                                    ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}"),
+                                TextEntry::make('kind')
+                                    ->label('Loại yêu cầu')
+                                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state),
+                                TextEntry::make('status')
+                                    ->label('Trạng thái')
+                                    ->badge()
+                                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state] ?? $state)
+                                    ->color(fn (string $state): string => match ($state) {
+                                        'received' => 'warning',
+                                        'reviewing' => 'info',
+                                        'responded' => 'success',
+                                        'closed' => 'gray',
+                                        default => 'gray',
+                                    }),
+                                TextEntry::make('created_at')
+                                    ->label('Tiếp nhận lúc')
+                                    ->dateTime('d/m/Y H:i'),
+                                TextEntry::make('response_due_at')
+                                    ->label('Mốc phản hồi nội bộ')
+                                    ->dateTime('d/m/Y H:i')
+                                    ->color(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'danger' : null),
+                                TextEntry::make('first_response_at')
+                                    ->label('Phản hồi đầu tiên')
+                                    ->dateTime('d/m/Y H:i')
+                                    ->placeholder('Chưa phản hồi'),
+                                TextEntry::make('closed_at')
+                                    ->label('Đóng yêu cầu lúc')
+                                    ->dateTime('d/m/Y H:i')
+                                    ->placeholder('Chưa đóng'),
+                            ]),
+                        Section::make('Nội dung & Lịch sử trao đổi')
+                            ->schema([
+                                TextEntry::make('message')
+                                    ->label('Nội dung yêu cầu ban đầu')
+                                    ->prose(),
+                                TextEntry::make('event_history')
+                                    ->label('Lịch sử xử lý')
+                                    ->state(fn (PrivacyRequest $record): string => $record->events()
+                                        ->orderBy('id')
+                                        ->get()
+                                        ->map(fn ($event): string => $event->created_at->format('d/m/Y H:i').' — '.$event->message)
+                                        ->implode("\n") ?: 'Chưa có lịch sử xử lý.')
+                                    ->prose(),
+                            ]),
+                    ]),
+                Action::make('respond')->label('Xem và phản hồi')
+                    ->modalHeading(fn (PrivacyRequest $record): string => 'Yêu cầu '.$record->reference)
+                    ->schema([
+                        Textarea::make('request_message')->label('Nội dung yêu cầu')->disabled()->dehydrated(false),
+                        Textarea::make('history')->label('Lịch sử')->disabled()->dehydrated(false),
+                        Select::make('status')->label('Trạng thái mới')->options([
+                            'reviewing' => 'Đang xác minh', 'responded' => 'Đã phản hồi', 'closed' => 'Đã kết thúc',
+                        ])->required(),
+                        Textarea::make('message')->label('Phản hồi cho người dùng')->required()->maxLength(3000)
+                            ->helperText('Không gửi bí mật hoặc dữ liệu nhạy cảm chưa được xác minh. Trạng thái không tự động xóa dữ liệu.'),
+                    ])->fillForm(fn (PrivacyRequest $record): array => [
+                        'request_message' => $record->message,
+                        'history' => $record->events()->orderBy('id')->get()->map(fn ($event) => $event->created_at->format('d/m/Y H:i').' — '.$event->message)->implode("\n"),
+                    ])->visible(fn (PrivacyRequest $record): bool => $record->status !== 'closed')
+                    ->action(function (PrivacyRequest $record, array $data): void {
+                        try {
+                            $record->respond(auth()->user(), $data['status'], $data['message']);
+                            Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
+                        } catch (ValidationException $e) {
+                            $message = $e->validator->errors()->first();
 
-                        Notification::make()->title($message !== '' ? $message : 'Phản hồi không hợp lệ.')->danger()->send();
-                    } catch (Throwable $e) {
-                        report($e);
+                            Notification::make()->title($message !== '' ? $message : 'Phản hồi không hợp lệ.')->danger()->send();
+                        } catch (Throwable $e) {
+                            report($e);
 
-                        Notification::make()->title('Không thể gửi phản hồi. Vui lòng thử lại sau.')->danger()->send();
-                    }
-                }),
-        ])->defaultSort('created_at', 'desc');
+                            Notification::make()->title('Không thể gửi phản hồi. Vui lòng thử lại sau.')->danger()->send();
+                        }
+                    }),
+            ])
+            ->defaultSort('created_at', 'desc');
     }
 
     public static function getPages(): array
     {
         return ['index' => ManagePrivacyRequests::route('/')];
+    }
+
+    private static function isOverdue(PrivacyRequest $record): bool
+    {
+        return in_array($record->status, ['received', 'reviewing'], true)
+            && $record->response_due_at !== null
+            && $record->response_due_at->isPast();
     }
 }

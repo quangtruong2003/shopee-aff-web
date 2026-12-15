@@ -3,10 +3,16 @@
 namespace App\Filament\Resources\WalletTransactions\Tables;
 
 use App\Models\WalletTransaction;
+use Carbon\Carbon;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class WalletTransactionsTable
 {
@@ -84,22 +90,58 @@ class WalletTransactionsTable
                 SelectFilter::make('type')
                     ->label('Loại nghiệp vụ')
                     ->options([
-                        WalletTransaction::TYPE_PENDING_ADD => 'Ghi nhận hoàn tiền',
-                        WalletTransaction::TYPE_PENDING_ADJUST => 'Điều chỉnh chờ duyệt',
-                        WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE => 'Mở khóa khả dụng',
-                        WalletTransaction::TYPE_CLAWBACK_DEDUCT => 'Truy thu (Clawback)',
-                        WalletTransaction::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ rút tiền',
-                        WalletTransaction::TYPE_WITHDRAWAL_REFUND => 'Hoàn tiền lệnh rút',
-                        WalletTransaction::TYPE_ADMIN_ADJUST => 'Admin điều chỉnh',
+                        WalletTransaction::TYPE_PENDING_ADD => 'Ghi nhận tiền hoàn',
+                        WalletTransaction::TYPE_PENDING_ADJUST => 'Điều chỉnh tiền chờ duyệt',
+                        WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE => 'Cộng tiền hoàn khả dụng',
+                        WalletTransaction::TYPE_CLAWBACK_DEDUCT => 'Thu hồi tiền hoàn',
+                        WalletTransaction::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ lệnh rút',
+                        WalletTransaction::TYPE_WITHDRAWAL_REFUND => 'Hoàn lại tiền rút',
+                        WalletTransaction::TYPE_ADMIN_ADJUST => 'Điều chỉnh số dư',
                     ]),
 
                 SelectFilter::make('balance_bucket')
                     ->label('Loại ví')
                     ->options([
-                        WalletTransaction::BUCKET_PENDING => 'Ví Chờ duyệt (pending)',
-                        WalletTransaction::BUCKET_AVAILABLE => 'Ví Khả dụng (available)',
+                        WalletTransaction::BUCKET_PENDING => 'Ví Chờ duyệt',
+                        WalletTransaction::BUCKET_AVAILABLE => 'Ví Khả dụng',
                     ]),
+
+                Filter::make('created_at')
+                    ->label('Khoảng ngày ghi nhận')
+                    ->schema([
+                        DatePicker::make('from')->label('Từ ngày'),
+                        DatePicker::make('until')->label('Đến ngày'),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(
+                                filled($data['from'] ?? null),
+                                fn (Builder $q): Builder => $q->whereDate('created_at', '>=', (string) $data['from']),
+                            )
+                            ->when(
+                                filled($data['until'] ?? null),
+                                fn (Builder $q): Builder => $q->whereDate('created_at', '<=', (string) $data['until']),
+                            );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if (filled($data['from'] ?? null)) {
+                            $indicators[] = Indicator::make('Từ '.Carbon::parse((string) $data['from'])->format('d/m/Y'))
+                                ->removeField('from');
+                        }
+
+                        if (filled($data['until'] ?? null)) {
+                            $indicators[] = Indicator::make('Đến '.Carbon::parse((string) $data['until'])->format('d/m/Y'))
+                                ->removeField('until');
+                        }
+
+                        return $indicators;
+                    }),
             ])
+            ->emptyStateHeading('Chưa có giao dịch sổ cái nào')
+            ->emptyStateDescription('Mọi biến động tiền hoàn, mở khóa số dư, rút tiền và điều chỉnh ví đều được ghi bất biến tại đây.')
+            ->emptyStateIcon(Heroicon::OutlinedBookOpen)
             ->recordActions([
                 ViewAction::make(),
             ]);
