@@ -650,6 +650,7 @@ class DealsController extends Controller
 
         return [
             ...$item,
+            'thumbnail' => $this->buildThumbnailUrl(is_string($item['image'] ?? null) ? $item['image'] : null),
             'estimated_cashback_vnd' => $estCashback,
             'estimated_cashback_rate' => $rate !== null && $rate >= 0 ? $rate * $cashbackRate / 100 : null,
             'commission_label' => $rate !== null && $rate > 0
@@ -664,6 +665,24 @@ class DealsController extends Controller
             'campaign_display_name' => $campaignTitle,
             'days_left' => $daysLeft,
         ];
+    }
+
+    private function buildThumbnailUrl(?string $image): ?string
+    {
+        if ($image === null) {
+            return null;
+        }
+
+        $trimmed = trim($image);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('~^https://(?:cf\.shopee\.vn|down-[a-z]{2}\.img\.susercontent\.com)/file/[A-Za-z0-9._-]+$~D', $trimmed) === 1 && ! str_ends_with($trimmed, '_tn')) {
+            return $trimmed.'_tn';
+        }
+
+        return $trimmed;
     }
 
     private function formatCampaignDisplayTitle(string $rawName, string $badge): string

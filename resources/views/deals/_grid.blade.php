@@ -225,48 +225,20 @@
                             :action-ajax="$hasAnyFilter"
                         />
                     @else
-                        <div class="sp-grid">
-                            @foreach ($feed['items'] as $product)
-                                <article class="sp-card" data-deal-card data-deal-key="{{ ($product['shop_id'] && $product['item_id']) ? $product['shop_id'].':'.$product['item_id'] : sha1(($product['name'] ?? '').'|'.($product['image'] ?? '')) }}">
-                                    <button type="button" class="sp-card-link" data-deal-preview disabled
-                                        data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm Shopee' }}"
-                                        data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}"
-                                        data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}"
-                                        @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}"
-                                        data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
-                                        <span class="sp-card-media">
-                                            @if ($product['image'])
-                                                <img src="{{ $product['image'] }}" alt="" width="240" height="240" @if($loop->index < 2) fetchpriority="high" @elseif($loop->index >= 4) loading="lazy" @endif decoding="async" class="sp-card-img">
-                                                <span class="sp-card-fallback" hidden><x-ui-icon name="box" /></span>
-                                            @else
-                                                <span class="sp-card-fallback"><x-ui-icon name="box" /></span>
-                                            @endif
-                                        </span>
-                                        <span class="sp-card-body">
-                                            <span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}</span>
-                                            <strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong>
-                                            <span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span>
-                                            <span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span>
-                                        </span>
-                                    </button>
-                                    @if (! empty($product['public_price_url']))
-                                        <div class="sp-card-price-row">
-                                            <a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" class="sp-card-price-link">
-                                                <x-ui-icon name="chart" /> Lịch sử giá
-                                            </a>
-                                        </div>
-                                    @endif
-                                    <div class="sp-card-foot">
-                                        @if ($product['go_url'])
-                                            <a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><x-ui-icon name="external" /></a>
-                                            <button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><x-ui-icon name="copy" /></button>
-                                        @else
-                                            <span class="sp-open-btn text-muted-foreground">Chưa có link</span>
-                                        @endif
-                                    </div>
-                                </article>
-                            @endforeach
-                        </div>
+<div class="sp-grid">
+@foreach ($feed['items'] as $product)
+<article class="sp-card" data-deal-card data-deal-key="{{ ($product['shop_id'] && $product['item_id']) ? $product['shop_id'].':'.$product['item_id'] : sha1(($product['name'] ?? '').'|'.($product['image'] ?? '')) }}">
+<button type="button" class="sp-card-link" data-deal-preview disabled data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}" data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}" @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}" data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
+<span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index >= 2) loading="lazy" decoding="async" @else decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><x-ui-icon name="box" /></span>@else<span class="sp-card-fallback"><x-ui-icon name="box" /></span>@endif</span>
+<span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong><span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
+</button>
+@if (! empty($product['public_price_url']))
+<div class="sp-card-price-row"><a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" class="sp-card-price-link"><x-ui-icon name="chart" /> Lịch sử giá</a></div>
+@endif
+<div class="sp-card-foot">@if ($product['go_url'])<a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><x-ui-icon name="external" /></a><button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><x-ui-icon name="copy" /></button>@else<span class="sp-open-btn text-muted-foreground">Chưa có link</span>@endif</div>
+</article>
+@endforeach
+</div>
                     @endif
                 @endif
 
