@@ -56,7 +56,7 @@
 
                 <div class="admin-operations__dates" aria-hidden="true"><span>{{ $series[0]['date'] }}</span><span>{{ end($series)['date'] }}</span></div>
                 <div class="admin-operations__mini">
-                    <a href="{{ $linksUrl }}"><span>Link đã đổi</span><strong>{{ number_format($linkCount, 0, ',', '.') }}</strong></a>
+                    <a href="{{ $linksUrl }}" wire:navigate><span>Link đã đổi</span><strong>{{ number_format($linkCount, 0, ',', '.') }}</strong></a>
                     <div><span>Hoa hồng sau hoàn tiền</span><strong>{{ number_format($margin, 0, ',', '.') }} ₫</strong></div>
                 </div>
             </section>
@@ -64,12 +64,12 @@
             <section class="admin-operations__card" aria-labelledby="pending-title">
                 <div class="admin-operations__head">
                     <h2 id="pending-title">Cần xử lý</h2>
-                    <a class="admin-operations__link" href="{{ $pendingUrl }}">Tất cả lệnh chờ</a>
+                    <a class="admin-operations__link" href="{{ $pendingUrl }}" wire:navigate>Tất cả lệnh chờ</a>
                 </div>
                 <ul class="admin-operations__queue">
                     @forelse ($withdrawals as $withdrawal)
                         <li>
-                            <a href="{{ $withdrawalUrls[$withdrawal->id] }}">
+                            <a href="{{ $withdrawalUrls[$withdrawal->id] }}" wire:navigate>
                                 <span><strong>{{ $withdrawal->transfer_code }}</strong><small>{{ $withdrawal->created_at->format('H:i · d/m') }}</small></span>
                                 <strong>{{ number_format($withdrawal->net_amount_vnd, 0, ',', '.') }} ₫</strong>
                             </a>
@@ -78,13 +78,13 @@
                         <li class="admin-operations__empty">Không có lệnh rút chờ xử lý.</li>
                     @endforelse
                 </ul>
-                <a class="admin-operations__followup" href="{{ $readyOrdersUrl }}">
+                <a class="admin-operations__followup" href="{{ $readyOrdersUrl }}" wire:navigate>
                     <span>Đơn chờ chốt kỳ</span><strong>{{ number_format($readyOrdersCount, 0, ',', '.') }} đơn</strong>
                 </a>
-                <a class="admin-operations__followup" href="{{ $clawbackUrl }}">
+                <a class="admin-operations__followup" href="{{ $clawbackUrl }}" wire:navigate>
                     <span>Cảnh báo Clawback (truy thu)</span><strong>{{ number_format($clawbacks, 0, ',', '.') }} đơn</strong>
                 </a>
-                <a class="admin-operations__followup" href="{{ $privacyUrl }}">
+                <a class="admin-operations__followup" href="{{ $privacyUrl }}" wire:navigate>
                     <span>Yêu cầu dữ liệu &amp; khiếu nại mở</span><strong>{{ number_format($openPrivacyCount, 0, ',', '.') }} yêu cầu</strong>
                 </a>
             </section>
@@ -93,15 +93,15 @@
         <section class="admin-operations__card" aria-labelledby="services-title">
             <h2 id="services-title">Tích hợp &amp; đối soát</h2>
             <div class="admin-operations__services">
-                <a href="{{ $telegramUrl }}">
+                <a href="{{ $telegramUrl }}" wire:navigate>
                     <x-filament::icon icon="heroicon-o-paper-airplane" />
                     <span><strong>Bot Telegram</strong><small>{{ $telegramReady ? 'Đã cấu hình bot' : 'Chưa cấu hình bot' }}</small></span>
                 </a>
-                <a href="{{ $shopeeUrl }}">
+                <a href="{{ $shopeeUrl }}" wire:navigate>
                     <x-filament::icon icon="heroicon-o-shopping-bag" />
                     <span><strong>API Shopee &amp; AddLiveTag</strong><small>{{ $shopeeApiReady ? 'Đang kết nối dữ liệu' : 'Chưa cấu hình API Key' }}</small></span>
                 </a>
-                <a href="{{ $importUrl }}">
+                <a href="{{ $importUrl }}" wire:navigate>
                     <x-filament::icon icon="heroicon-o-arrow-path" />
                     <span><strong>Đồng bộ &amp; Import đơn</strong><small>{{ $lastImport ? 'Báo cáo gần nhất '.$lastImport->format('H:i · d/m') : 'Chưa có báo cáo nhập' }}</small></span>
                 </a>

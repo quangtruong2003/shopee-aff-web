@@ -6,7 +6,13 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/admin-passkeys.js', 'resources/js/lg-console.js'],
+            input: [
+                'resources/css/app.css',
+                'resources/css/filament/admin/theme.css',
+                'resources/js/app.js',
+                'resources/js/admin-passkeys.js',
+                'resources/js/lg-console.js',
+            ],
             refresh: true,
             fonts: [
                 bunny('Be Vietnam Pro', {

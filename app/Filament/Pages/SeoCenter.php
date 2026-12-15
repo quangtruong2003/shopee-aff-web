@@ -188,7 +188,7 @@ class SeoCenter extends Page
                         return;
                     }
                     Notification::make()->title('Đã tạo bản nháp. Cần kiểm duyệt trước khi xuất bản.')->success()->send();
-                    $this->redirect(ArticleResource::getUrl('edit', ['record' => $article->id]));
+                    $this->redirect(ArticleResource::getUrl('edit', ['record' => $article->id]), navigate: true);
                 }),
 
             Action::make('disconnectOpenRouter')

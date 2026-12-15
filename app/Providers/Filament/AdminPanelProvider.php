@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
+use App\Filament\Pages\AdminPasskeys;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminGmailSmtpController;
 use App\Http\Controllers\AdminPasskeyController;
@@ -26,6 +27,7 @@ use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Vite;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +57,16 @@ class AdminPanelProvider extends PanelProvider
             ->sidebarCollapsibleOnDesktop()
             ->breadcrumbs(true, hasNavigationHierarchy: true)
             ->unsavedChangesAlerts()
+            ->spa()
+            ->spaUrlExceptions(fn (): array => [
+                '*/admin/login',
+                '*/admin/login/*',
+                '*/admin/logout',
+                '*/admin/shopee-worker-console',
+                '*/admin/shopee-worker-console/*',
+                '*/admin/gmail-smtp/save',
+            ])
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->routes(function (): void {
                 Route::prefix('passkeys/login')->name('passkeys.')->middleware('throttle:10,1,admin-passkey-login')->group(function (): void {
                     Route::post('options', [AdminPasskeyController::class, 'loginOptions'])->block(10, 10)->name('login-options');
@@ -91,6 +103,11 @@ class AdminPanelProvider extends PanelProvider
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => app(Vite::class)('resources/js/admin-passkeys.js'),
+                scopes: [AdminPasskeys::class, AdminLogin::class],
+            )
             ->navigationGroups([
                 NavigationGroup::make('Đơn hàng & Hoàn tiền')
                     ->icon(Heroicon::OutlinedShoppingBag)

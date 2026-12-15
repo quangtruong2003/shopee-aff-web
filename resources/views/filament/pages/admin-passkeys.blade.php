@@ -1,6 +1,4 @@
 <x-filament-panels::page>
-    @vite('resources/js/admin-passkeys.js')
-
     <div class="admin-security-settings">
         <x-filament::section class="admin-security-primary">
             <div class="admin-security-panel-heading">

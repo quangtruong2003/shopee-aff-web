@@ -5,7 +5,21 @@
     (() => {
         const storageKey = 'filament:sidebar:collapsed_groups';
 
+        const preserveDarkMode = () => {
+            try {
+                const mode = localStorage.getItem('filament:theme:mode') ?? window.theme ?? 'system';
+                const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+                if (mode === 'dark' || (mode === 'system' && prefersDark)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch {
+                // Ignore storage read errors in restricted browsing contexts.
+            }
+        };
+
         const syncSidebarHierarchy = () => {
+            preserveDarkMode();
+
             const nav = document.querySelector('.fi-main-sidebar .fi-sidebar-nav');
             if (! nav) {
                 return;
@@ -37,7 +51,7 @@
                         itemsList.style.removeProperty('display');
                     }
                     const store = window.Alpine?.store?.('sidebar');
-                    if (store && store.groupIsCollapsed(label)) {
+                    if (store && typeof store.groupIsCollapsed === 'function' && store.groupIsCollapsed(label)) {
                         store.toggleCollapsedGroup(label);
                     }
                 }
@@ -52,8 +66,22 @@
             }
         };
 
-        syncSidebarHierarchy();
-        document.addEventListener('alpine:initialized', syncSidebarHierarchy, { once: true });
-        document.addEventListener('livewire:navigated', syncSidebarHierarchy);
+        const scheduleSync = () => {
+            syncSidebarHierarchy();
+            if (typeof window.requestAnimationFrame === 'function') {
+                window.requestAnimationFrame(syncSidebarHierarchy);
+            }
+        };
+
+        window.__shopeeSyncSidebarHierarchy = scheduleSync;
+
+        if (! window.__shopeeSidebarHierarchyBound) {
+            window.__shopeeSidebarHierarchyBound = true;
+            document.addEventListener('alpine:initialized', () => window.__shopeeSyncSidebarHierarchy?.(), { once: true });
+            document.addEventListener('livewire:navigating', preserveDarkMode);
+            document.addEventListener('livewire:navigated', () => window.__shopeeSyncSidebarHierarchy?.());
+        }
+
+        scheduleSync();
     })();
 </script>

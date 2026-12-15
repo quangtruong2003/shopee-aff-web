@@ -50,7 +50,7 @@
                 <p>{{ $openRouterModel ? 'Model đã chọn: '.$openRouterModel : 'Chưa cấu hình OpenRouter.' }}</p>
                 <p class="shopee-admin-seo__note">
                     Bạn có thể quản lý khóa API, model và giới hạn lượt gọi tại nút <strong>Cấu hình OpenRouter</strong> phía trên hoặc trong
-                    <a href="{{ $aiSettingsUrl }}" class="alt-link">Cài đặt hệ thống → AI Nội dung →</a>.
+                    <a href="{{ $aiSettingsUrl }}" wire:navigate class="alt-link">Cài đặt hệ thống → AI Nội dung →</a>.
                     Bài AI luôn lưu ở trạng thái bản nháp và bắt buộc được Admin duyệt trước khi xuất bản.
                 </p>
             </x-filament::section>
@@ -58,8 +58,8 @@
             <x-filament::section heading="Tích hợp tìm kiếm & quy trình kiểm duyệt">
                 <p class="shopee-admin-seo__note">
                     Bài nháp hoặc chờ duyệt: <strong>{{ $drafts }}</strong>. Cấu hình bật không đồng nghĩa đã xác minh quyền sở hữu.
-                    <a href="{{ $seoSettingsUrl }}" class="alt-link">Mở Cài đặt SEO →</a> ·
-                    <a href="{{ $analyticsSettingsUrl }}" class="alt-link">Mở Cài đặt Đo lường →</a>
+                    <a href="{{ $seoSettingsUrl }}" wire:navigate class="alt-link">Mở Cài đặt SEO →</a> ·
+                    <a href="{{ $analyticsSettingsUrl }}" wire:navigate class="alt-link">Mở Cài đặt Đo lường →</a>
                 </p>
                 <dl class="shopee-admin-seo__integrations">
                     @foreach ($integrations as $name => $enabled)
@@ -121,7 +121,7 @@
                         @endif
                     @endif
                 @endforeach
-                <p class="shopee-admin-seo__note">Quyền đọc báo cáo sử dụng tài khoản dịch vụ Google riêng (tệp JSON trong thư mục riêng tư). <a href="{{ $analyticsSettingsUrl }}" class="alt-link">Cấu hình GSC / GA4 →</a></p>
+                <p class="shopee-admin-seo__note">Quyền đọc báo cáo sử dụng tài khoản dịch vụ Google riêng (tệp JSON trong thư mục riêng tư). <a href="{{ $analyticsSettingsUrl }}" wire:navigate class="alt-link">Cấu hình GSC / GA4 →</a></p>
             </x-filament::section>
 
             <x-filament::section heading="Xu hướng tìm kiếm & trang đích">
@@ -206,7 +206,7 @@
 
             <x-filament::section heading="Chất lượng sản phẩm & ngân sách đồng bộ">
                 <p>{{ $products }} sản phẩm trong sitemap / {{ $productCandidates }} bản ghi sản phẩm. {{ $pendingCandidates }} ứng viên đang chờ kiểm tra từ các lượt tra cứu.</p>
-                <p class="shopee-admin-seo__note">Ngưỡng chất lượng nội bộ: 80/100, danh tính sản phẩm hợp lệ và tối thiểu 2 mốc giá. Đồng bộ tối đa <strong>{{ $productSyncLimit }}</strong> sản phẩm mỗi <strong>{{ $productSyncHours }} giờ</strong> khi được bật. <a href="{{ $seoSettingsUrl }}" class="alt-link">Điều chỉnh lịch đồng bộ →</a></p>
+                <p class="shopee-admin-seo__note">Ngưỡng chất lượng nội bộ: 80/100, danh tính sản phẩm hợp lệ và tối thiểu 2 mốc giá. Đồng bộ tối đa <strong>{{ $productSyncLimit }}</strong> sản phẩm mỗi <strong>{{ $productSyncHours }} giờ</strong> khi được bật. <a href="{{ $seoSettingsUrl }}" wire:navigate class="alt-link">Điều chỉnh lịch đồng bộ →</a></p>
                 <p class="shopee-admin-seo__note">
                     <a href="https://search.google.com/search-console" target="_blank" rel="noopener" class="alt-link">Mở Google Search Console ↗</a> ·
                     <a href="https://analytics.google.com/" target="_blank" rel="noopener" class="alt-link">Mở Google Analytics ↗</a>
@@ -227,13 +227,13 @@
                 <p class="shopee-admin-seo__note">Bản nháp phải được Admin duyệt trước khi xuất bản. Bài viết quá ngưỡng độ mới cần rà soát lại thông tin.</p>
                 <h3 class="shopee-admin-seo__subheading">Bản nháp và bài chờ duyệt</h3>
                 @forelse ($editorialQueue['drafts'] as $article)
-                    <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}" class="alt-link">{{ $article->title }}</a></p>
+                    <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}" wire:navigate class="alt-link">{{ $article->title }}</a></p>
                 @empty
                     <p class="shopee-admin-seo__note">Không có bài chờ duyệt.</p>
                 @endforelse
                 <h3 class="shopee-admin-seo__subheading">Bài cần kiểm tra độ mới</h3>
                 @forelse ($editorialQueue['review'] as $article)
-                    <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}" class="alt-link">{{ $article->title }}</a> · {{ $article->updated_at->format('d/m/Y') }}</p>
+                    <p><a href="{{ \App\Filament\Resources\Articles\ArticleResource::getUrl('edit', ['record' => $article->id]) }}" wire:navigate class="alt-link">{{ $article->title }}</a> · {{ $article->updated_at->format('d/m/Y') }}</p>
                 @empty
                     <p class="shopee-admin-seo__note">Không có bài vượt ngưỡng cần rà soát.</p>
                 @endforelse
@@ -246,7 +246,7 @@
                         <thead><tr><th scope="col">Từ khóa</th><th scope="col">Nhóm</th><th scope="col">Trang đích</th></tr></thead>
                         <tbody>
                             @foreach ($priorityKeywords as $keyword)
-                                <tr><td>{{ $keyword['term'] }}</td><td>{{ $keyword['cluster'] }}</td><td><a href="{{ route($keyword['route']) }}" class="alt-link">{{ $keyword['intent'] }}</a></td></tr>
+                                <tr><td>{{ $keyword['term'] }}</td><td>{{ $keyword['cluster'] }}</td><td><a href="{{ route($keyword['route']) }}" target="_blank" rel="noopener" class="alt-link">{{ $keyword['intent'] }} ↗</a></td></tr>
                             @endforeach
                         </tbody>
                     </table>

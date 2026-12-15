@@ -250,7 +250,7 @@ class ManageSettings extends Page
         $this->section = $section;
 
         if (request()->routeIs(static::getRouteName()) && ! request()->route('section') && request()->query('section')) {
-            $this->redirect(static::getUrl(['section' => $section]));
+            $this->redirect(static::getUrl(['section' => $section]), navigate: true);
         }
 
         $setting = AppSetting::current(fresh: true);
