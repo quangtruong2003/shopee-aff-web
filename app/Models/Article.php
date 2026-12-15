@@ -36,7 +36,7 @@ class Article extends Model
 
     public function publicAuthorName(): string
     {
-        return filled($this->author_name) ? $this->author_name : config('seo.identity.author');
+        return filled($this->author_name) ? $this->author_name : AppSetting::current()->effectiveContactAuthorName();
     }
 
     public function category(): BelongsTo

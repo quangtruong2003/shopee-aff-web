@@ -12,8 +12,8 @@ return new class extends Migration
             $table->id();
             $table->string('item_id', 20);
             $table->string('shop_id', 20);
-            $table->timestamp('last_seen_at')->index();
-            $table->timestamp('next_attempt_at')->index();
+            $table->timestamp('last_seen_at')->useCurrent()->index();
+            $table->timestamp('next_attempt_at')->useCurrent()->index();
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->timestamps();
             $table->unique(['item_id', 'shop_id']);

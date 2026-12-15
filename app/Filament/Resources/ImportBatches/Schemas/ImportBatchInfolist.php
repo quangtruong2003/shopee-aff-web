@@ -49,7 +49,7 @@ class ImportBatchInfolist
                         TextEntry::make('updated_rows')->label('Cập nhật')->badge()->color('info'),
                         TextEntry::make('cancelled_rows')->label('Đơn hủy')->badge()->color('gray'),
                         TextEntry::make('clawback_rows')
-                            ->label('Clawback')
+                            ->label('Truy thu')
                             ->badge()
                             ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray'),
                         TextEntry::make('skipped_rows')->label('Bỏ qua')->badge()->color('warning'),

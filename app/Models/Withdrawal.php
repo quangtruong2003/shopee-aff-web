@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdminNavigationBadgeService;
 use App\Support\VietnamBanks;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -42,6 +43,12 @@ class Withdrawal extends Model
             'bank_account_number' => 'encrypted',
             'bank_account_name' => 'encrypted',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AdminNavigationBadgeService::flush());
+        static::deleted(static fn () => AdminNavigationBadgeService::flush());
     }
 
     public function user(): BelongsTo

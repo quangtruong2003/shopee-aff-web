@@ -38,7 +38,19 @@ class CashbackOrderInfolist
                         TextEntry::make('shopee_status')
                             ->label('Trạng thái Shopee')
                             ->badge()
-                            ->color('gray'),
+                            ->formatStateUsing(fn (?string $state): string => match (strtolower(trim((string) $state))) {
+                                'pending', 'processing', 'chờ xác nhận' => 'Chờ xác nhận',
+                                'completed', 'hoàn thành', 'đã hoàn thành' => 'Hoàn thành',
+                                'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'Đã hủy',
+                                'unpaid', 'chưa thanh toán' => 'Chưa thanh toán',
+                                default => filled($state) ? (string) $state : '—',
+                            })
+                            ->color(fn (?string $state): string => match (strtolower(trim((string) $state))) {
+                                'completed', 'hoàn thành', 'đã hoàn thành' => 'success',
+                                'pending', 'processing', 'chờ xác nhận' => 'warning',
+                                'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'danger',
+                                default => 'gray',
+                            }),
 
                         TextEntry::make('payout_status')
                             ->label('Trạng thái hoàn tiền')
@@ -53,7 +65,7 @@ class CashbackOrderInfolist
                             }),
 
                         IconEntry::make('has_clawback')
-                            ->label('Cảnh báo Clawback')
+                            ->label('Cảnh báo truy thu')
                             ->boolean()
                             ->trueColor('danger')
                             ->falseColor('success'),
@@ -72,7 +84,7 @@ class CashbackOrderInfolist
                             ->weight('bold'),
 
                         TextEntry::make('cashback_rate_percent')
-                            ->label('Tỷ lệ hoàn đã khóa (Snapshot)')
+                            ->label('Tỷ lệ hoàn đã khóa')
                             ->formatStateUsing(fn (int $state): string => "{$state}%")
                             ->badge()
                             ->color('primary'),

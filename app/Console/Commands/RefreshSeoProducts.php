@@ -26,11 +26,11 @@ class RefreshSeoProducts extends Command
 
             return self::SUCCESS;
         }
-        $limit = max(1, min(10, (int) ($this->option('limit') ?? config('seo.product_sync_limit', 5))));
+        $limit = max(1, min(100, (int) ($this->option('limit') ?? $settings->effectiveSeoProductSyncLimit())));
         $queue->prune();
         $count = 0;
         $candidateBudget = 0;
-        if (config('seo.candidate_collection_enabled', true)) {
+        if ($settings->isSeoCandidateCollectionEnabled()) {
             // Reserve a bounded part of the existing history budget for actual lookups.
             $pending = DB::table('product_seo_candidates')->where('next_attempt_at', '<=', now())
                 ->orderBy('next_attempt_at')->orderBy('id')->limit(max(1, intdiv($limit, 2)))->get();

@@ -32,15 +32,15 @@ class UserResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Thành viên';
+    protected static string|UnitEnum|null $navigationGroup = 'Tài chính & Thành viên';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Người dùng';
+    protected static ?string $navigationLabel = 'Thành viên';
 
-    protected static ?string $modelLabel = 'Người dùng';
+    protected static ?string $modelLabel = 'Thành viên';
 
-    protected static ?string $pluralModelLabel = 'Người dùng';
+    protected static ?string $pluralModelLabel = 'Thành viên';
 
     public static function canCreate(): bool
     {
@@ -81,8 +81,8 @@ class UserResource extends Resource
                 Select::make('bucket')
                     ->label('Loại ví cần điều chỉnh')
                     ->options([
-                        WalletTransaction::BUCKET_AVAILABLE => 'Ví Khả dụng (available)',
-                        WalletTransaction::BUCKET_PENDING => 'Ví Chờ duyệt (pending)',
+                        WalletTransaction::BUCKET_AVAILABLE => 'Ví Khả dụng',
+                        WalletTransaction::BUCKET_PENDING => 'Ví Chờ duyệt',
                     ])
                     ->default(WalletTransaction::BUCKET_AVAILABLE)
                     ->required(),

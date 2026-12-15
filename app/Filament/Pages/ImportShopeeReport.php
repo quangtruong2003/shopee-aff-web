@@ -26,7 +26,7 @@ class ImportShopeeReport extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUpTray;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hoàn tiền & Đơn hàng';
+    protected static string|UnitEnum|null $navigationGroup = 'Đơn hàng & Hoàn tiền';
 
     protected static ?int $navigationSort = 2;
 
@@ -37,6 +37,30 @@ class ImportShopeeReport extends Page
     protected static ?string $slug = 'import-shopee-report';
 
     protected string $view = 'filament.pages.import-shopee-report';
+
+    public string $activeMode = 'file';
+
+    public function getSubheading(): ?string
+    {
+        return 'Tải báo cáo hoa hồng Shopee (CSV/XLSX) hoặc đồng bộ tự động qua API. Mọi dữ liệu luôn được đối soát thử trước khi ghi vào sổ cái ví.';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Đơn hàng & Hoàn tiền',
+            $this->getTitle(),
+        ];
+    }
+
+    public function setImportMode(string $mode): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        if (in_array($mode, ['file', 'api'], true)) {
+            $this->activeMode = $mode;
+        }
+    }
 
     public static function canAccess(): bool
     {
@@ -132,6 +156,9 @@ class ImportShopeeReport extends Page
 
     public function runDryRun(): void
     {
+        abort_unless(static::canAccess(), 403);
+
+        $this->activeMode = 'file';
         $this->lastBatchSummary = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
@@ -140,7 +167,7 @@ class ImportShopeeReport extends Page
         $rawPath = $state['report_file'] ?? null;
         $relativePath = is_array($rawPath) ? (string) reset($rawPath) : (string) $rawPath;
 
-        if ($relativePath === '' || ! Storage::disk('local')->exists($relativePath)) {
+        if (! $this->isValidImportPath($relativePath) || ! Storage::disk('local')->exists($relativePath)) {
             $this->preview = null;
             $this->previewSource = null;
 
@@ -153,7 +180,7 @@ class ImportShopeeReport extends Page
             return;
         }
 
-        if ($this->stagedRelativePath !== null && $this->stagedRelativePath !== $relativePath) {
+        if ($this->stagedRelativePath !== null && $this->stagedRelativePath !== $relativePath && $this->isValidImportPath($this->stagedRelativePath)) {
             Storage::disk('local')->delete($this->stagedRelativePath);
         }
 
@@ -227,6 +254,9 @@ class ImportShopeeReport extends Page
 
     public function runApiSyncDryRun(): void
     {
+        abort_unless(static::canAccess(), 403);
+
+        $this->activeMode = 'api';
         $this->lastBatchSummary = null;
 
         if (AppSetting::current(fresh: true)->effectiveShopeeDataApiKey() === '') {
@@ -274,7 +304,7 @@ class ImportShopeeReport extends Page
             return;
         }
 
-        if ($this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath)) {
+        if ($this->isValidImportPath($this->stagedRelativePath) && Storage::disk('local')->exists($this->stagedRelativePath)) {
             Storage::disk('local')->delete($this->stagedRelativePath);
         }
 
@@ -317,7 +347,7 @@ class ImportShopeeReport extends Page
             return is_array($this->stagedApiFilters);
         }
 
-        return $this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath);
+        return $this->isValidImportPath($this->stagedRelativePath) && Storage::disk('local')->exists($this->stagedRelativePath);
     }
 
     public function commitImportAction(): Action
@@ -412,6 +442,16 @@ class ImportShopeeReport extends Page
         }
 
         $relativePath = (string) $this->stagedRelativePath;
+        if (! $this->isValidImportPath($relativePath)) {
+            Notification::make()
+                ->title('Đường dẫn tệp không hợp lệ')
+                ->body('Vui lòng tải lên lại tệp báo cáo trước khi ghi.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $originalName = $this->stagedOriginalName ?? basename($relativePath);
         $absolutePath = Storage::disk('local')->path($relativePath);
 
@@ -436,7 +476,9 @@ class ImportShopeeReport extends Page
 
     public function resetPreview(): void
     {
-        if ($this->stagedRelativePath !== null && Storage::disk('local')->exists($this->stagedRelativePath)) {
+        abort_unless(static::canAccess(), 403);
+
+        if ($this->isValidImportPath($this->stagedRelativePath) && Storage::disk('local')->exists($this->stagedRelativePath)) {
             Storage::disk('local')->delete($this->stagedRelativePath);
         }
 
@@ -446,6 +488,16 @@ class ImportShopeeReport extends Page
             ->title('Đã xoá bản xem trước.')
             ->info()
             ->send();
+    }
+
+    private function isValidImportPath(?string $path): bool
+    {
+        return is_string($path)
+            && $path !== ''
+            && str_starts_with($path, 'shopee-imports/')
+            && ! str_contains($path, '..')
+            && ! str_contains($path, '\\')
+            && ! str_contains($path, "\0");
     }
 
     private function writeStagedSnapshot(): void

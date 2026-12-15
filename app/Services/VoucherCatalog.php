@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\VoucherFeed;
 
 class VoucherCatalog
@@ -11,8 +12,9 @@ class VoucherCatalog
         $now = now();
         $timestamp = $now->timestamp;
         $dayStart = $now->copy()->timezone('Asia/Ho_Chi_Minh')->startOfDay()->timestamp;
-        $freshMinutes = config('vouchers.fresh_minutes');
-        $retentionHours = config('vouchers.retention_hours');
+        $settings = AppSetting::current();
+        $freshMinutes = $settings->effectiveVoucherFreshMinutes();
+        $retentionHours = $settings->effectiveVoucherRetentionHours();
         $feeds = VoucherFeed::query()->whereIn('source', $sync->enabledSources())->get()->keyBy('source');
         $items = collect();
         $knownCodes = [];

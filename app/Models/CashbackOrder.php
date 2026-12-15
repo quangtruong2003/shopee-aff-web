@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdminNavigationBadgeService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -65,6 +66,12 @@ class CashbackOrder extends Model
             'attribution_review' => 'boolean',
             'attribution_reviewed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AdminNavigationBadgeService::flush());
+        static::deleted(static fn () => AdminNavigationBadgeService::flush());
     }
 
     public function user(): BelongsTo

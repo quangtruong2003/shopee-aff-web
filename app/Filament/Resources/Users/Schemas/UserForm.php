@@ -4,10 +4,12 @@ namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
+use App\Models\User;
 use App\Support\VietnamBanks;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -17,8 +19,24 @@ class UserForm
     {
         return $schema
             ->components([
+                Section::make('Số dư ví hiện tại')
+                    ->description('Số dư ví chỉ đọc để bảo vệ tính bất biến của sổ cái. Dùng nút "Điều chỉnh ví" ở góc trên để cộng hoặc trừ tiền kèm lý do.')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('wallet_pending_summary')
+                            ->label('Ví Chờ duyệt')
+                            ->state(fn (?User $record): string => number_format((int) ($record?->pending_balance ?? 0), 0, ',', '.').'đ')
+                            ->weight('bold'),
+
+                        TextEntry::make('wallet_available_summary')
+                            ->label('Ví Khả dụng')
+                            ->state(fn (?User $record): string => number_format((int) ($record?->available_balance ?? 0), 0, ',', '.').'đ')
+                            ->color(fn (?User $record): string => ((int) ($record?->available_balance ?? 0)) < 0 ? 'danger' : (((int) ($record?->available_balance ?? 0)) > 0 ? 'success' : 'gray'))
+                            ->weight('bold'),
+                    ]),
+
                 Section::make('Thông tin tài khoản & Phân quyền')
-                    ->description('Số dư ví không được chỉnh trực tiếp tại đây — hãy dùng nút "Điều chỉnh ví" để ghi nhận đầy đủ vào sổ cái bất biến.')
+                    ->description('Quản lý thông tin định danh, tỷ lệ hoàn VIP, trạng thái khóa rút và quyền quản trị của thành viên.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('name')
@@ -55,7 +73,7 @@ class UserForm
 
                         Toggle::make('withdrawal_locked')
                             ->label('Khóa chức năng rút tiền')
-                            ->helperText('Bật để chặn thành viên tạo lệnh rút mới khi cần kiểm tra gian lận / clawback.')
+                            ->helperText('Bật để chặn thành viên tạo lệnh rút mới khi cần kiểm tra gian lận hoặc truy thu.')
                             ->inline(false),
 
                         Toggle::make('is_admin')
@@ -70,6 +88,7 @@ class UserForm
                     ]),
 
                 Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')
+                    ->description('Tài khoản ngân hàng do thành viên tự thiết lập và xác minh bảo mật trong hồ sơ cá nhân. Quản trị viên chỉ xem để đối soát chuyển khoản.')
                     ->columns(2)
                     ->schema([
                         Select::make('bank_code')

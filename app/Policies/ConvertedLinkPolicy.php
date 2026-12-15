@@ -24,7 +24,7 @@ class ConvertedLinkPolicy
 
     public function update(User $user, ConvertedLink $model): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function delete(User $user, ConvertedLink $model): bool

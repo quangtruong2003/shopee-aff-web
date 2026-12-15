@@ -21,7 +21,7 @@ class ShopeeBrowserWorker extends Page
 {
     protected string $view = 'filament.pages.shopee-browser-worker';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Dữ liệu';
+    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-computer-desktop';
 
@@ -30,6 +30,14 @@ class ShopeeBrowserWorker extends Page
     protected static ?string $navigationLabel = 'Shopee Browser Worker';
 
     protected static ?string $title = 'Shopee Browser Worker';
+
+    public function getBreadcrumbs(): array
+    {
+        return [
+            'Affiliate & Công cụ',
+            $this->getTitle(),
+        ];
+    }
 
     #[Locked]
     public ?string $launchUrl = null;

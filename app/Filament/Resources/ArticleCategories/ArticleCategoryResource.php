@@ -9,16 +9,20 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 use UnitEnum;
 
 class ArticleCategoryResource extends Resource
 {
     protected static ?string $model = ArticleCategory::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Nội dung';
+    protected static string|UnitEnum|null $navigationGroup = 'Nội dung & Blog';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-folder';
 
@@ -33,15 +37,59 @@ class ArticleCategoryResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')->label('Tên')->required()->maxLength(120),
-            TextInput::make('slug')->required()->maxLength(120)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D')->unique(ignoreRecord: true),
-            Textarea::make('description')->label('Mô tả')->maxLength(1000),
+            TextInput::make('name')
+                ->label('Tên danh mục')
+                ->placeholder('Ví dụ: Hướng dẫn hoàn tiền')
+                ->required()
+                ->maxLength(120)
+                ->live(onBlur: true)
+                ->afterStateUpdated(function (string $operation, ?string $state, Set $set, Get $get): void {
+                    if ($operation === 'create' && blank($get('slug')) && filled($state)) {
+                        $set('slug', Str::slug($state));
+                    }
+                }),
+            TextInput::make('slug')
+                ->label('Đường dẫn (slug)')
+                ->placeholder('huong-dan-hoan-tien')
+                ->helperText('Tự tạo từ tên danh mục. Chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).')
+                ->required()
+                ->maxLength(120)
+                ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D')
+                ->unique(ignoreRecord: true),
+            Textarea::make('description')
+                ->label('Mô tả danh mục')
+                ->helperText('Đoạn giới thiệu ngắn hiển thị trên trang danh mục bài viết.')
+                ->rows(3)
+                ->maxLength(1000)
+                ->columnSpanFull(),
         ]);
     }
 
     public static function table(Table $table): Table
     {
-        return $table->columns([TextColumn::make('name')->searchable(), TextColumn::make('slug'), TextColumn::make('articles_count')->counts('articles')])->recordActions([EditAction::make()]);
+        return $table
+            ->columns([
+                TextColumn::make('name')
+                    ->label('Tên danh mục')
+                    ->weight('medium')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('slug')
+                    ->label('Đường dẫn')
+                    ->copyable()
+                    ->searchable(),
+                TextColumn::make('articles_count')
+                    ->label('Số bài viết')
+                    ->counts('articles')
+                    ->badge()
+                    ->color('info')
+                    ->alignEnd()
+                    ->sortable(),
+            ])
+            ->emptyStateHeading('Chưa có danh mục bài viết nào')
+            ->emptyStateDescription('Tạo danh mục để nhóm các bài viết hướng dẫn và chia sẻ kinh nghiệm theo chủ đề.')
+            ->emptyStateIcon(Heroicon::OutlinedFolder)
+            ->recordActions([EditAction::make()]);
     }
 
     public static function getPages(): array

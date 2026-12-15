@@ -1,3 +1,20 @@
+@php
+    $columnLabels = [
+        'order_id' => 'Mã đơn hàng',
+        'item_id' => 'Mã sản phẩm',
+        'model_id' => 'Mã phân loại',
+        'item_name' => 'Tên sản phẩm',
+        'shopee_status' => 'Trạng thái Shopee',
+        'order_amount' => 'Giá trị đơn',
+        'net_commission' => 'Hoa hồng ròng',
+        'ordered_at' => 'Thời điểm đặt',
+        'sub1' => 'Sub ID 1',
+        'sub2' => 'Sub ID 2',
+        'sub3' => 'Sub ID 3',
+        'sub4' => 'Sub ID 4',
+        'sub5' => 'Sub ID 5',
+    ];
+@endphp
 <x-filament-panels::page>
     <div class="shopee-admin-import">
         @if ($lastBatchSummary)
@@ -12,7 +29,7 @@
                             Mới: <strong>{{ number_format($lastBatchSummary['inserted_rows']) }}</strong> ·
                             Cập nhật: <strong>{{ number_format($lastBatchSummary['updated_rows']) }}</strong> ·
                             Hủy: <strong>{{ number_format($lastBatchSummary['cancelled_rows']) }}</strong> ·
-                            Clawback: <strong>{{ number_format($lastBatchSummary['clawback_rows']) }}</strong> ·
+                            Truy thu: <strong>{{ number_format($lastBatchSummary['clawback_rows']) }}</strong> ·
                             Biến động hoàn tiền: <strong>{{ ($lastBatchSummary['total_delta_vnd'] >= 0 ? '+' : '') . number_format($lastBatchSummary['total_delta_vnd'], 0, ',', '.') }}đ</strong>
                         </div>
                     </div>
@@ -23,181 +40,231 @@
             </div>
         @endif
 
-        <form wire:submit="runDryRun" class="shopee-admin-import__form">
-            {{ $this->form }}
+        <div class="shopee-admin-import__mode-tabs" role="tablist" aria-label="Chọn phương thức nhập đơn hàng">
+            <button
+                type="button"
+                role="tab"
+                wire:click="setImportMode('file')"
+                class="alt-tab {{ $activeMode === 'file' ? 'is-active' : '' }}"
+                aria-selected="{{ $activeMode === 'file' ? 'true' : 'false' }}"
+            >
+                Cách 1 · Tải file báo cáo (CSV / XLSX)
+            </button>
+            <button
+                type="button"
+                role="tab"
+                wire:click="setImportMode('api')"
+                class="alt-tab {{ $activeMode === 'api' ? 'is-active' : '' }}"
+                aria-selected="{{ $activeMode === 'api' ? 'true' : 'false' }}"
+            >
+                Cách 2 · Đồng bộ tự động từ API
+            </button>
+        </div>
 
-            <div class="shopee-admin-import__form-actions">
-                <x-filament::button
-                    type="submit"
-                    color="primary"
-                    icon="heroicon-o-document-magnifying-glass"
-                    wire:loading.attr="disabled"
-                >
-                    Xem trước đối soát (Dry-run)
-                </x-filament::button>
+        @if ($activeMode === 'file')
+            <form wire:submit="runDryRun" class="shopee-admin-import__form">
+                {{ $this->form }}
 
-                @if ($preview !== null)
+                <div class="shopee-admin-import__form-actions">
                     <x-filament::button
-                        type="button"
-                        color="gray"
-                        wire:click="resetPreview"
-                    >
-                        Hủy kết quả xem trước
-                    </x-filament::button>
-                @endif
-            </div>
-        </form>
-
-        <x-filament::section
-            heading="Cách 2: Đồng bộ đơn hàng tự động từ AddLiveTag Conversion API"
-            description="Lấy trực tiếp đơn hàng affiliate Shopee (type=items, trừ phí MCN tự động) bằng API Key đã lưu. Có thể chạy tự động bằng lệnh php artisan addlivetag:sync-conversions."
-        >
-            @if ($lastApiSyncAt)
-                <p class="alt-muted-note">Đồng bộ AddLiveTag API gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
-            @endif
-
-            @if (! $addLiveTagConfigured)
-                <p class="alt-muted-note">Chưa cấu hình AddLiveTag API Key. Vào <strong>Cài đặt hệ thống</strong> để nhập Key trước khi đồng bộ.</p>
-            @else
-                <div class="alt-filter-grid">
-                    <label class="alt-field">
-                        <span>Từ ngày (giờ VN)</span>
-                        <input type="date" wire:model="syncFrom" class="alt-input">
-                    </label>
-                    <label class="alt-field">
-                        <span>Đến ngày (giờ VN)</span>
-                        <input type="date" wire:model="syncTo" class="alt-input">
-                    </label>
-                    <label class="alt-field">
-                        <span>Trạng thái đơn</span>
-                        <select wire:model="syncStatus" class="alt-input">
-                            <option value="all">Tất cả trạng thái</option>
-                            <option value="pending">Đang xử lý (pending)</option>
-                            <option value="paid">Đã thanh toán (paid)</option>
-                            <option value="completed">Hoàn thành (completed)</option>
-                            <option value="cancelled">Đã hủy (cancelled)</option>
-                        </select>
-                    </label>
-                    <label class="alt-field">
-                        <span>Lọc Sub ID (tùy chọn)</span>
-                        <input type="text" wire:model="syncSubId" placeholder="VD: u12 hoặc cb" class="alt-input">
-                    </label>
-                    <label class="alt-field">
-                        <span>Mã đơn hàng (tùy chọn)</span>
-                        <input type="text" wire:model="syncOrderId" placeholder="VD: 261210ABC..." class="alt-input">
-                    </label>
-                </div>
-
-                <div class="shopee-admin-import__form-actions" style="margin-top: 0.9rem;">
-                    <x-filament::button
-                        type="button"
-                        color="info"
-                        icon="heroicon-o-arrow-path"
-                        wire:click="runApiSyncDryRun"
+                        type="submit"
+                        color="primary"
+                        icon="heroicon-o-document-magnifying-glass"
                         wire:loading.attr="disabled"
+                        wire:target="runDryRun"
                     >
-                        Xem trước đồng bộ API (Dry-run)
+                        <span wire:loading.remove wire:target="runDryRun">Xem trước đối soát thử</span>
+                        <span wire:loading wire:target="runDryRun">Đang phân tích tệp báo cáo…</span>
                     </x-filament::button>
-                </div>
 
-                @if ($apiSyncSummary)
-                    <div class="alt-kpi-strip" style="margin-top: 1rem;">
-                        <div class="alt-kpi">
-                            <span>Tổng đơn (API)</span>
-                            <strong>{{ number_format((int) ($apiSyncSummary['orders'] ?? 0)) }}</strong>
-                        </div>
-                        <div class="alt-kpi">
-                            <span>GMV tổng</span>
-                            <strong>{{ number_format((float) ($apiSyncSummary['gmv'] ?? 0), 0, ',', '.') }}đ</strong>
-                        </div>
-                        <div class="alt-kpi">
-                            <span>HH ước tính (sau MCN)</span>
-                            <strong>{{ number_format((float) ($apiSyncSummary['estimated_total_commission'] ?? 0), 0, ',', '.') }}đ</strong>
-                        </div>
-                        <div class="alt-kpi">
-                            <span>Click / Tỷ lệ chuyển đổi</span>
-                            <strong>{{ number_format((int) ($apiSyncSummary['clicks'] ?? 0)) }} @if(isset($apiSyncSummary['conversion_rate']) && $apiSyncSummary['conversion_rate'] !== null) · {{ number_format((float) $apiSyncSummary['conversion_rate'], 1) }}% @endif</strong>
-                        </div>
+                    @if ($preview !== null)
+                        <x-filament::button
+                            type="button"
+                            color="gray"
+                            wire:click="resetPreview"
+                            wire:loading.attr="disabled"
+                            wire:target="resetPreview"
+                        >
+                            Hủy kết quả xem trước
+                        </x-filament::button>
+                    @endif
+                </div>
+            </form>
+        @else
+            <x-filament::section
+                heading="Đồng bộ đơn hàng tự động từ AddLiveTag API"
+                description="Lấy trực tiếp đơn hàng affiliate Shopee đã trừ phí MCN bằng API Key đã lưu trong Cài đặt. Bạn cũng có thể hẹn lịch tự động chạy lệnh đồng bộ trên máy chủ."
+            >
+                @if ($lastApiSyncAt)
+                    <p class="alt-muted-note">Lần đồng bộ gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
+                @endif
+
+                @if (! $addLiveTagConfigured)
+                    <div class="alt-form-footer" style="margin-top: 0.75rem;">
+                        <p class="alt-muted-note">Chưa cấu hình AddLiveTag API Key chính. Vào Cài đặt hệ thống để thêm key trước khi đồng bộ.</p>
+                        <x-filament::button tag="a" :href="\App\Filament\Pages\ManageSettings::getUrl(['section' => 'shopee'])" color="primary" size="sm">
+                            Cấu hình API Shopee
+                        </x-filament::button>
                     </div>
-                    @if (! empty($apiSyncSummary['truncated']))
-                        <p class="alt-warn-note" style="margin-top: 0.75rem;">
-                            Kết quả vượt giới hạn 5.000 dòng mỗi lượt ({{ number_format((int) ($apiSyncSummary['total_available'] ?? 0)) }} dòng). Hãy thu hẹp khoảng ngày để đồng bộ trọn vẹn.
-                        </p>
+                @else
+                    <div class="alt-filter-grid" style="margin-top: 0.75rem;">
+                        <label class="alt-field">
+                            <span>Từ ngày (giờ VN)</span>
+                            <input type="date" wire:model="syncFrom" class="alt-input">
+                        </label>
+                        <label class="alt-field">
+                            <span>Đến ngày (giờ VN)</span>
+                            <input type="date" wire:model="syncTo" class="alt-input">
+                        </label>
+                        <label class="alt-field">
+                            <span>Trạng thái đơn</span>
+                            <select wire:model="syncStatus" class="alt-input">
+                                <option value="all">Tất cả trạng thái</option>
+                                <option value="pending">Đang xử lý</option>
+                                <option value="paid">Đã thanh toán</option>
+                                <option value="completed">Hoàn thành</option>
+                                <option value="cancelled">Đã hủy</option>
+                            </select>
+                        </label>
+                        <label class="alt-field">
+                            <span>Lọc theo mã theo dõi Sub ID (tùy chọn)</span>
+                            <input type="text" wire:model="syncSubId" placeholder="VD: u12 hoặc cb" class="alt-input">
+                        </label>
+                        <label class="alt-field">
+                            <span>Mã đơn hàng Shopee (tùy chọn)</span>
+                            <input type="text" wire:model="syncOrderId" placeholder="VD: 261210ABC..." class="alt-input">
+                        </label>
+                    </div>
+
+                    <div class="shopee-admin-import__form-actions" style="margin-top: 0.9rem;">
+                        <x-filament::button
+                            type="button"
+                            color="primary"
+                            icon="heroicon-o-arrow-path"
+                            wire:click="runApiSyncDryRun"
+                            wire:loading.attr="disabled"
+                            wire:target="runApiSyncDryRun"
+                        >
+                            <span wire:loading.remove wire:target="runApiSyncDryRun">Xem trước đồng bộ API</span>
+                            <span wire:loading wire:target="runApiSyncDryRun">Đang tải dữ liệu từ API…</span>
+                        </x-filament::button>
+
+                        @if ($preview !== null)
+                            <x-filament::button
+                                type="button"
+                                color="gray"
+                                wire:click="resetPreview"
+                                wire:loading.attr="disabled"
+                                wire:target="resetPreview"
+                            >
+                                Hủy kết quả xem trước
+                            </x-filament::button>
+                        @endif
+                    </div>
+
+                    @if ($apiSyncSummary)
+                        <div class="alt-kpi-strip" style="margin-top: 1rem;">
+                            <div class="alt-kpi">
+                                <span>Tổng đơn từ API</span>
+                                <strong>{{ number_format((int) ($apiSyncSummary['orders'] ?? 0)) }}</strong>
+                            </div>
+                            <div class="alt-kpi">
+                                <span>Tổng giá trị đơn (GMV)</span>
+                                <strong>{{ number_format((float) ($apiSyncSummary['gmv'] ?? 0), 0, ',', '.') }}đ</strong>
+                            </div>
+                            <div class="alt-kpi">
+                                <span>Hoa hồng ước tính (sau phí MCN)</span>
+                                <strong>{{ number_format((float) ($apiSyncSummary['estimated_total_commission'] ?? 0), 0, ',', '.') }}đ</strong>
+                            </div>
+                            <div class="alt-kpi">
+                                <span>Lượt bấm / Tỷ lệ chuyển đổi</span>
+                                <strong>{{ number_format((int) ($apiSyncSummary['clicks'] ?? 0)) }} @if(isset($apiSyncSummary['conversion_rate']) && $apiSyncSummary['conversion_rate'] !== null) · {{ number_format((float) $apiSyncSummary['conversion_rate'], 1) }}% @endif</strong>
+                            </div>
+                        </div>
+                        @if (! empty($apiSyncSummary['truncated']))
+                            <p class="alt-warn-note" style="margin-top: 0.75rem;">
+                                Kết quả vượt giới hạn 5.000 dòng mỗi lượt ({{ number_format((int) ($apiSyncSummary['total_available'] ?? 0)) }} dòng). Hãy thu hẹp khoảng ngày để đồng bộ trọn vẹn.
+                            </p>
+                        @endif
                     @endif
                 @endif
-            @endif
-        </x-filament::section>
+            </x-filament::section>
+        @endif
 
         @if ($preview !== null)
             @php
                 $deltaVnd = (int) ($preview['total_delta_vnd'] ?? 0);
-                $deltaColor = $deltaVnd >= 0 ? '#17543e' : '#b42318';
+                $deltaClass = $deltaVnd >= 0 ? 'shopee-admin-import__delta--positive' : 'shopee-admin-import__delta--negative';
                 $deltaPrefix = $deltaVnd >= 0 ? '+' : '';
                 $errors = $preview['errors'] ?? [];
                 $detectedColumns = $preview['detected_columns'] ?? [];
                 $previewRows = $preview['preview_rows'] ?? [];
                 $canCommitNow = $this->canCommit();
+                $hasClawbacks = ((int) ($preview['clawback_rows'] ?? 0)) > 0;
             @endphp
 
-            <x-filament::section heading="Bước 2: Kết quả đối soát thử (Dry-run) - {{ $preview['filename'] ?? '' }}" description="Chưa có dữ liệu nào được ghi vào cơ sở dữ liệu. Hãy kiểm tra các chỉ số dưới đây trước khi xác nhận.">
-                <div class="shopee-admin-import__summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem;">
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.3);">
-                        <div style="font-size: 0.75rem; opacity: 0.75;">Tổng số dòng</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; margin-top: 0.25rem;">{{ number_format((int) ($preview['total_rows'] ?? 0)) }}</div>
+            <x-filament::section
+                heading="Bước 2: Kết quả đối soát thử — {{ $preview['filename'] ?? '' }}"
+                description="Chưa có dữ liệu nào được ghi vào cơ sở dữ liệu. Hãy kiểm tra kỹ các chỉ số biến động tiền hoàn trước khi xác nhận ghi."
+            >
+                <div class="shopee-admin-import__summary-grid">
+                    <div class="shopee-admin-import__metric">
+                        <div class="shopee-admin-import__metric-label">Tổng số dòng</div>
+                        <div class="shopee-admin-import__metric-value">{{ number_format((int) ($preview['total_rows'] ?? 0)) }}</div>
                     </div>
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.06);">
-                        <div style="font-size: 0.75rem; color: #17543e;">Đơn mới</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; color: #17543e; margin-top: 0.25rem;">{{ number_format((int) ($preview['inserted_rows'] ?? 0)) }}</div>
+                    <div class="shopee-admin-import__metric shopee-admin-import__metric--success">
+                        <div class="shopee-admin-import__metric-label">Đơn mới</div>
+                        <div class="shopee-admin-import__metric-value">{{ number_format((int) ($preview['inserted_rows'] ?? 0)) }}</div>
                     </div>
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid rgba(59, 130, 246, 0.35); background: rgba(59, 130, 246, 0.06);">
-                        <div style="font-size: 0.75rem; color: #2563eb;">Cập nhật</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; color: #2563eb; margin-top: 0.25rem;">{{ number_format((int) ($preview['updated_rows'] ?? 0)) }}</div>
+                    <div class="shopee-admin-import__metric shopee-admin-import__metric--info">
+                        <div class="shopee-admin-import__metric-label">Cập nhật</div>
+                        <div class="shopee-admin-import__metric-value">{{ number_format((int) ($preview['updated_rows'] ?? 0)) }}</div>
                     </div>
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.35);">
-                        <div style="font-size: 0.75rem; opacity: 0.75;">Đơn hủy</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; margin-top: 0.25rem;">{{ number_format((int) ($preview['cancelled_rows'] ?? 0)) }}</div>
+                    <div class="shopee-admin-import__metric">
+                        <div class="shopee-admin-import__metric-label">Đơn hủy</div>
+                        <div class="shopee-admin-import__metric-value">{{ number_format((int) ($preview['cancelled_rows'] ?? 0)) }}</div>
                     </div>
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid {{ ((int) ($preview['clawback_rows'] ?? 0)) > 0 ? 'rgba(220, 38, 38, 0.45)' : 'rgba(148, 163, 184, 0.3)' }}; background: {{ ((int) ($preview['clawback_rows'] ?? 0)) > 0 ? 'rgba(220, 38, 38, 0.08)' : 'transparent' }};">
-                        <div style="font-size: 0.75rem; color: {{ ((int) ($preview['clawback_rows'] ?? 0)) > 0 ? '#dc2626' : 'inherit' }};">Clawback (Truy thu)</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; color: {{ ((int) ($preview['clawback_rows'] ?? 0)) > 0 ? '#dc2626' : 'inherit' }}; margin-top: 0.25rem;">{{ number_format((int) ($preview['clawback_rows'] ?? 0)) }}</div>
+                    <div class="shopee-admin-import__metric {{ $hasClawbacks ? 'shopee-admin-import__metric--danger' : '' }}">
+                        <div class="shopee-admin-import__metric-label">Truy thu (Clawback)</div>
+                        <div class="shopee-admin-import__metric-value">{{ number_format((int) ($preview['clawback_rows'] ?? 0)) }}</div>
                     </div>
-                    <div style="padding: 0.875rem; border-radius: 0.75rem; border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.06);">
-                        <div style="font-size: 0.75rem; color: #d97706;">Bỏ qua / Lỗi</div>
-                        <div style="font-size: 1.35rem; font-weight: 700; color: #d97706; margin-top: 0.25rem;">
+                    <div class="shopee-admin-import__metric shopee-admin-import__metric--warning">
+                        <div class="shopee-admin-import__metric-label">Bỏ qua / Lỗi</div>
+                        <div class="shopee-admin-import__metric-value">
                             {{ number_format((int) ($preview['skipped_rows'] ?? 0)) }} / {{ count($errors) }}
                         </div>
                     </div>
                 </div>
 
-                <div class="shopee-admin-import__totals-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 1.25rem;">
-                    <div style="padding: 0.875rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.3);">
-                        <div style="font-size: 0.75rem; opacity: 0.75;">Tổng biến động tiền hoàn (Delta)</div>
-                        <div style="font-size: 1.25rem; font-weight: 700; color: {{ $deltaColor }}; margin-top: 0.2rem;">
+                <div class="shopee-admin-import__totals-grid">
+                    <div class="shopee-admin-import__metric">
+                        <div class="shopee-admin-import__metric-label">Tổng biến động tiền hoàn</div>
+                        <div class="shopee-admin-import__metric-value {{ $deltaClass }}">
                             {{ $deltaPrefix . number_format($deltaVnd, 0, ',', '.') }}đ
                         </div>
                     </div>
-                    <div style="padding: 0.875rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.3);">
-                        <div style="font-size: 0.75rem; opacity: 0.75;">Tổng hoa hồng ròng Shopee trong tệp</div>
-                        <div style="font-size: 1.25rem; font-weight: 700; margin-top: 0.2rem;">
+                    <div class="shopee-admin-import__metric">
+                        <div class="shopee-admin-import__metric-label">Tổng hoa hồng ròng Shopee</div>
+                        <div class="shopee-admin-import__metric-value">
                             {{ number_format((int) ($preview['total_net_commission_vnd'] ?? 0), 0, ',', '.') }}đ
                         </div>
                     </div>
-                    <div style="padding: 0.875rem 1rem; border-radius: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.3);">
-                        <div style="font-size: 0.75rem; opacity: 0.75;">Tổng tiền hoàn dự kiến của tệp</div>
-                        <div style="font-size: 1.25rem; font-weight: 700; margin-top: 0.2rem;">
+                    <div class="shopee-admin-import__metric">
+                        <div class="shopee-admin-import__metric-label">Tổng tiền hoàn dự kiến</div>
+                        <div class="shopee-admin-import__metric-value">
                             {{ number_format((int) ($preview['total_cashback_vnd'] ?? 0), 0, ',', '.') }}đ
                         </div>
                     </div>
                 </div>
 
                 @if (! empty($detectedColumns))
-                    <div style="margin-bottom: 1.25rem;">
-                        <div style="font-size: 0.8125rem; font-weight: 600; margin-bottom: 0.5rem;">Bản đồ cột tự động nhận diện:</div>
-                        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    <div class="shopee-admin-import__columns-box">
+                        <div class="shopee-admin-import__sublabel">Cột dữ liệu tự động nhận diện từ báo cáo:</div>
+                        <div class="shopee-admin-import__column-pills">
                             @foreach ($detectedColumns as $canonical => $sourceHeader)
-                                <span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.625rem; border-radius: 9999px; font-size: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.4);">
-                                    <strong>{{ $canonical }}</strong>
-                                    <span style="opacity: 0.65;">→</span>
+                                <span class="shopee-admin-import__column-pill">
+                                    <strong>{{ $columnLabels[$canonical] ?? $canonical }}</strong>
+                                    <span class="shopee-admin-import__column-arrow">→</span>
                                     <span>{{ $sourceHeader }}</span>
                                 </span>
                             @endforeach
@@ -206,11 +273,11 @@
                 @endif
 
                 @if (! empty($errors))
-                    <div role="alert" style="margin-bottom: 1.25rem; padding: 0.875rem 1rem; border-radius: 0.75rem; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.35);">
-                        <div style="font-weight: 700; color: #dc2626; margin-bottom: 0.5rem;">
+                    <div role="alert" class="shopee-admin-import__error-box">
+                        <div class="shopee-admin-import__error-title">
                             Phát hiện {{ count($errors) }} dòng lỗi (Cần khắc phục trước khi ghi vào hệ thống):
                         </div>
-                        <ul style="margin: 0; padding-left: 1.25rem; font-size: 0.85rem; color: #dc2626;">
+                        <ul class="shopee-admin-import__error-list">
                             @foreach ($errors as $err)
                                 <li>Dòng {{ $err['row'] ?? '?' }}: {{ $err['reason'] ?? 'Lỗi không xác định' }}</li>
                             @endforeach
@@ -219,69 +286,70 @@
                 @endif
 
                 @if (! empty($previewRows))
-                    <div style="margin-bottom: 1.25rem;">
-                        <div style="font-size: 0.875rem; font-weight: 600; margin-bottom: 0.5rem;">
+                    <div>
+                        <div class="shopee-admin-import__sublabel">
                             Xem trước tối đa 25 dòng đầu tiên ({{ count($previewRows) }} / {{ number_format((int) ($preview['total_rows'] ?? 0)) }} dòng):
                         </div>
-                        <div class="shopee-admin-import__table-scroll" style="overflow-x: auto; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 0.75rem;">
-                            <table class="shopee-admin-import__preview-table" style="width: 100%; border-collapse: collapse; font-size: 0.8125rem; text-align: left;">
+                        <div class="shopee-admin-import__table-scroll">
+                            <table class="shopee-admin-import__preview-table">
                                 <thead>
-                                    <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.3); background: rgba(148, 163, 184, 0.08);">
-                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Dòng</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Hành động</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Mã đơn / Sản phẩm</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem;">Thành viên</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem;">TT Shopee</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">HH ròng</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Tỷ lệ</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Hoàn cũ → Mới</th>
-                                        <th scope="col" style="padding: 0.625rem 0.75rem; text-align: right;">Delta</th>
+                                    <tr>
+                                        <th scope="col">Dòng</th>
+                                        <th scope="col">Hành động</th>
+                                        <th scope="col">Mã đơn / Sản phẩm</th>
+                                        <th scope="col">Thành viên</th>
+                                        <th scope="col">Trạng thái Shopee</th>
+                                        <th scope="col" class="num">Hoa hồng ròng</th>
+                                        <th scope="col" class="num">Tỷ lệ</th>
+                                        <th scope="col" class="num">Hoàn cũ → Mới</th>
+                                        <th scope="col" class="num">Biến động</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($previewRows as $item)
                                         @php
                                             $act = (string) ($item['action'] ?? 'skip');
-                                            $badgeStyle = match ($act) {
-                                                'insert' => 'background: rgba(16, 185, 129, 0.15); color: #17543e;',
-                                                'update' => 'background: rgba(59, 130, 246, 0.15); color: #2563eb;',
-                                                'clawback' => 'background: rgba(220, 38, 38, 0.15); color: #dc2626;',
-                                                'cancel' => 'background: rgba(100, 116, 139, 0.2); color: #475569;',
-                                                default => 'background: rgba(148, 163, 184, 0.15); color: #64748b;',
+                                            $badgeModifier = match ($act) {
+                                                'insert' => 'insert',
+                                                'update' => 'update',
+                                                'clawback' => 'clawback',
+                                                'cancel' => 'cancel',
+                                                default => 'skip',
                                             };
                                             $actLabel = match ($act) {
                                                 'insert' => 'Mới',
                                                 'update' => 'Cập nhật',
-                                                'clawback' => 'Clawback',
+                                                'clawback' => 'Truy thu',
                                                 'cancel' => 'Hủy',
                                                 default => 'Bỏ qua',
                                             };
                                             $rowDelta = (int) ($item['delta_vnd'] ?? 0);
+                                            $rowDeltaClass = $rowDelta > 0 ? 'shopee-admin-import__delta--positive' : ($rowDelta < 0 ? 'shopee-admin-import__delta--negative' : '');
                                         @endphp
-                                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.2);">
-                                            <td style="padding: 0.5rem 0.75rem;">#{{ $item['row'] ?? '' }}</td>
-                                            <td style="padding: 0.5rem 0.75rem;">
-                                                <span style="display: inline-block; padding: 0.15rem 0.5rem; border-radius: 9999px; font-weight: 600; font-size: 0.75rem; {{ $badgeStyle }}">
+                                        <tr>
+                                            <td>#{{ $item['row'] ?? '' }}</td>
+                                            <td>
+                                                <span class="shopee-admin-import__badge shopee-admin-import__badge--{{ $badgeModifier }}">
                                                     {{ $actLabel }}
                                                 </span>
                                             </td>
-                                            <td style="padding: 0.5rem 0.75rem;">
-                                                <div style="font-weight: 600;">{{ $item['order_id'] ?? '' }}</div>
+                                            <td>
+                                                <div><strong>{{ $item['order_id'] ?? '' }}</strong></div>
                                                 @if (! empty($item['item_name']))
-                                                    <div style="opacity: 0.75; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $item['item_name'] }}</div>
+                                                    <div class="shopee-admin-import__item-name">{{ $item['item_name'] }}</div>
                                                 @endif
                                             </td>
-                                            <td style="padding: 0.5rem 0.75rem;">{{ $item['user_label'] ?? '-' }}</td>
-                                            <td style="padding: 0.5rem 0.75rem;">{{ $item['shopee_status'] ?? '-' }}</td>
-                                            <td style="padding: 0.5rem 0.75rem; text-align: right;">{{ number_format((int) ($item['net_commission_vnd'] ?? 0), 0, ',', '.') }}đ</td>
-                                            <td style="padding: 0.5rem 0.75rem; text-align: right;">{{ (int) ($item['cashback_rate_percent'] ?? 0) }}%</td>
-                                            <td style="padding: 0.5rem 0.75rem; text-align: right; white-space: nowrap;">
+                                            <td>{{ $item['user_label'] ?? '-' }}</td>
+                                            <td>{{ $item['shopee_status'] ?? '-' }}</td>
+                                            <td class="num">{{ number_format((int) ($item['net_commission_vnd'] ?? 0), 0, ',', '.') }}đ</td>
+                                            <td class="num">{{ (int) ($item['cashback_rate_percent'] ?? 0) }}%</td>
+                                            <td class="num">
                                                 {{ number_format((int) ($item['old_cashback_vnd'] ?? 0), 0, ',', '.') }}đ
                                                 →
                                                 <strong>{{ number_format((int) ($item['new_cashback_vnd'] ?? 0), 0, ',', '.') }}đ</strong>
                                             </td>
-                                            <td style="padding: 0.5rem 0.75rem; text-align: right; font-weight: 700; white-space: nowrap; color: {{ $rowDelta > 0 ? '#17543e' : ($rowDelta < 0 ? '#b42318' : 'inherit') }};">
-                                                {{ ($rowDelta > 0 ? '+' : '') . number_format($rowDelta, 0, ',', '.') }}đ
+                                            <td class="num {{ $rowDeltaClass }}">
+                                                <strong>{{ ($rowDelta > 0 ? '+' : '') . number_format($rowDelta, 0, ',', '.') }}đ</strong>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -292,7 +360,7 @@
                 @endif
 
                 <div class="shopee-admin-import__commit-actions">
-                    <div style="font-size: 0.85rem; opacity: 0.85;">
+                    <div class="shopee-admin-import__commit-note">
                         @if ($canCommitNow)
                             Đối soát sạch không có lỗi dòng. Bấm nút bên phải để ghi vào cơ sở dữ liệu và cập nhật sổ cái ví.
                         @else

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AppSetting;
 use App\Services\SeoConversionTracker;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\TransferStats;
@@ -22,7 +23,8 @@ class SendSeoConversions extends Command
 
     public function handle(SeoConversionTracker $tracker): int
     {
-        if (! app()->environment('production') || ! config('seo.ga4_enabled')) {
+        $settings = AppSetting::current();
+        if (! app()->environment('production') || ! $settings->isGa4Enabled()) {
             if ($this->option('validate')) {
                 $this->error('GA4 is disabled or environment is not production.');
 
@@ -45,7 +47,7 @@ class SendSeoConversions extends Command
             DB::table('seo_conversion_events')->where('state', 'sending')->where('updated_at', '<', now()->subMinutes(10))->update(['state' => 'unknown', 'session_id' => null, 'updated_at' => now()]);
             $secretFile = config('seo.ga4_api_secret_file');
             $secret = is_string($secretFile) && is_file($secretFile) && is_readable($secretFile) ? trim((string) file_get_contents($secretFile)) : null;
-            $measurement = config('seo.ga4_measurement_id');
+            $measurement = $settings->effectiveGa4MeasurementId();
             if (! is_string($secret) || $secret === '' || ! is_string($measurement) || ! preg_match('/^G-[A-Z0-9]{4,20}$/D', $measurement)) {
                 $this->warn('GA4 Measurement Protocol chưa được cấu hình; sự kiện chỉ lưu nội bộ.');
 
@@ -129,7 +131,7 @@ class SendSeoConversions extends Command
     {
         $file = config('seo.ga4_api_secret_file');
         $secret = is_string($file) && is_file($file) && is_readable($file) ? trim((string) file_get_contents($file)) : '';
-        $measurement = config('seo.ga4_measurement_id');
+        $measurement = AppSetting::current()->effectiveGa4MeasurementId();
         if ($secret === '' || ! is_string($measurement) || ! preg_match('/^G-[A-Z0-9]{4,20}$/D', $measurement)) {
             $this->error('Measurement Protocol chưa được cấu hình.');
 
@@ -164,7 +166,7 @@ class SendSeoConversions extends Command
             // A fresh connection avoids implicit replays of a stale pooled connection.
             $request->withOptions(['curl' => [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true]]);
         }
-        if (config('seo.ga4_dns_over_https')) {
+        if (AppSetting::current()->isGa4DnsOverHttpsEnabled()) {
             if (! defined('CURLOPT_RESOLVE')) {
                 throw new RuntimeException('GA4 DNS-over-HTTPS requires libcurl support.');
             }

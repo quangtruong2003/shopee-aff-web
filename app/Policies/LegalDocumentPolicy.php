@@ -24,17 +24,17 @@ class LegalDocumentPolicy
 
     public function update(User $user, LegalDocument $model): bool
     {
-        return (bool) $user->is_admin;
+        return (bool) $user->is_admin && $model->published_at === null;
     }
 
     public function delete(User $user, LegalDocument $model): bool
     {
-        return (bool) $user->is_admin;
+        return (bool) $user->is_admin && $model->published_at === null;
     }
 
     public function deleteAny(User $user): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function forceDeleteAny(User $user): bool

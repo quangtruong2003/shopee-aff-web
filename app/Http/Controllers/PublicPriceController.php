@@ -53,7 +53,7 @@ class PublicPriceController extends Controller
     {
         $page = $request->query('page', '1');
         abort_unless(is_scalar($page) && preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $page), 404);
-        $products = ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->paginate(50);
+        $products = ProductSeoSnapshot::query()->publiclyVisible()->orderBy('id')->paginate(AppSetting::current()->effectivePriceHistoryPerPage());
         abort_if((int) $page > $products->lastPage(), 404);
         $products->setCollection($products->getCollection()->filter(fn (ProductSeoSnapshot $product): bool => $product->isEligibleForSeo())->values());
 

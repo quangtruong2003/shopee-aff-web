@@ -24,13 +24,13 @@ class LinkConverterController extends Controller
         $settings = AppSetting::current();
         $user = $request->user();
         $activeAccount = AffiliateAccount::active();
-        $envAffiliateId = trim((string) config('shopee.affiliate_id', ''));
-        $affiliateIdLocked = $activeAccount !== null || $envAffiliateId !== '';
+        $configuredFallback = $settings->effectiveShopeeFallbackAffiliateId();
+        $affiliateIdLocked = $activeAccount !== null || $configuredFallback !== null;
 
         $defaultSubIds = [
             $activeAccount?->default_sub1 ?? '',
-            $activeAccount?->default_sub2 ?? 'cb',
-            $activeAccount?->default_sub3 ?? 'web',
+            $activeAccount?->default_sub2 ?? $settings->effectiveDefaultSub2Campaign(),
+            $activeAccount?->default_sub3 ?? $settings->effectiveDefaultSub3Source(),
             '',
             '',
         ];
@@ -228,7 +228,7 @@ class LinkConverterController extends Controller
     {
         return $user->convertedLinks()
             ->latest('id')
-            ->limit(5)
+            ->limit(AppSetting::current()->effectiveRecentLinksLimit())
             ->get(['id', 'item_id', 'product_image', 'product_name', 'is_xtra', 'sub_id', 'affiliate_link', 'created_at']);
     }
 }

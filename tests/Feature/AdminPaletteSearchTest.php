@@ -71,7 +71,7 @@ class AdminPaletteSearchTest extends TestCase
         $this->assertStringContainsString('withdraw tien', $html);
 
         // Pending withdrawal count surfaces as the withdrawals badge.
-        $decoded = str_replace('\\u0022', '"', html_entity_decode($html, ENT_QUOTES, 'UTF-8'));
+        $decoded = str_replace(['\\u0022', '\\\\/', '\\/'], ['"', '/', '/'], html_entity_decode($html, ENT_QUOTES, 'UTF-8'));
         $this->assertMatchesRegularExpression('/"badge"\s*:\s*"1"/', $decoded);
 
         // Enum icons (Heroicon::OutlinedBanknotes) normalize to a string icon name.
@@ -79,6 +79,11 @@ class AdminPaletteSearchTest extends TestCase
 
         // String icons (SeoCenter page) survive normalization too.
         $this->assertStringContainsString('"icon":"heroicon-o-magnifying-glass"', $decoded);
+
+        // All 12 Settings Center sections are indexed as direct deep links in the palette.
+        $this->assertStringContainsString('/admin/manage-settings/google', $decoded);
+        $this->assertStringContainsString('/admin/manage-settings/storefront', $decoded);
+        $this->assertStringContainsString('/admin/manage-settings/ai', $decoded);
     }
 
     public function test_record_search_requires_admin_auth_and_session_proof(): void

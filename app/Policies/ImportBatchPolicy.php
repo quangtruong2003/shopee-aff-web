@@ -24,7 +24,7 @@ class ImportBatchPolicy
 
     public function update(User $user, ImportBatch $model): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function delete(User $user, ImportBatch $model): bool

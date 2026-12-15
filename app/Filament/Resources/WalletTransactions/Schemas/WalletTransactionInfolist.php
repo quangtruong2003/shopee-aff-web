@@ -2,10 +2,17 @@
 
 namespace App\Filament\Resources\WalletTransactions\Schemas;
 
+use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Models\CashbackOrder;
+use App\Models\ImportBatch;
 use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 
 class WalletTransactionInfolist
 {
@@ -67,8 +74,11 @@ class WalletTransactionInfolist
                             ->weight('bold'),
 
                         TextEntry::make('reference_type')
-                            ->label('Đối tượng tham chiếu')
-                            ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => $state ? class_basename($state)." #{$record->reference_id}" : '—')
+                            ->label('Chứng từ tham chiếu')
+                            ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => self::formatReferenceLabel($state, $record->reference_id))
+                            ->url(fn (WalletTransaction $record): ?string => self::resolveReferenceUrl($record))
+                            ->color(fn (WalletTransaction $record): ?string => self::resolveReferenceUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (WalletTransaction $record): ?Heroicon => self::resolveReferenceUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
                             ->placeholder('—'),
 
                         TextEntry::make('note')
@@ -77,5 +87,35 @@ class WalletTransactionInfolist
                             ->columnSpan(2),
                     ]),
             ]);
+    }
+
+    private static function formatReferenceLabel(?string $referenceType, mixed $referenceId): string
+    {
+        if (blank($referenceType) || blank($referenceId)) {
+            return '—';
+        }
+
+        $label = match ($referenceType) {
+            CashbackOrder::class, 'CashbackOrder' => 'Đơn hoàn tiền',
+            Withdrawal::class, 'Withdrawal' => 'Lệnh rút tiền',
+            ImportBatch::class, 'ImportBatch' => 'Đợt Import',
+            default => class_basename($referenceType),
+        };
+
+        return "{$label} #{$referenceId}";
+    }
+
+    private static function resolveReferenceUrl(WalletTransaction $record): ?string
+    {
+        if (blank($record->reference_type) || blank($record->reference_id)) {
+            return null;
+        }
+
+        return match ($record->reference_type) {
+            CashbackOrder::class, 'CashbackOrder' => CashbackOrderResource::getUrl('view', ['record' => $record->reference_id]),
+            Withdrawal::class, 'Withdrawal' => WithdrawalResource::getUrl('view', ['record' => $record->reference_id]),
+            ImportBatch::class, 'ImportBatch' => ImportBatchResource::getUrl('view', ['record' => $record->reference_id]),
+            default => null,
+        };
     }
 }

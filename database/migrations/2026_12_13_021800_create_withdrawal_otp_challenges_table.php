@@ -20,11 +20,11 @@ return new class extends Migration
             $table->string('bank_code', 32);
             $table->char('payout_hash', 64);
             $table->char('email_hash', 64);
-            $table->timestamp('email_verified_at');
+            $table->timestamp('email_verified_at')->useCurrent();
             $table->char('otp_hash', 64);
             $table->unsignedTinyInteger('attempts')->default(0);
             $table->timestamp('consumed_at')->nullable();
-            $table->timestamp('expires_at');
+            $table->timestamp('expires_at')->useCurrent();
             $table->timestamps();
             $table->unique(['user_id', 'idempotency_key']);
             $table->index(['user_id', 'created_at']);

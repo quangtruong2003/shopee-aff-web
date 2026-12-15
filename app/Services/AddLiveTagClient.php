@@ -15,14 +15,14 @@ class AddLiveTagClient
 
     public const SHORTLINK_COOLDOWN_CACHE_KEY = 'addlivetag.shortlink_cooldown_until';
 
-    public function dataBaseUrl(): string
+    public function dataBaseUrl(?AppSetting $settings = null): string
     {
-        return rtrim((string) config('shopee.addlivetag_data_base_url', 'https://data.addlivetag.com'), '/');
+        return ($settings ?? AppSetting::current())->effectiveAddLiveTagDataBaseUrl();
     }
 
-    public function apiBaseUrl(): string
+    public function apiBaseUrl(?AppSetting $settings = null): string
     {
-        return rtrim((string) config('shopee.addlivetag_api_base_url', 'https://addlivetag.com/api/v1'), '/');
+        return ($settings ?? AppSetting::current())->effectiveAddLiveTagApiBaseUrl();
     }
 
     public function sourceCooldownRemainingSeconds(): int
@@ -166,7 +166,7 @@ class AddLiveTagClient
 
     public static function productCacheSeconds(array $product): int
     {
-        return self::isStaleProduct($product) ? 60 : 1800;
+        return self::isStaleProduct($product) ? 60 : AppSetting::current()->effectiveShopeeOpenApiCacheTtlSeconds();
     }
 
     /**
@@ -484,11 +484,12 @@ class AddLiveTagClient
         $keyword = trim((string) ($params['keyword'] ?? ''));
         $shopId = isset($params['shopId']) ? (int) $params['shopId'] : null;
 
+        $offersTtl = $settings->effectiveShopeeOffersCacheTtlSeconds();
         [$path, $listKey, $ttl] = match ($kind) {
-            'shopee' => ['/offers/shopee-offer.php', 'offers', 900],
-            'shop' => ['/offers/shop-offer.php', 'shops', 900],
-            'shop_products' => ['/offers/shop-products.php', 'products', 600],
-            default => ['/offers/product-offer.php', 'products', 900],
+            'shopee' => ['/offers/shopee-offer.php', 'offers', $offersTtl],
+            'shop' => ['/offers/shop-offer.php', 'shops', $offersTtl],
+            'shop_products' => ['/offers/shop-products.php', 'products', min($offersTtl, 600)],
+            default => ['/offers/product-offer.php', 'products', $offersTtl],
         };
 
         $query = [

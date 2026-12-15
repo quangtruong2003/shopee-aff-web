@@ -7,6 +7,7 @@
     foreach ($document->sections as $section) {
         $sections['section-'.(count($sections) + 1)] = $section['title'];
     }
+    $contactSetting = $appSetting ?? \App\Models\AppSetting::current();
 @endphp
 <x-document-layout :title="$document->title" :sections="$sections">
     <x-slot:description>Phiên bản {{ $document->version }} · Hiệu lực từ <time datetime="{{ $document->effective_at->toIso8601String() }}">{{ $document->effective_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</time></x-slot:description>
@@ -18,9 +19,9 @@
     @endforeach
     <section class="border-t border-[var(--border)] pt-5 space-y-3">
         <h2 class="section-title">Liên hệ và tài liệu liên quan</h2>
-        <p>Người vận hành: {{ config('seo.identity.operator') }}.</p>
-        <p class="break-all">Email: <a class="text-link" href="mailto:{{ config('seo.identity.email') }}">{{ config('seo.identity.email') }}</a></p>
-        <p>Zalo: <a class="text-link" href="https://zalo.me/{{ config('seo.identity.zalo_number') }}" rel="noopener noreferrer" target="_blank">{{ config('seo.identity.zalo_number') }}</a></p>
+        <p>Người vận hành: {{ $contactSetting->effectiveContactOperatorName() }}.</p>
+        <p class="break-all">Email: <a class="text-link" href="mailto:{{ $contactSetting->effectiveContactEmail() }}">{{ $contactSetting->effectiveContactEmail() }}</a></p>
+        <p>Zalo: <a class="text-link" href="https://zalo.me/{{ $contactSetting->effectiveContactZaloNumber() }}" rel="noopener noreferrer" target="_blank">{{ $contactSetting->effectiveContactZaloNumber() }}</a></p>
         <nav class="flex flex-wrap gap-4"><a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a><a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a><a class="text-link" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a><a class="text-link" href="{{ route('seo.privacy-center') }}">Trung tâm quyền riêng tư</a></nav>
     </section>
     @if($versions->isNotEmpty())

@@ -19,22 +19,22 @@ class PrivacyRequestPolicy
 
     public function create(User $user): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function update(User $user, PrivacyRequest $model): bool
     {
-        return (bool) $user->is_admin;
+        return (bool) $user->is_admin && $model->status !== 'closed';
     }
 
     public function delete(User $user, PrivacyRequest $model): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function deleteAny(User $user): bool
     {
-        return (bool) $user->is_admin;
+        return false;
     }
 
     public function forceDeleteAny(User $user): bool

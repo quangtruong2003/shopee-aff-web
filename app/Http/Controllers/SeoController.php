@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\SeoRedirect;
 use App\Services\SeoManager;
@@ -51,17 +52,18 @@ class SeoController extends Controller
     public function rss(Request $request, SeoManager $seo): Response
     {
         abort_unless($seo->isProductionHost($request), 404);
+        $settings = AppSetting::current();
         $xml = new XMLWriter;
         $xml->openMemory();
         $xml->startDocument('1.0', 'UTF-8');
         $xml->startElement('rss');
         $xml->writeAttribute('version', '2.0');
         $xml->startElement('channel');
-        $xml->writeElement('title', 'Hướng dẫn hoàn tiền Shopee');
+        $xml->writeElement('title', $settings->effectiveSeoRssTitle());
         $xml->writeElement('link', $seo->origin().'/huong-dan');
-        $xml->writeElement('description', 'Bài hướng dẫn mua sắm đã được duyệt.');
+        $xml->writeElement('description', $settings->effectiveSeoRssDescription());
         $xml->writeElement('language', 'vi');
-        foreach (Article::query()->publiclyVisible()->latest('published_at')->limit(30)->get() as $article) {
+        foreach (Article::query()->publiclyVisible()->latest('published_at')->limit($settings->effectiveSeoRssLimit())->get() as $article) {
             $url = $seo->origin().'/huong-dan/'.rawurlencode($article->slug);
             $xml->startElement('item');
             $xml->writeElement('title', $article->title);
