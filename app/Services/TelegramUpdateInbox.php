@@ -10,6 +10,22 @@ use RuntimeException;
 
 class TelegramUpdateInbox
 {
+    public function recover(): void
+    {
+        // A crash after claiming may have caused an external effect. Never
+        // replay it blindly; retain the deduplication key and clear payload.
+        DB::table('telegram_updates')->where('status', 'processing')->where('updated_at', '<=', now()->subMinutes(5))
+            ->update(['status' => 'uncertain', 'payload' => null, 'updated_at' => now()]);
+        // A queued event older than Telegram's delivery window is stale.
+        DB::table('telegram_updates')->where('status', 'queued')->where('created_at', '<=', now()->subHours(24))
+            ->update(['status' => 'discarded', 'payload' => null, 'updated_at' => now()]);
+        DB::table('telegram_updates')->whereIn('status', ['processed', 'failed', 'discarded', 'uncertain'])
+            ->where('updated_at', '<=', now()->subDays(30))->delete();
+        DB::table('telegram_mini_app_launches')->where('expires_at', '<=', now()->subMinutes(10))->delete();
+        // Merge confirmation references a Mini App session for ten minutes.
+        DB::table('telegram_mini_app_sessions')->where('expires_at', '<=', now()->subDays(7))->delete();
+    }
+
     /** @param array<string, mixed> $update */
     public function accept(array $update, string $botToken): void
     {

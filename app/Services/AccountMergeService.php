@@ -35,6 +35,7 @@ class AccountMergeService
 
     public function claim(User $source, string $token, string $session, int $sessionId): array
     {
+        abort_unless(TelegramRuntime::enabled('account_merge_enabled'), 503);
         $row = DB::table('account_merge_requests')->where('token_hash', hash('sha256', $token))->first();
         abort_unless($row && $row->status === 'issued', 404, 'Mã không hợp lệ.');
 
@@ -58,6 +59,7 @@ class AccountMergeService
 
     public function sourceConfirm(User $source, string $id, string $session, int $sessionId): array
     {
+        abort_unless(TelegramRuntime::enabled('account_merge_enabled'), 503);
         $row = DB::table('account_merge_requests')->where('id', $id)->where('source_user_id', $source->id)->first();
         abort_unless($row, 404);
 
@@ -127,7 +129,7 @@ class AccountMergeService
                 'bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null, 'merged_into_user_id' => $target->id, 'withdrawal_locked' => true])->save();
             $target->forceFill([...$telegram, 'remember_token' => Str::random(60)])->save();
             DB::table('telegram_shopping_items')->where('user_id', $source->id)->whereNotIn('status', ['done', 'discarded'])->update(['status' => 'discarded', 'input' => null, 'updated_at' => now()]);
-            foreach (['converted_links', 'cashback_orders', 'withdrawals', 'shopping_favorites', 'member_support_requests', 'member_notifications'] as $table) {
+            foreach (['converted_links', 'cashback_orders', 'withdrawals', 'shopping_favorites', 'member_support_requests', 'member_notifications', 'privacy_requests'] as $table) {
                 DB::table($table)->where('user_id', $source->id)->update(['user_id' => $target->id]);
             }
             // Preserve opt-outs when combining accounts. Do not inherit email fallback consent.
@@ -223,6 +225,7 @@ class AccountMergeService
             $reasons[] = 'pending_withdrawal';
         }
         if (DB::table('privacy_requests')->whereIn('user_id', $ids)->where('status', '!=', 'closed')->exists()
+            || DB::table('member_support_requests')->whereIn('user_id', $ids)->where('status', '!=', 'resolved')->exists()
             || DB::table('cashback_orders')->whereIn('user_id', $ids)->where('attribution_review', true)->exists()) {
             $reasons[] = 'open_review';
         }

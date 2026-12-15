@@ -11,6 +11,7 @@ use App\Services\CanonicalAccount;
 use App\Services\MiniAppSecurityCode;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
+use App\Services\TelegramRuntime;
 use App\Services\WalletHistoryService;
 use App\Services\WalletService;
 use App\Services\WithdrawalOtpService;
@@ -55,6 +56,7 @@ class WalletController extends Controller
 
     public function preview(Request $request, WalletService $walletService): JsonResponse
     {
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
         $data = $request->validate([
             'amount_vnd' => ['required', 'integer', 'min:1000'],
             'bank_code' => ['sometimes', 'required', 'string'],
@@ -119,7 +121,8 @@ class WalletController extends Controller
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
-        $data = $request->validate(['method' => ['required', Rule::in(config('services.telegram.financial_writes_enabled') ? ['email'] : ['telegram'])]]);
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
+        $data = $request->validate(['method' => ['required', Rule::in(TelegramRuntime::emailRequired() ? ['email'] : ['telegram'])]]);
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
@@ -178,7 +181,7 @@ class WalletController extends Controller
             return $this->json($this->receipt($replay));
         }
         $data = $request->validate([
-            'method' => ['required', Rule::in(config('services.telegram.financial_writes_enabled') ? ['email'] : ['telegram', 'google'])],
+            'method' => ['required', Rule::in(TelegramRuntime::emailRequired() ? ['email'] : ['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
             'otp.required_unless' => 'Vui lòng nhập mã xác thực đã gửi.',

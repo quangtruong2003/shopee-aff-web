@@ -21,6 +21,29 @@ class TelegramPollCommand extends Command
 
     public function handle(TelegramBotService $botService, TelegramUpdateInbox $inbox): int
     {
+        // Shared storage across releases on the single LG origin. The OS
+        // releases the lock if the process exits or is killed.
+        $lock = fopen(storage_path('app/private/telegram-poll.lock'), 'c');
+        if ($lock === false) {
+            $this->error('Không tạo được khóa polling.');
+
+            return self::FAILURE;
+        }
+        try {
+            if (! flock($lock, LOCK_EX | LOCK_NB)) {
+                $this->error('Một tiến trình polling đang hoạt động.');
+
+                return self::FAILURE;
+            }
+
+            return $this->poll($botService, $inbox);
+        } finally {
+            fclose($lock);
+        }
+    }
+
+    private function poll(TelegramBotService $botService, TelegramUpdateInbox $inbox): int
+    {
         if ($botService->botToken() === '') {
             $this->error('Bot Token chưa được cấu hình (hãy nhập tại Filament Admin -> Cài đặt hệ thống hoặc .env).');
 

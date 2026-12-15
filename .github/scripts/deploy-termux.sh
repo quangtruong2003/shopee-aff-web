@@ -45,10 +45,24 @@ if [[ -f "$release/$bank_migration" && ( -z "$previous" || ! -f "$previous/$bank
     fi
     touch "$app/.encrypted-bank-release-required"
 fi
+telegram_marker="database/migrations/2026_12_15_050000_create_telegram_operations_tables.php"
+if [[ -f "$release/$telegram_marker" && ! -f "$app/.telegram-first-release-required" ]]; then
+    ( cd "$app"; sha256sum --check --status backup-restore-recipient.sha256 ) || {
+        printf 'Telegram First requires a verified backup restore recipient before activation\n' >&2
+        exit 1
+    }
+    # Checks are read-only and run before migration or changing the active release.
+    php artisan telegram:readiness --strict --no-interaction
+fi
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan optimize --no-interaction
 php artisan seo:send-conversions --validate --no-interaction
+# Once code capable of financial merges is activated, legacy releases cannot
+# safely interpret attribution aliases or the new email-OTP policy.
+if [[ -f "$release/$telegram_marker" ]]; then
+    touch "$app/.telegram-first-release-required"
+fi
 bash "$release/ops/activate-release.sh" "$release_id"
 touch "$release/.deployed"
 

@@ -38,7 +38,7 @@ class ConvertTelegramShoppingItem implements ShouldQueue
         $item = $query->first();
         $user = User::query()->whereKey($item->user_id)->where('telegram_id', $item->telegram_id)->first();
         if ($user === null || ! $shopping->bulkEnabled()) {
-            $query->update(['status' => 'discarded', 'input' => null, 'updated_at' => now()]);
+            (clone $query)->where('status', 'processing')->update(['status' => 'discarded', 'input' => null, 'updated_at' => now()]);
 
             return;
         }
@@ -46,8 +46,8 @@ class ConvertTelegramShoppingItem implements ShouldQueue
         $prefix = '<b>Link '.$item->position.'/'.$item->total.'</b>';
         try {
             $result = $shopping->convertRaw($user, Crypt::decryptString($item->input), ConvertedLink::SOURCE_TELEGRAM);
-            $query->update(['status' => 'done', 'input' => null, 'updated_at' => now()]);
-            if (User::query()->whereKey($user->id)->where('telegram_id', $item->telegram_id)->exists()) {
+            $finished = (clone $query)->where('status', 'processing')->update(['status' => 'done', 'input' => null, 'updated_at' => now()]);
+            if ($finished === 1 && User::query()->whereKey($user->id)->where('telegram_id', $item->telegram_id)->exists()) {
                 try {
                     $bot->sendShoppingResult($item->telegram_id, $result, 'Link '.$item->position.'/'.$item->total);
                 } catch (Throwable $exception) {
@@ -56,13 +56,13 @@ class ConvertTelegramShoppingItem implements ShouldQueue
             }
         } catch (ShopeeLinkException|ValidationException|HttpException $exception) {
             $retry = $item->attempts < 3;
-            $query->update(['status' => 'failed', 'input' => $retry ? $item->input : null, 'updated_at' => now()]);
+            (clone $query)->where('status', 'processing')->update(['status' => 'failed', 'input' => $retry ? $item->input : null, 'updated_at' => now()]);
             $this->notify($bot, $item->telegram_id, $prefix.' · Không đổi được link. Kiểm tra đường dẫn hoặc thử lại sau.',
                 $retry ? [[['text' => 'Thử lại link này', 'callback_data' => 'shop:retry:'.$item->id]]] : []);
         } catch (Throwable $exception) {
             // Unknown failures may have persisted the conversion: do not blindly
             // retry, and direct the member to the canonical link history.
-            $query->update(['status' => 'uncertain', 'input' => null, 'updated_at' => now()]);
+            (clone $query)->where('status', 'processing')->update(['status' => 'uncertain', 'input' => null, 'updated_at' => now()]);
             Log::warning('Telegram shopping item interrupted', ['item_id' => $item->id, 'exception_class' => $exception::class]);
             $this->notify($bot, $item->telegram_id, $prefix.' · Chưa xác nhận được kết quả. Kiểm tra /lichsu trước khi thử lại.', []);
         }

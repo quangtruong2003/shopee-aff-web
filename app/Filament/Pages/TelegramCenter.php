@@ -93,7 +93,7 @@ class TelegramCenter extends Page
         return [
             'botConfigured' => $settings->effectiveTelegramBotToken() !== '',
             'botName' => $settings->effectiveTelegramBotUsername(),
-            'webhookConfigured' => filled(config('services.telegram.webhook_secret')),
+            'webhookConfigured' => $settings->effectiveTelegramWebhookSecret() !== '',
             'lastSync' => $settings->last_reconciled_at,
             'telegramUsers' => User::query()->whereNotNull('telegram_id')->whereNull('merged_into_user_id')->count(),
             'blocked' => DB::table('member_notification_preferences')->where('telegram_blocked', true)->count(),

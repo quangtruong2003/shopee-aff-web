@@ -209,8 +209,15 @@ class MemberNotificationOutbox
             return;
         }
         try {
-            Mail::raw($body, fn ($message) => $message->to($user->email)->subject('Thông báo Hoàn tiền Shopee'));
-            $this->finish($id, 'email_delivered');
+            $mailer = (string) config('mail.default');
+            $transport = config('mail.mailers.'.$mailer.'.transport');
+            if (! in_array($transport, ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'mailgun', 'resend'], true) && ! (app()->environment('testing') && $transport === 'array')) {
+                $this->finish($id, 'in_app');
+
+                return;
+            }
+            $sent = Mail::mailer($mailer)->raw($body, fn ($message) => $message->to($user->email)->subject('Thông báo Hoàn tiền Shopee'));
+            $this->finish($id, $sent === null ? 'uncertain' : 'email_delivered');
         } catch (Throwable) {
             $this->finish($id, 'uncertain');
         }

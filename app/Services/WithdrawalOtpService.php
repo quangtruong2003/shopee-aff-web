@@ -260,7 +260,10 @@ class WithdrawalOtpService
     /** @return list<string> */
     public function availableMethods(User $user): array
     {
-        if (config('services.telegram.financial_writes_enabled')) {
+        if (! TelegramRuntime::withdrawalAvailable()) {
+            return [];
+        }
+        if (TelegramRuntime::emailRequired()) {
             return $user->email && $user->email_verified_at ? ['email'] : [];
         }
 

@@ -62,7 +62,7 @@ class TelegramBotService
         }
 
         $from = $message['from'] ?? null;
-        if (! is_array($from) || empty($from['id']) || ! empty($from['is_bot'])) {
+        if (! is_array($from) || ! is_int($from['id'] ?? null) || $from['id'] < 1 || $from['id'] > 4503599627370495 || ! empty($from['is_bot'])) {
             return;
         }
 
@@ -570,7 +570,7 @@ class TelegramBotService
         $outcome = DB::transaction(function () use ($linkToken, $telegramId, $telegramUsername): array {
             /** @var User|null $webUser */
             $webUser = User::query()->whereKey($linkToken->user_id)->lockForUpdate()->first();
-            if ($webUser === null) {
+            if ($webUser === null || $webUser->merged_into_user_id !== null) {
                 return ['status' => 'invalid'];
             }
 
@@ -671,9 +671,7 @@ class TelegramBotService
         $linkedUser = $outcome['user'];
         $brandName = $this->escapeHtml($settings->brand_name);
         $nameEsc = $this->escapeHtml($linkedUser->name);
-        $emailLine = $linkedUser->email
-            ? "• Email: <code>{$this->escapeHtml($linkedUser->email)}</code>\n"
-            : '';
+        $emailLine = $linkedUser->email ? '• Email: '.$this->escapeHtml(SecurityEmailDelivery::mask($linkedUser->email))."\n" : '';
         $headline = $outcome['status'] === 'already_linked'
             ? "✅ <b>Tài khoản Telegram đã được liên kết với {$brandName}!</b>"
             : "✅ <b>Liên kết Telegram với {$brandName} thành công!</b>";
@@ -707,7 +705,9 @@ class TelegramBotService
 
     private function isEmptyAutoCreatedTelegramStub(User $user): bool
     {
-        if ($user->is_admin || $user->email !== null || $user->google_id !== null
+        if ($user->is_admin || $user->email !== null || $user->google_id !== null || $user->password !== null || $user->hasBankInfo() || $user->merged_into_user_id !== null || $user->withdrawal_locked
+            || DB::table('shopping_favorites')->where('user_id', $user->id)->exists()
+            || DB::table('account_merge_requests')->where(fn ($q) => $q->where('source_user_id', $user->id)->orWhere('target_user_id', $user->id))->exists()
             || DB::table('member_notifications')->where('user_id', $user->id)->exists()
             || DB::table('member_support_requests')->where('user_id', $user->id)->exists()
             || DB::table('member_notification_preferences')->where('user_id', $user->id)->exists()) {
@@ -939,7 +939,7 @@ class TelegramBotService
 
     private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void
     {
-        if (app(TelegramConversation::class)->available() && config('services.telegram.financial_writes_enabled')) {
+        if (app(TelegramConversation::class)->available() && TelegramRuntime::enabled('financial_writes_enabled')) {
             $this->sendMessage($chatId, '<b>Rút tiền an toàn</b>'."\n\nMở ứng dụng để kiểm tra hạn mức, ngân hàng và xác nhận bằng OTP email. Không gửi mã OTP hoặc thông tin ngân hàng vào chat.", [[['text' => 'Rút tiền trong ứng dụng', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=wallet&section=payout')]]]]);
 
             return;
@@ -1118,7 +1118,7 @@ class TelegramBotService
         $chatType = is_array($chat) ? ($chat['type'] ?? null) : null;
         $chatId = is_array($chat) ? ($chat['id'] ?? null) : null;
 
-        if ($chatType !== 'private' || $chatId === null || ! is_array($from) || empty($from['id']) || ! empty($from['is_bot'])) {
+        if ($chatType !== 'private' || $chatId === null || ! is_array($from) || ! is_int($from['id'] ?? null) || $from['id'] < 1 || $from['id'] > 4503599627370495 || ! empty($from['is_bot'])) {
             $this->answerCallbackQuery($callbackId);
 
             return;

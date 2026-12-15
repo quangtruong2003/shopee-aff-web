@@ -115,7 +115,7 @@ class TelegramMiniAppController extends Controller
             'available_balance' => (int) $user->available_balance,
             'pending_balance' => (int) $user->pending_balance,
             'held_balance' => (int) $user->held_balance,
-            'email_verified' => $user->email_verified_at !== null,
+            'email_verified' => $user->email !== null && $user->email_verified_at !== null,
             'web_linked' => $user->google_id !== null || ($user->email_verified_at !== null && $user->password !== null),
             'terms_accepted' => LegalDocument::hasAccepted($user),
             'account_merge_enabled' => TelegramRuntime::enabled('account_merge_enabled'),

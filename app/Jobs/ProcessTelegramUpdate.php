@@ -50,7 +50,7 @@ class ProcessTelegramUpdate implements ShouldQueue
 
     private function finish(string $status): void
     {
-        DB::table('telegram_updates')->where('id', $this->inboxId)
+        DB::table('telegram_updates')->where('id', $this->inboxId)->where('status', 'processing')
             ->update(['status' => $status, 'payload' => null, 'updated_at' => now()]);
     }
 }

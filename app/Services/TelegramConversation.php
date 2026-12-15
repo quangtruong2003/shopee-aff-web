@@ -43,8 +43,12 @@ class TelegramConversation
 
                     return;
                 }
+                // Invalidate the action before dispatch. A duplicate/stale tap
+                // cannot repeat side effects even after a worker restart.
+                DB::table('telegram_conversations')->where('telegram_id', $user->telegram_id)->where('version', $version)->update(['version' => bin2hex(random_bytes(8)), 'updated_at' => now()]);
                 $bot->answerCallbackQuery($callbackId);
                 $bot->runMenuAction($chatId, $user, $action);
+                $this->render($bot, $chatId, $user->fresh(), $this->state($user), $action);
 
                 return;
             }

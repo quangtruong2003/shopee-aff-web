@@ -6,6 +6,7 @@ use App\Services\SeoProductCandidates;
 use App\Services\ShoppingPriceAlerts;
 use App\Services\TelegramRuntime;
 use App\Services\TelegramShoppingBulk;
+use App\Services\TelegramUpdateInbox;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -32,3 +33,5 @@ Schedule::call(fn () => app(TelegramShoppingBulk::class)->prune())->name('telegr
 Schedule::call(fn () => app(ShoppingPriceAlerts::class)->check())->name('shopping-price-alerts')->everyTenMinutes()->withoutOverlapping(10)->when(fn (): bool => TelegramRuntime::enabled('price_alerts_enabled'));
 
 Schedule::call(fn () => app(MemberNotificationOutbox::class)->drain())->name('member-notification-outbox')->everyMinute()->withoutOverlapping(2);
+
+Schedule::call(fn () => app(TelegramUpdateInbox::class)->recover())->name('telegram-inbox-recovery')->everyFiveMinutes()->withoutOverlapping(5);

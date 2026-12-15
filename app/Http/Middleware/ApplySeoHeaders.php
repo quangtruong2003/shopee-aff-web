@@ -35,7 +35,7 @@ class ApplySeoHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-        if ($request->routeIs('telegram.mini-app', 'api.telegram.mini-app.*')) {
+        if ($request->routeIs('telegram.mini-app', 'api.telegram.mini-app.*') || $request->is('api/telegram/mini-app/*', 'profile/activity/data/*')) {
             $response->headers->set('Cache-Control', 'private, no-store');
             $response->headers->set('Referrer-Policy', 'no-referrer');
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');

@@ -8,6 +8,7 @@ use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
+use App\Models\WithdrawalOtpChallenge;
 use App\Support\VietnamBanks;
 use Closure;
 use DomainException;
@@ -368,9 +369,6 @@ class WalletService
         bool $saveBankInfo = false,
         ?Closure $authorize = null,
     ): Withdrawal {
-        if (config('services.telegram.financial_writes_enabled') && ! TelegramRuntime::enabled('financial_writes_enabled')) {
-            throw new DomainException('Chức năng rút tiền đang bảo trì.');
-        }
         $userId = $user instanceof User ? (int) $user->getKey() : $user;
         AppSetting::current();
         $created = false;
@@ -403,6 +401,15 @@ class WalletService
                 }
             }
 
+            if (! TelegramRuntime::withdrawalAvailable()) {
+                throw new DomainException('Chức năng rút tiền đang bảo trì.');
+            }
+            if (app()->isProduction() && ! app(LedgerIntegrity::class)->matches($lockedUser)) {
+                throw new DomainException('Số dư cần đối chiếu. Vui lòng liên hệ hỗ trợ trước khi rút tiền.');
+            }
+            if (app()->isProduction() && ($authorize === null || $confirmation === null || ! $lockedUser->email || ! $lockedUser->email_verified_at)) {
+                throw new DomainException('Cần xác minh email và OTP cho lệnh rút.');
+            }
             $settings = AppSetting::query()->orderBy('id')->lockForUpdate()->firstOrFail();
             if (AuthPolicy::verificationRequired($lockedUser)) {
                 throw new DomainException('Vui lòng liên kết Google hoặc Telegram trước khi rút tiền.');
@@ -482,6 +489,9 @@ class WalletService
 
             try {
                 $authorize?->__invoke($lockedUser);
+                if (app()->isProduction() && ! WithdrawalOtpChallenge::query()->where('user_id', $lockedUser->id)->where('idempotency_key', $confirmation['key'])->where('channel', 'email')->whereNotNull('delivered_at')->whereNotNull('consumed_at')->exists()) {
+                    throw new DomainException('Cần xác thực OTP email trước khi rút tiền.');
+                }
             } catch (DomainException $e) {
                 // Commit a failed OTP attempt. A later write failure rolls back a successful OTP consumption.
                 return $e;

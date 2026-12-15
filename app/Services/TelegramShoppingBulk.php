@@ -95,6 +95,8 @@ class TelegramShoppingBulk
 
     public function prune(): void
     {
+        DB::table('telegram_shopping_items')->where('status', 'processing')->where('updated_at', '<=', now()->subMinutes(5))
+            ->update(['status' => 'uncertain', 'input' => null, 'updated_at' => now()]);
         DB::table('telegram_shopping_items')->where('expires_at', '<=', now())->delete();
     }
 }

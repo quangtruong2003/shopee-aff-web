@@ -23,7 +23,10 @@
         <div class="withdrawal-card">
             @if(!$canWithdraw)
                 <h2>Điều kiện rút tiền</h2>
-                @if($eligibility['needs_verification'])
+                @if(!\App\Services\TelegramRuntime::withdrawalAvailable())
+                    <p>Chức năng tạo lệnh rút đang bảo trì. Bạn vẫn có thể kiểm tra số dư và trạng thái các lệnh đã gửi.</p>
+                    <a class="btn btn-secondary" href="{{ route('wallet.index') }}">Xem ví tiền</a>
+                @elseif($eligibility['needs_verification'])
                     <p>Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
                     <a class="btn btn-secondary" href="{{ route('profile.edit', ['section' => 'connections']) }}">Liên kết tài khoản</a>
                 @elseif($eligibility['is_locked'])
@@ -38,7 +41,7 @@
                     <p>Tài khoản nhận tiền mới sẽ khả dụng từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</p>
                     <a class="text-link" href="{{ $bankUrl }}">Xem tài khoản nhận tiền</a>
                 @elseif($methods === [])
-                    @if(config('services.telegram.financial_writes_enabled'))
+                    @if(\App\Services\TelegramRuntime::emailRequired())
                         <p>Cần email đã xác minh để nhận OTP rút tiền.</p>
                         <a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email</a>
                     @else
