@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Pages\GmailSmtpSettings;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\User;
 use App\Services\GmailSmtp;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -370,5 +372,26 @@ class GmailSmtpSettingsTest extends TestCase
         ])->assertRedirect('/admin/gmail-smtp')->assertSessionHas('smtp_success');
 
         $this->assertSame('stepup-admin@example.test', app(GmailSmtp::class)->status()['email']);
+    }
+
+    public function test_non_admin_cannot_access_livewire_gmail_smtp_page_and_password_never_binds_to_livewire(): void
+    {
+        Mail::shouldReceive('build')->never();
+        $user = User::factory()->create(['is_admin' => false]);
+
+        Livewire::actingAs($user, 'admin')
+            ->test(GmailSmtpSettings::class)
+            ->assertForbidden();
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin, 'admin');
+        AdminSessionSecurity::record(session()->driver(), $admin);
+
+        $html = $this->get('/admin/gmail-smtp')->assertOk()->getContent();
+        $this->assertIsString($html);
+        $this->assertStringContainsString('action="'.route('filament.admin.gmail-smtp.store').'"', $html);
+        $this->assertStringNotContainsString('wire:model="password"', $html);
+        $this->assertStringNotContainsString('wire:model="confirmation_password"', $html);
+        $this->assertDatabaseCount('gmail_smtp_settings', 0);
     }
 }

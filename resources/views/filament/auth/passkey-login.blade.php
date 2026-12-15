@@ -1,6 +1,4 @@
 <div class="admin-login-step" data-admin-login-step>
-    @vite('resources/js/admin-passkeys.js')
-
     @if ($stage === 'identifier')
         <p class="admin-security-muted">Nhập email quản trị để tiếp tục.</p>
     @else

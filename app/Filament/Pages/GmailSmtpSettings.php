@@ -29,6 +29,11 @@ class GmailSmtpSettings extends Page
 
     protected string $view = 'filament.pages.gmail-smtp-settings';
 
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     public function getBreadcrumbs(): array
     {
         return [
@@ -68,7 +73,7 @@ class GmailSmtpSettings extends Page
         return [
             'smtp' => $status,
             'hasStepUpProof' => $hasStepUpProof,
-            'hasPassword' => $admin instanceof User && ! empty($admin->getAuthPassword()),
+            'hasPassword' => $admin instanceof User && filled($admin->getAuthPassword()),
             'loginUrl' => Filament::getLoginUrl(),
         ];
     }

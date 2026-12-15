@@ -17,7 +17,7 @@
             '/admin/article-categories' => 'danh muc bai viet chuyen muc',
             '/admin/analytics' => 'thong ke tang truong luot xem click dang ky csv',
             '/admin/seo-center' => 'trung tam seo center sitemap gsc ga4 openrouter tu khoa',
-            '/admin/seo-metadatas' => 'metadata seo title description noindex',
+            '/admin/seo-metadata' => 'metadata seo title description noindex',
             '/admin/seo-redirects' => 'chuyen huong redirect 301 url cu',
             '/admin/legal-documents' => 'tai lieu phap ly dieu khoan bao mat',
             '/admin/privacy-requests' => 'quyen rieng tu privacy yeu cau du lieu khieu nai',
@@ -136,9 +136,10 @@
             const controller = new AbortController()
             this.activeFetch = controller
             try {
+                const csrfToken = document.querySelector('meta[name=csrf-token]')?.content || @js(csrf_token());
                 const response = await fetch(this.searchUrl, {
                     method: 'POST', credentials: 'same-origin', signal: controller.signal,
-                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
                     body: JSON.stringify({ query }),
                 })
                 const data = response.redirected ? null : await response.json().catch(() => null)
@@ -183,6 +184,21 @@
             this.selected = last ? count - 1 : 0
             this.$nextTick(() => this.$refs.list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }))
         },
+        canSpaNavigate(rawUrl) {
+            if (!window.Livewire || typeof window.Livewire.navigate !== 'function') return false
+            try {
+                const target = new URL(rawUrl, window.location.origin)
+                if (target.origin !== window.location.origin) return false
+                const path = target.pathname
+                if (path !== '/admin' && !path.startsWith('/admin/')) return false
+                if (path === '/admin/login' || path.startsWith('/admin/login/') || path === '/admin/logout') return false
+                if (path === '/admin/shopee-worker-console' || path.startsWith('/admin/shopee-worker-console/')) return false
+                if (path === '/admin/gmail-smtp/save') return false
+                return true
+            } catch {
+                return false
+            }
+        },
         visit(entry) {
             if (!entry || typeof entry.url !== 'string' || !entry.url) return
             const recent = entry.kind === 'record'
@@ -190,14 +206,18 @@
                 : { kind: 'nav', label: entry.label || '', url: entry.url, group: entry.group || '' }
             try { localStorage.setItem('admin-command-recent:' + this.adminId, JSON.stringify([recent, ...this.recent.filter(item => item.url !== entry.url)].slice(0, 5))) } catch {}
             this.close()
-            window.location.assign(entry.url)
+            if (this.canSpaNavigate(entry.url)) {
+                window.Livewire.navigate(entry.url)
+            } else {
+                window.location.assign(entry.url)
+            }
         }
     }" x-on:keydown.window="if (($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); toggle() }">
         <button type="button" class="admin-command-trigger" x-on:click="open()" aria-label="Tìm kiếm nhanh" aria-haspopup="dialog">
             <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
             <span>Tìm kiếm nhanh</span><kbd>Ctrl K</kbd>
         </button>
-        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="$root.querySelector('.admin-command-trigger').focus()">
+        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="$root.querySelector('.admin-command-trigger')?.focus()">
             <div class="admin-command-content">
                 <div class="admin-command-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />

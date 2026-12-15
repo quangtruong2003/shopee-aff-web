@@ -3,6 +3,23 @@
 @section('title', 'Săn deal hoàn tiền | ' . ($appSetting->brand_name ?: config('app.name')))
 @section('description', 'Tìm sản phẩm, chiến dịch và thương hiệu Shopee, xem mức hoàn tiền dự kiến trước khi mua sắm.')
 
+@push('head')
+    @php
+        $lcpDealThumb = in_array($effectiveKind ?? null, ['product', 'shop_products'], true)
+            && ! ($feedPending ?? false)
+            && ! empty($feed['items'][0]['thumbnail'])
+            ? (string) $feed['items'][0]['thumbnail']
+            : null;
+        $lcpDealOrigin = $lcpDealThumb ? parse_url($lcpDealThumb, PHP_URL_SCHEME).'://'.parse_url($lcpDealThumb, PHP_URL_HOST) : null;
+    @endphp
+    @if ($lcpDealThumb)
+        @if ($lcpDealOrigin)
+            <link rel="preconnect" href="{{ $lcpDealOrigin }}">
+        @endif
+        <link rel="preload" as="image" fetchpriority="high" href="{{ $lcpDealThumb }}">
+    @endif
+@endpush
+
 @section('content')
     <div class="deals-page" data-deals-root>
         <nav aria-label="Đường dẫn" class="deals-breadcrumb">
@@ -59,10 +76,10 @@
         <dialog class="sp-deals-dialog sp-preview-dialog" data-deals-preview-dialog data-history-url="{{ route('product.history', ['itemId'=>'__ITEM__']) }}" aria-labelledby="deals-preview-title">
             <div class="sp-deals-dialog-head"><h2 id="deals-preview-title">Thông tin sản phẩm</h2><button type="button" class="btn btn-ghost btn-icon" data-deals-dialog-close aria-label="Đóng thông tin sản phẩm"><x-ui-icon name="close" /></button></div>
             <div class="sp-preview-product"><div class="sp-preview-media"><img data-preview-image alt="" hidden><span data-preview-placeholder><x-ui-icon name="box" /></span></div><div class="sp-preview-details"><p data-preview-shop class="sp-filter-hint"></p><h3 data-preview-name></h3><strong data-preview-price class="num-tabular"></strong><p data-preview-cashback class="sp-preview-cashback num-tabular"></p><p data-preview-metrics class="sp-filter-hint"></p><p data-preview-commission class="sp-filter-hint" hidden></p></div></div>
-            <p class="sp-filter-hint">Tiền hoàn thực tế phụ thuộc kết quả đối soát của Shopee.</p><a data-preview-public-price class="text-link text-sm" hidden>Xem trang lịch sử giá sản phẩm</a>
+            <p class="sp-filter-hint">Tiền hoàn thực tế phụ thuộc kết quả đối soát của Shopee.</p><a href="{{ route('seo.price.index') }}" data-preview-public-price class="text-link text-sm" hidden>Xem trang lịch sử giá sản phẩm</a>
             <section class="sp-preview-history"><h3>Lịch sử giá</h3><div class="history-ranges" role="group" aria-label="Khoảng thời gian">@foreach([30 => '30 ngày', 90 => '90 ngày', 180 => '180 ngày', 365 => '1 năm'] as $days => $dayLabel)<button type="button" class="history-chip" data-preview-days="{{ $days }}" aria-pressed="{{ $days === 90 ? 'true' : 'false' }}">{{ $dayLabel }}</button>@endforeach</div><div data-preview-loading hidden><x-history-loading /></div><p data-preview-feedback role="status" class="sp-filter-hint" hidden></p><div data-preview-history hidden><div class="history-kpis" data-preview-kpis></div><div class="history-readout num-tabular" data-preview-readout aria-live="polite"></div><div class="history-chart-host" data-preview-chart tabindex="0" role="img" aria-label="Biểu đồ lịch sử giá"></div><p class="history-footnote" data-preview-footnote></p></div></section>
             <p data-preview-copy-status role="status" class="sp-filter-hint" hidden></p>
-            <div class="sp-preview-actions" data-preview-actions><a class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở Shopee <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> <span data-copy-label>Sao chép</span></button></div>
+            <div class="sp-preview-actions" data-preview-actions><a href="{{ route('deals.index') }}" class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở Shopee <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> <span data-copy-label>Sao chép</span></button></div>
         </dialog>
         <template data-deals-more-template>@foreach(['products','campaigns','shops'] as $kind)<x-deals-loading :variant="$kind" :compact="true" />@endforeach</template>
 

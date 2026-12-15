@@ -2155,3 +2155,30 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
         justify-content: center;
     }
 }
+
+/* Livewire SPA navigation progress bar & dark-mode transition polish */
+html.fi {
+    --livewire-progress-bar-color: var(--primary-600, #d13d22);
+}
+
+html.fi.dark {
+    color-scheme: dark;
+    background-color: #111814;
+    --livewire-progress-bar-color: #ffad97;
+}
+
+#nprogress {
+    pointer-events: none;
+}
+
+#nprogress .bar {
+    height: 2.5px;
+    z-index: 9999;
+    background: var(--livewire-progress-bar-color, #d13d22);
+}
+
+#nprogress .peg {
+    box-shadow:
+        0 0 10px var(--livewire-progress-bar-color, #d13d22),
+        0 0 5px var(--livewire-progress-bar-color, #d13d22);
+}

@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class SeoFoundationTest extends TestCase
@@ -235,6 +236,60 @@ class SeoFoundationTest extends TestCase
         $og = getimagesize($ogPath);
         $this->assertSame([1200, 630], [$og[0], $og[1]]);
         $this->assertLessThanOrEqual(153600, filesize($ogPath));
+    }
+
+    public function test_deals_page_anchors_are_crawlable_and_product_thumbnails_are_lcp_optimized(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'fixture-deals-key',
+        ]);
+
+        Http::fake([
+            'https://data.addlivetag.com/offers/product-offer.php*' => Http::response([
+                'status' => 'success',
+                'dataSource' => 'db',
+                'page' => 1,
+                'limit' => 25,
+                'hasNextPage' => false,
+                'count' => 3,
+                'products' => [
+                    ['itemId' => 1001, 'shopId' => 2001, 'name' => 'Deal Một', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-one', 'link' => 'https://shopee.vn/product/2001/1001', 'commissionRate' => 0.1, 'price' => 150000, 'sales' => 50, 'rating' => 4.9],
+                    ['itemId' => 1002, 'shopId' => 2001, 'name' => 'Deal Hai', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-two', 'link' => 'https://shopee.vn/product/2001/1002', 'commissionRate' => 0.1, 'price' => 180000, 'sales' => 40, 'rating' => 4.8],
+                    ['itemId' => 1003, 'shopId' => 2001, 'name' => 'Deal Ba', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-three', 'link' => 'https://shopee.vn/product/2001/1003', 'commissionRate' => 0.1, 'price' => 210000, 'sales' => 30, 'rating' => 4.7],
+                ],
+            ], 200),
+        ]);
+
+        $html = $this->get(route('deals.index'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~<main\b[^>]*>(.*?)</main>~s', $html, $mainMatch));
+
+        $this->assertDoesNotMatchRegularExpression('/<a\b(?![^>]*\bhref=)[^>]*>/i', $mainMatch[1]);
+        $this->assertStringContainsString('<link rel="preconnect" href="https://down-vn.img.susercontent.com">', $html);
+        $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp">', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp" alt="" width="240" height="240"  fetchpriority="high"', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-three@resize_w240_nl.webp" alt="" width="240" height="240"  loading="lazy" decoding="async"', $html);
+        $this->assertStringContainsString('<symbol id="sp-i-ext"', $html);
+    }
+
+    public function test_anonymous_public_html_compresses_with_gzip_when_accepted(): void
+    {
+        $response = $this->withHeaders(['Accept-Encoding' => 'gzip, deflate, br'])
+            ->get(route('converter.index'))
+            ->assertOk()
+            ->assertHeader('Content-Encoding', 'gzip');
+
+        $this->assertStringContainsString('Accept-Encoding', (string) $response->headers->get('Vary'));
+        $decoded = gzdecode($response->getContent());
+        $this->assertIsString($decoded);
+        $this->assertStringContainsString('Đổi link Hoàn Tiền Shopee', $decoded);
+
+        // Authenticated responses skip origin gzip compression (BREACH protection).
+        $user = User::factory()->create();
+        $authResponse = $this->actingAs($user)
+            ->withHeaders(['Accept-Encoding' => 'gzip'])
+            ->get(route('converter.index'))
+            ->assertOk();
+        $this->assertNull($authResponse->headers->get('Content-Encoding'));
     }
 
     /**
