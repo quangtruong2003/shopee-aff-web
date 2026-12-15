@@ -678,8 +678,10 @@ class DealsController extends Controller
             return null;
         }
 
-        if (preg_match('~^https://(?:cf\.shopee\.vn|down-[a-z]{2}\.img\.susercontent\.com)/file/[A-Za-z0-9._-]+$~D', $trimmed) === 1 && ! str_ends_with($trimmed, '_tn')) {
-            return $trimmed.'_tn';
+        if (preg_match('~^https://(?:cf\.shopee\.vn|down-[a-z]{2}\.img\.susercontent\.com)/file/([A-Za-z0-9._-]+)$~D', $trimmed, $match) === 1) {
+            $fileId = preg_replace('/(?:_tn|@resize_[^\/]+)$/i', '', $match[1]) ?: $match[1];
+
+            return 'https://down-vn.img.susercontent.com/file/'.$fileId.'@resize_w240_nl.webp';
         }
 
         return $trimmed;

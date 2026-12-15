@@ -14,7 +14,7 @@
     @endphp
     @if ($lcpDealThumb)
         @if ($lcpDealOrigin)
-            <link rel="preconnect" href="{{ $lcpDealOrigin }}" crossorigin>
+            <link rel="preconnect" href="{{ $lcpDealOrigin }}">
         @endif
         <link rel="preload" as="image" fetchpriority="high" href="{{ $lcpDealThumb }}">
     @endif
