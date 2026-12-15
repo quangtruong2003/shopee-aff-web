@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\GmailSmtpSettings;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\User;
 use App\Services\GmailSmtp;
@@ -11,6 +12,8 @@ use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Livewire;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -52,6 +55,116 @@ class GmailSmtpSettingsTest extends TestCase
         Mail::shouldReceive('build')->never();
         $user = User::factory()->create();
         $this->actingAs($user)->post('/admin/gmail-smtp/save', ['email' => 'fixture@example.test', 'password' => str_repeat('x', 16)])->assertRedirect();
+        $this->assertDatabaseCount('gmail_smtp_settings', 0);
+    }
+
+    public function test_admin_can_save_via_livewire_async_action_and_password_is_cleared(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        RateLimiter::clear('admin-gmail-smtp:'.$admin->id);
+
+        $mailer = Mockery::mock(Mailer::class);
+        $mailer->shouldReceive('raw')->once()->andReturn(Mockery::mock(SentMessage::class));
+        Mail::shouldReceive('build')
+            ->once()
+            ->with(Mockery::on(fn (array $config): bool => $config['host'] === 'smtp.gmail.com'
+                && $config['scheme'] === 'smtps'
+                && $config['port'] === 465
+                && $config['username'] === 'livewire@example.test'
+                && $config['password'] === str_repeat('z', 16)))
+            ->andReturn($mailer);
+
+        $component = Livewire::actingAs($admin, 'admin')
+            ->test(GmailSmtpSettings::class)
+            ->set('email', '  Livewire@Example.test  ')
+            ->set('password', 'zzzz zzzz zzzz zzzz')
+            ->call('save')
+            ->assertSet('email', 'livewire@example.test')
+            ->assertSet('password', '')
+            ->assertSet('statusError', null)
+            ->assertNotified('Đã lưu cấu hình Gmail SMTP')
+            ->assertSee('livewire@example.test')
+            ->assertSee('Đã cấu hình')
+            ->assertDontSee(str_repeat('z', 16));
+
+        $row = DB::table('gmail_smtp_settings')->first();
+        $this->assertNotNull($row);
+        $this->assertSame('livewire@example.test', $row->email);
+        $this->assertSame(str_repeat('z', 16), Crypt::decryptString($row->encrypted_password));
+        $component->assertDontSee($row->encrypted_password);
+    }
+
+    public function test_livewire_validation_and_smtp_failure_keep_existing_config_and_clear_password(): void
+    {
+        DB::table('gmail_smtp_settings')->insert([
+            'id' => 1,
+            'email' => 'old@example.test',
+            'encrypted_password' => Crypt::encryptString(str_repeat('y', 16)),
+            'accepted_at' => now(),
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        RateLimiter::clear('admin-gmail-smtp:'.$admin->id);
+
+        Mail::shouldReceive('build')->once()->andThrow(new RuntimeException('fixture SMTP failure'));
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(GmailSmtpSettings::class)
+            ->assertSet('email', 'old@example.test')
+            ->assertSet('password', '')
+            ->set('email', 'invalid-email')
+            ->set('password', 'short')
+            ->call('save')
+            ->assertSet('password', '')
+            ->assertSet('statusSuccess', null)
+            ->assertSet('statusError', 'Kiểm tra địa chỉ Gmail và App Password gồm 16 ký tự.')
+            ->assertNotified('Thông tin Gmail SMTP chưa hợp lệ')
+            ->set('email', 'new@example.test')
+            ->set('password', 'xxxx xxxx xxxx xxxx')
+            ->call('save')
+            ->assertSet('password', '')
+            ->assertSet('statusSuccess', null)
+            ->assertNotified('Không thể xác nhận gửi SMTP')
+            ->assertDontSee(str_repeat('x', 16));
+
+        $this->assertSame('old@example.test', app(GmailSmtp::class)->status()['email']);
+        $this->assertSame(str_repeat('y', 16), Crypt::decryptString(DB::table('gmail_smtp_settings')->value('encrypted_password')));
+    }
+
+    public function test_livewire_save_enforces_rate_limit_and_clears_password(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $rateLimitKey = 'admin-gmail-smtp:'.$admin->id;
+        RateLimiter::clear($rateLimitKey);
+        Mail::shouldReceive('build')->never();
+
+        for ($i = 0; $i < 3; $i++) {
+            RateLimiter::hit($rateLimitKey, 60);
+        }
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(GmailSmtpSettings::class)
+            ->set('email', 'throttled@example.test')
+            ->set('password', 'xxxx xxxx xxxx xxxx')
+            ->call('save')
+            ->assertSet('password', '')
+            ->assertSet('statusSuccess', null)
+            ->assertNotified('Thao tác quá nhanh')
+            ->assertSee('Bạn thao tác quá nhanh')
+            ->assertDontSee(str_repeat('x', 16));
+
+        $this->assertDatabaseCount('gmail_smtp_settings', 0);
+    }
+
+    public function test_non_admin_cannot_access_livewire_gmail_smtp_page(): void
+    {
+        Mail::shouldReceive('build')->never();
+        $user = User::factory()->create(['is_admin' => false]);
+
+        Livewire::actingAs($user, 'admin')
+            ->test(GmailSmtpSettings::class)
+            ->assertForbidden();
+
         $this->assertDatabaseCount('gmail_smtp_settings', 0);
     }
 }

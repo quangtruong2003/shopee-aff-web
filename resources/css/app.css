@@ -6,6 +6,7 @@
 @import "./privacy.css";
 
 @source '../views/**/*.blade.php';
+@source not '../views/filament';
 @source '../js/**/*.{js,tsx}';
 
 :root {

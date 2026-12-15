@@ -16,11 +16,11 @@
                     @endforeach
                 </div>
                 <div class="shopee-admin-analytics__range-fields">
-                    <label class="grid gap-1 text-sm">
+                    <label class="grid gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
                         Từ ngày
                         <x-filament::input.wrapper><x-filament::input type="date" wire:model="fromDate" /></x-filament::input.wrapper>
                     </label>
-                    <label class="grid gap-1 text-sm">
+                    <label class="grid gap-1 text-sm font-medium text-gray-700 dark:text-gray-200">
                         Đến ngày
                         <x-filament::input.wrapper><x-filament::input type="date" wire:model="toDate" /></x-filament::input.wrapper>
                     </label>
@@ -30,12 +30,12 @@
                     </x-filament::button>
                     <x-filament::button type="button" color="gray" wire:click="export" wire:loading.attr="disabled" wire:target="export">Xuất CSV</x-filament::button>
                 </div>
-                @error('fromDate')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
-                @error('toDate')<p role="alert" class="text-sm text-danger-600">{{ $message }}</p>@enderror
+                @error('fromDate')<p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
+                @error('toDate')<p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
             </form>
             <p class="shopee-admin-analytics__note" aria-live="polite">
                 Múi giờ Việt Nam · {{ $appliedFrom }} đến {{ $appliedTo }} · Bộ đếm nội bộ <strong>{{ $enabled ? 'đang bật' : 'đã tắt' }}</strong>
-                · <a href="{{ $settingsUrl }}" class="alt-link">Cấu hình đo lường →</a>
+                · <a href="{{ $settingsUrl }}" wire:navigate class="alt-link">Cấu hình đo lường →</a>
             </p>
         </x-filament::section>
 

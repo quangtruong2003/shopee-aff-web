@@ -190,43 +190,13 @@ async function run(form) {
     }
 }
 
-document.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-passkey-open], [data-passkey-close], [data-passkey-exit]');
-    if (!button || button.disabled) return;
+const observedLoginRoots = new WeakSet();
 
-    if (button.hasAttribute('data-passkey-open')) {
-        document.getElementById(button.dataset.passkeyOpen)?.showModal();
-    } else if (button.hasAttribute('data-passkey-close')) {
-        button.closest('dialog').close();
-    } else {
-        const form = button.closest('[data-admin-login-step]').querySelector('[data-admin-passkey=login]');
-        pendingForms.get(form)?.abort();
-    }
-}, true);
+function initLoginObserver() {
+    const loginRoot = document.querySelector('[data-admin-login-step]')?.closest('[wire\\:id]');
+    if (!loginRoot || observedLoginRoots.has(loginRoot)) return;
 
-document.addEventListener('cancel', (event) => {
-    if (event.target.matches('.admin-security-dialog[data-committing]')) event.preventDefault();
-}, true);
-
-document.addEventListener('close', (event) => {
-    if (!event.target.matches('.admin-security-dialog') || event.target.open) return;
-
-    const form = event.target.querySelector('form');
-    pendingForms.get(form)?.abort();
-    form.reset();
-    setStatus(form, '');
-}, true);
-
-document.addEventListener('submit', (event) => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement) || !form.dataset.adminPasskey) return;
-
-    event.preventDefault();
-    void run(form);
-});
-
-const loginRoot = document.querySelector('[data-admin-login-step]')?.closest('[wire\\:id]');
-if (loginRoot) {
+    observedLoginRoots.add(loginRoot);
     let loginForm;
     const syncLogin = () => {
         const form = loginRoot.querySelector('[data-admin-passkey=login]');
@@ -247,3 +217,46 @@ if (loginRoot) {
     new MutationObserver(syncLogin).observe(loginRoot, { childList: true, subtree: true });
     syncLogin();
 }
+
+if (!window.__adminPasskeysBound) {
+    window.__adminPasskeysBound = true;
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-passkey-open], [data-passkey-close], [data-passkey-exit]');
+        if (!button || button.disabled) return;
+
+        if (button.hasAttribute('data-passkey-open')) {
+            document.getElementById(button.dataset.passkeyOpen)?.showModal();
+        } else if (button.hasAttribute('data-passkey-close')) {
+            button.closest('dialog').close();
+        } else {
+            const form = button.closest('[data-admin-login-step]').querySelector('[data-admin-passkey=login]');
+            pendingForms.get(form)?.abort();
+        }
+    }, true);
+
+    document.addEventListener('cancel', (event) => {
+        if (event.target.matches('.admin-security-dialog[data-committing]')) event.preventDefault();
+    }, true);
+
+    document.addEventListener('close', (event) => {
+        if (!event.target.matches('.admin-security-dialog') || event.target.open) return;
+
+        const form = event.target.querySelector('form');
+        pendingForms.get(form)?.abort();
+        form.reset();
+        setStatus(form, '');
+    }, true);
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.dataset.adminPasskey) return;
+
+        event.preventDefault();
+        void run(form);
+    });
+
+    document.addEventListener('livewire:navigated', initLoginObserver);
+}
+
+initLoginObserver();
