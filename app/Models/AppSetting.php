@@ -71,7 +71,7 @@ class AppSetting extends Model
 
     public const DEFAULT_PROBE_ITEM_ID = '1589295236';
 
-    public const DEFAULT_HOME_HERO_TITLE = 'Đổi link Shopee';
+    public const DEFAULT_HOME_HERO_TITLE = 'Đổi link Hoàn Tiền Shopee';
 
     public const DEFAULT_HOME_HERO_SUBTITLE = 'Dán link sản phẩm, mua sắm và nhận hoàn tiền.';
 

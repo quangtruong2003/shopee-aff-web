@@ -11,5 +11,5 @@
     <label class="privacy-setting"><div><strong>Google Analytics</strong><p>Đo lường lượt truy cập và hiệu quả dịch vụ.</p></div><input type="checkbox" data-analytics-toggle aria-label="Cho phép Google Analytics"></label>
     <p class="privacy-secondary" data-analytics-status role="status"></p>
     <button type="button" class="btn btn-primary" data-analytics-save>Lưu lựa chọn</button>
-    <a class="text-link privacy-secondary" href="{{ route('seo.privacy') }}">Chính sách quyền riêng tư</a>
+    <a class="text-link privacy-secondary inline-flex min-h-11 w-fit items-center" href="{{ route('seo.privacy') }}">Chính sách quyền riêng tư</a>
 </dialog>

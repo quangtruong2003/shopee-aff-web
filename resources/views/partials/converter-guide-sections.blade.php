@@ -10,7 +10,10 @@
 @endphp
 <section class="how-to" id="how-to" aria-labelledby="how-to-heading">
     <div class="section-heading">
-        <div><h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2><a href="#how-to" data-cashback-guide class="text-link text-sm">Cách nhận hoàn tiền</a></div>
+        <div class="section-heading-main">
+            <h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2>
+            <a href="#how-to" data-cashback-guide class="text-link converter-guide-trigger">Cách nhận hoàn tiền</a>
+        </div>
         @guest<a class="text-link btn btn-ghost btn-sm" href="{{ route('register') }}">Tạo tài khoản <x-ui-icon name="arrow" /></a>@endguest
     </div>
     <ol class="how-to-steps">

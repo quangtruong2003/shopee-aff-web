@@ -16,7 +16,13 @@
     <p id="{{ $id }}_error" data-auth-error class="account-form-error" @if(!$error) hidden @endif aria-live="polite">{{ $error }}</p>
     @if($hint)<p id="{{ $id }}_hint" class="field-hint">{{ $hint }}</p>@endif
     @if($newPassword)
-        <div class="auth-strength" data-auth-strength hidden><div class="auth-strength-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p data-strength-label class="field-hint"></p><p class="field-hint" data-strength-length>Tối thiểu 8 ký tự.</p><p class="field-hint" data-strength-bytes>Tối đa 72 byte.</p><p class="field-hint" data-strength-common>Không dùng mật khẩu phổ biến hoặc chuỗi lặp.</p></div>
+        <div class="auth-strength" data-auth-strength hidden>
+            <div class="auth-strength-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <p data-strength-label class="field-hint"></p>
+            <p class="field-hint auth-strength-rule" data-strength-length><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Tối thiểu 8 ký tự.</span></p>
+            <p class="field-hint auth-strength-rule" data-strength-bytes><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Tối đa 72 ký tự (trong giới hạn mã hóa).</span></p>
+            <p class="field-hint auth-strength-rule" data-strength-common><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Không dùng mật khẩu phổ biến hoặc chuỗi lặp.</span></p>
+        </div>
     @endif
     @if($name==='password_confirmation')<p class="field-hint order-positive" data-auth-match hidden>Mật khẩu xác nhận trùng khớp.</p>@endif
 </div>

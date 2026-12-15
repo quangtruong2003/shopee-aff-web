@@ -45,6 +45,7 @@ class WalletController extends Controller
         $user = $request->user();
 
         return $this->privateView('wallet.withdraw', [
+            'appSetting' => AppSetting::current(),
             'user' => $user,
             'eligibility' => $walletService->getWithdrawalEligibility($user),
             'methods' => app(WithdrawalOtpService::class)->availableMethods($user),
@@ -62,6 +63,9 @@ class WalletController extends Controller
             'amount_vnd.required' => 'Vui lòng nhập số tiền muốn rút.',
             'amount_vnd.integer' => 'Số tiền rút phải là số nguyên VNĐ.',
             'amount_vnd.min' => 'Số tiền rút không hợp lệ.',
+            'bank_code.required' => 'Vui lòng chọn ngân hàng nhận tiền.',
+            'bank_account_number.required_with' => 'Vui lòng nhập số tài khoản ngân hàng.',
+            'bank_account_name.required_with' => 'Vui lòng nhập tên chủ tài khoản ngân hàng.',
         ]);
         $user = $request->user()->fresh();
         $settings = AppSetting::current(true);
@@ -115,7 +119,12 @@ class WalletController extends Controller
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
-        $data = $request->validate(['method' => ['required', Rule::in(['telegram'])]]);
+        $data = $request->validate([
+            'method' => ['required', Rule::in(['telegram'])],
+        ], [
+            'method.required' => 'Vui lòng chọn phương thức nhận mã xác minh.',
+            'method.in' => 'Phương thức nhận mã xác minh không khả dụng.',
+        ]);
         $confirmation = $this->decodeConfirmation($request);
         if ($confirmation instanceof JsonResponse) {
             return $confirmation;
@@ -177,6 +186,8 @@ class WalletController extends Controller
             'method' => ['required', Rule::in(['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
+            'method.required' => 'Vui lòng chọn phương thức xác minh.',
+            'method.in' => 'Phương thức xác minh không hợp lệ.',
             'otp.required_unless' => 'Vui lòng nhập mã xác thực đã gửi.',
             'otp.regex' => 'Mã xác thực gồm 6 chữ số.',
         ]);
@@ -227,7 +238,12 @@ class WalletController extends Controller
 
     public function status(Request $request): JsonResponse
     {
-        $data = $request->validate(['key' => ['required', 'uuid']]);
+        $data = $request->validate([
+            'key' => ['required', 'uuid'],
+        ], [
+            'key.required' => 'Thiếu mã kiểm tra lệnh rút.',
+            'key.uuid' => 'Mã kiểm tra lệnh rút không hợp lệ.',
+        ]);
         $withdrawal = $request->user()->withdrawals()->where('idempotency_key', $data['key'])->first();
 
         return $this->json($withdrawal ? ['found' => true, ...$this->receipt($withdrawal)] : ['found' => false]);

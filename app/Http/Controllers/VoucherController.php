@@ -14,6 +14,11 @@ class VoucherController extends Controller
 {
     public function index(Request $request, VoucherSyncService $sync): View
     {
+        $rawPage = $request->query('page');
+        if ($rawPage !== null && (! is_scalar($rawPage) || preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $rawPage) !== 1)) {
+            abort(404);
+        }
+
         $query = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:all,active,upcoming,unknown,expired'],
@@ -60,6 +65,11 @@ class VoucherController extends Controller
         $vouchers = new LengthAwarePaginator($items->forPage($page, $perPage)->values(), $items->count(), $perPage, $page, ['path' => $request->url(), 'query' => $request->only(['q', 'status', 'type', 'category'])]);
 
         abort_if($page > $vouchers->lastPage(), 404);
+
+        $request->attributes->set('seo.pagination', [
+            'prev' => $vouchers->previousPageUrl(),
+            'next' => $vouchers->nextPageUrl(),
+        ]);
 
         return view('vouchers.index', [
             'landing' => $landing, 'vouchers' => $vouchers, 'counts' => $counts, 'search' => $search, 'status' => $status,

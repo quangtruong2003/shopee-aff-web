@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\Article;
+use App\Models\ArticleCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,5 +110,40 @@ class ArticleSeoTest extends TestCase
 
         $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]))
             ->get('/admin/articles/create')->assertOk()->assertSee('Nội dung Markdown');
+    }
+
+    public function test_article_and_category_emit_rich_schema_4_level_breadcrumb_and_article_og_tags(): void
+    {
+        $this->app->instance('env', 'production');
+        $category = ArticleCategory::factory()->create(['slug' => 'hoan-tien', 'name' => 'Hoàn tiền Shopee']);
+        $article = Article::factory()->published()->create([
+            'slug' => 'chi-tiet-hoan-tien',
+            'title' => 'Hướng dẫn chi tiết hoàn tiền Shopee',
+            'article_category_id' => $category->id,
+            'body' => "## Các bước thực hiện\n\nDán link sản phẩm Shopee và kiểm tra hoàn tiền trước khi đặt đơn hàng.",
+        ]);
+
+        $response = $this->get('https://hoantienshopee.online/huong-dan/'.$article->slug)->assertOk();
+        $response->assertSee('property="article:published_time"', false)
+            ->assertSee('property="article:modified_time"', false)
+            ->assertSee('property="article:section" content="Hoàn tiền Shopee"', false);
+
+        preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $response->getContent(), $match);
+        $schema = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
+        $nodes = collect($schema['@graph'])->keyBy('@type');
+
+        $this->assertSame('ImageObject', $nodes['Article']['image']['@type']);
+        $this->assertSame(1200, $nodes['Article']['image']['width']);
+        $this->assertSame('Hoàn tiền Shopee', $nodes['Article']['articleSection']);
+        $this->assertGreaterThan(10, $nodes['Article']['wordCount']);
+        $this->assertSame('ImageObject', $nodes['Article']['publisher']['logo']['@type']);
+        $this->assertCount(4, $nodes['BreadcrumbList']['itemListElement']);
+        $this->assertSame('Hoàn tiền Shopee', $nodes['BreadcrumbList']['itemListElement'][2]['name']);
+
+        $catResponse = $this->get('https://hoantienshopee.online/huong-dan/danh-muc/'.$category->slug)->assertOk();
+        preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $catResponse->getContent(), $catMatch);
+        $catNodes = collect(json_decode($catMatch[1], true, flags: JSON_THROW_ON_ERROR)['@graph'])->keyBy('@type');
+        $this->assertSame('ItemList', $catNodes['CollectionPage']['mainEntity']['@type']);
+        $this->assertCount(3, $catNodes['BreadcrumbList']['itemListElement']);
     }
 }

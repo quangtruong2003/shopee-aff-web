@@ -1,4 +1,15 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /api/
+Disallow: /auth/
+Disallow: /deals/go
+Disallow: /product-history/
+Disallow: /recent-links
+Disallow: /analytics/
+Disallow: /orders
+Disallow: /wallet
+Disallow: /profile
+Disallow: /quyen-rieng-tu/
+Disallow: /phap-ly/
 
 Sitemap: https://hoantienshopee.online/sitemap.xml

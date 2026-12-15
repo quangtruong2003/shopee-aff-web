@@ -64,11 +64,11 @@
     </div>
 
     <div class="result-split">
-        {{-- Product and cashback: first on mobile, right on desktop. --}}
+        {{-- Product and cashback: left on desktop, first on mobile (DOM matches visual order). --}}
         <div class="result-col-product">
             <div class="result-product">
-                <a id="resultThumbLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer"
-                    class="result-thumb" aria-label="Mở sản phẩm trên Shopee" tabindex="-1">
+                <a id="resultThumbLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored"
+                    class="result-thumb" aria-hidden="true" tabindex="-1">
                     <img id="resultProductImage" @if($image) src="{{ $image }}" @endif alt="" width="104" height="104"
                         class="{{ $image ? '' : 'hidden' }}" decoding="async">
                     <div id="resultProductFallback" class="{{ $image ? 'hidden' : 'flex' }}">
@@ -125,7 +125,7 @@
                 <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
             </div>
             <div class="result-actions">
-                <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-primary">
                     Mở Shopee <x-ui-icon name="external" />
                 </a>
                 <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
@@ -138,7 +138,7 @@
             </div>
         </div>
 
-        {{-- Price history: left on desktop, below product on mobile. --}}
+        {{-- Price history: right on desktop, below product on mobile. --}}
         <div id="resultHistoryWrap" class="result-col-history result-history-wrap {{ $historyAvailable ? '' : 'hidden' }}">
             <button type="button" id="historyToggleBtn" class="result-history-toggle" aria-expanded="true" aria-controls="resultHistoryPanel">
                 <x-ui-icon name="chart" />
@@ -151,6 +151,7 @@
                         <button type="button" class="history-chip" data-history-days="30" aria-pressed="false">30 ngày</button>
                         <button type="button" class="history-chip" data-history-days="90" aria-pressed="true">90 ngày</button>
                         <button type="button" class="history-chip" data-history-days="180" aria-pressed="false">180 ngày</button>
+                        <button type="button" class="history-chip" data-history-days="365" aria-pressed="false">1 năm</button>
                     </div>
                     @if ($isAdmin)
                         <div class="history-metrics" role="group" aria-label="Loại dữ liệu">

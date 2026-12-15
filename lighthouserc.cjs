@@ -4,6 +4,9 @@ module.exports = {
             url: [
                 'https://hoantienshopee.online/',
                 'https://hoantienshopee.online/ma-giam-gia-shopee',
+                'https://hoantienshopee.online/san-deal-shopee',
+                'https://hoantienshopee.online/lich-su-gia-shopee',
+                'https://hoantienshopee.online/check-gia-shopee',
                 'https://hoantienshopee.online/huong-dan',
             ],
             numberOfRuns: 3,

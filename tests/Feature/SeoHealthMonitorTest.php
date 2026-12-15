@@ -38,4 +38,30 @@ class SeoHealthMonitorTest extends TestCase
         $this->assertSame($report, $monitor->report());
         Http::assertSentCount(6);
     }
+
+    public function test_audit_ignores_h1_elements_inside_template_tags(): void
+    {
+        $origin = 'https://hoantienshopee.online';
+        $seo = $this->mock(SeoManager::class);
+        $seo->shouldReceive('origin')->andReturn($origin);
+        $seo->shouldReceive('sitemapGroups')->once()->andReturn(['pages' => [
+            ['url' => $origin.'/', 'lastmod' => null],
+            ['url' => $origin.'/huong-dan', 'lastmod' => null],
+        ]]);
+        Http::preventStrayRequests();
+        Http::fake([
+            $origin.'/robots.txt' => Http::response("User-agent: *\nSitemap: {$origin}/sitemap.xml\n"),
+            $origin.'/sitemap.xml' => Http::response('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>'.$origin.'/sitemap-pages.xml</loc></sitemap></sitemapindex>'),
+            $origin.'/sitemap-pages.xml' => Http::response('<urlset><url><loc>'.$origin.'/</loc></url><url><loc>'.$origin.'/huong-dan</loc></url></urlset>'),
+            $origin.'/' => Http::response('<html><head><title>Trang chủ</title><meta name="description" content="Mô tả trang chủ"><link rel="canonical" href="'.$origin.'/"></head><body><main><h1>Trang chủ</h1></main><template id="page-navigation-template"><h1>Skeleton 1</h1><h1>Skeleton 2</h1></template></body></html>'),
+            $origin.'/huong-dan' => Http::response('<html><head><title>Hướng dẫn</title><meta name="description" content="Mô tả hướng dẫn"><link rel="canonical" href="'.$origin.'/huong-dan"></head><body><main><h1>Một</h1><h1>Hai</h1></main><template><h1>Bỏ qua</h1></template></body></html>'),
+        ]);
+
+        $report = app(SeoHealthMonitor::class)->audit();
+        $rows = collect($report['checks'])->keyBy('url');
+
+        $this->assertSame(1, $report['issues']);
+        $this->assertSame([], $rows[$origin.'/']['issues']);
+        $this->assertSame(['h1_count'], $rows[$origin.'/huong-dan']['issues']);
+    }
 }

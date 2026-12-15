@@ -10,7 +10,7 @@
                 <a href="{{ route('profile.edit',['section'=>$key]) }}" data-profile-nav @if($active===$key) aria-current="page" @endif><x-ui-icon :name="$item[2]" /><span><strong>{{ $item[0] }}</strong><small>{{ $item[1] }}</small></span><x-ui-icon name="arrow" class="settings-nav-arrow" /></a>
             @endforeach
         </nav>
-        <form method="POST" action="{{ route('logout') }}" class="settings-logout">@csrf<button type="submit" class="btn btn-ghost"><x-ui-icon name="logout" /> Đăng xuất</button></form>
+        <div class="settings-logout"><button type="button" class="btn btn-ghost" data-open-logout-dialog aria-haspopup="dialog" aria-controls="header-logout-dialog"><x-ui-icon name="logout" /> Đăng xuất</button></div>
     </aside>
     <section class="settings-content" aria-labelledby="settings-section-heading">
         <a href="{{ route('profile.edit') }}" data-profile-nav class="settings-back text-link">← Tất cả cài đặt</a>

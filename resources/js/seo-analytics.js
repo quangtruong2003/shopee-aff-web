@@ -18,6 +18,7 @@ let preference = null;
 let activeId = null;
 let previousPage = null;
 let initialized = false;
+let settingsTrigger = null;
 
 function meta(name) {
     return document.querySelector('meta[name="' + name + '"]')?.content || '';
@@ -263,8 +264,10 @@ export function initAnalytics() {
         if (settings) {
             dismissed=false;
             if (dialog) {
+                settingsTrigger = settings;
                 dialog.querySelector('[data-analytics-toggle]').checked=preference==='granted';
                 dialog.querySelector('[data-analytics-status]').textContent=preference==='granted'?'Đang cho phép thống kê đến '+new Date(expiresAt*1000).toLocaleDateString('vi-VN'):preference==='denied'?'Đã từ chối thống kê.':'Chưa cấp quyền thống kê.';
+                dialog.toggleAttribute('data-scrollbar-gutter', window.innerWidth > document.documentElement.clientWidth);
                 if (!dialog.open) dialog.showModal();
             } else {
                 updateConsentPanel(true);
@@ -272,6 +275,7 @@ export function initAnalytics() {
             }
             return;
         }
+        if (dialog?.open && event.target === dialog) { dialog.close(); return; }
         if(event.target.closest('[data-analytics-dismiss]')) {dismissed=true;updateConsentPanel();document.querySelector('main')?.focus({preventScroll:true});return;}
         if(event.target.closest('[data-analytics-close]')) {dialog?.close();return;}
         const save=event.target.closest('[data-analytics-save]');
@@ -288,6 +292,12 @@ export function initAnalytics() {
         }
         syncAnalytics();
     });
+    document.addEventListener('close', (event) => {
+        if (event.target?.matches?.('[data-analytics-settings]')) {
+            if (settingsTrigger?.isConnected) settingsTrigger.focus({ preventScroll: true });
+            settingsTrigger = null;
+        }
+    }, true);
     window.addEventListener('pagehide', pauseAnalytics);
     window.addEventListener('pageshow', () => {
         preference = readPreference();
