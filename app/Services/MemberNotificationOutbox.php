@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\DeliverMemberNotificationJob;
 use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -14,6 +15,17 @@ class MemberNotificationOutbox
 {
     public const OPTIONAL = ['order' => 'orders', 'wallet' => 'wallet'];
 
+    public const CRITICAL_KINDS = [
+        'withdrawal_pending',
+        'withdrawal_paid',
+        'withdrawal_rejected',
+        'bank_changed',
+        'account_merged',
+        'email_verified',
+    ];
+
+    private const FORBIDDEN_PATTERN = '/[<>%]|https?:|\btg:|(?:t\.me|telegram\.me)\/|@[a-zA-Z0-9_]{3,}|\bwww\.|\b[a-z0-9-]+\.(?:com|vn|net|org|online|xyz|top|io|me|app|site|info|shop|click|ly|co|gg|cc|vip|link|ru|to|gl|be|sh|bit|pro|store|live|fun|icu|pw|tk|ml|ga|cf)\b|\botp\b|mật khẩu|password|(?:mất|thu hồi) tiền hoàn|phần trăm|tỷ lệ|hoa hồng|commission|clawback|cashback_rate/iu';
+
     public const TEMPLATES = [
         'order' => 'Đơn Shopee {code} đã được ghi nhận. Hoàn tiền dự kiến: {amount} đ. Xem đơn hàng trong ứng dụng.',
         'wallet' => 'Tiền hoàn đơn {code} đã về ví khả dụng: {amount} đ.',
@@ -23,7 +35,7 @@ class MemberNotificationOutbox
         'bank_changed' => 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.',
         'account_merged' => 'Đã hợp nhất tài khoản. Số dư và link cũ được giữ lại. Vui lòng mở lại ứng dụng.',
         'support_updated' => 'Yêu cầu hỗ trợ {code} đã được cập nhật. Mở mục hỗ trợ để xem phản hồi.',
-        'price_drop' => 'Sản phẩm yêu thích giảm giá xuống {amount} đ. Kiểm tra giá thực tế trên Shopee.',
+        'price_drop' => 'Sản phẩm yêu thích {product} giảm giá từ {old_amount} đ xuống {amount} đ. Kiểm tra giá thực tế trên Shopee.',
         'email_verified' => 'Email tài khoản đã được xác minh. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.',
     ];
 
@@ -43,8 +55,9 @@ class MemberNotificationOutbox
 
     public static function validTemplate(string $kind, string $body): bool
     {
+        $normalized = self::normalizeForFilter($body);
         if (! isset(self::TEMPLATES[$kind]) || mb_strlen(trim($body)) < 10 || mb_strlen($body) > 500
-            || preg_match('/[<>%]|https?:|(?:mất|thu hồi) tiền hoàn|phần trăm|tỷ lệ|hoa hồng|commission|clawback|cashback_rate/iu', $body)) {
+            || preg_match(self::FORBIDDEN_PATTERN, $normalized)) {
             return false;
         }
         preg_match_all('/\{[a-z_]+\}/', self::TEMPLATES[$kind], $expected);
@@ -53,6 +66,39 @@ class MemberNotificationOutbox
         sort($actual[0]);
 
         return $expected[0] === $actual[0] && ! preg_match('/[{}]/', preg_replace('/\{[a-z_]+\}/', '', $body));
+    }
+
+    public static function sanitizeProductName(mixed $raw): string
+    {
+        if (! is_string($raw)) {
+            return 'Sản phẩm Shopee';
+        }
+        $clean = strip_tags(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $clean = self::normalizeForFilter($clean);
+        $clean = preg_replace('/https?:\/\/\S+|\btg:\S*|(?:t\.me|telegram\.me)\/\S+|\bwww\.\S+/iu', '', $clean) ?? '';
+        $clean = preg_replace('/@[a-zA-Z0-9_]{3,}|\b[a-z0-9-]+\.(?:com|vn|net|org|online|xyz|top|io|me|app|site|info|shop|click|ly|co|gg|cc|vip|link|ru|to|gl|be|sh|bit|pro|store|live|fun|icu|pw|tk|ml|ga|cf)(?:\/\S*)?\b/iu', '', $clean) ?? '';
+        $clean = preg_replace('/[<>%{}]/u', '', $clean) ?? '';
+        $clean = trim(preg_replace('/\s+/u', ' ', $clean) ?? '');
+
+        return $clean !== '' ? mb_substr($clean, 0, 80) : 'Sản phẩm Shopee';
+    }
+
+    private static function normalizeForFilter(string $value): string
+    {
+        $normalized = class_exists(\Normalizer::class)
+            ? (\Normalizer::normalize($value, \Normalizer::FORM_KC) ?: $value)
+            : $value;
+
+        return strtr($normalized, [
+            '．' => '.',
+            '。' => '.',
+            '｡' => '.',
+            '／' => '/',
+            '⁄' => '/',
+            '＠' => '@',
+            '：' => ':',
+            '％' => '%',
+        ]);
     }
 
     public function preferences(User $user): array
@@ -77,13 +123,23 @@ class MemberNotificationOutbox
             }
             $vars['{amount}'] = number_format($data['amount'], 0, ',', '.');
         }
+        if (str_contains($template, '{old_amount}')) {
+            if (! is_int($data['old_amount'] ?? null) || $data['old_amount'] < 0) {
+                throw new \InvalidArgumentException('Invalid notification old_amount.');
+            }
+            $vars['{old_amount}'] = number_format($data['old_amount'], 0, ',', '.');
+        }
+        if (str_contains($template, '{product}')) {
+            $vars['{product}'] = self::sanitizeProductName($data['product'] ?? null);
+        }
         $body = strtr($template, $vars);
         $p = $this->preferences($user);
         $optional = self::OPTIONAL[$kind] ?? null;
         $status = $optional && (! $p[$optional] || ! TelegramRuntime::enabled('order_notifications_enabled')) ? 'suppressed' : 'queued';
         $key = hash('sha256', $kind.':'.$event.':'.$user->id);
+        $notificationId = null;
         try {
-            DB::table('member_notifications')->insert([
+            $notificationId = (int) DB::table('member_notifications')->insertGetId([
                 'user_id' => $user->id, 'event_key' => $key,
                 'kind' => $kind, 'body' => $body, 'context_id' => $contextId, 'telegram_id' => $user->telegram_id, 'status' => $status,
                 'next_attempt_at' => now(), 'created_at' => now(), 'updated_at' => now(),
@@ -92,6 +148,11 @@ class MemberNotificationOutbox
             if (! DB::table('member_notifications')->where('event_key', $key)->exists()) {
                 throw $e;
             }
+        }
+
+        if ($notificationId !== null && $status === 'queued' && config('queue.default') !== 'sync') {
+            $queue = in_array($kind, self::CRITICAL_KINDS, true) ? 'critical' : 'notifications';
+            DeliverMemberNotificationJob::dispatch($notificationId, $queue)->afterCommit();
         }
     }
 
@@ -103,19 +164,51 @@ class MemberNotificationOutbox
         if (! TelegramRuntime::enabled('outbox_enabled')) {
             return;
         }
-        $ids = DB::table('member_notifications')->where('status', 'queued')->where('next_attempt_at', '<=', now())
-            ->orderByRaw("CASE WHEN kind IN ('withdrawal_pending','withdrawal_paid','withdrawal_rejected','bank_changed','account_merged','email_verified') THEN 0 ELSE 1 END")
-            ->orderBy('id')->limit(min(30, max(1, $limit)))->pluck('id');
+        $max = min(30, max(1, $limit));
+        $now = now();
+        $criticalIds = DB::table('member_notifications')->where('status', 'queued')->where('next_attempt_at', '<=', $now)
+            ->whereIn('kind', self::CRITICAL_KINDS)->orderBy('id')->limit($max)->pluck('id');
+        $remaining = $max - $criticalIds->count();
+        $otherIds = $remaining > 0
+            ? DB::table('member_notifications')->where('status', 'queued')->where('next_attempt_at', '<=', $now)
+                ->whereNotIn('kind', self::CRITICAL_KINDS)->orderBy('id')->limit($remaining)->pluck('id')
+            : collect();
+        $ids = $criticalIds->concat($otherIds);
+        if ($ids->isEmpty()) {
+            return;
+        }
+        $botToken = AppSetting::current(true)->effectiveTelegramBotToken();
         $deadline = microtime(true) + 35;
         foreach ($ids as $id) {
             if (microtime(true) >= $deadline) {
                 break;
             }
-            $this->deliver((int) $id);
+            $this->deliver((int) $id, $botToken);
         }
     }
 
-    public function deliver(int $id): void
+    public function pruneOld(int $days = 90): int
+    {
+        $cutoff = now()->subDays(max(7, $days));
+        $deleted = 0;
+        foreach (['delivered', 'email_delivered', 'suppressed', 'failed'] as $status) {
+            for ($chunk = 0; $chunk < 20; $chunk++) {
+                $removed = DB::table('member_notifications')
+                    ->where('status', $status)
+                    ->where('updated_at', '<=', $cutoff)
+                    ->limit(5000)
+                    ->delete();
+                $deleted += $removed;
+                if ($removed < 5000) {
+                    break;
+                }
+            }
+        }
+
+        return $deleted;
+    }
+
+    public function deliver(int $id, ?string $botToken = null): void
     {
         if (! TelegramRuntime::enabled('outbox_enabled')) {
             return;
@@ -157,7 +250,7 @@ class MemberNotificationOutbox
 
             return;
         }
-        $token = AppSetting::current(true)->effectiveTelegramBotToken();
+        $token = $botToken ?? AppSetting::current(true)->effectiveTelegramBotToken();
         if (! $row->telegram_id || $p['telegram_blocked'] || $token === '') {
             $this->fallback($id, $user, $row->body);
 

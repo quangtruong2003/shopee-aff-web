@@ -23,11 +23,22 @@ class ShoppingPriceAlerts
             return;
         }
 
-        $favorites = DB::table('shopping_favorites as f')->join('users as u', 'u.id', '=', 'f.user_id')
-            ->where('f.price_alert_enabled', true)->where('f.country', 'vn')->whereNotNull('u.telegram_id')
-            ->where(fn ($q) => $q->whereNull('f.price_checked_at')->orWhere('f.price_checked_at', '<=', now()->subHour()))
-            ->orderBy('f.price_checked_at')->orderBy('f.id')->limit(10)
+        $unchecked = DB::table('shopping_favorites as f')->join('users as u', 'u.id', '=', 'f.user_id')
+            ->where('f.price_alert_enabled', true)->where('f.country', 'vn')->whereNotNull('u.telegram_id')->whereNull('u.merged_into_user_id')
+            ->whereNull('f.price_checked_at')
+            ->orderBy('f.id')->limit(10)
             ->get(['f.*', 'u.telegram_id']);
+
+        $remaining = 10 - $unchecked->count();
+        $stale = $remaining > 0
+            ? DB::table('shopping_favorites as f')->join('users as u', 'u.id', '=', 'f.user_id')
+                ->where('f.price_alert_enabled', true)->where('f.country', 'vn')->whereNotNull('u.telegram_id')->whereNull('u.merged_into_user_id')
+                ->where('f.price_checked_at', '<=', now()->subHour())
+                ->orderBy('f.price_checked_at')->orderBy('f.id')->limit($remaining)
+                ->get(['f.*', 'u.telegram_id'])
+            : collect();
+
+        $favorites = $unchecked->concat($stale);
         $deadline = microtime(true) + 40;
         foreach ($favorites as $favorite) {
             if (microtime(true) > $deadline) {
@@ -58,7 +69,8 @@ class ShoppingPriceAlerts
             || AddLiveTagClient::isStaleProduct($product) || ! empty($result['warning']) || ! empty($product['warning'])) {
             return;
         }
-        $changed = DB::transaction(function () use ($query, $favorite, $price, $user): bool {
+        $productName = (string) ($product['product_name'] ?? 'Sản phẩm Shopee');
+        $changed = DB::transaction(function () use ($query, $favorite, $price, $user, $productName): bool {
             $row = (clone $query)->lockForUpdate()->first();
             if ($row === null || $row->price_checked_at === null || $row->last_price_vnd != $favorite->last_price_vnd) {
                 return false;
@@ -68,7 +80,17 @@ class ShoppingPriceAlerts
             // First observation establishes a baseline; only subsequent decreases notify.
             $drop = $row->last_price_vnd !== null && $price < (int) $row->last_price_vnd;
             if ($drop && MemberNotificationOutbox::configured()) {
-                app(MemberNotificationOutbox::class)->emit($user, 'price_drop', $row->id.':'.$row->price_checked_at, ['amount' => $price], (int) $row->id);
+                app(MemberNotificationOutbox::class)->emit(
+                    $user,
+                    'price_drop',
+                    $row->id.':'.$row->price_checked_at,
+                    [
+                        'amount' => $price,
+                        'old_amount' => (int) $row->last_price_vnd,
+                        'product' => $productName,
+                    ],
+                    (int) $row->id,
+                );
             }
 
             return $drop;

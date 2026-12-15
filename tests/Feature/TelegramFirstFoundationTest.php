@@ -29,6 +29,7 @@ class TelegramFirstFoundationTest extends TestCase
             'app.url' => 'https://cashback.example.test',
         ]);
         AppSetting::clearCache();
+        Http::preventStrayRequests();
         Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
     }
 
@@ -46,7 +47,8 @@ class TelegramFirstFoundationTest extends TestCase
         $this->assertStringNotContainsString('/start', $row->payload);
         Http::assertNothingSent();
 
-        $job = Queue::connection('database')->pop();
+        $this->assertDatabaseHas('jobs', ['queue' => 'interactions']);
+        $job = Queue::connection('database')->pop('interactions');
         $this->assertNotNull($job);
         $job->fire();
         $job->delete();

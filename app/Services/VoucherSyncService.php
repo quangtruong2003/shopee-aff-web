@@ -9,6 +9,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -17,6 +18,8 @@ class VoucherSyncService
     public const AT_URL = 'https://api.accesstrade.vn/v1/offers_informations';
 
     public const ALT_URL = 'https://addlivetag.com/api/voucher_json.php';
+
+    public const AUTH_COOLDOWN_SECONDS = 3600;
 
     public function enabledSources(): array
     {
@@ -30,6 +33,18 @@ class VoucherSyncService
     {
         $results = [];
         foreach ($this->enabledSources() as $source) {
+            $cooldownKey = $this->authCooldownKey($source);
+            if ($cooldownKey !== null && Cache::has($cooldownKey)) {
+                $results[$source] = [
+                    'ok' => true,
+                    'count' => 0,
+                    'skipped' => true,
+                    'reason' => 'auth_cooldown',
+                ];
+
+                continue;
+            }
+
             try {
                 $results[$source] = Cache::lock('vouchers.sync.'.$source, 900)->get(function () use ($source): array {
                     $items = $source === 'accesstrade' ? $this->accessTrade() : $this->addLiveTag();
@@ -40,6 +55,18 @@ class VoucherSyncService
 
                     return ['ok' => true, 'count' => count($items)];
                 }) ?: ['ok' => false, 'error' => 'Đang có tiến trình đồng bộ.'];
+            } catch (RequestException $exception) {
+                $status = $exception->response->status();
+                if ($cooldownKey !== null && in_array($status, [401, 403], true)) {
+                    Cache::put($cooldownKey, true, now()->addSeconds(self::AUTH_COOLDOWN_SECONDS));
+                    Log::warning('Voucher source authentication failed; entering cooldown.', [
+                        'source' => $source,
+                        'status' => $status,
+                        'cooldown_seconds' => self::AUTH_COOLDOWN_SECONDS,
+                    ]);
+                }
+                // Never expose provider bodies or credential-bearing request exceptions.
+                $results[$source] = ['ok' => false, 'error' => 'Không lấy được dữ liệu hợp lệ; giữ bản đồng bộ trước.'];
             } catch (Throwable) {
                 // Never expose provider bodies or credential-bearing request exceptions.
                 $results[$source] = ['ok' => false, 'error' => 'Không lấy được dữ liệu hợp lệ; giữ bản đồng bộ trước.'];
@@ -47,6 +74,20 @@ class VoucherSyncService
         }
 
         return $results;
+    }
+
+    private function authCooldownKey(string $source): ?string
+    {
+        if ($source !== 'accesstrade') {
+            return null;
+        }
+
+        $token = $this->token();
+        if ($token === '') {
+            return null;
+        }
+
+        return 'vouchers.auth_cooldown.'.$source.'.'.hash('sha256', $token);
     }
 
     private function token(): string

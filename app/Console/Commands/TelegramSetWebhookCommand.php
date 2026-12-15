@@ -64,6 +64,27 @@ class TelegramSetWebhookCommand extends Command
             return self::FAILURE;
         }
 
+        $lockPath = storage_path('app/private/telegram-poll.lock');
+        $lockDir = dirname($lockPath);
+        if (! is_dir($lockDir)) {
+            @mkdir($lockDir, 0700, true);
+        }
+        if (is_file($lockPath)) {
+            $lock = @fopen($lockPath, 'c');
+            if ($lock !== false) {
+                $acquired = flock($lock, LOCK_EX | LOCK_NB);
+                if ($acquired) {
+                    flock($lock, LOCK_UN);
+                }
+                fclose($lock);
+                if (! $acquired) {
+                    $this->error('Tiến trình telegram:poll đang chạy và giữ khóa. Hãy dừng polling trước khi đăng ký webhook.');
+
+                    return self::FAILURE;
+                }
+            }
+        }
+
         $response = $botService->setWebhook(
             url: $webhookUrl,
             secretToken: $secret,

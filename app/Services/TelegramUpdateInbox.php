@@ -19,8 +19,10 @@ class TelegramUpdateInbox
         // A queued event older than Telegram's delivery window is stale.
         DB::table('telegram_updates')->where('status', 'queued')->where('created_at', '<=', now()->subHours(24))
             ->update(['status' => 'discarded', 'payload' => null, 'updated_at' => now()]);
-        DB::table('telegram_updates')->whereIn('status', ['processed', 'failed', 'discarded', 'uncertain'])
-            ->where('updated_at', '<=', now()->subDays(30))->delete();
+        $cutoff = now()->subDays(30);
+        foreach (['processed', 'failed', 'discarded', 'uncertain'] as $status) {
+            DB::table('telegram_updates')->where('status', $status)->where('updated_at', '<=', $cutoff)->delete();
+        }
         DB::table('telegram_mini_app_launches')->where('expires_at', '<=', now()->subMinutes(10))->delete();
         // Merge confirmation references a Mini App session for ten minutes.
         DB::table('telegram_mini_app_sessions')->where('expires_at', '<=', now()->subDays(7))->delete();
@@ -59,7 +61,7 @@ class TelegramUpdateInbox
 
             $id = DB::table('telegram_updates')->where('bot_key', $key)->where('update_id', $updateId)->value('id');
             if ($connection !== 'sync') {
-                Queue::connection('database')->push(new ProcessTelegramUpdate((int) $id));
+                Queue::connection('database')->pushOn('interactions', new ProcessTelegramUpdate((int) $id));
             }
 
             return (int) $id;

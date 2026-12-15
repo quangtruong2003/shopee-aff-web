@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\ShoppingService;
+use App\Services\TelegramShoppingBulk;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -24,11 +25,27 @@ class ShoppingController extends Controller
     public function bulk(Request $request): JsonResponse
     {
         abort_unless($this->shopping->bulkEnabled(), 503, 'Đổi nhiều link đang tạm tắt.');
-        $data = $request->validate(['inputs' => ['required', 'array', 'list', 'min:1', 'max:10'], 'inputs.*' => ['required', 'string', 'max:2048']]);
+        $rawList = $request->has('inputs')
+            ? $request->input('inputs')
+            : ($request->has('urls')
+                ? $request->input('urls')
+                : ($request->has('url') ? [$request->input('url')] : null));
+
+        $validated = validator(
+            ['urls' => $rawList],
+            ['urls' => ['required', 'array', 'list', 'min:1', 'max:10'], 'urls.*' => ['required', 'string', 'max:2048']],
+        )->validate();
+
         $user = $this->user($request);
         $this->shopping->requireTerms($user);
         $items = [];
-        foreach ($data['inputs'] as $input) {
+        $deadline = microtime(true) + 25.0;
+        $truncated = false;
+        foreach ($validated['urls'] as $input) {
+            if (connection_aborted() !== 0 || microtime(true) >= $deadline) {
+                $truncated = true;
+                break;
+            }
             try {
                 $items[] = ['ok' => true, 'result' => $this->shopping->convert($user, $input, $this->source($request))];
             } catch (ValidationException $e) {
@@ -41,7 +58,15 @@ class ShoppingController extends Controller
             }
         }
 
-        return $this->json(['items' => $items]);
+        return $this->json(['items' => $items, 'truncated' => $truncated]);
+    }
+
+    public function cancelBulk(Request $request, string $batchId): JsonResponse
+    {
+        abort_unless($this->shopping->bulkEnabled(), 503, 'Đổi nhiều link đang tạm tắt.');
+        $cancelled = app(TelegramShoppingBulk::class)->cancelBatch($this->user($request), $batchId);
+
+        return $this->json(['batch_id' => $batchId, 'cancelled' => $cancelled]);
     }
 
     public function history(Request $request): JsonResponse
@@ -107,7 +132,12 @@ class ShoppingController extends Controller
 
     private function user(Request $request): User
     {
-        return $request->attributes->get('telegram_mini_user') ?? $request->user();
+        $identity = $request->attributes->get('telegram_mini_user') ?? $request->user();
+        abort_unless($identity instanceof User, 401);
+        $user = User::query()->whereKey($identity->id)->whereNull('merged_into_user_id')->first();
+        abort_if($user === null, 401, 'Phiên không còn hợp lệ.');
+
+        return $user;
     }
 
     private function source(Request $request): string

@@ -38,5 +38,9 @@ Schedule::call(fn () => app(TelegramShoppingBulk::class)->prune())->name('telegr
 Schedule::call(fn () => app(ShoppingPriceAlerts::class)->check())->name('shopping-price-alerts')->everyTenMinutes()->withoutOverlapping(10)->when(fn (): bool => TelegramRuntime::enabled('price_alerts_enabled'));
 
 Schedule::call(fn () => app(MemberNotificationOutbox::class)->drain())->name('member-notification-outbox')->everyMinute()->withoutOverlapping(2);
+Schedule::call(fn () => app(MemberNotificationOutbox::class)->pruneOld())->name('member-notification-prune')->dailyAt('03:40')->timezone('Asia/Ho_Chi_Minh')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(TelegramUpdateInbox::class)->recover())->name('telegram-inbox-recovery')->everyFiveMinutes()->withoutOverlapping(5);
+
+Schedule::command('cache:prune-expired')->hourly()->withoutOverlapping(10);
+Schedule::command('session:garbage-collect')->hourly()->withoutOverlapping(10);

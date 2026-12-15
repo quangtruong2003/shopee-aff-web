@@ -165,7 +165,9 @@ class ShoppingService
         $slice = $items->forPage($page, 15)->map(fn ($item) => [
             'id' => (string) $item['id'], 'code' => (string) $item['code'], 'title' => $item['title'],
             'description' => $item['description'], 'status' => $item['status'], 'stale' => $item['stale'],
-            'ends_at' => $item['ends_at'], 'category' => $item['category'],
+            'ends_at' => $item['ends_at'],
+            'ends_at_iso' => is_int($item['ends_at']) ? Carbon::createFromTimestamp($item['ends_at'], 'UTC')->toIso8601String() : null,
+            'category' => $item['category'],
         ])->values();
 
         return ['items' => $slice, 'has_more' => $items->count() > $page * 15, 'available' => $snapshot['sources'] !== []];

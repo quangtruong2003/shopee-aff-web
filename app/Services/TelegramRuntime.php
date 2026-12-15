@@ -7,7 +7,24 @@ use Illuminate\Support\Facades\DB;
 
 class TelegramRuntime
 {
-    public const FLAGS = ['mini_app_enabled', 'shopping_bulk_enabled', 'financial_writes_enabled', 'account_merge_enabled', 'price_alerts_enabled', 'order_notifications_enabled', 'outbox_enabled'];
+    public const QUEUE_CRITICAL = 'critical';
+
+    public const QUEUE_INTERACTIONS = 'interactions';
+
+    public const QUEUE_NOTIFICATIONS = 'notifications';
+
+    public const QUEUE_BULK = 'bulk';
+
+    public const FLAGS = [
+        'mini_app_enabled',
+        'shopping_bulk_enabled',
+        'financial_writes_enabled',
+        'withdrawals_enabled',
+        'account_merge_enabled',
+        'price_alerts_enabled',
+        'order_notifications_enabled',
+        'outbox_enabled',
+    ];
 
     public static function enabled(string $flag): bool
     {
@@ -24,7 +41,13 @@ class TelegramRuntime
 
     public static function withdrawalAvailable(): bool
     {
-        return ! self::emailRequired() || self::enabled('financial_writes_enabled');
+        return self::enabled('withdrawals_enabled')
+            && (! self::emailRequired() || SecurityEmailDelivery::transportAvailable());
+    }
+
+    public static function miniAppPayoutAvailable(): bool
+    {
+        return self::enabled('financial_writes_enabled') && self::withdrawalAvailable();
     }
 
     public static function pause(User $admin, string $flag, bool $paused, string $reason): void

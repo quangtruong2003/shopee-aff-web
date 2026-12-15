@@ -28,7 +28,9 @@ class SendTelegramMessageJob implements ShouldBeEncrypted, ShouldQueue
         public string $htmlMessage,
         public ?array $inlineKeyboard = null,
         public bool $disableWebPagePreview = true,
-    ) {}
+    ) {
+        $this->onQueue('notifications');
+    }
 
     public function handle(): void
     {

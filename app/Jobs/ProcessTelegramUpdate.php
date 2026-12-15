@@ -14,13 +14,14 @@ class ProcessTelegramUpdate implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    public int $tries = 1;
 
     public int $timeout = 80;
 
-    public array $backoff = [5, 20];
-
-    public function __construct(public int $inboxId) {}
+    public function __construct(public int $inboxId)
+    {
+        $this->onQueue('interactions');
+    }
 
     public function handle(TelegramBotService $bot): void
     {

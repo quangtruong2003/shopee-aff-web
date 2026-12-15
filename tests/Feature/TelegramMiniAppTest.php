@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AppSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class TelegramMiniAppTest extends TestCase
@@ -18,6 +19,7 @@ class TelegramMiniAppTest extends TestCase
         parent::setUp();
         config(['services.telegram.bot_token' => self::TOKEN, 'services.telegram.mini_app_enabled' => true]);
         AppSetting::clearCache();
+        Http::preventStrayRequests();
     }
 
     public function test_launch_reuses_existing_identity_without_granting_web_or_admin_auth(): void

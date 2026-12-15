@@ -191,6 +191,8 @@ class MemberOperationsTest extends TestCase
         TelegramRuntime::pause($admin, 'account_merge_enabled', false, 'Không bật ngoài rollout');
         $this->assertFalse(TelegramRuntime::enabled('account_merge_enabled'));
         TelegramRuntime::pause($admin, 'financial_writes_enabled', true, 'Tạm dừng nghiệp vụ');
+        $this->assertFalse(TelegramRuntime::miniAppPayoutAvailable());
+        TelegramRuntime::pause($admin, 'withdrawals_enabled', true, 'Tạm dừng rút tiền toàn hệ thống');
         try {
             app(WalletService::class)->createWithdrawal($user, 50000);
             $this->fail('Withdrawal accepted during maintenance.');
@@ -198,7 +200,7 @@ class MemberOperationsTest extends TestCase
             $this->assertStringContainsString('bảo trì', $e->getMessage());
         }
         $this->assertDatabaseCount('withdrawals', 0);
-        $this->assertDatabaseCount('telegram_operations_audit', 4);
+        $this->assertDatabaseCount('telegram_operations_audit', 5);
     }
 
     public function test_support_evidence_encrypted_and_owner_scoped_without_financial_mutation(): void

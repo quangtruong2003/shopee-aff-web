@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Schema;
 
 class TelegramReadinessCommand extends Command
 {
-    protected $signature = 'telegram:readiness {--strict : Exit nonzero for missing production prerequisites}';
+    protected $signature = 'telegram:readiness
+        {--strict : Exit nonzero for missing dark-launch production prerequisites}
+        {--cutover : Also require live Telegram First financial writes to be configured and active}';
 
     protected $description = 'Read-only Telegram First operational preflight (no secrets or member records)';
 
@@ -22,6 +24,7 @@ class TelegramReadinessCommand extends Command
         $mailer = config('mail.mailers.'.config('mail.default').'.transport');
         $queue = config('queue.default');
         $mismatches = $ledger->mismatchedCount();
+
         $checks = [
             'https_origin' => str_starts_with((string) config('app.url'), 'https://'),
             'bot_configured' => $settings->effectiveTelegramBotToken() !== '' && filled($settings->effectiveTelegramBotUsername()),
@@ -32,10 +35,21 @@ class TelegramReadinessCommand extends Command
             'shared_cache' => config('cache.default') === 'database' || config('cache.default') === 'redis',
             'ledger_totals_match' => $mismatches === 0,
             'email_payout_policy' => TelegramRuntime::emailRequired(),
-            'financial_rollout_configured' => (bool) config('services.telegram.financial_writes_enabled'),
         ];
+
+        $financialConfigured = (bool) config('services.telegram.financial_writes_enabled');
+        $financialActive = Schema::hasTable('telegram_runtime_flags')
+            ? TelegramRuntime::enabled('financial_writes_enabled')
+            : $financialConfigured;
+
+        $cutoverChecks = [
+            'financial_rollout_configured' => $financialConfigured,
+            'financial_writes_active' => $financialActive,
+        ];
+
         $this->line(json_encode([
             'checks' => $checks,
+            'cutover_checks' => $cutoverChecks,
             'ledger_mismatches' => $mismatches,
             'queue_pending' => DB::table('jobs')->count(),
             'queue_failed' => DB::table('failed_jobs')->count(),
@@ -43,6 +57,9 @@ class TelegramReadinessCommand extends Command
             'limits' => 'Configuration and aggregate checks only; actual email delivery, device tests, restore and external latency require separate evidence.',
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 
-        return $this->option('strict') && in_array(false, $checks, true) ? self::FAILURE : self::SUCCESS;
+        $strictFailed = ($this->option('strict') || $this->option('cutover')) && in_array(false, $checks, true);
+        $cutoverFailed = $this->option('cutover') && in_array(false, $cutoverChecks, true);
+
+        return ($strictFailed || $cutoverFailed) ? self::FAILURE : self::SUCCESS;
     }
 }

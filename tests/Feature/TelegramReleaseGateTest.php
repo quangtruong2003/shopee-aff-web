@@ -55,7 +55,7 @@ class TelegramReleaseGateTest extends TestCase
 
     public function test_production_ledger_mismatch_and_missing_email_proof_are_rejected(): void
     {
-        config(['services.telegram.financial_writes_enabled' => true]);
+        config(['services.telegram.financial_writes_enabled' => true, 'mail.default' => 'smtp']);
         AppSetting::current()->update(['bank_cooldown_hours' => 0, 'first_withdrawal_min_vnd' => 50000, 'withdrawal_fee_vnd' => 1000]);
         $member = User::factory()->acceptedTerms()->create(['telegram_id' => 991002, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'FIXTURE']);
         $wallet = app(WalletService::class);
@@ -91,7 +91,7 @@ class TelegramReleaseGateTest extends TestCase
 
     public function test_production_policy_accepts_only_bound_email_otp_and_holds_once(): void
     {
-        config(['services.telegram.bot_token' => '123456:release-fixture', 'services.telegram.financial_writes_enabled' => true, 'services.telegram.mini_app_enabled' => true, 'services.telegram.outbox_enabled' => true]);
+        config(['services.telegram.bot_token' => '123456:release-fixture', 'services.telegram.financial_writes_enabled' => true, 'services.telegram.mini_app_enabled' => true, 'services.telegram.outbox_enabled' => true, 'mail.default' => 'smtp']);
         AppSetting::current()->update(['bank_cooldown_hours' => 0, 'first_withdrawal_min_vnd' => 50000, 'withdrawal_fee_vnd' => 1000]);
         $member = User::factory()->acceptedTerms()->create(['telegram_id' => 991004, 'bank_code' => 'VCB', 'bank_account_number' => '1234567890', 'bank_account_name' => 'FIXTURE']);
         app(WalletService::class)->recordLedgerEntry($member, 'admin_adjust', 'available', 100000);
@@ -139,7 +139,8 @@ class TelegramReleaseGateTest extends TestCase
         app(TelegramShoppingBulk::class)->prune();
         $this->assertDatabaseHas('telegram_updates', ['id' => $update, 'status' => 'uncertain', 'payload' => null]);
         $this->assertDatabaseHas('telegram_shopping_items', ['id' => $shopping, 'status' => 'uncertain', 'input' => null]);
-        Http::fake();
+        Http::preventStrayRequests();
+        Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true])]);
         (new ProcessTelegramUpdate($update))->handle(app(TelegramBotService::class));
         (new ConvertTelegramShoppingItem($shopping))->handle(app(ShoppingService::class), app(TelegramBotService::class));
         Http::assertNothingSent();
@@ -178,15 +179,23 @@ class TelegramReleaseGateTest extends TestCase
 
     public function test_polling_lock_blocks_second_worker_before_api_request(): void
     {
-        $lock = fopen(storage_path('app/private/telegram-poll.lock'), 'c');
+        $lockPath = storage_path('app/private/telegram-poll.lock');
+        $lockDir = dirname($lockPath);
+        if (! is_dir($lockDir)) {
+            mkdir($lockDir, 0755, true);
+        }
+        $lock = fopen($lockPath, 'c');
         $this->assertIsResource($lock);
         try {
             $this->assertTrue(flock($lock, LOCK_EX | LOCK_NB));
-            Http::fake();
+            Http::preventStrayRequests();
+            Http::fake(['https://api.telegram.org/*' => Http::response(['ok' => true])]);
             $this->artisan('telegram:poll', ['--once' => true])->expectsOutput('Một tiến trình polling đang hoạt động.')->assertExitCode(1);
             Http::assertNothingSent();
         } finally {
+            flock($lock, LOCK_UN);
             fclose($lock);
+            @unlink($lockPath);
         }
     }
 }

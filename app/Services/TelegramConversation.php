@@ -72,6 +72,8 @@ class TelegramConversation
 
             $bot->answerCallbackQuery($callbackId);
             $this->render($bot, $chatId, $user->fresh(), $state, $screen);
+        }, static function () use ($bot, $callbackId): void {
+            $bot->answerCallbackQuery($callbackId, 'Đang xử lý thao tác trước, vui lòng thử lại sau vài giây.');
         });
     }
 
@@ -80,12 +82,15 @@ class TelegramConversation
         return DB::table('telegram_conversations')->where('telegram_id', $user->telegram_id)->where('user_id', $user->id)->first();
     }
 
-    private function locked(int|string $chatId, callable $callback): void
+    private function locked(int|string $chatId, callable $callback, ?callable $onTimeout = null): void
     {
         try {
             Cache::lock('telegram:conversation:'.$chatId, 30)->block(3, $callback);
         } catch (LockTimeoutException) {
             // Another menu action is in progress; no stale action is applied.
+            if ($onTimeout !== null) {
+                $onTimeout();
+            }
         }
     }
 
@@ -101,10 +106,15 @@ class TelegramConversation
         $version = bin2hex(random_bytes(8));
         $button = static fn (string $text, string $target): array => ['text' => $text, 'callback_data' => 'tf:'.$version.':'.$target];
         $app = fn (string $text, string $tab): array => ['text' => $text, 'web_app' => ['url' => $this->url($tab)]];
-        $user = app(WalletHistoryService::class)->balanceSnapshot($user);
-        $balance = number_format((int) $user->available_balance, 0, ',', '.').' đ';
-        $pending = number_format((int) $user->pending_balance, 0, ',', '.').' đ';
-        $held = number_format((int) $user->held_balance, 0, ',', '.').' đ';
+        $balance = '0 đ';
+        $pending = '0 đ';
+        $held = '0 đ';
+        if (in_array($screen, ['home', 'wallet'], true)) {
+            $user = app(WalletHistoryService::class)->balanceSnapshot($user);
+            $balance = number_format((int) $user->available_balance, 0, ',', '.').' đ';
+            $pending = number_format((int) $user->pending_balance, 0, ',', '.').' đ';
+            $held = number_format((int) $user->held_balance, 0, ',', '.').' đ';
+        }
         $name = htmlspecialchars($user->name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $brand = htmlspecialchars(AppSetting::current()->brand_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
@@ -156,7 +166,7 @@ class TelegramConversation
             if ($actionLabel !== null) {
                 $keyboard[] = [$button($actionLabel, 'run_'.$screen)];
             }
-            $keyboard[] = [$button('Quay lại', 'home'), $button('Hủy', 'home')];
+            $keyboard[] = [$button('Quay lại trang chính', 'home')];
         }
 
         $oldId = $state?->message_id ? (int) $state->message_id : null;

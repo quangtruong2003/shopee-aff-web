@@ -7,6 +7,7 @@ use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\ShoppingService;
 use App\Services\TelegramBotService;
+use App\Services\TelegramShoppingBulk;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Crypt;
@@ -24,7 +25,10 @@ class ConvertTelegramShoppingItem implements ShouldQueue
 
     public int $timeout = 80;
 
-    public function __construct(public int $itemId) {}
+    public function __construct(public int $itemId)
+    {
+        $this->onQueue('bulk');
+    }
 
     public function handle(ShoppingService $shopping, TelegramBotService $bot): void
     {
@@ -43,28 +47,67 @@ class ConvertTelegramShoppingItem implements ShouldQueue
             return;
         }
 
+        $bulk = app(TelegramShoppingBulk::class);
+        $progressMessageId = $bulk->progressMessageId((string) $item->batch_id);
         $prefix = '<b>Link '.$item->position.'/'.$item->total.'</b>';
+
         try {
             $result = $shopping->convertRaw($user, Crypt::decryptString($item->input), ConvertedLink::SOURCE_TELEGRAM);
             $finished = (clone $query)->where('status', 'processing')->update(['status' => 'done', 'input' => null, 'updated_at' => now()]);
             if ($finished === 1 && User::query()->whereKey($user->id)->where('telegram_id', $item->telegram_id)->exists()) {
                 try {
-                    $bot->sendShoppingResult($item->telegram_id, $result, 'Link '.$item->position.'/'.$item->total);
+                    if ($progressMessageId !== null) {
+                        $bulk->recordItemOutcome((string) $item->batch_id, (int) $item->position, [
+                            'item_id' => (int) $item->id,
+                            'status' => 'done',
+                            'title' => (string) ($result['product_name'] ?: 'Sản phẩm Shopee'),
+                            'affiliate_link' => (string) $result['affiliate_link'],
+                        ]);
+                        $bot->renderBulkProgress($item->telegram_id, (string) $item->batch_id, $progressMessageId);
+                    } else {
+                        $bot->sendShoppingResult($item->telegram_id, $result, 'Link '.$item->position.'/'.$item->total);
+                    }
                 } catch (Throwable $exception) {
                     Log::warning('Telegram shopping delivery uncertain', ['item_id' => $this->itemId, 'exception_class' => $exception::class]);
                 }
             }
-        } catch (ShopeeLinkException|ValidationException|HttpException $exception) {
+        } catch (ShopeeLinkException|ValidationException|HttpException) {
             $retry = $item->attempts < 3;
             (clone $query)->where('status', 'processing')->update(['status' => 'failed', 'input' => $retry ? $item->input : null, 'updated_at' => now()]);
-            $this->notify($bot, $item->telegram_id, $prefix.' · Không đổi được link. Kiểm tra đường dẫn hoặc thử lại sau.',
-                $retry ? [[['text' => 'Thử lại link này', 'callback_data' => 'shop:retry:'.$item->id]]] : []);
+            if ($progressMessageId !== null) {
+                $bulk->recordItemOutcome((string) $item->batch_id, (int) $item->position, [
+                    'item_id' => (int) $item->id,
+                    'status' => 'failed',
+                    'can_retry' => $retry,
+                ]);
+                try {
+                    $bot->renderBulkProgress($item->telegram_id, (string) $item->batch_id, $progressMessageId);
+                } catch (Throwable $exception) {
+                    Log::warning('Telegram shopping delivery uncertain', ['item_id' => $this->itemId, 'exception_class' => $exception::class]);
+                }
+            } else {
+                $this->notify($bot, $item->telegram_id, $prefix.' · Không đổi được link. Kiểm tra đường dẫn hoặc thử lại sau.',
+                    $retry ? [[['text' => 'Thử lại link này', 'callback_data' => 'shop:retry:'.$item->id]]] : []);
+            }
         } catch (Throwable $exception) {
             // Unknown failures may have persisted the conversion: do not blindly
             // retry, and direct the member to the canonical link history.
             (clone $query)->where('status', 'processing')->update(['status' => 'uncertain', 'input' => null, 'updated_at' => now()]);
             Log::warning('Telegram shopping item interrupted', ['item_id' => $item->id, 'exception_class' => $exception::class]);
-            $this->notify($bot, $item->telegram_id, $prefix.' · Chưa xác nhận được kết quả. Kiểm tra /lichsu trước khi thử lại.', []);
+            if ($progressMessageId !== null) {
+                $bulk->recordItemOutcome((string) $item->batch_id, (int) $item->position, [
+                    'item_id' => (int) $item->id,
+                    'status' => 'uncertain',
+                    'can_retry' => false,
+                ]);
+                try {
+                    $bot->renderBulkProgress($item->telegram_id, (string) $item->batch_id, $progressMessageId);
+                } catch (Throwable) {
+                    // Best-effort progress edit.
+                }
+            } else {
+                $this->notify($bot, $item->telegram_id, $prefix.' · Chưa xác nhận được kết quả. Kiểm tra /lichsu trước khi thử lại.', []);
+            }
         }
     }
 

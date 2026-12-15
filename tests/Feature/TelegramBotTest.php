@@ -364,9 +364,13 @@ class TelegramBotTest extends TestCase
 
         $sent = $this->recordedSendMessages();
         $this->assertCount(1, $sent);
+        $this->assertStringContainsString('Đang xử lý link Shopee', $sent[0]['text']);
+
+        $edited = $this->recordedEditMessages();
+        $this->assertCount(1, $edited);
 
         // Must show clean human-friendly product title, private rate, checkout reminder, and NOT expose raw an_redir or robotic Shop/Item IDs
-        $messageText = $sent[0]['text'];
+        $messageText = $edited[0]['text'];
         $this->assertStringContainsString('Ao Thun Cotton', $messageText);
         $this->assertStringNotContainsString('Shop ID:', $messageText);
         $this->assertStringNotContainsString('Item ID:', $messageText);
@@ -376,7 +380,7 @@ class TelegramBotTest extends TestCase
         $this->assertStringNotContainsString($converted->affiliate_link, $messageText);
 
         // Must have exact 2-row inline buttons
-        $keyboard = $sent[0]['reply_markup']['inline_keyboard'] ?? [];
+        $keyboard = $edited[0]['reply_markup']['inline_keyboard'] ?? [];
         $this->assertCount(2, $keyboard);
         $this->assertSame('🛒 Mở Shopee mua ngay', $keyboard[0][0]['text']);
         $this->assertSame($converted->affiliate_link, $keyboard[0][0]['url']);
@@ -434,9 +438,9 @@ class TelegramBotTest extends TestCase
         // /vi (before any paid withdrawal -> 50k first tier)
         $this->postWebhook($this->privateMessageUpdate(755666777, '/vi'))->assertOk();
         $sent = $this->recordedSendMessages();
-        $this->assertStringContainsString('32.000đ', $sent[0]['text']);
-        $this->assertStringContainsString('25.000đ', $sent[0]['text']);
-        $this->assertStringContainsString('50.000đ', $sent[0]['text']);
+        $this->assertStringContainsString('32.000 đ', $sent[0]['text']);
+        $this->assertStringContainsString('25.000 đ', $sent[0]['text']);
+        $this->assertStringContainsString('50.000 đ', $sent[0]['text']);
         $this->assertSame(self::APP_URL.'/wallet', $sent[0]['reply_markup']['inline_keyboard'][0][0]['url']);
 
         // Add a paid withdrawal -> /vi switches to 10k subsequent tier & /rut shows eligible
@@ -461,13 +465,13 @@ class TelegramBotTest extends TestCase
         $sent = $this->recordedSendMessages();
         $this->assertCount(5, $sent);
 
-        // Second /vi reflects subsequent tier 10.000đ & eligible
-        $this->assertStringContainsString('10.000đ', $sent[1]['text']);
+        // Second /vi reflects subsequent tier 10.000 đ & eligible
+        $this->assertStringContainsString('10.000 đ', $sent[1]['text']);
         $this->assertStringContainsString('Đủ điều kiện rút tiền', $sent[1]['text']);
 
         // /rut shows eligibility & wallet inline button
-        $this->assertStringContainsString('25.000đ', $sent[2]['text']);
-        $this->assertStringContainsString('10.000đ', $sent[2]['text']);
+        $this->assertStringContainsString('25.000 đ', $sent[2]['text']);
+        $this->assertStringContainsString('10.000 đ', $sent[2]['text']);
         $this->assertSame(self::APP_URL.'/wallet', $sent[2]['reply_markup']['inline_keyboard'][0][0]['url']);
 
         // /don shows 5 most recent orders (#6..#2), excludes oldest (#1), and includes last_reconciled_at
@@ -476,7 +480,7 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('SP20260002', $donText);
         $this->assertStringNotContainsString('SP20260001', $donText);
         $this->assertStringContainsString('Đã cộng ví', $donText);
-        $this->assertStringContainsString('42.000đ', $donText);
+        $this->assertStringContainsString('42.000 đ', $donText);
         $this->assertStringContainsString('10/12/2026', $donText);
 
         // /web creates magic login token (10 min TTL) and sends exact inline URL
@@ -515,6 +519,8 @@ class TelegramBotTest extends TestCase
 
     public function test_admin_bulk_and_multi_link_replacement_and_non_admin_denial(): void
     {
+        config(['services.telegram.admin_commands_enabled' => true]);
+
         Http::fake([
             'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
         ]);
@@ -581,6 +587,8 @@ class TelegramBotTest extends TestCase
 
     public function test_admin_thongke_reports_accurate_metrics_and_denies_non_admin(): void
     {
+        config(['services.telegram.admin_commands_enabled' => true]);
+
         Http::fake([
             'https://api.telegram.org/*' => Http::response(['ok' => true], 200),
         ]);
@@ -689,15 +697,15 @@ class TelegramBotTest extends TestCase
         $this->assertCount(2, $sent);
 
         $this->assertStringContainsString('Quản trị viên', $sent[0]['text']);
-        $this->assertStringNotContainsString('150.000đ', $sent[0]['text']);
+        $this->assertStringNotContainsString('150.000 đ', $sent[0]['text']);
 
         $statsText = $sent[1]['text'];
         $this->assertStringContainsString('Hôm nay: <b>3</b> (Web: 2 · TG: 1)', $statsText);
         $this->assertStringContainsString('7 ngày qua: <b>6</b> (Web: 3 · TG: 3)', $statsText);
-        $this->assertStringContainsString('150.000đ', $statsText); // month net commission
-        $this->assertStringContainsString('105.000đ', $statsText); // month user cashback
-        $this->assertStringContainsString('45.000đ', $statsText);  // month net profit
-        $this->assertStringContainsString('<b>2</b> lệnh · <b>100.000đ</b>', $statsText); // pending withdrawals
+        $this->assertStringContainsString('150.000 đ', $statsText); // month net commission
+        $this->assertStringContainsString('105.000 đ', $statsText); // month user cashback
+        $this->assertStringContainsString('45.000 đ', $statsText);  // month net profit
+        $this->assertStringContainsString('<b>2</b> lệnh · <b>100.000 đ</b>', $statsText); // pending withdrawals
         $this->assertStringContainsString('<b>1</b> đơn', $statsText); // clawback alerts
     }
 
@@ -805,6 +813,21 @@ class TelegramBotTest extends TestCase
         return $messages;
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function recordedEditMessages(): array
+    {
+        $messages = [];
+        foreach (Http::recorded() as [$request]) {
+            if (str_ends_with($request->url(), '/editMessageText')) {
+                $messages[] = $request->data();
+            }
+        }
+
+        return $messages;
+    }
+
     private function seedConvertedLink(User $user, string $source, \DateTimeInterface $createdAt): void
     {
         $link = ConvertedLink::create([
@@ -884,6 +907,8 @@ class TelegramBotTest extends TestCase
 
     public function test_admin_duyet_lists_pending_withdrawals_with_vietqr_links_and_blocks_non_admins(): void
     {
+        config(['services.telegram.admin_commands_enabled' => true]);
+
         Http::fake([
             'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 100]], 200),
         ]);
@@ -1023,7 +1048,7 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Hoa hồng Xtra', $photos[0]['caption']);
         $this->assertStringContainsString('Thiết bị âm thanh', $photos[0]['caption']);
         $this->assertStringNotContainsString('Shop 12% + Sàn 6%', $photos[0]['caption']);
-        $this->assertStringContainsString('25.200đ', $photos[0]['caption']);
+        $this->assertStringContainsString('25.200 đ', $photos[0]['caption']);
         $this->assertSame('price:45364504028', $photos[0]['reply_markup']['inline_keyboard'][2][0]['callback_data']);
 
         // 2. Tapping price history callback sends 90-day report with "Đang giá thấp nhất"
@@ -1053,15 +1078,20 @@ class TelegramBotTest extends TestCase
         $this->postWebhook($this->privateMessageUpdate(880101, '/lichsu'))->assertOk();
 
         $sent = $this->recordedSendMessages();
-        $this->assertStringContainsString('Đang giá thấp nhất', $sent[0]['text']);
-        $this->assertStringContainsString('200.000đ', $sent[0]['text']);
-        $this->assertStringContainsString('Top deal hoàn cao', $sent[1]['text']);
-        $this->assertSame('deal:convert:1806348695:45364504028', $sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
-        $this->assertStringContainsString('⚡Xtra', $sent[2]['text']);
+        $this->assertStringContainsString('Đang xử lý link Shopee', $sent[0]['text']);
+        $this->assertStringContainsString('Đang giá thấp nhất', $sent[1]['text']);
+        $this->assertStringContainsString('200.000 đ', $sent[1]['text']);
+        $this->assertStringContainsString('Top deal hoàn cao', $sent[2]['text']);
+        $this->assertSame('deal:convert:1806348695:45364504028', $sent[2]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
+        $this->assertStringContainsString('Đang xử lý link Shopee', $sent[3]['text']);
+        $this->assertStringContainsString('⚡Xtra', $sent[4]['text']);
+        Http::assertSent(fn (HttpClientRequest $req): bool => str_ends_with($req->url(), '/deleteMessage'));
     }
 
     public function test_bot_admin_addlivetag_commands_sync_market_and_live_cart_and_block_non_admins(): void
     {
+        config(['services.telegram.admin_commands_enabled' => true]);
+
         AppSetting::current(true)->update([
             'shopee_data_api_key' => 'BOT_ADMIN_ALT_KEY',
         ]);

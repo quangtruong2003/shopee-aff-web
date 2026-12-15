@@ -23,7 +23,14 @@ class TelegramPollCommand extends Command
     {
         // Shared storage across releases on the single LG origin. The OS
         // releases the lock if the process exits or is killed.
-        $lock = fopen(storage_path('app/private/telegram-poll.lock'), 'c');
+        $lockPath = storage_path('app/private/telegram-poll.lock');
+        $lockDir = dirname($lockPath);
+        if (! is_dir($lockDir) && ! @mkdir($lockDir, 0700, true) && ! is_dir($lockDir)) {
+            $this->error('Không tạo được thư mục khóa polling.');
+
+            return self::FAILURE;
+        }
+        $lock = @fopen($lockPath, 'c');
         if ($lock === false) {
             $this->error('Không tạo được khóa polling.');
 

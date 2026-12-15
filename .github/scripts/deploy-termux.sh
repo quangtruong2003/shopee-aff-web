@@ -58,12 +58,32 @@ php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan optimize --no-interaction
 php artisan seo:send-conversions --validate --no-interaction
-# Once code capable of financial merges is activated, legacy releases cannot
-# safely interpret attribution aliases or the new email-OTP policy.
+
+bash "$release/ops/activate-release.sh" "$release_id"
+# Mark Telegram First irreversible only AFTER activation succeeds so a failed
+# initial deploy can still auto-rollback cleanly to the previous release.
 if [[ -f "$release/$telegram_marker" ]]; then
     touch "$app/.telegram-first-release-required"
 fi
-bash "$release/ops/activate-release.sh" "$release_id"
+
+# Atomically update Termux queue worker priority lanes only AFTER activation succeeds.
+queue_run="${PREFIX:-}/var/service/shopee-queue/run"
+if [[ -n "${PREFIX:-}" && -f "$queue_run" ]]; then
+    queue_tmp="$(mktemp "$app/.shopee-queue-run.XXXXXX")"
+    cat > "$queue_tmp" <<EOF
+#!/data/data/com.termux/files/usr/bin/sh
+exec 2>&1
+until [ -f "$app/current/artisan" ]; do sleep 3; done
+cd "$app/current" || exit 1
+exec "${PREFIX}/bin/php" artisan queue:work database --queue=critical,interactions,notifications,bulk,default --sleep=1 --tries=3 --max-time=3600 --memory=128
+EOF
+    chmod 700 "$queue_tmp"
+    mv -f -- "$queue_tmp" "$queue_run"
+    if command -v sv >/dev/null 2>&1; then
+        sv restart shopee-queue >/dev/null 2>&1 || true
+    fi
+fi
+
 touch "$release/.deployed"
 
 # Reinstall only on hosts where the LG companion was provisioned. Existing site
