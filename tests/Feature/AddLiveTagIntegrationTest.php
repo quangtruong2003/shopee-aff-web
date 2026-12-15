@@ -504,6 +504,8 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertSee('Mở Shopee')
             ->assertDontSee('id="convertForm"', false)
             ->assertSee(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
+            ->assertSee('form="deal-open-form"', false)
+            ->assertDontSee('href="'.e(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028'])).'"', false)
             ->assertSee('Xem thêm sản phẩm');
         // Other routes' loading shells live in inert templates outside the visible main.
         $main = explode('</main>', explode('<main ', $products->getContent(), 2)[1] ?? '', 2)[0];
@@ -569,13 +571,20 @@ class AddLiveTagIntegrationTest extends TestCase
 
         Http::preventStrayRequests();
 
-        // Direct browser click -> 302 redirect to affiliate link + persists ConvertedLink with user tracking code
-        $response = $this->actingAs($member)->get(route('deals.go', [
+        $url = route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']);
+        $this->actingAs($member)->get($url)->assertOk()->assertSee('Xác nhận để tạo link')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        $this->head($url)->assertOk();
+        $this->getJson($url)->assertStatus(405);
+        $this->assertDatabaseCount('converted_links', 0);
+        Http::assertNothingSent();
+
+        // A deliberate POST creates the affiliate link and redirects using GET.
+        $response = $this->actingAs($member)->post(route('deals.go', [
             'shop_id' => '1806348695',
             'item_id' => '45364504028',
         ]));
 
-        $response->assertRedirect();
+        $response->assertStatus(303);
         $location = (string) $response->headers->get('Location');
         $this->assertStringStartsWith('https://s.shopee.vn/an_redir?', $location);
         $this->assertStringContainsString('17335480149', $location);
@@ -590,7 +599,7 @@ class AddLiveTagIntegrationTest extends TestCase
 
         // JSON mode (used by 1-tap copy icon on card) returns the affiliate_link directly
         $this->actingAs($member)
-            ->getJson(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
+            ->postJson(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
             ->assertOk()
             ->assertJsonPath('ok', true)
             ->assertJsonPath('shop_id', '1806348695')
@@ -598,11 +607,12 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertJsonMissingPath('cashback_rate_percent');
 
         // Anti open-redirect / injection: non-numeric IDs are strictly rejected
-        $this->getJson(route('deals.go', ['shop_id' => 'https://evil.test', 'item_id' => '123']))
+        $this->postJson(route('deals.go', ['shop_id' => 'https://evil.test', 'item_id' => '123']))
             ->assertStatus(422)
             ->assertJsonPath('ok', false);
 
-        $this->get(route('deals.go', ['shop_id' => '0', 'item_id' => 'abc']))
+        $this->postJson(route('deals.go', ['shop_id' => ['123'], 'item_id' => '456']))->assertStatus(422);
+        $this->post(route('deals.go', ['shop_id' => '0', 'item_id' => 'abc']))
             ->assertRedirect(route('deals.index'))
             ->assertSessionHas('error');
     }

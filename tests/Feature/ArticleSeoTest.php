@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\Article;
+use App\Models\ArticleCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -109,5 +110,38 @@ class ArticleSeoTest extends TestCase
 
         $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]))
             ->get('/admin/articles/create')->assertOk()->assertSee('Nội dung Markdown');
+    }
+
+    public function test_content_preparation_is_bounded_idempotent_and_never_publishes(): void
+    {
+        foreach (['hoan-tien', 'voucher', 'lich-su-gia'] as $slug) {
+            ArticleCategory::query()->create(['slug' => $slug, 'name' => $slug]);
+        }
+        $this->artisan('seo:prepare-content')->assertSuccessful();
+        $this->assertDatabaseCount('articles', 0);
+        $this->artisan('seo:prepare-content', ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('articles', 2);
+        $first = Article::query()->where('slug', 'so-sanh-gia-shopee-theo-don-vi')->firstOrFail();
+        $first->update(['body' => 'Nội dung biên tập riêng']);
+        $this->artisan('seo:prepare-content', ['--apply' => true])->assertSuccessful();
+        $this->artisan('seo:prepare-content', ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('articles', 3);
+        $this->assertSame('Nội dung biên tập riêng', $first->fresh()->body);
+        $this->assertSame(3, Article::query()->where('status', 'draft')->where('reviewed', false)->whereNull('published_at')->count());
+        $this->assertSame(0, Article::query()->publiclyVisible()->count());
+    }
+
+    public function test_lookup_links_only_to_reviewed_relevant_guides(): void
+    {
+        $category = ArticleCategory::query()->create(['slug' => 'lich-su-gia', 'name' => 'Lịch sử giá']);
+        $other = ArticleCategory::query()->create(['slug' => 'hoan-tien', 'name' => 'Hoàn tiền']);
+        $guide = Article::factory()->published()->create(['article_category_id' => $category->id, 'title' => 'Hướng dẫn giá đã duyệt']);
+        $draft = Article::factory()->create(['article_category_id' => $category->id, 'title' => 'Bản nháp giá riêng']);
+        $future = Article::factory()->published()->create(['article_category_id' => $category->id, 'published_at' => now()->addDay(), 'title' => 'Bài giá chưa xuất bản']);
+        $unrelated = Article::factory()->published()->create(['article_category_id' => $other->id, 'title' => 'Hướng dẫn hoàn tiền riêng']);
+        $this->get('/check-gia-shopee')->assertOk()->assertSee($guide->title)->assertSee(route('articles.show', ['slug' => $guide->slug]))
+            ->assertDontSee($draft->title)->assertDontSee($future->title)->assertDontSee($unrelated->title);
+        $this->get('/check-hoan-tien-shopee')->assertOk()->assertSee($unrelated->title)->assertDontSee($guide->title);
+        $this->get('/lich-su-gia-shopee')->assertOk()->assertSee($guide->title);
     }
 }

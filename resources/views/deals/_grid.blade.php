@@ -250,7 +250,7 @@
                                     </button>
                                     <div class="sp-card-foot">
                                         @if ($product['go_url'])
-                                            <a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><x-ui-icon name="external" /></a>
+                                            <button type="submit" form="deal-open-form" formaction="{{ $product['go_url'] }}" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><x-ui-icon name="external" /></button>
                                             <button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link hoàn tiền"><x-ui-icon name="copy" /></button>
                                         @else
                                             <span class="sp-open-btn text-muted-foreground">Chưa có link</span>

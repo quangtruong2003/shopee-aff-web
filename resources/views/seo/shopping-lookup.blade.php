@@ -66,5 +66,6 @@
         @endif
         <p class="field-hint">Hoàn Tiền Shopee Online là nền tảng độc lập, không phải website chính thức của Shopee.</p>
     </section>
+    @include('seo.related-guides', ['guides' => $guides])
 </div>
 @endsection

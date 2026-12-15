@@ -1455,9 +1455,12 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Săn deal/i);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
 
-    // Verify /deals/go direct redirect endpoint works end-to-end on the live app server
-    const goRes = await page.request.get('/deals/go?shop_id=1806348695&item_id=45364504028', {
-        headers: { Accept: 'application/json' },
+    // GET must never generate a tracked link; explicit POST retains copy behavior.
+    const goPath = '/deals/go?shop_id=1806348695&item_id=45364504028';
+    const passive = await page.request.get(goPath, { headers: { Accept: 'application/json' } });
+    expect(passive.status()).toBe(405);
+    const goRes = await page.request.post(goPath, {
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': await page.locator('meta[name="csrf-token"]').getAttribute('content'), 'Sec-Fetch-Site': 'same-origin' },
     });
     expect(goRes.ok()).toBeTruthy();
     const goJson = await goRes.json();
@@ -1483,9 +1486,9 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
                 </div>
             </a>
             <div class="sp-card-foot">
-                <a href="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" target="_blank" rel="noopener noreferrer nofollow" class="sp-open-btn" data-deal-go>
+                <button type="submit" form="deal-open-form" formaction="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" class="sp-open-btn" data-deal-go>
                     <span data-deal-go-label>Mở Shopee</span>
-                </a>
+                </button>
                 <button type="button" class="sp-copy-btn" data-deal-copy-go="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" aria-label="Sao chép link hoàn tiền">C</button>
             </div>
         </article>`).join('');
@@ -1523,7 +1526,26 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.locator('[data-ajax-content] .sp-search-input')).toBeEnabled();
     releaseDeals();
     await expect(page.locator('[data-ajax-content] .sp-card[data-deal-card]')).toHaveCount(5);
-    await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở Shopee');
+    const openDeal = page.locator('[data-ajax-content] .sp-open-btn').first();
+    await expect(openDeal).toContainText('Mở Shopee');
+    expect(await openDeal.evaluate(button => ({ method: button.form?.method, target: button.form?.target, token: Boolean(button.form?.querySelector('[name="_token"]')?.value) }))).toEqual({ method: 'post', target: '_blank', token: true });
+    const context = page.context();
+    let submitMethod;
+    let submitBody;
+    const interceptDealOpen = async route => {
+        submitMethod = route.request().method();
+        submitBody = route.request().postData();
+        await route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Affiliate redirect fixture</body></html>' });
+    };
+    await context.route('**/deals/go?shop_id=1806348695&item_id=45364504020', interceptDealOpen);
+    const popupPromise = context.waitForEvent('page');
+    await openDeal.click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState('domcontentloaded');
+    expect(submitMethod).toBe('POST');
+    expect(submitBody).toContain('_token=');
+    await popup.close();
+    await context.unroute('**/deals/go?shop_id=1806348695&item_id=45364504020', interceptDealOpen);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1280) {
         const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);

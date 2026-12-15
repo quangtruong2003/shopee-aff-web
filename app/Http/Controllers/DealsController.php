@@ -14,6 +14,7 @@ use App\Services\ShopeeAffiliateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
@@ -402,10 +403,12 @@ class DealsController extends Controller
      * Seamless "Mở Shopee" endpoint: converts a Shopee product (strictly validated numeric shop_id + item_id)
      * into the user's cashback affiliate link in the background and redirects straight to Shopee (or returns JSON for copy).
      */
-    public function go(Request $request, ShopeeAffiliateService $affiliateService): RedirectResponse|JsonResponse
+    public function go(Request $request, ShopeeAffiliateService $affiliateService): RedirectResponse|JsonResponse|Response
     {
-        $rawShopId = trim((string) $request->query('shop_id', ''));
-        $rawItemId = trim((string) $request->query('item_id', ''));
+        $shop = $request->query('shop_id');
+        $item = $request->query('item_id');
+        $rawShopId = is_string($shop) ? trim($shop) : '';
+        $rawItemId = is_string($item) ? trim($item) : '';
 
         if (! preg_match('/^[1-9]\d{0,19}$/', $rawShopId) || ! preg_match('/^[1-9]\d{0,19}$/', $rawItemId)) {
             $message = 'Mã sản phẩm Shopee không hợp lệ.';
@@ -414,6 +417,16 @@ class DealsController extends Controller
             }
 
             return redirect()->route('deals.index')->with('error', $message);
+        }
+
+        // Crawlers, previews and prefetchers may follow GET or HEAD without user intent.
+        if (! $request->isMethod('POST')) {
+            $headers = ['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex, nofollow'];
+            if ($request->expectsJson()) {
+                return response()->json(['ok' => false, 'error' => 'Vui lòng xác nhận mở Shopee bằng POST.'], 405, $headers + ['Allow' => 'POST']);
+            }
+
+            return response()->view('deals.confirm-open', ['action' => route('deals.go', ['shop_id' => $rawShopId, 'item_id' => $rawItemId])], 200, $headers);
         }
 
         // Reconstruct canonical Shopee URL strictly server-side (zero open-redirect risk).
@@ -437,7 +450,7 @@ class DealsController extends Controller
             $linkId = (int) $result['converted_link_id'];
             $tracker = app(SeoConversionTracker::class);
             $tracker->capture($request, 'affiliate_link_created', $linkId, $linkId);
-            if (! $request->expectsJson() && $request->isMethod('GET')) {
+            if (! $request->expectsJson()) {
                 $tracker->capture($request, 'affiliate_click', $linkId, $linkId);
                 app(InternalAnalyticsService::class)->record($request, 'affiliate_click', 'deals');
             }
@@ -458,7 +471,7 @@ class DealsController extends Controller
             ], 200, $headers);
         }
 
-        return redirect()->away($result['affiliate_link'], 302, $headers);
+        return redirect()->away($result['affiliate_link'], 303, $headers);
     }
 
     /**
