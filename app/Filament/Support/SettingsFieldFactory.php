@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\AppSetting;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -13,11 +14,21 @@ class SettingsFieldFactory
         return TextInput::make($name)
             ->label($label)
             ->password()
-            ->revealable()
-            ->copyable()
             ->trim()
             ->autocomplete('off')
             ->extraInputAttributes(['spellcheck' => 'false', 'autocapitalize' => 'off']);
+    }
+
+    public static function writeOnlySecretPlaceholder(string $field, string $emptyPlaceholder): Closure
+    {
+        return static function () use ($field, $emptyPlaceholder): string {
+            $source = AppSetting::current()->secretSource($field);
+            if ($source !== null && $source['db'] !== '') {
+                return 'Đã cấu hình — để trống để giữ nguyên';
+            }
+
+            return $emptyPlaceholder;
+        };
     }
 
     public static function moneyVnd(string $name, string $label, int $min = 0, ?int $max = null): TextInput

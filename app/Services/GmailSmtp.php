@@ -50,6 +50,9 @@ class GmailSmtp
 
     public function send(string $recipient, string $subject, string $body): void
     {
+        if (! Schema::hasTable('gmail_smtp_settings')) {
+            throw new RuntimeException('Gmail SMTP unavailable.');
+        }
         $row = DB::table('gmail_smtp_settings')->where('id', 1)->first();
         if (! $row) {
             throw new RuntimeException('Gmail SMTP unavailable.');

@@ -23,7 +23,29 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [RejectMergedAccount::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['bank_account_number', 'bank_account_name', 'confirmation', 'confirmation_password', 'credential', 'otp', 'token', 'privacy_message', 'merge_code', 'current_password', 'message', 'evidence']);
+        $exceptions->dontFlash([
+            'app_password',
+            'init_data',
+            'bank_account_number',
+            'bank_account_name',
+            'confirmation',
+            'confirmation_password',
+            'credential',
+            'otp',
+            'token',
+            'privacy_message',
+            'merge_code',
+            'current_password',
+            'message',
+            'evidence',
+            'telegram_bot_token',
+            'telegram_webhook_secret',
+            'google_client_secret',
+            'shopee_open_api_secret',
+            'shopee_data_api_key',
+            'accesstrade_api_token',
+            'seo_openrouter_key',
+        ]);
         $exceptions->render(fn (NotFoundHttpException $exception, Request $request) => app(SeoController::class)->redirectMissing($request));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

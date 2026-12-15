@@ -18,7 +18,7 @@ Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(functi
     Route::middleware(RequireTelegramMiniAppSession::class)->group(function (): void {
         Route::prefix('member')->group(base_path('routes/member-operations.php'));
         Route::prefix('shopping')->name('shopping.')->group(base_path('routes/shopping.php'));
-        Route::prefix('finance')->name('finance.')->middleware('throttle:90,1,telegram-finance')->group(function (): void {
+        Route::prefix('finance')->name('finance.')->middleware('throttle:mini-app-read')->group(function (): void {
             Route::get('/wallet', [TelegramFinanceController::class, 'wallet'])->name('wallet');
             Route::get('/orders', [TelegramFinanceController::class, 'orders'])->name('orders');
             Route::get('/orders/detail', [TelegramFinanceController::class, 'order'])->name('order');
@@ -26,7 +26,7 @@ Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(functi
             Route::get('/ledger/{id}', [TelegramFinanceController::class, 'transaction'])->where('id', '[1-9][0-9]{0,17}')->name('transaction');
             Route::get('/withdrawals/{id}', [TelegramFinanceController::class, 'withdrawal'])->where('id', '[1-9][0-9]{0,17}')->name('withdrawal');
         });
-        Route::prefix('payout')->name('payout.')->middleware('throttle:30,1,telegram-payout')->group(function (): void {
+        Route::prefix('payout')->name('payout.')->middleware('throttle:mini-app-payout')->group(function (): void {
             Route::get('/info', [TelegramPayoutController::class, 'info']);
             Route::post('/email/send', [TelegramPayoutController::class, 'sendEmail']);
             Route::post('/email/verify', [TelegramPayoutController::class, 'verifyEmail']);
@@ -37,18 +37,21 @@ Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(functi
             Route::post('/confirm', [TelegramPayoutController::class, 'withdraw']);
             Route::get('/status', [TelegramPayoutController::class, 'status']);
         });
-        Route::prefix('merge')->middleware('throttle:15,1,account-merge-mini')->group(function (): void {
+        Route::prefix('merge')->middleware('throttle:mini-app-merge')->group(function (): void {
             Route::post('/claim', [AccountMergeController::class, 'claim']);
             Route::post('/{id}/confirm', [AccountMergeController::class, 'sourceConfirm'])->whereUuid('id');
             Route::delete('/{id}', [AccountMergeController::class, 'miniCancel'])->whereUuid('id');
         });
-        Route::get('/sessions', [AccountMergeController::class, 'sessions'])->middleware('throttle:30,1,mini-session-list');
-        Route::delete('/sessions/{id}', [AccountMergeController::class, 'revokeSession'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:15,1,mini-session-revoke');
-        Route::delete('/sessions', [AccountMergeController::class, 'revokeAll'])->middleware('throttle:5,1,mini-session-revoke-all');
-        Route::get('/account', [TelegramMiniAppController::class, 'account'])->middleware('throttle:90,1,telegram-mini-account')->name('account');
-        Route::get('/terms', [TelegramMiniAppController::class, 'terms'])->middleware('throttle:30,1,telegram-mini-terms')->name('terms');
-        Route::post('/terms', [TelegramMiniAppController::class, 'acceptTerms'])->middleware('throttle:10,1,telegram-mini-accept')->name('accept');
-        Route::delete('/session', [TelegramMiniAppController::class, 'revoke'])->middleware('throttle:20,1,telegram-mini-revoke')->name('revoke');
+        Route::get('/sessions', [AccountMergeController::class, 'sessions'])->middleware('throttle:mini-app-read');
+        Route::delete('/sessions/web/{hash}', [AccountMergeController::class, 'revokeWebSession'])->where('hash', '[a-f0-9]{64}')->middleware('throttle:mini-app-sensitive');
+        Route::delete('/sessions/{id}', [AccountMergeController::class, 'revokeSession'])->where('id', '[1-9][0-9]{0,17}')->middleware('throttle:mini-app-sensitive');
+        Route::delete('/sessions', [AccountMergeController::class, 'revokeAll'])->middleware('throttle:mini-app-sensitive');
+        Route::post('/connections/{provider}/otp', [AccountMergeController::class, 'sendUnlinkOtp'])->whereIn('provider', ['telegram', 'google'])->middleware('throttle:mini-app-sensitive');
+        Route::delete('/connections/{provider}', [AccountMergeController::class, 'unlinkConnection'])->whereIn('provider', ['telegram', 'google'])->middleware('throttle:mini-app-sensitive');
+        Route::get('/account', [TelegramMiniAppController::class, 'account'])->middleware('throttle:mini-app-read')->name('account');
+        Route::get('/terms', [TelegramMiniAppController::class, 'terms'])->middleware('throttle:mini-app-read')->name('terms');
+        Route::post('/terms', [TelegramMiniAppController::class, 'acceptTerms'])->middleware('throttle:mini-app-sensitive')->name('accept');
+        Route::delete('/session', [TelegramMiniAppController::class, 'revoke'])->middleware('throttle:mini-app-sensitive')->name('revoke');
     });
 });
 

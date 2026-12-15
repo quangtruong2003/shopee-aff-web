@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -23,6 +24,117 @@ class AddLiveTagClient
     public function apiBaseUrl(?AppSetting $settings = null): string
     {
         return ($settings ?? AppSetting::current())->effectiveAddLiveTagApiBaseUrl();
+    }
+
+    public function isAllowedEndpoint(string $url): bool
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '' || strlen($trimmed) > 2048 || ! filter_var($trimmed, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+
+        $parts = parse_url($trimmed);
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        if (strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+            return false;
+        }
+
+        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment'])) {
+            return false;
+        }
+
+        $host = strtolower(rtrim((string) ($parts['host'] ?? ''), '.'));
+        if ($host === '' || ! $this->isSafePublicHost($host)) {
+            return false;
+        }
+
+        return in_array($host, $this->allowedHosts(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedHosts(): array
+    {
+        $hosts = ['data.addlivetag.com', 'addlivetag.com'];
+
+        $configuredHosts = config('shopee.allowed_data_api_hosts', []);
+        if (is_array($configuredHosts)) {
+            foreach ($configuredHosts as $candidate) {
+                if (! is_string($candidate)) {
+                    continue;
+                }
+                $normalized = strtolower(rtrim(trim($candidate), '.'));
+                if ($normalized !== '' && $this->isSafePublicHost($normalized)) {
+                    $hosts[] = $normalized;
+                }
+            }
+        }
+
+        foreach (['shopee.data_api_url', 'shopee.addlivetag_data_base_url', 'shopee.addlivetag_api_base_url'] as $configKey) {
+            $configuredUrl = config($configKey);
+            if (! is_string($configuredUrl) || trim($configuredUrl) === '') {
+                continue;
+            }
+            $parts = parse_url(trim($configuredUrl));
+            if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
+                continue;
+            }
+            $host = strtolower(rtrim((string) ($parts['host'] ?? ''), '.'));
+            if ($host !== '' && $this->isSafePublicHost($host)) {
+                $hosts[] = $host;
+            }
+        }
+
+        return array_values(array_unique($hosts));
+    }
+
+    private function isSafePublicHost(string $host): bool
+    {
+        $bare = trim($host, '[]');
+        if ($bare === '' || $bare === 'localhost' || str_ends_with($bare, '.localhost') || str_ends_with($bare, '.local') || str_ends_with($bare, '.internal')) {
+            return false;
+        }
+
+        if (filter_var($bare, FILTER_VALIDATE_IP) !== false) {
+            return false;
+        }
+
+        return (bool) preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\z/', $bare);
+    }
+
+    /**
+     * @template T of array<string, mixed>
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function rememberWithLock(string $cacheKey, callable $callback): array
+    {
+        try {
+            /** @var T $result */
+            $result = Cache::lock($cacheKey.':lock', 10)->block(3, static function () use ($cacheKey, $callback): array {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+
+                return $callback();
+            });
+
+            return $result;
+        } catch (LockTimeoutException) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                /** @var T $cached */
+                return $cached;
+            }
+
+            return $callback();
+        }
     }
 
     public function sourceCooldownRemainingSeconds(): int
@@ -63,7 +175,7 @@ class AddLiveTagClient
         }
 
         if ($onlyApiKey === '' || ($onlyApiKey === null && ! $settings->isShopeeDataApiConfigured())) {
-            return $this->errorResult('Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.');
+            return $this->errorResult('Hệ thống dữ liệu sản phẩm chưa được cấu hình.');
         }
 
         $cleanItemId = preg_replace('/\D+/', '', $itemId) ?? '';
@@ -72,11 +184,8 @@ class AddLiveTagClient
         }
 
         $endpoint = $settings->effectiveShopeeDataApiUrl();
-        $parts = parse_url($endpoint);
-        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        $host = strtolower((string) ($parts['host'] ?? ''));
-        if (($scheme !== 'https' && $scheme !== 'http') || $host === '') {
-            return $this->errorResult('URL Shopee Data API không hợp lệ.');
+        if (! $this->isAllowedEndpoint($endpoint)) {
+            return $this->errorResult('URL dữ liệu sản phẩm không hợp lệ hoặc không được phép.');
         }
 
         $baseRate = $settings->effectiveShopeeDataApiBaseRate();
@@ -104,56 +213,64 @@ class AddLiveTagClient
             $query['cap'] = $capVnd;
         }
 
-        $raw = $onlyApiKey !== null
-            ? $this->probeDataKey($endpoint, $query, $onlyApiKey)
-            : $this->sendDataRequest($endpoint, ['query' => $query], $settings, timeout: 6);
-        if (! $raw['ok']) {
-            return $raw;
-        }
-
-        $json = $raw['json'];
-        $node = $this->extractProductNode($json);
-        $parsed = $this->parseProductInfoNode($node, is_string($json['warning'] ?? null) ? trim($json['warning']) : null);
-
-        if ($parsed && (! empty($json['stale']) || ! empty($node['stale']))) {
-            $parsed['stale'] = true;
-        }
-
-        if (! $bypassCache && $parsed && self::isStaleProduct($parsed) && $this->sourceCooldownRemainingSeconds() === 0) {
-            $retry = $this->getProductData($cleanItemId, $settings, bypassCache: true);
-            if ($retry['ok'] && ! self::isStaleProduct($retry['data'])) {
-                $parsed = $retry['data'];
+        $fetch = function () use ($onlyApiKey, $endpoint, $query, $settings, $bypassCache, $cleanItemId, $cacheKey): array {
+            $raw = $onlyApiKey !== null
+                ? $this->probeDataKey($endpoint, $query, $onlyApiKey)
+                : $this->sendDataRequest($endpoint, ['query' => $query], $settings, timeout: 6);
+            if (! $raw['ok']) {
+                return $raw;
             }
-        }
 
-        if ($parsed === null) {
-            $notFound = [
-                'ok' => false,
-                'data' => null,
-                'error' => 'Không tìm thấy thông tin sản phẩm trong phản hồi từ Data API.',
-                'warning' => null,
+            $json = $raw['json'];
+            $node = $this->extractProductNode($json);
+            $parsed = $this->parseProductInfoNode($node, is_string($json['warning'] ?? null) ? trim($json['warning']) : null);
+
+            if ($parsed && (! empty($json['stale']) || ! empty($node['stale']))) {
+                $parsed['stale'] = true;
+            }
+
+            if (! $bypassCache && $parsed && self::isStaleProduct($parsed) && $this->sourceCooldownRemainingSeconds() === 0) {
+                $retry = $this->getProductData($cleanItemId, $settings, bypassCache: true);
+                if ($retry['ok'] && ! self::isStaleProduct($retry['data'])) {
+                    $parsed = $retry['data'];
+                }
+            }
+
+            if ($parsed === null) {
+                $notFound = [
+                    'ok' => false,
+                    'data' => null,
+                    'error' => 'Không tìm thấy thông tin sản phẩm trong phản hồi từ dịch vụ dữ liệu.',
+                    'warning' => null,
+                    'http_status' => $raw['http_status'],
+                ];
+                if (! $bypassCache && $raw['http_status'] === 200) {
+                    Cache::put($cacheKey, $notFound, 300);
+                }
+
+                return $notFound;
+            }
+
+            $result = [
+                'ok' => true,
+                'data' => $parsed,
+                'error' => null,
+                'warning' => $parsed['warning'],
                 'http_status' => $raw['http_status'],
             ];
-            if (! $bypassCache && $raw['http_status'] === 200) {
-                Cache::put($cacheKey, $notFound, 300);
+
+            if (! $bypassCache) {
+                Cache::put($cacheKey, $result, self::productCacheSeconds($parsed));
             }
 
-            return $notFound;
+            return $result;
+        };
+
+        if ($bypassCache || $onlyApiKey !== null) {
+            return $fetch();
         }
 
-        $result = [
-            'ok' => true,
-            'data' => $parsed,
-            'error' => null,
-            'warning' => $parsed['warning'],
-            'http_status' => $raw['http_status'],
-        ];
-
-        if (! $bypassCache) {
-            Cache::put($cacheKey, $result, self::productCacheSeconds($parsed));
-        }
-
-        return $result;
+        return $this->rememberWithLock($cacheKey, $fetch);
     }
 
     public static function isStaleProduct(array $product): bool
@@ -199,7 +316,7 @@ class AddLiveTagClient
                 'summary' => [],
                 'limits' => [],
                 'products' => [],
-                'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.',
+                'error' => 'Hệ thống dữ liệu sản phẩm chưa được cấu hình.',
                 'http_status' => null,
             ];
         }
@@ -354,7 +471,7 @@ class AddLiveTagClient
                 'notice' => null,
                 'price' => null,
                 'commission' => null,
-                'error' => 'Chưa cấu hình AddLiveTag API Key.',
+                'error' => 'Hệ thống dữ liệu sản phẩm chưa được cấu hình.',
                 'http_status' => null,
             ];
         }
@@ -409,42 +526,45 @@ class AddLiveTagClient
         }
 
         $endpoint = $this->dataBaseUrl().'/price-tracking/history.php';
-        $raw = $this->sendDataRequest($endpoint, ['query' => $query], $settings, timeout: 8);
-        if (! $raw['ok']) {
-            return [
-                'ok' => false,
+
+        return $this->rememberWithLock($cacheKey, function () use ($endpoint, $query, $settings, $cleanItemId, $cacheKey): array {
+            $raw = $this->sendDataRequest($endpoint, ['query' => $query], $settings, timeout: 8);
+            if (! $raw['ok']) {
+                return [
+                    'ok' => false,
+                    'item_id' => $cleanItemId,
+                    'status' => 'error',
+                    'range' => [],
+                    'normalized' => false,
+                    'notice' => null,
+                    'price' => null,
+                    'commission' => null,
+                    'error' => $raw['error'],
+                    'http_status' => $raw['http_status'],
+                ];
+            }
+
+            $json = $raw['json'];
+            $first = is_array($json['items'][0] ?? null) ? $json['items'][0] : [];
+            $itemStatus = (string) ($first['status'] ?? 'no_data');
+
+            $result = [
+                'ok' => true,
                 'item_id' => $cleanItemId,
-                'status' => 'error',
-                'range' => [],
-                'normalized' => false,
-                'notice' => null,
-                'price' => null,
-                'commission' => null,
-                'error' => $raw['error'],
+                'status' => $itemStatus,
+                'range' => is_array($json['range'] ?? null) ? $json['range'] : [],
+                'normalized' => (bool) ($json['normalized'] ?? false),
+                'notice' => is_string($json['notice'] ?? null) ? $json['notice'] : null,
+                'price' => is_array($first['price'] ?? null) ? $first['price'] : null,
+                'commission' => is_array($first['commission'] ?? null) ? $first['commission'] : null,
+                'error' => null,
                 'http_status' => $raw['http_status'],
             ];
-        }
 
-        $json = $raw['json'];
-        $first = is_array($json['items'][0] ?? null) ? $json['items'][0] : [];
-        $itemStatus = (string) ($first['status'] ?? 'no_data');
+            Cache::put($cacheKey, $result, $itemStatus === 'success' ? 1800 : 600);
 
-        $result = [
-            'ok' => true,
-            'item_id' => $cleanItemId,
-            'status' => $itemStatus,
-            'range' => is_array($json['range'] ?? null) ? $json['range'] : [],
-            'normalized' => (bool) ($json['normalized'] ?? false),
-            'notice' => is_string($json['notice'] ?? null) ? $json['notice'] : null,
-            'price' => is_array($first['price'] ?? null) ? $first['price'] : null,
-            'commission' => is_array($first['commission'] ?? null) ? $first['commission'] : null,
-            'error' => null,
-            'http_status' => $raw['http_status'],
-        ];
-
-        Cache::put($cacheKey, $result, $itemStatus === 'success' ? 1800 : 600);
-
-        return $result;
+            return $result;
+        });
     }
 
     /**
@@ -475,7 +595,7 @@ class AddLiveTagClient
     ): array {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeDataApiConfigured()) {
-            return $this->emptyOffersResult('Chưa cấu hình AddLiveTag API Key trong Cài đặt hệ thống.');
+            return $this->emptyOffersResult('Hệ thống dữ liệu sản phẩm chưa được cấu hình.');
         }
 
         $page = max(1, (int) ($params['page'] ?? 1));
@@ -517,49 +637,51 @@ class AddLiveTagClient
             return $this->emptyOffersResult('Chưa có dữ liệu ưu đãi trong bộ nhớ đệm.');
         }
 
-        $raw = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
-        if (! $raw['ok']) {
-            return $this->emptyOffersResult($raw['error'] ?? 'Không tải được dữ liệu ưu đãi.', $raw['http_status']);
-        }
-
-        $json = $raw['json'];
-        // A fallback response is not equivalent to a fresh offer feed. Retry once,
-        // but retain the usable fallback if the provider is still unavailable.
-        if (self::isStaleProduct($json) && $this->sourceCooldownRemainingSeconds() === 0) {
-            $retry = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
-            if ($retry['ok'] && ! self::isStaleProduct($retry['json']) && is_array($retry['json'][$listKey] ?? null)) {
-                $raw = $retry;
-                $json = $retry['json'];
+        return $this->rememberWithLock($cacheKey, function () use ($path, $query, $settings, $listKey, $kind, $page, $limit, $shopId, $ttl, $cacheKey): array {
+            $raw = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
+            if (! $raw['ok']) {
+                return $this->emptyOffersResult($raw['error'] ?? 'Không tải được dữ liệu ưu đãi.', $raw['http_status']);
             }
-        }
-        $rawItems = is_array($json[$listKey] ?? null) ? $json[$listKey] : [];
-        $items = [];
-        foreach ($rawItems as $item) {
-            if (! is_array($item)) {
-                continue;
+
+            $json = $raw['json'];
+            // A fallback response is not equivalent to a fresh offer feed. Retry once,
+            // but retain the usable fallback if the provider is still unavailable.
+            if (self::isStaleProduct($json) && $this->sourceCooldownRemainingSeconds() === 0) {
+                $retry = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
+                if ($retry['ok'] && ! self::isStaleProduct($retry['json']) && is_array($retry['json'][$listKey] ?? null)) {
+                    $raw = $retry;
+                    $json = $retry['json'];
+                }
             }
-            $items[] = $this->normalizeOfferItem($kind, $item);
-        }
+            $rawItems = is_array($json[$listKey] ?? null) ? $json[$listKey] : [];
+            $items = [];
+            foreach ($rawItems as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $items[] = $this->normalizeOfferItem($kind, $item);
+            }
 
-        $result = [
-            'ok' => true,
-            'items' => $items,
-            'page' => (int) ($json['page'] ?? $page),
-            'limit' => (int) ($json['limit'] ?? $limit),
-            'has_next_page' => (bool) ($json['hasNextPage'] ?? false),
-            'count' => (int) ($json['count'] ?? count($items)),
-            'shop_id' => isset($json['shopId']) && is_numeric($json['shopId']) ? (int) $json['shopId'] : $shopId,
-            'shop_name' => is_string($json['shopName'] ?? null) ? trim($json['shopName']) : null,
-            'data_source' => is_string($json['dataSource'] ?? null) ? $json['dataSource'] : null,
-            'stale' => (bool) ($json['stale'] ?? false),
-            'warning' => is_string($json['warning'] ?? null) ? trim($json['warning']) : null,
-            'error' => null,
-            'http_status' => $raw['http_status'],
-        ];
+            $result = [
+                'ok' => true,
+                'items' => $items,
+                'page' => (int) ($json['page'] ?? $page),
+                'limit' => (int) ($json['limit'] ?? $limit),
+                'has_next_page' => (bool) ($json['hasNextPage'] ?? false),
+                'count' => (int) ($json['count'] ?? count($items)),
+                'shop_id' => isset($json['shopId']) && is_numeric($json['shopId']) ? (int) $json['shopId'] : $shopId,
+                'shop_name' => is_string($json['shopName'] ?? null) ? trim($json['shopName']) : null,
+                'data_source' => is_string($json['dataSource'] ?? null) ? $json['dataSource'] : null,
+                'stale' => (bool) ($json['stale'] ?? false),
+                'warning' => is_string($json['warning'] ?? null) ? trim($json['warning']) : null,
+                'error' => null,
+                'http_status' => $raw['http_status'],
+            ];
 
-        Cache::put($cacheKey, $result, self::isStaleProduct($result) || ! empty($result['warning']) ? 60 : $ttl);
+            Cache::put($cacheKey, $result, self::isStaleProduct($result) || ! empty($result['warning']) ? 60 : $ttl);
 
-        return $result;
+            return $result;
+        });
     }
 
     /**
@@ -572,7 +694,7 @@ class AddLiveTagClient
     {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeDataApiConfigured()) {
-            return ['ok' => false, 'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.', 'http_status' => null];
+            return ['ok' => false, 'error' => 'Hệ thống dữ liệu sản phẩm chưa được cấu hình.', 'http_status' => null];
         }
 
         $q = trim($keyword);
@@ -651,7 +773,7 @@ class AddLiveTagClient
     {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeDataApiConfigured()) {
-            return ['ok' => false, 'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.', 'http_status' => null];
+            return ['ok' => false, 'error' => 'Hệ thống dữ liệu sản phẩm chưa được cấu hình.', 'http_status' => null];
         }
 
         $allowedModes = ['hot', 'rising', 'commission', 'live_hot', 'social_gap'];
@@ -738,7 +860,7 @@ class AddLiveTagClient
         $settings ??= AppSetting::current();
         $apiKey = $settings->effectiveShopeeDataApiKey();
         if ($apiKey === '') {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Chưa cấu hình AddLiveTag API Key chính.', 'http_status' => null];
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Hệ thống tạo link ngắn chưa được cấu hình.', 'http_status' => null];
         }
 
         if ($this->shortlinkCooldownRemainingSeconds() > 0) {
@@ -768,11 +890,14 @@ class AddLiveTagClient
         }
 
         $endpoint = $this->apiBaseUrl().'/shopee-link.php';
+        if (! $this->isAllowedEndpoint($endpoint)) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'URL dịch vụ tạo link ngắn không hợp lệ hoặc không được phép.', 'http_status' => null];
+        }
 
         try {
             $response = $this->httpClient($apiKey, timeout: 8)->post($endpoint, $payload);
-        } catch (Throwable $e) {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không kết nối được API tạo link ngắn: '.$e->getMessage(), 'http_status' => null];
+        } catch (Throwable) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không kết nối được dịch vụ tạo link ngắn. Vui lòng thử lại sau.', 'http_status' => null];
         }
 
         $status = $response->status();
@@ -785,11 +910,11 @@ class AddLiveTagClient
         if ($response->failed() || ! is_array($json) || empty($json['ok'])) {
             $errCode = is_array($json) ? (string) ($json['error'] ?? $json['message'] ?? '') : '';
             $friendly = match ($errCode) {
-                'no_cookie_account' => 'Chưa có tài khoản còn cookie trên addlivetag.com (hoặc sai Aff ID).',
-                'cookie_expired' => 'Cookie affiliate trên addlivetag.com đã hết hạn, vui lòng cập nhật cookie mới.',
-                'rate_limited' => 'Vượt giới hạn 30 request/phút của API tạo link ngắn.',
-                'invalid_api_key', 'unauthorized' => 'AddLiveTag API Key không hợp lệ hoặc đã hết hạn.',
-                default => $errCode !== '' ? $errCode : "API tạo link ngắn trả về lỗi HTTP {$status}.",
+                'no_cookie_account' => 'Chưa có tài khoản liên kết đủ điều kiện (hoặc sai Affiliate ID).',
+                'cookie_expired' => 'Phiên liên kết tài khoản rút gọn đã hết hạn, vui lòng cập nhật lại.',
+                'rate_limited' => 'Vượt giới hạn gọi dịch vụ tạo link ngắn. Vui lòng thử lại sau.',
+                'invalid_api_key', 'unauthorized' => 'Khóa API không hợp lệ hoặc đã hết hạn.',
+                default => "Dịch vụ tạo link ngắn tạm thời gián đoạn (HTTP {$status}).",
             };
 
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => $friendly, 'http_status' => $status];
@@ -797,7 +922,7 @@ class AddLiveTagClient
 
         $account = $json['account'] ?? null;
         if (! is_array($account) || (string) ($account['aff_id'] ?? '') !== $affiliateId) {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không xác minh được tài khoản Affiliate trả về từ AddLiveTag.', 'http_status' => $status];
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không xác minh được tài khoản Affiliate trả về.', 'http_status' => $status];
         }
 
         $items = [];
@@ -860,7 +985,7 @@ class AddLiveTagClient
         $settings ??= AppSetting::current();
         $apiKey = $settings->effectiveShopeeDataApiKey();
         if ($apiKey === '') {
-            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Chưa cấu hình AddLiveTag API Key chính.', 'http_status' => null];
+            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Hệ thống đồng bộ đơn hàng chưa được cấu hình.', 'http_status' => null];
         }
 
         $query = [
@@ -877,11 +1002,14 @@ class AddLiveTagClient
         }
 
         $endpoint = $this->apiBaseUrl().'/conversions.php';
+        if (! $this->isAllowedEndpoint($endpoint)) {
+            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'URL dịch vụ đồng bộ đơn hàng không hợp lệ hoặc không được phép.', 'http_status' => null];
+        }
 
         try {
             $response = $this->httpClient($apiKey, timeout: 15)->get($endpoint, $query);
-        } catch (Throwable $e) {
-            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Không kết nối được Conversion API: '.$e->getMessage(), 'http_status' => null];
+        } catch (Throwable) {
+            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Không kết nối được dịch vụ đồng bộ đơn hàng. Vui lòng thử lại sau.', 'http_status' => null];
         }
 
         $status = $response->status();
@@ -1087,10 +1215,14 @@ class AddLiveTagClient
      */
     private function probeDataKey(string $endpoint, array $query, string $key): array
     {
+        if (! $this->isAllowedEndpoint($endpoint)) {
+            return $this->errorResult('URL dữ liệu sản phẩm không hợp lệ hoặc không được phép.');
+        }
+
         try {
-            $response = $this->httpClient($key, 6)->withoutRedirecting()->get($endpoint, $query);
+            $response = $this->httpClient($key, 6)->get($endpoint, $query);
         } catch (Throwable) {
-            return $this->errorResult('Không kết nối được Product Data API.');
+            return $this->errorResult('Hệ thống dữ liệu sản phẩm tạm thời gián đoạn. Vui lòng thử lại sau.');
         }
 
         return $this->validateJsonResponse($response);
@@ -1100,6 +1232,7 @@ class AddLiveTagClient
     {
         return Http::connectTimeout(3)
             ->timeout($timeout)
+            ->withoutRedirecting()
             ->acceptJson()
             ->withHeaders([
                 'X-API-Key' => $apiKey,
@@ -1112,6 +1245,10 @@ class AddLiveTagClient
      */
     private function sendDataRequest(string $url, array $options, AppSetting $settings, int $timeout): array
     {
+        if (! $this->isAllowedEndpoint($url)) {
+            return $this->errorResult('URL dữ liệu sản phẩm không hợp lệ hoặc không được phép.');
+        }
+
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
 
         // Balance normal traffic over eligible keys only. A cooling-down key must not
@@ -1140,8 +1277,8 @@ class AddLiveTagClient
 
             try {
                 $response = $this->httpClient($key, $timeout)->send($method, $url, $options);
-            } catch (Throwable $e) {
-                return $this->errorResult('Không kết nối được AddLiveTag API: '.$e->getMessage());
+            } catch (Throwable) {
+                return $this->errorResult('Hệ thống dữ liệu sản phẩm tạm thời gián đoạn. Vui lòng thử lại sau.');
             }
 
             if ($response->status() !== 429) {
@@ -1153,7 +1290,7 @@ class AddLiveTagClient
 
         return $response !== null
             ? $this->validateJsonResponse($response)
-            : $this->errorResult('Các AddLiveTag API Key đang tạm nghỉ do giới hạn gọi API. Vui lòng thử lại sau.', 429);
+            : $this->errorResult('Hệ thống dữ liệu sản phẩm đang tạm quá tải. Vui lòng thử lại sau.', 429);
     }
 
     private function dataKeyCooldownCacheKey(string $host, string $key): string
@@ -1182,11 +1319,10 @@ class AddLiveTagClient
         $json = $response->json();
 
         if ($response->failed()) {
-            $apiMsg = is_array($json) ? ($json['message'] ?? $json['error'] ?? null) : null;
             $fallbackMsg = match ($status) {
-                401, 403 => 'API Key không hợp lệ hoặc đã hết hạn (HTTP '.$status.').',
-                429 => 'Đã vượt giới hạn gọi API tạm thời (HTTP 429). Vui lòng thử lại sau giây lát.',
-                default => "AddLiveTag API trả về lỗi HTTP {$status}.",
+                401, 403 => 'Khóa API không hợp lệ hoặc đã hết hạn (HTTP '.$status.').',
+                429 => 'Hệ thống dữ liệu đang tạm giới hạn tần suất (HTTP 429). Vui lòng thử lại sau giây lát.',
+                default => "Dịch vụ dữ liệu sản phẩm tạm thời gián đoạn (HTTP {$status}).",
             };
 
             return [
@@ -1194,7 +1330,7 @@ class AddLiveTagClient
                 'json' => [],
                 'data' => null,
                 'warning' => null,
-                'error' => is_string($apiMsg) && trim($apiMsg) !== '' ? trim($apiMsg) : $fallbackMsg,
+                'error' => $fallbackMsg,
                 'http_status' => $status,
             ];
         }
@@ -1205,7 +1341,7 @@ class AddLiveTagClient
                 'json' => [],
                 'data' => null,
                 'warning' => null,
-                'error' => 'AddLiveTag API không trả về JSON hợp lệ.',
+                'error' => 'Dịch vụ dữ liệu sản phẩm trả về định dạng không hợp lệ.',
                 'http_status' => $status,
             ];
         }
@@ -1216,7 +1352,7 @@ class AddLiveTagClient
                 'json' => [],
                 'data' => null,
                 'warning' => null,
-                'error' => trim((string) ($json['message'] ?? $json['error'] ?? 'AddLiveTag API trả về trạng thái lỗi.')),
+                'error' => 'Dịch vụ dữ liệu sản phẩm tạm thời gián đoạn. Vui lòng thử lại sau.',
                 'http_status' => $status,
             ];
         }
@@ -1227,7 +1363,7 @@ class AddLiveTagClient
                 'json' => [],
                 'data' => null,
                 'warning' => null,
-                'error' => trim((string) ($json['message'] ?? $json['error'] ?? 'AddLiveTag API trả về mã lỗi '.$json['code'].'.')),
+                'error' => 'Dịch vụ dữ liệu sản phẩm tạm thời gián đoạn. Vui lòng thử lại sau.',
                 'http_status' => $status,
             ];
         }

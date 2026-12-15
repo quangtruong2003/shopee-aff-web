@@ -84,7 +84,7 @@ class AdminDynamicSettingsTest extends TestCase
         $this->assertNull($telegramState['telegram_webhook_secret']);
         $this->assertNull($aiState['seo_openrouter_key']);
         $this->assertNull($shopeeState['shopee_data_api_key']);
-        $this->assertSame(['extra-a', 'extra-b'], $shopeeState['shopee_data_api_extra_keys']);
+        $this->assertSame([], $shopeeState['shopee_data_api_extra_keys']);
 
         // Blank singleton secret submission keeps stored secret and emits no changed secrets.
         $res = $fresh->applySectionPayload('telegram', [

@@ -15,6 +15,7 @@ use App\Services\OpenRouterSeo;
 use App\Services\TelegramBotService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
@@ -161,7 +162,14 @@ class ManageSettings extends Page
 
     public static function canAccess(): bool
     {
-        return (bool) auth()->user()?->is_admin;
+        return static::resolveAdmin() !== null;
+    }
+
+    private static function resolveAdmin(): ?User
+    {
+        $user = Filament::auth()->user() ?? auth('admin')->user() ?? auth()->user();
+
+        return $user instanceof User && $user->is_admin ? $user : null;
     }
 
     public static function getRoutePath(Panel $panel): string
@@ -351,7 +359,7 @@ class ManageSettings extends Page
                 AppSetting::current()->forceFill([$field => null])->save();
                 $this->fillFormFromSetting(AppSetting::current(fresh: true));
                 Notification::make()->title('Đã xoá key đã lưu.')->success()->send();
-                Log::notice('admin.secret.cleared', ['field' => $field, 'admin_id' => auth()->id()]);
+                Log::notice('admin.secret.cleared', ['field' => $field, 'admin_id' => static::resolveAdmin()?->getKey()]);
             });
     }
 
@@ -361,6 +369,36 @@ class ManageSettings extends Page
     private function clearSecretActions(string $field): array
     {
         return [$this->clearSecretAction($field)];
+    }
+
+    private function extraKeysStatus(): string
+    {
+        $count = count(AppSetting::current()->safeDecryptedArray('shopee_data_api_extra_keys'));
+
+        return $count > 0
+            ? "Đã lưu {$count} key bổ sung tại admin (không hiển thị lại để bảo mật)."
+            : 'Chưa lưu key bổ sung nào tại admin.';
+    }
+
+    private function clearExtraKeysAction(): Action
+    {
+        return Action::make('clear_shopee_data_api_extra_keys')
+            ->label('Xoá các key bổ sung')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedTrash)
+            ->button()
+            ->outlined()
+            ->size('xs')
+            ->requiresConfirmation()
+            ->modalHeading('Xoá toàn bộ key bổ sung đã lưu?')
+            ->modalDescription('Tất cả khóa API bổ sung đã lưu mã hóa trong admin sẽ bị xoá. Key chính và cấu hình .env không bị ảnh hưởng.')
+            ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
+            ->action(function (): void {
+                AppSetting::current()->forceFill(['shopee_data_api_extra_keys' => null])->save();
+                $this->fillFormFromSetting(AppSetting::current(fresh: true));
+                Notification::make()->title('Đã xoá các key bổ sung đã lưu.')->success()->send();
+                Log::notice('admin.secret.cleared', ['field' => 'shopee_data_api_extra_keys', 'admin_id' => static::resolveAdmin()?->getKey()]);
+            });
     }
 
     private function generateWebhookSecretAction(): Action
@@ -497,7 +535,7 @@ class ManageSettings extends Page
 
     private function authorizeSettingsOperation(string $operation): void
     {
-        $user = auth()->user();
+        $user = static::resolveAdmin();
         abort_unless($user instanceof User && $user->is_admin, 403);
         if (! $this->settingsPasswordRequired($operation)) {
             return;
@@ -531,6 +569,8 @@ class ManageSettings extends Page
                 clearSecretActions: $this->clearSecretActions(...),
                 dataKeyTestAction: $this->dataKeyTestAction(...),
                 dataKeyCheckText: $this->dataKeyCheckText(...),
+                extraKeysStatus: $this->extraKeysStatus(...),
+                clearExtraKeysAction: $this->clearExtraKeysAction(...),
             ),
             'telegram' => IntegrationsSettingsSchema::telegram(
                 defaultWebhookUrl: $defaultWebhookUrl,
@@ -576,7 +616,13 @@ class ManageSettings extends Page
                 $component = $action->getSchemaComponent();
 
                 if ($component instanceof TextInput) {
-                    $this->checkDataKey((string) $component->getState());
+                    $rawKey = trim((string) $component->getState());
+                    $effectiveKey = $rawKey;
+                    if ($effectiveKey === '' && $component->getName() === 'shopee_data_api_key') {
+                        $effectiveKey = AppSetting::current(fresh: true)->effectiveShopeeDataApiKey();
+                    }
+
+                    $this->checkDataKey($effectiveKey, $rawKey);
                 }
             });
     }
@@ -593,10 +639,12 @@ class ManageSettings extends Page
         return hash('sha256', trim($key)."\0".trim($saved->effectiveShopeeDataApiUrl())."\0".(string) ($this->data['shopee_data_api_base_rate'] ?? '')."\0".(string) ($this->data['shopee_data_api_cap_vnd'] ?? ''));
     }
 
-    private function checkDataKey(string $key): void
+    private function checkDataKey(string $key, ?string $stateKey = null): void
     {
-        abort_unless(auth()->user()?->is_admin, 403);
+        $admin = static::resolveAdmin();
+        abort_unless($admin !== null, 403);
 
+        $stateKey ??= $key;
         $key = trim($key);
         if ($key === '' || strlen($key) > 255 || ! preg_match('/\A[!-~]+\z/', $key)) {
             Notification::make()->title('Nhập API key hợp lệ trước khi kiểm tra.')->warning()->send();
@@ -613,7 +661,13 @@ class ManageSettings extends Page
             return;
         }
 
-        $throttleKey = 'addlivetag-probe:'.auth()->id();
+        if (! app(AddLiveTagClient::class)->isAllowedEndpoint($url)) {
+            Notification::make()->title('URL Data API không nằm trong danh sách tên miền được phép.')->warning()->send();
+
+            return;
+        }
+
+        $throttleKey = 'addlivetag-probe:'.$admin->getKey();
         if (RateLimiter::tooManyAttempts($throttleKey, 10)) {
             Notification::make()->title('Kiểm tra key quá nhiều lần. Vui lòng thử lại sau.')->warning()->send();
 
@@ -639,7 +693,7 @@ class ManageSettings extends Page
             default => 'API trả về lỗi',
         };
         $detail = $message.($status !== null ? " · HTTP {$status}" : '')." · {$elapsed} ms · ".now()->format('H:i:s d/m/Y');
-        $this->dataApiKeyChecks = array_slice([...$this->dataApiKeyChecks, $this->dataKeyCheckId($key) => $detail], -20, preserve_keys: true);
+        $this->dataApiKeyChecks = array_slice([...$this->dataApiKeyChecks, $this->dataKeyCheckId($stateKey) => $detail], -20, preserve_keys: true);
 
         $notification = Notification::make()->title($message)->body($detail);
         if ($result['ok']) {
@@ -979,13 +1033,12 @@ class ManageSettings extends Page
                     TextInput::make('chat_id')
                         ->label('Telegram Chat ID nhận tin test')
                         ->helperText('Nhắn /myid cho bot của bạn để lấy số Telegram ID (hoặc tự điền nếu tài khoản Admin đã liên kết Telegram).')
-                        ->default(fn () => auth()->user()?->telegram_id ? (string) auth()->user()->telegram_id : null)
+                        ->default(fn (): ?string => static::resolveAdmin()?->telegram_id ? (string) static::resolveAdmin()->telegram_id : null)
                         ->required()
                         ->regex('/^-?\d+$/'),
                 ])
                 ->action(function (array $data): void {
-                    /** @var User $user */
-                    $user = auth()->user();
+                    $user = static::resolveAdmin();
                     abort_unless($user instanceof User && $user->is_admin, 403);
                     if (AppSetting::current()->operationalReauthRequired()) {
                         AdminStepUp::assertNotThrottled($user, (string) request()->ip());
@@ -1005,11 +1058,13 @@ class ManageSettings extends Page
                         return;
                     }
 
+                    $safeBrandName = htmlspecialchars((string) $setting->brand_name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
                     try {
                         $res = $botService->sendMessage(
                             chatId: $data['chat_id'],
                             text: "✅ <b>Kết nối Bot Telegram thành công!</b>\n\n"
-                            ."• Hệ thống: <b>{$setting->brand_name}</b>\n"
+                            ."• Hệ thống: <b>{$safeBrandName}</b>\n"
                             .'• Thời gian: <code>'.now()->format('H:i:s d/m/Y').'</code>',
                             token: $token,
                         );
@@ -1053,7 +1108,7 @@ class ManageSettings extends Page
         $result = $setting->applySectionPayload($this->section, $state);
 
         if ($result['saved_secrets'] !== []) {
-            Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $result['saved_secrets']]);
+            Log::notice('admin.secret.saved', ['admin_id' => static::resolveAdmin()?->getKey(), 'fields' => $result['saved_secrets']]);
         }
 
         return $setting;
@@ -1061,16 +1116,7 @@ class ManageSettings extends Page
 
     private function fillFormFromSetting(AppSetting $setting): void
     {
-        $data = $setting->formStateForSection($this->section);
-
-        // Reload stored singleton secrets into masked type="password" inputs so reveal/copy works on demand.
-        // Blank submission still preserves stored ciphertext via AppSetting::applySectionPayload().
-        foreach (AppSetting::singletonSecretAttributes() as $secretField) {
-            if (array_key_exists($secretField, $data)) {
-                $data[$secretField] = $setting->safeDecrypted($secretField);
-            }
-        }
-
-        $this->form->fill($data);
+        // Write-only secret contract: singleton secrets are intentionally never decrypted into Livewire state.
+        $this->form->fill($setting->formStateForSection($this->section));
     }
 }

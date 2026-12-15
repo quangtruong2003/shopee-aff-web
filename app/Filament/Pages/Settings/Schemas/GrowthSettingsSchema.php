@@ -193,7 +193,7 @@ class GrowthSettingsSchema
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::secretKey('seo_openrouter_key', 'OpenRouter API Key')
-                        ->placeholder('sk-or-v1-xxxxxxxxxxxxxxxx')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('seo_openrouter_key', 'sk-or-v1-xxxxxxxxxxxxxxxx'))
                         ->maxLength(512)
                         ->hintActions([...$clearSecretActions('seo_openrouter_key'), $openRouterTestAction()])
                         ->helperText(fn (): string => 'Mã hóa an toàn trong DB. Bấm Kiểm tra để xác minh key mà không tiêu token. '.$secretStatus('seo_openrouter_key')),
