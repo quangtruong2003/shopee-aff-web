@@ -137,6 +137,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px 8px;
+    min-height: 44px;
 }
 .sp-input-label {
     display: inline-flex;
