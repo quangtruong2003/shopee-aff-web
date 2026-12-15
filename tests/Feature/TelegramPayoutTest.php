@@ -5,13 +5,21 @@ namespace Tests\Feature;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
 use App\Models\WithdrawalOtpChallenge;
 use App\Services\SecurityEmailDelivery;
+use App\Services\WalletService;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Mailer;
+use Illuminate\Mail\SentMessage;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Mockery;
 use Tests\TestCase;
 
 class TelegramPayoutTest extends TestCase
@@ -235,6 +243,119 @@ class TelegramPayoutTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('otp', $e->errors());
         }
+    }
+
+    public function test_http_payout_otp_flows_end_to_end_through_security_email_delivery_and_gmail_smtp(): void
+    {
+        // Restore the real SecurityEmailDelivery service (bypassing setUp mock) to verify full wiring.
+        $this->app->instance(SecurityEmailDelivery::class, new SecurityEmailDelivery);
+
+        $appPassword = 'e2egmailpass1234';
+        DB::table('gmail_smtp_settings')->insert([
+            'id' => 1,
+            'email' => 'noreply@example.test',
+            'encrypted_password' => Crypt::encryptString($appPassword),
+            'accepted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config(['mail.default' => 'log']);
+
+        $capturedBody = null;
+        $mailer = Mockery::mock(Mailer::class);
+        $mailer->shouldReceive('raw')->once()->andReturnUsing(function (string $body, callable $callback) use (&$capturedBody) {
+            $capturedBody = $body;
+
+            return Mockery::mock(SentMessage::class);
+        });
+        Mail::shouldReceive('build')->once()->with(Mockery::on(static fn (array $config): bool => ($config['transport'] ?? null) === 'smtp'
+            && ($config['scheme'] ?? null) === 'smtps'
+            && ($config['host'] ?? null) === 'smtp.gmail.com'
+            && ($config['port'] ?? null) === 465
+            && ($config['timeout'] ?? null) === 15
+            && ($config['username'] ?? null) === 'noreply@example.test'
+            && ($config['password'] ?? null) === $appPassword))->andReturn($mailer);
+
+        $user = $this->member(810010, ['email' => 'real-flow@example.test']);
+        $token = $this->launch($user);
+        $preview = $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 60000])->assertOk()->json();
+        $payload = ['confirmation' => $preview['confirmation']];
+
+        $this->postJson(self::PREFIX.'/otp', $payload)->assertOk()->assertJsonPath('channel', 'email');
+        $this->assertNotNull($capturedBody);
+        $this->assertSame(1, preg_match('/\b(\d{6})\b/', (string) $capturedBody, $matches));
+        $otp = $matches[1];
+
+        $receipt = $this->postJson(self::PREFIX.'/confirm', [...$payload, 'otp' => $otp])
+            ->assertOk()
+            ->assertJsonPath('status', 'pending')
+            ->json();
+
+        $this->assertMatchesRegularExpression('/^RT[0-9]{10}$/D', $receipt['code']);
+        $this->assertSame(40000, $user->fresh()->available_balance);
+        $this->assertNotNull(WithdrawalOtpChallenge::firstOrFail()->delivered_at);
+        $this->assertNotNull(WithdrawalOtpChallenge::firstOrFail()->consumed_at);
+        $this->assertDatabaseCount('withdrawals', 1);
+    }
+
+    public function test_bank_cooldown_exact_boundary_blocks_one_second_before_and_allows_after(): void
+    {
+        $this->freezeTime();
+        AppSetting::current(true)->update(['bank_cooldown_hours' => 24, 'first_withdrawal_min_vnd' => 50000, 'withdrawal_fee_vnd' => 1000]);
+        $user = $this->member(810011, ['bank_changed_at' => now()]);
+
+        // Exactly 1 second before 24h expiry -> still blocked (fresh session at T-1s).
+        $this->travel(86399)->seconds();
+        $token = $this->launch($user);
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 50000])->assertConflict();
+
+        // 1 second past 24h expiry (still inside the same 30-min Mini App session) -> allowed.
+        $this->travel(2)->seconds();
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 50000])->assertOk();
+    }
+
+    public function test_subsequent_withdrawal_minimum_and_negative_clawback_balance_enforcement(): void
+    {
+        AppSetting::current(true)->update([
+            'first_withdrawal_min_vnd' => 50000,
+            'subsequent_withdrawal_min_vnd' => 10000,
+            'withdrawal_fee_vnd' => 1000,
+            'bank_cooldown_hours' => 0,
+        ]);
+
+        $user = $this->member(810012, ['available_balance' => 45000]);
+        $token = $this->launch($user);
+
+        // First withdrawal requires 50,000 -> 45,000 rejected.
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 45000])->assertConflict();
+
+        // After one paid withdrawal, subsequent minimum drops to 10,000.
+        Withdrawal::create([
+            'user_id' => $user->id,
+            'amount_vnd' => 50000,
+            'fee_vnd' => 1000,
+            'net_amount_vnd' => 49000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '1234567890',
+            'bank_account_name' => 'NGUYEN VAN AN',
+            'transfer_code' => 'RT8100120001',
+            'status' => Withdrawal::STATUS_PAID,
+        ]);
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 9999])->assertConflict();
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 10000])->assertOk()->assertJsonPath('net', 9000);
+
+        // Clawback driving available_balance negative must block all withdrawals.
+        app(WalletService::class)->deductClawback($user, 60000, note: 'Clawback exceeds balance');
+        $this->assertSame(-15000, $user->fresh()->available_balance);
+        $this->withToken($token)->postJson(self::PREFIX.'/preview', ['amount_vnd' => 10000])->assertConflict();
+
+        try {
+            app(WalletService::class)->createWithdrawal($user->fresh(), 10000);
+            $this->fail('Negative available balance was allowed to withdraw.');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('không đủ', $e->getMessage());
+        }
+        $this->assertSame(1, Withdrawal::query()->where('user_id', $user->id)->count());
     }
 
     private function member(int $id, array $overrides = []): User

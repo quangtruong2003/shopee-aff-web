@@ -124,7 +124,9 @@ class OrderHistoryService
 
     private function ledger(User $user): Builder
     {
-        return WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($user))
+        $owners = CanonicalAccount::ledgerOwners($user);
+
+        return WalletTransaction::query()->whereIn('user_id', $owners)
             ->where('reference_type', (new CashbackOrder)->getMorphClass())
             ->where('balance_bucket', WalletTransaction::BUCKET_AVAILABLE)
             ->whereIn('type', [WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE, WalletTransaction::TYPE_CLAWBACK_DEDUCT]);

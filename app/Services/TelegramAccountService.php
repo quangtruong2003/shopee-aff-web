@@ -33,7 +33,8 @@ class TelegramAccountService
                     'telegram_username' => $username,
                 ]);
             } catch (UniqueConstraintViolationException) {
-                $user = User::query()->where('telegram_id', $telegramId)->lockForUpdate()->firstOrFail();
+                $user = User::query()->where('telegram_id', $telegramId)->whereNull('merged_into_user_id')->lockForUpdate()->first();
+                abort_if($user === null, 409, 'Tài khoản vừa được hợp nhất. Vui lòng mở lại từ Telegram.');
             }
         }
 

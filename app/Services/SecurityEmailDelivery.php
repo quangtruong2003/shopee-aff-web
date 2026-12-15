@@ -36,6 +36,20 @@ class SecurityEmailDelivery
         }
     }
 
+    public static function transportAvailable(): bool
+    {
+        if (app(GmailSmtp::class)->status() !== null) {
+            return true;
+        }
+
+        $mailer = (string) config('mail.default');
+        $transport = config('mail.mailers.'.$mailer.'.transport');
+
+        // Never fall back to log/array or a composite containing a log transport.
+        return in_array($transport, ['smtp', 'sendmail', 'ses', 'ses-v2', 'postmark', 'mailgun', 'resend'], true)
+            || (app()->environment('testing') && $transport === 'array');
+    }
+
     public static function mask(string $email): string
     {
         if (! str_contains($email, '@')) {
@@ -48,8 +62,6 @@ class SecurityEmailDelivery
 
     public static function code(): string
     {
-        $fixed = app()->environment('testing') ? (string) env('WITHDRAWAL_OTP_FIXED_CODE', '') : '';
-
-        return preg_match('/\A[0-9]{6}\z/', $fixed) ? $fixed : str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        return app(OtpCodeGenerator::class)->generate();
     }
 }

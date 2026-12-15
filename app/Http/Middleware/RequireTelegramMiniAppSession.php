@@ -22,7 +22,7 @@ class RequireTelegramMiniAppSession
         abort_if($session === null, 401);
 
         $user = User::query()->whereKey($session->user_id)->where('telegram_id', $session->telegram_id)->whereNull('merged_into_user_id')->first();
-        abort_if($user === null, 401);
+        abort_if($user === null || $user->merged_into_user_id !== null, 401);
 
         // Deliberately do not authenticate the web or admin guard.
         $request->attributes->set('telegram_mini_user', $user);

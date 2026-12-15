@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -49,6 +50,12 @@ return new class extends Migration
 
     public function down(): void
     {
+        foreach (['telegram_conversations', 'telegram_updates', 'telegram_mini_app_sessions', 'telegram_mini_app_launches'] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->exists()) {
+                throw new RuntimeException('Restore verified backup instead of deleting Telegram runtime records.');
+            }
+        }
+
         Schema::dropIfExists('telegram_conversations');
         Schema::dropIfExists('telegram_updates');
         Schema::dropIfExists('telegram_mini_app_sessions');

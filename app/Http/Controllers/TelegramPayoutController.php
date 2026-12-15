@@ -23,7 +23,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -36,15 +38,20 @@ class TelegramPayoutController extends Controller
     public function info(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        AppSetting::current(true);
+        $settings = AppSetting::current(true);
         $eligibility = $this->wallet->getWithdrawalEligibility($user);
+        $cooldownHours = $settings->bankCooldownHours();
+        $cooldownIso = $user->bankInCooldown() && $user->bank_changed_at !== null
+            ? $user->bank_changed_at->copy()->addHours($cooldownHours)->timezone('Asia/Ho_Chi_Minh')->toIso8601String()
+            : null;
 
         return $this->json([
             'email_verified' => (bool) ($user->email && $user->email_verified_at),
             'email' => $user->email ? SecurityEmailDelivery::mask($user->email) : null,
             'email_on_file' => (bool) $user->email,
+            'has_password' => ! empty($user->getAuthPassword()),
             'bank' => $user->hasBankInfo() ? ['name' => VietnamBanks::labelFor($user->bank_code), 'number' => WalletHistoryService::mask($user->bank_account_number), 'verified' => false] : null,
-            'bank_cooldown' => $user->bankInCooldown() ? $user->bankCooldownEndsAt() : null,
+            'bank_cooldown' => $cooldownIso,
             'eligibility' => $eligibility,
             'banks' => array_values(array_map(fn ($bank) => ['code' => $bank['code'], 'name' => $bank['short_name']], VietnamBanks::all())),
         ]);
@@ -54,36 +61,55 @@ class TelegramPayoutController extends Controller
     {
         $user = $this->user($request);
 
-        return response()->view('profile.verify-email', ['user' => $user])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        return response()->view('profile.verify-email', [
+            'user' => $user,
+            'hasPassword' => ! empty($user->getAuthPassword()),
+        ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     public function sendEmail(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        $email = $this->email($request, $user);
+        $this->enforceEmailProbeLimit($user);
+        [$email, $changingExisting] = $this->email($request, $user, requirePasswordWhenChanging: true);
+        $payload = $changingExisting ? ['replace_unverified' => true] : [];
 
-        return $this->json($this->codes->issue($request, $user, 'email', $email, []));
+        return $this->json($this->codes->issue($request, $user, 'email', $email, $payload));
     }
 
     public function verifyEmail(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        $email = $this->email($request, $user);
-        $data = $this->challenge($request);
+        $this->enforceEmailProbeLimit($user, 'verify');
+        AuthPolicy::normalizeEmail($request);
+        $input = $request->validate([
+            'email' => AuthPolicy::emailRules(),
+            'current_password' => ['nullable', 'string', 'max:4096'],
+            'challenge' => ['required', 'uuid'],
+            'otp' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
+        ]);
+        $email = $input['email'];
+        $currentPassword = is_string($input['current_password'] ?? null) ? $input['current_password'] : null;
+
         try {
-            $ok = DB::transaction(function () use ($request, $user, $email, $data): bool {
-                $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-                $this->assertEmailAvailable($locked, $email);
-                if (! $this->codes->consume($request, $locked, 'email', $email, [], $data['challenge'], $data['otp'])) {
+            $ok = DB::transaction(function () use ($request, $user, $email, $currentPassword, $input): bool {
+                $locked = User::query()->whereKey($user->id)->whereNull('merged_into_user_id')->lockForUpdate()->firstOrFail();
+                $changingExisting = $locked->email !== null && mb_strtolower($locked->email) !== $email;
+                $payload = $changingExisting ? ['replace_unverified' => true] : [];
+                if (! $this->codes->consume($request, $locked, 'email', $email, $payload, $input['challenge'], $input['otp'])) {
                     return false;
                 }
+                if ($changingExisting && ! empty($locked->getAuthPassword()) && $currentPassword !== null && $currentPassword !== '' && ! Hash::check($currentPassword, $locked->getAuthPassword())) {
+                    throw ValidationException::withMessages(['current_password' => 'Mật khẩu hiện tại không chính xác.']);
+                }
+                $this->assertEmailAvailable($locked, $email, null, requirePasswordWhenChanging: false);
                 $locked->forceFill(['email' => $email, 'email_verified_at' => now()])->save();
                 if (MemberNotificationOutbox::configured()) {
-                    app(MemberNotificationOutbox::class)->emit($locked, 'email_verified', $data['challenge']);
+                    app(MemberNotificationOutbox::class)->emit($locked, 'email_verified', $input['challenge']);
                 }
 
                 return true;
-            });
+            }, 3);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['email' => 'Không thể sử dụng email này.']);
         }
@@ -201,14 +227,20 @@ class TelegramPayoutController extends Controller
 
     private function user(Request $request): User
     {
-        abort_unless(TelegramRuntime::enabled('financial_writes_enabled'), 503, 'Tính năng đang tạm tắt.');
+        $isMiniApp = $request->attributes->has('telegram_mini_session_id');
+        if ($isMiniApp) {
+            abort_unless(TelegramRuntime::miniAppPayoutAvailable(), 503, 'Tính năng đang tạm tắt.');
+        } else {
+            abort_unless(SecurityEmailDelivery::transportAvailable(), 503, 'Chức năng gửi email xác thực hiện chưa sẵn sàng.');
+        }
         $identity = $request->attributes->get('telegram_mini_user') ?? $request->user();
         abort_unless($identity instanceof User, 401);
-        $query = User::query()->whereKey($identity->id);
+        $query = User::query()->whereKey($identity->id)->whereNull('merged_into_user_id');
         if ($request->attributes->has('telegram_mini_user')) {
             $query->where('telegram_id', $identity->telegram_id);
         }
-        $user = $query->firstOrFail();
+        $user = $query->first();
+        abort_if($user === null, 401);
         abort_unless(LegalDocument::hasAccepted($user), 403, 'Vui lòng chấp thuận điều khoản.');
 
         return $user;
@@ -222,19 +254,47 @@ class TelegramPayoutController extends Controller
         return $user;
     }
 
-    private function email(Request $request, User $user): string
+    private function enforceEmailProbeLimit(User $user, string $action = 'send'): void
     {
-        AuthPolicy::normalizeEmail($request);
-        $data = $request->validate(['email' => AuthPolicy::emailRules()]);
-        $this->assertEmailAvailable($user, $data['email']);
-
-        return $data['email'];
+        $key = 'email-enroll:'.$action.':'.$user->id;
+        $maxAttempts = $action === 'send' ? 5 : 10;
+        if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+            $seconds = RateLimiter::availableIn($key);
+            abort(429, "Bạn thao tác quá nhanh. Vui lòng thử lại sau {$seconds} giây.");
+        }
+        RateLimiter::hit($key, 60);
     }
 
-    private function assertEmailAvailable(User $user, string $email): void
+    /**
+     * @return array{0: string, 1: bool}
+     */
+    private function email(Request $request, User $user, bool $requirePasswordWhenChanging = true): array
     {
-        if ($user->email_verified_at || ($user->email && mb_strtolower($user->email) !== $email)
-            || User::query()->where('id', '!=', $user->id)->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+        AuthPolicy::normalizeEmail($request);
+        $data = $request->validate([
+            'email' => AuthPolicy::emailRules(),
+            'current_password' => ['nullable', 'string', 'max:4096'],
+        ]);
+        $email = $data['email'];
+        $currentPassword = is_string($data['current_password'] ?? null) ? $data['current_password'] : null;
+        $changingExisting = $user->email !== null && mb_strtolower($user->email) !== $email;
+        $this->assertEmailAvailable($user, $email, $currentPassword, $requirePasswordWhenChanging);
+
+        return [$email, $changingExisting];
+    }
+
+    private function assertEmailAvailable(User $user, string $email, ?string $currentPassword = null, bool $requirePasswordWhenChanging = true): void
+    {
+        if ($user->email_verified_at !== null) {
+            throw ValidationException::withMessages(['email' => 'Không thể sử dụng email này. Nếu đã có tài khoản khác, cần thực hiện quy trình liên kết.']);
+        }
+        $changingExisting = $user->email !== null && mb_strtolower($user->email) !== $email;
+        if ($changingExisting && $requirePasswordWhenChanging && ! empty($user->getAuthPassword())) {
+            if ($currentPassword === null || $currentPassword === '' || ! Hash::check($currentPassword, $user->getAuthPassword())) {
+                throw ValidationException::withMessages(['current_password' => 'Cần nhập đúng mật khẩu hiện tại để đổi địa chỉ email chưa xác minh.']);
+            }
+        }
+        if (User::query()->where('id', '!=', $user->id)->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             throw ValidationException::withMessages(['email' => 'Không thể sử dụng email này. Nếu đã có tài khoản khác, cần thực hiện quy trình liên kết.']);
         }
     }

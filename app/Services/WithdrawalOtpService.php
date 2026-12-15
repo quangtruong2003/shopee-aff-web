@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class WithdrawalOtpService
 {
@@ -41,11 +42,7 @@ class WithdrawalOtpService
 
         $this->otpRateLimit->reserve('withdrawal-otp', $user->id);
 
-        // The browser fixture can use a fixed code only in the testing environment.
-        $fixed = app()->environment('testing') ? (string) env('WITHDRAWAL_OTP_FIXED_CODE', '') : '';
-        $otp = preg_match('/^\d{6}$/', $fixed)
-            ? $fixed
-            : str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp = app(OtpCodeGenerator::class)->generate();
         $sessionHash = hash('sha256', $request->session()->getId());
         $fingerprint = $this->profileSecurity->fingerprint($user->fresh());
         $payoutHash = $this->payoutHash($confirmation['bank'], $confirmation['number'], $confirmation['name'], $user->bank_changed_at?->timestamp);
@@ -97,7 +94,7 @@ class WithdrawalOtpService
             }
 
             return WithdrawalOtpChallenge::create($payload);
-        });
+        }, 3);
 
         $net = (int) $confirmation['amount'] - (int) $confirmation['fee'];
         $label = VietnamBanks::labelFor($confirmation['bank']);
@@ -110,7 +107,7 @@ class WithdrawalOtpService
         try {
             // ponytail: job silently no-ops on missing token/chat; pre-checked above, queue retries cover transient API failures.
             SendTelegramMessageJob::dispatch((int) $user->telegram_id, $msg);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::warning('Withdrawal OTP telegram dispatch failed.', ['exception_class' => $e::class]);
             $challenge->delete();
             throw ValidationException::withMessages(['otp' => 'Không gửi được mã xác thực qua Telegram. Vui lòng thử lại sau.']);
@@ -130,7 +127,8 @@ class WithdrawalOtpService
         $this->otpRateLimit->reserve('withdrawal-otp', $user->id);
         $otp = SecurityEmailDelivery::code();
         $session = $this->emailSessionHash($request);
-        $challenge = DB::transaction(function () use ($request, $user, $confirmation, $otp, $session): WithdrawalOtpChallenge {
+        /** @var array{challenge: WithdrawalOtpChallenge, email: string} $issued */
+        $issued = DB::transaction(function () use ($request, $user, $confirmation, $otp, $session): array {
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->assertEmailContext($request, $locked, $confirmation);
             AppSetting::current(true);
@@ -158,18 +156,21 @@ class WithdrawalOtpService
             ];
             if ($existing) {
                 $existing->fill($data)->save();
-
-                return $existing;
+                $record = $existing;
+            } else {
+                $record = WithdrawalOtpChallenge::create($data);
             }
 
-            return WithdrawalOtpChallenge::create($data);
-        });
-        app(SecurityEmailDelivery::class)->send($user->email, 'rút tiền', $otp,
+            return ['challenge' => $record, 'email' => (string) $locked->email];
+        }, 3);
+        $challenge = $issued['challenge'];
+        $lockedEmail = $issued['email'];
+        app(SecurityEmailDelivery::class)->send($lockedEmail, 'rút tiền', $otp,
             'Số tiền: '.number_format($confirmation['amount'], 0, ',', '.').' đ; phí: '.number_format($confirmation['fee'], 0, ',', '.').' đ; thực nhận: '.number_format($confirmation['amount'] - $confirmation['fee'], 0, ',', '.').' đ. Ngân hàng: '.VietnamBanks::labelFor($confirmation['bank']).' '.$this->maskAccount($confirmation['number']));
         $updated = WithdrawalOtpChallenge::query()->whereKey($challenge->id)->where('otp_hash', $challenge->otp_hash)->whereNull('consumed_at')->where('expires_at', '>', now())->update(['delivered_at' => now()]);
         abort_unless($updated === 1, 409, 'Phiên xác thực đã thay đổi.');
 
-        return ['channel' => 'email', 'masked_destination' => SecurityEmailDelivery::mask($user->email), 'expires_at' => $challenge->expires_at->timestamp, 'resend_after' => self::RESEND_COOLDOWN_SECONDS];
+        return ['channel' => 'email', 'masked_destination' => SecurityEmailDelivery::mask($lockedEmail), 'expires_at' => $challenge->expires_at->timestamp, 'resend_after' => self::RESEND_COOLDOWN_SECONDS];
     }
 
     public function emailSessionHash(Request $request): string
@@ -181,10 +182,12 @@ class WithdrawalOtpService
 
     private function assertEmailContext(Request $request, User $user, array $confirmation): void
     {
-        abort_unless(TelegramRuntime::enabled('financial_writes_enabled'), 503);
-        if ($request->attributes->has('telegram_mini_session_id')) {
-            MiniAppSecurityCode::assertSession($request, $user);
+        $isMiniApp = $request->attributes->has('telegram_mini_session_id');
+        abort_unless($isMiniApp ? TelegramRuntime::miniAppPayoutAvailable() : TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
+        if ($isMiniApp) {
+            MiniAppSecurityCode::assertSession($request, $user, 'payout');
         } else {
+            CanonicalAccount::assertActive($user);
             abort_unless($request->user()?->id === $user->id, 401);
         }
         abort_unless($user->email && $user->email_verified_at
@@ -246,6 +249,26 @@ class WithdrawalOtpService
 
             if (! $bindingValid || ! hash_equals($challenge->otp_hash, $candidate)) {
                 $challenge->increment('attempts');
+                $failedUserId = (int) $user->id;
+                DB::afterCommit(static function () use ($failedUserId): void {
+                    try {
+                        $member = User::query()->find($failedUserId);
+                        if ($member === null) {
+                            return;
+                        }
+                        $engine = app(MemberRiskEngine::class);
+                        if (method_exists($engine, 'evaluateSafely')) {
+                            $engine->evaluateSafely($member, 'withdrawal_otp_failed');
+                        } else {
+                            $engine->evaluateUser($member);
+                        }
+                    } catch (Throwable $exception) {
+                        Log::warning('Advisory risk evaluation failed on withdrawal OTP failure.', [
+                            'user_id' => $failedUserId,
+                            'exception_class' => $exception::class,
+                        ]);
+                    }
+                });
 
                 return false;
             }

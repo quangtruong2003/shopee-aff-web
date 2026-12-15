@@ -9,23 +9,23 @@
     @if(\App\Services\AuthPolicy::verificationRequired($user))
         <p class="field-hint">Vui lòng <a class="text-link" data-profile-nav href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> để tiếp tục.</p>
     @else
-        @php($methods = app(\App\Services\ProfileSecurity::class)->verificationMethods($user))
+        @php($methods = app(\App\Services\ProfileSecurity::class)->bankVerificationMethods($user))
         <h4>Xác minh danh tính</h4>
         <p class="field-hint">Quyền quản lý tài khoản nhận tiền có hiệu lực 5 phút.</p>
         <div class="withdrawal-methods">
-            @foreach(['telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
+            @foreach(['email' => 'Gửi mã qua Email', 'telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
                 @continue(!in_array($method, $methods, true))
                 <form action="{{ route('profile.reauth') }}" method="POST" @if($method === 'google') target="_blank" rel="noopener" data-bank-google @else data-profile-form @endif>
                     @csrf
                     <input type="hidden" name="scope" value="bank">
                     <input type="hidden" name="provider" value="{{ $method }}">
                     @if($method === 'google')<input type="hidden" name="popup" value="1">@endif
-                    <button type="submit" class="btn btn-secondary" @if($method === 'telegram') data-otp-resend-cooldown="60" @endif>{{ $label }}</button>
+                    <button type="submit" class="btn btn-secondary" @if(in_array($method, ['telegram', 'email'], true)) data-otp-resend-cooldown="60" @endif>{{ $label }}</button>
                 </form>
             @endforeach
         </div>
         <p class="field-hint" role="status" data-bank-google-status></p>
-        @if(in_array('telegram', $methods, true))
+        @if(in_array('telegram', $methods, true) || in_array('email', $methods, true))
             <form action="{{ route('profile.reauth') }}" method="POST" data-profile-form class="commerce-form">
                 @csrf
                 <input type="hidden" name="scope" value="bank">

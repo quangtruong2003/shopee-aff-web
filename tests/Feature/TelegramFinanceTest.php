@@ -112,7 +112,7 @@ class TelegramFinanceTest extends TestCase
         foreach (['/vi', '/don SYNC', '/giaodich SYNC', '/lenhrut'] as $i => $command) {
             $this->postJson('/api/telegram/webhook', ['update_id' => 8000 + $i, 'message' => ['message_id' => $i + 1, 'from' => ['id' => 710006, 'first_name' => 'Minh'], 'chat' => ['id' => 710006, 'type' => 'private'], 'text' => $command]], ['X-Telegram-Bot-Api-Secret-Token' => 'finance-secret'])->assertOk();
         }
-        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], '25.001đ'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], '25.001 đ'));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], 'Mã đơn: <code>SYNC</code>'));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], 'Chờ duyệt → Khả dụng'));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], 'Chưa có giao dịch phù hợp'));

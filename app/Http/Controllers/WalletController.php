@@ -11,6 +11,7 @@ use App\Services\CanonicalAccount;
 use App\Services\MiniAppSecurityCode;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
+use App\Services\SecurityEmailDelivery;
 use App\Services\TelegramRuntime;
 use App\Services\WalletHistoryService;
 use App\Services\WalletService;
@@ -52,6 +53,8 @@ class WalletController extends Controller
             'user' => $user,
             'eligibility' => $walletService->getWithdrawalEligibility($user),
             'methods' => app(WithdrawalOtpService::class)->availableMethods($user),
+            'withdrawalAvailable' => TelegramRuntime::withdrawalAvailable(),
+            'emailTransportAvailable' => SecurityEmailDelivery::transportAvailable(),
         ]);
     }
 
@@ -189,6 +192,7 @@ class WalletController extends Controller
         if ($replay !== null) {
             return $this->json($this->receipt($replay));
         }
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
         $data = $request->validate([
             'method' => ['required', Rule::in(TelegramRuntime::emailRequired() ? ['email'] : ['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],

@@ -16,6 +16,12 @@ class AccountMergeRequest extends Model
 
     protected function casts(): array
     {
-        return ['preview' => 'array', 'expires_at' => 'datetime', 'source_confirmed_at' => 'datetime', 'completed_at' => 'datetime'];
+        return [
+            'preview' => 'array',
+            'expires_at' => 'datetime',
+            'source_confirmed_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+        ];
     }
 }

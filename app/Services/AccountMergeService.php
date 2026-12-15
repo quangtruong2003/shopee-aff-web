@@ -7,7 +7,10 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Throwable;
 
 class AccountMergeService
 {
@@ -28,7 +31,7 @@ class AccountMergeService
                 'web_session_hash' => $session, 'target_identity' => $this->security->identity($target),
                 'status' => 'issued', 'expires_at' => now()->addMinutes(10), 'created_at' => now(), 'updated_at' => now(),
             ]);
-        });
+        }, 3);
 
         return ['id' => $id, 'code' => $token, 'expires_at' => now()->addMinutes(10)->timestamp];
     }
@@ -109,6 +112,28 @@ class AccountMergeService
             abort_unless(hash_equals($row->preview_hash, $this->fingerprint($source, $target, $preview)), 409, 'Dữ liệu đã thay đổi. Hãy tạo yêu cầu mới.');
             if ($preview['reasons'] !== []) {
                 DB::table('account_merge_requests')->where('id', $rowId)->update(['status' => 'review', 'updated_at' => now()]);
+                $reviewUserIds = array_values(array_unique([(int) $source->id, (int) $target->id]));
+                DB::afterCommit(static function () use ($reviewUserIds): void {
+                    $engine = app(MemberRiskEngine::class);
+                    foreach ($reviewUserIds as $reviewUserId) {
+                        try {
+                            $member = User::query()->find($reviewUserId);
+                            if ($member === null) {
+                                continue;
+                            }
+                            if (method_exists($engine, 'evaluateSafely')) {
+                                $engine->evaluateSafely($member, 'merge_review');
+                            } else {
+                                $engine->evaluateUser($member);
+                            }
+                        } catch (Throwable $exception) {
+                            Log::warning('Advisory risk evaluation failed on merge review.', [
+                                'user_id' => $reviewUserId,
+                                'exception_class' => $exception::class,
+                            ]);
+                        }
+                    }
+                });
 
                 return ['id' => $rowId, 'status' => 'review'];
             }
@@ -245,21 +270,10 @@ class AccountMergeService
         })->where('a.user_id', $source->id)->where('b.user_id', $target->id)->exists()) {
             $reasons[] = 'duplicate_favorite';
         }
+        $integrity = app(LedgerIntegrity::class);
         foreach ([$source, $target] as $user) {
-            foreach (['available', 'pending'] as $bucket) {
-                $balance = (int) $user->{$bucket.'_balance'};
-                $entries = DB::table('wallet_transactions')->where('user_id', $user->id)->where('balance_bucket', $bucket)->orderBy('id')->get(['amount_vnd', 'balance_before', 'balance_after']);
-                $running = 0;
-                foreach ($entries as $entry) {
-                    if ((int) $entry->balance_before !== $running || (int) $entry->balance_after !== $running + (int) $entry->amount_vnd) {
-                        $reasons[] = 'ledger_mismatch';
-                        break;
-                    }
-                    $running = (int) $entry->balance_after;
-                }
-                if ($running !== $balance || $balance < 0) {
-                    $reasons[] = 'ledger_mismatch';
-                }
+            if (! $integrity->matches($user) || (int) $user->available_balance < 0 || (int) $user->pending_balance < 0) {
+                $reasons[] = 'ledger_mismatch';
             }
         }
         $data = fn (User $user): array => ['member_code' => $user->trackingCode(), 'available' => (int) $user->available_balance, 'pending' => (int) $user->pending_balance,
@@ -270,16 +284,37 @@ class AccountMergeService
 
     private function fingerprint(User $source, User $target, array $preview): string
     {
+        $hasOpeningTable = Schema::hasTable('wallet_opening_reconciliations');
         $versions = [];
         foreach ([$source, $target] as $user) {
-            foreach (['wallet_transactions', 'cashback_orders', 'converted_links', 'withdrawals', 'shopping_favorites'] as $table) {
-                $query = DB::table($table)->where('user_id', $user->id);
-                $digest = hash_init('sha256');
-                foreach ($query->orderBy('id')->cursor() as $record) {
-                    hash_update($digest, json_encode($record, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
-                }
-                $versions[] = hash_final($digest);
-            }
+            $versions[] = [
+                'wallet_transactions' => DB::table('wallet_transactions')
+                    ->where('user_id', $user->id)
+                    ->selectRaw('COUNT(*) AS c, COALESCE(MIN(id), 0) AS min_id, COALESCE(MAX(id), 0) AS max_id, COALESCE(SUM(amount_vnd), 0) AS sum_amt, COALESCE(SUM(balance_after), 0) AS sum_after')
+                    ->first(),
+                'wallet_opening_reconciliations' => $hasOpeningTable
+                    ? DB::table('wallet_opening_reconciliations')
+                        ->where('user_id', $user->id)
+                        ->selectRaw('COUNT(*) AS c, COALESCE(MAX(id), 0) AS max_id, COALESCE(SUM(opening_balance_vnd), 0) AS sum_open')
+                        ->first()
+                    : null,
+                'cashback_orders' => DB::table('cashback_orders')
+                    ->where('user_id', $user->id)
+                    ->selectRaw("COUNT(*) AS c, COALESCE(MAX(id), 0) AS max_id, COALESCE(SUM(cashback_amount_vnd), 0) AS sum_cb, COALESCE(SUM(unlocked_amount_vnd), 0) AS sum_un, COALESCE(SUM(CASE WHEN attribution_review = 1 THEN 1 ELSE 0 END), 0) AS rev_c, COALESCE(SUM(CASE WHEN payout_status = 'pending' THEN 1 ELSE 0 END), 0) AS pend_c, COALESCE(SUM(CASE WHEN payout_status = 'ready' THEN 1 ELSE 0 END), 0) AS rdy_c, COALESCE(SUM(CASE WHEN payout_status = 'unlocked' THEN 1 ELSE 0 END), 0) AS unl_c, COALESCE(SUM(CASE WHEN payout_status = 'cancelled' THEN 1 ELSE 0 END), 0) AS can_c, COALESCE(SUM(CASE WHEN payout_status = 'clawback' THEN 1 ELSE 0 END), 0) AS clw_c, COALESCE(MAX(updated_at), '') AS max_u")
+                    ->first(),
+                'converted_links' => DB::table('converted_links')
+                    ->where('user_id', $user->id)
+                    ->selectRaw("COUNT(*) AS c, COALESCE(MAX(id), 0) AS max_id, COALESCE(MAX(updated_at), '') AS max_u")
+                    ->first(),
+                'withdrawals' => DB::table('withdrawals')
+                    ->where('user_id', $user->id)
+                    ->selectRaw("COUNT(*) AS c, COALESCE(MAX(id), 0) AS max_id, COALESCE(SUM(amount_vnd), 0) AS sum_amt, COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pend_c, COALESCE(MAX(updated_at), '') AS max_u")
+                    ->first(),
+                'shopping_favorites' => DB::table('shopping_favorites')
+                    ->where('user_id', $user->id)
+                    ->selectRaw("COUNT(*) AS c, COALESCE(MAX(id), 0) AS max_id, COALESCE(MAX(updated_at), '') AS max_u")
+                    ->first(),
+            ];
         }
 
         return hash('sha256', json_encode([$this->security->identity($source), $this->security->identity($target), $preview, $versions], JSON_THROW_ON_ERROR));

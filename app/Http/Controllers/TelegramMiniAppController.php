@@ -39,7 +39,7 @@ class TelegramMiniAppController extends Controller
             abort_unless($inserted === 1, 409, 'Phiên mở ứng dụng đã được sử dụng. Vui lòng mở lại từ Telegram.');
 
             $resolved = $accounts->resolveIdentity($launch['user']);
-            $user = User::query()->whereKey($resolved->id)->where('telegram_id', $launch['user']['id'])->lockForUpdate()->first();
+            $user = User::query()->whereKey($resolved->id)->where('telegram_id', $launch['user']['id'])->whereNull('merged_into_user_id')->lockForUpdate()->first();
             abort_if($user === null, 409, 'Tài khoản vừa thay đổi. Vui lòng mở lại ứng dụng.');
             DB::table('telegram_mini_app_sessions')->insert([
                 'user_id' => $user->id,
@@ -76,7 +76,7 @@ class TelegramMiniAppController extends Controller
         $validated = $request->validate(['document_id' => ['required', 'integer'], 'accept_terms' => ['accepted']]);
         $identity = $this->user($request);
         $user = DB::transaction(function () use ($identity, $request, $validated): User {
-            $user = User::query()->whereKey($identity->id)->where('telegram_id', $identity->telegram_id)->lockForUpdate()->first();
+            $user = User::query()->whereKey($identity->id)->where('telegram_id', $identity->telegram_id)->whereNull('merged_into_user_id')->lockForUpdate()->first();
             abort_if($user === null, 401);
             $session = DB::table('telegram_mini_app_sessions')->where('id', $request->attributes->get('telegram_mini_session_id'))
                 ->where('user_id', $user->id)->whereNull('revoked_at')->where('expires_at', '>', now())->lockForUpdate()->first();

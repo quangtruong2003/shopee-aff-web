@@ -12,6 +12,8 @@ class RejectMergedAccount
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()?->merged_into_user_id !== null) {
+            // Avoid cycleRememberToken() saving an immutable merged User row during logout.
+            $request->user()->setRememberToken(null);
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

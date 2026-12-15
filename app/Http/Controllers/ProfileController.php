@@ -10,6 +10,7 @@ use App\Services\AuthPolicy;
 use App\Services\CanonicalAccount;
 use App\Services\MemberNotificationOutbox;
 use App\Services\ProfileSecurity;
+use App\Services\TelegramRuntime;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,7 +51,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'scope' => ['required', Rule::in(ProfileSecurity::SCOPES)],
             'current_password' => ['nullable', 'string', 'max:4096'],
-            'provider' => ['nullable', Rule::in(['google', 'telegram'])],
+            'provider' => ['nullable', Rule::in(['google', 'telegram', 'email'])],
             'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'],
             'popup' => ['nullable', 'boolean'],
         ], [
@@ -73,10 +74,13 @@ class ProfileController extends Controller
 
                 return $this->result($request, 'Đã xác minh tài khoản nhận tiền.', 'bank');
             }
-            if ($provider === 'telegram') {
+            if (in_array($provider, ['telegram', 'email'], true)) {
                 $codes->send($user, 'bank', $provider, $request->session()->getId());
+                $message = $provider === 'email'
+                    ? 'Đã gửi mã xác minh qua email đã xác thực.'
+                    : 'Đã yêu cầu gửi mã qua Telegram.';
 
-                return $this->result($request, 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
+                return $this->result($request, $message, 'bank', ['stay' => true]);
             }
             if ($provider !== 'google' || ! in_array('google', $security->verificationMethods($user), true)) {
                 throw ValidationException::withMessages(['reauth' => 'Hãy chọn một phương thức xác minh đang khả dụng.']);
@@ -229,7 +233,7 @@ class ProfileController extends Controller
     public function generateTelegramLink(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
         $security->require($request, 'connections');
-        if (config('services.telegram.account_merge_enabled')) {
+        if (TelegramRuntime::enabled('account_merge_enabled')) {
             return $request->expectsJson() ? response()->json(['url' => route('profile.merge.show')]) : redirect()->route('profile.merge.show');
         }
         $user = $request->user();

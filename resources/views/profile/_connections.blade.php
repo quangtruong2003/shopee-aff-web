@@ -7,6 +7,9 @@
     @if(\App\Services\TelegramRuntime::enabled('account_merge_enabled') && !$user->telegram_id && !$user->is_admin)
         <p><a class="btn btn-secondary" href="{{ route('profile.merge.show') }}">Liên kết hoặc hợp nhất Telegram</a></p>
     @endif
+    @if(!$user->email_verified_at && \App\Services\TelegramRuntime::emailRequired())
+        <p><a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email nhận OTP</a></p>
+    @endif
     <p><a class="btn btn-secondary" href="{{ route('profile.activity') }}">Thông báo và hỗ trợ</a></p>
     @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $provider => $label)
         @php

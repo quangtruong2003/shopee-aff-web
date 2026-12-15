@@ -162,6 +162,10 @@ class SocialAuthController extends Controller
         // Case 2: Guest login or auto-register via Google
         $user = User::query()->where('google_id', $googleId)->first();
 
+        if ($user !== null && $user->merged_into_user_id !== null) {
+            return redirect()->route('login')->with('error', 'Tài khoản này đã được hợp nhất. Vui lòng đăng nhập bằng tài khoản chính.');
+        }
+
         if ($user === null && $email !== null && User::query()->where('email', $email)->exists()) {
             return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
         }
@@ -274,6 +278,10 @@ class SocialAuthController extends Controller
             mb_substr($displayName, 0, 255),
         );
 
+        if ($user->fresh()?->merged_into_user_id !== null) {
+            return redirect()->route('login')->with('error', 'Tài khoản này đã được hợp nhất. Vui lòng đăng nhập bằng tài khoản chính.');
+        }
+
         $user->update(['telegram_avatar_url' => $avatarUrl]);
         Auth::login($user, false);
         $request->session()->regenerate(true);
@@ -293,6 +301,11 @@ class SocialAuthController extends Controller
         $record = TelegramLinkToken::findValid($token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
 
         if ($request->isMethod('get') && $record?->user) {
+            if ($record->user->merged_into_user_id !== null) {
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'Không tìm thấy tài khoản tương ứng với liên kết này.');
+            }
             if ($request->user() && $record->user_id !== $request->user()->id) {
                 return redirect()->route('profile.edit')->with('error', 'Đăng xuất trước khi chuyển tài khoản.');
             }

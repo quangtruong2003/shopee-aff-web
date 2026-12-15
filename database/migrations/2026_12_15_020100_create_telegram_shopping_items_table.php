@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -26,6 +27,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasTable('telegram_shopping_items') && DB::table('telegram_shopping_items')->exists()) {
+            throw new RuntimeException('Restore verified backup instead of deleting shopping queue records.');
+        }
+
         Schema::dropIfExists('telegram_shopping_items');
     }
 };

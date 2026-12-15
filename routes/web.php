@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountMergeController;
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\Auth\AccountRecoveryController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
@@ -90,6 +91,12 @@ Route::middleware('guest')->group(function (): void {
         ->middleware('throttle:5,1,auth-register')
         ->name('register.store');
     Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
+    Route::post('/account/recovery/send', [AccountRecoveryController::class, 'send'])
+        ->middleware('throttle:10,1,account-recovery-send')
+        ->name('account.recovery.send');
+    Route::post('/account/recovery/verify', [AccountRecoveryController::class, 'verify'])
+        ->middleware('throttle:10,1,account-recovery-verify')
+        ->name('account.recovery.verify');
 });
 
 // Social & Telegram Auth (supports both guest login and authenticated account linking)
