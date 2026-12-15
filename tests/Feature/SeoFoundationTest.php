@@ -271,6 +271,27 @@ class SeoFoundationTest extends TestCase
         $this->assertStringContainsString('<symbol id="sp-i-ext"', $html);
     }
 
+    public function test_anonymous_public_html_compresses_with_gzip_when_accepted(): void
+    {
+        $response = $this->withHeaders(['Accept-Encoding' => 'gzip, deflate, br'])
+            ->get(route('converter.index'))
+            ->assertOk()
+            ->assertHeader('Content-Encoding', 'gzip');
+
+        $this->assertStringContainsString('Accept-Encoding', (string) $response->headers->get('Vary'));
+        $decoded = gzdecode($response->getContent());
+        $this->assertIsString($decoded);
+        $this->assertStringContainsString('Đổi link Hoàn Tiền Shopee', $decoded);
+
+        // Authenticated responses skip origin gzip compression (BREACH protection).
+        $user = User::factory()->create();
+        $authResponse = $this->actingAs($user)
+            ->withHeaders(['Accept-Encoding' => 'gzip'])
+            ->get(route('converter.index'))
+            ->assertOk();
+        $this->assertNull($authResponse->headers->get('Content-Encoding'));
+    }
+
     /**
      * @return array<string, mixed>
      */

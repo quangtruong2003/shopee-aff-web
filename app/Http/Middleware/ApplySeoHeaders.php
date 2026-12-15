@@ -5,7 +5,9 @@ namespace App\Http\Middleware;
 use App\Services\SeoManager;
 use Closure;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ApplySeoHeaders
 {
@@ -59,6 +61,31 @@ class ApplySeoHeaders
         }
         if ($this->seo->isProductionHost($request) && $request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
+        if (
+            ! $request->user()
+            && $request->isMethod('GET')
+            && ($isHtml || $isPublicFeed)
+            && ! $isAdminPanel
+            && $response->isSuccessful()
+            && ! $response->headers->has('Content-Encoding')
+            && ! $response instanceof StreamedResponse
+            && ! $response instanceof BinaryFileResponse
+            && str_contains(strtolower((string) $request->header('Accept-Encoding', '')), 'gzip')
+            && function_exists('gzencode')
+            && ! filter_var(ini_get('zlib.output_compression'), FILTER_VALIDATE_BOOL)
+        ) {
+            $content = $response->getContent();
+            if (is_string($content) && strlen($content) >= 1024) {
+                $encoded = gzencode($content, 6);
+                if ($encoded !== false && strlen($encoded) < strlen($content)) {
+                    $response->setContent($encoded);
+                    $response->headers->set('Content-Encoding', 'gzip');
+                    $response->headers->set('Content-Length', (string) strlen($encoded));
+                    $response->setVary('Accept-Encoding', false);
+                }
+            }
         }
 
         return $response;
