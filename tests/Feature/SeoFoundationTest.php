@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class SeoFoundationTest extends TestCase
@@ -235,6 +236,38 @@ class SeoFoundationTest extends TestCase
         $og = getimagesize($ogPath);
         $this->assertSame([1200, 630], [$og[0], $og[1]]);
         $this->assertLessThanOrEqual(153600, filesize($ogPath));
+    }
+
+    public function test_deals_page_anchors_are_crawlable_and_product_thumbnails_are_lcp_optimized(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'fixture-deals-key',
+        ]);
+
+        Http::fake([
+            'https://data.addlivetag.com/offers/product-offer.php*' => Http::response([
+                'status' => 'success',
+                'dataSource' => 'db',
+                'page' => 1,
+                'limit' => 25,
+                'hasNextPage' => false,
+                'count' => 3,
+                'products' => [
+                    ['itemId' => 1001, 'shopId' => 2001, 'name' => 'Deal Một', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-one', 'link' => 'https://shopee.vn/product/2001/1001', 'commissionRate' => 0.1, 'price' => 150000, 'sales' => 50, 'rating' => 4.9],
+                    ['itemId' => 1002, 'shopId' => 2001, 'name' => 'Deal Hai', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-two', 'link' => 'https://shopee.vn/product/2001/1002', 'commissionRate' => 0.1, 'price' => 180000, 'sales' => 40, 'rating' => 4.8],
+                    ['itemId' => 1003, 'shopId' => 2001, 'name' => 'Deal Ba', 'shopName' => 'Shop A', 'image' => 'https://cf.shopee.vn/file/vn-img-three', 'link' => 'https://shopee.vn/product/2001/1003', 'commissionRate' => 0.1, 'price' => 210000, 'sales' => 30, 'rating' => 4.7],
+                ],
+            ], 200),
+        ]);
+
+        $html = $this->get(route('deals.index'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~<main\b[^>]*>(.*?)</main>~s', $html, $mainMatch));
+
+        $this->assertDoesNotMatchRegularExpression('/<a\b(?![^>]*\bhref=)[^>]*>/i', $mainMatch[1]);
+        $this->assertStringContainsString('<link rel="preconnect" href="https://cf.shopee.vn" crossorigin>', $html);
+        $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://cf.shopee.vn/file/vn-img-one_tn">', $html);
+        $this->assertStringContainsString('src="https://cf.shopee.vn/file/vn-img-one_tn" alt="" width="240" height="240"  fetchpriority="high"', $html);
+        $this->assertStringContainsString('src="https://cf.shopee.vn/file/vn-img-three_tn" alt="" width="240" height="240"  loading="lazy" decoding="async"', $html);
     }
 
     /**
