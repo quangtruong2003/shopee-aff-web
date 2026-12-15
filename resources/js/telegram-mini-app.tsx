@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { MemberOperations, WebMemberOperations } from './member-operations'
 import { ShoppingPanel } from './shopping-panel'
 import { PayoutPanel } from './payout-panel'
 import { AccountMergePanel, AccountSessionsPanel } from './account-merge-panel'
@@ -57,7 +58,7 @@ async function request<T>(path: string, token?: string, options: RequestInit = {
         ...options,
         credentials: 'omit',
         cache: 'no-store',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        headers: { Accept: 'application/json', ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     })
     if (!response.ok) {
         const error = new ApiError(response.status)
@@ -106,7 +107,7 @@ function App({ enabled }: { enabled: boolean }) {
     const [busy, setBusy] = useState(false)
     const [financeRevision, setFinanceRevision] = useState(0)
     const [financeDetail, setFinanceDetail] = useState<FinanceDetail | null>(null)
-    const [profilePanel, setProfilePanel] = useState<'merge' | 'sessions' | null>(null)
+    const [profilePanel, setProfilePanel] = useState<'merge' | 'sessions' | 'operations' | null>(initialTab === 'profile' && params.get('section') === 'support' ? 'operations' : null)
     const [payoutOpen, setPayoutOpen] = useState(initialTab === 'wallet' && params.get('section') === 'payout')
     const [refreshing, setRefreshing] = useState(false)
     const expireSession = useCallback(() => {
@@ -123,6 +124,7 @@ function App({ enabled }: { enabled: boolean }) {
             throw error
         }
     }, [token, expireSession])
+    const memberApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/member' + path, options), [scopedApi])
     const payoutApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/payout' + path, options), [scopedApi])
     const financeApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/finance' + path, options), [scopedApi])
     const shoppingApi = useCallback(<T,>(path: string, options?: RequestInit) => scopedApi<T>('/shopping' + path, options), [scopedApi])
@@ -320,11 +322,13 @@ function App({ enabled }: { enabled: boolean }) {
             {token && tab === 'wallet' && <div hidden={financeDetail !== null || (payoutOpen && account.financial_writes_enabled)}><WalletPanel api={financeApi} revision={financeRevision} financialWritesEnabled={account.financial_writes_enabled} onPayout={openPayout} initialHistory={params.get('section') === 'withdrawals' ? 'withdrawals' : 'ledger'} onDetail={detail => { setFinanceDetail(detail); window.scrollTo(0, 0) }} /></div>}
             {token && tab === 'wallet' && payoutOpen && account.financial_writes_enabled && <PayoutPanel api={payoutApi} memberCode={account.member_code} onBack={() => { setPayoutOpen(false); setFinanceRevision(value => value + 1) }} onRefresh={() => setFinanceRevision(value => value + 1)} />}
             {token && financeDetail && (tab === 'orders' || tab === 'wallet') && <FinanceDetailPanel api={financeApi} detail={financeDetail} revision={financeRevision} onBack={() => setFinanceDetail(null)} />}
+            {token && tab === 'profile' && profilePanel === 'operations' && <><Button variant="ghost" onClick={() => setProfilePanel(null)}><ArrowLeft size={18} /> Quay lại</Button><MemberOperations api={memberApi} initialMode={params.get('section') === 'support' ? 'support' : 'inbox'} /></>}
             {token && tab === 'profile' && profilePanel === 'merge' && account.account_merge_enabled && <AccountMergePanel api={scopedApi} onBack={() => setProfilePanel(null)} />}
             {token && tab === 'profile' && profilePanel === 'sessions' && <AccountSessionsPanel api={scopedApi} onBack={() => setProfilePanel(null)} onEnd={expireSession} />}
             {tab === 'profile' && !profilePanel && <>
                 <section className="mini-card"><h2>Thông tin tài khoản</h2><dl className="mini-details"><div><dt>Mã thành viên</dt><dd>{account.member_code}</dd></div><div><dt>Telegram</dt><dd>Đã kết nối</dd></div><div><dt>Email</dt><dd>{account.email_verified ? 'Đã xác minh' : 'Chưa xác minh'}</dd></div><div><dt>Phương thức web</dt><dd>{account.web_linked ? 'Đã liên kết' : 'Telegram'}</dd></div></dl></section>
                 {account.account_merge_enabled && <Button variant="outline" onClick={() => setProfilePanel('merge')}>Hợp nhất tài khoản</Button>}
+                <Button variant="outline" onClick={() => setProfilePanel('operations')}>Thông báo và hỗ trợ</Button>
                 <Button variant="outline" onClick={() => setProfilePanel('sessions')}>Quản lý phiên ứng dụng</Button>
                 {account.financial_writes_enabled && <Button variant="outline" onClick={openPayout}>Xác minh email và ngân hàng</Button>}
                 <section className="mini-card mini-actions"><Button variant="ghost" onClick={() => setDocument('terms')}><ShieldCheck size={20} /> Điều khoản sử dụng <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => setDocument('privacy')}><ShieldCheck size={20} /> Chính sách bảo mật <ArrowRight size={16} /></Button><Button variant="ghost" onClick={() => telegram?.close()}><CircleHelp size={20} /> Hỗ trợ trong chat <ArrowRight size={16} /></Button></section>
@@ -362,3 +366,6 @@ async function webShoppingApi<T>(path: string, options: RequestInit = {}): Promi
     return await response.json() as T
 }
 if (webRoot) createRoot(webRoot).render(<ShoppingPanel api={webShoppingApi} bulkEnabled={webRoot.dataset.bulk === 'true'} initialMode={params.get('section') === 'history' ? 'history' : params.get('section') === 'favorites' ? 'favorites' : 'convert'} openLink={openShoppingLink} />)
+
+const operationsRoot = window.document.getElementById('web-member-operations')
+if (operationsRoot) createRoot(operationsRoot).render(<WebMemberOperations />)

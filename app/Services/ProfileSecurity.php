@@ -138,6 +138,11 @@ class ProfileSecurity
             return;
         }
 
+        if (MemberNotificationOutbox::configured()) {
+            app(MemberNotificationOutbox::class)->emit($user, 'bank_changed', (string) Str::uuid());
+
+            return;
+        }
         $notice = 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.';
         if ($user->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
             SendTelegramMessageJob::dispatch($user->telegram_id, $notice)->afterCommit();

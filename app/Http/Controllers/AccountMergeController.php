@@ -6,8 +6,10 @@ use App\Jobs\SendTelegramMessageJob;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AccountMergeService;
+use App\Services\MemberNotificationOutbox;
 use App\Services\MiniAppSecurityCode;
 use App\Services\ProfileSecurity;
+use App\Services\TelegramRuntime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,7 +71,7 @@ class AccountMergeController extends Controller
         $request->validate(['confirmed' => ['accepted']]);
         $result = $this->merges->confirm($request->user(), $id, $this->webSession($request));
         if ($result['status'] === 'completed') {
-            if (isset($result['telegram_id'])) {
+            if (isset($result['telegram_id']) && ! MemberNotificationOutbox::configured()) {
                 try {
                     SendTelegramMessageJob::dispatch($result['telegram_id'], 'Đã hợp nhất tài khoản. Số dư và link cũ được giữ lại. Vui lòng mở lại Mini App.');
                 } catch (\Throwable $e) {
@@ -147,7 +149,7 @@ class AccountMergeController extends Controller
 
     private function enabled(): void
     {
-        abort_unless(config('services.telegram.account_merge_enabled'), 503, 'Tính năng đang tạm tắt.');
+        abort_unless(TelegramRuntime::enabled('account_merge_enabled'), 503, 'Tính năng đang tạm tắt.');
     }
 
     private function webSession(Request $request): string

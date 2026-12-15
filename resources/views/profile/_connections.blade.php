@@ -4,9 +4,10 @@
         <p class="field-hint">Quản lý các tài khoản bên ngoài dùng để đăng nhập. Chỉ liên kết tài khoản bạn sở hữu.</p>
     </header>
 
-    @if(config('services.telegram.account_merge_enabled') && !$user->telegram_id && !$user->is_admin)
+    @if(\App\Services\TelegramRuntime::enabled('account_merge_enabled') && !$user->telegram_id && !$user->is_admin)
         <p><a class="btn btn-secondary" href="{{ route('profile.merge.show') }}">Liên kết hoặc hợp nhất Telegram</a></p>
     @endif
+    <p><a class="btn btn-secondary" href="{{ route('profile.activity') }}">Thông báo và hỗ trợ</a></p>
     @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $provider => $label)
         @php
             $linked = (bool) $user->{$provider.'_id'};

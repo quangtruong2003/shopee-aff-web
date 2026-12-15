@@ -1,8 +1,10 @@
 <?php
 
 use App\Services\InternalAnalyticsService;
+use App\Services\MemberNotificationOutbox;
 use App\Services\SeoProductCandidates;
 use App\Services\ShoppingPriceAlerts;
+use App\Services\TelegramRuntime;
 use App\Services\TelegramShoppingBulk;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -27,4 +29,6 @@ Schedule::call(fn () => app(SeoProductCandidates::class)->prune())->name('seo-ca
 Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('internal-analytics-rollup')->dailyAt('03:15')->withoutOverlapping(30);
 
 Schedule::call(fn () => app(TelegramShoppingBulk::class)->prune())->name('telegram-shopping-prune')->hourly()->withoutOverlapping(10);
-Schedule::call(fn () => app(ShoppingPriceAlerts::class)->check())->name('shopping-price-alerts')->everyTenMinutes()->withoutOverlapping(10)->when(fn (): bool => (bool) config('services.telegram.price_alerts_enabled'));
+Schedule::call(fn () => app(ShoppingPriceAlerts::class)->check())->name('shopping-price-alerts')->everyTenMinutes()->withoutOverlapping(10)->when(fn (): bool => TelegramRuntime::enabled('price_alerts_enabled'));
+
+Schedule::call(fn () => app(MemberNotificationOutbox::class)->drain())->name('member-notification-outbox')->everyMinute()->withoutOverlapping(2);

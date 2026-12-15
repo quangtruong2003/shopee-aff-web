@@ -482,7 +482,9 @@ class ShopeeReportImportService
                         && $targetCashback > 0;
 
                     $notify = null;
-                    if (! $shouldAutoUnlock && $user !== null && $user->telegram_id && $targetCashback > 0) {
+                    if (! $shouldAutoUnlock && $user !== null && $targetCashback > 0 && MemberNotificationOutbox::configured()) {
+                        app(MemberNotificationOutbox::class)->emit($user, 'order', (string) $order->id, ['code' => $order->order_id, 'amount' => $targetCashback]);
+                    } elseif (! $shouldAutoUnlock && $user !== null && $user->telegram_id && $targetCashback > 0 && TelegramRuntime::enabled('order_notifications_enabled') && app(MemberNotificationOutbox::class)->preferences($user)['orders']) {
                         $amtFmt = number_format($targetCashback, 0, ',', '.');
                         $orderIdEsc = htmlspecialchars($order->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                         $itemEsc = htmlspecialchars($order->item_name ?: 'Sản phẩm Shopee', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -557,17 +559,6 @@ class ShopeeReportImportService
                     ])->save();
 
                     $notify = null;
-                    if ($orderUser !== null && $orderUser->telegram_id && $clawbackAmount > 0) {
-                        $cbFmt = number_format($clawbackAmount, 0, ',', '.');
-                        $orderIdEsc = htmlspecialchars($existing->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                        $notify = [
-                            'chat_id' => $orderUser->telegram_id,
-                            'message' => "⚠️ <b>Thông báo điều chỉnh (Clawback) đơn hàng</b>\n\n"
-                                ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
-                                ."• Shopee đã hủy/giảm hoa hồng sau kỳ đối soát.\n"
-                                ."• Khấu trừ ví Khả dụng: <b>-{$cbFmt}đ</b>.",
-                        ];
-                    }
 
                     return [
                         'outcome' => 'update',

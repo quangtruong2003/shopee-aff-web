@@ -12,7 +12,7 @@
 <body>
     <main class="mini-content">
         <header class="mini-page-heading"><div><a href="{{ route('converter.index') }}">← Trang chủ</a><h1>Mua sắm của bạn</h1></div></header>
-        <div id="web-shopping" data-bulk="{{ config('services.telegram.shopping_bulk_enabled') ? 'true' : 'false' }}"></div>
+        <div id="web-shopping" data-bulk="{{ \App\Services\TelegramRuntime::enabled('shopping_bulk_enabled') ? 'true' : 'false' }}"></div>
         <noscript>Vui lòng bật JavaScript để quản lý mua sắm.</noscript>
     </main>
 </body>

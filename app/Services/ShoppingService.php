@@ -23,7 +23,7 @@ class ShoppingService
 
     public function bulkEnabled(): bool
     {
-        return (bool) config('services.telegram.shopping_bulk_enabled');
+        return TelegramRuntime::enabled('shopping_bulk_enabled');
     }
 
     public function convert(User $user, string $input, string $source): array
@@ -129,7 +129,7 @@ class ShoppingService
         $paginator = $user->convertedLinks()->join('shopping_favorites as f', 'f.converted_link_id', '=', 'converted_links.id')
             ->where('f.user_id', $user->id)->orderByDesc('f.id')->simplePaginate(15, ['converted_links.*', 'f.price_alert_enabled'], 'page', $page);
 
-        return ['items' => $paginator->getCollection()->map(fn (ConvertedLink $link) => [...$this->linkData($link), 'price_alert_enabled' => (bool) $link->price_alert_enabled])->values(), 'has_more' => $paginator->hasMorePages(), 'price_alert_delivery_enabled' => (bool) config('services.telegram.price_alerts_enabled')];
+        return ['items' => $paginator->getCollection()->map(fn (ConvertedLink $link) => [...$this->linkData($link), 'price_alert_enabled' => (bool) $link->price_alert_enabled])->values(), 'has_more' => $paginator->hasMorePages(), 'price_alert_delivery_enabled' => TelegramRuntime::enabled('price_alerts_enabled')];
     }
 
     public function deals(User $user, string $keyword, int $page): array

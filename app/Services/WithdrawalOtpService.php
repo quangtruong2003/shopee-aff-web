@@ -177,7 +177,7 @@ class WithdrawalOtpService
 
     private function assertEmailContext(Request $request, User $user, array $confirmation): void
     {
-        abort_unless(config('services.telegram.financial_writes_enabled'), 503);
+        abort_unless(TelegramRuntime::enabled('financial_writes_enabled'), 503);
         if ($request->attributes->has('telegram_mini_session_id')) {
             MiniAppSecurityCode::assertSession($request, $user);
         } else {

@@ -8,6 +8,7 @@ use App\Http\Controllers\DealsController;
 use App\Http\Controllers\InternalAnalyticsController;
 use App\Http\Controllers\LegalCenterController;
 use App\Http\Controllers\LinkConverterController;
+use App\Http\Controllers\MemberOperationsController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductHistoryController;
 use App\Http\Controllers\ProfileController;
@@ -107,6 +108,8 @@ Route::get('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handle
 
 // Authenticated Customer Routes
 Route::middleware('auth')->group(function (): void {
+    Route::get('/profile/activity', [MemberOperationsController::class, 'page'])->name('profile.activity');
+    Route::prefix('profile/activity/data')->group(base_path('routes/member-operations.php'));
     Route::view('/shopping', 'shopping')->name('shopping.index');
     Route::prefix('shopping/data')->name('shopping.data.')->group(base_path('routes/shopping.php'));
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');

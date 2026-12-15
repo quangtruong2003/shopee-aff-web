@@ -8,8 +8,10 @@ use App\Models\LegalDocument;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Services\AuthPolicy;
+use App\Services\MemberNotificationOutbox;
 use App\Services\MiniAppSecurityCode;
 use App\Services\SecurityEmailDelivery;
+use App\Services\TelegramRuntime;
 use App\Services\WalletHistoryService;
 use App\Services\WalletService;
 use App\Services\WithdrawalOtpService;
@@ -76,6 +78,9 @@ class TelegramPayoutController extends Controller
                     return false;
                 }
                 $locked->forceFill(['email' => $email, 'email_verified_at' => now()])->save();
+                if (MemberNotificationOutbox::configured()) {
+                    app(MemberNotificationOutbox::class)->emit($locked, 'email_verified', $data['challenge']);
+                }
 
                 return true;
             });
@@ -107,13 +112,18 @@ class TelegramPayoutController extends Controller
                 return false;
             }
             $locked->update($bank);
+            if (MemberNotificationOutbox::configured() && $locked->wasChanged(['bank_code', 'bank_account_number', 'bank_account_name'])) {
+                app(MemberNotificationOutbox::class)->emit($locked, 'bank_changed', $data['challenge']);
+            }
 
             return true;
         });
         $this->assertCode($changed);
         try {
             // Generic notice only; no bank data or OTP in Telegram.
-            SendTelegramMessageJob::dispatch($user->telegram_id, 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.');
+            if (! MemberNotificationOutbox::configured() && $user->telegram_id) {
+                SendTelegramMessageJob::dispatch($user->telegram_id, 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.');
+            }
         } catch (\Throwable $e) {
             Log::warning('Bank change notification failed.', ['exception_class' => $e::class]);
         }
@@ -191,7 +201,7 @@ class TelegramPayoutController extends Controller
 
     private function user(Request $request): User
     {
-        abort_unless(config('services.telegram.financial_writes_enabled'), 503, 'Tính năng đang tạm tắt.');
+        abort_unless(TelegramRuntime::enabled('financial_writes_enabled'), 503, 'Tính năng đang tạm tắt.');
         $identity = $request->attributes->get('telegram_mini_user') ?? $request->user();
         abort_unless($identity instanceof User, 401);
         $query = User::query()->whereKey($identity->id);

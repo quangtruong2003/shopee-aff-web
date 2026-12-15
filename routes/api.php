@@ -16,6 +16,7 @@ Route::post('/telegram/webhook', TelegramWebhookController::class)
 Route::prefix('telegram/mini-app')->name('api.telegram.mini-app.')->group(function (): void {
     Route::post('/session', [TelegramMiniAppController::class, 'launch'])->middleware('throttle:20,1,telegram-mini-launch')->name('launch');
     Route::middleware(RequireTelegramMiniAppSession::class)->group(function (): void {
+        Route::prefix('member')->group(base_path('routes/member-operations.php'));
         Route::prefix('shopping')->name('shopping.')->group(base_path('routes/shopping.php'));
         Route::prefix('finance')->name('finance.')->middleware('throttle:90,1,telegram-finance')->group(function (): void {
             Route::get('/wallet', [TelegramFinanceController::class, 'wallet'])->name('wallet');

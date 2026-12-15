@@ -7,6 +7,7 @@ use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\TelegramAccountService;
 use App\Services\TelegramMiniAppInitData;
+use App\Services\TelegramRuntime;
 use App\Services\WalletHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,13 +19,13 @@ class TelegramMiniAppController extends Controller
     public function show(): Response
     {
         return response()->view('telegram.mini-app', [
-            'enabled' => (bool) config('services.telegram.mini_app_enabled'),
+            'enabled' => TelegramRuntime::enabled('mini_app_enabled'),
         ], 200, $this->headers());
     }
 
     public function launch(Request $request, TelegramMiniAppInitData $verifier, TelegramAccountService $accounts): JsonResponse
     {
-        abort_unless(config('services.telegram.mini_app_enabled'), 503, 'Mini App đang bảo trì.');
+        abort_unless(TelegramRuntime::enabled('mini_app_enabled'), 503, 'Mini App đang bảo trì.');
         $data = $request->input('init_data');
         $launch = is_string($data) ? $verifier->verifiedLaunch($data, AppSetting::current()->effectiveTelegramBotToken(), now()->timestamp) : null;
         abort_if($launch === null, 401, 'Phiên Telegram không hợp lệ hoặc đã hết hạn.');
@@ -117,9 +118,9 @@ class TelegramMiniAppController extends Controller
             'email_verified' => $user->email_verified_at !== null,
             'web_linked' => $user->google_id !== null || ($user->email_verified_at !== null && $user->password !== null),
             'terms_accepted' => LegalDocument::hasAccepted($user),
-            'account_merge_enabled' => (bool) config('services.telegram.account_merge_enabled'),
-            'financial_writes_enabled' => (bool) config('services.telegram.financial_writes_enabled'),
-            'shopping_bulk_enabled' => (bool) config('services.telegram.shopping_bulk_enabled'),
+            'account_merge_enabled' => TelegramRuntime::enabled('account_merge_enabled'),
+            'financial_writes_enabled' => TelegramRuntime::enabled('financial_writes_enabled'),
+            'shopping_bulk_enabled' => TelegramRuntime::enabled('shopping_bulk_enabled'),
         ];
     }
 

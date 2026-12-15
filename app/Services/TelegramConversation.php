@@ -13,7 +13,7 @@ class TelegramConversation
 {
     public function available(): bool
     {
-        return (bool) config('services.telegram.mini_app_enabled')
+        return TelegramRuntime::enabled('mini_app_enabled')
             && str_starts_with((string) config('app.url'), 'https://');
     }
 
@@ -131,7 +131,7 @@ class TelegramConversation
                 'deals' => ["<b>Săn deal</b>\n\nDùng /deal hoặc /deal kèm từ khóa để tìm sản phẩm.", [[$app('Khám phá', 'explore&section=deals')]]],
                 'vouchers' => ["<b>Voucher</b>\n\nXem mã voucher tham khảo, kiểm tra điều kiện trên Shopee.", [[$app('Xem voucher', 'explore&section=vouchers')]]],
                 'history' => ["<b>Lịch sử link</b>\n\nDùng /lichsu để xem các link đã đổi gần đây.", [[$app('Lịch sử đầy đủ', 'explore&section=history')]]],
-                'withdraw' => config('services.telegram.financial_writes_enabled')
+                'withdraw' => TelegramRuntime::enabled('financial_writes_enabled')
                     ? ["<b>Rút tiền</b>\n\nKiểm tra lệnh và xác nhận OTP email trong ứng dụng.", [[$app('Rút tiền', 'wallet&section=payout')]]]
                     : ["<b>Rút tiền</b>\n\nDùng /rut để kiểm tra điều kiện hiện tại. Rút tiền trong Mini App chưa được mở.", [[$app('Mở ví', 'wallet')]]],
                 'account' => ["<b>Tài khoản</b>\n\n{$name}\nMã theo dõi: <code>{$user->trackingCode()}</code>\n\nDùng /web nếu muốn đăng nhập cùng tài khoản trên website.", [[$app('Mở cá nhân', 'profile')]]],

@@ -183,7 +183,7 @@ class WalletService
     {
         $telegramNotification = null;
 
-        $unlocked = DB::transaction(function () use ($order, $admin, &$telegramNotification): bool {
+        $unlocked = DB::transaction(function () use ($order, $admin, &$telegramNotification, $notifyTelegram): bool {
             /** @var CashbackOrder|null $lockedOrder */
             $lockedOrder = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->first();
             if ($lockedOrder === null || $lockedOrder->user_id === null) {
@@ -235,7 +235,9 @@ class WalletService
 
             $lockedUser->refresh();
 
-            if ($lockedUser->telegram_id) {
+            if ($notifyTelegram && MemberNotificationOutbox::configured()) {
+                app(MemberNotificationOutbox::class)->emit($lockedUser, 'wallet', $operationId, ['code' => $lockedOrder->order_id, 'amount' => $remaining]);
+            } elseif ($notifyTelegram && TelegramRuntime::enabled('order_notifications_enabled') && app(MemberNotificationOutbox::class)->preferences($lockedUser)['wallet'] && $lockedUser->telegram_id) {
                 $telegramNotification = [
                     'chat_id' => $lockedUser->telegram_id,
                     'amount' => $remaining,
@@ -366,6 +368,9 @@ class WalletService
         bool $saveBankInfo = false,
         ?Closure $authorize = null,
     ): Withdrawal {
+        if (config('services.telegram.financial_writes_enabled') && ! TelegramRuntime::enabled('financial_writes_enabled')) {
+            throw new DomainException('Chức năng rút tiền đang bảo trì.');
+        }
         $userId = $user instanceof User ? (int) $user->getKey() : $user;
         AppSetting::current();
         $created = false;
@@ -520,6 +525,9 @@ class WalletService
                 $lockedUser,
             );
 
+            if (MemberNotificationOutbox::configured()) {
+                app(MemberNotificationOutbox::class)->emit($lockedUser, 'withdrawal_pending', (string) $withdrawal->id, ['code' => $withdrawal->transfer_code, 'amount' => $amountVnd]);
+            }
             $created = true;
 
             return $withdrawal->fresh();
@@ -530,7 +538,9 @@ class WalletService
         }
         if ($created) {
             try {
-                $this->notifyUserNewWithdrawal($withdrawal);
+                if (! MemberNotificationOutbox::configured()) {
+                    $this->notifyUserNewWithdrawal($withdrawal);
+                }
             } catch (Throwable $exception) {
                 Log::warning('Withdrawal customer notification dispatch failed.', ['withdrawal_id' => $withdrawal->id, 'exception_class' => $exception::class]);
             }
@@ -568,10 +578,15 @@ class WalletService
             $locked->processed_at = now();
             $locked->save();
 
+            if (MemberNotificationOutbox::configured()) {
+                $kind = $locked->status === Withdrawal::STATUS_PAID ? 'withdrawal_paid' : 'withdrawal_rejected';
+                app(MemberNotificationOutbox::class)->emit($locked->user, $kind, (string) $locked->id, ['code' => $locked->transfer_code, 'amount' => (int) ($locked->status === Withdrawal::STATUS_PAID ? $locked->net_amount_vnd : $locked->amount_vnd)]);
+            }
+
             return $locked->fresh('user');
         });
 
-        if ($processed->user?->telegram_id) {
+        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id) {
             $netFmt = number_format((int) $processed->net_amount_vnd, 0, ',', '.');
             $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $bankEsc = htmlspecialchars($processed->bankName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -624,10 +639,14 @@ class WalletService
                 $admin,
             );
 
+            if (MemberNotificationOutbox::configured()) {
+                app(MemberNotificationOutbox::class)->emit($locked->user, 'withdrawal_rejected', (string) $locked->id, ['code' => $locked->transfer_code, 'amount' => (int) $locked->amount_vnd]);
+            }
+
             return $locked->fresh('user');
         });
 
-        if ($processed->user?->telegram_id) {
+        if (! MemberNotificationOutbox::configured() && $processed->user?->telegram_id) {
             $amtFmt = number_format((int) $processed->amount_vnd, 0, ',', '.');
             $codeEsc = htmlspecialchars($processed->transfer_code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $reasonEsc = htmlspecialchars($cleanReason, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

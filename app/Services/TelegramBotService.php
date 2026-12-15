@@ -86,6 +86,9 @@ class TelegramBotService
         }
 
         $user = $this->resolveOrCreateUser($telegramId, $telegramUsername, $displayName);
+        if ($parsedCommand !== null && $parsedCommand['command'] === 'start') {
+            DB::table('member_notification_preferences')->where('user_id', $user->id)->where('telegram_blocked', true)->update(['telegram_blocked' => false, 'updated_at' => now()]);
+        }
 
         if ($parsedCommand !== null) {
             match ($parsedCommand['command']) {
@@ -704,7 +707,10 @@ class TelegramBotService
 
     private function isEmptyAutoCreatedTelegramStub(User $user): bool
     {
-        if ($user->is_admin || $user->email !== null || $user->google_id !== null) {
+        if ($user->is_admin || $user->email !== null || $user->google_id !== null
+            || DB::table('member_notifications')->where('user_id', $user->id)->exists()
+            || DB::table('member_support_requests')->where('user_id', $user->id)->exists()
+            || DB::table('member_notification_preferences')->where('user_id', $user->id)->exists()) {
             return false;
         }
 
@@ -1050,7 +1056,11 @@ class TelegramBotService
             ."📌 Nếu đơn đã đặt qua link hoàn tiền nhưng sau kỳ đối soát vẫn chưa lên, hãy gửi kèm <b>Mã thành viên</b> <code>{$user->trackingCode()}</code> + <b>Mã đơn hàng Shopee</b> cho CSKH để kiểm tra ngay.\n"
             .$this->buildSupportHint($settings);
 
-        $this->sendMessage($chatId, $text, $this->supportOrWalletKeyboard($settings));
+        $keyboard = $this->supportOrWalletKeyboard($settings);
+        if (app(TelegramConversation::class)->available()) {
+            array_unshift($keyboard, [['text' => 'Gửi yêu cầu hỗ trợ', 'web_app' => ['url' => $this->appUrl('/telegram/mini-app?tab=profile&section=support')]]]);
+        }
+        $this->sendMessage($chatId, $text, $keyboard);
     }
 
     private function handleAdminPendingWithdrawals(int|string $chatId, User $user): void

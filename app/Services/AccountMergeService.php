@@ -15,6 +15,7 @@ class AccountMergeService
 
     public function start(User $target, string $session): array
     {
+        abort_unless(TelegramRuntime::enabled('account_merge_enabled'), 503);
         $token = bin2hex(random_bytes(16));
         $id = (string) Str::uuid();
         DB::transaction(function () use ($target, $session, $token, $id): void {
@@ -83,6 +84,7 @@ class AccountMergeService
 
     public function confirm(User $target, string $id, string $session): array
     {
+        abort_unless(TelegramRuntime::enabled('account_merge_enabled'), 503);
         $row = DB::table('account_merge_requests')->where('id', $id)->where('target_user_id', $target->id)->first();
         abort_unless($row && hash_equals($row->web_session_hash, $session) && $row->source_user_id, 404);
 
@@ -125,9 +127,18 @@ class AccountMergeService
                 'bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null, 'merged_into_user_id' => $target->id, 'withdrawal_locked' => true])->save();
             $target->forceFill([...$telegram, 'remember_token' => Str::random(60)])->save();
             DB::table('telegram_shopping_items')->where('user_id', $source->id)->whereNotIn('status', ['done', 'discarded'])->update(['status' => 'discarded', 'input' => null, 'updated_at' => now()]);
-            foreach (['converted_links', 'cashback_orders', 'withdrawals', 'shopping_favorites'] as $table) {
+            foreach (['converted_links', 'cashback_orders', 'withdrawals', 'shopping_favorites', 'member_support_requests', 'member_notifications'] as $table) {
                 DB::table($table)->where('user_id', $source->id)->update(['user_id' => $target->id]);
             }
+            // Preserve opt-outs when combining accounts. Do not inherit email fallback consent.
+            $preferences = app(MemberNotificationOutbox::class);
+            $from = $preferences->preferences($source);
+            $to = $preferences->preferences($target);
+            DB::table('member_notification_preferences')->updateOrInsert(['user_id' => $target->id], [
+                'orders' => $from['orders'] && $to['orders'], 'wallet' => $from['wallet'] && $to['wallet'],
+                'email_fallback' => false, 'telegram_blocked' => $from['telegram_blocked'], 'updated_at' => now(),
+            ]);
+            DB::table('member_notifications')->where('user_id', $target->id)->whereIn('status', ['queued', 'sending'])->update(['status' => 'in_app', 'updated_at' => now()]);
             DB::table('attribution_aliases')->insert(['source_user_id' => $source->id, 'canonical_user_id' => $target->id, 'attribution_code' => $source->attribution_code, 'merge_request_id' => $rowId, 'created_at' => now()]);
             $ids = [$source->id, $target->id];
             DB::table('telegram_mini_app_sessions')->whereIn('user_id', $ids)->whereNull('revoked_at')->update(['revoked_at' => now()]);
@@ -140,6 +151,10 @@ class AccountMergeService
             }
             DB::table('account_merge_requests')->where('id', $rowId)->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
             DB::table('account_merge_requests')->where('id', '!=', $rowId)->whereIn('status', ['issued', 'claimed', 'confirmed'])->where(fn ($q) => $q->whereIn('source_user_id', $ids)->orWhereIn('target_user_id', $ids))->update(['status' => 'cancelled', 'updated_at' => now()]);
+
+            if (MemberNotificationOutbox::configured()) {
+                app(MemberNotificationOutbox::class)->emit($target, 'account_merged', $rowId);
+            }
 
             return ['id' => $rowId, 'status' => 'completed', 'telegram_id' => $telegram['telegram_id']];
         }, 3);

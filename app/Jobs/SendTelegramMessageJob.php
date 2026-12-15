@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\AppSetting;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
-class SendTelegramMessageJob implements ShouldQueue
+class SendTelegramMessageJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
@@ -54,7 +55,9 @@ class SendTelegramMessageJob implements ShouldQueue
         try {
             $response = Http::timeout(10)->post("https://api.telegram.org/bot{$token}/sendMessage", $payload);
         } catch (ConnectionException) {
-            throw new RuntimeException('Telegram delivery connection failed.');
+            Log::warning('Legacy Telegram delivery uncertain.');
+
+            return;
         }
 
         if ($response->failed()) {
@@ -62,8 +65,8 @@ class SendTelegramMessageJob implements ShouldQueue
                 'status' => $response->status(),
             ]);
 
-            // Retry only transient errors (429 / 5xx); ignore 400/403 (blocked bot / invalid chat).
-            if ($response->status() === 429 || $response->status() >= 500) {
+            // A 5xx or timeout is ambiguous; only a definitive rate limit is retryable.
+            if ($response->status() === 429) {
                 throw new RuntimeException('Telegram delivery received a retryable response.', $response->status());
             }
         }

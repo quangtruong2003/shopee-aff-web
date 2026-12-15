@@ -43,6 +43,8 @@ class AdminNavBadgeTest extends TestCase
             ['Tài chính', 'Lệnh rút tiền', 1],
             ['Tài chính', 'Sổ cái ví', 2],
             ['Thành viên', 'Người dùng', 1],
+            ['Thành viên', 'Telegram Center', 2],
+            ['Thành viên', 'Yêu cầu hỗ trợ', 3],
             ['Affiliate & Dữ liệu', 'Tài khoản Affiliate', 1],
             ['Affiliate & Dữ liệu', 'Lịch sử đổi link', 2],
             ['Affiliate & Dữ liệu', 'Công cụ AddLiveTag', 3],

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
 use App\Services\CanonicalAccount;
+use App\Services\MemberNotificationOutbox;
 use App\Services\ProfileSecurity;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
@@ -122,14 +123,20 @@ class ProfileController extends Controller
         if (strlen($number) < 4 || strlen($number) > 32 || strlen($name) < 2) {
             throw ValidationException::withMessages(['bank_account_number' => 'Kiểm tra số tài khoản và tên chủ tài khoản.']);
         }
-        $user = DB::transaction(function () use ($request, $data, $number, $name): User {
+        $user = DB::transaction(function () use ($request, $data, $number, $name, $security): User {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             CanonicalAccount::assertActive($user);
             $user->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
 
+            if (MemberNotificationOutbox::configured()) {
+                $security->notifyBankChange($user);
+            }
+
             return $user;
         });
-        $security->notifyBankChange($user);
+        if (! MemberNotificationOutbox::configured()) {
+            $security->notifyBankChange($user);
+        }
         $request->user()->refresh();
 
         return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
@@ -139,14 +146,20 @@ class ProfileController extends Controller
     {
         $security->require($request, 'bank');
         $request->validate(['confirmed' => ['accepted']]);
-        $user = DB::transaction(function () use ($request): User {
+        $user = DB::transaction(function () use ($request, $security): User {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             CanonicalAccount::assertActive($user);
             $user->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
 
+            if (MemberNotificationOutbox::configured()) {
+                $security->notifyBankChange($user);
+            }
+
             return $user;
         });
-        $security->notifyBankChange($user);
+        if (! MemberNotificationOutbox::configured()) {
+            $security->notifyBankChange($user);
+        }
         $request->user()->refresh();
 
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');

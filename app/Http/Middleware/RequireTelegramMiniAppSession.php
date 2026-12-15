@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\TelegramRuntime;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ class RequireTelegramMiniAppSession
 {
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(config('services.telegram.mini_app_enabled'), 503, 'Mini App đang bảo trì.');
+        abort_unless(TelegramRuntime::enabled('mini_app_enabled'), 503, 'Mini App đang bảo trì.');
         $token = $request->bearerToken();
         abort_unless(is_string($token) && preg_match('/\A[a-f0-9]{64}\z/', $token), 401);
 

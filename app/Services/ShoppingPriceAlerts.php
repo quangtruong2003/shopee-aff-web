@@ -15,7 +15,7 @@ class ShoppingPriceAlerts
 
     public function check(): void
     {
-        if (! config('services.telegram.price_alerts_enabled')) {
+        if (! TelegramRuntime::enabled('price_alerts_enabled')) {
             return;
         }
         $settings = AppSetting::current();
@@ -58,7 +58,7 @@ class ShoppingPriceAlerts
             || AddLiveTagClient::isStaleProduct($product) || ! empty($result['warning']) || ! empty($product['warning'])) {
             return;
         }
-        $changed = DB::transaction(function () use ($query, $favorite, $price): bool {
+        $changed = DB::transaction(function () use ($query, $favorite, $price, $user): bool {
             $row = (clone $query)->lockForUpdate()->first();
             if ($row === null || $row->price_checked_at === null || $row->last_price_vnd != $favorite->last_price_vnd) {
                 return false;
@@ -66,9 +66,14 @@ class ShoppingPriceAlerts
             $query->update(['last_price_vnd' => $price]);
 
             // First observation establishes a baseline; only subsequent decreases notify.
-            return $row->last_price_vnd !== null && $price < (int) $row->last_price_vnd;
+            $drop = $row->last_price_vnd !== null && $price < (int) $row->last_price_vnd;
+            if ($drop && MemberNotificationOutbox::configured()) {
+                app(MemberNotificationOutbox::class)->emit($user, 'price_drop', $row->id.':'.$row->price_checked_at, ['amount' => $price], (int) $row->id);
+            }
+
+            return $drop;
         });
-        if (! $changed || ! config('services.telegram.price_alerts_enabled') || ! (clone $query)->exists()
+        if (MemberNotificationOutbox::configured() || ! $changed || ! TelegramRuntime::enabled('price_alerts_enabled') || ! (clone $query)->exists()
             || ! User::query()->whereKey($user->id)->where('telegram_id', $favorite->telegram_id)->exists()) {
             return;
         }
