@@ -6,6 +6,8 @@ use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\User;
+use App\Models\WalletTransaction;
+use App\Services\CanonicalAccount;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
 use Illuminate\Http\RedirectResponse;
@@ -128,7 +130,7 @@ class LegalCenterController extends Controller
         $headers = ['Cache-Control' => 'private, no-store', 'X-Robots-Tag' => 'noindex, nofollow', 'Referrer-Policy' => 'no-referrer'];
         $datasets = [
             'orders' => ['query' => $user->cashbackOrders(), 'columns' => ['id', 'order_id', 'item_name', 'order_amount_vnd', 'cashback_amount_vnd', 'payout_status', 'ordered_at']],
-            'wallet' => ['query' => $user->walletTransactions(), 'columns' => ['id', 'type', 'balance_bucket', 'amount_vnd', 'balance_before', 'balance_after', 'created_at']],
+            'wallet' => ['query' => WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($user)), 'columns' => ['id', 'user_id', 'type', 'balance_bucket', 'amount_vnd', 'balance_before', 'balance_after', 'created_at']],
             'withdrawals' => ['query' => $user->withdrawals(), 'columns' => ['id', 'amount_vnd', 'fee_vnd', 'net_amount_vnd', 'bank_code', 'bank_account_number', 'bank_account_name', 'status', 'processed_at', 'created_at']],
             'links' => ['query' => $user->convertedLinks(), 'columns' => ['id', 'item_id', 'product_name', 'clean_landing_url', 'source', 'ip_address', 'created_at']],
             'requests' => ['query' => PrivacyRequest::query()->where('user_id', $user->id), 'columns' => ['id', 'reference', 'kind', 'status', 'message', 'created_at']],

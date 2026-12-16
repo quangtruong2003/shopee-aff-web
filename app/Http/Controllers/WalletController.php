@@ -7,8 +7,12 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\AuthPolicy;
+use App\Services\CanonicalAccount;
+use App\Services\MiniAppSecurityCode;
 use App\Services\OrderHistoryService;
 use App\Services\ProfileSecurity;
+use App\Services\SecurityEmailDelivery;
+use App\Services\TelegramRuntime;
 use App\Services\WalletHistoryService;
 use App\Services\WalletService;
 use App\Services\WithdrawalOtpService;
@@ -30,9 +34,9 @@ class WalletController extends Controller
 {
     public function index(Request $request, WalletService $walletService, WalletHistoryService $history): Response
     {
-        $user = $request->user();
+        $user = $history->balanceSnapshot($request->user());
         $filters = $history->filters($request);
-        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'), 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
+        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->held_balance, 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
 
         $partial = $request->boolean('partial') || $request->ajax();
 
@@ -49,11 +53,14 @@ class WalletController extends Controller
             'user' => $user,
             'eligibility' => $walletService->getWithdrawalEligibility($user),
             'methods' => app(WithdrawalOtpService::class)->availableMethods($user),
+            'withdrawalAvailable' => TelegramRuntime::withdrawalAvailable(),
+            'emailTransportAvailable' => SecurityEmailDelivery::transportAvailable(),
         ]);
     }
 
     public function preview(Request $request, WalletService $walletService): JsonResponse
     {
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
         $data = $request->validate([
             'amount_vnd' => ['required', 'integer', 'min:1000'],
             'bank_code' => ['sometimes', 'required', 'string'],
@@ -100,6 +107,8 @@ class WalletController extends Controller
             'number' => VietnamBanks::normalizeAccountNumber($user->bank_account_number),
             'name' => VietnamBanks::normalizeAccountName($user->bank_account_name),
             'bank_changed' => $user->bank_changed_at?->toISOString(),
+            'email_identity' => app(MiniAppSecurityCode::class)->identity($user),
+            'email_session' => app(WithdrawalOtpService::class)->emailSessionHash($request),
         ];
 
         return $this->json([
@@ -119,8 +128,9 @@ class WalletController extends Controller
 
     public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
     {
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
         $data = $request->validate([
-            'method' => ['required', Rule::in(['telegram'])],
+            'method' => ['required', Rule::in(TelegramRuntime::emailRequired() ? ['email'] : ['telegram'])],
         ], [
             'method.required' => 'Vui lòng chọn phương thức nhận mã xác minh.',
             'method.in' => 'Phương thức nhận mã xác minh không khả dụng.',
@@ -182,8 +192,9 @@ class WalletController extends Controller
         if ($replay !== null) {
             return $this->json($this->receipt($replay));
         }
+        abort_unless(TelegramRuntime::withdrawalAvailable(), 503, 'Chức năng rút tiền đang bảo trì.');
         $data = $request->validate([
-            'method' => ['required', Rule::in(['telegram', 'google'])],
+            'method' => ['required', Rule::in(TelegramRuntime::emailRequired() ? ['email'] : ['telegram', 'google'])],
             'otp' => ['required_unless:method,google', 'nullable', 'string', 'regex:/^[0-9]{6}$/D'],
         ], [
             'method.required' => 'Vui lòng chọn phương thức xác minh.',
@@ -252,7 +263,7 @@ class WalletController extends Controller
     public function withdrawal(Request $request, int $id): Response
     {
         $withdrawal = $request->user()->withdrawals()->findOrFail($id);
-        $refund = $request->user()->walletTransactions()->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
+        $refund = WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($request->user()))->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
 
         return $this->privateView('wallet._withdrawal_detail', ['withdrawal' => $withdrawal, 'refund' => (int) $refund]);
     }

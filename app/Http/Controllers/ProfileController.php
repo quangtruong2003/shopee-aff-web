@@ -7,7 +7,10 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
+use App\Services\CanonicalAccount;
+use App\Services\MemberNotificationOutbox;
 use App\Services\ProfileSecurity;
+use App\Services\TelegramRuntime;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +51,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'scope' => ['required', Rule::in(ProfileSecurity::SCOPES)],
             'current_password' => ['nullable', 'string', 'max:4096'],
-            'provider' => ['nullable', Rule::in(['google', 'telegram'])],
+            'provider' => ['nullable', Rule::in(['google', 'telegram', 'email'])],
             'otp' => ['nullable', 'string', 'regex:/^[0-9]{6}$/D'],
             'popup' => ['nullable', 'boolean'],
         ], [
@@ -71,10 +74,13 @@ class ProfileController extends Controller
 
                 return $this->result($request, 'Đã xác minh tài khoản nhận tiền.', 'bank');
             }
-            if ($provider === 'telegram') {
+            if (in_array($provider, ['telegram', 'email'], true)) {
                 $codes->send($user, 'bank', $provider, $request->session()->getId());
+                $message = $provider === 'email'
+                    ? 'Đã gửi mã xác minh qua email đã xác thực.'
+                    : 'Đã yêu cầu gửi mã qua Telegram.';
 
-                return $this->result($request, 'Đã yêu cầu gửi mã qua Telegram.', 'bank', ['stay' => true]);
+                return $this->result($request, $message, 'bank', ['stay' => true]);
             }
             if ($provider !== 'google' || ! in_array('google', $security->verificationMethods($user), true)) {
                 throw ValidationException::withMessages(['reauth' => 'Hãy chọn một phương thức xác minh đang khả dụng.']);
@@ -106,7 +112,12 @@ class ProfileController extends Controller
             'email.prohibited' => 'Không thể thay đổi email tại mục này.',
             'password.prohibited' => 'Không thể thay đổi mật khẩu tại mục này.',
         ]);
-        $request->user()->update(['name' => trim($data['name'])]);
+        DB::transaction(function () use ($request, $data): void {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $user->update(['name' => trim($data['name'])]);
+        });
+        $request->user()->refresh();
 
         return $this->result($request, 'Đã cập nhật tên hiển thị.', 'personal');
     }
@@ -123,6 +134,7 @@ class ProfileController extends Controller
         }
         DB::transaction(function () use ($user, $data): void {
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($locked);
             $locked->update(['password' => $data['password']]);
             if ($locked->email) {
                 DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))->where('email', $locked->email)->delete();
@@ -172,8 +184,21 @@ class ProfileController extends Controller
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
-        $request->user()->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
-        $security->notifyBankChange($request->user());
+        $user = DB::transaction(function () use ($request, $data, $number, $name, $security): User {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $user->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
+
+            if (MemberNotificationOutbox::configured()) {
+                $security->notifyBankChange($user);
+            }
+
+            return $user;
+        });
+        if (! MemberNotificationOutbox::configured()) {
+            $security->notifyBankChange($user);
+        }
+        $request->user()->refresh();
 
         return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
     }
@@ -186,8 +211,21 @@ class ProfileController extends Controller
         ], [
             'confirmed.accepted' => 'Vui lòng xác nhận trước khi xóa tài khoản ngân hàng.',
         ]);
-        $request->user()->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
-        $security->notifyBankChange($request->user());
+        $user = DB::transaction(function () use ($request, $security): User {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
+            $user->update(['bank_code' => null, 'bank_account_number' => null, 'bank_account_name' => null]);
+
+            if (MemberNotificationOutbox::configured()) {
+                $security->notifyBankChange($user);
+            }
+
+            return $user;
+        });
+        if (! MemberNotificationOutbox::configured()) {
+            $security->notifyBankChange($user);
+        }
+        $request->user()->refresh();
 
         return $this->result($request, 'Đã xóa tài khoản ngân hàng mặc định.', 'bank');
     }
@@ -195,6 +233,9 @@ class ProfileController extends Controller
     public function generateTelegramLink(Request $request, ProfileSecurity $security): JsonResponse|RedirectResponse
     {
         $security->require($request, 'connections');
+        if (TelegramRuntime::enabled('account_merge_enabled')) {
+            return $request->expectsJson() ? response()->json(['url' => route('profile.merge.show')]) : redirect()->route('profile.merge.show');
+        }
         $user = $request->user();
         $bot = AppSetting::current()->effectiveTelegramBotUsername();
         if (! $bot || $user->telegram_id) {
@@ -235,12 +276,15 @@ class ProfileController extends Controller
         abort_unless(in_array($provider, ['google', 'telegram'], true), 404);
         DB::transaction(function () use ($request, $provider, $security): void {
             $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            CanonicalAccount::assertActive($user);
             if (! $security->canUnlink($user, $provider)) {
                 throw ValidationException::withMessages(['connection' => 'Cần giữ ít nhất một phương thức đăng nhập đã xác minh.']);
             }
             $user->update($provider === 'google' ? ['google_id' => null, 'google_avatar_url' => null] : ['telegram_id' => null, 'telegram_username' => null, 'telegram_avatar_url' => null]);
             if ($provider === 'telegram') {
                 $user->telegramLinkTokens()->whereNull('used_at')->update(['used_at' => now()]);
+                DB::table('telegram_mini_app_sessions')->where('user_id', $user->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                DB::table('telegram_conversations')->where('user_id', $user->id)->delete();
             }
         });
         $request->user()->refresh();

@@ -34,6 +34,10 @@
         <div class="withdrawal-card">
             @if(!$canWithdraw)
                 <h2>Điều kiện rút tiền</h2>
+                @if(!\App\Services\TelegramRuntime::withdrawalAvailable())
+                    <p>Chức năng tạo lệnh rút đang bảo trì. Bạn vẫn có thể kiểm tra số dư và trạng thái các lệnh đã gửi.</p>
+                    <a class="btn btn-secondary" href="{{ route('wallet.index') }}">Xem ví tiền</a>
+                @else
                 <p class="field-hint">Hoàn tất các điều kiện bên dưới để gửi yêu cầu rút tiền về ngân hàng.</p>
                 <ul class="withdrawal-checklist">
                     @if($eligibility['is_locked'])
@@ -96,19 +100,30 @@
                     <li data-ready="{{ $verifyReady ? 'true' : 'pending' }}">
                         <span class="withdrawal-check-icon"><x-ui-icon :name="$verifyReady ? 'check' : 'shield'" /></span>
                         <div class="withdrawal-check-body">
-                            <strong>Phương thức xác minh (Google hoặc Telegram)</strong>
-                            @if($verifyReady)
-                                <p class="field-hint">Đã sẵn sàng xác minh khi gửi lệnh rút.</p>
-                            @elseif($eligibility['needs_verification'])
-                                <p class="field-hint">Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
-                                <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Liên kết tài khoản</a>
+                            @if(\App\Services\TelegramRuntime::emailRequired())
+                                <strong>Xác minh email nhận OTP rút tiền</strong>
+                                @if($verifyReady)
+                                    <p class="field-hint">Email đã sẵn sàng nhận mã xác thực khi gửi lệnh rút.</p>
+                                @else
+                                    <p class="field-hint">Cần email đã xác minh để nhận OTP rút tiền.</p>
+                                    <a class="btn btn-secondary" href="{{ route('profile.email.form') }}">Xác minh email</a>
+                                @endif
                             @else
-                                <p class="field-hint">Thêm một phương thức xác minh danh tính để tiếp tục.</p>
-                                <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Quản lý phương thức xác minh</a>
+                                <strong>Phương thức xác minh (Google hoặc Telegram)</strong>
+                                @if($verifyReady)
+                                    <p class="field-hint">Đã sẵn sàng xác minh khi gửi lệnh rút.</p>
+                                @elseif($eligibility['needs_verification'])
+                                    <p class="field-hint">Liên kết Google hoặc Telegram để xác minh lệnh rút.</p>
+                                    <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Liên kết tài khoản</a>
+                                @else
+                                    <p class="field-hint">Thêm một phương thức xác minh danh tính để tiếp tục.</p>
+                                    <a class="btn btn-secondary" href="{{ $connectionsUrl }}">Quản lý phương thức xác minh</a>
+                                @endif
                             @endif
                         </div>
                     </li>
                 </ul>
+                @endif
             @else
                 <form id="withdrawForm" method="POST" action="{{ route('wallet.preview') }}" class="commerce-form withdrawal-step" data-min-vnd="{{ $minimum }}" data-available-vnd="{{ $available }}" data-fee-vnd="{{ $fee }}">
                     @csrf
@@ -151,7 +166,7 @@
                     </dl>
                     <fieldset class="withdrawal-methods">
                         <legend>Phương thức xác minh</legend>
-                        @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $method => $label)
+                        @foreach(['google' => 'Google', 'telegram' => 'Telegram', 'email' => 'Email'] as $method => $label)
                             <label data-method-option="{{ $method }}" hidden><input type="radio" name="withdraw_method" value="{{ $method }}"> {{ $label }}</label>
                         @endforeach
                     </fieldset>

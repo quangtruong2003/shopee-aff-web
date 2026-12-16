@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -59,6 +60,17 @@ class ProfileSecurity
         }
         if ($settings->verificationMethodEnabled('telegram') && $user->telegram_id && $settings->effectiveTelegramBotUsername() && $settings->effectiveTelegramBotToken() !== '') {
             $methods[] = 'telegram';
+        }
+
+        return $methods;
+    }
+
+    /** @return list<string> */
+    public function bankVerificationMethods(User $user): array
+    {
+        $methods = $this->verificationMethods($user);
+        if ($user->email && $user->email_verified_at && SecurityEmailDelivery::transportAvailable()) {
+            array_unshift($methods, 'email');
         }
 
         return $methods;
@@ -118,6 +130,12 @@ class ProfileSecurity
         if (config('session.driver') === 'database') {
             DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
         }
+        if (Schema::hasTable('telegram_mini_app_sessions')) {
+            DB::table('telegram_mini_app_sessions')
+                ->where('user_id', $user->id)
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+        }
         $this->clear($request);
         $request->session()->regenerate(true);
     }
@@ -138,6 +156,11 @@ class ProfileSecurity
             return;
         }
 
+        if (MemberNotificationOutbox::configured()) {
+            app(MemberNotificationOutbox::class)->emit($user, 'bank_changed', (string) Str::uuid());
+
+            return;
+        }
         $notice = 'Thông tin tài khoản nhận tiền đã thay đổi. Nếu không phải bạn, hãy liên hệ hỗ trợ ngay.';
         if ($user->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
             SendTelegramMessageJob::dispatch($user->telegram_id, $notice)->afterCommit();

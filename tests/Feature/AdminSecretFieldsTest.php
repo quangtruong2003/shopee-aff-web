@@ -49,14 +49,15 @@ class AdminSecretFieldsTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('isPasswordRevealed = true', false);
+        $response->assertDontSee('1234567890:AA_SAVED_TOKEN');
         $html = $response->getContent();
         $this->assertStringContainsString('type="password"', $html);
         $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
-        // Filament revealable binds type to isPasswordRevealed (starts hidden by default).
-        $this->assertStringContainsString('isPasswordRevealed ?', $html);
+        // Write-only secret contract: no reveal/copy controls that could suggest exposing saved plaintext.
+        $this->assertStringNotContainsString('isPasswordRevealed ?', $html);
     }
 
-    public function test_telegram_token_can_be_revealed_and_copied_in_rendered_form(): void
+    public function test_telegram_token_is_strictly_write_only_and_never_hydrated_in_rendered_form(): void
     {
         AppSetting::current(fresh: true)->update([
             'brand_name' => 'HoanTien',
@@ -66,8 +67,9 @@ class AdminSecretFieldsTest extends TestCase
         $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->getContent();
 
         $this->assertMatchesRegularExpression('/data\.telegram_bot_token|x-data="\{[^"]*telegram_bot_token/', $html);
-        $this->assertStringContainsString('password', $html);
-        $this->assertStringContainsString('clipboard', $html);
+        $this->assertStringContainsString('type="password"', $html);
+        $this->assertStringNotContainsString('1234567890:AA_SAVED_TOKEN', $html);
+        $this->assertStringContainsString('Đã cấu hình — để trống để giữ nguyên', $html);
     }
 
     public function test_blank_singleton_secret_keeps_stored_value_on_save(): void
@@ -138,7 +140,7 @@ class AdminSecretFieldsTest extends TestCase
         $this->assertNull($fresh->brand_slogan);
     }
 
-    public function test_extra_addlivetag_keys_blank_rows_dropped_and_empty_list_clears(): void
+    public function test_extra_addlivetag_keys_are_write_only_preserve_on_empty_and_clear_explicitly(): void
     {
         AppSetting::current(fresh: true)->update([
             'brand_name' => 'HoanTien',
@@ -146,11 +148,25 @@ class AdminSecretFieldsTest extends TestCase
             'shopee_data_api_extra_keys' => ['extra-old'],
         ]);
 
+        // Initial mount never decrypts stored extra keys into Livewire state or HTML.
+        $mounted = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'shopee']);
+        $this->assertSame([], $mounted->get('data.shopee_data_api_extra_keys'));
+        $this->assertStringNotContainsString('extra-old', $mounted->html());
+
+        // Blank/empty submission preserves existing encrypted extra keys.
+        $mounted->fillForm([
+            'shopee_data_api_extra_keys' => [],
+        ])
+            ->set('data.confirmation_password', 'password')
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame(['extra-old'], AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
+
         // Blank rows dropped, valid kept, duplicates deduped. Blank row must not validation-error.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
-                'brand_name' => 'HoanTien',
                 'shopee_data_api_key' => 'main-key',
                 'shopee_data_api_extra_keys' => [['key' => null], ['key' => 'extra-one'], ['key' => 'extra-one'], ['key' => '']],
             ])
@@ -160,17 +176,12 @@ class AdminSecretFieldsTest extends TestCase
 
         $this->assertSame(['extra-one'], AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
 
-        // Empty list clears to null (current stored shape).
+        // Explicit Clear action removes stored extra keys after step-up password confirmation.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'shopee'])
-            ->fillForm([
-                'brand_name' => 'HoanTien',
-                'shopee_data_api_key' => 'main-key',
-                'shopee_data_api_extra_keys' => [],
-            ])
-            ->set('data.confirmation_password', 'password')
-            ->call('save')
-            ->assertHasNoFormErrors();
+            ->callFormComponentAction('shopee_data_api_extra_keys', 'clear_shopee_data_api_extra_keys', data: ['confirmation_password' => 'password'])
+            ->assertHasNoFormComponentActionErrors()
+            ->assertNotified();
 
         $this->assertNull(AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
     }

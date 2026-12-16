@@ -11,6 +11,11 @@ if [[ -f "$app/.encrypted-bank-release-required" && ! -f "$release/$bank_migrati
     printf 'Release predates bank encryption and is incompatible with this database\n' >&2
     exit 1
 fi
+telegram_marker="app/Console/Commands/TelegramReadinessCommand.php"
+if [[ -f "$app/.telegram-first-release-required" && ! -f "$release/$telegram_marker" ]]; then
+    printf 'Release predates Telegram First financial safety policy; forward-compatible recovery required\n' >&2
+    exit 1
+fi
 test -s "$release/public/build/manifest.json"
 test -f "$release/vendor/autoload.php"
 test -L "$release/.env"
@@ -31,7 +36,7 @@ recover() {
     trap - EXIT
     rm -f -- "$next"
     if (( status != 0 )); then
-        if [[ -n "$previous" && ( ! -f "$app/.encrypted-bank-release-required" || -f "$previous/$bank_migration" ) ]]; then
+        if [[ -n "$previous" && ( ! -f "$app/.encrypted-bank-release-required" || -f "$previous/$bank_migration" ) && ( ! -f "$app/.telegram-first-release-required" || -f "$previous/$telegram_marker" ) ]]; then
             activate "$previous"
             sv -w 30 restart "$PREFIX/var/service/shopee-queue" || printf 'Rollback queue restart failed\n' >&2
             sv -w 180 restart "$PREFIX/var/service/shopee-scheduler" || printf 'Rollback scheduler restart failed\n' >&2

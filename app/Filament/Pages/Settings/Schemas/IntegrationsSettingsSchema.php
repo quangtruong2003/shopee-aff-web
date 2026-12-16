@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Settings\Schemas;
 
 use App\Filament\Support\SettingsFieldFactory;
 use App\Models\AppSetting;
+use App\Services\AddLiveTagClient;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
+use Illuminate\Contracts\Validation\ValidationRule;
 
 class IntegrationsSettingsSchema
 {
@@ -19,6 +21,8 @@ class IntegrationsSettingsSchema
      * @param  Closure(string): list<Action>  $clearSecretActions
      * @param  Closure(): Action  $dataKeyTestAction
      * @param  Closure(string, string): string  $dataKeyCheckText
+     * @param  Closure(): string  $extraKeysStatus
+     * @param  Closure(): Action  $clearExtraKeysAction
      * @return list<Section>
      */
     public static function shopee(
@@ -26,6 +30,8 @@ class IntegrationsSettingsSchema
         Closure $clearSecretActions,
         Closure $dataKeyTestAction,
         Closure $dataKeyCheckText,
+        Closure $extraKeysStatus,
+        Closure $clearExtraKeysAction,
     ): array {
         return [
             Section::make('Khóa API dữ liệu Shopee (AddLiveTag)')
@@ -34,7 +40,7 @@ class IntegrationsSettingsSchema
                 ->schema([
                     SettingsFieldFactory::secretKey('shopee_data_api_key', 'Key AddLiveTag chính')
                         ->maxLength(255)
-                        ->placeholder('Nhập khóa X-API-Key chính')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('shopee_data_api_key', 'Nhập khóa X-API-Key chính'))
                         ->hintActions([...$clearSecretActions('shopee_data_api_key'), $dataKeyTestAction()])
                         ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Dùng cho tra cứu sản phẩm, lịch sử giá, rút gọn link và đồng bộ đơn.').' '.$secretStatus('shopee_data_api_key')),
 
@@ -44,7 +50,7 @@ class IntegrationsSettingsSchema
                             SettingsFieldFactory::secretKey('key', 'Khóa X-API-Key bổ sung')
                                 ->regex('/\A[!-~]*\z/')
                                 ->maxLength(255)
-                                ->placeholder('Nhập khóa X-API-Key bổ sung')
+                                ->placeholder('Nhập khóa X-API-Key bổ sung mới')
                                 ->hintAction($dataKeyTestAction())
                                 ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Chưa kiểm tra'))
                         )
@@ -52,7 +58,8 @@ class IntegrationsSettingsSchema
                         ->maxItems(10)
                         ->reorderable(false)
                         ->addActionLabel('Thêm key bổ sung')
-                        ->helperText('Các key bổ sung tự động xoay vòng chia đều lưu lượng. Nếu 1 key chạm giới hạn (HTTP 429), hệ thống tạm nghỉ key đó và chuyển sang key còn lại. Nút Kiểm tra không lưu cấu hình.'),
+                        ->hintActions([$clearExtraKeysAction()])
+                        ->helperText(fn (): string => $extraKeysStatus().' Để trống danh sách để giữ nguyên các key đã lưu; nhập danh sách mới để thay thế hoặc bấm Xoá tất cả key bổ sung.'),
                 ]),
 
             Section::make('Chuẩn hóa hoa hồng & Link rút gọn')
@@ -98,7 +105,7 @@ class IntegrationsSettingsSchema
                         ->maxLength(64),
 
                     SettingsFieldFactory::secretKey('shopee_open_api_secret', 'Shopee Open API Secret')
-                        ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('shopee_open_api_secret', 'Nhập Secret từ mục Open API trên affiliate.shopee.vn'))
                         ->helperText(fn (): string => $secretStatus('shopee_open_api_secret'))
                         ->hintActions($clearSecretActions('shopee_open_api_secret'))
                         ->maxLength(255),
@@ -114,22 +121,25 @@ class IntegrationsSettingsSchema
                         ->label('URL Product Data API (tùy chọn)')
                         ->placeholder(AppSetting::DEFAULT_SHOPEE_DATA_API_URL)
                         ->url()
+                        ->rules([self::allowedDataApiEndpointRule()])
                         ->maxLength(500)
-                        ->helperText('Để trống để dùng endpoint mặc định.'),
+                        ->helperText('Để trống để dùng endpoint mặc định. Bắt buộc dùng HTTPS thuộc tên miền cho phép.'),
 
                     TextInput::make('addlivetag_data_base_url')
                         ->label('Base URL dữ liệu AddLiveTag')
                         ->placeholder('https://data.addlivetag.com')
                         ->url()
+                        ->rules([self::allowedDataApiEndpointRule()])
                         ->maxLength(500)
-                        ->helperText('Bắt buộc dùng HTTPS. Dùng cho lịch sử giá, gợi ý giỏ Live và thị trường.'),
+                        ->helperText('Bắt buộc dùng HTTPS thuộc tên miền cho phép. Dùng cho lịch sử giá, gợi ý giỏ Live và thị trường.'),
 
                     TextInput::make('addlivetag_api_base_url')
                         ->label('Base URL API AddLiveTag v1')
                         ->placeholder('https://addlivetag.com/api/v1')
                         ->url()
+                        ->rules([self::allowedDataApiEndpointRule()])
                         ->maxLength(500)
-                        ->helperText('Bắt buộc dùng HTTPS. Dùng cho đồng bộ đơn hàng và rút gọn link.'),
+                        ->helperText('Bắt buộc dùng HTTPS thuộc tên miền cho phép. Dùng cho đồng bộ đơn hàng và rút gọn link.'),
 
                     TextInput::make('shopee_probe_item_id')
                         ->label('Item ID mẫu dùng khi bấm Kiểm tra key')
@@ -171,7 +181,7 @@ class IntegrationsSettingsSchema
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::secretKey('telegram_bot_token', 'Telegram Bot Token')
-                        ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('telegram_bot_token', '1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
                         ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$secretStatus('telegram_bot_token'))
                         ->maxLength(255)
                         ->hintActions([$clearSecretAction('telegram_bot_token')]),
@@ -184,7 +194,7 @@ class IntegrationsSettingsSchema
                         ->maxLength(100),
 
                     SettingsFieldFactory::secretKey('telegram_webhook_secret', 'Webhook Secret Token')
-                        ->placeholder('Bấm nút Tạo mã ở góc trên phải')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('telegram_webhook_secret', 'Bấm nút Tạo mã ở góc trên phải'))
                         ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$secretStatus('telegram_webhook_secret'))
                         ->maxLength(256)
                         ->regex('/^[A-Za-z0-9_-]*$/')
@@ -261,7 +271,7 @@ class IntegrationsSettingsSchema
                         ->maxLength(255),
 
                     SettingsFieldFactory::secretKey('google_client_secret', 'Google Client Secret')
-                        ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('google_client_secret', 'GOCSPX-xxxxxxxxxxxxxxxx'))
                         ->helperText(fn (): string => $secretStatus('google_client_secret').'. Chỉ nhập giá trị mới khi cần thay khóa.')
                         ->maxLength(255)
                         ->hintActions($clearSecretActions('google_client_secret')),
@@ -292,6 +302,7 @@ class IntegrationsSettingsSchema
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::secretKey('accesstrade_api_token', 'ACCESSTRADE API Access Token')
+                        ->placeholder(SettingsFieldFactory::writeOnlySecretPlaceholder('accesstrade_api_token', 'Nhập ACCESSTRADE API Access Token'))
                         ->maxLength(500)
                         ->helperText(fn (): string => 'Token được mã hóa khi lưu. Để trống nếu chưa có. '.$secretStatus('accesstrade_api_token'))
                         ->hintActions($clearSecretActions('accesstrade_api_token')),
@@ -319,5 +330,22 @@ class IntegrationsSettingsSchema
                         ->helperText('Tự động ẩn/dọn các bản ghi voucher không còn xuất hiện sau số giờ này. Mặc định: 24 giờ.'),
                 ]),
         ];
+    }
+
+    private static function allowedDataApiEndpointRule(): ValidationRule
+    {
+        return new class implements ValidationRule
+        {
+            public function validate(string $attribute, mixed $value, Closure $fail): void
+            {
+                if (! filled($value)) {
+                    return;
+                }
+
+                if (! app(AddLiveTagClient::class)->isAllowedEndpoint((string) $value)) {
+                    $fail('URL phải dùng HTTPS và thuộc tên miền Data API được phép.');
+                }
+            }
+        };
     }
 }

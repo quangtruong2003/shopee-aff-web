@@ -511,7 +511,12 @@ class WalletHistoryTest extends TestCase
         $this->postJson(route('wallet.withdraw.otp'), ['method' => 'email', 'confirmation' => $preview['token']])
             ->assertUnprocessable()->assertJsonValidationErrors('method');
         $this->postJson(route('wallet.withdraw.google'), ['confirmation' => $preview['token']])->assertOk();
-        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertUnprocessable()->assertJsonValidationErrors('provider');
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertOk();
+        config(['mail.default' => 'log']);
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertUnprocessable()->assertJsonValidationErrors('otp');
+        config(['mail.default' => 'array']);
+        $user->forceFill(['email_verified_at' => null])->save();
+        $this->postJson(route('profile.reauth'), ['scope' => 'bank', 'provider' => 'email'])->assertUnprocessable()->assertJsonValidationErrors('otp');
         $this->assertDatabaseCount('withdrawal_otp_challenges', 0);
     }
 

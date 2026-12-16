@@ -609,7 +609,8 @@ class AppSetting extends Model
             }
 
             if ($field === 'shopee_data_api_extra_keys') {
-                $state[$field] = $this->safeDecryptedArray('shopee_data_api_extra_keys');
+                // Write-only secret contract: never decrypt extra API keys into Livewire form state.
+                $state[$field] = [];
 
                 continue;
             }
@@ -767,12 +768,17 @@ class AppSetting extends Model
 
             if ($field === 'shopee_data_api_extra_keys') {
                 $normalizedExtraKeys = $this->normalizeExtraApiKeys($raw);
+                if ($normalizedExtraKeys === []) {
+                    // Blank/empty submission preserves existing encrypted keys; use explicit Clear action to wipe.
+                    continue;
+                }
+
                 $currentExtraKeys = $this->safeDecryptedArray('shopee_data_api_extra_keys');
                 if ($normalizedExtraKeys !== $currentExtraKeys) {
                     $changedSecretFields[] = 'shopee_data_api_extra_keys';
                 }
 
-                $columnUpdates[$field] = $normalizedExtraKeys !== [] ? $normalizedExtraKeys : null;
+                $columnUpdates[$field] = $normalizedExtraKeys;
 
                 continue;
             }

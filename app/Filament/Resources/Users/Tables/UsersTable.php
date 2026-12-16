@@ -37,6 +37,40 @@ class UsersTable
                     ->searchable()
                     ->toggleable(),
 
+                TextColumn::make('providers')
+                    ->label('Liên kết')
+                    ->state(static function (User $record): string {
+                        $items = [];
+                        if (filled($record->telegram_id)) {
+                            $items[] = 'Telegram';
+                        }
+                        if (filled($record->google_id)) {
+                            $items[] = 'Google';
+                        }
+
+                        return $items !== [] ? implode(' · ', $items) : 'Email';
+                    })
+                    ->badge()
+                    ->color(fn (User $record): string => filled($record->telegram_id) && filled($record->google_id)
+                        ? 'success'
+                        : (filled($record->telegram_id) ? 'info' : 'gray'))
+                    ->toggleable(),
+
+                IconColumn::make('email_verified_at')
+                    ->label('Email X.M')
+                    ->state(fn (User $record): bool => $record->email_verified_at !== null)
+                    ->boolean()
+                    ->trueColor('success')
+                    ->falseColor('gray')
+                    ->toggleable(),
+
+                TextColumn::make('merged_into_user_id')
+                    ->label('Hợp nhất')
+                    ->badge()
+                    ->formatStateUsing(fn (?int $state): string => $state !== null ? "Đã gộp → u{$state}" : 'Đang hoạt động')
+                    ->color(fn (?int $state): string => $state !== null ? 'warning' : 'gray')
+                    ->toggleable(),
+
                 TextColumn::make('telegram_username')
                     ->label('Telegram')
                     ->formatStateUsing(fn (?string $state): ?string => filled($state) ? '@'.ltrim($state, '@') : null)
@@ -47,13 +81,13 @@ class UsersTable
 
                 TextColumn::make('pending_balance')
                     ->label('Ví Chờ duyệt')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' đ')
                     ->alignEnd()
                     ->sortable(),
 
                 TextColumn::make('available_balance')
                     ->label('Ví Khả dụng')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' đ')
                     ->color(fn (int $state): string => $state < 0 ? 'danger' : ($state > 0 ? 'success' : 'gray'))
                     ->weight('bold')
                     ->alignEnd()
@@ -84,6 +118,12 @@ class UsersTable
                     ->label('Quyền quản trị'),
                 TernaryFilter::make('withdrawal_locked')
                     ->label('Khóa rút tiền'),
+                TernaryFilter::make('merged_account')
+                    ->label('Đã hợp nhất')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->whereNotNull('merged_into_user_id'),
+                        false: fn (Builder $query): Builder => $query->whereNull('merged_into_user_id'),
+                    ),
                 TernaryFilter::make('vip_rate')
                     ->label('Tỷ lệ hoàn VIP')
                     ->queries(
@@ -95,7 +135,8 @@ class UsersTable
             ->emptyStateDescription('Danh sách tài khoản thành viên và số dư ví sẽ hiển thị tại đây.')
             ->emptyStateIcon(Heroicon::OutlinedUsers)
             ->recordActions([
-                UserResource::makeAdjustWalletAction(),
+                UserResource::makeAdjustWalletAction()
+                    ->visible(fn (User $record): bool => $record->merged_into_user_id === null),
                 EditAction::make(),
             ]);
     }

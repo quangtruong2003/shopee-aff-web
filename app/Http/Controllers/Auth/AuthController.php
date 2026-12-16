@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\SecurityEmailDelivery;
 use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -58,7 +59,7 @@ class AuthController extends Controller
                 return back()->withErrors(['email' => $message])->onlyInput('email', 'remember');
             }
         }
-        if (strlen($credentials['password']) > 4096 || str_contains($credentials['password'], "\0") || ! Auth::attempt(['email' => $email, 'password' => $credentials['password']], $remember)) {
+        if (strlen($credentials['password']) > 4096 || str_contains($credentials['password'], "\0") || ! Auth::attempt(['email' => $email, 'password' => $credentials['password'], 'merged_into_user_id' => null], $remember)) {
             foreach ($keys as $key => $limit) {
                 RateLimiter::hit($key, 60);
             }
@@ -87,6 +88,7 @@ class AuthController extends Controller
             'appSetting' => $settings,
             'supportUrl' => $externalSupport !== '' ? $externalSupport : route('seo.contact'),
             'isExternalSupport' => $externalSupport !== '',
+            'recoveryAvailable' => SecurityEmailDelivery::transportAvailable(),
         ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 

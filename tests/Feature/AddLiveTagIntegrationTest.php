@@ -50,9 +50,12 @@ class AddLiveTagIntegrationTest extends TestCase
         ]);
 
         $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
+            ->assertDontSee('SAVED_MAIN')
+            ->assertDontSee('EXTRA_KEY')
             ->set('data.shopee_data_api_key', 'UNSAVED_MAIN')
             ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'))
-            ->assertSee('Kết nối thành công');
+            ->assertSee('Kết nối thành công')
+            ->set('data.shopee_data_api_extra_keys', ['new-item' => ['key' => 'EXTRA_KEY']]);
         $extraId = array_key_first($page->get('data.shopee_data_api_extra_keys'));
         $page->callAction(TestAction::make('testDataKey')->schemaComponent("shopee_data_api_extra_keys.{$extraId}.key"))
             ->assertSee('Đã chạm giới hạn API')

@@ -7,8 +7,10 @@ use App\Models\AppSetting;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\CanonicalAccount;
 use App\Services\ProfileSecurity;
 use App\Services\SeoConversionTracker;
+use App\Services\TelegramAccountService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,6 +134,7 @@ class SocialAuthController extends Controller
             }
             $linked = DB::transaction(function () use ($currentUser, $googleId, $avatarUrl, $email, $verifiedEmail): bool {
                 $owner = User::query()->whereKey($currentUser->id)->lockForUpdate()->firstOrFail();
+                CanonicalAccount::assertActive($owner);
                 if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
                     return false;
                 }
@@ -158,6 +161,10 @@ class SocialAuthController extends Controller
 
         // Case 2: Guest login or auto-register via Google
         $user = User::query()->where('google_id', $googleId)->first();
+
+        if ($user !== null && $user->merged_into_user_id !== null) {
+            return redirect()->route('login')->with('error', 'Tài khoản này đã được hợp nhất. Vui lòng đăng nhập bằng tài khoản chính.');
+        }
 
         if ($user === null && $email !== null && User::query()->where('email', $email)->exists()) {
             return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
@@ -264,19 +271,15 @@ class SocialAuthController extends Controller
         if (! Cache::add('telegram-widget:'.hash('sha256', strtolower((string) $payload['hash'])), true, now()->addMinutes(6))) {
             return redirect()->route('login')->with('error', 'Yêu cầu Telegram đã được sử dụng.');
         }
-        // Case 2: Guest login or create Telegram-first user
-        $user = User::query()->where('telegram_id', $telegramId)->first();
+        // All Telegram entry points resolve the same canonical user.
+        $user = app(TelegramAccountService::class)->resolve(
+            $telegramId,
+            $telegramUsername !== null ? mb_substr($telegramUsername, 0, 64) : null,
+            mb_substr($displayName, 0, 255),
+        );
 
-        if ($user === null) {
-            $user = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
-                'name' => $displayName,
-                'email' => null,
-                'password' => null,
-                'telegram_id' => $telegramId,
-                'telegram_username' => $telegramUsername,
-            ]);
-        } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
-            $user->update(['telegram_username' => $telegramUsername]);
+        if ($user->fresh()?->merged_into_user_id !== null) {
+            return redirect()->route('login')->with('error', 'Tài khoản này đã được hợp nhất. Vui lòng đăng nhập bằng tài khoản chính.');
         }
 
         $user->update(['telegram_avatar_url' => $avatarUrl]);
@@ -298,6 +301,11 @@ class SocialAuthController extends Controller
         $record = TelegramLinkToken::findValid($token, TelegramLinkToken::PURPOSE_MAGIC_LOGIN);
 
         if ($request->isMethod('get') && $record?->user) {
+            if ($record->user->merged_into_user_id !== null) {
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'Không tìm thấy tài khoản tương ứng với liên kết này.');
+            }
             if ($request->user() && $record->user_id !== $request->user()->id) {
                 return redirect()->route('profile.edit')->with('error', 'Đăng xuất trước khi chuyển tài khoản.');
             }
@@ -338,7 +346,7 @@ class SocialAuthController extends Controller
         }
 
         $user = $record->user;
-        if ($user === null) {
+        if ($user === null || $user->fresh()?->merged_into_user_id !== null) {
             return redirect()
                 ->route('login')
                 ->with('error', 'Không tìm thấy tài khoản tương ứng với liên kết này.');

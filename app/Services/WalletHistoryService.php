@@ -14,9 +14,16 @@ use Illuminate\Support\Collection;
 
 class WalletHistoryService
 {
-    public const TYPES = ['all' => 'Tất cả giao dịch', 'pending_add' => 'Ghi nhận tiền hoàn', 'pending_adjust' => 'Điều chỉnh tiền chờ duyệt', 'unlock_to_available' => 'Cộng tiền hoàn khả dụng', 'clawback_deduct' => 'Thu hồi tiền hoàn', 'withdrawal_hold' => 'Tạm giữ lệnh rút', 'withdrawal_refund' => 'Hoàn lại tiền rút', 'admin_adjust' => 'Điều chỉnh số dư'];
+    public const TYPES = ['all' => 'Tất cả giao dịch', 'pending_add' => 'Ghi nhận tiền hoàn', 'pending_adjust' => 'Điều chỉnh tiền chờ duyệt', 'unlock_to_available' => 'Cộng tiền hoàn khả dụng', 'clawback_deduct' => 'Thu hồi tiền hoàn', 'withdrawal_hold' => 'Tạm giữ lệnh rút', 'withdrawal_refund' => 'Hoàn lại tiền rút', 'admin_adjust' => 'Điều chỉnh số dư', 'account_merge' => 'Chuyển số dư hợp nhất tài khoản'];
 
     public const STATUSES = ['all' => 'Tất cả trạng thái', 'pending' => 'Chờ duyệt', 'paid' => 'Đã chuyển khoản', 'rejected' => 'Đã từ chối'];
+
+    public function balanceSnapshot(User $user): User
+    {
+        return User::query()->whereKey($user->id)->whereNull('merged_into_user_id')
+            ->withSum(['withdrawals as held_balance' => fn ($q) => $q->where('status', Withdrawal::STATUS_PENDING)], 'amount_vnd')
+            ->firstOrFail();
+    }
 
     public function filters(Request $request): array
     {
@@ -40,11 +47,14 @@ class WalletHistoryService
         return ['tab' => $pick('tab', ['ledger', 'withdrawals'], 'ledger'), 'q' => mb_substr($string('q'), 0, 100), 'type' => $pick('type', array_keys(self::TYPES)), 'bucket' => $pick('bucket', ['all', 'available', 'pending']), 'status' => $pick('status', array_keys(self::STATUSES)), 'range' => $range, 'from' => $from, 'to' => $to];
     }
 
-    public function query(User $user, array $filters): Builder
+    /**
+     * @param  list<int>|null  $owners
+     */
+    public function query(User $user, array $filters, ?array $owners = null): Builder
     {
         $withdrawals = $filters['tab'] === 'withdrawals';
         $query = $withdrawals ? Withdrawal::query() : WalletTransaction::query();
-        $query->where('user_id', $user->id);
+        $withdrawals ? $query->where('user_id', $user->id) : $query->whereIn('user_id', $owners ?? CanonicalAccount::ledgerOwners($user));
         if ($withdrawals && $filters['status'] !== 'all') {
             $query->where('status', $filters['status']);
         }
@@ -101,21 +111,41 @@ class WalletHistoryService
     public function history(User $user, array $filters): array
     {
         $perPage = AppSetting::current()->effectiveWalletPerPage();
-        $query = $this->query($user, $filters);
+        $owners = $filters['tab'] === 'withdrawals' ? null : CanonicalAccount::ledgerOwners($user);
+        $baseQuery = $this->query($user, $filters, $owners);
+        $query = clone $baseQuery;
         $params = array_filter($filters, fn ($v) => $v !== null && $v !== '');
         if ($filters['tab'] === 'withdrawals') {
             return ['withdrawals' => $query->latest('id')->paginate($perPage, ['*'], 'withdrawal_page')->appends($params)];
         }
+        $hasLegacy = false;
         if ($filters['bucket'] === 'all') {
-            $pairs = $this->pairs($query);
-            $legacy = $this->legacyPairs($query);
-            $query->where(fn (Builder $q) => $q->whereNull('operation_id')->orWhereNotIn('operation_id', (clone $pairs)->select('operation_id'))->orWhereIn('id', (clone $pairs)->select([])->selectRaw('MAX(id)')))
-                ->whereNotIn('id', $legacy->select([])->selectRaw('MIN(id)'));
+            $pairs = $this->pairs($baseQuery);
+            $query->where(fn (Builder $q) => $q->whereNull('operation_id')->orWhereNotIn('operation_id', (clone $pairs)->select('operation_id'))->orWhereIn('id', (clone $pairs)->select([])->selectRaw('MAX(id)')));
+            $hasLegacy = (clone $baseQuery)
+                ->where('type', WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE)
+                ->whereNull('operation_id')
+                ->exists();
+            if ($hasLegacy) {
+                $legacy = $this->legacyPairs($baseQuery);
+                $query->whereNotIn('id', $legacy->select([])->selectRaw('MIN(id)'));
+            }
         }
         $transactions = $query->latest('id')->paginate($perPage, ['*'], 'ledger_page')->appends($params);
-        $pairIds = $filters['bucket'] === 'all' ? $this->pairs($this->query($user, $filters))->whereIn('operation_id', $transactions->getCollection()->pluck('operation_id')->filter()->all())->pluck('operation_id')->all() : [];
-        $legacyIds = $filters['bucket'] === 'all' ? $this->legacyPairs($this->query($user, $filters))->havingRaw('MAX(id) IN ('.implode(',', array_fill(0, max(1, $transactions->count()), '?')).')', $transactions->count() ? $transactions->getCollection()->modelKeys() : [0])->get()->pluck('last_id')->map(fn ($id) => (int) $id)->all() : [];
-        $refs = $this->references($user, $transactions->getCollection());
+        $pageItems = $transactions->getCollection();
+        $pageOpIds = $filters['bucket'] === 'all'
+            ? $pageItems->pluck('operation_id')->filter()->unique()->values()->all()
+            : [];
+        $pairIds = $pageOpIds !== []
+            ? $this->pairs(clone $baseQuery)->whereIn('operation_id', $pageOpIds)->pluck('operation_id')->all()
+            : [];
+        $legacyCandidates = $hasLegacy && $filters['bucket'] === 'all'
+            ? $pageItems->filter(fn (WalletTransaction $tx): bool => $tx->type === WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE && $tx->operation_id === null)->modelKeys()
+            : [];
+        $legacyIds = $legacyCandidates !== []
+            ? $this->legacyPairs(clone $baseQuery)->havingRaw('MAX(id) IN ('.implode(',', array_fill(0, count($legacyCandidates), '?')).')', $legacyCandidates)->get()->pluck('last_id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $refs = $this->references($user, $pageItems);
 
         return ['transactions' => $transactions, 'pairIds' => $pairIds, 'legacyIds' => $legacyIds, 'references' => $refs];
     }
@@ -140,7 +170,7 @@ class WalletHistoryService
 
     public function detail(User $user, int $id): array
     {
-        $base = WalletTransaction::query()->where('user_id', $user->id);
+        $base = WalletTransaction::query()->whereIn('user_id', CanonicalAccount::ledgerOwners($user));
         $tx = (clone $base)->findOrFail($id);
         $entries = collect([$tx]);
         if ($tx->type === WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE && $tx->operation_id && $this->pairs(clone $base)->where('operation_id', $tx->operation_id)->exists()) {

@@ -12,6 +12,8 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/admin-passkeys.js',
                 'resources/js/lg-console.js',
+                'resources/js/telegram-mini-app.tsx',
+                'resources/css/telegram-mini-app.css',
             ],
             refresh: true,
             fonts: [

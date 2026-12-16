@@ -1,3 +1,4 @@
+<p class="mb-3"><a class="btn btn-ghost btn-sm" href="{{ route('shopping.index', ['section' => 'history']) }}">Lịch sử link &amp; yêu thích →</a></p>
 @if ($recentLinks->isEmpty())
     <p class="recent-empty">Link bạn tạo sau khi đăng nhập sẽ xuất hiện ở đây.</p>
 @else

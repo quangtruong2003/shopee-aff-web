@@ -1,18 +1,23 @@
 <?php
 
+use App\Http\Controllers\AccountMergeController;
 use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\Auth\AccountRecoveryController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
 use App\Http\Controllers\InternalAnalyticsController;
 use App\Http\Controllers\LegalCenterController;
 use App\Http\Controllers\LinkConverterController;
+use App\Http\Controllers\MemberOperationsController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductHistoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicPriceController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SeoConversionController;
+use App\Http\Controllers\TelegramMiniAppController;
+use App\Http\Controllers\TelegramPayoutController;
 use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +26,8 @@ Route::post('/analytics/internal', [InternalAnalyticsController::class, 'store']
 Route::get('/analytics/consent/status', [SeoConversionController::class, 'status'])->middleware('throttle:30,1,analytics-status')->name('analytics.status');
 Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
 Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
+
+Route::get('/telegram/mini-app', [TelegramMiniAppController::class, 'show'])->name('telegram.mini-app');
 
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
 Route::get('/indexnow-key.txt', [SeoController::class, 'indexNowKey'])->name('seo.indexnow.key');
@@ -84,6 +91,12 @@ Route::middleware('guest')->group(function (): void {
         ->middleware('throttle:5,1,auth-register')
         ->name('register.store');
     Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
+    Route::post('/account/recovery/send', [AccountRecoveryController::class, 'send'])
+        ->middleware('throttle:10,1,account-recovery-send')
+        ->name('account.recovery.send');
+    Route::post('/account/recovery/verify', [AccountRecoveryController::class, 'verify'])
+        ->middleware('throttle:10,1,account-recovery-verify')
+        ->name('account.recovery.verify');
 });
 
 // Social & Telegram Auth (supports both guest login and authenticated account linking)
@@ -102,6 +115,10 @@ Route::get('/auth/telegram/magic/{token}', [SocialAuthController::class, 'handle
 
 // Authenticated Customer Routes
 Route::middleware('auth')->group(function (): void {
+    Route::get('/profile/activity', [MemberOperationsController::class, 'page'])->name('profile.activity');
+    Route::prefix('profile/activity/data')->group(base_path('routes/member-operations.php'));
+    Route::view('/shopping', 'shopping')->name('shopping.index');
+    Route::prefix('shopping/data')->name('shopping.data.')->group(base_path('routes/shopping.php'));
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/recent-links', [LinkConverterController::class, 'recentLinks'])
@@ -128,6 +145,17 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:10,1,wallet-withdraw')
         ->name('wallet.withdraw');
 
+    Route::prefix('/profile/merge')->name('profile.merge.')->middleware('throttle:15,1,account-merge-web')->group(function (): void {
+        Route::get('/', [AccountMergeController::class, 'show'])->name('show');
+        Route::post('/', [AccountMergeController::class, 'start'])->name('start');
+        Route::post('/google', [AccountMergeController::class, 'googleReauth'])->name('google');
+        Route::get('/{id}', [AccountMergeController::class, 'webStatus'])->whereUuid('id')->name('status');
+        Route::post('/{id}/confirm', [AccountMergeController::class, 'confirm'])->whereUuid('id')->name('confirm');
+        Route::delete('/{id}', [AccountMergeController::class, 'webCancel'])->whereUuid('id')->name('cancel');
+    });
+    Route::get('/profile/verify-email', [TelegramPayoutController::class, 'emailForm'])->middleware('throttle:30,1,profile-email-form')->name('profile.email.form');
+    Route::post('/profile/verify-email/send', [TelegramPayoutController::class, 'sendEmail'])->middleware('throttle:6,1,profile-email-send')->name('profile.email.send');
+    Route::post('/profile/verify-email/confirm', [TelegramPayoutController::class, 'verifyEmail'])->middleware('throttle:15,1,profile-email-confirm')->name('profile.email.confirm');
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->middleware('throttle:90,1,profile-index')->name('profile.edit');
     Route::post('/profile/reauth', [ProfileController::class, 'reauth'])->middleware('throttle:8,1,profile-reauth')->name('profile.reauth');

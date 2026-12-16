@@ -84,8 +84,8 @@ class AdminSpaNavigationTest extends TestCase
 
         $gmailHtml = $this->get('/admin/gmail-smtp')->assertOk()->getContent();
         $this->assertIsString($gmailHtml);
-        $this->assertStringContainsString('wire:submit="save"', $gmailHtml);
-        $this->assertStringNotContainsString('action="'.route('filament.admin.gmail-smtp.store').'"', $gmailHtml);
+        $this->assertStringContainsString('action="'.route('filament.admin.gmail-smtp.store').'"', $gmailHtml);
+        $this->assertStringNotContainsString('wire:model="password"', $gmailHtml);
         $this->assertMatchesRegularExpression('/<a[^>]+href="https:\/\/myaccount\.google\.com\/apppasswords"[^>]+target="_blank"/', $gmailHtml);
     }
 

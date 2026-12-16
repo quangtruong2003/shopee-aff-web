@@ -257,7 +257,8 @@ class ShopeeProductCardTest extends TestCase
         $fail = $service->testDataApiConnection('1589295236', $setting->fresh());
         $this->assertFalse($fail['ok']);
         $this->assertSame(401, $fail['http_status']);
-        $this->assertStringContainsString('Invalid API key', $fail['message']);
+        $this->assertStringContainsString('HTTP 401', $fail['message']);
+        $this->assertStringNotContainsString('Invalid API key', $fail['message']);
 
         $pass = $service->testDataApiConnection('1589295236', $setting->fresh());
         $this->assertTrue($pass['ok']);

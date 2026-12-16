@@ -6,9 +6,12 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
 use App\Services\AdminNotificationService;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passkeys\Passkeys;
@@ -70,5 +73,38 @@ class AppServiceProvider extends ServiceProvider
         Vite::usePreloadTagAttributes(static fn (string $entry): array => $entry === 'fonts'
             ? ['media' => '(min-width: 1024px) and (hover: hover) and (pointer: fine)']
             : []);
+
+        $this->configureRateLimiters();
+    }
+
+    private function configureRateLimiters(): void
+    {
+        $miniAppLimiters = [
+            'mini-app-read' => [60, 240],
+            'mini-app-payout' => [30, 120],
+            'mini-app-merge' => [15, 60],
+            'mini-app-sensitive' => [5, 30],
+            'mini-app-shopping' => [30, 120],
+        ];
+
+        foreach ($miniAppLimiters as $name => [$userLimit, $ipLimit]) {
+            RateLimiter::for($name, static function (Request $request) use ($name, $userLimit, $ipLimit): array {
+                $miniUser = $request->attributes->get('telegram_mini_user');
+                $userId = $miniUser instanceof User
+                    ? $miniUser->getAuthIdentifier()
+                    : $request->user()?->getAuthIdentifier();
+                $ip = (string) $request->ip();
+
+                $limits = [
+                    Limit::perMinute($ipLimit)->by("{$name}:ip:{$ip}"),
+                ];
+
+                if ($userId !== null) {
+                    array_unshift($limits, Limit::perMinute($userLimit)->by("{$name}:user:{$userId}"));
+                }
+
+                return $limits;
+            });
+        }
     }
 }

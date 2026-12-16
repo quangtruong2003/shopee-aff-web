@@ -26,19 +26,31 @@ class ApplySeoHeaders
             }
         }
 
-        if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
+        if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'account.recovery.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
             $response->headers->set('Cache-Control', $isHtml ? 'private, no-store, no-transform' : 'private, no-store');
         } elseif ($isPublicFeed) {
             $response->headers->set('Cache-Control', 'public, max-age=300');
         }
 
-        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center');
+        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'account.recovery.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'shopping.*', 'converter.recent', 'privacy.*', 'seo.privacy-center')
+            || $request->is('shopping', 'shopping/*');
         if (! $response->headers->has('Referrer-Policy') || $sensitive) {
             $response->headers->set('Referrer-Policy', $sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin');
         }
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        if ($request->routeIs('telegram.mini-app', 'api.telegram.mini-app.*') || $request->is('api/telegram/mini-app/*', 'profile/activity/data/*')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+        if ($request->routeIs('telegram.mini-app') && $isHtml) {
+            // Telegram Web embeds Mini Apps in a cross-origin iframe. Scope the
+            // exception to this page; the normal web/admin UI remains protected.
+            $response->headers->remove('X-Frame-Options');
+            $response->headers->set('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://web.telegram.org https://webk.telegram.org https://webz.telegram.org");
+        }
         $isAdminPanel = $request->routeIs('filament.*') || $request->is('admin*');
         if ($isHtml && ! $response->headers->has('Content-Security-Policy')) {
             // Filament/Livewire/Alpine rely on inline scripts; keep the minimal

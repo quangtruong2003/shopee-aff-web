@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-test('analytics requires consent, deduplicates page views, and stops on private pages', async ({ page }) => {
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+test('analytics requires consent, deduplicates page views, and stops on private pages', async ({ page, baseURL }) => {
+    const origin = new URL(baseURL).origin;
+    const escapedOrigin = escapeRegex(origin);
     let tagRequests = 0;
     const views = [];
     const consentCalls = [];
@@ -48,7 +52,7 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     });
     // The local test environment intentionally has analytics disabled. Inject the
     // production metadata contract, without connecting to a real GA4 property.
-    await page.route(/http:\/\/127\.0\.0\.1:8098\/(?:ma-giam-gia-shopee|login)?(?:\?.*)?$/, async (route) => {
+    await page.route(new RegExp(`^${escapedOrigin}\\/(?:ma-giam-gia-shopee|login)?(?:\\?.*)?$`), async (route) => {
         const response = await route.fetch();
         const url = new URL(route.request().url());
         const privatePage = url.pathname === '/login' || url.search !== '';
@@ -103,11 +107,13 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await expect(page.locator('[data-analytics-consent]')).toBeHidden();
 });
 
-test('privacy card is responsive, dismissible and preserves explicit rejection', async ({ page }, testInfo) => {
+test('privacy card is responsive, dismissible and preserves explicit rejection', async ({ page, baseURL }, testInfo) => {
+    const origin = new URL(baseURL).origin;
+    const escapedOrigin = escapeRegex(origin);
     let requests=0;
     await page.route('https://www.googletagmanager.com/**',async route=>{requests++;await route.abort();});
     await page.route('**/analytics/consent',route=>route.fulfill({status:204}));
-    await page.route(/http:\/\/127\.0\.0\.1:8098\/(?:\?.*)?$/,async route=>{
+    await page.route(new RegExp(`^${escapedOrigin}\\/(?:\\?.*)?$`),async route=>{
         const response=await route.fetch();
         const url=new URL(route.request().url());
         const html=(await response.text()).replace('</head>','<meta data-seo name="analytics-id" content="G-SEO12345"><meta data-seo name="analytics-page" content="'+url.origin+'/"></head>').replace('</footer>','<button type="button" data-analytics-preferences>Privacy settings</button></footer>');
@@ -181,15 +187,17 @@ test('internal page and click counters are independent of consent and use fixed 
     expect(events.length).toBe(4);
 });
 
-test('expired consent never loads GA4 and revocation is requested',async ({page})=>{
+test('expired consent never loads GA4 and revocation is requested',async ({page, baseURL})=>{
+    const origin = new URL(baseURL).origin;
+    const escapedOrigin = escapeRegex(origin);
     let tags=0;
     const revoked=[];
     await page.addInitScript(()=>{if(!sessionStorage.getItem('expired-fixture')){localStorage.setItem('seo-analytics-consent-v3',JSON.stringify({choice:'granted',expiresAt:Math.floor(Date.now()/1000)-60}));sessionStorage.setItem('expired-fixture','1');}});
     await page.route('https://www.googletagmanager.com/**',async route=>{tags++;await route.abort();});
     await page.route('**/analytics/consent',async route=>{revoked.push(route.request().postDataJSON());await route.fulfill({status:204});});
-    await page.route(/http:\/\/127\.0\.0\.1:8098\/$/,async route=>{
+    await page.route(new RegExp(`^${escapedOrigin}\\/$`),async route=>{
         const response=await route.fetch();
-        const html=(await response.text()).replace('</head>','<meta data-seo name="analytics-id" content="G-SEO12345"><meta data-seo name="analytics-page" content="http://127.0.0.1:8098/"></head>');
+        const html=(await response.text()).replace('</head>',`<meta data-seo name="analytics-id" content="G-SEO12345"><meta data-seo name="analytics-page" content="${origin}/"></head>`);
         await route.fulfill({response,body:html});
     });
     await page.goto('/');

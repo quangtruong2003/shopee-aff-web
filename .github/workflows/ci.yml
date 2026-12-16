@@ -16,7 +16,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.5'
-          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip
+          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip, gd
           coverage: none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -51,6 +51,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node --test scripts/shopee-browser-worker/worker.test.mjs
       - run: npm run test:browser
+      - name: Browser payout rollout tests
+        run: npx playwright test tests/browser/telegram-payout.spec.mjs
+        env:
+          BROWSER_TEST_T04: '1'
+      - name: Browser account merge rollout tests
+        run: npx playwright test tests/browser/telegram-account-merge.spec.mjs
+        env:
+          BROWSER_TEST_T05: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -97,7 +105,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.5'
-          extensions: mbstring, pdo_mysql, pdo_sqlite, intl, curl, xml, bcmath, zip
+          extensions: mbstring, pdo_mysql, pdo_sqlite, intl, curl, xml, bcmath, zip, gd
           coverage: none
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -113,6 +121,18 @@ jobs:
           php artisan config:show database.default
       - name: PHPUnit (MariaDB)
         run: php artisan test --compact
+      - name: Concurrent payout requests (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/TelegramPayoutConcurrencyTest.php --no-progress
+        env:
+          RUN_T04_RACE_TESTS: '1'
+      - name: Concurrent account merge and finance (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/AccountMergeConcurrencyTest.php --no-progress
+        env:
+          RUN_T05_RACE_TESTS: '1'
+      - name: Concurrent lock ordering, outbox, webhook and OTP hardening (MariaDB)
+        run: vendor/bin/phpunit tests/Feature/TelegramConcurrencyHardeningTest.php --no-progress
+        env:
+          RUN_CONCURRENCY_TESTS: '1'
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15

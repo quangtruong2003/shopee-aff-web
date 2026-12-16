@@ -45,11 +45,45 @@ if [[ -f "$release/$bank_migration" && ( -z "$previous" || ! -f "$previous/$bank
     fi
     touch "$app/.encrypted-bank-release-required"
 fi
+telegram_marker="database/migrations/2026_12_15_050000_create_telegram_operations_tables.php"
+if [[ -f "$release/$telegram_marker" && ! -f "$app/.telegram-first-release-required" ]]; then
+    ( cd "$app"; sha256sum --check --status backup-restore-recipient.sha256 ) || {
+        printf 'Telegram First requires a verified backup restore recipient before activation\n' >&2
+        exit 1
+    }
+    # Checks are read-only and run before migration or changing the active release.
+    php artisan telegram:readiness --strict --no-interaction
+fi
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan optimize --no-interaction
 php artisan seo:send-conversions --validate --no-interaction
+
 bash "$release/ops/activate-release.sh" "$release_id"
+# Mark Telegram First irreversible only AFTER activation succeeds so a failed
+# initial deploy can still auto-rollback cleanly to the previous release.
+if [[ -f "$release/$telegram_marker" ]]; then
+    touch "$app/.telegram-first-release-required"
+fi
+
+# Atomically update Termux queue worker priority lanes only AFTER activation succeeds.
+queue_run="${PREFIX:-}/var/service/shopee-queue/run"
+if [[ -n "${PREFIX:-}" && -f "$queue_run" ]]; then
+    queue_tmp="$(mktemp "$app/.shopee-queue-run.XXXXXX")"
+    cat > "$queue_tmp" <<EOF
+#!/data/data/com.termux/files/usr/bin/sh
+exec 2>&1
+until [ -f "$app/current/artisan" ]; do sleep 3; done
+cd "$app/current" || exit 1
+exec "${PREFIX}/bin/php" artisan queue:work database --queue=critical,interactions,notifications,bulk,default --sleep=1 --tries=3 --max-time=3600 --memory=128
+EOF
+    chmod 700 "$queue_tmp"
+    mv -f -- "$queue_tmp" "$queue_run"
+    if command -v sv >/dev/null 2>&1; then
+        sv restart shopee-queue >/dev/null 2>&1 || true
+    fi
+fi
+
 touch "$release/.deployed"
 
 # Reinstall only on hosts where the LG companion was provisioned. Existing site

@@ -101,9 +101,7 @@ class WalletOpeningReconciliationService
         ): array {
             /** @var User $user */
             $user = User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
-            if (class_exists(CanonicalAccount::class)) {
-                CanonicalAccount::assertActive($user);
-            }
+            CanonicalAccount::assertActive($user);
 
             $existingByOp = WalletOpeningReconciliation::query()
                 ->where('operation_id', $operationId)
