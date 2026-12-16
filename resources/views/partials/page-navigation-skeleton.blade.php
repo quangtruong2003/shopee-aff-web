@@ -43,12 +43,16 @@
         </div>
         @foreach(['check-price' => ['Check giá Shopee', 'Dán link sản phẩm để tra cứu giá ghi nhận mới nhất trước khi mua.', 'Check giá'], 'check-cashback' => ['Check hoàn tiền Shopee', 'Dán link sản phẩm để xem số tiền hoàn dự kiến trước khi mua.', 'Check hoàn tiền']] as $lookupKind => [$lookupTitle, $lookupSub, $lookupBtn])
             <div data-page-variant="{{ $lookupKind }}" class="sp-converter-page">
+                <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">{{ $lookupTitle }}</span></li></ol></nav>
                 <header class="sp-conv-hero"><div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $lookupTitle }}</p><p class="sp-conv-subtitle">{{ $lookupSub }}</p></div></header>
-                <div class="commerce-form sp-conv-form">
-                    <span class="sp-input-label">Link sản phẩm Shopee</span>
-                    <div class="sp-input-action-row"><input type="text" class="field-input" disabled placeholder="Dán link sản phẩm Shopee"><button class="btn btn-primary sp-conv-submit" disabled>{{ $lookupBtn }}</button></div>
-                    <p class="field-hint">Miễn phí, không cần đăng nhập để tra cứu. Thao tác này không tạo link tiếp thị.</p>
-                </div>
+                <section class="sp-conv-card space-y-5">
+                    <div class="commerce-form sp-conv-form">
+                        <span class="sp-input-label">Link sản phẩm Shopee</span>
+                        <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-url-input" disabled placeholder="Dán link sản phẩm Shopee (shopee.vn, s.shopee.vn…)"></div><button class="btn btn-primary sp-conv-submit" disabled>{{ $lookupBtn }}</button></div>
+                        <p class="field-hint">Miễn phí, không cần đăng nhập để tra cứu. Thao tác này không tạo link tiếp thị.</p>
+                    </div>
+                </section>
+                <section class="cashback-faq" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short mb-3"></div><div class="faq-list"><div class="faq-item p-4 space-y-2"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div></div><div class="faq-item p-4"><div class="shimmer-soft page-skel-line page-skel-short"></div></div></div></section>
             </div>
         @endforeach
         <div data-page-variant="deals" class="deals-page sp-deals-enhanced">
@@ -97,6 +101,53 @@
             </div>
         </div>
         <div data-page-variant="profile" class="account-screen sp-account-page stone-settings"><header class="order-page-heading"><div><p class="page-title" data-shell-h1>Tài khoản</p><p class="page-description mt-2">Quản lý thông tin cá nhân, bảo mật và tài khoản nhận tiền.</p></div></header><x-profile-loading /></div>
+        <div data-page-variant="order-detail" class="account-screen sp-account-page order-history">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Chi tiết đơn hàng</p><p class="page-description mt-2">Theo dõi trạng thái đối soát và tiền hoàn của từng sản phẩm trong đơn.</p></div><button type="button" class="btn btn-secondary" disabled>Quay lại danh sách</button></header>
+            <div class="order-detail-card"><div class="order-detail-content" aria-hidden="true">
+                <div class="order-detail-id"><div><p class="field-hint">Mã đơn hàng</p><div class="shimmer order-skel-line w-36 mt-1"></div></div><button type="button" class="btn btn-secondary btn-icon" disabled><x-ui-icon name="copy" /></button></div>
+                <div class="shimmer-soft order-skel-line w-48"></div>
+                <section class="order-detail-item"><div class="shimmer-soft order-skel-line w-24"></div><div class="shimmer page-skel-line w-4/5"></div><dl class="order-detail-values">@foreach(['Ngày đặt','Giá trị sản phẩm','Tiền hoàn hiện tại','Đã cộng vào ví'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl><h4>Tiến độ hoàn tiền</h4><ol class="order-timeline">@foreach(['Đã ghi nhận đơn hàng','Shopee xác nhận','Đã cộng tiền vào ví'] as $stepLabel)<li data-stage="waiting"><span class="order-timeline-dot"><x-ui-icon name="clock" /></span><div class="min-w-0 flex-1 space-y-1.5"><strong>{{ $stepLabel }}</strong><div class="shimmer-soft order-skel-line w-28"></div></div></li>@endforeach</ol></section>
+            </div></div>
+        </div>
+        <div data-page-variant="wallet-withdraw" class="account-screen sp-account-page withdrawal-page">
+            <header class="withdrawal-heading"><span class="text-link">← Về ví tiền</span><p class="page-title" data-shell-h1>Rút tiền</p><p class="page-description">Chuyển số dư khả dụng về tài khoản ngân hàng đã lưu.</p></header>
+            <div class="withdrawal-grid">
+                <div class="withdrawal-card" aria-hidden="true">
+                    <h2>Thông tin rút tiền</h2>
+                    <div class="withdrawal-step">
+                        <div class="form-field"><span>Số tiền rút</span><div class="withdrawal-amount"><div class="field-input page-skel-value" style="min-height:64px;"><div class="shimmer page-skel-amount"></div></div><span aria-hidden="true">₫</span></div><div class="shimmer-soft order-skel-line w-36"></div><div class="wallet-quick-amounts">@for($i=0;$i<3;$i++)<button type="button" class="btn btn-secondary" disabled><span class="shimmer-soft page-skel-count"></span></button>@endfor</div></div>
+                        <div class="withdrawal-destination"><div class="space-y-1.5"><p class="field-hint">Tài khoản nhận tiền</p><div class="shimmer order-skel-line w-40"></div><div class="shimmer-soft order-skel-line w-48"></div></div><span class="text-link">Thay đổi</span></div>
+                        <button type="button" class="btn btn-primary" disabled>Kiểm tra lệnh rút <x-ui-icon name="arrow" /></button>
+                    </div>
+                </div>
+                <aside class="withdrawal-card withdrawal-summary" aria-hidden="true">
+                    <h2>Tóm tắt lệnh rút</h2>
+                    <dl>
+                        <div><dt>Số dư khả dụng</dt><dd><span class="shimmer page-skel-time"></span></dd></div>
+                        <div><dt>Phí rút</dt><dd><span class="shimmer-soft page-skel-count"></span></dd></div>
+                        <div><dt>Số dư sau khi gửi</dt><dd>—</dd></div>
+                        <div class="withdrawal-net"><dt>Dự kiến thực nhận</dt><dd><span class="shimmer page-skel-amount block mt-1"></span></dd></div>
+                    </dl>
+                    <p class="field-hint">Số tiền rút được tạm giữ khi gửi lệnh và hoàn lại vào số dư khả dụng nếu lệnh bị từ chối.</p>
+                </aside>
+            </div>
+        </div>
+        <div data-page-variant="wallet-withdrawal-detail" class="account-screen sp-account-page finance-wallet">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Chi tiết lệnh rút tiền</p><p class="page-description mt-2">Theo dõi trạng thái chuyển khoản và thông tin tài khoản nhận.</p></div><button type="button" class="btn btn-secondary" disabled>← Về ví tiền</button></header>
+            <div class="order-detail-card"><div class="wallet-detail-content order-detail-content" aria-hidden="true">
+                <div class="order-detail-id"><div><p class="field-hint">Mã lệnh rút</p><div class="shimmer order-skel-line w-36 mt-1"></div></div><button type="button" class="btn btn-ghost btn-icon" disabled><x-ui-icon name="copy" /></button></div>
+                <div class="wallet-receive"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount mt-1" style="height:2rem;"></div></div>
+                <dl class="order-detail-values">@foreach(['Ngân hàng','Số tài khoản','Chủ tài khoản','Phí rút','Số tiền sau phí'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl>
+                <ol class="order-timeline">@foreach(['Đã gửi yêu cầu','Trạng thái xử lý'] as $stepLabel)<li data-stage="waiting"><span class="order-timeline-dot"><x-ui-icon name="clock" /></span><div class="min-w-0 flex-1 space-y-1.5"><strong>{{ $stepLabel }}</strong><div class="shimmer-soft order-skel-line w-28"></div></div></li>@endforeach</ol>
+            </div></div>
+        </div>
+        <div data-page-variant="wallet-transaction-detail" class="account-screen sp-account-page finance-wallet">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Chi tiết giao dịch ví</p><p class="page-description mt-2">Đối chiếu biến động số dư và bút toán ghi nhận trong ví.</p></div><button type="button" class="btn btn-secondary" disabled>← Về ví tiền</button></header>
+            <div class="order-detail-card"><div class="wallet-detail-content order-detail-content" aria-hidden="true">
+                <div class="space-y-1.5"><div class="shimmer page-skel-line w-48"></div><div class="shimmer-soft order-skel-line w-36"></div></div>
+                <section class="order-detail-item"><div class="shimmer order-skel-line w-28"></div><dl class="order-detail-values">@foreach(['Số tiền','Số dư trước','Số dư sau','Thời gian'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl></section>
+            </div></div>
+        </div>
         @endauth
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
@@ -127,6 +178,7 @@
         @endforeach
         <section data-page-variant="forgot" class="auth-layout stone-auth">
             <header class="auth-heading"><p class="page-title" data-shell-h1>Quên mật khẩu?</p><p class="page-description">Khôi phục quyền truy cập tài khoản.</p></header>
+            <p class="auth-notice" aria-hidden="true"><span class="shimmer-soft page-skel-line block"></span><span class="shimmer-soft page-skel-line page-skel-short mt-2 block"></span></p>
             <p class="auth-switch">Quay lại đăng nhập</p>
         </section>
         @foreach([
@@ -156,6 +208,7 @@
             </article>
         @endforeach
         <section data-page-variant="privacy-center" class="mx-auto max-w-4xl space-y-6 w-full">
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">Trung tâm quyền riêng tư</span></li></ol></nav>
             <header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Trung tâm quyền riêng tư</p><p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p></header>
             <section class="legal-panel space-y-4"><h2 class="section-title">Lựa chọn quyền riêng tư</h2><div class="privacy-setting"><div><strong>Cookie thiết yếu</strong><p>Duy trì phiên đăng nhập, bảo mật và vận hành.</p></div><span>Luôn bật</span></div><div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span class="shimmer-soft page-skel-time"></span></div><div class="space-y-2"><h3 class="font-semibold">Google Analytics tùy chọn</h3><button type="button" class="btn btn-secondary" disabled>Quản lý lựa chọn Analytics</button></div><span class="text-link">Đọc chính sách bảo mật</span></section>
             @auth
@@ -165,11 +218,38 @@
             @endauth
         </section>
         <section data-page-variant="privacy-request" class="mx-auto max-w-3xl space-y-5 w-full">
-            <span class="text-link">Quay lại trung tâm quyền riêng tư</span><p class="page-title" data-shell-h1>Theo dõi yêu cầu dữ liệu cá nhân</p><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line page-skel-short"></div>
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center">Trung tâm quyền riêng tư</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">Chi tiết yêu cầu</span></li></ol></nav>
+            <header class="space-y-4 border-b border-[var(--border)] pb-5">
+                <div class="flex flex-wrap items-center justify-between gap-2"><p class="page-title" data-shell-h1>Theo dõi yêu cầu dữ liệu cá nhân</p><span class="text-link inline-flex min-h-11 items-center text-sm">Quay lại trung tâm quyền riêng tư</span></div>
+                <dl class="grid gap-3 sm:grid-cols-2" aria-hidden="true">
+                    <div class="legal-panel space-y-2"><dt class="text-sm text-[var(--muted-foreground)]">Mã yêu cầu</dt><dd><div class="shimmer page-skel-line w-4/5"></div></dd></div>
+                    <div class="legal-panel space-y-2"><dt class="text-sm text-[var(--muted-foreground)]">Trạng thái</dt><dd><div class="shimmer-soft page-skel-time"></div></dd></div>
+                </dl>
+            </header>
             @foreach(['Nội dung','Lịch sử xử lý'] as $heading)<section class="legal-panel space-y-3"><h2 class="section-title">{{ $heading }}</h2><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></section>@endforeach
         </section>
-        <article data-page-variant="guide-article" class="mx-auto max-w-3xl space-y-5 w-full"><nav class="text-sm text-[var(--muted-foreground)]">Trang chủ / Hướng dẫn</nav><header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1 data-shell-dynamic-title>Hướng dẫn mua sắm</p><div class="shimmer-soft page-skel-line"></div><p class="text-sm">Tác giả: <span class="shimmer-soft page-skel-time"></span></p></header><div class="space-y-4" aria-hidden="true">@for($i=0;$i<4;$i++)<div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
-        <section data-page-variant="price-index" class="mx-auto max-w-5xl space-y-6 w-full"><header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Lịch sử giá Shopee</p><p class="page-description">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p></header>@for($i=0;$i<4;$i++)<article class="legal-panel space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div></article>@endfor</section>
-        <article data-page-variant="price-detail" class="mx-auto max-w-4xl space-y-6 w-full"><nav class="text-sm text-[var(--muted-foreground)]">Trang chủ / Lịch sử giá</nav><p class="page-title" data-shell-h1 data-shell-dynamic-title>Lịch sử giá sản phẩm</p><p class="page-description">Nguồn dữ liệu: AddLiveTag. <span class="shimmer-soft page-skel-time"></span></p><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">@foreach(['Thấp nhất ghi nhận','Cao nhất ghi nhận','Trung bình các mốc ghi nhận'] as $label)<div class="legal-panel space-y-2"><p class="text-sm text-[var(--muted-foreground)]">{{ $label }}</p><div class="shimmer-soft page-skel-amount"></div></div>@endforeach</div><figure class="legal-panel space-y-2"><figcaption class="section-title">Biến động giá ghi nhận</figcaption><div class="shimmer-soft aspect-[640/184] w-full"></div></figure><h2 class="section-title">Các mốc giá đã ghi nhận</h2><div class="space-y-3">@for($i=0;$i<5;$i++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>
+        <article data-page-variant="guide-article" class="mx-auto max-w-3xl space-y-6 w-full">
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center">Hướng dẫn</span></li></ol></nav>
+            <header class="space-y-4 border-b border-[var(--border)] pb-5">
+                <div class="flex flex-wrap items-center gap-2 text-xs" aria-hidden="true"><span class="shimmer-soft page-skel-time rounded-full" style="height:28px;"></span><span class="shimmer-soft page-skel-time rounded-full" style="height:28px;width:84px;"></span></div>
+                <p class="page-title" data-shell-h1 data-shell-dynamic-title>Hướng dẫn mua sắm</p>
+                <div class="shimmer-soft page-skel-line"></div>
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1"><p class="text-sm text-[var(--muted-foreground)]">Tác giả <span class="shimmer-soft page-skel-time"></span> · Cập nhật <span class="shimmer-soft page-skel-time" style="width:76px;"></span></p><button type="button" class="btn btn-secondary btn-sm" disabled><x-ui-icon name="copy" /><span>Chia sẻ bài hướng dẫn</span></button></div>
+            </header>
+            <div class="space-y-4" aria-hidden="true">@for($i=0;$i<4;$i++)<div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div>@endfor</div>
+        </article>
+        <section data-page-variant="price-index" class="mx-auto max-w-5xl space-y-6 w-full">
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">Lịch sử giá Shopee</span></li></ol></nav>
+            <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5"><div class="space-y-2"><p class="page-title" data-shell-h1>Lịch sử giá Shopee</p><p class="page-description max-w-2xl">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p></div><button type="button" class="btn btn-primary" disabled>Kiểm tra giá bằng link sản phẩm</button></header>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-hidden="true">@for($i=0;$i<4;$i++)<article class="legal-panel flex flex-col justify-between gap-3"><div class="space-y-2"><div class="shimmer page-skel-line w-4/5"></div><div class="shimmer page-skel-amount"></div><div class="shimmer-soft order-skel-line w-44"></div></div><footer class="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5"><span class="shimmer-soft order-skel-line w-20"></span><span class="shimmer-soft order-skel-line w-28"></span></footer></article>@endfor</div>
+        </section>
+        <article data-page-variant="price-detail" class="mx-auto max-w-4xl space-y-6 w-full">
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center">Lịch sử giá</span></li></ol></nav>
+            <header class="space-y-3 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1 data-shell-dynamic-title>Lịch sử giá sản phẩm</p><div class="flex flex-wrap items-center gap-3"><button type="button" class="btn btn-secondary btn-sm" disabled><x-ui-icon name="copy" /><span>Chia sẻ lịch sử giá</span></button><p class="text-sm text-[var(--muted-foreground)]">Nguồn: AddLiveTag · Đồng bộ <span class="shimmer-soft page-skel-time"></span></p></div></header>
+            <div class="legal-panel space-y-2" aria-hidden="true"><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3">@foreach(['Thấp nhất ghi nhận','Cao nhất ghi nhận','Trung bình các mốc ghi nhận'] as $label)<div class="legal-panel space-y-1.5"><dt class="text-sm text-[var(--muted-foreground)]">{{ $label }}</dt><dd><div class="shimmer page-skel-amount"></div></dd><div class="shimmer-soft order-skel-line w-24" aria-hidden="true"></div></div>@endforeach</dl>
+            <figure class="legal-panel space-y-3"><figcaption class="section-title">Biến động giá ghi nhận</figcaption><div class="shimmer-soft aspect-[640/200] w-full" aria-hidden="true"></div></figure>
+            <section class="space-y-3"><h2 class="section-title">Các mốc giá đã ghi nhận</h2><div class="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)]" aria-hidden="true"><div class="flex justify-between bg-[var(--muted)] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]"><span>Ngày</span><span>Giá (VNĐ)</span><span>Biến động</span></div>@for($i=0;$i<5;$i++)<div class="flex justify-between gap-4 border-t border-[var(--border)] px-4 py-3"><span class="shimmer-soft order-skel-line w-24"></span><span class="shimmer order-skel-line w-24"></span><span class="shimmer-soft order-skel-line w-16"></span></div>@endfor</div></section>
+        </article>
     </div>
 </template>

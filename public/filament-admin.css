@@ -1,65 +1,55 @@
 .fi-body.fi-panel-admin {
-    --shopee-paper: #f8f7f4;
-    --shopee-surface: #fffdf9;
-    --shopee-nav: #f1f0eb;
-    --shopee-ink: #1d2623;
-    --shopee-muted: #59625d;
-    --shopee-line: #e3e2dc;
-    --shopee-link: #bd361d;
+    --shopee-paper: #fafafa;
+    --shopee-surface: #ffffff;
+    --shopee-nav: #fafafa;
+    --shopee-ink: #09090b;
+    --shopee-muted: #71717a;
+    --shopee-line: #e4e4e7;
+    --shopee-link: #b45309;
     --font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-    --gray-500: var(--shopee-muted);
-    --primary-600: #d13d22;
-    --primary-700: #bd361d;
-    --shopee-layer-sticky: 20;
-    --shopee-success-surface: #edf4ee;
-    --shopee-success-line: #c9dcca;
-    --shopee-success-ink: #17543e;
-    --shopee-error-surface: #fdf0ee;
-    --shopee-error-line: #edc9c4;
-    --shopee-error-ink: #a02c22;
-    --shopee-warning-surface: #fef6e7;
-    --shopee-warning-line: #efd8a8;
-    --shopee-warning-ink: #854d0e;
-    --shopee-info-surface: #eef5fd;
-    --shopee-info-line: #c7ddf6;
+    --shopee-layer-sticky: 12;
+    --shopee-success-surface: #ecfdf5;
+    --shopee-success-line: #a7f3d0;
+    --shopee-success-ink: #047857;
+    --shopee-error-surface: #fef2f2;
+    --shopee-error-line: #fecaca;
+    --shopee-error-ink: #b91c1c;
+    --shopee-warning-surface: #fffbeb;
+    --shopee-warning-line: #fde68a;
+    --shopee-warning-ink: #b45309;
+    --shopee-info-surface: #eff6ff;
+    --shopee-info-line: #bfdbfe;
     --shopee-info-ink: #1d4ed8;
-    --shopee-accent-surface: #fbece8;
-    --shopee-accent-line: #f0cfc6;
-    --shopee-neutral-surface: #f5f1e8;
-    --shopee-neutral-line: #e5dac4;
-    --gray-50: var(--shopee-paper);
-    background-color: var(--shopee-paper);
-    color: var(--shopee-ink);
+    --shopee-accent-surface: rgba(245, 158, 11, 0.1);
+    --shopee-accent-line: rgba(245, 158, 11, 0.28);
+    --shopee-neutral-surface: #f4f4f5;
+    --shopee-neutral-line: #e4e4e7;
 }
 
 html.dark .fi-body.fi-panel-admin {
-    --shopee-paper: #111814;
-    --shopee-surface: #19211c;
-    --shopee-nav: #151d18;
-    --shopee-ink: #e6eee8;
-    --shopee-muted: #a7b2aa;
-    --shopee-line: #354139;
-    --shopee-link: #ffad97;
-    --gray-500: var(--shopee-muted);
-    --primary-600: #d13d22;
-    --primary-700: #bd361d;
-    --shopee-success-surface: #1b2c21;
-    --shopee-success-line: #34533d;
-    --shopee-success-ink: #a8d1b2;
-    --shopee-error-surface: #321f1d;
-    --shopee-error-line: #65403a;
-    --shopee-error-ink: #f0aaa0;
-    --shopee-warning-surface: #302617;
-    --shopee-warning-line: #5b4827;
-    --shopee-warning-ink: #f4d28b;
-    --shopee-info-surface: #182738;
-    --shopee-info-line: #2d4a6b;
+    --shopee-paper: #09090b;
+    --shopee-surface: #18181b;
+    --shopee-nav: #09090b;
+    --shopee-ink: #fafafa;
+    --shopee-muted: #a1a1aa;
+    --shopee-line: rgba(255, 255, 255, 0.1);
+    --shopee-link: #fbbf24;
+    --shopee-success-surface: rgba(16, 185, 129, 0.12);
+    --shopee-success-line: rgba(16, 185, 129, 0.28);
+    --shopee-success-ink: #6ee7b7;
+    --shopee-error-surface: rgba(239, 68, 68, 0.12);
+    --shopee-error-line: rgba(239, 68, 68, 0.28);
+    --shopee-error-ink: #fca5a5;
+    --shopee-warning-surface: rgba(245, 158, 11, 0.12);
+    --shopee-warning-line: rgba(245, 158, 11, 0.28);
+    --shopee-warning-ink: #fcd34d;
+    --shopee-info-surface: rgba(59, 130, 246, 0.12);
+    --shopee-info-line: rgba(59, 130, 246, 0.28);
     --shopee-info-ink: #93c5fd;
-    --shopee-accent-surface: #2d1d19;
-    --shopee-accent-line: #5b332a;
-    --shopee-neutral-surface: #29251d;
-    --shopee-neutral-line: #4d4535;
-    --gray-50: var(--shopee-paper);
+    --shopee-accent-surface: rgba(245, 158, 11, 0.12);
+    --shopee-accent-line: rgba(245, 158, 11, 0.28);
+    --shopee-neutral-surface: rgba(255, 255, 255, 0.05);
+    --shopee-neutral-line: rgba(255, 255, 255, 0.1);
 }
 
 /* Admin brand mark */
@@ -76,7 +66,7 @@ html.dark .fi-body.fi-panel-admin {
     border-radius: 0.55rem;
     flex-shrink: 0;
     object-fit: cover;
-    box-shadow: 0 2px 8px rgb(209 61 34 / 22%);
+    box-shadow: 0 1px 4px rgb(9 9 11 / 12%);
 }
 
 .shopee-admin-brand__copy {
@@ -127,7 +117,7 @@ html.dark .fi-body.fi-panel-admin {
 }
 
 .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
-    background-color: rgb(29 38 35 / 5%);
+    background-color: rgb(9 9 11 / 4%);
 }
 
 html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
@@ -135,19 +125,17 @@ html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
 }
 
 .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn .fi-sidebar-group-label {
-    color: var(--shopee-ink);
     font-size: 0.84rem;
     font-weight: 650;
     letter-spacing: -0.01em;
 }
 
-.fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn > .fi-icon {
-    color: var(--shopee-muted);
+.fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
+    background-color: rgb(9 9 11 / 4%);
 }
 
-.fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
-    background-color: var(--shopee-accent-surface);
-    box-shadow: inset 0 0 0 1px var(--shopee-accent-line);
+html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
+    background-color: rgb(255 255 255 / 6%);
 }
 
 .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn > .fi-icon,
@@ -167,7 +155,7 @@ html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
     height: 0.45rem;
     flex: none;
     border-radius: 999px;
-    background-color: var(--primary-600);
+    background-color: var(--primary-500, #f59e0b);
     box-shadow: 0 0 0 2px var(--shopee-accent-surface);
 }
 
@@ -181,24 +169,8 @@ html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
     padding: 0.45rem 0.625rem;
 }
 
-.fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-    background-color: var(--shopee-surface);
-    box-shadow: 0 1px 2px rgb(29 38 35 / 6%), inset 0 0 0 1px var(--shopee-line);
-}
-
 .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
-    color: var(--shopee-link);
     font-weight: 650;
-}
-
-.fi-panel-admin .fi-sidebar-item-grouped-border-part-not-first,
-.fi-panel-admin .fi-sidebar-item-grouped-border-part-not-last {
-    background-color: var(--shopee-line);
-}
-
-.fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-grouped-border > .fi-sidebar-item-grouped-border-part {
-    background-color: var(--shopee-link);
-    box-shadow: 0 0 0 3px var(--shopee-accent-surface);
 }
 
 /* Settings Center sub-navigation sidebar */
@@ -234,28 +206,6 @@ html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
 .fi-panel-admin .fi-page-sub-navigation-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
     background-color: var(--shopee-accent-surface);
     box-shadow: inset 0 0 0 1px var(--shopee-accent-line);
-}
-
-.fi-panel-admin .fi-main-ctn,
-.fi-panel-admin .fi-topbar {
-    background-color: var(--shopee-paper);
-}
-
-.fi-panel-admin .fi-sidebar {
-    background-color: var(--shopee-nav);
-    border-color: var(--shopee-line);
-}
-
-.fi-panel-admin .fi-section {
-    border-color: var(--shopee-line);
-    background-color: var(--shopee-surface);
-}
-
-.fi-panel-admin .fi-wi-stats-overview-stat {
-    border: 1px solid var(--shopee-line);
-    border-radius: 0.875rem;
-    background-color: var(--shopee-surface);
-    box-shadow: 0 1px 2px rgb(29 38 35 / 5%);
 }
 
 .shopee-admin-import,
@@ -647,14 +597,14 @@ html.dark .shopee-admin-import__batch-title {
 }
 
 .alt-tab.is-active {
-    border-color: var(--primary-700, #b93822);
-    background-color: var(--primary-700, #b93822);
+    border-color: var(--primary-700, #b45309);
+    background-color: var(--primary-700, #b45309);
     color: #ffffff;
 }
 
 .dark .alt-tab.is-active {
-    border-color: var(--primary-500, #e05234);
-    background-color: var(--primary-700, #b93822);
+    border-color: var(--primary-500, #f59e0b);
+    background-color: var(--primary-700, #b45309);
     color: #ffffff;
 }
 
@@ -1282,8 +1232,8 @@ html.dark .alt-badge--warn {
 
 .shopee-admin-analytics__series--views,
 .shopee-admin-analytics__legend-swatch--views {
-    stroke: #d13d22;
-    background-color: #d13d22;
+    stroke: var(--primary-600, #d97706);
+    background-color: var(--primary-600, #d97706);
 }
 
 .shopee-admin-analytics__series--clicks,
@@ -1540,7 +1490,7 @@ html.dark .alt-badge--warn {
         position: sticky;
         bottom: max(0.75rem, env(safe-area-inset-bottom));
         background-color: var(--shopee-surface);
-        box-shadow: 0 8px 24px rgb(29 38 35 / 12%);
+        box-shadow: 0 8px 24px rgb(9 9 11 / 12%);
     }
 }
 
@@ -2158,13 +2108,13 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 
 /* Livewire SPA navigation progress bar & dark-mode transition polish */
 html.fi {
-    --livewire-progress-bar-color: var(--primary-600, #d13d22);
+    --livewire-progress-bar-color: var(--primary-500, #f59e0b);
 }
 
 html.fi.dark {
     color-scheme: dark;
-    background-color: #111814;
-    --livewire-progress-bar-color: #ffad97;
+    background-color: #09090b;
+    --livewire-progress-bar-color: var(--primary-400, #fbbf24);
 }
 
 #nprogress {
@@ -2174,11 +2124,545 @@ html.fi.dark {
 #nprogress .bar {
     height: 2.5px;
     z-index: 9999;
-    background: var(--livewire-progress-bar-color, #d13d22);
+    background: var(--livewire-progress-bar-color, #f59e0b);
 }
 
 #nprogress .peg {
     box-shadow:
-        0 0 10px var(--livewire-progress-bar-color, #d13d22),
-        0 0 5px var(--livewire-progress-bar-color, #d13d22);
+        0 0 10px var(--livewire-progress-bar-color, #f59e0b),
+        0 0 5px var(--livewire-progress-bar-color, #f59e0b);
+}
+
+/* ==========================================================================
+   Shared Admin Shimmer Design System & SPA / Table / Tool Skeletons
+   ========================================================================== */
+html.fi,
+.fi-body.fi-panel-admin {
+    --admin-skel-base: #e4e4e7;
+    --admin-skel-highlight: rgba(255, 255, 255, 0.7);
+    --admin-skel-paper: #fafafa;
+    --admin-skel-surface: #ffffff;
+    --admin-skel-line: #e4e4e7;
+    --admin-skel-ink: #09090b;
+    --admin-skel-muted: #71717a;
+    --admin-skel-danger-surface: #fef2f2;
+    --admin-skel-danger-line: #fecaca;
+    --admin-skel-danger-ink: #b91c1c;
+}
+
+html.fi.dark,
+html.dark .fi-body.fi-panel-admin {
+    --admin-skel-base: rgba(255, 255, 255, 0.08);
+    --admin-skel-highlight: rgba(255, 255, 255, 0.16);
+    --admin-skel-paper: #09090b;
+    --admin-skel-surface: #18181b;
+    --admin-skel-line: rgba(255, 255, 255, 0.1);
+    --admin-skel-ink: #fafafa;
+    --admin-skel-muted: #a1a1aa;
+    --admin-skel-danger-surface: rgba(239, 68, 68, 0.12);
+    --admin-skel-danger-line: rgba(239, 68, 68, 0.28);
+    --admin-skel-danger-ink: #fca5a5;
+}
+
+@keyframes admin-shimmer-sweep {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes admin-shimmer-fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.admin-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--admin-skel-base);
+    border-radius: 0.5rem;
+}
+
+.admin-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        var(--admin-skel-highlight) 50%,
+        transparent 100%
+    );
+    transform: translateX(-100%);
+    animation: admin-shimmer-sweep 1.55s ease-in-out infinite;
+    will-change: transform;
+    pointer-events: none;
+}
+
+.admin-shimmer--circle {
+    border-radius: 9999px;
+}
+
+.admin-shimmer--pill {
+    border-radius: 9999px;
+}
+
+.admin-shimmer--card {
+    background-color: var(--admin-skel-surface);
+    border: 1px solid var(--admin-skel-line);
+    border-radius: 0.875rem;
+    box-shadow: 0 1px 2px rgb(9 9 11 / 5%);
+}
+
+html.fi.dark .admin-shimmer--card {
+    box-shadow: none;
+}
+
+.admin-shimmer-fade-in {
+    animation: admin-shimmer-fade-in 150ms ease-out both;
+}
+
+.admin-skel-region {
+    position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-shimmer::after {
+        animation: none;
+        opacity: 0;
+    }
+
+    .admin-shimmer-fade-in {
+        animation: none;
+    }
+
+    #admin-spa-skeleton-portal,
+    .admin-ta-skeleton-overlay {
+        transition: none !important;
+    }
+}
+
+/* SPA Portal mounted on document.documentElement so body swaps never flash */
+#admin-spa-skeleton-portal {
+    position: fixed;
+    z-index: 15;
+    background-color: var(--admin-skel-paper);
+    color: var(--admin-skel-ink);
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity 150ms ease-out;
+    box-sizing: border-box;
+    padding: 1.5rem 1.75rem 2rem;
+}
+
+#admin-spa-skeleton-portal[data-admin-skeleton-scope="settings-pane"] {
+    padding: 0;
+}
+
+#admin-spa-skeleton-portal.is-leaving {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (max-width: 767px) {
+    #admin-spa-skeleton-portal {
+        padding: 1rem;
+    }
+}
+
+.admin-skel-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    width: 100%;
+    max-width: 100%;
+}
+
+.admin-skel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.admin-skel-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 0;
+    flex: 1 1 16rem;
+}
+
+.admin-skel-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.admin-skel-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.admin-skel-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.admin-skel-kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 1.125rem 1.25rem;
+    min-height: 7.25rem;
+}
+
+.admin-skel-ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 1.25rem;
+}
+
+.admin-skel-integrations-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.admin-skel-card-pad {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem 1.35rem;
+}
+
+.admin-skel-chart-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.45rem;
+    height: 11.5rem;
+    padding: 0.75rem 0.25rem 0.25rem;
+}
+
+.admin-skel-chart-bars > span {
+    flex: 1 1 0;
+    border-radius: 0.35rem 0.35rem 0.15rem 0.15rem;
+}
+
+.admin-skel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.admin-skel-list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--admin-skel-line);
+    border-radius: 0.65rem;
+}
+
+.admin-skel-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.admin-skel-table-card {
+    overflow: hidden;
+}
+
+.admin-skel-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1.15rem;
+    border-bottom: 1px solid var(--admin-skel-line);
+}
+
+.admin-skel-table-head,
+.admin-skel-table-row {
+    display: grid;
+    grid-template-columns: 1.3fr 1.6fr 1fr 0.9fr 0.9fr 0.7fr;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.85rem 1.15rem;
+    border-bottom: 1px solid var(--admin-skel-line);
+}
+
+.admin-skel-table-head {
+    background-color: var(--admin-skel-paper);
+    padding-block: 0.7rem;
+}
+
+.admin-skel-table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1.15rem;
+}
+
+.admin-skel-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem 1.25rem;
+}
+
+.admin-skel-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.admin-skel-field--full {
+    grid-column: 1 / -1;
+}
+
+.admin-skel-settings-grid {
+    display: grid;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.admin-skel-subnav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 0.9rem;
+}
+
+.admin-skel-subnav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.admin-skel-sticky-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1.15rem;
+}
+
+.admin-skel-status-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.95rem 1.1rem;
+}
+
+.admin-skel-compact-wrap {
+    max-width: 54rem;
+}
+
+/* Error / Timeout recovery card inside SPA portal */
+.admin-skel-recovery {
+    max-width: 34rem;
+    margin: 3rem auto 0;
+    padding: 1.5rem;
+    border: 1px solid var(--admin-skel-danger-line);
+    border-radius: 0.875rem;
+    background-color: var(--admin-skel-surface);
+    color: var(--admin-skel-ink);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.admin-skel-recovery__badge {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    border: 1px solid var(--admin-skel-danger-line);
+    background-color: var(--admin-skel-danger-surface);
+    color: var(--admin-skel-danger-ink);
+    font-size: 0.75rem;
+    font-weight: 650;
+}
+
+.admin-skel-recovery__title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--admin-skel-ink);
+}
+
+.admin-skel-recovery__body {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--admin-skel-muted);
+}
+
+.admin-skel-recovery__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 0.25rem;
+}
+
+.admin-skel-recovery__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.4rem;
+    padding: 0.45rem 1rem;
+    border-radius: 0.55rem;
+    border: 1px solid var(--admin-skel-line);
+    background-color: var(--admin-skel-paper);
+    color: var(--admin-skel-ink);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-skel-recovery__btn--primary {
+    border-color: var(--primary-700, #b45309);
+    background-color: var(--primary-700, #b45309);
+    color: #ffffff;
+}
+
+.admin-skel-recovery__btn:hover {
+    filter: brightness(0.96);
+}
+
+/* In-Page Filament Table Body Skeleton (preserves search/filter/tab focus & row height) */
+.fi-panel-admin .fi-ta-content-loading {
+    --loading-skeleton-bg: var(--admin-skel-base);
+    --loading-skeleton-animation: none;
+}
+
+.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] {
+    position: relative;
+}
+
+.admin-ta-skeleton-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    background-color: var(--admin-skel-surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity 150ms ease-out;
+}
+
+.admin-ta-skeleton-overlay.is-leaving {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.admin-ta-skeleton-row {
+    display: grid;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.15rem;
+    border-bottom: 1px solid var(--admin-skel-line);
+    box-sizing: border-box;
+}
+
+/* In-Page Async Tool Skeletons (ManageSettings / ImportShopeeReport / AddLiveTagTools) */
+.admin-inline-skel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem;
+}
+
+.admin-inline-skel__kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.75rem;
+}
+
+.admin-inline-skel__kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--admin-skel-line);
+    border-radius: 0.65rem;
+    background-color: var(--admin-skel-paper);
+}
+
+.admin-inline-skel__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.admin-inline-skel__row {
+    display: grid;
+    grid-template-columns: 1.8fr 0.9fr 0.9fr 0.8fr;
+    gap: 0.85rem;
+    align-items: center;
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid var(--admin-skel-line);
+}
+
+@media (max-width: 1279px) {
+    .admin-skel-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-skel-ops-grid,
+    .admin-skel-settings-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-skel-subnav {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .admin-skel-kpi-grid,
+    .admin-skel-integrations-grid,
+    .admin-skel-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-skel-table-head,
+    .admin-skel-table-row {
+        grid-template-columns: 1.4fr 1fr 0.8fr;
+    }
+
+    .admin-skel-table-head > :nth-child(n + 4),
+    .admin-skel-table-row > :nth-child(n + 4) {
+        display: none;
+    }
+
+    .admin-inline-skel__row {
+        grid-template-columns: 1.5fr 1fr;
+    }
+
+    .admin-inline-skel__row > :nth-child(n + 3) {
+        display: none;
+    }
 }

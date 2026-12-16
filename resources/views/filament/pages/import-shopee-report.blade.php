@@ -191,6 +191,36 @@
             </x-filament::section>
         @endif
 
+        <div
+            wire:loading.delay.short.block
+            wire:target="setImportMode,runDryRun,runApiSyncDryRun"
+            class="admin-shimmer--card admin-inline-skel admin-skel-region"
+            role="status"
+            aria-busy="true"
+            aria-label="Đang đối soát dữ liệu báo cáo Shopee"
+        >
+            <span class="fi-sr-only">Đang phân tích và đối soát dữ liệu…</span>
+            <div class="admin-shimmer" style="width: 16rem; height: 1.05rem;"></div>
+            <div class="admin-inline-skel__kpis">
+                @for ($i = 0; $i < 6; $i++)
+                    <div class="admin-inline-skel__kpi">
+                        <div class="admin-shimmer" style="width: 64%; height: 0.75rem;"></div>
+                        <div class="admin-shimmer" style="width: 52%; height: 1.4rem;"></div>
+                    </div>
+                @endfor
+            </div>
+            <div class="admin-inline-skel__rows" aria-hidden="true">
+                @for ($r = 0; $r < 5; $r++)
+                    <div class="admin-inline-skel__row">
+                        <div class="admin-shimmer" style="width: 82%; height: 0.88rem;"></div>
+                        <div class="admin-shimmer admin-shimmer--pill" style="width: 5.5rem; height: 1.3rem;"></div>
+                        <div class="admin-shimmer" style="width: 72%; height: 0.88rem;"></div>
+                        <div class="admin-shimmer" style="width: 65%; height: 0.88rem;"></div>
+                    </div>
+                @endfor
+            </div>
+        </div>
+
         @if ($preview !== null)
             @php
                 $deltaVnd = (int) ($preview['total_delta_vnd'] ?? 0);

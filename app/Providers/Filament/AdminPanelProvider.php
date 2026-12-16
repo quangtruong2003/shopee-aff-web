@@ -91,8 +91,8 @@ class AdminPanelProvider extends PanelProvider
                     Route::delete('{key}', [AdminPasskeyController::class, 'revoke'])->whereNumber('key')->name('revoke');
                 });
             })
-            ->colors(fn (): array => [
-                'primary' => Color::hex(self::resolvePrimaryHex()),
+            ->colors([
+                'primary' => Color::Amber,
             ])
             ->assets([
                 Css::make('admin-panel', PublicAsset::url('filament-admin.css'))
@@ -103,6 +103,7 @@ class AdminPanelProvider extends PanelProvider
             ->globalSearch(false)
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.admin-skeleton'))
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => app(Vite::class)('resources/js/admin-passkeys.js'),
@@ -176,20 +177,6 @@ class AdminPanelProvider extends PanelProvider
 
             return $fallback;
         }, $fallback);
-    }
-
-    private static function resolvePrimaryHex(): string
-    {
-        return self::safeSetting(static function (AppSetting $setting): string {
-            if (method_exists($setting, 'effectiveBrandPrimaryColor')) {
-                $hex = trim((string) $setting->effectiveBrandPrimaryColor());
-                if (preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1) {
-                    return $hex;
-                }
-            }
-
-            return '#d13d22';
-        }, '#d13d22');
     }
 
     private static function resolveNotificationPollingInterval(): ?string

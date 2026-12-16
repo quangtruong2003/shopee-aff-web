@@ -28,6 +28,15 @@
     --success: #166044;
     --warning: #854d0e;
     --destructive: #b42318;
+    --skeleton-base: #e7e5e4;
+    --skeleton-soft: #f5f5f4;
+    --skeleton-sheen: rgb(255 255 254 / .72);
+}
+
+:is(.dark, [data-theme="dark"]) {
+    --skeleton-base: #292524;
+    --skeleton-soft: #1c1917;
+    --skeleton-sheen: rgb(255 255 255 / .08);
 }
 
 /* Use the OS-native font on touch devices, including SF Pro on iOS. */
@@ -500,20 +509,22 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
     overflow: hidden;
     isolation: isolate;
     border-radius: var(--radius-sm);
-    background: var(--border);
+    background: var(--skeleton-base);
 }
-.shimmer-soft { background: var(--muted); }
+.shimmer-soft { background: var(--skeleton-soft); }
 .shimmer::after, .shimmer-soft::after {
     position: absolute;
-    inset: 0 auto 0 -34%;
-    width: 34%;
-    background: #fffffe;
-    filter: blur(13px);
-    opacity: .72;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--skeleton-sheen) 50%, transparent 100%);
+    transform: translateX(-100%);
+    will-change: transform;
     content: "";
-    animation: shimmer-sweep 1.3s ease-in-out infinite alternate;
+    animation: shimmer-sweep 1.55s ease-in-out infinite;
 }
-@keyframes shimmer-sweep { to { transform: translateX(400%); } }
+@keyframes shimmer-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
 
 .toast-root {
     position: fixed;
@@ -630,10 +641,8 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 }
 
 
-/* Static page structure is visible immediately; skeletons occupy only unknown values. */
+/* Static page structure is visible immediately once the 120ms anti-flash threshold elapses. */
 .page-loading-shell { display: grid; min-width: 0; }
-/* Show structure immediately, but avoid a moving shimmer on fast responses. */
-.page-loading-shell .shimmer::after, .page-loading-shell .shimmer-soft::after { animation-delay: 150ms; }
 .page-loading-shell [hidden] { display: none !important; }
 .page-loading-shell :disabled { cursor: default; }
 .page-skel-line { height: 14px; width: 100%; }

@@ -44,6 +44,19 @@
             </div>
         @endif
 
+        <div
+            wire:loading.delay.short.flex
+            wire:target="callMountedAction"
+            class="admin-shimmer--card admin-skel-status-banner admin-skel-region"
+            role="status"
+            aria-busy="true"
+            aria-label="Đang đồng bộ cấu hình hệ thống"
+        >
+            <span class="fi-sr-only">Đang xử lý và cập nhật cấu hình…</span>
+            <div class="admin-shimmer" style="width: 14rem; height: 0.9rem;"></div>
+            <div class="admin-shimmer" style="width: min(26rem, 85%); height: 0.78rem;"></div>
+        </div>
+
         <form wire:submit="mountAction('confirmSettings', { operation: 'save' })" class="shopee-admin-settings__form">
             {{ $this->form }}
 
