@@ -38,7 +38,22 @@ class VoucherCatalog
                 if (! is_array($item) || empty($item['id']) || ! is_string($item['title'] ?? null)) {
                     continue;
                 }
-                $item += ['code' => '', 'description' => '', 'starts_at' => null, 'ends_at' => null, 'percentage_used' => null, 'source' => $source];
+                $item += [
+                    'code' => '',
+                    'description' => '',
+                    'starts_at' => null,
+                    'ends_at' => null,
+                    'discount_value' => null,
+                    'discount_percentage' => null,
+                    'percentage_used' => null,
+                    'coin_cap' => null,
+                    'coin_percentage' => null,
+                    'start_date_only' => false,
+                    'end_date_only' => false,
+                    'coupon_description' => null,
+                    'image_url' => null,
+                    'source' => $source,
+                ];
                 $code = mb_strtoupper($item['code'] ?? '');
                 if ($source === 'addlivetag' && $code !== '' && isset($knownCodes[$code])) {
                     continue;

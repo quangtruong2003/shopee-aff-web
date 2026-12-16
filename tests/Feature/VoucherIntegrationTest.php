@@ -6,7 +6,9 @@ use App\Models\VoucherFeed;
 use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
@@ -202,5 +204,70 @@ class VoucherIntegrationTest extends TestCase
         $this->artisan('vouchers:sync')->assertSuccessful();
         $this->get(route('vouchers.index'))->assertOk()->assertSee('Kho voucher chưa có dữ liệu');
         Http::assertNothingSent();
+    }
+
+    public function test_access_trade_falls_back_on_coupon_connection_error_and_retries_transient_503_and_429(): void
+    {
+        $this->freezeTime();
+        Sleep::fake();
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/coupon*' => Http::failedConnection(),
+            VoucherSyncService::AT_URL.'?*' => Http::sequence()
+                ->push([], 503)
+                ->push([], 429, ['Retry-After' => '1.0'])
+                ->push(['data' => [[
+                    'id' => 'legacy-retry', 'name' => '[Shop A]-Giảm 30,000 VNĐ cho đơn tối thiểu 200,000 VNĐ',
+                    'content' => '[Shop A] [Shop A]-Giảm 30,000 VNĐ cho đơn tối thiểu 200,000 VNĐ',
+                    'domain' => 'shopee.vn',
+                    'image' => 'https://cf.shopee.vn/file/retry-artwork',
+                    'start_time' => now('Asia/Ho_Chi_Minh')->subDay()->format('Y-m-d'),
+                    'end_time' => now('Asia/Ho_Chi_Minh')->addDay()->format('Y-m-d'),
+                    'coupons' => [['coupon_code' => 'RETRY30', 'coupon_desc' => 'Giảm 30,000 VNĐ cho đơn tối thiểu 200,000 VNĐ']],
+                ]]]),
+        ]);
+
+        $this->artisan('vouchers:sync')->assertSuccessful();
+
+        $rawJson = (string) DB::table('voucher_feeds')->where('source', 'accesstrade')->value('items');
+        $this->assertStringContainsString('Giảm 30,000 VNĐ', $rawJson);
+        $this->assertStringNotContainsString('"description":', $rawJson);
+        $this->assertStringNotContainsString('"source":', $rawJson);
+
+        $this->get(route('vouchers.index', ['status' => 'active']))
+            ->assertOk()
+            ->assertSee('RETRY30')
+            ->assertSee('Shop A')
+            ->assertSee('Giảm 30,000 VNĐ')
+            ->assertSee('Đơn tối thiểu 200,000 VNĐ')
+            ->assertSee('https://cf.shopee.vn/file/retry-artwork', false);
+    }
+
+    public function test_sync_logs_sanitized_failure_reason_without_exposing_token_or_body(): void
+    {
+        $fixtureToken = str_repeat('t', 8);
+        config(['vouchers.accesstrade_token' => $fixtureToken, 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake([
+            VoucherSyncService::AT_URL.'/coupon*' => Http::response(['detail' => 'sensitive-provider-body'], 401),
+        ]);
+
+        Log::shouldReceive('warning')
+            ->once()
+            ->withArgs(function (string $message, array $context) use ($fixtureToken): bool {
+                $serialized = json_encode($context, JSON_THROW_ON_ERROR);
+
+                return $message === 'Voucher source sync failed.'
+                    && ($context['source'] ?? null) === 'accesstrade'
+                    && ($context['reason'] ?? null) === 'http_401'
+                    && ($context['http_status'] ?? null) === 401
+                    && ! str_contains($serialized, $fixtureToken)
+                    && ! str_contains($serialized, 'sensitive-provider-body');
+            });
+
+        $this->artisan('vouchers:sync')
+            ->expectsOutputToContain('accesstrade [http_401]:')
+            ->assertFailed();
     }
 }

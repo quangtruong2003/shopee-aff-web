@@ -20,25 +20,26 @@ class SyncVouchersCommand extends Command
 
             return self::SUCCESS;
         }
-        $failed = false;
+        $failedSources = [];
         foreach ($results as $source => $result) {
             if ($result['ok']) {
                 $this->info($source.': '.$result['count'].' voucher/ưu đãi.');
             } else {
-                $this->error($source.': '.$result['error']);
-                $failed = true;
+                $reason = isset($result['reason']) ? ' ['.$result['reason'].']' : '';
+                $this->error($source.$reason.': '.$result['error']);
+                $failedSources[] = $source.$reason;
             }
         }
 
-        if ($failed) {
+        if ($failedSources !== []) {
             app(AdminNotificationService::class)->send(
                 'Đồng bộ voucher chưa thành công',
-                'Có nguồn voucher không thể cập nhật. Kiểm tra cấu hình và nhật ký đồng bộ.',
+                'Không thể cập nhật nguồn: '.implode(', ', $failedSources).'. Kiểm tra cấu hình và nhật ký đồng bộ.',
                 'warning',
                 deduplicationKey: 'voucher-sync',
             );
         }
 
-        return $failed ? self::FAILURE : self::SUCCESS;
+        return $failedSources !== [] ? self::FAILURE : self::SUCCESS;
     }
 }

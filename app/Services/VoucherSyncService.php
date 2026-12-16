@@ -3,12 +3,16 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
-use App\Models\VoucherFeed;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 use Throwable;
 
@@ -33,20 +37,59 @@ class VoucherSyncService
             try {
                 $results[$source] = Cache::lock('vouchers.sync.'.$source, 900)->get(function () use ($source): array {
                     $items = $source === 'accesstrade' ? $this->accessTrade() : $this->addLiveTag();
-                    VoucherFeed::query()->updateOrCreate(['source' => $source], [
-                        'items' => array_values($items),
-                        'synced_at' => now(),
-                    ]);
+                    $this->persistFeed($source, array_values($items));
 
                     return ['ok' => true, 'count' => count($items)];
-                }) ?: ['ok' => false, 'error' => 'Đang có tiến trình đồng bộ.'];
-            } catch (Throwable) {
+                }) ?: ['ok' => false, 'reason' => 'locked', 'error' => 'Đang có tiến trình đồng bộ.'];
+            } catch (Throwable $exception) {
                 // Never expose provider bodies or credential-bearing request exceptions.
-                $results[$source] = ['ok' => false, 'error' => 'Không lấy được dữ liệu hợp lệ; giữ bản đồng bộ trước.'];
+                $failure = $this->classifyFailure($exception);
+                Log::warning('Voucher source sync failed.', ['source' => $source, ...$failure]);
+                $results[$source] = [
+                    'ok' => false,
+                    'reason' => $failure['reason'],
+                    'error' => 'Không lấy được dữ liệu hợp lệ; giữ bản đồng bộ trước.',
+                ];
             }
         }
 
         return $results;
+    }
+
+    private function persistFeed(string $source, array $items): void
+    {
+        $timestamp = now()->toDateTimeString();
+        $encoded = json_encode($this->compactItems($items), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        DB::table('voucher_feeds')->upsert([[
+            'source' => $source,
+            'items' => $encoded,
+            'synced_at' => $timestamp,
+            'created_at' => $timestamp,
+            'updated_at' => $timestamp,
+        ]], ['source'], ['items', 'synced_at', 'updated_at']);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function compactItems(array $items): array
+    {
+        return array_map(static function (array $item): array {
+            $compact = [];
+            foreach ($item as $key => $value) {
+                if ($key === 'source' || $value === null) {
+                    continue;
+                }
+                if ($value === false && in_array($key, ['start_date_only', 'end_date_only'], true)) {
+                    continue;
+                }
+                $compact[$key] = $value;
+            }
+
+            return $compact;
+        }, $items);
     }
 
     private function token(): string
@@ -56,64 +99,101 @@ class VoucherSyncService
 
     private function accessTrade(): array
     {
+        $rateLimitHits = 0;
         $http = Http::acceptJson()->withHeaders([
             'Authorization' => 'Token '.$this->token(),
-        ])->connectTimeout(5)->timeout(15)->withoutRedirecting()->retry(
-            3,
-            fn (int $attempt, RequestException $exception): int => (int) ceil(1000 * max(1, (float) $exception->response->header('Retry-After'))),
-            fn (Throwable $exception): bool => $exception instanceof RequestException
-                && $exception->response->status() === 429
-                && (float) $exception->response->header('Retry-After') <= 15,
+        ])->connectTimeout(5)->timeout(20)->withoutRedirecting()->retry(
+            5,
+            function (int $attempt, Throwable $exception) use (&$rateLimitHits): int {
+                if ($exception instanceof RequestException && $exception->response->status() === 429) {
+                    $rateLimitHits++;
+                    $retryAfter = max(1.0, (float) $exception->response->header('Retry-After'));
+
+                    return (int) ceil(1000 * $retryAfter) + (300 * $attempt);
+                }
+
+                return 500 * $attempt;
+            },
+            fn (Throwable $exception): bool => $exception instanceof ConnectionException
+                || ($exception instanceof RequestException && (
+                    ($exception->response->status() === 429 && (float) $exception->response->header('Retry-After') <= 30)
+                    || in_array($exception->response->status(), [502, 503, 504], true)
+                )),
             throw: false,
         );
 
         $merchant = AppSetting::current()->effectiveAccessTradeMerchant();
+        $canTryCouponEndpoint = true;
         if ($merchant === '') {
-            $merchants = $this->rows($http->get(self::AT_URL.'/merchant_list')->throw()->json(), ['data', 'merchants']);
-            foreach ($merchants as $row) {
-                if (! is_array($row)) {
-                    continue;
+            try {
+                $merchants = $this->rows($http->get(self::AT_URL.'/merchant_list')->throw()->json(), ['data', 'merchants']);
+                foreach ($merchants as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $names = [...(array) ($row['display_name'] ?? []), $row['login_name'] ?? ''];
+                    if (collect($names)->contains(fn ($name): bool => is_string($name) && in_array(mb_strtolower(trim($name)), ['shopee', 'shopee việt nam', 'shopee vietnam'], true))) {
+                        $merchant = $this->plain($row['id'] ?? null, 100) ?? '';
+                        break;
+                    }
                 }
-                $names = [...(array) ($row['display_name'] ?? []), $row['login_name'] ?? ''];
-                if (collect($names)->contains(fn ($name): bool => is_string($name) && in_array(mb_strtolower(trim($name)), ['shopee', 'shopee việt nam', 'shopee vietnam'], true))) {
-                    $merchant = $this->plain($row['id'] ?? null, 100) ?? '';
-                    break;
+            } catch (ConnectionException) {
+                $canTryCouponEndpoint = false;
+            } catch (RequestException $exception) {
+                if (! $this->shouldFallbackToLegacy($exception)) {
+                    throw $exception;
                 }
+                $canTryCouponEndpoint = false;
             }
         }
-        if ($merchant === '') {
+        if ($canTryCouponEndpoint && $merchant === '') {
             throw new RuntimeException('Shopee merchant not found.');
         }
 
-        try {
-            $items = $this->fetchAccessTradePages($http, self::AT_URL.'/coupon', [
-                ['merchant' => $merchant, 'is_next_day_coupon' => 'false'],
-                ['merchant' => $merchant, 'is_next_day_coupon' => 'true'],
-            ], 50);
-            if ($items !== []) {
-                return $items;
-            }
-        } catch (RequestException $exception) {
-            if (! $exception->response->serverError() && $exception->response->status() !== 404) {
-                throw $exception;
+        if ($canTryCouponEndpoint) {
+            try {
+                $items = $this->fetchAccessTradePages($http, self::AT_URL.'/coupon', [
+                    ['merchant' => $merchant, 'is_next_day_coupon' => 'false'],
+                    ['merchant' => $merchant, 'is_next_day_coupon' => 'true'],
+                ], 50, $rateLimitHits);
+                if ($items !== []) {
+                    return $items;
+                }
+            } catch (ConnectionException) {
+                // Fall back to the legacy offers endpoint on transient coupon endpoint failures.
+            } catch (RequestException $exception) {
+                if (! $this->shouldFallbackToLegacy($exception)) {
+                    throw $exception;
+                }
             }
         }
 
         // The newer coupon endpoint can fail for the numeric Shopee merchant ID.
         // The documented legacy offers endpoint uses the merchant login name.
-        return $this->fetchAccessTradePages($http, self::AT_URL, [['merchant' => 'shopee', 'status' => 1]], 100);
+        return $this->fetchAccessTradePages($http, self::AT_URL, [['merchant' => 'shopee', 'status' => 1]], 100, $rateLimitHits);
     }
 
-    private function fetchAccessTradePages(PendingRequest $http, string $endpoint, array $filters, int $limit): array
+    private function shouldFallbackToLegacy(RequestException $exception): bool
+    {
+        return $exception->response->serverError()
+            || in_array($exception->response->status(), [404, 429], true);
+    }
+
+    private function fetchAccessTradePages(PendingRequest $http, string $endpoint, array $filters, int $limit, int &$rateLimitHits): array
     {
         $items = [];
-        $deadline = microtime(true) + 240;
+        $deadline = microtime(true) + 480;
+        $maxPages = 250;
         foreach ($filters as $filter) {
             $seen = [];
             $received = 0;
-            for ($page = 1; $page <= 150; $page++) {
+            for ($page = 1; $page <= $maxPages; $page++) {
                 if (microtime(true) > $deadline) {
                     throw new RuntimeException('Voucher sync deadline exceeded.');
+                }
+                if ($page > 1 && $rateLimitHits > 0) {
+                    $paceMs = min(900, 350 + (100 * min($rateLimitHits, 5)));
+                    Sleep::usleep($paceMs * 1000);
                 }
                 $response = $http->get($endpoint, [...$filter, 'limit' => $limit, 'page' => $page]);
                 $body = $response->status() === 204 ? [] : $response->throw()->json();
@@ -139,7 +219,7 @@ class VoucherSyncService
                 if (is_numeric($total) ? $received >= (int) $total : count($rows) < $limit) {
                     break;
                 }
-                if ($page === 150) {
+                if ($page === $maxPages) {
                     throw new RuntimeException('Voucher pagination limit exceeded.');
                 }
             }
@@ -209,7 +289,14 @@ class VoucherSyncService
             $endDateOnly = is_string($endRaw) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $endRaw) === 1;
             $couponDescription = $this->plain($coupon['coupon_desc'] ?? null, 1000);
             $offerDescription = $this->plain($row['content'] ?? null, 2000);
-            $description = implode(' · ', array_unique(array_filter([$couponDescription, $offerDescription])));
+            if ($offerDescription !== null && $this->isRedundantOfferDescription($offerDescription, $title, $couponDescription)) {
+                $offerDescription = null;
+            }
+            $descriptionParts = array_values(array_unique(array_filter([
+                $couponDescription !== null && ! str_contains($title, $couponDescription) ? $couponDescription : null,
+                $offerDescription,
+            ])));
+            $description = implode(' · ', $descriptionParts);
             if ($start && $end && ($end < $start || ($end === $start && ! $endDateOnly))) {
                 continue;
             }
@@ -232,6 +319,56 @@ class VoucherSyncService
         }
 
         return $items;
+    }
+
+    private function isRedundantOfferDescription(string $offerDescription, string $title, ?string $couponDescription): bool
+    {
+        if ($offerDescription === $title || ($couponDescription !== null && $offerDescription === $couponDescription)) {
+            return true;
+        }
+
+        if (preg_match('/^\[[^\]]+\]\s+(.+)$/u', $offerDescription, $parts) === 1) {
+            return trim($parts[1]) === $title;
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{reason: string, exception: class-string<Throwable>, http_status: ?int, retry_after: ?float, sql_state: ?string, sql_code: ?int}
+     */
+    private function classifyFailure(Throwable $exception): array
+    {
+        $httpStatus = $exception instanceof RequestException ? $exception->response->status() : null;
+        $retryAfterRaw = $exception instanceof RequestException ? $exception->response->header('Retry-After') : '';
+        $retryAfter = is_numeric($retryAfterRaw) ? (float) $retryAfterRaw : null;
+        $sqlState = $exception instanceof QueryException && isset($exception->errorInfo[0]) ? (string) $exception->errorInfo[0] : null;
+        $sqlCode = $exception instanceof QueryException && isset($exception->errorInfo[1]) ? (int) $exception->errorInfo[1] : null;
+
+        $reason = match (true) {
+            $httpStatus === 401 => 'http_401',
+            $httpStatus === 403 => 'http_403',
+            $httpStatus === 429 => 'http_429',
+            $httpStatus !== null && $httpStatus >= 500 => 'http_'.$httpStatus,
+            $httpStatus !== null => 'http_'.$httpStatus,
+            $exception instanceof ConnectionException => 'connection_error',
+            in_array($sqlCode, [1153, 2006], true) => 'db_packet_too_large',
+            $exception instanceof QueryException => 'db_error',
+            $exception instanceof RuntimeException && $exception->getMessage() === 'Voucher sync deadline exceeded.' => 'deadline_exceeded',
+            $exception instanceof RuntimeException && $exception->getMessage() === 'Voucher pagination limit exceeded.' => 'pagination_limit',
+            $exception instanceof RuntimeException && $exception->getMessage() === 'Shopee merchant not found.' => 'merchant_not_found',
+            $exception instanceof RuntimeException => 'schema_error',
+            default => 'unknown',
+        };
+
+        return [
+            'reason' => $reason,
+            'exception' => $exception::class,
+            'http_status' => $httpStatus,
+            'retry_after' => $retryAfter,
+            'sql_state' => $sqlState,
+            'sql_code' => $sqlCode,
+        ];
     }
 
     private function item(string $id, ?string $code, string $title, ?string $description, ?int $start, ?int $end, ?float $value, ?float $percent, ?float $used, ?float $coinCap, string $source, ?float $coinPercent = null): array
