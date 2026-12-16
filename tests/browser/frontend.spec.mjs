@@ -634,7 +634,7 @@ test('guest home shell includes the complete readable guidance and preserves FAQ
         const shell = page.locator('[data-page-skeleton="converter"]');
         await expect(shell).toBeVisible();
         await expect(shell.locator('.how-to-steps > li')).toHaveCount(3);
-        await expect(shell.locator('.faq-item')).toHaveCount(5);
+        await expect(shell.locator('.faq-item')).toHaveCount(4);
         await expect(shell.locator('.telegram-row a')).toHaveAttribute('href', /^https:\/\/t\.me\//);
         await expect(shell.locator('.shimmer, .shimmer-soft')).toHaveCount(0);
         const during = await snapshot(shell);
@@ -712,22 +712,13 @@ test('keeps the destination selected on navigation failure and supports retry', 
     await expect(main.locator('#convertForm')).toBeVisible();
 });
 
-test('converts a verified Shopee URL and opens an accessible help dialog', async ({ page, isMobile }) => {
+test('converts a verified Shopee URL and prompts guests before leaving', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đổi link Hoàn Tiền Shopee');
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toHaveCSS('background-color', 'rgb(209, 61, 34)');
     await expect(page.locator('#errorBox')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
-
-    const guide = page.getByRole('link', { name: 'Cách nhận hoàn tiền' });
-    await guide.click();
-    const dialog = page.getByRole('dialog', { name: 'Cách nhận hoàn tiền' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('listitem')).toHaveCount(3);
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await expect(guide).toBeFocused();
 
     await page.getByLabel('Link sản phẩm', { exact: true }).fill(inputUrl);
     const response = page.waitForResponse((request) => request.url().endsWith('/convert') && request.request().method() === 'POST');
@@ -737,9 +728,6 @@ test('converts a verified Shopee URL and opens an accessible help dialog', async
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
     await expect(page.getByRole('link', { name: 'Mở Shopee', exact: true })).toHaveAttribute('href', /^https:\/\/s\.shopee\.vn\//);
     await expect(page.getByRole('button', { name: 'Sao chép', exact: true })).toBeVisible();
-    await expect(page.locator('[data-converter-step="1"]')).toHaveAttribute('data-state', 'complete');
-    await expect(page.locator('[data-converter-step="2"]')).toHaveAttribute('data-state', 'complete');
-    await expect(page.locator('[data-converter-step="3"]')).toHaveAttribute('aria-current', 'step');
     const openShopee = page.getByRole('link', { name: 'Mở Shopee', exact: true });
     await openShopee.click();
     const cashback = page.getByRole('dialog', { name: 'Đăng nhập để nhận hoàn tiền' });
@@ -758,11 +746,7 @@ test('converts a verified Shopee URL and opens an accessible help dialog', async
 test('guest cashback dialog restores the original URL and creates a fresh member link after login', async ({ page }, testInfo) => {
     await page.goto('/');
     const input = page.locator('#shopeeInput');
-    const step = (number) => page.locator('[data-converter-step="' + number + '"]');
-    await expect(step(1)).toHaveAttribute('aria-current', 'step');
-    await expect(step(3)).toHaveAttribute('data-state', 'pending');
     await input.fill(inputUrl);
-    await expect(step(2)).toHaveAttribute('aria-current', 'step');
     await page.locator('#submitBtn').click();
     await expect(page.locator('#resultBox')).toBeVisible();
     const guestUrl = await page.locator('#outputUrl').inputValue();
@@ -779,24 +763,20 @@ test('guest cashback dialog restores the original URL and creates a fresh member
     await expect(page.locator('#shopeeInput')).toHaveValue(inputUrl);
     await expect(page.locator('#outputUrl')).not.toHaveValue(guestUrl);
     await expect(page.locator('#converterCashbackDialog')).toHaveCount(0);
-    await expect(step(3)).toHaveAttribute('aria-current', 'step');
     await page.locator('#clearBtn').click();
-    await expect(step(1)).toHaveAttribute('aria-current', 'step');
-    await expect(step(2)).toHaveAttribute('data-state', 'pending');
+    await expect(page.locator('#shopeeInput')).toHaveValue('');
+    await expect(page.locator('#resultBox')).toBeHidden();
 });
 
-test('signed-in customers can read the cashback steps and return to the guide link', async ({ page }, testInfo) => {
+test('signed-in customers see a focused home with recent links and no guest onboarding sections', async ({ page }, testInfo) => {
     await signIn(page, testInfo.project.name);
     await page.goto('/');
 
-    const guide = page.getByRole('link', { name: 'Cách nhận hoàn tiền' });
-    await guide.click();
-    const dialog = page.getByRole('dialog', { name: 'Cách nhận hoàn tiền' });
-    await expect(dialog.getByRole('listitem')).toHaveCount(3);
-    await expect(dialog.getByRole('button', { name: 'Đã hiểu' })).toBeFocused();
-    await dialog.getByRole('button', { name: 'Đã hiểu' }).click();
-    await expect(dialog).toBeHidden();
-    await expect(guide).toBeFocused();
+    await expect(page.locator('#convertForm')).toBeVisible();
+    await expect(page.locator('.member-links')).toBeVisible();
+    await expect(page.locator('.how-to')).toHaveCount(0);
+    await expect(page.locator('.telegram-row')).toHaveCount(0);
+    await expect(page.locator('.cashback-faq')).toHaveCount(0);
 });
 
 test('pasting a Shopee link preserves the viewport and keeps the result below the sticky header', async ({ page }) => {

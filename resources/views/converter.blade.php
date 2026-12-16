@@ -11,8 +11,7 @@
         $cashback = (int) $effectiveCashbackRate;
     @endphp
 
-    <div class="sp-converter-page">
-        {{-- Page heading and secondary actions --}}
+    <div class="sp-converter-page sp-converter-page--home">
         <header class="sp-conv-hero">
             <div class="sp-conv-hero-copy">
                 <h1 class="page-title">{{ $appSetting->effectiveHomeHeroTitle() }}</h1>
@@ -20,7 +19,6 @@
             </div>
         </header>
 
-        {{-- Converter and product result --}}
         <section class="sp-conv-card" aria-label="Công cụ đổi link">
             <div class="converter-surface">
                 <form id="convertForm" method="POST" action="{{ route('converter.convert') }}"
@@ -29,26 +27,18 @@
                     data-shopee-hosts="{{ implode(',', array_column(config('shopee.countries', []), 'storefront')) }}"
                     data-recent-links-url="{{ $user ? route('converter.recent') : '' }}" class="commerce-form sp-conv-form">
                     @csrf
-                    @include('partials.converter-stepper', ['currentStep' => ! empty($serverResult['affiliate_link']) ? 3 : 1])
                     <div class="sp-input-block">
-                        <div class="converter-field-head">
-                            <label for="shopeeInput" class="sp-input-label">
-                                <x-ui-icon name="link" /> Link sản phẩm
-                            </label>
-                            <div class="sp-input-tools">
-                                <button type="button" id="pasteBtn" class="sp-tool-btn" data-slot="button" hidden>
-                                    <x-ui-icon name="clipboard" /> Dán link
-                                </button>
-                            </div>
-                        </div>
-
+                        <label for="shopeeInput" class="sr-only">Link sản phẩm</label>
                         <div class="sp-input-action-row">
                             <div class="sp-input-shell">
                                 <input id="shopeeInput" name="input" type="text" value="{{ old('input', is_string(request()->query('product')) && preg_match('~^https://shopee\.vn/product/[0-9]{1,20}/[0-9]{1,20}$~D', request()->query('product')) ? request()->query('product') : '') }}" maxlength="2048" required
                                     spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url"
-                                    aria-describedby="converter-hint" @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
+                                    @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
                                     placeholder="Dán link sản phẩm Shopee tại đây…"
                                     class="sp-shopee-textarea">
+                                <button type="button" id="pasteBtn" class="sp-paste-btn" data-slot="button" hidden>
+                                    <x-ui-icon name="clipboard" /> Dán
+                                </button>
                                 <button type="button" id="clearBtn" class="sp-clear-input" aria-label="Xóa link đã nhập" hidden><x-ui-icon name="close" /></button>
                             </div>
                             <button type="submit" id="submitBtn" class="btn btn-primary sp-conv-submit" data-slot="button">
@@ -58,9 +48,6 @@
                         </div>
 
                         <div id="converterLinkPicker" class="converter-link-picker" hidden aria-live="polite"></div>
-                        <div class="sp-hint-row">
-                            <p id="converter-hint" class="field-hint">Hỗ trợ link sản phẩm và link chia sẻ từ ứng dụng Shopee.</p>
-                        </div>
                     </div>
 
                     @if ($isAdmin || ! $affiliateIdLocked)
@@ -86,8 +73,7 @@
 
                     @guest
                         <p class="converter-account-note">
-                            <x-ui-icon name="info" />
-                            <span><a class="text-link" href="{{ route('login') }}" data-converter-login>Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</span>
+                            <a class="text-link" href="{{ route('login') }}" data-converter-login>Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.
                         </p>
                     @endguest
                 </form>
@@ -116,21 +102,8 @@
                     </div>
                 </section>
             </section>
+        @else
+            @include('partials.converter-guide-sections', ['converterSettings' => $appSetting])
         @endauth
-
-        @include('partials.converter-guide-sections', ['converterSettings' => $appSetting])
-        <section class="sp-panel-card space-y-3" aria-labelledby="shopping-tools-heading">
-            <h2 class="section-title" id="shopping-tools-heading">Công cụ mua sắm Shopee</h2>
-            <p class="page-description">{{ $appSetting->effectiveSeoSiteName() }} cung cấp công cụ tra cứu miễn phí trước khi quyết định mua. Đây là nền tảng độc lập, không phải website chính thức của Shopee.</p>
-            <nav class="flex flex-wrap gap-2.5" aria-label="Công cụ và danh mục công khai">
-                <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal Shopee</a>
-                <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Voucher Shopee</a>
-                <a class="btn btn-secondary" href="{{ route('seo.check-price') }}">Check giá Shopee</a>
-                <a class="btn btn-secondary" href="{{ route('seo.check-cashback') }}">Check hoàn tiền Shopee</a>
-                <a class="btn btn-secondary" href="{{ route('seo.price.index') }}">Lịch sử giá</a>
-                <a class="btn btn-secondary" href="{{ route('articles.index') }}">Hướng dẫn hoàn tiền</a>
-                <a class="btn btn-secondary" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
-            </nav>
-        </section>
     </div>
 @endsection
