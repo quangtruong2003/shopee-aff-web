@@ -32,8 +32,30 @@ class OperationsDashboard extends Dashboard
 
     protected string $view = 'filament.pages.operations-dashboard';
 
-    #[Url(except: '30')]
+    /** @var list<string> */
+    private const ALLOWED_DAYS = ['7', '14', '30', '90'];
+
+    #[Url(except: '30', history: true)]
     public string $days = '30';
+
+    public function mount(): void
+    {
+        if (! in_array($this->days, self::ALLOWED_DAYS, true)) {
+            $this->days = '30';
+        }
+    }
+
+    public function updatedDays(): void
+    {
+        if (! in_array($this->days, self::ALLOWED_DAYS, true)) {
+            $this->days = '30';
+        }
+    }
+
+    public function setDays(string $days): void
+    {
+        $this->days = in_array($days, self::ALLOWED_DAYS, true) ? $days : '30';
+    }
 
     public function getSubheading(): ?string
     {
@@ -42,7 +64,7 @@ class OperationsDashboard extends Dashboard
 
     protected function getViewData(): array
     {
-        $days = in_array($this->days, ['7', '30', '90'], true) ? (int) $this->days : 30;
+        $days = in_array($this->days, self::ALLOWED_DAYS, true) ? (int) $this->days : 30;
         $today = now()->startOfDay();
         $start = $today->copy()->subDays($days - 1);
         $end = $today->copy()->addDay();

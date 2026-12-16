@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\AdminPasskeys;
+use App\Filament\Support\AdminTable;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminGmailSmtpController;
 use App\Http\Controllers\AdminPasskeyController;
@@ -57,15 +58,20 @@ class AdminPanelProvider extends PanelProvider
             ->sidebarCollapsibleOnDesktop()
             ->breadcrumbs(true, hasNavigationHierarchy: true)
             ->unsavedChangesAlerts()
-            ->spa()
+            ->spa(hasPrefetching: true)
             ->spaUrlExceptions(fn (): array => [
                 '*/admin/login',
                 '*/admin/login/*',
                 '*/admin/logout',
+                '*/admin/analytics*export*',
                 '*/admin/shopee-worker-console',
                 '*/admin/shopee-worker-console/*',
                 '*/admin/gmail-smtp/save',
             ])
+            ->errorNotifications(false)
+            ->bootUsing(static function (): void {
+                AdminTable::configureDefaults();
+            })
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->routes(function (): void {
                 Route::prefix('passkeys/login')->name('passkeys.')->middleware('throttle:10,1,admin-passkey-login')->group(function (): void {
@@ -104,6 +110,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.admin-skeleton'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.livewire-error-handler'))
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => app(Vite::class)('resources/js/admin-passkeys.js'),

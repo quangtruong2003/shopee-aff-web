@@ -84,6 +84,7 @@
                                     'action' => route('filament.admin.passkeys.revoke', $passkey->id),
                                     'submitLabel' => 'Xóa passkey',
                                     'danger' => true,
+                                    'hardRedirect' => $currentPasskey,
                                 ])
                             @endunless
                         </li>
@@ -177,6 +178,7 @@
             'submitLabel' => $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey',
             'enabled' => ! $passkeysEnabled,
             'danger' => $passkeysEnabled,
+            'hardRedirect' => $passkeysEnabled,
         ])
     @endif
 

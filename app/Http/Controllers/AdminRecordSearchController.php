@@ -21,15 +21,15 @@ class AdminRecordSearchController extends Controller
         // Non-string input (e.g. query[]) is treated as an empty query.
         $rawQuery = $request->input('query', '');
         $query = trim(is_string($rawQuery) ? $rawQuery : '');
-        $isNumeric = is_numeric($query);
-        // Numeric queries are exact-ID lookups, so a single digit must still
-        // search; the 2-char floor only guards the prefix scans.
+        $isNumeric = $this->isExactIdQuery($query);
+        // Positive integer queries are exact-ID lookups, so a single digit must
+        // still search; the 2-char floor only guards the prefix scans.
         if (mb_strlen($query) < 2 && ! $isNumeric) {
             return $this->respond([]);
         }
 
         $query = mb_substr($query, 0, 64);
-        $isNumeric = is_numeric($query);
+        $isNumeric = $this->isExactIdQuery($query);
         // Escape LIKE wildcards so user input matches literally. '!' is the
         // escape character (same convention as WalletHistoryService) because
         // SQLite has no default LIKE escape character without ESCAPE clause.
@@ -85,16 +85,22 @@ class AdminRecordSearchController extends Controller
 
         if ($user->can('viewAny', Withdrawal::class)) {
             $withdrawals = Withdrawal::query()
+                ->with('user:id,name')
                 ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q->whereRaw("transfer_code LIKE ? ESCAPE '!'", [$escaped.'%']))
                 ->limit(5)
                 ->get();
 
             foreach ($withdrawals as $withdrawal) {
+                $amount = number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.').'đ';
+                $subtitle = $withdrawal->user
+                    ? trim($withdrawal->user->name.' · '.$amount, ' ·')
+                    : $amount;
+
                 $results[] = [
                     'type' => 'withdrawal',
                     'id' => $withdrawal->id,
                     'title' => $withdrawal->transfer_code ?? '#'.$withdrawal->id,
-                    'subtitle' => null,
+                    'subtitle' => $subtitle,
                     'status' => $withdrawal->statusLabel(),
                     'url' => WithdrawalResource::getUrl('view', ['record' => $withdrawal->id]),
                 ];
@@ -120,6 +126,11 @@ class AdminRecordSearchController extends Controller
         }
 
         return $this->respond($results);
+    }
+
+    private function isExactIdQuery(string $query): bool
+    {
+        return ctype_digit($query) && strlen($query) <= 18;
     }
 
     /**

@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Withdrawals\Schemas;
 
+use App\Filament\Resources\Users\UserResource;
 use App\Models\Withdrawal;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 
 class WithdrawalInfolist
 {
@@ -24,7 +26,7 @@ class WithdrawalInfolist
                     ]),
 
                 Section::make('Chi tiết lệnh rút tiền')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('transfer_code')
                             ->label('Mã chuyển khoản')
@@ -44,7 +46,10 @@ class WithdrawalInfolist
 
                         TextEntry::make('user.name')
                             ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}"),
+                            ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                            ->url(fn (Withdrawal $record): ?string => self::resolveUserUrl($record))
+                            ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
                         TextEntry::make('amount_vnd')
                             ->label('Số tiền yêu cầu rút')
@@ -79,5 +84,14 @@ class WithdrawalInfolist
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    private static function resolveUserUrl(Withdrawal $record): ?string
+    {
+        if ($record->user_id === null || $record->user === null || ! UserResource::canEdit($record->user)) {
+            return null;
+        }
+
+        return UserResource::getUrl('edit', ['record' => $record->user_id]);
     }
 }

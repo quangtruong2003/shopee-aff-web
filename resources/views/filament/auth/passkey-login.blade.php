@@ -24,7 +24,10 @@
             </div>
             <p role="status" aria-live="polite" data-passkey-status class="admin-security-status">Đang chuẩn bị xác minh…</p>
             <div data-passkey-retry hidden>
-                <x-filament::button type="submit" class="w-full">Thử lại</x-filament::button>
+                <x-filament::button type="submit" class="w-full admin-btn-inline">
+                    <span class="admin-btn-inline__label">Thử lại</span>
+                    <span class="admin-btn-inline__spinner" aria-hidden="true"></span>
+                </x-filament::button>
             </div>
             <x-filament::button type="button" color="gray" outlined data-passkey-exit
                 wire:click="usePassword" wire:loading.attr="disabled">Thử cách khác</x-filament::button>

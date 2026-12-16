@@ -11,6 +11,31 @@
             copiedKey: null,
             copyStatus: '',
             timer: null,
+            qrLoaded: false,
+            qrError: false,
+            init() {
+                this.$nextTick(() => {
+                    const img = this.$refs.qrImage;
+                    if (img && img.complete && img.naturalWidth > 0) {
+                        this.qrLoaded = true;
+                        this.qrError = false;
+                    }
+                });
+            },
+            retryQr() {
+                const img = this.$refs.qrImage;
+                this.qrError = false;
+                this.qrLoaded = false;
+                if (!img) return;
+                const src = img.dataset.qrSrc || '';
+                img.removeAttribute('src');
+                this.$nextTick(() => {
+                    img.src = src;
+                    if (img.complete && img.naturalWidth > 0) {
+                        this.qrLoaded = true;
+                    }
+                });
+            },
             async copy(key, value, label) {
                 const text = String(value ?? '').trim();
                 if (!text) return;
@@ -42,11 +67,49 @@
     >
         <div class="shopee-vietqr__qr-panel">
             @if ($qrUrl)
-                <img
-                    src="{{ $qrUrl }}"
-                    alt="VietQR {{ $withdrawal->transfer_code }}"
-                    class="shopee-vietqr__image"
-                />
+                <div
+                    class="shopee-vietqr__frame"
+                    x-bind:aria-busy="(!qrLoaded && !qrError) ? 'true' : 'false'"
+                >
+                    <div
+                        class="shopee-vietqr__placeholder admin-shimmer"
+                        x-show="!qrLoaded && !qrError"
+                        aria-hidden="true"
+                    ></div>
+
+                    <img
+                        x-ref="qrImage"
+                        src="{{ $qrUrl }}"
+                        data-qr-src="{{ $qrUrl }}"
+                        alt="VietQR {{ $withdrawal->transfer_code }}"
+                        width="280"
+                        height="280"
+                        decoding="async"
+                        class="shopee-vietqr__image"
+                        x-bind:class="{ 'is-loaded': qrLoaded, 'is-hidden': qrError }"
+                        x-on:load="qrLoaded = true; qrError = false"
+                        x-on:error="qrError = true; qrLoaded = false"
+                    />
+
+                    <div
+                        class="shopee-vietqr__fallback"
+                        role="alert"
+                        x-cloak
+                        x-show="qrError"
+                    >
+                        <p class="shopee-vietqr__fallback-text">Không thể hiển thị ảnh mã VietQR.</p>
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="gray"
+                            outlined
+                            icon="heroicon-o-arrow-path"
+                            x-on:click="retryQr()"
+                        >
+                            Thử lại
+                        </x-filament::button>
+                    </div>
+                </div>
             @else
                 <div class="shopee-vietqr__error">
                     Không thể tạo mã VietQR (mã ngân hàng <strong>{{ $withdrawal->bank_code }}</strong> hoặc số tài khoản không hợp lệ).
@@ -66,7 +129,7 @@
 
             <div class="shopee-vietqr__row">
                 <span class="shopee-vietqr__label">Số tài khoản:</span>
-                <span class="shopee-vietqr__value inline-flex flex-wrap items-center justify-end gap-2">
+                <span class="shopee-vietqr__value shopee-vietqr__value-group">
                     <strong class="shopee-vietqr__value--mono">{{ $withdrawal->bank_account_number }}</strong>
                     <x-filament::button
                         type="button"
@@ -99,7 +162,7 @@
 
             <div class="shopee-vietqr__row">
                 <span class="shopee-vietqr__label">Thực chuyển:</span>
-                <span class="shopee-vietqr__value inline-flex flex-wrap items-center justify-end gap-2">
+                <span class="shopee-vietqr__value shopee-vietqr__value-group">
                     <strong class="shopee-vietqr__value--amount">{{ number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.') }}đ</strong>
                     <x-filament::button
                         type="button"
@@ -117,7 +180,7 @@
 
             <div class="shopee-vietqr__transfer">
                 <span class="shopee-vietqr__label">Nội dung CK:</span>
-                <span class="shopee-vietqr__value inline-flex flex-wrap items-center justify-end gap-2">
+                <span class="shopee-vietqr__value shopee-vietqr__value-group">
                     <strong class="shopee-vietqr__value--mono shopee-vietqr__value--transfer">{{ $withdrawal->transfer_code }}</strong>
                     <x-filament::button
                         type="button"

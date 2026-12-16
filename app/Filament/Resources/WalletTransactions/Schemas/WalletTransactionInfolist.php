@@ -4,6 +4,7 @@ namespace App\Filament\Resources\WalletTransactions\Schemas;
 
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\CashbackOrder;
 use App\Models\ImportBatch;
@@ -21,7 +22,7 @@ class WalletTransactionInfolist
         return $schema
             ->components([
                 Section::make('Bản ghi sổ cái bất biến')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('id')
                             ->label('Mã giao dịch')
@@ -33,7 +34,10 @@ class WalletTransactionInfolist
 
                         TextEntry::make('user.name')
                             ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}"),
+                            ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                            ->url(fn (WalletTransaction $record): ?string => self::resolveUserUrl($record))
+                            ->color(fn (WalletTransaction $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (WalletTransaction $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
                         TextEntry::make('type')
                             ->label('Loại nghiệp vụ')
@@ -84,9 +88,18 @@ class WalletTransactionInfolist
                         TextEntry::make('note')
                             ->label('Ghi chú / Lý do')
                             ->placeholder('—')
-                            ->columnSpan(2),
+                            ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 2]),
                     ]),
             ]);
+    }
+
+    private static function resolveUserUrl(WalletTransaction $record): ?string
+    {
+        if ($record->user_id === null || $record->user === null || ! UserResource::canEdit($record->user)) {
+            return null;
+        }
+
+        return UserResource::getUrl('edit', ['record' => $record->user_id]);
     }
 
     private static function formatReferenceLabel(?string $referenceType, mixed $referenceId): string

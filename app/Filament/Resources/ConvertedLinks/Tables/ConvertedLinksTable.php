@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ConvertedLinks\Tables;
 
+use App\Filament\Support\AdminTable;
 use App\Models\ConvertedLink;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
@@ -14,8 +15,9 @@ class ConvertedLinksTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('created_at', 'desc')
+            ->searchPlaceholder('Tìm mã sản phẩm, tên sản phẩm, thành viên hoặc Sub ID...')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('Thời gian')
@@ -100,11 +102,15 @@ class ConvertedLinksTable
                         ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
                     ]),
             ])
-            ->emptyStateHeading('Chưa có lịch sử đổi link nào')
-            ->emptyStateDescription('Các liên kết Shopee được thành viên chuyển đổi trên Website hoặc Telegram sẽ hiển thị tại đây.')
-            ->emptyStateIcon(Heroicon::OutlinedLink)
             ->recordActions([
                 ViewAction::make(),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có lịch sử đổi link nào',
+            'Các liên kết Shopee được thành viên chuyển đổi trên Website hoặc Telegram sẽ hiển thị tại đây.',
+            Heroicon::OutlinedLink,
+        );
     }
 }

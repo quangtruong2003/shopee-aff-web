@@ -2,13 +2,14 @@
 
 namespace App\Filament\Resources\Withdrawals\Pages;
 
+use App\Filament\Resources\Pages\AdminListRecords;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\Withdrawal;
-use Filament\Resources\Pages\ListRecords;
+use App\Services\AdminNavigationBadgeService;
 use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 
-class ListWithdrawals extends ListRecords
+class ListWithdrawals extends AdminListRecords
 {
     protected static string $resource = WithdrawalResource::class;
 
@@ -25,41 +26,45 @@ class ListWithdrawals extends ListRecords
         return 'pending';
     }
 
+    public function updatedTableFilters(): void
+    {
+        $statusFilter = $this->tableFilters['status']['value'] ?? null;
+
+        if (
+            is_string($statusFilter)
+            && $statusFilter !== ''
+            && $this->activeTab !== null
+            && $this->activeTab !== 'all'
+            && $this->activeTab !== $statusFilter
+        ) {
+            $this->activeTab = 'all';
+        }
+
+        parent::updatedTableFilters();
+    }
+
     /**
      * @return array<string, Tab>
      */
     public function getTabs(): array
     {
-        $counts = Withdrawal::query()
-            ->selectRaw(
-                'COUNT(*) AS total_count, '
-                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_count, '
-                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS paid_count, '
-                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS rejected_count',
-                [Withdrawal::STATUS_PENDING, Withdrawal::STATUS_PAID, Withdrawal::STATUS_REJECTED],
-            )
-            ->first();
-
-        $pending = (int) ($counts->pending_count ?? 0);
-        $paid = (int) ($counts->paid_count ?? 0);
-        $rejected = (int) ($counts->rejected_count ?? 0);
-        $total = (int) ($counts->total_count ?? 0);
+        $counts = AdminNavigationBadgeService::withdrawalTabCounts();
 
         return [
             'pending' => Tab::make('Chờ duyệt')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PENDING))
-                ->badge($pending > 0 ? (string) $pending : null)
+                ->badge($counts['pending'] > 0 ? (string) $counts['pending'] : null)
                 ->badgeColor('warning'),
             'paid' => Tab::make('Đã chuyển khoản')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PAID))
-                ->badge($paid > 0 ? (string) $paid : null)
+                ->badge($counts['paid'] > 0 ? (string) $counts['paid'] : null)
                 ->badgeColor('success'),
             'rejected' => Tab::make('Đã từ chối')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_REJECTED))
-                ->badge($rejected > 0 ? (string) $rejected : null)
+                ->badge($counts['rejected'] > 0 ? (string) $counts['rejected'] : null)
                 ->badgeColor('danger'),
             'all' => Tab::make('Tất cả')
-                ->badge($total > 0 ? (string) $total : null)
+                ->badge($counts['all'] > 0 ? (string) $counts['all'] : null)
                 ->badgeColor('gray'),
         ];
     }

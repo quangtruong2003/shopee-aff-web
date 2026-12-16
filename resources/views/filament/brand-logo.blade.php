@@ -21,6 +21,9 @@
     <img
         src="{{ $logoUrl }}"
         alt="{{ $brandName }}"
+        width="32"
+        height="32"
+        decoding="async"
         class="shopee-admin-brand__mark"
     />
     <div class="shopee-admin-brand__copy">

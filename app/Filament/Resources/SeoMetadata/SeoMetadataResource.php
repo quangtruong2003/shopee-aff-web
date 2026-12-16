@@ -3,19 +3,23 @@
 namespace App\Filament\Resources\SeoMetadata;
 
 use App\Filament\Resources\SeoMetadata\Pages\ManageSeoMetadata;
+use App\Filament\Support\AdminTable;
+use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoMetadata;
 use BackedEnum;
+use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -41,7 +45,7 @@ class SeoMetadataResource extends Resource
         return $schema->components([
             Select::make('route_name')
                 ->label('Trang áp dụng')
-                ->options(self::pageOptions())
+                ->options(SeoPageOptions::pageKeyOptions())
                 ->searchable()
                 ->helperText('Chọn trang công khai muốn tùy chỉnh tiêu đề, mô tả hoặc trạng thái lập chỉ mục Google.')
                 ->required()
@@ -50,13 +54,15 @@ class SeoMetadataResource extends Resource
             TextInput::make('title')
                 ->label('Tiêu đề SEO')
                 ->placeholder('Để trống để dùng tiêu đề mặc định của trang')
-                ->helperText('Khuyến nghị 50–60 ký tự để hiển thị trọn vẹn trên kết quả tìm kiếm Google.')
+                ->live(debounce: 400)
+                ->helperText(fn (?string $state): string => 'Khuyến nghị 50–60 ký tự để hiển thị trọn vẹn trên Google (hiện tại: '.mb_strlen((string) $state).'/180 ký tự).')
                 ->maxLength(180)
                 ->columnSpanFull(),
             Textarea::make('description')
                 ->label('Mô tả SEO (Meta Description)')
                 ->placeholder('Mô tả ngắn gọn giá trị trang mang lại cho người tìm kiếm...')
-                ->helperText('Khuyến nghị 120–160 ký tự để tối ưu tỷ lệ nhấp (CTR).')
+                ->live(debounce: 400)
+                ->helperText(fn (?string $state): string => 'Khuyến nghị 120–160 ký tự để tối ưu tỷ lệ nhấp (hiện tại: '.mb_strlen((string) $state).'/300 ký tự).')
                 ->rows(3)
                 ->maxLength(300)
                 ->columnSpanFull(),
@@ -69,12 +75,13 @@ class SeoMetadataResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        $table = $table
+            ->searchPlaceholder('Tìm trang áp dụng hoặc tiêu đề SEO...')
             ->columns([
                 TextColumn::make('route_name')
                     ->label('Trang áp dụng')
-                    ->formatStateUsing(fn (string $state): string => self::formatPageLabel($state))
-                    ->description(fn (SeoMetadata $record): ?string => self::pagePath($record->route_name))
+                    ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
+                    ->description(fn (SeoMetadata $record): ?string => SeoPageOptions::pagePath($record->route_name))
                     ->weight('medium')
                     ->searchable()
                     ->sortable(),
@@ -88,11 +95,19 @@ class SeoMetadataResource extends Resource
                     ->limit(60)
                     ->placeholder('Dùng mặc định')
                     ->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('noindex')
+                ToggleColumn::make('noindex')
                     ->label('Ẩn tìm kiếm')
-                    ->boolean()
-                    ->trueColor('warning')
-                    ->falseColor('success'),
+                    ->onColor('warning')
+                    ->offColor('success')
+                    ->authorize(fn (SeoMetadata $record): bool => self::canEdit($record))
+                    ->disabled(fn (SeoMetadata $record): bool => ! self::canEdit($record))
+                    ->afterStateUpdated(function (SeoMetadata $record, mixed $state): void {
+                        Notification::make()
+                            ->title((bool) $state ? 'Đã bật ẩn khỏi tìm kiếm (noindex)' : 'Đã cho phép lập chỉ mục')
+                            ->body(SeoPageOptions::pageKeyLabel($record->route_name))
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->filters([
                 TernaryFilter::make('noindex')
@@ -100,51 +115,24 @@ class SeoMetadataResource extends Resource
                     ->trueLabel('Đang ẩn (noindex)')
                     ->falseLabel('Cho phép lập chỉ mục'),
             ])
-            ->emptyStateHeading('Chưa có bản ghi đè Metadata SEO nào')
-            ->emptyStateDescription('Thêm bản ghi để tùy chỉnh tiêu đề, mô tả hoặc cấu hình noindex cho từng trang công khai.')
-            ->emptyStateIcon(Heroicon::OutlinedTag)
             ->recordActions([EditAction::make(), DeleteAction::make()]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có bản ghi đè Metadata SEO nào',
+            'Thêm bản ghi để tùy chỉnh tiêu đề, mô tả hoặc cấu hình noindex cho từng trang công khai.',
+            Heroicon::OutlinedTag,
+            [
+                CreateAction::make('createEmpty')
+                    ->label('Tạo Metadata SEO')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->visible(fn (): bool => self::canCreate()),
+            ],
+        );
     }
 
     public static function getPages(): array
     {
         return ['index' => ManageSeoMetadata::route('/')];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private static function pageOptions(): array
-    {
-        return collect(config('seo.pages', []))
-            ->filter(fn (mixed $page): bool => is_array($page) && isset($page['title'], $page['path']))
-            ->mapWithKeys(fn (array $page, string $routeName): array => [
-                $routeName => "{$page['path']} — ".self::shortTitle((string) $page['title']),
-            ])
-            ->all();
-    }
-
-    private static function formatPageLabel(string $routeName): string
-    {
-        $page = config("seo.pages.{$routeName}");
-        if (is_array($page) && filled($page['title'] ?? null)) {
-            return self::shortTitle((string) $page['title']);
-        }
-
-        return $routeName;
-    }
-
-    private static function pagePath(string $routeName): ?string
-    {
-        $page = config("seo.pages.{$routeName}");
-
-        return is_array($page) && filled($page['path'] ?? null) ? (string) $page['path'] : null;
-    }
-
-    private static function shortTitle(string $title): string
-    {
-        $parts = preg_split('/\s+[–—-]\s+/u', $title, 2);
-
-        return trim((string) ($parts[0] ?? $title));
     }
 }

@@ -1,7 +1,7 @@
 @php
     $cspNonce = \Illuminate\Support\Facades\Vite::cspNonce();
 @endphp
-<script @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+<script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
     (() => {
         const storageKey = 'filament:sidebar:collapsed_groups';
 

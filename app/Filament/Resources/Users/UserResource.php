@@ -22,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
@@ -102,7 +103,7 @@ class UserResource extends Resource
                     ->minLength(3)
                     ->maxLength(500),
             ])
-            ->action(function (User $record, array $data): void {
+            ->action(function (User $record, array $data, Action $action): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
@@ -127,12 +128,14 @@ class UserResource extends Resource
                         ->body("{$record->name} (u{$record->id}): {$bucketLabel} {$amtFmt} → Số dư mới: {$afterFmt} (Sổ cái #{$tx->id}).")
                         ->success()
                         ->send();
-                } catch (DomainException|InvalidArgumentException $e) {
+                } catch (DomainException|InvalidArgumentException|ValidationException $e) {
                     Notification::make()
                         ->title('Không thể điều chỉnh ví')
                         ->body($e->getMessage())
                         ->danger()
                         ->send();
+
+                    $action->halt();
                 } catch (Throwable $e) {
                     report($e);
 
@@ -140,6 +143,8 @@ class UserResource extends Resource
                         ->title('Không thể điều chỉnh ví. Vui lòng thử lại sau.')
                         ->danger()
                         ->send();
+
+                    $action->halt();
                 }
             });
     }

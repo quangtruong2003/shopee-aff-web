@@ -93,8 +93,46 @@
     @endphp
     <div class="admin-command" x-data="{
         entries: @js($commands), icons: @js($icons), query: '', selected: 0, recent: [], adminId: @js(auth('admin')->id()),
-        records: [], recordGroups: [], recordsLoading: false, recordsError: false,
-        searchUrl: @js(route('filament.admin.palette.search')), debounceTimer: null, fetchSeq: 0, activeFetch: null,
+        records: [], recordsLoading: false, showSkeleton: false, recordsError: '',
+        searchUrl: @js(route('filament.admin.palette.search')), fallbackCsrf: @js(csrf_token()),
+        debounceTimer: null, skeletonTimer: null, fetchSeq: 0, activeFetch: null,
+        _onKeydown: null, _onNavigated: null,
+        cacheStore() {
+            return window.__adminCommandCache || (window.__adminCommandCache = new Map())
+        },
+        init() {
+            this._onKeydown = (event) => {
+                if (!this.$el.isConnected) return
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                    event.preventDefault()
+                    this.toggle()
+                }
+            }
+            this._onNavigated = () => {
+                this.cacheStore().clear()
+                if (this.$refs.dialog?.open) this.close()
+            }
+            if (window.__adminCommandKeydown) document.removeEventListener('keydown', window.__adminCommandKeydown)
+            window.__adminCommandKeydown = this._onKeydown
+            document.addEventListener('keydown', this._onKeydown)
+            if (window.__adminCommandNavigated) document.removeEventListener('livewire:navigated', window.__adminCommandNavigated)
+            window.__adminCommandNavigated = this._onNavigated
+            document.addEventListener('livewire:navigated', this._onNavigated)
+        },
+        destroy() {
+            this.cancelPending()
+            if (window.__adminCommandKeydown === this._onKeydown) {
+                document.removeEventListener('keydown', this._onKeydown)
+                window.__adminCommandKeydown = null
+            }
+            if (window.__adminCommandNavigated === this._onNavigated) {
+                document.removeEventListener('livewire:navigated', this._onNavigated)
+                window.__adminCommandNavigated = null
+            }
+        },
+        csrfToken() {
+            return document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || this.fallbackCsrf
+        },
         normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') },
         get results() {
             const words = this.normalize(this.query).trim().split(/\s+/).filter(Boolean)
@@ -113,6 +151,12 @@
                 .map(entry => ({ ...entry, kind: 'nav', section: entry.group }))
             return [...nav, ...this.records.map(record => ({ ...record, kind: 'record', label: record.title, group: this.typeLabel(record.type), section: this.typeLabel(record.type) }))]
         },
+        get announcement() {
+            if (this.recordsError) return ''
+            if (this.recordsLoading) return 'Đang tìm kiếm dữ liệu…'
+            if (!this.query.trim()) return ''
+            return this.results.length ? ('Tìm thấy ' + this.results.length + ' kết quả.') : '0 kết quả phù hợp.'
+        },
         typeLabel(type) {
             return ({ cashback_order: 'Đơn hoàn tiền', user: 'Thành viên', withdrawal: 'Lệnh rút', wallet_transaction: 'Giao dịch ví' })[type] || 'Kết quả'
         },
@@ -120,58 +164,158 @@
             const count = this.results.length
             this.selected = count ? Math.max(0, Math.min(this.selected, count - 1)) : 0
         },
-        scheduleSearch() {
+        cancelPending() {
             clearTimeout(this.debounceTimer)
+            this.debounceTimer = null
+            clearTimeout(this.skeletonTimer)
+            this.skeletonTimer = null
             this.activeFetch?.abort()
+            this.activeFetch = null
             this.fetchSeq++
-            this.records = []; this.recordGroups = []; this.recordsError = false
-            const query = this.query.trim()
-            const numeric = /^-?\d+(\.\d+)?$/.test(query)
-            if (this.normalize(query).length < 2 && !numeric) { this.recordsLoading = false; return }
-            this.recordsLoading = true
-            this.debounceTimer = setTimeout(() => this.searchRecords(query), 250)
+            this.recordsLoading = false
+            this.showSkeleton = false
         },
-        async searchRecords(query) {
-            const seq = ++this.fetchSeq
+        getCached(query) {
+            const store = this.cacheStore()
+            const key = (this.adminId ?? '') + ':' + query.toLowerCase()
+            const hit = store.get(key)
+            if (!hit) return null
+            if (Date.now() > hit.expiresAt) {
+                store.delete(key)
+                return null
+            }
+            return hit.items
+        },
+        setCached(query, items) {
+            const store = this.cacheStore()
+            const key = (this.adminId ?? '') + ':' + query.toLowerCase()
+            if (store.has(key)) store.delete(key)
+            store.set(key, { items, expiresAt: Date.now() + 30000 })
+            if (store.size > 30) {
+                const oldest = store.keys().next().value
+                if (oldest !== undefined) store.delete(oldest)
+            }
+        },
+        scheduleSearch(options = {}) {
+            const { bypassCache = false, immediate = false } = options
+            this.cancelPending()
+            this.records = []
+            this.recordsError = ''
+            const query = this.query.trim()
+            const numeric = /^\d{1,18}$/.test(query)
+            if (this.normalize(query).length < 2 && !numeric) {
+                this.clampSelection()
+                return
+            }
+            if (!bypassCache) {
+                const cached = this.getCached(query)
+                if (cached !== null) {
+                    this.records = cached
+                    this.clampSelection()
+                    return
+                }
+            }
+            this.recordsLoading = true
+            const seq = this.fetchSeq
+            this.skeletonTimer = setTimeout(() => {
+                if (seq === this.fetchSeq && this.recordsLoading) this.showSkeleton = true
+            }, 120)
+            if (immediate) {
+                void this.searchRecords(query, seq)
+            } else {
+                this.debounceTimer = setTimeout(() => void this.searchRecords(query, seq), 250)
+            }
+        },
+        retrySearch() {
+            this.scheduleSearch({ bypassCache: true, immediate: true })
+        },
+        clearQuery() {
+            this.query = ''
+            this.selected = 0
+            this.cancelPending()
+            this.records = []
+            this.recordsError = ''
+            this.$nextTick(() => this.$refs.search?.focus())
+        },
+        async searchRecords(query, seq) {
+            if (seq !== this.fetchSeq) return
             const controller = new AbortController()
             this.activeFetch = controller
+            let timedOut = false
+            const timeoutId = setTimeout(() => {
+                timedOut = true
+                controller.abort()
+            }, 15000)
             try {
-                const csrfToken = document.querySelector('meta[name=csrf-token]')?.content || @js(csrf_token());
                 const response = await fetch(this.searchUrl, {
                     method: 'POST', credentials: 'same-origin', signal: controller.signal,
-                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.csrfToken() },
                     body: JSON.stringify({ query }),
                 })
-                const data = response.redirected ? null : await response.json().catch(() => null)
                 if (seq !== this.fetchSeq || controller.signal.aborted) return
-                if (!response.ok || !data || !Array.isArray(data.results)) throw new Error('search failed')
-                this.records = data.results.filter(record => record && typeof record.url === 'string' && record.url)
-                const groups = []
-                this.records.forEach(record => { const label = this.typeLabel(record.type); if (!groups.includes(label)) groups.push(label) })
-                this.recordGroups = groups
-                this.recordsError = false
+                if (response.status === 429) {
+                    this.records = []
+                    this.recordsError = 'Bạn tìm kiếm quá nhanh. Vui lòng đợi một lát rồi thử lại.'
+                    return
+                }
+                if (response.status === 401 || response.status === 419 || response.redirected) {
+                    this.records = []
+                    this.recordsError = 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang để tiếp tục.'
+                    return
+                }
+                const data = await response.json().catch(() => null)
+                if (seq !== this.fetchSeq || controller.signal.aborted) return
+                if (!response.ok || !data || !Array.isArray(data.results)) {
+                    this.records = []
+                    this.recordsError = 'Máy chủ đang bận, không tải được kết quả tìm kiếm.'
+                    return
+                }
+                const items = data.results.filter(record => record && typeof record.url === 'string' && record.url)
+                this.records = items
+                this.setCached(query, items)
+                this.recordsError = ''
             } catch (error) {
-                if (seq !== this.fetchSeq || controller.signal.aborted || error?.name === 'AbortError') return
-                this.records = []; this.recordGroups = []; this.recordsError = true
+                if (seq !== this.fetchSeq) return
+                if (timedOut) {
+                    this.records = []
+                    this.recordsError = 'Yêu cầu tìm kiếm quá thời gian chờ. Vui lòng thử lại.'
+                    return
+                }
+                if (controller.signal.aborted || error?.name === 'AbortError') return
+                this.records = []
+                this.recordsError = !navigator.onLine || error instanceof TypeError
+                    ? 'Không có kết nối mạng. Kiểm tra đường truyền rồi thử lại.'
+                    : 'Máy chủ đang bận, không tải được kết quả tìm kiếm.'
             } finally {
-                if (seq === this.fetchSeq) { this.recordsLoading = false; this.clampSelection() }
+                clearTimeout(timeoutId)
+                if (seq === this.fetchSeq) {
+                    clearTimeout(this.skeletonTimer)
+                    this.skeletonTimer = null
+                    this.activeFetch = null
+                    this.recordsLoading = false
+                    this.showSkeleton = false
+                    this.clampSelection()
+                }
             }
         },
         open() {
-            if (this.$refs.dialog.open) return
+            if (this.$refs.dialog?.open) return
             this.query = ''; this.selected = 0
-            clearTimeout(this.debounceTimer); this.activeFetch?.abort(); this.fetchSeq++
-            this.records = []; this.recordGroups = []; this.recordsLoading = false; this.recordsError = false
+            this.cancelPending()
+            this.records = []; this.recordsError = ''
             try {
                 const stored = JSON.parse(localStorage.getItem('admin-command-recent:' + this.adminId) || '[]')
                 this.recent = (Array.isArray(stored) ? stored : []).filter(item => (typeof item === 'string' && item) || (item && typeof item === 'object' && typeof item.url === 'string' && item.url))
                     .map(item => typeof item === 'string' ? { kind: 'nav', label: item, url: item } : item).slice(0, 5)
             } catch { this.recent = [] }
             this.$refs.dialog.showModal()
-            this.$nextTick(() => this.$refs.search.focus())
+            this.$nextTick(() => this.$refs.search?.focus())
         },
-        close() { if (this.$refs.dialog.open) this.$refs.dialog.close() },
-        toggle() { this.$refs.dialog.open ? this.close() : this.open() },
+        close() {
+            this.cancelPending()
+            if (this.$refs.dialog?.open) this.$refs.dialog.close()
+        },
+        toggle() { this.$refs.dialog?.open ? this.close() : this.open() },
         move(step) {
             const count = this.results.length
             if (!count) return
@@ -189,11 +333,12 @@
             try {
                 const target = new URL(rawUrl, window.location.origin)
                 if (target.origin !== window.location.origin) return false
-                const path = target.pathname
+                const path = target.pathname.replace(/\/+$/, '') || '/'
                 if (path !== '/admin' && !path.startsWith('/admin/')) return false
                 if (path === '/admin/login' || path.startsWith('/admin/login/') || path === '/admin/logout') return false
                 if (path === '/admin/shopee-worker-console' || path.startsWith('/admin/shopee-worker-console/')) return false
                 if (path === '/admin/gmail-smtp/save') return false
+                if (path.startsWith('/admin/analytics') && path.includes('export')) return false
                 return true
             } catch {
                 return false
@@ -212,19 +357,20 @@
                 window.location.assign(entry.url)
             }
         }
-    }" x-on:keydown.window="if (($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); toggle() }">
+    }">
         <button type="button" class="admin-command-trigger" x-on:click="open()" aria-label="Tìm kiếm nhanh" aria-haspopup="dialog">
             <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
             <span>Tìm kiếm nhanh</span><kbd>Ctrl K</kbd>
         </button>
-        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="$root.querySelector('.admin-command-trigger')?.focus()">
+        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="cancelPending(); $root.querySelector('.admin-command-trigger')?.focus()">
             <div class="admin-command-content">
                 <div class="admin-command-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
-                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off">
-                    <button type="button" x-on:click="close()" aria-label="Đóng tìm kiếm"><kbd>Esc</kbd></button>
+                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off" style="font-size: 1rem;">
+                    <button type="button" x-on:click="close()" aria-label="Đóng tìm kiếm" style="min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; flex: none;"><kbd>Esc</kbd></button>
                 </div>
-                <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm">
+                <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm" x-bind:aria-busy="recordsLoading ? 'true' : 'false'">
+                    <div class="fi-sr-only" aria-live="polite" aria-atomic="true" x-text="announcement"></div>
                     <template x-for="(entry, index) in results" :key="index + ':' + entry.kind + ':' + entry.url">
                         <div>
                             <div class="admin-command-section" role="presentation" x-show="index === 0 || results[index - 1].section !== entry.section" x-text="entry.section"></div>
@@ -240,9 +386,28 @@
                             </div>
                         </div>
                     </template>
-                    <div class="admin-command-empty" role="status" x-show="recordsLoading">Đang tìm…</div>
-                    <div class="admin-command-empty" role="alert" x-show="recordsError">Không tải được kết quả tìm kiếm.</div>
-                    <div class="admin-command-empty" role="status" x-show="!results.length && !recordsLoading && !recordsError">Không tìm thấy kết quả.</div>
+                    <div x-show="showSkeleton" x-cloak aria-hidden="true">
+                        <div class="admin-skeleton-row" style="min-height: 2.75rem;">
+                            <span class="admin-shimmer admin-skeleton-line" style="width: 56%;"></span>
+                            <span class="admin-shimmer admin-skeleton-line admin-skeleton-line--sm" style="width: 22%; margin-left: auto;"></span>
+                        </div>
+                        <div class="admin-skeleton-row" style="min-height: 2.75rem;">
+                            <span class="admin-shimmer admin-skeleton-line" style="width: 44%;"></span>
+                            <span class="admin-shimmer admin-skeleton-line admin-skeleton-line--sm" style="width: 18%; margin-left: auto;"></span>
+                        </div>
+                        <div class="admin-skeleton-row" style="min-height: 2.75rem;">
+                            <span class="admin-shimmer admin-skeleton-line" style="width: 62%;"></span>
+                            <span class="admin-shimmer admin-skeleton-line admin-skeleton-line--sm" style="width: 20%; margin-left: auto;"></span>
+                        </div>
+                    </div>
+                    <div class="admin-error-banner" role="alert" x-show="recordsError" x-cloak style="margin: .5rem;">
+                        <div class="admin-error-banner__body" x-text="recordsError"></div>
+                        <button type="button" class="admin-error-banner__retry" x-on:click="retrySearch()" style="min-height: 2.75rem;">Thử lại</button>
+                    </div>
+                    <div class="admin-command-empty admin-empty-state" role="status" x-show="!results.length && !recordsLoading && !recordsError" x-cloak>
+                        <p>Không tìm thấy kết quả.</p>
+                        <button type="button" x-show="query.trim().length > 0" x-on:click="clearQuery()" style="margin-top: .5rem; min-height: 2.75rem; padding: .4rem .9rem; border: 1px solid var(--shopee-line); border-radius: .5rem; background: var(--shopee-paper); color: var(--shopee-ink); font-size: .8125rem; font-weight: 600; cursor: pointer;">Xóa từ khóa</button>
+                    </div>
                 </div>
                 <div class="admin-command-footer"><kbd>↑</kbd><kbd>↓</kbd> Di chuyển <kbd>Home</kbd><kbd>End</kbd> Đầu/Cuối <kbd>Enter</kbd> Mở trang <kbd>Esc</kbd> Đóng</div>
             </div>

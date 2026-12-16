@@ -1,12 +1,48 @@
+const FETCH_TIMEOUT_MS = 30_000;
+
+class RequestTimeoutError extends Error {
+    constructor() {
+        super('Yêu cầu quá thời gian chờ. Kiểm tra kết nối và thử lại.');
+        this.name = 'RequestTimeoutError';
+    }
+}
+
 async function submit(url, method, payload, token, signal) {
-    const response = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        signal,
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
-        body: JSON.stringify(payload),
-    });
-    const result = await response.json().catch(() => null);
+    const fetchController = new AbortController();
+    let timedOut = false;
+
+    const onParentAbort = () => fetchController.abort();
+    if (signal?.aborted) {
+        fetchController.abort();
+    } else {
+        signal?.addEventListener('abort', onParentAbort, { once: true });
+    }
+
+    const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        fetchController.abort();
+    }, FETCH_TIMEOUT_MS);
+
+    let response;
+    let result;
+    try {
+        response = await fetch(url, {
+            method,
+            credentials: 'same-origin',
+            signal: fetchController.signal,
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+            body: JSON.stringify(payload),
+        });
+        result = await response.json().catch(() => null);
+    } catch (error) {
+        if (timedOut) {
+            throw new RequestTimeoutError();
+        }
+        throw error;
+    } finally {
+        window.clearTimeout(timeoutId);
+        signal?.removeEventListener('abort', onParentAbort);
+    }
 
     if (response.status === 419 || response.status === 401 || response.redirected) {
         throw new Error('Phiên xác thực đã hết hạn. Hãy tải lại trang để tiếp tục.');
@@ -19,8 +55,13 @@ async function submit(url, method, payload, token, signal) {
     }
 
     if (!response.ok || !result) {
-        const details = Object.values(result?.errors ?? {}).flat();
-        throw new Error(details[0] ?? 'Yêu cầu chưa thành công. Vui lòng thử lại.');
+        const errors = result?.errors ?? {};
+        const details = Object.values(errors).flat();
+        const err = new Error(details[0] ?? 'Yêu cầu chưa thành công. Vui lòng thử lại.');
+        if (Object.prototype.hasOwnProperty.call(errors, 'confirmation_password')) {
+            err.field = 'confirmation_password';
+        }
+        throw err;
     }
 
     return result;
@@ -69,6 +110,7 @@ function serializeCredential(credential, registration) {
 }
 
 const pendingForms = new WeakMap();
+const observedLoginRoots = new WeakSet();
 
 function supportsPasskeys(mode) {
     const method = mode === 'register' ? 'create' : 'get';
@@ -76,12 +118,27 @@ function supportsPasskeys(mode) {
 }
 
 function setStatus(form, message, error = false) {
-    const status = form.querySelector('[data-passkey-status]');
-    status.textContent = message;
+    const status = form?.querySelector('[data-passkey-status]');
+    if (!status) return;
+
     status.toggleAttribute('data-error', error);
+    if (error && message) {
+        status.setAttribute('aria-live', 'off');
+        status.replaceChildren();
+        const alert = document.createElement('span');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = message;
+        status.append(alert);
+    } else {
+        status.setAttribute('aria-live', 'polite');
+        status.textContent = message;
+    }
 }
 
 function passkeyError(error, mode) {
+    if (error instanceof RequestTimeoutError) {
+        return error.message;
+    }
     if (error.name === 'NotAllowedError' || error.name === 'TimeoutError') {
         return mode === 'register'
             ? 'Yêu cầu tạo passkey đã bị hủy hoặc hết thời gian. Bạn có thể thử lại.'
@@ -98,6 +155,22 @@ function passkeyError(error, mode) {
     }
 
     return error.message;
+}
+
+function shouldUseSpaRedirect(form, mode, data, redirectUrl) {
+    if (typeof window.Livewire?.navigate !== 'function') return false;
+    if (mode === 'login') return false;
+    if (form.hasAttribute('data-passkey-hard-redirect')) return false;
+    if (mode === 'status' && data.get('enabled') === '0') return false;
+
+    try {
+        const target = new URL(redirectUrl, window.location.origin);
+        if (target.origin !== window.location.origin) return false;
+        const path = target.pathname.replace(/\/+$/, '');
+        return path === '/admin/passkeys' || path === '/admin/admin-passkeys';
+    } catch {
+        return false;
+    }
 }
 
 async function usePasskey(form, mode, data, token, signal, commit) {
@@ -130,7 +203,7 @@ async function run(form) {
 
     const mode = form.dataset.adminPasskey;
     const data = new FormData(form);
-    const token = data.get('_token');
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || data.get('_token');
     const controller = new AbortController();
     const { signal } = controller;
     const dialog = form.closest('dialog');
@@ -141,8 +214,12 @@ async function run(form) {
     const cancelButtons = (loginStep ?? form).querySelectorAll('[data-passkey-exit], [data-passkey-close]');
 
     pendingForms.set(form, controller);
+    form.setAttribute('aria-busy', 'true');
     if (fields) fields.disabled = true;
-    submitButton.disabled = true;
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.setAttribute('data-loading', 'true');
+    }
     setStatus(form, mode === 'login' || mode === 'register' ? 'Đang chuẩn bị xác minh…' : 'Đang xác nhận…');
 
     function commit(method, payload) {
@@ -156,6 +233,7 @@ async function run(form) {
     }
 
     let navigating = false;
+    let refocusPassword = false;
     try {
         let result;
         if (mode === 'login' || mode === 'register') {
@@ -169,11 +247,22 @@ async function run(form) {
 
         if (result?.redirect && !signal.aborted) {
             navigating = true;
-            window.location.assign(result.redirect);
+            if (shouldUseSpaRedirect(form, mode, data, result.redirect)) {
+                const fallbackTimer = window.setTimeout(() => {
+                    if (form.isConnected) window.location.assign(result.redirect);
+                }, 6000);
+                document.addEventListener('livewire:navigated', () => window.clearTimeout(fallbackTimer), { once: true });
+                window.Livewire.navigate(result.redirect);
+            } else {
+                window.location.assign(result.redirect);
+            }
         }
     } catch (error) {
         if (signal.aborted) return;
 
+        if (error?.field === 'confirmation_password') {
+            refocusPassword = true;
+        }
         setStatus(form, passkeyError(error, mode), true);
         if (retry) retry.hidden = false;
     } finally {
@@ -183,22 +272,34 @@ async function run(form) {
 
         if (!navigating) {
             if (fields) fields.disabled = false;
-            submitButton.disabled = false;
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.removeAttribute('data-loading');
+            }
+            form.removeAttribute('aria-busy');
             for (const button of cancelButtons) button.disabled = false;
             dialog?.removeAttribute('data-committing');
+            if (refocusPassword && password instanceof HTMLInputElement && form.isConnected && (!dialog || dialog.open)) {
+                password.focus();
+            }
         }
     }
 }
 
-const observedLoginRoots = new WeakSet();
-
-function initLoginObserver() {
+function bindLoginRoot() {
     const loginRoot = document.querySelector('[data-admin-login-step]')?.closest('[wire\\:id]');
     if (!loginRoot || observedLoginRoots.has(loginRoot)) return;
 
     observedLoginRoots.add(loginRoot);
     let loginForm;
     const syncLogin = () => {
+        if (!loginRoot.isConnected) {
+            pendingForms.get(loginForm)?.abort();
+            loginForm = undefined;
+            observer.disconnect();
+            return;
+        }
+
         const form = loginRoot.querySelector('[data-admin-passkey=login]');
         if (loginForm === form) return;
 
@@ -210,11 +311,12 @@ function initLoginObserver() {
             void run(form);
         } else {
             setStatus(form, 'Trình duyệt này chưa hỗ trợ passkey. Đang chuyển sang mật khẩu…');
-            const $wire = window.Livewire.find(loginRoot.getAttribute('wire:id'));
-            void $wire.$call('usePassword', true);
+            const $wire = window.Livewire?.find(loginRoot.getAttribute('wire:id'));
+            if ($wire) void $wire.$call('usePassword', true);
         }
     };
-    new MutationObserver(syncLogin).observe(loginRoot, { childList: true, subtree: true });
+    const observer = new MutationObserver(syncLogin);
+    observer.observe(loginRoot, { childList: true, subtree: true });
     syncLogin();
 }
 
@@ -222,27 +324,31 @@ if (!window.__adminPasskeysBound) {
     window.__adminPasskeysBound = true;
 
     document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
         const button = event.target.closest('[data-passkey-open], [data-passkey-close], [data-passkey-exit]');
         if (!button || button.disabled) return;
 
         if (button.hasAttribute('data-passkey-open')) {
             document.getElementById(button.dataset.passkeyOpen)?.showModal();
         } else if (button.hasAttribute('data-passkey-close')) {
-            button.closest('dialog').close();
+            button.closest('dialog')?.close();
         } else {
-            const form = button.closest('[data-admin-login-step]').querySelector('[data-admin-passkey=login]');
+            const form = button.closest('[data-admin-login-step]')?.querySelector('[data-admin-passkey=login]');
             pendingForms.get(form)?.abort();
         }
     }, true);
 
     document.addEventListener('cancel', (event) => {
-        if (event.target.matches('.admin-security-dialog[data-committing]')) event.preventDefault();
+        if (event.target instanceof Element && event.target.matches('.admin-security-dialog[data-committing]')) {
+            event.preventDefault();
+        }
     }, true);
 
     document.addEventListener('close', (event) => {
-        if (!event.target.matches('.admin-security-dialog') || event.target.open) return;
+        if (!(event.target instanceof Element) || !event.target.matches('.admin-security-dialog') || event.target.open) return;
 
         const form = event.target.querySelector('form');
+        if (!form) return;
         pendingForms.get(form)?.abort();
         form.reset();
         setStatus(form, '');
@@ -256,7 +362,9 @@ if (!window.__adminPasskeysBound) {
         void run(form);
     });
 
-    document.addEventListener('livewire:navigated', initLoginObserver);
+    document.addEventListener('livewire:navigated', () => {
+        bindLoginRoot();
+    });
 }
 
-initLoginObserver();
+bindLoginRoot();

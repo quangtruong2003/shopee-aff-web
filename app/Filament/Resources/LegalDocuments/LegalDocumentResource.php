@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\LegalDocuments;
 
 use App\Filament\Resources\LegalDocuments\Pages\ManageLegalDocuments;
+use App\Filament\Support\AdminTable;
 use App\Models\LegalDocument;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Repeater;
@@ -33,7 +35,7 @@ class LegalDocumentResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
     protected static ?int $navigationSort = 1;
 
@@ -92,7 +94,8 @@ class LegalDocumentResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        $table = $table
+            ->searchPlaceholder('Tìm tiêu đề tài liệu pháp lý...')
             ->columns([
                 TextColumn::make('kind')
                     ->label('Loại tài liệu')
@@ -121,9 +124,6 @@ class LegalDocumentResource extends Resource
                         'privacy' => 'Chính sách bảo mật',
                     ]),
             ])
-            ->emptyStateHeading('Chưa có tài liệu pháp lý nào')
-            ->emptyStateDescription('Tạo bản nháp Điều khoản sử dụng hoặc Chính sách bảo mật và xuất bản khi đã kiểm duyệt xong.')
-            ->emptyStateIcon(Heroicon::OutlinedDocumentText)
             ->recordActions([
                 ViewAction::make()
                     ->label('Xem nội dung')
@@ -162,7 +162,7 @@ class LegalDocumentResource extends Resource
                             ]),
                     ]),
                 EditAction::make()->visible(fn (LegalDocument $record): bool => $record->published_at === null)
-                    ->using(function (LegalDocument $record, array $data): LegalDocument {
+                    ->using(function (LegalDocument $record, array $data, Action $action): LegalDocument {
                         abort_unless(auth()->user()?->is_admin, 403);
 
                         try {
@@ -178,14 +178,19 @@ class LegalDocumentResource extends Resource
                         } catch (Throwable $e) {
                             report($e);
                             Notification::make()->title('Không thể lưu tài liệu. Vui lòng thử lại sau.')->danger()->send();
+                            $action->halt();
 
                             return $record->fresh() ?? $record;
                         }
                     }),
-                Action::make('publish')->label('Xuất bản ngay')->requiresConfirmation()
+                Action::make('publish')
+                    ->label('Xuất bản ngay')
+                    ->icon(Heroicon::OutlinedRocketLaunch)
+                    ->color('success')
+                    ->requiresConfirmation()
                     ->modalDescription('Kiểm tra nội dung trước khi xuất bản. Bản đã xuất bản không được chỉnh sửa.')
                     ->visible(fn (LegalDocument $record): bool => $record->published_at === null)
-                    ->action(function (LegalDocument $record): void {
+                    ->action(function (LegalDocument $record, Action $action): void {
                         abort_unless(auth()->user()?->is_admin, 403);
 
                         try {
@@ -199,13 +204,26 @@ class LegalDocumentResource extends Resource
                         } catch (Throwable $e) {
                             report($e);
                             Notification::make()->title('Không thể xuất bản tài liệu. Vui lòng thử lại sau.')->danger()->send();
-
-                            return;
+                            $action->halt();
                         }
 
                         Notification::make()->title('Đã xuất bản tài liệu pháp lý')->success()->send();
                     }),
-            ])->defaultSort('id', 'desc');
+            ])
+            ->defaultSort('id', 'desc');
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có tài liệu pháp lý nào',
+            'Tạo bản nháp Điều khoản sử dụng hoặc Chính sách bảo mật và xuất bản khi đã kiểm duyệt xong.',
+            Heroicon::OutlinedDocumentText,
+            [
+                CreateAction::make('createEmpty')
+                    ->label('Tạo tài liệu pháp lý')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->visible(fn (): bool => self::canCreate()),
+            ],
+        );
     }
 
     public static function getPages(): array

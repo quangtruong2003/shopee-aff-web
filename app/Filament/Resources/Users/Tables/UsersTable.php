@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Tables;
 
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Support\AdminTable;
 use App\Models\User;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
@@ -16,13 +17,22 @@ class UsersTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('id', 'desc')
+            ->searchPlaceholder('Tìm mã u42, họ tên, email, Telegram...')
             ->columns([
                 TextColumn::make('id')
                     ->label('Mã')
                     ->formatStateUsing(fn (int $state): string => "u{$state}")
-                    ->searchable()
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $trimmed = trim($search);
+
+                        if (preg_match('/^[uU]?(\d+)$/', $trimmed, $matches) === 1) {
+                            return $query->where('id', (int) $matches[1]);
+                        }
+
+                        return $query->whereRaw('1 = 0');
+                    })
                     ->sortable()
                     ->copyable(),
 
@@ -45,18 +55,12 @@ class UsersTable
                     ->searchable(['telegram_username', 'telegram_id'])
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('pending_balance')
-                    ->label('Ví Chờ duyệt')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('pending_balance', 'Ví Chờ duyệt')
                     ->sortable(),
 
-                TextColumn::make('available_balance')
-                    ->label('Ví Khả dụng')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                AdminTable::vndColumn('available_balance', 'Ví Khả dụng')
                     ->color(fn (int $state): string => $state < 0 ? 'danger' : ($state > 0 ? 'success' : 'gray'))
                     ->weight('bold')
-                    ->alignEnd()
                     ->sortable(),
 
                 TextColumn::make('custom_cashback_rate')
@@ -91,12 +95,16 @@ class UsersTable
                         false: fn (Builder $query): Builder => $query->whereNull('custom_cashback_rate'),
                     ),
             ])
-            ->emptyStateHeading('Chưa có thành viên nào')
-            ->emptyStateDescription('Danh sách tài khoản thành viên và số dư ví sẽ hiển thị tại đây.')
-            ->emptyStateIcon(Heroicon::OutlinedUsers)
             ->recordActions([
                 UserResource::makeAdjustWalletAction(),
                 EditAction::make(),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            heading: 'Chưa có thành viên nào',
+            description: 'Danh sách tài khoản thành viên và số dư ví sẽ hiển thị tại đây.',
+            icon: Heroicon::OutlinedUsers,
+        );
     }
 }

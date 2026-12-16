@@ -9,6 +9,8 @@ use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Attributes\Url;
+use Throwable;
 use UnitEnum;
 
 class AddLiveTagTools extends Page
@@ -45,11 +47,18 @@ class AddLiveTagTools extends Page
         return (bool) auth()->user()?->is_admin;
     }
 
+    #[Url(as: 'tab', except: 'market', history: true)]
     public string $activeTab = 'market';
 
     public bool $isConfigured = false;
 
     public int $sourceCooldownSeconds = 0;
+
+    public ?string $marketError = null;
+
+    public ?string $liveError = null;
+
+    public ?string $batchError = null;
 
     // Tab 1: Market Search
     public string $marketQuery = '';
@@ -107,6 +116,10 @@ class AddLiveTagTools extends Page
 
     public function mount(): void
     {
+        if (! in_array($this->activeTab, ['market', 'live', 'batch'], true)) {
+            $this->activeTab = 'market';
+        }
+
         $this->isConfigured = AppSetting::current(fresh: true)->isShopeeDataApiConfigured();
         $this->sourceCooldownSeconds = app(AddLiveTagClient::class)->sourceCooldownRemainingSeconds();
     }
@@ -125,8 +138,10 @@ class AddLiveTagTools extends Page
         abort_unless(static::canAccess(), 403);
 
         $this->activeTab = 'market';
+        $this->marketError = null;
         $q = mb_substr(trim($this->marketQuery), 0, 200);
         if ($q === '') {
+            $this->marketError = 'Vui lòng nhập từ khóa phân tích thị trường.';
             Notification::make()
                 ->title('Vui lòng nhập từ khóa phân tích')
                 ->warning()
@@ -138,21 +153,35 @@ class AddLiveTagTools extends Page
         $allowedSorts = ['revenue_all', 'revenue_30d', 'sales', 'sold_30d', 'comm_rate', 'growth', 'rating_star', 'price'];
         $sort = in_array($this->marketSort, $allowedSorts, true) ? $this->marketSort : 'revenue_all';
 
-        $res = app(AddLiveTagClient::class)->searchMarket($q, [
-            'sort' => $sort,
-            'price_min' => $this->marketPriceMin !== null ? max(0, $this->marketPriceMin) : null,
-            'price_max' => $this->marketPriceMax !== null ? max(0, $this->marketPriceMax) : null,
-            'commission_min' => $this->marketCommMin !== null ? max(0.0, min(80.0, $this->marketCommMin)) : null,
-            'sales_min' => $this->marketSalesMin !== null ? max(0, $this->marketSalesMin) : null,
-            'limit' => max(1, min(100, $this->marketLimit)),
-            'include_gifts' => $this->marketIncludeGifts,
-        ]);
+        try {
+            $res = app(AddLiveTagClient::class)->searchMarket($q, [
+                'sort' => $sort,
+                'price_min' => $this->marketPriceMin !== null ? max(0, $this->marketPriceMin) : null,
+                'price_max' => $this->marketPriceMax !== null ? max(0, $this->marketPriceMax) : null,
+                'commission_min' => $this->marketCommMin !== null ? max(0.0, min(80.0, $this->marketCommMin)) : null,
+                'sales_min' => $this->marketSalesMin !== null ? max(0, $this->marketSalesMin) : null,
+                'limit' => max(1, min(100, $this->marketLimit)),
+                'include_gifts' => $this->marketIncludeGifts,
+            ]);
+        } catch (Throwable $e) {
+            report($e);
+            $this->marketResult = null;
+            $this->marketError = 'Phân tích thị trường thất bại. Vui lòng thử lại sau.';
+            Notification::make()
+                ->title('Phân tích thị trường thất bại')
+                ->body('Không tải được dữ liệu từ AddLiveTag. Vui lòng thử lại sau.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         if (! $res['ok']) {
             $this->marketResult = null;
+            $this->marketError = (string) ($res['error'] ?? 'Không tải được dữ liệu từ AddLiveTag.');
             Notification::make()
                 ->title('Phân tích thị trường thất bại')
-                ->body($res['error'] ?? 'Không tải được dữ liệu từ AddLiveTag.')
+                ->body($this->marketError)
                 ->danger()
                 ->send();
 
@@ -162,29 +191,59 @@ class AddLiveTagTools extends Page
         $this->marketResult = $res;
     }
 
+    public function resetMarketFilters(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->marketSort = 'revenue_all';
+        $this->marketPriceMin = null;
+        $this->marketPriceMax = null;
+        $this->marketCommMin = null;
+        $this->marketSalesMin = null;
+        $this->marketLimit = 50;
+        $this->marketIncludeGifts = false;
+        $this->marketResult = null;
+        $this->marketError = null;
+    }
+
     public function runLiveCartSuggest(): void
     {
         abort_unless(static::canAccess(), 403);
 
         $this->activeTab = 'live';
+        $this->liveError = null;
         $mode = in_array($this->liveMode, ['hot', 'rising', 'commission'], true) ? $this->liveMode : 'hot';
 
-        $res = app(AddLiveTagClient::class)->suggestLiveCart([
-            'mode' => $mode,
-            'q' => mb_substr(trim($this->liveQuery), 0, 200),
-            'price_min' => $this->livePriceMin !== null ? max(0, $this->livePriceMin) : null,
-            'price_max' => $this->livePriceMax !== null ? max(0, $this->livePriceMax) : null,
-            'commission_min' => $this->liveCommMin !== null ? max(0.0, min(80.0, $this->liveCommMin)) : null,
-            'sales_min' => $this->liveSalesMin !== null ? max(0, $this->liveSalesMin) : null,
-            'limit' => max(1, min(200, $this->liveLimit)),
-            'max_per_shop' => max(1, min(20, $this->liveMaxPerShop)),
-        ]);
+        try {
+            $res = app(AddLiveTagClient::class)->suggestLiveCart([
+                'mode' => $mode,
+                'q' => mb_substr(trim($this->liveQuery), 0, 200),
+                'price_min' => $this->livePriceMin !== null ? max(0, $this->livePriceMin) : null,
+                'price_max' => $this->livePriceMax !== null ? max(0, $this->livePriceMax) : null,
+                'commission_min' => $this->liveCommMin !== null ? max(0.0, min(80.0, $this->liveCommMin)) : null,
+                'sales_min' => $this->liveSalesMin !== null ? max(0, $this->liveSalesMin) : null,
+                'limit' => max(1, min(200, $this->liveLimit)),
+                'max_per_shop' => max(1, min(20, $this->liveMaxPerShop)),
+            ]);
+        } catch (Throwable $e) {
+            report($e);
+            $this->liveResult = null;
+            $this->liveError = 'Lấy gợi ý giỏ Live thất bại. Vui lòng thử lại sau.';
+            Notification::make()
+                ->title('Lấy gợi ý giỏ Live thất bại')
+                ->body('Không tải được dữ liệu giỏ Live. Vui lòng thử lại sau.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         if (! $res['ok']) {
             $this->liveResult = null;
+            $this->liveError = (string) ($res['error'] ?? 'Không tải được dữ liệu giỏ Live.');
             Notification::make()
                 ->title('Lấy gợi ý giỏ Live thất bại')
-                ->body($res['error'] ?? 'Không tải được dữ liệu giỏ Live.')
+                ->body($this->liveError)
                 ->danger()
                 ->send();
 
@@ -194,15 +253,33 @@ class AddLiveTagTools extends Page
         $this->liveResult = $res;
     }
 
+    public function resetLiveFilters(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->liveMode = 'hot';
+        $this->liveQuery = '';
+        $this->livePriceMin = 20000;
+        $this->livePriceMax = null;
+        $this->liveCommMin = null;
+        $this->liveSalesMin = null;
+        $this->liveLimit = 50;
+        $this->liveMaxPerShop = 3;
+        $this->liveResult = null;
+        $this->liveError = null;
+    }
+
     public function runBatchLookup(): void
     {
         abort_unless(static::canAccess(), 403);
 
         $this->activeTab = 'batch';
+        $this->batchError = null;
         $lines = preg_split('/[\r\n,;]+/', trim($this->batchInput)) ?: [];
         $items = array_slice(array_values(array_filter(array_map('trim', $lines))), 0, 100);
 
         if ($items === []) {
+            $this->batchError = 'Chưa nhập mã sản phẩm hoặc URL. Dán tối đa 100 mã item_id hoặc link sản phẩm gốc Shopee (mỗi dòng 1 sản phẩm).';
             Notification::make()
                 ->title('Chưa nhập mã sản phẩm hoặc URL')
                 ->body('Dán tối đa 100 mã item_id hoặc link sản phẩm gốc Shopee (mỗi dòng 1 sản phẩm).')
@@ -220,7 +297,7 @@ class AddLiveTagTools extends Page
         try {
             $activeAff = app(ShopeeAffiliateService::class)->resolveActiveAffiliateAccount();
             $options['affid'] = $activeAff['affiliate_id'];
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             report($e);
             Notification::make()
                 ->title('Không tải được tài khoản affiliate đang hoạt động. Tiếp tục tra cứu mà không gắn link affiliate.')
@@ -240,8 +317,10 @@ class AddLiveTagTools extends Page
 
         try {
             $res = $client->getProductDataBatch($items, $options);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             report($e);
+            $this->batchResult = null;
+            $this->batchError = 'Tra cứu hàng loạt thất bại. Vui lòng thử lại sau.';
             Notification::make()
                 ->title('Tra cứu hàng loạt thất bại. Vui lòng thử lại sau.')
                 ->danger()
@@ -254,9 +333,10 @@ class AddLiveTagTools extends Page
 
         if (! $res['ok']) {
             $this->batchResult = null;
+            $this->batchError = (string) ($res['error'] ?? 'Lỗi không xác định khi gọi Batch API.');
             Notification::make()
                 ->title('Tra cứu hàng loạt thất bại')
-                ->body($res['error'] ?? 'Lỗi không xác định khi gọi Batch API.')
+                ->body($this->batchError)
                 ->danger()
                 ->send();
 
@@ -264,6 +344,18 @@ class AddLiveTagTools extends Page
         }
 
         $this->batchResult = $res;
+    }
+
+    public function resetBatchFilters(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->batchCacheOnly = false;
+        $this->batchMaxApi = 20;
+        $this->batchSub1 = '';
+        $this->batchSub2 = '';
+        $this->batchResult = null;
+        $this->batchError = null;
     }
 
     public function retryBatchPending(): void

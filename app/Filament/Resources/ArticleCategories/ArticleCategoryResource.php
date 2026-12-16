@@ -3,8 +3,10 @@
 namespace App\Filament\Resources\ArticleCategories;
 
 use App\Filament\Resources\ArticleCategories\Pages\ManageArticleCategories;
+use App\Filament\Support\AdminTable;
 use App\Models\ArticleCategory;
 use BackedEnum;
+use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -24,7 +26,7 @@ class ArticleCategoryResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Nội dung & Blog';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-folder';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolder;
 
     protected static ?int $navigationSort = 2;
 
@@ -67,7 +69,8 @@ class ArticleCategoryResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        $table = $table
+            ->searchPlaceholder('Tìm tên danh mục hoặc đường dẫn (slug)...')
             ->columns([
                 TextColumn::make('name')
                     ->label('Tên danh mục')
@@ -86,10 +89,20 @@ class ArticleCategoryResource extends Resource
                     ->alignEnd()
                     ->sortable(),
             ])
-            ->emptyStateHeading('Chưa có danh mục bài viết nào')
-            ->emptyStateDescription('Tạo danh mục để nhóm các bài viết hướng dẫn và chia sẻ kinh nghiệm theo chủ đề.')
-            ->emptyStateIcon(Heroicon::OutlinedFolder)
             ->recordActions([EditAction::make()]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có danh mục bài viết nào',
+            'Tạo danh mục để nhóm các bài viết hướng dẫn và chia sẻ kinh nghiệm theo chủ đề.',
+            Heroicon::OutlinedFolder,
+            [
+                CreateAction::make('createEmpty')
+                    ->label('Tạo danh mục bài viết')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->visible(fn (): bool => self::canCreate()),
+            ],
+        );
     }
 
     public static function getPages(): array

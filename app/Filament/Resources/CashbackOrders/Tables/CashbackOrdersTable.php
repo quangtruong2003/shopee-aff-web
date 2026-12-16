@@ -3,10 +3,14 @@
 namespace App\Filament\Resources\CashbackOrders\Tables;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Support\AdminTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Services\WalletService;
+use DomainException;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
@@ -16,14 +20,16 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class CashbackOrdersTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('id', 'desc')
+            ->searchPlaceholder('Tìm mã đơn, mã SP, tên sản phẩm, thành viên...')
             ->columns([
                 TextColumn::make('order_id')
                     ->label('Mã đơn')
@@ -93,23 +99,18 @@ class CashbackOrdersTable
                     ->color(fn (bool $state): string => $state ? 'danger' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('net_commission_vnd')
-                    ->label('Hoa hồng ròng')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('net_commission_vnd', 'Hoa hồng ròng')
                     ->sortable(),
 
                 TextColumn::make('cashback_rate_percent')
                     ->label('Tỷ lệ hoàn')
+                    ->numeric()
                     ->formatStateUsing(fn (int $state): string => "{$state}%")
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('cashback_amount_vnd')
-                    ->label('Tiền hoàn')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                AdminTable::vndColumn('cashback_amount_vnd', 'Tiền hoàn')
                     ->weight('bold')
-                    ->alignEnd()
                     ->sortable(),
 
                 TextColumn::make('ordered_at')
@@ -137,9 +138,6 @@ class CashbackOrdersTable
                     ->trueLabel('Chỉ đơn có truy thu')
                     ->falseLabel('Không có truy thu'),
             ])
-            ->emptyStateHeading('Chưa có đơn hoàn tiền nào')
-            ->emptyStateDescription('Đơn hàng sẽ xuất hiện tại đây sau khi bạn tải tệp báo cáo hoặc đồng bộ đơn từ mục Import & Đồng bộ đơn.')
-            ->emptyStateIcon(Heroicon::OutlinedShoppingBag)
             ->recordActions([
                 CashbackOrderResource::makeReviewAttributionAction(),
                 CashbackOrderResource::makeUnlockOrderAction(),
@@ -156,7 +154,7 @@ class CashbackOrdersTable
                     ->modalSubmitActionLabel('Xác nhận chốt kỳ')
                     ->schema([AdminStepUp::operationalPasswordField()])
                     ->deselectRecordsAfterCompletion()
-                    ->action(function (Collection $records, array $data): void {
+                    ->action(function (Collection $records, array $data, Action $action): void {
                         /** @var User $admin */
                         $admin = auth()->user();
 
@@ -179,6 +177,13 @@ class CashbackOrdersTable
                                     ->warning()
                                     ->send();
                             }
+                        } catch (DomainException|ValidationException $e) {
+                            Notification::make()
+                                ->title($e->getMessage())
+                                ->danger()
+                                ->send();
+
+                            $action->halt();
                         } catch (Throwable $e) {
                             report($e);
 
@@ -186,8 +191,24 @@ class CashbackOrdersTable
                                 ->title('Không thể mở khóa các đơn đã chọn. Vui lòng thử lại sau.')
                                 ->danger()
                                 ->send();
+
+                            $action->halt();
                         }
                     }),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            heading: 'Chưa có đơn hoàn tiền nào',
+            description: 'Đơn hàng sẽ xuất hiện tại đây sau khi bạn tải tệp báo cáo hoặc đồng bộ đơn từ mục Import & Đồng bộ đơn.',
+            icon: Heroicon::OutlinedShoppingBag,
+            primaryActions: [
+                Action::make('importReportEmpty')
+                    ->label('Import báo cáo Shopee')
+                    ->icon(Heroicon::OutlinedArrowUpTray)
+                    ->color('primary')
+                    ->url(ImportShopeeReport::getUrl()),
+            ],
+        );
     }
 }
