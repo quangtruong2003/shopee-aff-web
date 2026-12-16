@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Url;
 use Throwable;
 use UnitEnum;
 
@@ -38,6 +39,7 @@ class ImportShopeeReport extends Page
 
     protected string $view = 'filament.pages.import-shopee-report';
 
+    #[Url(as: 'mode', except: 'file', history: true)]
     public string $activeMode = 'file';
 
     public function getSubheading(): ?string
@@ -113,8 +115,17 @@ class ImportShopeeReport extends Page
      */
     public ?array $stagedApiFilters = null;
 
+    public ?string $lastError = null;
+
+    /** @var 'file'|'api'|null */
+    public ?string $lastErrorSource = null;
+
     public function mount(): void
     {
+        if (! in_array($this->activeMode, ['file', 'api'], true)) {
+            $this->activeMode = 'file';
+        }
+
         $this->form->fill();
 
         $settings = AppSetting::current(fresh: true);
@@ -162,6 +173,8 @@ class ImportShopeeReport extends Page
         $this->lastBatchSummary = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
+        $this->lastError = null;
+        $this->lastErrorSource = null;
 
         $state = $this->form->getState();
         $rawPath = $state['report_file'] ?? null;
@@ -170,6 +183,8 @@ class ImportShopeeReport extends Page
         if (! $this->isValidImportPath($relativePath) || ! Storage::disk('local')->exists($relativePath)) {
             $this->preview = null;
             $this->previewSource = null;
+            $this->lastError = 'Không tìm thấy tệp tải lên. Vui lòng chọn lại tệp báo cáo .csv hoặc .xlsx.';
+            $this->lastErrorSource = 'file';
 
             Notification::make()
                 ->title('Không tìm thấy tệp tải lên')
@@ -193,6 +208,8 @@ class ImportShopeeReport extends Page
         if (! in_array($ext, ['csv', 'xlsx'], true)) {
             Storage::disk('local')->delete($relativePath);
             $this->resetStagedState();
+            $this->lastError = 'Định dạng tệp không hợp lệ. Chỉ hỗ trợ tệp báo cáo định dạng .csv hoặc .xlsx.';
+            $this->lastErrorSource = 'file';
 
             Notification::make()
                 ->title('Định dạng tệp không hợp lệ')
@@ -233,6 +250,8 @@ class ImportShopeeReport extends Page
         } catch (DomainException $e) {
             $this->preview = null;
             $this->previewSource = null;
+            $this->lastError = $e->getMessage();
+            $this->lastErrorSource = 'file';
 
             Notification::make()
                 ->title('Không thể đọc báo cáo')
@@ -243,6 +262,8 @@ class ImportShopeeReport extends Page
             report($e);
             $this->preview = null;
             $this->previewSource = null;
+            $this->lastError = 'Không thể phân tích tệp báo cáo. Vui lòng thử lại sau.';
+            $this->lastErrorSource = 'file';
 
             Notification::make()
                 ->title('Lỗi phân tích tệp báo cáo')
@@ -258,8 +279,14 @@ class ImportShopeeReport extends Page
 
         $this->activeMode = 'api';
         $this->lastBatchSummary = null;
+        $this->lastError = null;
+        $this->lastErrorSource = null;
+        $this->resetErrorBag(['syncFrom', 'syncTo']);
 
         if (AppSetting::current(fresh: true)->effectiveShopeeDataApiKey() === '') {
+            $this->lastError = 'Chưa cấu hình AddLiveTag API Key chính. Hãy dán API Key tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.';
+            $this->lastErrorSource = 'api';
+
             Notification::make()
                 ->title('Chưa cấu hình AddLiveTag API Key chính')
                 ->body('Hãy dán API Key tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.')
@@ -269,37 +296,55 @@ class ImportShopeeReport extends Page
             return;
         }
 
+        $fromInput = trim($this->syncFrom);
+        $toInput = trim($this->syncTo);
+
+        if ($fromInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromInput)) {
+            $this->addError('syncFrom', 'Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).');
+            $this->failApiSyncDryRun('Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
+
+            return;
+        }
+
+        if ($toInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $toInput)) {
+            $this->addError('syncTo', 'Ngày kết thúc không đúng định dạng (YYYY-MM-DD).');
+            $this->failApiSyncDryRun('Ngày kết thúc không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
+
+            return;
+        }
+
         $filters = $this->buildApiSyncFilters();
+
+        if ($filters['from'] > $filters['to']) {
+            $this->addError('syncFrom', 'Ngày bắt đầu không được lớn hơn ngày kết thúc.');
+            $this->failApiSyncDryRun(
+                'Ngày bắt đầu không được lớn hơn ngày kết thúc. Vui lòng chọn lại khoảng thời gian hợp lệ.',
+                'Khoảng thời gian không hợp lệ',
+                'warning',
+            );
+
+            return;
+        }
 
         try {
             $result = app(AddLiveTagConversionSyncService::class)->dryRun($filters);
         } catch (Throwable $e) {
             report($e);
-            $this->preview = null;
-            $this->previewSource = null;
-            $this->apiSyncSummary = null;
-            $this->stagedApiFilters = null;
-
-            Notification::make()
-                ->title('Không thể đồng bộ đơn từ AddLiveTag')
-                ->body('Không thể lấy dữ liệu đồng bộ từ AddLiveTag. Vui lòng thử lại sau.')
-                ->danger()
-                ->send();
+            $this->failApiSyncDryRun(
+                'Không thể lấy dữ liệu đồng bộ từ AddLiveTag. Vui lòng thử lại sau.',
+                'Không thể đồng bộ đơn từ AddLiveTag',
+                'danger',
+            );
 
             return;
         }
 
         if (! $result['ok'] || ! is_array($result['preview'])) {
-            $this->preview = null;
-            $this->previewSource = null;
-            $this->apiSyncSummary = null;
-            $this->stagedApiFilters = null;
-
-            Notification::make()
-                ->title('Không thể đồng bộ đơn từ AddLiveTag')
-                ->body($result['error'] ?? 'Lỗi không xác định khi gọi Conversion API.')
-                ->danger()
-                ->send();
+            $this->failApiSyncDryRun(
+                (string) ($result['error'] ?? 'Lỗi không xác định khi gọi Conversion API.'),
+                'Không thể đồng bộ đơn từ AddLiveTag',
+                'danger',
+            );
 
             return;
         }
@@ -613,6 +658,22 @@ class ImportShopeeReport extends Page
             ->send();
     }
 
+    private function failApiSyncDryRun(string $message, string $title, string $status): void
+    {
+        $this->preview = null;
+        $this->previewSource = null;
+        $this->apiSyncSummary = null;
+        $this->stagedApiFilters = null;
+        $this->lastError = $message;
+        $this->lastErrorSource = 'api';
+
+        Notification::make()
+            ->title($title)
+            ->body($message)
+            ->status($status)
+            ->send();
+    }
+
     private function resetStagedState(): void
     {
         session()->forget('admin.import_snapshot');
@@ -622,6 +683,9 @@ class ImportShopeeReport extends Page
         $this->stagedOriginalName = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
+        $this->lastError = null;
+        $this->lastErrorSource = null;
+        $this->resetErrorBag(['syncFrom', 'syncTo']);
         $this->data = [];
         $this->form->fill();
     }

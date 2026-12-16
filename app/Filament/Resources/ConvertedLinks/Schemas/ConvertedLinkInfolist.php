@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\ConvertedLinks\Schemas;
 
+use App\Filament\Resources\Users\UserResource;
 use App\Models\ConvertedLink;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 
 class ConvertedLinkInfolist
 {
@@ -15,11 +17,14 @@ class ConvertedLinkInfolist
         return $schema
             ->components([
                 Section::make('Tổng quan')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('user.name')
                             ->label('Thành viên')
                             ->formatStateUsing(fn (?string $state, ConvertedLink $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
+                            ->url(fn (ConvertedLink $record): ?string => self::resolveUserUrl($record))
+                            ->color(fn (ConvertedLink $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (ConvertedLink $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
                             ->placeholder('Khách vãng lai'),
                         TextEntry::make('source')
                             ->label('Nguồn')
@@ -47,7 +52,7 @@ class ConvertedLinkInfolist
                     ]),
 
                 Section::make('Thông số Shopee')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('country')
                             ->label('Quốc gia')
@@ -87,5 +92,14 @@ class ConvertedLinkInfolist
                             ->placeholder('—'),
                     ]),
             ]);
+    }
+
+    private static function resolveUserUrl(ConvertedLink $record): ?string
+    {
+        if ($record->user === null || ! UserResource::canEdit($record->user)) {
+            return null;
+        }
+
+        return UserResource::getUrl('edit', ['record' => $record->user_id]);
     }
 }

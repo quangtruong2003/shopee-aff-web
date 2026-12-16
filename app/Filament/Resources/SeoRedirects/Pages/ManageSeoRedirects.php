@@ -2,11 +2,11 @@
 
 namespace App\Filament\Resources\SeoRedirects\Pages;
 
+use App\Filament\Resources\Pages\AdminManageRecords;
 use App\Filament\Resources\SeoRedirects\SeoRedirectResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ManageRecords;
 
-class ManageSeoRedirects extends ManageRecords
+class ManageSeoRedirects extends AdminManageRecords
 {
     protected static string $resource = SeoRedirectResource::class;
 

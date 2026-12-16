@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\Articles\Pages;
 
 use App\Filament\Resources\Articles\ArticleResource;
+use App\Filament\Resources\Pages\AdminListRecords;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
 
-class ListArticles extends ListRecords
+class ListArticles extends AdminListRecords
 {
     protected static string $resource = ArticleResource::class;
 

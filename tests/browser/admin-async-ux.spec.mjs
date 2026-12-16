@@ -1,0 +1,465 @@
+import { expect, test } from '@playwright/test';
+import { join } from 'node:path';
+
+const FIXTURE_PASSWORD = 'browser-fixture-123';
+
+async function signInAdmin(page, origin, email) {
+    const adminUrl = (path = '') => new URL('/admin' + path, origin).href;
+    await page.goto(adminUrl('/login'));
+    await page.getByLabel('Email quản trị').fill(email);
+    await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    const passwordInput = page.locator('input[autocomplete=current-password]');
+    await expect(passwordInput).toBeVisible();
+    await passwordInput.fill(FIXTURE_PASSWORD);
+    const submitLogin = page.getByRole('button', { name: 'Đăng nhập', exact: true });
+    await submitLogin.click();
+
+    // When multiple admin browser specs run back-to-back from 127.0.0.1, respect Filament's per-IP login cooldown.
+    const rateLimitAlert = page.locator('.fi-no-notification', { hasText: 'Quá nhiều lần đăng nhập' });
+    const loginOutcome = await Promise.race([
+        page.waitForURL(adminUrl(''), { timeout: 10_000 }).then(() => 'ok'),
+        rateLimitAlert.waitFor({ state: 'visible', timeout: 10_000 }).then(() => 'throttled'),
+    ]);
+    if (loginOutcome === 'throttled') {
+        const alertText = (await rateLimitAlert.textContent()) || '';
+        const match = alertText.match(/(\d+)\s*giây/i);
+        const waitSeconds = Math.min(Math.max(Number(match?.[1] || 10), 1), 65);
+        await page.waitForTimeout((waitSeconds + 1) * 1000);
+        await submitLogin.click();
+    }
+
+    await expect(page).toHaveURL(adminUrl(''));
+    await expect(page.getByRole('heading', { name: 'Tổng quan vận hành', exact: true, level: 1 })).toBeVisible();
+
+    const nudge = page.locator('.fi-no-notification', { hasText: 'Đăng nhập an toàn hơn với passkey' });
+    await expect(nudge).toBeVisible();
+    await nudge.getByRole('button', { name: 'Đóng thông báo' }).click();
+    await expect(nudge).toHaveCount(0);
+}
+
+async function assertNoHorizontalOverflow(page, label) {
+    const metrics = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+    }));
+    expect(metrics.scrollWidth, `${label} horizontal overflow (${metrics.scrollWidth} > ${metrics.innerWidth})`)
+        .toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+async function captureShot(page, testInfo, filename) {
+    const dir = process.env.ADMIN_QA_SCREENSHOT_DIR;
+    const path = dir ? join(dir, filename) : testInfo.outputPath(filename);
+    await page.screenshot({ path });
+}
+
+test('admin SPA, async UX, skeleton/empty/error states, URL history, and responsive layout', async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name === 'tablet', 'Covered by desktop 1440x900 and mobile 390x844');
+    test.setTimeout(120_000);
+
+    const isMobile = testInfo.project.name === 'mobile';
+    await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    const email = `browser-admin-${testInfo.project.name}@example.test`;
+
+    const pageErrors = [];
+    const consoleErrors = [];
+    let allowServerErrorLogs = false;
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    page.on('console', (message) => {
+        if (message.type() === 'error' && !allowServerErrorLogs) {
+            consoleErrors.push(message.text());
+        }
+    });
+
+    // Visit a public page once so /admin/analytics renders its interactive SVG chart (regression guard for SVG/Alpine errors).
+    await page.goto(new URL('/login', origin).href);
+
+    await signInAdmin(page, origin, email);
+
+    // 1. Set SPA sentinel & verify dashboard renders cleanly with zero overflow.
+    await page.evaluate(() => {
+        window.__spaSentinel = 'alive';
+    });
+    const assertSpaAlive = async (contextLabel) => {
+        const sentinel = await page.evaluate(() => window.__spaSentinel);
+        expect(sentinel, `Unexpected full page reload at: ${contextLabel}`).toBe('alive');
+    };
+
+    const historyBack = () => page.evaluate(() => window.history.back());
+    const historyForward = () => page.evaluate(() => window.history.forward());
+
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} dashboard`);
+    await captureShot(page, testInfo, isMobile ? 'mobile-390x844-dashboard.png' : 'desktop-1440x900-dashboard.png');
+
+    // Dashboard range URL sync + Back/Forward without reload.
+    const rangeSelect = page.getByLabel('Khoảng thời gian');
+    if (isMobile) {
+        const rangeMetrics = await rangeSelect.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return { fontSize: Number.parseFloat(window.getComputedStyle(el).fontSize), height: rect.height };
+        });
+        expect(rangeMetrics.fontSize).toBeGreaterThanOrEqual(16);
+        expect(rangeMetrics.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(rangeSelect).toHaveValue('30');
+    await rangeSelect.selectOption('90');
+    await expect(page).toHaveURL(/[?&]days=90/);
+    await rangeSelect.selectOption('7');
+    await expect(page).toHaveURL(/[?&]days=7/);
+    await historyBack();
+    await expect(page).toHaveURL(/[?&]days=90/);
+    await expect(rangeSelect).toHaveValue('90');
+    await historyForward();
+    await expect(page).toHaveURL(/[?&]days=7/);
+    await assertSpaAlive('dashboard range history');
+
+    // 2. Command Palette async UX: Ctrl+K, skeleton + stable height, race safety, cache hit, empty CTA, error + Retry.
+    const paletteTrigger = page.getByRole('button', { name: 'Tìm kiếm nhanh' });
+    if (isMobile) {
+        const triggerBox = await paletteTrigger.boundingBox();
+        expect(triggerBox.height).toBeGreaterThanOrEqual(44);
+        expect(triggerBox.width).toBeGreaterThanOrEqual(44);
+    } else {
+        await page.keyboard.press('Control+k');
+        const shortcutDialog = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
+        await expect(shortcutDialog).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(shortcutDialog).toBeHidden();
+    }
+
+    const openPalette = async () => {
+        await paletteTrigger.click();
+        const dialog = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
+        await expect(dialog).toBeVisible();
+        return dialog;
+    };
+
+    let searchHits = 0;
+    let searchMode = 'normal';
+    await page.route('**/admin/palette-search', async (route) => {
+        searchHits++;
+        const payload = route.request().postDataJSON() || {};
+        if (searchMode === 'slow') {
+            await new Promise((resolve) => setTimeout(resolve, 450));
+            await route.continue();
+            return;
+        }
+        if (searchMode === 'race') {
+            const delay = payload.query === 'browser-google-desktop@example' ? 40 : 450;
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            await route.continue();
+            return;
+        }
+        if (searchMode === 'error500') {
+            await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Server Error' }) });
+            return;
+        }
+        if (searchMode === 'error429') {
+            await route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ message: 'Too Many Requests' }) });
+            return;
+        }
+        await route.continue();
+    });
+
+    const palette = await openPalette();
+    const searchBox = palette.getByRole('combobox');
+    const resultsList = palette.locator('#admin-command-results');
+
+    if (isMobile) {
+        const closeBox = await palette.getByRole('button', { name: 'Đóng tìm kiếm' }).boundingBox();
+        expect(closeBox.width).toBeGreaterThanOrEqual(44);
+        expect(closeBox.height).toBeGreaterThanOrEqual(44);
+        const searchInputSize = await searchBox.evaluate((el) => Number.parseFloat(window.getComputedStyle(el).fontSize));
+        expect(searchInputSize).toBeGreaterThanOrEqual(16);
+    }
+
+    // Delayed response -> layout-matched 3-row skeleton + aria-busy="true" with stable height.
+    searchMode = 'slow';
+    await searchBox.fill('ORD-001');
+    await expect(resultsList).toHaveAttribute('aria-busy', 'true');
+    const skeletonRows = palette.locator('.admin-skeleton-row');
+    await expect(skeletonRows).toHaveCount(3);
+    await expect(skeletonRows.first()).toBeVisible();
+    const skeletonRowBox = await skeletonRows.first().boundingBox();
+    const skeletonListBox = await resultsList.boundingBox();
+    expect(skeletonRowBox.height).toBeGreaterThanOrEqual(40);
+    expect(skeletonListBox.height).toBeGreaterThanOrEqual(100);
+    await expect(palette.getByRole('option', { name: /ORD-001/ }).first()).toBeVisible();
+    await expect(resultsList).toHaveAttribute('aria-busy', 'false');
+    const loadedListBox = await resultsList.boundingBox();
+    expect(loadedListBox.height).toBeGreaterThan(0);
+
+    // Client cache hit: re-typing same query hits 0 additional server requests.
+    const hitsBeforeCache = searchHits;
+    searchMode = 'normal';
+    await searchBox.fill('');
+    await searchBox.fill('ORD-001');
+    await expect(palette.getByRole('option', { name: /ORD-001/ }).first()).toBeVisible();
+    await page.waitForTimeout(350);
+    expect(searchHits).toBe(hitsBeforeCache);
+
+    // Race-condition safety: two uncached queries (slow first, fast second) — only final query renders.
+    searchMode = 'race';
+    await searchBox.fill('browser-desktop@example');
+    await page.waitForTimeout(280);
+    await searchBox.fill('browser-google-desktop@example');
+    await expect(palette.getByRole('option', { name: /browser-google-desktop@example\.test/ }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(palette.getByRole('option', { name: /browser-google-desktop@example\.test/ }).first()).toBeVisible();
+    await expect(palette.getByRole('option', { name: /browser-desktop@example\.test/ })).toHaveCount(0);
+
+    // Empty state + Xóa từ khóa CTA.
+    searchMode = 'normal';
+    await searchBox.fill('khong-ton-tai-xyz999');
+    await expect(palette.getByText('Không tìm thấy kết quả.')).toBeVisible();
+    await palette.getByRole('button', { name: 'Xóa từ khóa' }).click();
+    await expect(searchBox).toHaveValue('');
+
+    // 500 error banner (role="alert") + working Retry button.
+    allowServerErrorLogs = true;
+    searchMode = 'error500';
+    await searchBox.fill('browser-mobile@');
+    const paletteAlert = palette.locator('.admin-error-banner[role="alert"]');
+    await expect(paletteAlert).toBeVisible();
+    searchMode = 'normal';
+    await paletteAlert.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(paletteAlert).toBeHidden();
+    await expect(palette.getByRole('option', { name: /browser-mobile@example\.test/ }).first()).toBeVisible();
+
+    // 429 rate-limit error banner.
+    searchMode = 'error429';
+    await searchBox.fill('browser-tablet@');
+    await expect(paletteAlert).toBeVisible();
+    await expect(paletteAlert).toContainText('quá nhanh');
+    allowServerErrorLogs = false;
+    searchMode = 'normal';
+
+    if (!isMobile) {
+        await searchBox.fill('ORD-001');
+        await expect(palette.getByRole('option', { name: /ORD-001/ }).first()).toBeVisible();
+        await captureShot(page, testInfo, 'desktop-1440x900-palette.png');
+    }
+
+    // Navigate via Command Palette (SPA, no full reload) to Cashback Orders.
+    await searchBox.fill('don hoan tien');
+    await expect(palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first()).toBeVisible();
+    await palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first().click();
+    await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
+    await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
+    await assertSpaAlive('palette -> cashback-orders');
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} cashback-orders`);
+
+    if (isMobile) {
+        await expect(page.locator('.fi-ta-table-stacked-on-mobile')).toBeVisible();
+        await captureShot(page, testInfo, 'mobile-390x844-stacked-table.png');
+    } else {
+        await captureShot(page, testInfo, 'desktop-1440x900-cashback-orders.png');
+    }
+
+    // 3. Tables: URL history Back/Forward on tabs & filters + filtered empty state + Xóa bộ lọc.
+    const allTab = page.getByRole('button', { name: /^Tất cả/ }).first();
+    const readyTab = page.getByRole('tab', { name: /Chờ chốt kỳ/ }).or(page.getByRole('button', { name: /Chờ chốt kỳ/ })).first();
+    await readyTab.click();
+    await expect(page).toHaveURL(/[?&]tab=ready/);
+    await expect(readyTab).toHaveAttribute('aria-pressed', 'true');
+    await historyBack();
+    await expect(page).not.toHaveURL(/[?&]tab=ready/);
+    await expect(allTab).toHaveAttribute('aria-pressed', 'true');
+    await historyForward();
+    await expect(page).toHaveURL(/[?&]tab=ready/);
+    await expect(readyTab).toHaveAttribute('aria-pressed', 'true');
+    await assertSpaAlive('cashback-orders tab history');
+
+    // Return to default 'all' tab and verify filter URL sync (filters[payout_status][value]=pending) + Back/Forward.
+    await historyBack();
+    await expect(page).not.toHaveURL(/[?&]tab=ready/);
+    await expect(allTab).toHaveAttribute('aria-pressed', 'true');
+    const filterTrigger = page.getByRole('button', { name: /^Lọc/ }).first();
+    await filterTrigger.click();
+    const payoutStatusFilter = page.locator('select[id="tableFiltersForm.payout_status.value"]');
+    await expect(payoutStatusFilter).toBeVisible();
+    await payoutStatusFilter.selectOption('pending');
+    await expect(page).toHaveURL(/[?&]filters(\[|%5B)payout_status(\]|%5D)(\[|%5B)value(\]|%5D)=pending/);
+    await expect(filterTrigger).toContainText('1');
+    await page.keyboard.press('Escape');
+    await historyBack();
+    await expect(page).not.toHaveURL(/[?&]filters/);
+    await expect(filterTrigger).toContainText('0');
+    await historyForward();
+    await expect(page).toHaveURL(/[?&]filters(\[|%5B)payout_status(\]|%5D)(\[|%5B)value(\]|%5D)=pending/);
+    await expect(filterTrigger).toContainText('1');
+    await assertSpaAlive('cashback-orders filter history');
+    await historyBack();
+    await expect(page).not.toHaveURL(/[?&]filters/);
+    await expect(filterTrigger).toContainText('0');
+
+    // Filtered empty state -> Xóa bộ lọc restores rows.
+    const tableSearch = page.locator('.fi-ta-search-field input[type="search"]');
+    await tableSearch.fill('KHONG-CO-DON-NAO-99999');
+    await expect(page.getByText('Không tìm thấy kết quả phù hợp')).toBeVisible();
+    await page.locator('.fi-ta-empty-state').getByRole('button', { name: 'Xóa bộ lọc' }).click();
+    await expect(page.getByText('Không tìm thấy kết quả phù hợp')).toBeHidden();
+    await expect(page.getByText('ORD-001').first()).toBeVisible();
+
+    // Navigate via Sidebar links (SPA, no full reload) to Withdrawals & Users and check responsive layout + overflow.
+    const navigateViaSidebar = async (groupName, linkRegex, urlRegex, headingText) => {
+        if (isMobile) {
+            const sidebarToggle = page.getByRole('button', { name: 'Mở rộng thanh bên' }).first();
+            const toggleBox = await sidebarToggle.boundingBox();
+            expect(toggleBox.width, 'mobile sidebar toggle width >= 44px').toBeGreaterThanOrEqual(44);
+            expect(toggleBox.height, 'mobile sidebar toggle height >= 44px').toBeGreaterThanOrEqual(44);
+            await sidebarToggle.click();
+        }
+        const sidebar = page.locator('.fi-sidebar');
+        const sidebarLink = sidebar.getByRole('link', { name: linkRegex }).first();
+        if (!await sidebarLink.isVisible().catch(() => false)) {
+            await sidebar.getByRole('button', { name: groupName, exact: true }).click();
+        }
+        await expect(sidebarLink).toBeVisible();
+        await sidebarLink.click();
+        await expect(page).toHaveURL(urlRegex);
+        await expect(page.getByRole('heading', { name: headingText, level: 1 })).toBeVisible();
+        await assertSpaAlive(`sidebar -> ${headingText}`);
+    };
+
+    const navigateViaPalette = async (query, optionRegex, urlRegex, headingText) => {
+        const dlg = await openPalette();
+        const input = dlg.getByRole('combobox');
+        await input.fill(query);
+        const option = dlg.getByRole('option', { name: optionRegex }).first();
+        await expect(option).toBeVisible();
+        await option.click();
+        await expect(page).toHaveURL(urlRegex);
+        if (headingText) {
+            await expect(page.getByRole('heading', { name: headingText, level: 1 })).toBeVisible();
+        }
+        await assertSpaAlive(`palette -> ${query}`);
+    };
+
+    await navigateViaSidebar('Tài chính & Thành viên', /Lệnh rút tiền/, /\/admin\/withdrawals$/, 'Lệnh rút tiền');
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} withdrawals`);
+
+    await navigateViaSidebar('Tài chính & Thành viên', /Thành viên/, /\/admin\/users$/, 'Thành viên');
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} users`);
+
+    // On mobile 390x844, verify table search input >= 16px.
+    if (isMobile) {
+        const searchFontSize = await page.locator('.fi-ta-search-field input[type="search"]').evaluate(
+            (el) => Number.parseFloat(window.getComputedStyle(el).fontSize),
+        );
+        expect(searchFontSize).toBeGreaterThanOrEqual(16);
+    }
+
+    // 4. Custom Pages Async UX: Analytics, SEO Center (ARIA + ArrowRight + URL), Manage Settings (wire:target).
+    await navigateViaPalette('thong ke tang truong', /Thống kê tăng trưởng/, /\/admin\/analytics/, 'Thống kê tăng trưởng');
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} analytics`);
+    await page.getByRole('button', { name: '30 ngày', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]preset=30/);
+    await historyBack();
+    await expect(page).not.toHaveURL(/[?&]preset=30/);
+    await historyForward();
+    await expect(page).toHaveURL(/[?&]preset=30/);
+    await assertSpaAlive('analytics preset history');
+
+    await navigateViaPalette('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center/, 'Trung tâm SEO');
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} seo-center`);
+    const seoOverviewTab = page.getByRole('tab', { name: 'Tổng quan & Tích hợp' });
+    const seoGoogleTab = page.getByRole('tab', { name: 'Báo cáo Google (GSC / GA4)' });
+    const seoAuditTab = page.getByRole('tab', { name: 'Kiểm toán & Sitemap' });
+    await expect(seoOverviewTab).toHaveAttribute('aria-selected', 'true');
+    await seoOverviewTab.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(seoGoogleTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/[?&]tab=google/);
+    await expect(page.locator('#seo-tabpanel[role="tabpanel"]')).toHaveAttribute('aria-labelledby', 'seo-tab-google');
+    await seoAuditTab.click();
+    await expect(seoAuditTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/[?&]tab=audit/);
+    await historyBack();
+    await expect(page).toHaveURL(/[?&]tab=google/);
+    await expect(seoGoogleTab).toHaveAttribute('aria-selected', 'true');
+    await assertSpaAlive('seo-center tab history');
+
+    // Manage Settings: wire:target isolation + mobile input size check.
+    await navigateViaPalette('google oauth', /Google OAuth/, /\/admin\/manage-settings\/google$/, null);
+    await assertNoHorizontalOverflow(page, `${testInfo.project.name} manage-settings`);
+
+    if (isMobile) {
+        const settingsInputFontSize = await page.getByLabel('Google Client Secret', { exact: true }).evaluate(
+            (el) => Number.parseFloat(window.getComputedStyle(el).fontSize),
+        );
+        expect(settingsInputFontSize).toBeGreaterThanOrEqual(16);
+    }
+
+    // Intercept Livewire update during Reset button click and confirm Save button stays NOT disabled/busy.
+    let releaseReset;
+    const resetGate = new Promise((resolve) => {
+        releaseReset = resolve;
+    });
+    let interceptResetOnce = true;
+    const resetHandler = async (route) => {
+        if (interceptResetOnce && route.request().postData()?.includes('resetSectionDefaults')) {
+            interceptResetOnce = false;
+            await resetGate;
+        }
+        await route.continue();
+    };
+    await page.route('**/livewire*/update', resetHandler);
+
+    const resetBtn = page.getByRole('button', { name: 'Khôi phục mặc định mục này' });
+    const saveBtn = page.getByRole('button', { name: 'Lưu cài đặt' });
+    await resetBtn.click();
+    await page.waitForTimeout(150);
+    await expect(saveBtn).toBeEnabled();
+    await expect(saveBtn.locator('.admin-btn-inline')).not.toHaveAttribute('aria-busy', 'true');
+    releaseReset();
+    await page.unroute('**/livewire*/update', resetHandler);
+    const resetModal = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
+    if (await resetModal.isVisible().catch(() => false)) {
+        await page.keyboard.press('Escape');
+    }
+
+    // 5. Failed Livewire Request Recovery: intercept /livewire*/update with 500 -> toast renders -> stuck loading clears -> Thử lại recovers.
+    await navigateViaPalette('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center/, 'Trung tâm SEO');
+    allowServerErrorLogs = true;
+    let failLivewireOnce = true;
+    const failHandler = async (route) => {
+        if (failLivewireOnce && route.request().postData()?.includes('setTab')) {
+            failLivewireOnce = false;
+            await route.fulfill({ status: 500, contentType: 'text/html', body: 'Server Error' });
+            return;
+        }
+        await route.continue();
+    };
+    await page.route('**/livewire*/update', failHandler);
+
+    const seoContentTab = page.getByRole('tab', { name: 'Nội dung & Từ khóa' });
+    await seoContentTab.click();
+    const errorToast = page.locator('#admin-livewire-error-toast.admin-livewire-error-toast[role="alert"]');
+    await expect(errorToast).toBeVisible();
+    await expect(errorToast).toContainText('Không thể kết nối máy chủ');
+    await expect(page.locator('.fi-panel-admin [aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('.fi-panel-admin .fi-ta-content-loading')).toHaveCount(0);
+
+    // Unroute and click Thử lại -> toast hides, SPA navigation settles, and page recovers cleanly.
+    await page.unroute('**/livewire*/update', failHandler);
+    allowServerErrorLogs = false;
+    const retryNavigated = page.evaluate(() => new Promise((resolve) => {
+        document.addEventListener('livewire:navigated', () => resolve(true), { once: true });
+    }));
+    await errorToast.getByRole('button', { name: 'Thử lại' }).click();
+    await retryNavigated;
+    await expect(errorToast).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Trung tâm SEO', level: 1 })).toBeVisible();
+    await page.getByRole('tab', { name: 'Nội dung & Từ khóa' }).click();
+    await expect(page.getByRole('tab', { name: 'Nội dung & Từ khóa' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/[?&]tab=content/);
+
+    // Unroute palette interceptor cleanly before finish.
+    await page.unroute('**/admin/palette-search');
+
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
+    expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+});

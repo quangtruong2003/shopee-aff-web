@@ -8,6 +8,7 @@
     --shopee-link: #b45309;
     --font-family: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
     --shopee-layer-sticky: 12;
+    --shopee-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --shopee-success-surface: #ecfdf5;
     --shopee-success-line: #a7f3d0;
     --shopee-success-ink: #047857;
@@ -116,12 +117,14 @@ html.dark .fi-body.fi-panel-admin {
     transition: background-color 140ms ease, color 140ms ease;
 }
 
-.fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
-    background-color: rgb(9 9 11 / 4%);
-}
+@media (hover: hover) {
+    .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
+        background-color: rgb(9 9 11 / 4%);
+    }
 
-html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
-    background-color: rgb(255 255 255 / 6%);
+    html.dark .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn:hover {
+        background-color: rgb(255 255 255 / 6%);
+    }
 }
 
 .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn .fi-sidebar-group-label {
@@ -237,7 +240,7 @@ html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
 }
 
 .shopee-admin-import__batch-title {
-    color: #17543e;
+    color: var(--shopee-success-ink);
     font-size: 1rem;
     font-weight: 700;
     overflow-wrap: anywhere;
@@ -247,10 +250,6 @@ html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
     margin-top: 0.25rem;
     font-size: 0.875rem;
     overflow-wrap: anywhere;
-}
-
-html.dark .shopee-admin-import__batch-title {
-    color: #a8d1b2;
 }
 
 .shopee-admin-import__form {
@@ -392,12 +391,61 @@ html.dark .shopee-admin-import__batch-title {
     justify-content: center;
 }
 
-.shopee-vietqr__image {
-    display: block;
+.shopee-vietqr__frame {
+    position: relative;
+    display: grid;
+    place-items: center;
     width: 100%;
     max-width: 17.5rem;
-    height: auto;
+    aspect-ratio: 1 / 1;
     border-radius: 0.5rem;
+    overflow: hidden;
+    background-color: var(--shopee-paper);
+}
+
+.shopee-vietqr__placeholder {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.shopee-vietqr__image {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 0.5rem;
+    opacity: 0;
+    transition: opacity 180ms var(--shopee-ease-out);
+}
+
+.shopee-vietqr__image.is-loaded {
+    opacity: 1;
+}
+
+.shopee-vietqr__image.is-hidden {
+    display: none;
+}
+
+.shopee-vietqr__fallback {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    text-align: center;
+    color: var(--shopee-error-ink);
+    font-size: 0.84rem;
+}
+
+.shopee-vietqr__fallback-text {
+    margin: 0;
+    line-height: 1.45;
 }
 
 .shopee-vietqr__link {
@@ -439,10 +487,11 @@ html.dark .shopee-admin-import__batch-title {
 .shopee-vietqr__row,
 .shopee-vietqr__transfer {
     display: flex;
+    flex-wrap: wrap;
     min-width: 0;
     align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.4rem 1rem;
 }
 
 .shopee-vietqr__label {
@@ -487,6 +536,7 @@ html.dark .shopee-admin-import__batch-title {
 
 .shopee-vietqr__value-group {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 0.45rem;
@@ -509,9 +559,11 @@ html.dark .shopee-admin-import__batch-title {
     transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-.shopee-vietqr__copy-btn:hover {
-    border-color: var(--shopee-link);
-    color: var(--shopee-link);
+@media (hover: hover) {
+    .shopee-vietqr__copy-btn:hover {
+        border-color: var(--shopee-link);
+        color: var(--shopee-link);
+    }
 }
 
 .shopee-vietqr__copy-btn[data-copied="true"] {
@@ -602,7 +654,7 @@ html.dark .shopee-admin-import__batch-title {
     color: #ffffff;
 }
 
-.dark .alt-tab.is-active {
+html.dark .alt-tab.is-active {
     border-color: var(--primary-500, #f59e0b);
     background-color: var(--primary-700, #b45309);
     color: #ffffff;
@@ -616,7 +668,7 @@ html.dark .shopee-admin-import__batch-title {
 
 .alt-filter-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
     gap: 0.75rem;
 }
 
@@ -652,6 +704,11 @@ html.dark .shopee-admin-import__batch-title {
     font-weight: 400;
 }
 
+.alt-input option {
+    background-color: var(--shopee-surface);
+    color: var(--shopee-ink);
+}
+
 .alt-form-footer {
     display: flex;
     flex-wrap: wrap;
@@ -671,7 +728,7 @@ html.dark .shopee-admin-import__batch-title {
 
 .alt-kpi-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     gap: 0.75rem;
 }
 
@@ -717,7 +774,7 @@ html.dark .shopee-admin-import__batch-title {
 
 .alt-meter > div {
     height: 100%;
-    background-color: #166044;
+    background-color: var(--shopee-success-ink);
 }
 
 .alt-muted-note {
@@ -832,25 +889,17 @@ html.dark .shopee-admin-import__batch-title {
 
 .alt-badge--ok {
     background-color: var(--shopee-success-surface);
-    color: #17543e;
+    color: var(--shopee-success-ink);
 }
 
 .alt-badge--warn {
-    background-color: var(--shopee-neutral-surface);
-    color: #854d0e;
+    background-color: var(--shopee-warning-surface);
+    color: var(--shopee-warning-ink);
 }
 
 .alt-badge--neutral {
     background-color: var(--shopee-nav);
     color: var(--shopee-muted);
-}
-
-html.dark .alt-badge--ok {
-    color: #a8d1b2;
-}
-
-html.dark .alt-badge--warn {
-    color: #f4d28b;
 }
 
 .alt-link {
@@ -1444,8 +1493,10 @@ html.dark .alt-badge--warn {
     border-bottom: 0;
 }
 
-.shopee-admin-analytics__table tbody tr:hover td {
-    background: var(--shopee-paper);
+@media (hover: hover) {
+    .shopee-admin-analytics__table tbody tr:hover td {
+        background: var(--shopee-paper);
+    }
 }
 
 .shopee-admin-analytics__breakdown {
@@ -1516,13 +1567,67 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
     box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
 }
 
-@media (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse) {
+    .fi-panel-admin .alt-input,
+    .fi-panel-admin .admin-operations__range select,
+    .fi-panel-admin .fi-input,
+    .fi-panel-admin .fi-select-input,
+    .fi-panel-admin input[type="text"],
+    .fi-panel-admin input[type="email"],
+    .fi-panel-admin input[type="password"],
+    .fi-panel-admin input[type="search"],
+    .fi-panel-admin input[type="date"],
+    .fi-panel-admin input[type="number"],
+    .fi-panel-admin input[type="url"],
+    .fi-panel-admin select,
+    .fi-panel-admin textarea {
+        font-size: 1rem;
+    }
+
     .fi-panel-admin .fi-btn,
     .fi-panel-admin .fi-sidebar-item,
     .fi-panel-admin .alt-tab,
     .fi-panel-admin .alt-chunk-btn,
     .fi-panel-admin .alt-input,
-    .fi-panel-admin .fi-input {
+    .fi-panel-admin .fi-input,
+    .fi-panel-admin .admin-operations__range select,
+    .fi-panel-admin .admin-operations__queue a,
+    .fi-panel-admin .admin-operations__followup,
+    .fi-panel-admin .admin-security-link,
+    .fi-panel-admin .alt-checkbox,
+    .fi-panel-admin .shopee-vietqr__copy-btn,
+    .fi-panel-admin details > summary,
+    .fi-panel-admin .fi-ta-toggle,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-actions .fi-link,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-actions .fi-btn {
+        min-height: 2.75rem;
+    }
+
+    .fi-panel-admin .admin-operations__queue a,
+    .fi-panel-admin .admin-operations__followup,
+    .fi-panel-admin .admin-security-link,
+    .fi-panel-admin details > summary,
+    .fi-panel-admin .fi-ta-toggle {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .fi-panel-admin .admin-operations__queue a,
+    .fi-panel-admin .admin-operations__followup,
+    .fi-panel-admin details > summary {
+        display: flex;
+    }
+
+    .fi-panel-admin .admin-command-search button,
+    .fi-panel-admin .fi-topbar-open-sidebar-btn,
+    .fi-panel-admin .fi-topbar-close-sidebar-btn,
+    .fi-panel-admin .fi-topbar-database-notifications-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        min-width: 2.75rem;
         min-height: 2.75rem;
     }
 }
@@ -1642,16 +1747,20 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__range {
     display: grid;
     gap: .25rem;
-    color: var(--gray-600);
+    color: var(--shopee-muted);
     font-size: .75rem;
 }
 .admin-operations__range select {
     min-width: 6.25rem;
     padding: .375rem .625rem;
-    border: 1px solid var(--gray-300);
+    border: 1px solid var(--shopee-line);
     border-radius: .5rem;
-    background: transparent;
-    color: inherit;
+    background-color: var(--shopee-surface);
+    color: var(--shopee-ink);
+}
+.admin-operations__range select option {
+    background-color: var(--shopee-surface);
+    color: var(--shopee-ink);
 }
 .admin-operations__chart {
     display: flex;
@@ -1684,7 +1793,7 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__mini,
 .admin-operations__services {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: .75rem;
     margin-top: 1rem;
 }
@@ -1699,9 +1808,11 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
     background: var(--shopee-paper);
     transition: border-color 140ms ease, background-color 140ms ease;
 }
-.admin-operations__services > a:hover,
-.admin-operations__mini > a:hover {
-    border-color: var(--shopee-link);
+@media (hover: hover) {
+    .admin-operations__services > a:hover,
+    .admin-operations__mini > a:hover {
+        border-color: var(--shopee-link);
+    }
 }
 .admin-operations__mini > * { justify-content: space-between; flex-wrap: wrap; }
 .admin-operations__mini span,
@@ -1717,7 +1828,9 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__followup { display: flex; justify-content: space-between; gap: .625rem; padding: .75rem 0; }
 .admin-operations__empty { padding: 1rem 0; }
 .admin-operations__followup { border-top: 1px solid var(--shopee-line); }
-.admin-operations__queue a:hover, .admin-operations__followup:hover { color: var(--shopee-link); }
+@media (hover: hover) {
+    .admin-operations__queue a:hover, .admin-operations__followup:hover { color: var(--shopee-link); }
+}
 .admin-operations__chart-empty {
     display: grid;
     place-items: center;
@@ -1753,9 +1866,9 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 .admin-operations__chart-readout strong {
     color: var(--shopee-ink);
 }
-.dark .admin-operations__range select, .dark .admin-operations__chart { border-color: var(--shopee-line); }
-.dark .admin-operations__chart { background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--shopee-line) calc(25% - 1px) 25%); }
-.dark .admin-operations__range, .dark .admin-operations__dates { color: var(--shopee-muted); }
+html.dark .admin-operations__range select, html.dark .admin-operations__chart { border-color: var(--shopee-line); }
+html.dark .admin-operations__chart { background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--shopee-line) calc(25% - 1px) 25%); }
+html.dark .admin-operations__range, html.dark .admin-operations__dates { color: var(--shopee-muted); }
 @media (max-width: 860px) { .admin-operations__grid { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 639px) {
@@ -1775,14 +1888,14 @@ html.dark .fi-panel-admin .shopee-admin-settings__actions {
 
 .shopee-admin-import__summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
     gap: 0.75rem;
     margin-bottom: 1.25rem;
 }
 
 .shopee-admin-import__totals-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     gap: 0.75rem;
     margin-bottom: 1.25rem;
 }
@@ -2545,14 +2658,21 @@ html.fi.dark .admin-shimmer--card {
     color: #ffffff;
 }
 
-.admin-skel-recovery__btn:hover {
-    filter: brightness(0.96);
+@media (hover: hover) {
+    .admin-skel-recovery__btn:hover {
+        filter: brightness(0.96);
+    }
 }
 
 /* In-Page Filament Table Body Skeleton (preserves search/filter/tab focus & row height) */
 .fi-panel-admin .fi-ta-content-loading {
     --loading-skeleton-bg: var(--admin-skel-base);
+    --loading-skeleton-border-radius: 0.375rem;
     --loading-skeleton-animation: none;
+}
+
+.fi-panel-admin .fi-ta-content-ctn {
+    transition: opacity 150ms var(--shopee-ease-out, ease-out);
 }
 
 .fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] {
@@ -2664,5 +2784,474 @@ html.fi.dark .admin-shimmer--card {
 
     .admin-inline-skel__row > :nth-child(n + 3) {
         display: none;
+    }
+}
+
+/* ==========================================================================
+   Admin Loading Shell, Inline Spinners, Empty/Error States & Mobile Table UX
+   ========================================================================== */
+@keyframes admin-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes admin-fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.admin-skeleton-line {
+    display: block;
+    width: 100%;
+    height: 0.875rem;
+    border-radius: 0.375rem;
+}
+
+.admin-skeleton-line--sm {
+    height: 0.7rem;
+    width: 42%;
+}
+
+.admin-skeleton-line--lg {
+    height: 1.25rem;
+    width: 68%;
+}
+
+.admin-skeleton-line--xl {
+    height: 2rem;
+    width: 48%;
+}
+
+.admin-skeleton-block {
+    display: block;
+    width: 100%;
+    min-height: 6rem;
+    border-radius: 0.625rem;
+}
+
+.admin-skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.45rem;
+}
+
+.admin-loading-shell {
+    position: relative;
+    min-width: 0;
+}
+
+/* Hide compound Livewire v4 wire:loading.<display>.delay* / delay*.<display> elements until Livewire sets inline display. */
+.fi-panel-admin [wire\:loading\.flex\.delay],
+.fi-panel-admin [wire\:loading\.flex\.delay\.none],
+.fi-panel-admin [wire\:loading\.flex\.delay\.shortest],
+.fi-panel-admin [wire\:loading\.flex\.delay\.shorter],
+.fi-panel-admin [wire\:loading\.flex\.delay\.short],
+.fi-panel-admin [wire\:loading\.flex\.delay\.default],
+.fi-panel-admin [wire\:loading\.flex\.delay\.long],
+.fi-panel-admin [wire\:loading\.flex\.delay\.longer],
+.fi-panel-admin [wire\:loading\.flex\.delay\.longest],
+.fi-panel-admin [wire\:loading\.delay\.short\.flex],
+.fi-panel-admin [wire\:loading\.delay\.default\.flex],
+.fi-panel-admin [wire\:loading\.delay\.short\.block],
+.fi-panel-admin [wire\:loading\.delay\.default\.block],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.none],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.shortest],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.shorter],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.short],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.default],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.long],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.longer],
+.fi-panel-admin [wire\:loading\.inline-flex\.delay\.longest],
+.fi-panel-admin [wire\:loading\.block\.delay],
+.fi-panel-admin [wire\:loading\.block\.delay\.default],
+.fi-panel-admin [wire\:loading\.block\.delay\.short],
+.fi-panel-admin [wire\:loading\.inline-block\.delay],
+.fi-panel-admin [wire\:loading\.inline-block\.delay\.default],
+.fi-panel-admin [wire\:loading\.inline-block\.delay\.short],
+.fi-panel-admin [wire\:loading\.grid\.delay],
+.fi-panel-admin [wire\:loading\.grid\.delay\.default],
+.fi-panel-admin [wire\:loading\.grid\.delay\.short],
+.admin-loading-overlay[wire\:loading],
+.admin-loading-overlay[wire\:loading\.flex],
+.admin-loading-overlay[wire\:loading\.inline-flex],
+.admin-loading-overlay[wire\:loading\.block],
+.admin-loading-overlay[wire\:loading\.grid],
+.admin-loading-overlay[wire\:loading\.delay],
+.admin-loading-overlay[wire\:loading\.delay\.none],
+.admin-loading-overlay[wire\:loading\.delay\.shortest],
+.admin-loading-overlay[wire\:loading\.delay\.shorter],
+.admin-loading-overlay[wire\:loading\.delay\.short],
+.admin-loading-overlay[wire\:loading\.delay\.default],
+.admin-loading-overlay[wire\:loading\.delay\.long],
+.admin-loading-overlay[wire\:loading\.delay\.longer],
+.admin-loading-overlay[wire\:loading\.delay\.longest],
+.admin-loading-overlay[wire\:loading\.flex\.delay],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.none],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.shortest],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.shorter],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.short],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.default],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.long],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.longer],
+.admin-loading-overlay[wire\:loading\.flex\.delay\.longest] {
+    display: none;
+}
+
+/* Zero-specificity display default for non-Livewire (e.g. Alpine x-show) overlays. */
+:where(.admin-loading-overlay) {
+    display: flex;
+}
+
+.admin-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: inherit;
+    background-color: color-mix(in srgb, var(--shopee-surface) 92%, transparent);
+    backdrop-filter: blur(2px);
+    animation: admin-fade-in 150ms var(--shopee-ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+
+.admin-loading-dim {
+    opacity: 0.45;
+    pointer-events: none;
+    transition: opacity 150ms var(--shopee-ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+/* Fixed-width inline button spinner (zero layout shift on loading toggle) */
+.admin-btn-inline {
+    position: relative;
+}
+
+.admin-btn-inline:not(.fi-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.admin-btn-inline__label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    transition: opacity 140ms var(--shopee-ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.admin-btn-inline__spinner {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    animation: admin-spin 650ms linear infinite;
+}
+
+.admin-btn-inline[data-loading="true"] .admin-btn-inline__label,
+.admin-btn-inline[aria-busy="true"] .admin-btn-inline__label,
+.admin-btn-inline:has(.admin-btn-inline__spinner[style*="display:"]:not([style*="display: none"])) .admin-btn-inline__label,
+.fi-btn.admin-btn-inline[data-loading="true"] > .fi-icon,
+.fi-btn.admin-btn-inline[aria-busy="true"] > .fi-icon,
+.fi-btn.admin-btn-inline:has(.admin-btn-inline__spinner[style*="display:"]:not([style*="display: none"])) > .fi-icon {
+    opacity: 0;
+    visibility: hidden;
+}
+
+.admin-btn-inline[data-loading="true"] .admin-btn-inline__spinner,
+.admin-btn-inline[aria-busy="true"] .admin-btn-inline__spinner,
+.admin-btn-inline__spinner[style*="display:"]:not([style*="display: none"]) {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Reusable Empty State */
+.admin-empty-state {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: clamp(1.5rem, 3vw, 2.5rem) 1.25rem;
+    border: 1px dashed var(--shopee-line);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-paper);
+    text-align: center;
+}
+
+.admin-empty-state__icon {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: 0.25rem;
+    border-radius: 999px;
+    background-color: var(--shopee-nav);
+    color: var(--shopee-muted);
+}
+
+.admin-empty-state__icon svg {
+    width: 1.375rem;
+    height: 1.375rem;
+}
+
+.admin-empty-state__title {
+    margin: 0;
+    color: var(--shopee-ink);
+    font-size: 0.95rem;
+    font-weight: 650;
+}
+
+.admin-empty-state__desc {
+    margin: 0;
+    max-width: 30rem;
+    color: var(--shopee-muted);
+    font-size: 0.84rem;
+    line-height: 1.55;
+}
+
+.admin-empty-state__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+/* Reusable Inline Error Banner */
+.admin-error-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--shopee-error-line);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-error-surface);
+    color: var(--shopee-error-ink);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.admin-error-banner__body {
+    flex: 1 1 14rem;
+    min-width: 0;
+    display: grid;
+    gap: 0.2rem;
+    overflow-wrap: anywhere;
+}
+
+.admin-error-banner__retry {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.875rem;
+    border: 1px solid var(--shopee-error-line);
+    border-radius: 0.5rem;
+    background-color: var(--shopee-surface);
+    color: var(--shopee-error-ink);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color 140ms var(--shopee-ease-out, ease-out), border-color 140ms var(--shopee-ease-out, ease-out), transform 140ms var(--shopee-ease-out, ease-out);
+}
+
+.admin-error-banner__retry:active,
+.admin-livewire-error-toast__retry:active {
+    transform: scale(0.97);
+}
+
+@media (hover: hover) {
+    .admin-error-banner__retry:hover,
+    .admin-livewire-error-toast__retry:hover {
+        background-color: var(--shopee-paper);
+        border-color: var(--shopee-error-ink);
+    }
+
+    .admin-livewire-error-toast__close:hover {
+        background-color: var(--shopee-nav);
+        color: var(--shopee-ink);
+    }
+}
+
+/* Global Livewire Request Error Recovery Toast */
+.admin-livewire-error-toast {
+    position: fixed;
+    z-index: 80;
+    right: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: min(26rem, calc(100vw - 1.5rem));
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--shopee-error-line);
+    border-left: 4px solid var(--shopee-error-ink);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-surface);
+    color: var(--shopee-ink);
+    box-shadow: 0 12px 32px rgb(9 9 11 / 16%);
+    opacity: 0;
+    transform: translateY(0.75rem);
+    transition: opacity 200ms var(--shopee-ease-out, ease-out), transform 200ms var(--shopee-ease-out, ease-out);
+}
+
+html.dark .admin-livewire-error-toast {
+    box-shadow: 0 14px 36px rgb(0 0 0 / 42%);
+}
+
+.admin-livewire-error-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.admin-livewire-error-toast[hidden] {
+    display: none !important;
+}
+
+.admin-livewire-error-toast__body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    gap: 0.2rem;
+}
+
+.admin-livewire-error-toast__title {
+    color: var(--shopee-error-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.admin-livewire-error-toast__message {
+    margin: 0;
+    color: var(--shopee-muted);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.admin-livewire-error-toast__actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.admin-livewire-error-toast__retry {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--shopee-error-line);
+    border-radius: 0.5rem;
+    background-color: var(--shopee-error-surface);
+    color: var(--shopee-error-ink);
+    font-size: 0.8125rem;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 140ms var(--shopee-ease-out, ease-out), border-color 140ms var(--shopee-ease-out, ease-out), transform 140ms var(--shopee-ease-out, ease-out);
+}
+
+.admin-livewire-error-toast__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--shopee-muted);
+    cursor: pointer;
+    transition: background-color 140ms var(--shopee-ease-out, ease-out), color 140ms var(--shopee-ease-out, ease-out);
+}
+
+@media (max-width: 640px) {
+    .admin-livewire-error-toast {
+        left: 0.75rem;
+        right: 0.75rem;
+        width: auto;
+        flex-wrap: wrap;
+    }
+
+    .admin-livewire-error-toast__actions {
+        margin-left: auto;
+    }
+
+    .admin-error-banner__retry {
+        min-height: 2.75rem;
+    }
+}
+
+/* Keep mobile stacked card fields uniformly start-aligned while preserving alignEnd on >=640px tables. */
+@media (max-width: 639px) {
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell.fi-align-end,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell.fi-align-right,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-col.fi-align-end,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-col.fi-align-right,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-text.fi-align-end,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-text.fi-align-right {
+        text-align: start;
+        justify-content: flex-start;
+        margin-inline-start: 0;
+    }
+
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-text.fi-align-end ul,
+    .fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-text.fi-align-right ul {
+        justify-content: flex-start;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-btn-inline__spinner {
+        animation: none;
+        border-right-color: currentColor;
+    }
+
+    .admin-loading-overlay,
+    .admin-loading-dim,
+    .admin-btn-inline__label,
+    .admin-error-banner__retry,
+    .admin-livewire-error-toast,
+    .admin-livewire-error-toast__retry,
+    .admin-livewire-error-toast__close,
+    .shopee-vietqr__image,
+    .shopee-vietqr__copy-btn,
+    .admin-operations__mini > *,
+    .admin-operations__services > a,
+    .fi-panel-admin .fi-sidebar-group > .fi-sidebar-group-btn,
+    .fi-panel-admin .fi-ta-content-ctn {
+        animation: none;
+        transition: none;
+    }
+
+    .admin-error-banner__retry:active,
+    .admin-livewire-error-toast__retry:active {
+        transform: none;
     }
 }

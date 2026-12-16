@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Withdrawals\Tables;
 
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Filament\Support\AdminTable;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
 use Filament\Actions\ViewAction;
@@ -17,8 +18,10 @@ class WithdrawalsTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('created_at', 'desc')
+            ->searchDebounce('650ms')
+            ->searchPlaceholder('Tìm mã CK, thành viên, ngân hàng, STK, chủ TK...')
             ->columns([
                 TextColumn::make('transfer_code')
                     ->label('Mã CK')
@@ -31,24 +34,15 @@ class WithdrawalsTable
                     ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
                     ->searchable(),
 
-                TextColumn::make('amount_vnd')
-                    ->label('Số tiền rút')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('amount_vnd', 'Số tiền rút')
                     ->sortable(),
 
-                TextColumn::make('fee_vnd')
-                    ->label('Phí')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('fee_vnd', 'Phí')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('net_amount_vnd')
-                    ->label('Thực chuyển')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                AdminTable::vndColumn('net_amount_vnd', 'Thực chuyển')
                     ->color('success')
                     ->weight('bold')
-                    ->alignEnd()
                     ->sortable(),
 
                 TextColumn::make('bank_code')
@@ -90,14 +84,18 @@ class WithdrawalsTable
                         Withdrawal::STATUS_REJECTED => 'Đã từ chối',
                     ]),
             ])
-            ->emptyStateHeading('Chưa có lệnh rút tiền nào')
-            ->emptyStateDescription('Các yêu cầu rút tiền từ thành viên sẽ hiển thị tại đây để đối soát và chuyển khoản VietQR.')
-            ->emptyStateIcon(Heroicon::OutlinedBanknotes)
             ->recordActions([
                 WithdrawalResource::makeVietQrApproveAction(),
                 WithdrawalResource::makeRejectAction(),
                 ViewAction::make(),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            heading: 'Chưa có lệnh rút tiền nào',
+            description: 'Các yêu cầu rút tiền từ thành viên sẽ hiển thị tại đây để đối soát và chuyển khoản VietQR.',
+            icon: Heroicon::OutlinedBanknotes,
+        );
     }
 
     /**
@@ -124,24 +122,26 @@ class WithdrawalsTable
         }
 
         $matchedEncryptedIds = [];
-        $candidates = Withdrawal::query()
-            ->latest('id')
-            ->limit(2000)
-            ->get(['id', 'bank_account_number', 'bank_account_name']);
+        if (mb_strlen($needle) >= 2) {
+            $candidates = Withdrawal::query()
+                ->latest('id')
+                ->limit(2000)
+                ->get(['id', 'bank_account_number', 'bank_account_name']);
 
-        foreach ($candidates as $candidate) {
-            try {
-                $accountNumber = VietnamBanks::normalizeAccountNumber((string) $candidate->bank_account_number);
-                $accountName = strtolower(VietnamBanks::stripVietnameseDiacritics((string) $candidate->bank_account_name));
+            foreach ($candidates as $candidate) {
+                try {
+                    $accountNumber = VietnamBanks::normalizeAccountNumber((string) $candidate->bank_account_number);
+                    $accountName = strtolower(VietnamBanks::stripVietnameseDiacritics((string) $candidate->bank_account_name));
 
-                $matchesAccount = $digitsNeedle !== '' && str_contains($accountNumber, $digitsNeedle);
-                $matchesName = $normalizedNeedle !== '' && str_contains($accountName, $normalizedNeedle);
+                    $matchesAccount = $digitsNeedle !== '' && str_contains($accountNumber, $digitsNeedle);
+                    $matchesName = $normalizedNeedle !== '' && str_contains($accountName, $normalizedNeedle);
 
-                if ($matchesAccount || $matchesName) {
-                    $matchedEncryptedIds[] = $candidate->id;
+                    if ($matchesAccount || $matchesName) {
+                        $matchedEncryptedIds[] = $candidate->id;
+                    }
+                } catch (Throwable) {
+                    continue;
                 }
-            } catch (Throwable) {
-                continue;
             }
         }
 

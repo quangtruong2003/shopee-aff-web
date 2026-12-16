@@ -13,6 +13,7 @@ use App\Services\AdminNavigationBadgeService;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use BackedEnum;
+use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -21,7 +22,9 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
 
@@ -73,6 +76,18 @@ class CashbackOrderResource extends Resource
         return 'info';
     }
 
+    /**
+     * @return Builder<CashbackOrder>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with([
+            'user:id,name',
+            'convertedLink:id,sub_id,affiliate_link',
+            'importBatch:id,filename',
+        ]);
+    }
+
     public static function infolist(Schema $schema): Schema
     {
         return CashbackOrderInfolist::configure($schema);
@@ -102,7 +117,7 @@ class CashbackOrderResource extends Resource
             })
             ->modalSubmitActionLabel('Xác nhận mở khóa')
             ->schema([AdminStepUp::operationalPasswordField()])
-            ->action(function (CashbackOrder $record, array $data): void {
+            ->action(function (CashbackOrder $record, array $data, Action $action): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
@@ -124,6 +139,13 @@ class CashbackOrderResource extends Resource
                             ->warning()
                             ->send();
                     }
+                } catch (DomainException|ValidationException $e) {
+                    Notification::make()
+                        ->title($e->getMessage())
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
                 } catch (Throwable $e) {
                     report($e);
 
@@ -131,6 +153,8 @@ class CashbackOrderResource extends Resource
                         ->title('Không thể mở khóa đơn. Vui lòng thử lại sau.')
                         ->danger()
                         ->send();
+
+                    $action->halt();
                 }
             });
     }
@@ -139,6 +163,7 @@ class CashbackOrderResource extends Resource
     {
         return Action::make('reviewAttribution')
             ->label('Xác minh người nhận hoàn tiền')
+            ->icon(Heroicon::OutlinedUserPlus)
             ->color('warning')
             ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
             ->schema([
@@ -148,7 +173,7 @@ class CashbackOrderResource extends Resource
             ])
             ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
             ->requiresConfirmation()
-            ->action(function (CashbackOrder $record, array $data): void {
+            ->action(function (CashbackOrder $record, array $data, Action $action): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
@@ -157,12 +182,16 @@ class CashbackOrderResource extends Resource
                 try {
                     app(ShopeeReportImportService::class)->approveAttributionReview($record, User::findOrFail($data['member_id']), $admin, $data['reason']);
                     Notification::make()->title('Đã đối soát, tiền được ghi vào ví chờ duyệt')->success()->send();
-                } catch (\DomainException $exception) {
+                } catch (DomainException|ValidationException $exception) {
                     Notification::make()->title($exception->getMessage())->danger()->send();
+
+                    $action->halt();
                 } catch (Throwable $e) {
                     report($e);
 
                     Notification::make()->title('Không thể đối soát người nhận. Vui lòng thử lại sau.')->danger()->send();
+
+                    $action->halt();
                 }
             });
     }

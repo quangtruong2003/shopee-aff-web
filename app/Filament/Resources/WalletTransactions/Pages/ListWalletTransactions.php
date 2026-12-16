@@ -2,10 +2,10 @@
 
 namespace App\Filament\Resources\WalletTransactions\Pages;
 
+use App\Filament\Resources\Pages\AdminListRecords;
 use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
-use Filament\Resources\Pages\ListRecords;
 
-class ListWalletTransactions extends ListRecords
+class ListWalletTransactions extends AdminListRecords
 {
     protected static string $resource = WalletTransactionResource::class;
 }

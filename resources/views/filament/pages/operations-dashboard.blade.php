@@ -5,59 +5,130 @@
         </section>
 
         <div class="admin-operations__grid">
-            <section class="admin-operations__card" aria-labelledby="credited-title" x-data="{ activeBar: '' }">
+            <section
+                class="admin-operations__card admin-loading-shell"
+                aria-labelledby="credited-title"
+                wire:loading.attr="aria-busy"
+                wire:target="days,setDays"
+                x-data="{ activeBar: '' }"
+            >
                 <div class="admin-operations__head">
-                    <div>
+                    <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
                         <h2 id="credited-title">Tiền hoàn đã cộng ví</h2>
                         <strong class="admin-operations__amount">{{ number_format($credited, 0, ',', '.') }} ₫</strong>
                     </div>
                     <label class="admin-operations__range">
                         <span>Khoảng thời gian</span>
-                        <select wire:model.live="days">
+                        <select
+                            wire:model.live="days"
+                            wire:loading.attr="disabled"
+                            wire:target="days,setDays"
+                        >
                             <option value="7">7 ngày</option>
+                            <option value="14">14 ngày</option>
                             <option value="30">30 ngày</option>
                             <option value="90">90 ngày</option>
                         </select>
                     </label>
                 </div>
 
-                @if ($credited === 0)
-                    <div class="admin-operations__chart" role="list" aria-label="Tiền hoàn theo ngày" style="display: flex; align-items: center; justify-content: center;">
-                        <p class="admin-operations__empty" style="text-align: center; padding: 0 1rem;">
-                            Chưa có tiền hoàn được cộng vào ví khả dụng trong {{ $range }} ngày gần nhất.
-                        </p>
-                    </div>
-                @else
-                    <div class="admin-operations__chart" role="list" aria-label="Tiền hoàn theo ngày">
-                        @foreach ($series as $day)
-                            @php
-                                $height = (int) round($day['amount'] / $maxAmount * 100);
-                                $label = $day['date'].' · '.number_format($day['amount'], 0, ',', '.').' ₫';
-                            @endphp
-                            <div
-                                role="listitem"
-                                tabindex="0"
-                                class="admin-operations__bar-slot"
-                                title="{{ $label }}"
-                                x-on:mouseenter="activeBar = @js($label)"
-                                x-on:focus="activeBar = @js($label)"
-                                x-on:click="activeBar = @js($label)"
-                            >
-                                <span class="admin-operations__bar" style="--amount: {{ $height }}%"></span>
-                                <span class="fi-sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>
+                <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
+                    @if ($credited === 0)
+                        <div
+                            class="admin-operations__chart"
+                            role="list"
+                            aria-label="Tiền hoàn theo ngày"
+                            style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; height: auto; min-height: 9rem; padding: 0.75rem 1rem;"
+                        >
+                            <p class="admin-operations__empty" style="text-align: center; padding: 0; margin: 0;">
+                                Chưa có tiền hoàn được cộng vào ví khả dụng trong {{ $range }} ngày gần nhất.
+                            </p>
+                            <div class="admin-empty-state__actions" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem;">
+                                @if ($range !== '90')
+                                    <x-filament::button
+                                        type="button"
+                                        size="xs"
+                                        color="gray"
+                                        :loading-indicator="false"
+                                        wire:click="setDays('90')"
+                                        wire:loading.attr="disabled"
+                                        wire:target="days,setDays"
+                                    >
+                                        <span class="admin-btn-inline">
+                                            <span class="admin-btn-inline__spinner" wire:loading.inline-flex wire:target="setDays" aria-hidden="true"></span>
+                                            <span class="admin-btn-inline__label">Xem 90 ngày</span>
+                                        </span>
+                                    </x-filament::button>
+                                @endif
+                                <x-filament::button
+                                    tag="a"
+                                    size="xs"
+                                    color="primary"
+                                    :href="$importUrl"
+                                    wire:navigate
+                                >
+                                    Import báo cáo Shopee
+                                </x-filament::button>
                             </div>
+                        </div>
+                    @else
+                        <div class="admin-operations__chart" role="list" aria-label="Tiền hoàn theo ngày">
+                            @foreach ($series as $day)
+                                @php
+                                    $height = (int) round($day['amount'] / $maxAmount * 100);
+                                    $label = $day['date'].' · '.number_format($day['amount'], 0, ',', '.').' ₫';
+                                @endphp
+                                <div
+                                    role="listitem"
+                                    tabindex="0"
+                                    class="admin-operations__bar-slot"
+                                    title="{{ $label }}"
+                                    x-on:mouseenter="activeBar = @js($label)"
+                                    x-on:focus="activeBar = @js($label)"
+                                    x-on:click="activeBar = @js($label)"
+                                >
+                                    <span class="admin-operations__bar" style="--amount: {{ $height }}%"></span>
+                                    <span class="fi-sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="admin-operations__chart-readout" aria-live="polite">
+                            <span x-text="activeBar || 'Chạm hoặc di chuột vào cột để xem chi tiết từng ngày'"></span>
+                            <strong>Đỉnh ngày: {{ number_format($maxAmount, 0, ',', '.') }} ₫</strong>
+                        </div>
+                    @endif
+
+                    <div class="admin-operations__dates" aria-hidden="true"><span>{{ $series[0]['date'] }}</span><span>{{ end($series)['date'] }}</span></div>
+                    <div class="admin-operations__mini">
+                        <a href="{{ $linksUrl }}" wire:navigate><span>Link đã đổi</span><strong>{{ number_format($linkCount, 0, ',', '.') }}</strong></a>
+                        <div><span>Hoa hồng sau hoàn tiền</span><strong>{{ number_format($margin, 0, ',', '.') }} ₫</strong></div>
+                    </div>
+                </div>
+
+                <div
+                    class="admin-loading-overlay"
+                    wire:loading.flex.delay.default
+                    wire:target="days,setDays"
+                    aria-hidden="true"
+                >
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; width: 100%;">
+                        <div style="display: grid; gap: 0.45rem; flex: 1;">
+                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 9rem;"></div>
+                            <div class="admin-skeleton-line admin-skeleton-line--xl admin-shimmer" style="width: 12rem;"></div>
+                        </div>
+                        <div class="admin-skeleton-line admin-skeleton-line--lg admin-shimmer" style="width: 6.25rem;"></div>
+                    </div>
+                    <div
+                        style="display: flex; align-items: flex-end; gap: 0.35rem; height: 9rem; width: 100%; margin-top: 1rem; padding-top: 0.5rem;"
+                    >
+                        @foreach ([34, 58, 42, 76, 62, 88, 48, 70, 52, 92, 64, 44] as $barHeight)
+                            <div class="admin-shimmer" style="flex: 1 1 0; height: {{ $barHeight }}%; border-radius: 3px 3px 0 0;"></div>
                         @endforeach
                     </div>
-                    <div class="admin-operations__chart-readout" aria-live="polite">
-                        <span x-text="activeBar || 'Chạm hoặc di chuột vào cột để xem chi tiết từng ngày'"></span>
-                        <strong>Đỉnh ngày: {{ number_format($maxAmount, 0, ',', '.') }} ₫</strong>
+                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; width: 100%; margin-top: 1rem;">
+                        <div class="admin-skeleton-block admin-shimmer" style="height: 2.85rem;"></div>
+                        <div class="admin-skeleton-block admin-shimmer" style="height: 2.85rem;"></div>
                     </div>
-                @endif
-
-                <div class="admin-operations__dates" aria-hidden="true"><span>{{ $series[0]['date'] }}</span><span>{{ end($series)['date'] }}</span></div>
-                <div class="admin-operations__mini">
-                    <a href="{{ $linksUrl }}" wire:navigate><span>Link đã đổi</span><strong>{{ number_format($linkCount, 0, ',', '.') }}</strong></a>
-                    <div><span>Hoa hồng sau hoàn tiền</span><strong>{{ number_format($margin, 0, ',', '.') }} ₫</strong></div>
                 </div>
             </section>
 

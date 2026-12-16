@@ -4,11 +4,11 @@ namespace App\Filament\Resources\ImportBatches\Pages;
 
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Resources\Pages\AdminListRecords;
 use Filament\Actions\Action;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Support\Icons\Heroicon;
 
-class ListImportBatches extends ListRecords
+class ListImportBatches extends AdminListRecords
 {
     protected static string $resource = ImportBatchResource::class;
 

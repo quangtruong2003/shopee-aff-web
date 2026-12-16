@@ -2,6 +2,9 @@
 
 namespace App\Filament\Resources\Articles\Tables;
 
+use App\Filament\Resources\Articles\ArticleResource;
+use App\Filament\Support\AdminTable;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -14,7 +17,8 @@ class ArticlesTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
+            ->searchPlaceholder('Tìm theo tiêu đề bài viết...')
             ->columns([
                 TextColumn::make('title')
                     ->label('Tiêu đề')
@@ -77,10 +81,21 @@ class ArticlesTable
                 TernaryFilter::make('reviewed')
                     ->label('Kiểm duyệt nội dung'),
             ])
-            ->emptyStateHeading('Chưa có bài viết nào')
-            ->emptyStateDescription('Tạo bài hướng dẫn mới hoặc tạo bản nháp từ Trung tâm SEO để xuất bản lên website.')
-            ->emptyStateIcon(Heroicon::OutlinedNewspaper)
             ->defaultSort('updated_at', 'desc')
             ->recordActions([EditAction::make()]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có bài viết nào',
+            'Tạo bài hướng dẫn mới hoặc tạo bản nháp từ Trung tâm SEO để xuất bản lên website.',
+            Heroicon::OutlinedNewspaper,
+            [
+                Action::make('createArticle')
+                    ->label('Tạo bài viết')
+                    ->icon(Heroicon::OutlinedPlus)
+                    ->url(fn (): string => ArticleResource::getUrl('create'))
+                    ->visible(fn (): bool => ArticleResource::canCreate()),
+            ],
+        );
     }
 }

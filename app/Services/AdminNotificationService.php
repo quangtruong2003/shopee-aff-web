@@ -22,7 +22,12 @@ class AdminNotificationService
                 foreach ($admins as $admin) {
                     $notification = Notification::make()->title($title)->body($body)->status($status);
                     if ($url !== null) {
-                        $notification->actions([Action::make('view')->label('Xem chi tiết')->url($url)]);
+                        $notification->actions([
+                            Action::make('view')
+                                ->label('Xem chi tiết')
+                                ->url($url)
+                                ->markAsRead(),
+                        ]);
                     }
                     $admin->notifyNow($notification->toDatabase());
                 }

@@ -1,11 +1,5 @@
 <x-filament-panels::page>
-    <div
-        class="shopee-admin-settings"
-        x-data="{ dirty: false }"
-        x-on:input.capture="dirty = true"
-        x-on:change.capture="dirty = true"
-        x-on:settings-saved.window="dirty = false"
-    >
+    <div class="shopee-admin-settings">
         @if (! empty($sectionStatusBanner))
             <div class="shopee-admin-settings__status shopee-admin-settings__status--{{ $sectionStatusBanner['tone'] ?? 'neutral' }}" role="status">
                 <div class="shopee-admin-settings__status-header">
@@ -57,7 +51,14 @@
             <div class="admin-shimmer" style="width: min(26rem, 85%); height: 0.78rem;"></div>
         </div>
 
-        <form wire:submit="mountAction('confirmSettings', { operation: 'save' })" class="shopee-admin-settings__form">
+        <form
+            wire:submit="mountAction('confirmSettings', { operation: 'save' })"
+            class="shopee-admin-settings__form"
+            x-data="{ dirty: false }"
+            x-on:input.capture="dirty = true"
+            x-on:change.capture="dirty = true"
+            x-on:settings-saved.window="dirty = false"
+        >
             {{ $this->form }}
 
             <div class="shopee-admin-settings__actions">
@@ -76,7 +77,7 @@
                         icon="heroicon-o-arrow-uturn-left"
                         wire:click="mountAction('resetSectionDefaults')"
                         wire:loading.attr="disabled"
-                        wire:target="mountAction,callMountedAction"
+                        wire:target="mountAction('resetSectionDefaults')"
                     >
                         Khôi phục mặc định mục này
                     </x-filament::button>
@@ -87,12 +88,15 @@
                         type="button"
                         size="lg"
                         icon="heroicon-o-check-circle"
+                        :loading-indicator="false"
                         wire:click="mountAction('confirmSettings', { operation: 'save' })"
                         wire:loading.attr="disabled"
-                        wire:target="mountAction,callMountedAction"
+                        wire:target="mountAction('confirmSettings', { operation: 'save' })"
                     >
-                        <span wire:loading.remove wire:target="mountAction,callMountedAction">Lưu cài đặt</span>
-                        <span wire:loading wire:target="mountAction,callMountedAction">Đang lưu…</span>
+                        <span class="admin-btn-inline" wire:loading.attr="aria-busy" wire:target="mountAction('confirmSettings', { operation: 'save' })">
+                            <span class="admin-btn-inline__label">Lưu cài đặt</span>
+                            <span class="admin-btn-inline__spinner" aria-hidden="true"></span>
+                        </span>
                     </x-filament::button>
                 </div>
             </div>

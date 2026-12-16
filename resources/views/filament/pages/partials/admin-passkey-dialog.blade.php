@@ -7,6 +7,7 @@
         @endisset
     </div>
     <form data-admin-passkey="{{ $mode }}" @isset($optionsUrl) data-options-url="{{ $optionsUrl }}" @endisset
+        @if ($hardRedirect ?? false) data-passkey-hard-redirect="true" @endif
         action="{{ $action }}" method="post" class="admin-security-form">
         @csrf
         @isset($enabled)
@@ -33,7 +34,10 @@
         <p role="status" aria-live="polite" data-passkey-status class="admin-security-status"></p>
         <div class="admin-security-dialog-actions">
             <x-filament::button type="button" color="gray" outlined data-passkey-close :autofocus="$danger ?? false">Hủy</x-filament::button>
-            <x-filament::button type="submit" :color="($danger ?? false) ? 'danger' : 'primary'">{{ $submitLabel }}</x-filament::button>
+            <x-filament::button type="submit" :color="($danger ?? false) ? 'danger' : 'primary'" class="admin-btn-inline">
+                <span class="admin-btn-inline__label">{{ $submitLabel }}</span>
+                <span class="admin-btn-inline__spinner" aria-hidden="true"></span>
+            </x-filament::button>
         </div>
     </form>
 </dialog>

@@ -107,12 +107,14 @@ class ArticleForm
                     TextInput::make('seo_title')
                         ->label('Tiêu đề SEO (tùy chọn)')
                         ->maxLength(120)
+                        ->live(debounce: 400)
                         ->helperText(fn (?string $state): string => 'Khuyến nghị 50–60 ký tự (hiện tại: '.mb_strlen((string) $state).'/120 ký tự).'),
 
                     Textarea::make('seo_description')
                         ->label('Mô tả SEO (tùy chọn)')
                         ->rows(3)
                         ->maxLength(300)
+                        ->live(debounce: 400)
                         ->helperText(fn (?string $state): string => 'Khuyến nghị 120–160 ký tự để hiển thị đầy đủ trên Google (hiện tại: '.mb_strlen((string) $state).'/300 ký tự).'),
                 ]),
         ]);

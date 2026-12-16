@@ -15,7 +15,7 @@ class ImportBatchInfolist
         return $schema
             ->components([
                 Section::make('Tổng quan đợt Import')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('id')
                             ->label('Đợt #')
@@ -24,7 +24,7 @@ class ImportBatchInfolist
 
                         TextEntry::make('filename')
                             ->label('Tên tệp')
-                            ->columnSpan(2),
+                            ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 2]),
 
                         TextEntry::make('uploader.name')
                             ->label('Người thực hiện')
@@ -42,7 +42,7 @@ class ImportBatchInfolist
                     ]),
 
                 Section::make('Thống kê chi tiết theo dòng')
-                    ->columns(6)
+                    ->columns(['default' => 2, 'sm' => 3, 'lg' => 6])
                     ->schema([
                         TextEntry::make('total_rows')->label('Tổng dòng')->weight('bold'),
                         TextEntry::make('inserted_rows')->label('Đơn mới')->badge()->color('success'),

@@ -21,7 +21,9 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
 
@@ -73,6 +75,17 @@ class WithdrawalResource extends Resource
         return 'warning';
     }
 
+    /**
+     * @return Builder<Withdrawal>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with([
+            'user:id,name',
+            'processor:id,name',
+        ]);
+    }
+
     public static function infolist(Schema $schema): Schema
     {
         return WithdrawalInfolist::configure($schema);
@@ -102,8 +115,8 @@ class WithdrawalResource extends Resource
                     ->placeholder('Ví dụ: Đã chuyển VCB mã giao dịch FT2612...')
                     ->maxLength(500),
             ])
-            ->action(function (Withdrawal $record, array $data): void {
-                self::handleApprove($record, $data['admin_note'] ?? null, $data['confirmation_password'] ?? null);
+            ->action(function (Withdrawal $record, array $data, Action $action): void {
+                self::handleApprove($record, $data['admin_note'] ?? null, $data['confirmation_password'] ?? null, $action);
             });
     }
 
@@ -124,8 +137,8 @@ class WithdrawalResource extends Resource
                     ->placeholder('Ví dụ: Đã chuyển VCB thành công')
                     ->maxLength(500),
             ])
-            ->action(function (Withdrawal $record, array $data): void {
-                self::handleApprove($record, $data['admin_note'] ?? null, $data['confirmation_password'] ?? null);
+            ->action(function (Withdrawal $record, array $data, Action $action): void {
+                self::handleApprove($record, $data['admin_note'] ?? null, $data['confirmation_password'] ?? null, $action);
             });
     }
 
@@ -148,7 +161,7 @@ class WithdrawalResource extends Resource
                     ->minLength(3)
                     ->maxLength(500),
             ])
-            ->action(function (Withdrawal $record, array $data): void {
+            ->action(function (Withdrawal $record, array $data, Action $action): void {
                 /** @var User $admin */
                 $admin = auth()->user();
 
@@ -163,12 +176,14 @@ class WithdrawalResource extends Resource
                         ->body('Đã hoàn '.number_format((int) $record->amount_vnd, 0, ',', '.').'đ về ví Khả dụng của thành viên.')
                         ->success()
                         ->send();
-                } catch (DomainException $e) {
+                } catch (DomainException|ValidationException $e) {
                     Notification::make()
                         ->title('Không thể từ chối lệnh rút')
                         ->body($e->getMessage())
                         ->danger()
                         ->send();
+
+                    $action->halt();
                 } catch (Throwable $e) {
                     report($e);
 
@@ -176,11 +191,13 @@ class WithdrawalResource extends Resource
                         ->title('Không thể từ chối lệnh rút. Vui lòng thử lại sau.')
                         ->danger()
                         ->send();
+
+                    $action->halt();
                 }
             });
     }
 
-    private static function handleApprove(Withdrawal $record, ?string $adminNote, ?string $password): void
+    private static function handleApprove(Withdrawal $record, ?string $adminNote, ?string $password, Action $action): void
     {
         /** @var User $admin */
         $admin = auth()->user();
@@ -196,12 +213,14 @@ class WithdrawalResource extends Resource
                 ->body('Lệnh rút '.number_format((int) $record->net_amount_vnd, 0, ',', '.').'đ đã được đánh dấu hoàn tất.')
                 ->success()
                 ->send();
-        } catch (DomainException $e) {
+        } catch (DomainException|ValidationException $e) {
             Notification::make()
                 ->title('Không thể duyệt lệnh rút')
                 ->body($e->getMessage())
                 ->danger()
                 ->send();
+
+            $action->halt();
         } catch (Throwable $e) {
             report($e);
 
@@ -209,6 +228,8 @@ class WithdrawalResource extends Resource
                 ->title('Không thể duyệt lệnh rút. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
+
+            $action->halt();
         }
     }
 

@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\ImportBatches\Tables;
 
+use App\Filament\Pages\ImportShopeeReport;
+use App\Filament\Support\AdminTable;
 use App\Models\ImportBatch;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -12,8 +15,9 @@ class ImportBatchesTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('id', 'desc')
+            ->searchPlaceholder('Tìm tên tệp báo cáo, người tải lên...')
             ->columns([
                 TextColumn::make('id')
                     ->label('#')
@@ -33,7 +37,8 @@ class ImportBatchesTable
                 TextColumn::make('uploader.name')
                     ->label('Người tải lên')
                     ->placeholder('Hệ thống')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('total_rows')
                     ->label('Tổng dòng')
@@ -56,7 +61,8 @@ class ImportBatchesTable
                     ->label('Hủy')
                     ->badge()
                     ->color('gray')
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('clawback_rows')
                     ->label('Truy thu')
@@ -69,19 +75,28 @@ class ImportBatchesTable
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('total_delta_vnd')
-                    ->label('Biến động hoàn')
-                    ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
+                AdminTable::vndColumn('total_delta_vnd', 'Biến động hoàn')
+                    ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').' đ')
                     ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
                     ->weight('bold')
-                    ->alignEnd()
                     ->sortable(),
             ])
-            ->emptyStateHeading('Chưa có đợt import nào')
-            ->emptyStateDescription('Lịch sử đối soát sẽ được ghi lại mỗi khi bạn tải tệp báo cáo hoặc đồng bộ đơn hàng từ Shopee.')
-            ->emptyStateIcon(Heroicon::OutlinedDocumentArrowUp)
             ->recordActions([
                 ViewAction::make(),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            heading: 'Chưa có đợt import nào',
+            description: 'Lịch sử đối soát sẽ được ghi lại mỗi khi bạn tải tệp báo cáo hoặc đồng bộ đơn hàng từ Shopee.',
+            icon: Heroicon::OutlinedDocumentArrowUp,
+            primaryActions: [
+                Action::make('importNewEmpty')
+                    ->label('Import báo cáo mới')
+                    ->icon(Heroicon::OutlinedArrowUpTray)
+                    ->color('primary')
+                    ->url(ImportShopeeReport::getUrl()),
+            ],
+        );
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PrivacyRequests;
 
 use App\Filament\Resources\PrivacyRequests\Pages\ManagePrivacyRequests;
+use App\Filament\Support\AdminTable;
 use App\Models\PrivacyRequest;
 use App\Services\AdminNavigationBadgeService;
 use BackedEnum;
@@ -29,7 +30,7 @@ class PrivacyRequestResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
     protected static ?int $navigationSort = 2;
 
@@ -53,8 +54,9 @@ class PrivacyRequestResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        $table = $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name'))
+            ->searchPlaceholder('Tìm mã yêu cầu hoặc tên thành viên...')
             ->columns([
                 TextColumn::make('reference')
                     ->label('Mã yêu cầu')
@@ -110,9 +112,6 @@ class PrivacyRequestResource extends Resource
                     ->label('Trạng thái')
                     ->options(PrivacyRequest::STATUSES),
             ])
-            ->emptyStateHeading('Chưa có yêu cầu dữ liệu hoặc khiếu nại nào')
-            ->emptyStateDescription('Các yêu cầu quyền riêng tư và khiếu nại do thành viên gửi sẽ xuất hiện tại đây để theo dõi và phản hồi.')
-            ->emptyStateIcon(Heroicon::OutlinedShieldCheck)
             ->recordActions([
                 ViewAction::make()
                     ->label('Xem chi tiết')
@@ -173,7 +172,10 @@ class PrivacyRequestResource extends Resource
                                     ->prose(),
                             ]),
                     ]),
-                Action::make('respond')->label('Xem và phản hồi')
+                Action::make('respond')
+                    ->label('Xem và phản hồi')
+                    ->icon(Heroicon::OutlinedChatBubbleLeftRight)
+                    ->color('primary')
                     ->modalHeading(fn (PrivacyRequest $record): string => 'Yêu cầu '.$record->reference)
                     ->schema([
                         Textarea::make('request_message')->label('Nội dung yêu cầu')->disabled()->dehydrated(false),
@@ -187,7 +189,7 @@ class PrivacyRequestResource extends Resource
                         'request_message' => $record->message,
                         'history' => $record->events()->orderBy('id')->get()->map(fn ($event) => $event->created_at->format('d/m/Y H:i').' — '.$event->message)->implode("\n"),
                     ])->visible(fn (PrivacyRequest $record): bool => $record->status !== 'closed')
-                    ->action(function (PrivacyRequest $record, array $data): void {
+                    ->action(function (PrivacyRequest $record, array $data, Action $action): void {
                         try {
                             $record->respond(auth()->user(), $data['status'], $data['message']);
                             Notification::make()->title('Đã gửi phản hồi và cập nhật trạng thái')->success()->send();
@@ -195,14 +197,23 @@ class PrivacyRequestResource extends Resource
                             $message = $e->validator->errors()->first();
 
                             Notification::make()->title($message !== '' ? $message : 'Phản hồi không hợp lệ.')->danger()->send();
+                            $action->halt();
                         } catch (Throwable $e) {
                             report($e);
 
                             Notification::make()->title('Không thể gửi phản hồi. Vui lòng thử lại sau.')->danger()->send();
+                            $action->halt();
                         }
                     }),
             ])
             ->defaultSort('created_at', 'desc');
+
+        return AdminTable::applyEmptyState(
+            $table,
+            'Chưa có yêu cầu dữ liệu hoặc khiếu nại nào',
+            'Các yêu cầu quyền riêng tư và khiếu nại do thành viên gửi sẽ xuất hiện tại đây để theo dõi và phản hồi.',
+            Heroicon::OutlinedShieldCheck,
+        );
     }
 
     public static function getPages(): array

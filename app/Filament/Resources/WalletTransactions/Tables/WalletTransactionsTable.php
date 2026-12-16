@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WalletTransactions\Tables;
 
+use App\Filament\Support\AdminTable;
 use App\Models\WalletTransaction;
 use Carbon\Carbon;
 use Filament\Actions\ViewAction;
@@ -18,8 +19,10 @@ class WalletTransactionsTable
 {
     public static function configure(Table $table): Table
     {
-        return $table
+        $table = $table
             ->defaultSort('id', 'desc')
+            ->deferFilters(true)
+            ->searchPlaceholder('Tìm thành viên, ghi chú giao dịch...')
             ->columns([
                 TextColumn::make('id')
                     ->label('#')
@@ -54,24 +57,16 @@ class WalletTransactionsTable
                     ->formatStateUsing(fn (string $state): string => $state === WalletTransaction::BUCKET_PENDING ? 'Chờ duyệt' : 'Khả dụng')
                     ->color(fn (string $state): string => $state === WalletTransaction::BUCKET_PENDING ? 'warning' : 'info'),
 
-                TextColumn::make('amount_vnd')
-                    ->label('Biến động')
-                    ->formatStateUsing(fn (int $state): string => ($state > 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
+                AdminTable::vndColumn('amount_vnd', 'Biến động')
+                    ->formatStateUsing(fn (int $state): string => ($state > 0 ? '+' : '').number_format($state, 0, ',', '.').' đ')
                     ->color(fn (int $state): string => $state > 0 ? 'success' : 'danger')
                     ->weight('bold')
-                    ->alignEnd()
                     ->sortable(),
 
-                TextColumn::make('balance_before')
-                    ->label('Trước GD')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('balance_before', 'Trước GD')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('balance_after')
-                    ->label('Sau GD')
-                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                    ->alignEnd()
+                AdminTable::vndColumn('balance_after', 'Sau GD')
                     ->sortable(),
 
                 TextColumn::make('note')
@@ -139,11 +134,15 @@ class WalletTransactionsTable
                         return $indicators;
                     }),
             ])
-            ->emptyStateHeading('Chưa có giao dịch sổ cái nào')
-            ->emptyStateDescription('Mọi biến động tiền hoàn, mở khóa số dư, rút tiền và điều chỉnh ví đều được ghi bất biến tại đây.')
-            ->emptyStateIcon(Heroicon::OutlinedBookOpen)
             ->recordActions([
                 ViewAction::make(),
             ]);
+
+        return AdminTable::applyEmptyState(
+            $table,
+            heading: 'Chưa có giao dịch sổ cái nào',
+            description: 'Mọi biến động tiền hoàn, mở khóa số dư, rút tiền và điều chỉnh ví đều được ghi bất biến tại đây.',
+            icon: Heroicon::OutlinedBookOpen,
+        );
     }
 }
