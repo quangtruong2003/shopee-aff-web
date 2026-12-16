@@ -38,36 +38,30 @@
         </header>
 
         <section class="voucher-board" data-voucher-board aria-label="Kho mã giảm giá">
-            <div class="voucher-category-nav-wrap">
-                <nav class="voucher-category-nav" aria-label="Danh mục voucher">
-                    @foreach ($categories as $key => $label)
-                        @php
-                            $tabCount = (int) ($categoryCounts[$key] ?? 0);
-                            $tabQuery = array_filter([
-                                'q' => $search !== '' ? $search : null,
-                                'type' => $type !== 'all' ? $type : null,
-                                'status' => $status !== 'all' ? $status : null,
-                                'category' => $key !== 'all' ? $key : null,
-                            ], static fn (?string $value): bool => $value !== null);
-                            $tabHref = $tabQuery === [] ? route('vouchers.index') : route('vouchers.index', $tabQuery);
-                        @endphp
-                        <a data-voucher-nav data-voucher-category="{{ $key }}" href="{{ $tabHref }}" @if($category === $key) aria-current="page" @endif>
-                            <span>{{ $label }}</span>
-                            @if($tabCount > 0)
-                                <span class="voucher-tab-count num-tabular">{{ number_format($tabCount, 0, ',', '.') }}</span>
-                            @endif
-                        </a>
-                    @endforeach
-                </nav>
-            </div>
+            <nav class="voucher-category-nav" aria-label="Danh mục voucher">
+                @foreach ($categories as $key => $label)
+                    @php
+                        $tabQuery = array_filter([
+                            'q' => $search !== '' ? $search : null,
+                            'type' => $type !== 'all' ? $type : null,
+                            'status' => $status !== 'all' ? $status : null,
+                            'category' => $key !== 'all' ? $key : null,
+                        ], static fn (?string $value): bool => $value !== null);
+                        $tabHref = $tabQuery === [] ? route('vouchers.index') : route('vouchers.index', $tabQuery);
+                    @endphp
+                    <a data-voucher-nav data-voucher-category="{{ $key }}" href="{{ $tabHref }}" @if($category === $key) aria-current="page" @endif>
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </nav>
 
             @if($isUnfiltered && $eligibleTopics->isNotEmpty())
-                <nav class="voucher-topics" aria-label="Chủ đề voucher">
+                <nav class="flex flex-wrap gap-3 py-2 text-sm" aria-label="Chủ đề voucher">
                     @if($landing ?? null)
-                        <a class="voucher-topic-pill" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
+                        <a class="text-link" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
                     @endif
                     @foreach($eligibleTopics as $slug => $topic)
-                        <a class="voucher-topic-pill" href="{{ route('vouchers.category', ['slug' => $slug]) }}" @if($currentLandingSlug === $slug) aria-current="page" @endif>{{ $topic['title'] }}</a>
+                        <a class="text-link" href="{{ route('vouchers.category', ['slug' => $slug]) }}" @if($currentLandingSlug === $slug) aria-current="page" @endif>{{ $topic['title'] }}</a>
                     @endforeach
                 </nav>
             @endif
