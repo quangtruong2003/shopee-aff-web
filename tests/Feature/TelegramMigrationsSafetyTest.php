@@ -25,6 +25,7 @@ class TelegramMigrationsSafetyTest extends TestCase
         '2026_12_15_040000_create_account_merges.php',
         '2026_12_15_050000_create_telegram_operations_tables.php',
         '2026_12_15_060000_create_gmail_smtp_settings_table.php',
+        '2026_12_15_065000_create_wallet_opening_reconciliations_table.php',
         '2026_12_15_070000_create_wallet_opening_reconciliations_table.php',
         '2026_12_15_071000_create_member_risk_events_table.php',
     ];
@@ -189,7 +190,7 @@ class TelegramMigrationsSafetyTest extends TestCase
             $this->assertTrue(Schema::hasTable('gmail_smtp_settings'));
             DB::table('gmail_smtp_settings')->delete();
 
-            // 070000: wallet_opening_reconciliations
+            // 065000: wallet_opening_reconciliations
             $tx = WalletTransaction::create([
                 'user_id' => $source->id,
                 'type' => WalletTransaction::TYPE_ADMIN_ADJUST,
@@ -212,7 +213,7 @@ class TelegramMigrationsSafetyTest extends TestCase
                 'evidence_json' => json_encode(['guard' => true], JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);
-            $this->assertDownThrows('2026_12_15_070000_create_wallet_opening_reconciliations_table.php');
+            $this->assertDownThrows('2026_12_15_065000_create_wallet_opening_reconciliations_table.php');
             $this->assertTrue(Schema::hasTable('wallet_opening_reconciliations'));
             DB::table('wallet_opening_reconciliations')->delete();
 
