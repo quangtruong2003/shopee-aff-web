@@ -44,6 +44,7 @@ class FrontendAndAuthTest extends TestCase
             ->assertSee('3 bước nhận hoàn tiền Shopee')
             ->assertSee('Câu hỏi thường gặp')
             ->assertSee('Mở Bot @ShopeeHoanTienBot')
+            ->assertDontSee('Công cụ mua sắm Shopee')
             ->assertDontSee('name="sub_ids[0]"', false);
     }
 
@@ -66,6 +67,9 @@ class FrontendAndAuthTest extends TestCase
         $home = $this->actingAs($member)->get(route('converter.index'));
         $home->assertOk()
             ->assertDontSee('Tóm tắt ví hoàn tiền')
+            ->assertDontSee('3 bước nhận hoàn tiền Shopee')
+            ->assertDontSee('Câu hỏi thường gặp')
+            ->assertDontSee('Công cụ mua sắm Shopee')
             ->assertSee('Link gần đây')
             ->assertSee('62.000đ')
             ->assertSee('Tiền hoàn đang chờ')

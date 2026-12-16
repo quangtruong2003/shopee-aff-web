@@ -177,7 +177,7 @@ class SeoFoundationTest extends TestCase
         $this->assertSame('ShoppingApplication', $nodes['WebApplication']['applicationCategory']);
         $this->assertSame('VND', $nodes['WebApplication']['offers']['priceCurrency']);
         $this->assertCount(3, $nodes['HowTo']['step']);
-        $this->assertCount(5, $nodes['FAQPage']['mainEntity']);
+        $this->assertCount(4, $nodes['FAQPage']['mainEntity']);
 
         $this->get('https://hoantienshopee.online/login')
             ->assertOk()

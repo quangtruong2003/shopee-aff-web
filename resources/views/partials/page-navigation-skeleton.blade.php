@@ -24,22 +24,22 @@
     <div data-page-skeleton class="page-loading-shell">
         @foreach(config('seo.voucher_categories') as $slug => $topic)<span hidden data-shell-voucher-topic="{{ $slug }}" data-title="{{ $topic['title'] }}" data-guide="{{ $topic['guide'] }}" data-category="{{ $topic['category'] }}"></span>@endforeach
         <p class="sr-only" role="status">Đang tải nội dung trang…</p>
-        <div data-page-variant="converter" class="sp-converter-page">
+        <div data-page-variant="converter" class="sp-converter-page sp-converter-page--home">
             <header class="sp-conv-hero">
                 <div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $setting->effectiveHomeHeroTitle() }}</p><p class="sp-conv-subtitle">{{ $setting->effectiveHomeHeroSubtitle() }}</p></div>
             </header>
             <section class="sp-conv-card"><div class="converter-surface">
-                <div class="commerce-form sp-conv-form">@include('partials.converter-stepper', ['currentStep' => 1])<div class="sp-input-block">
-                    <div class="converter-field-head"><span class="sp-input-label"><x-ui-icon name="link" /> Link sản phẩm</span><div class="sp-input-tools"><button type="button" class="sp-tool-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán link</button></div></div>
-                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee tại đây…"></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
-                    <div class="sp-hint-row"><p class="field-hint">Hỗ trợ link sản phẩm và link chia sẻ từ ứng dụng Shopee.</p></div>
+                <div class="commerce-form sp-conv-form"><div class="sp-input-block">
+                    <span class="sr-only">Link sản phẩm</span>
+                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee tại đây…"><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                 </div>@if($authUser?->is_admin || ! $shellAffiliateLocked)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
-                @guest<p class="converter-account-note"><x-ui-icon name="info" /><span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</span></p>@endguest</div>
+                @guest<p class="converter-account-note"><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</p>@endguest</div>
             </div></section>
             @auth
                 <section class="converter-member"><section class="sp-panel-card member-links"><div class="sp-panel-head"><h2 class="section-title">Link gần đây</h2><button class="btn btn-ghost btn-sm" disabled><x-ui-icon name="refresh" /> Làm mới</button></div><x-shimmer-rows variant="compact" :rows="5" /></section></section>
+            @else
+                @include('partials.converter-guide-sections', ['converterSettings' => $setting])
             @endauth
-            @include('partials.converter-guide-sections', ['converterSettings' => $setting])
         </div>
         @foreach(['check-price' => ['Check giá Shopee', 'Dán link sản phẩm để tra cứu giá ghi nhận mới nhất trước khi mua.', 'Check giá'], 'check-cashback' => ['Check hoàn tiền Shopee', 'Dán link sản phẩm để xem số tiền hoàn dự kiến trước khi mua.', 'Check hoàn tiền']] as $lookupKind => [$lookupTitle, $lookupSub, $lookupBtn])
             <div data-page-variant="{{ $lookupKind }}" class="sp-converter-page">
