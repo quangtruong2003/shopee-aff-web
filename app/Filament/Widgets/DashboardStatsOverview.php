@@ -8,17 +8,25 @@ use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\Withdrawal;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Contracts\View\View;
 
 class DashboardStatsOverview extends StatsOverviewWidget
 {
-    protected static ?bool $isLazyLoaded = false;
+    protected static ?bool $isLazyLoaded = true;
 
     protected int|array|null $columns = ['default' => 2, 'lg' => 4];
 
     protected ?string $pollingInterval = '60s';
+
+    #[Unexposed]
+    public function placeholder(): View
+    {
+        return view('filament.widgets.dashboard-stats-placeholder', $this->getPlaceholderData());
+    }
 
     protected function getStats(): array
     {
@@ -37,19 +45,23 @@ class DashboardStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
                 ->description('Mở danh sách chờ xử lý')
                 ->color($withdrawals->total ? 'warning' : 'gray')
-                ->url($pendingUrl),
+                ->url($pendingUrl)
+                ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Đang tạm giữ', $money($withdrawals->amount))
                 ->icon(Heroicon::OutlinedLockClosed)
                 ->description('Tiền đã giữ cho lệnh rút đang chờ')
-                ->url($pendingUrl),
+                ->url($pendingUrl)
+                ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Tiền hoàn chờ đối soát', $money($cashback->amount))
                 ->icon(Heroicon::OutlinedArrowsRightLeft)
                 ->description((int) $cashback->total.' đơn chờ duyệt hoặc cộng ví')
-                ->url(CashbackOrderResource::getUrl('index')),
+                ->url(CashbackOrderResource::getUrl('index'))
+                ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Số dư khả dụng của khách', $money($available))
                 ->icon(Heroicon::OutlinedWallet)
                 ->description('Tổng số dư ví khả dụng hiện tại')
-                ->url(UserResource::getUrl('index')),
+                ->url(UserResource::getUrl('index'))
+                ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
         ];
     }
 }

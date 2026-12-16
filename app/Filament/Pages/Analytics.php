@@ -40,6 +40,9 @@ class Analytics extends Page
     #[Locked]
     public ?int $activePreset = 7;
 
+    #[Locked]
+    public bool $readyToLoad = false;
+
     public function getSubheading(): ?string
     {
         return 'Theo dõi lượt xem công khai, lượt tạo/mở link affiliate, đăng ký mới và tiền hoàn cộng ví theo khoảng thời gian.';
@@ -60,17 +63,21 @@ class Analytics extends Page
 
     public function mount(): void
     {
-        $this->preset(7);
+        $this->initializePresetRange(7);
+    }
+
+    public function loadAnalytics(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->readyToLoad = true;
     }
 
     public function preset(int $days): void
     {
         abort_unless(static::canAccess(), 403);
         abort_unless(in_array($days, [1, 7, 30, 90], true), 422);
-        $today = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
-        $this->fromDate = $today->subDays($days - 1)->toDateString();
-        $this->toDate = $today->toDateString();
-        $this->activePreset = $days;
+        $this->initializePresetRange($days);
         $this->applyRange(keepPreset: true);
     }
 
@@ -88,21 +95,36 @@ class Analytics extends Page
         if (! $keepPreset) {
             $this->activePreset = null;
         }
+        $this->readyToLoad = true;
     }
 
     protected function getViewData(): array
     {
         abort_unless(static::canAccess(), 403);
-        $from = CarbonImmutable::parse($this->appliedFrom, 'Asia/Ho_Chi_Minh');
-        $to = CarbonImmutable::parse($this->appliedTo, 'Asia/Ho_Chi_Minh');
-        $length = (int) $from->diffInDays($to) + 1;
-        $analytics = app(InternalAnalyticsService::class);
         $setting = AppSetting::current();
         $enabled = method_exists($setting, 'isInternalAnalyticsEnabled')
             ? $setting->isInternalAnalyticsEnabled()
             : (bool) config('internal-analytics.enabled');
 
+        if (! $this->readyToLoad) {
+            return [
+                'readyToLoad' => false,
+                'report' => null,
+                'previous' => null,
+                'labels' => InternalAnalyticsService::LABELS,
+                'archive' => collect(),
+                'enabled' => $enabled,
+                'settingsUrl' => ManageSettings::getUrl(['section' => 'analytics']),
+            ];
+        }
+
+        $from = CarbonImmutable::parse($this->appliedFrom, 'Asia/Ho_Chi_Minh');
+        $to = CarbonImmutable::parse($this->appliedTo, 'Asia/Ho_Chi_Minh');
+        $length = (int) $from->diffInDays($to) + 1;
+        $analytics = app(InternalAnalyticsService::class);
+
         return [
+            'readyToLoad' => true,
             'report' => $analytics->report($from, $to),
             'previous' => $analytics->report($from->subDays($length), $from->subDay()),
             'labels' => InternalAnalyticsService::LABELS,
@@ -115,6 +137,7 @@ class Analytics extends Page
     public function export(): StreamedResponse
     {
         abort_unless(static::canAccess(), 403);
+        $this->readyToLoad = true;
         $data = $this->getViewData();
 
         return response()->streamDownload(function () use ($data): void {
@@ -136,5 +159,15 @@ class Analytics extends Page
             }
             fclose($stream);
         }, 'analytics-'.$this->appliedFrom.'-'.$this->appliedTo.'.csv', ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function initializePresetRange(int $days): void
+    {
+        $today = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
+        $this->fromDate = $today->subDays($days - 1)->toDateString();
+        $this->toDate = $today->toDateString();
+        $this->appliedFrom = $this->fromDate;
+        $this->appliedTo = $this->toDate;
+        $this->activePreset = $days;
     }
 }

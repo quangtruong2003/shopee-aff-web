@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
 
@@ -46,9 +47,19 @@ class SeoCenter extends Page
 
     public string $activeTab = 'overview';
 
+    #[Locked]
+    public bool $readyToLoad = false;
+
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;
+    }
+
+    public function loadSeoCenter(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->readyToLoad = true;
     }
 
     public function getSubheading(): ?string
@@ -70,6 +81,7 @@ class SeoCenter extends Page
 
         if (in_array($tab, ['overview', 'google', 'audit', 'content'], true)) {
             $this->activeTab = $tab;
+            $this->readyToLoad = true;
         }
     }
 
@@ -209,63 +221,123 @@ class SeoCenter extends Page
 
     protected function getViewData(): array
     {
-        $seo = app(SeoManager::class);
-        $googleReporting = app(GoogleSeoReporting::class);
         $settings = AppSetting::current();
 
-        $googleVerification = method_exists($settings, 'effectiveSeoGoogleVerification')
-            ? $settings->effectiveSeoGoogleVerification()
-            : config('seo.google_verification');
-        $bingVerification = method_exists($settings, 'effectiveSeoBingVerification')
-            ? $settings->effectiveSeoBingVerification()
-            : config('seo.bing_verification');
-        $ga4Enabled = method_exists($settings, 'isGa4Enabled')
-            ? $settings->isGa4Enabled()
-            : (bool) config('seo.ga4_enabled');
-        $ga4MeasurementId = method_exists($settings, 'effectiveGa4MeasurementId')
-            ? $settings->effectiveGa4MeasurementId()
-            : (string) config('seo.ga4_measurement_id');
-        $productSyncEnabled = method_exists($settings, 'isSeoProductSyncEnabled')
-            ? $settings->isSeoProductSyncEnabled()
-            : (bool) config('seo.product_sync_enabled');
-        $productSyncLimit = method_exists($settings, 'effectiveSeoProductSyncLimit')
-            ? $settings->effectiveSeoProductSyncLimit()
-            : max(1, min(10, (int) config('seo.product_sync_limit', 5)));
-        $productSyncHours = method_exists($settings, 'effectiveSeoProductSyncIntervalHours')
-            ? $settings->effectiveSeoProductSyncIntervalHours()
-            : (int) config('seo.product_sync_interval_hours', 6);
-
-        return [
+        $baseData = [
+            'readyToLoad' => $this->readyToLoad,
             'openRouterModel' => $settings->seo_openrouter_model,
-            'urls' => $urls = $seo->sitemapUrls(),
-            'healthReport' => app(SeoHealthMonitor::class)->report(),
-            'opportunities' => app(SeoGrowthPlanner::class)->opportunities(),
-            'priorityKeywords' => app(SeoGrowthPlanner::class)->priorityKeywords(),
-            'searchInsights' => app(SeoSearchInsights::class)->report(),
-            'editorialQueue' => app(SeoGrowthPlanner::class)->editorialQueue(),
-            'googleReports' => ['gsc' => $googleReporting->report('gsc'), 'ga4' => $googleReporting->report('ga4')],
-            'keywordClusters' => config('seo-keywords', []),
-            'keywordCount' => collect(config('seo-keywords', []))->sum(fn (array $cluster): int => count($cluster['terms'])),
-            'productCandidates' => ProductSeoSnapshot::query()->count(),
-            'pendingCandidates' => DB::table('product_seo_candidates')->count(),
-            'keywordResearchCount' => collect(config('seo-keywords', []))->sum(fn (array $cluster): int => $cluster['research_count'] ?? 0),
-            'productSyncLimit' => $productSyncLimit,
-            'productSyncHours' => $productSyncHours,
-            'articles' => Article::query()->publiclyVisible()->count(),
-            'drafts' => Article::query()->whereIn('status', ['draft', 'in_review'])->count(),
-            'products' => count(array_filter($urls, fn (string $url): bool => str_starts_with($url, $seo->origin().'/lich-su-gia-shopee/'))),
-            'overrides' => SeoMetadata::query()->count(),
-            'redirects' => SeoRedirect::query()->count(),
             'seoSettingsUrl' => ManageSettings::getUrl(['section' => 'seo']),
             'analyticsSettingsUrl' => ManageSettings::getUrl(['section' => 'analytics']),
             'aiSettingsUrl' => ManageSettings::getUrl(['section' => 'ai']),
-            'integrations' => [
-                'Thẻ xác minh Google Search Console' => filled($googleVerification),
-                'Bing Webmaster Tools' => filled($bingVerification),
-                'GA4' => $ga4Enabled && preg_match('/^G-[A-Z0-9]{4,20}$/D', (string) $ga4MeasurementId) === 1,
-                'IndexNow' => $seo->indexNowKey() !== null,
-                'Đồng bộ lịch sử giá' => $productSyncEnabled,
+            'urls' => [],
+            'healthReport' => null,
+            'opportunities' => ['period' => null, 'status' => 'pending', 'rows' => []],
+            'priorityKeywords' => [],
+            'searchInsights' => ['source' => 'manual', 'data' => null, 'overlaps' => []],
+            'editorialQueue' => ['drafts' => collect(), 'review' => collect()],
+            'googleReports' => [
+                'gsc' => ['status' => 'pending', 'data' => null],
+                'ga4' => ['status' => 'pending', 'data' => null],
             ],
+            'keywordClusters' => [],
+            'keywordCount' => 0,
+            'productCandidates' => 0,
+            'pendingCandidates' => 0,
+            'keywordResearchCount' => 0,
+            'productSyncLimit' => 0,
+            'productSyncHours' => 0,
+            'articles' => 0,
+            'drafts' => 0,
+            'products' => 0,
+            'overrides' => 0,
+            'redirects' => 0,
+            'integrations' => [],
+        ];
+
+        if (! $this->readyToLoad) {
+            return $baseData;
+        }
+
+        if ($this->activeTab === 'overview') {
+            $seo = app(SeoManager::class);
+            $urls = $seo->sitemapUrls();
+
+            $googleVerification = method_exists($settings, 'effectiveSeoGoogleVerification')
+                ? $settings->effectiveSeoGoogleVerification()
+                : config('seo.google_verification');
+            $bingVerification = method_exists($settings, 'effectiveSeoBingVerification')
+                ? $settings->effectiveSeoBingVerification()
+                : config('seo.bing_verification');
+            $ga4Enabled = method_exists($settings, 'isGa4Enabled')
+                ? $settings->isGa4Enabled()
+                : (bool) config('seo.ga4_enabled');
+            $ga4MeasurementId = method_exists($settings, 'effectiveGa4MeasurementId')
+                ? $settings->effectiveGa4MeasurementId()
+                : (string) config('seo.ga4_measurement_id');
+            $productSyncEnabled = method_exists($settings, 'isSeoProductSyncEnabled')
+                ? $settings->isSeoProductSyncEnabled()
+                : (bool) config('seo.product_sync_enabled');
+
+            return [
+                ...$baseData,
+                'urls' => $urls,
+                'articles' => Article::query()->publiclyVisible()->count(),
+                'drafts' => Article::query()->whereIn('status', ['draft', 'in_review'])->count(),
+                'products' => count(array_filter($urls, fn (string $url): bool => str_starts_with($url, $seo->origin().'/lich-su-gia-shopee/'))),
+                'overrides' => SeoMetadata::query()->count(),
+                'redirects' => SeoRedirect::query()->count(),
+                'integrations' => [
+                    'Thẻ xác minh Google Search Console' => filled($googleVerification),
+                    'Bing Webmaster Tools' => filled($bingVerification),
+                    'GA4' => $ga4Enabled && preg_match('/^G-[A-Z0-9]{4,20}$/D', (string) $ga4MeasurementId) === 1,
+                    'IndexNow' => $seo->indexNowKey() !== null,
+                    'Đồng bộ lịch sử giá' => $productSyncEnabled,
+                ],
+            ];
+        }
+
+        if ($this->activeTab === 'google') {
+            $googleReporting = app(GoogleSeoReporting::class);
+
+            return [
+                ...$baseData,
+                'opportunities' => app(SeoGrowthPlanner::class)->opportunities(),
+                'searchInsights' => app(SeoSearchInsights::class)->report(),
+                'googleReports' => ['gsc' => $googleReporting->report('gsc'), 'ga4' => $googleReporting->report('ga4')],
+            ];
+        }
+
+        if ($this->activeTab === 'audit') {
+            $seo = app(SeoManager::class);
+            $urls = $seo->sitemapUrls();
+            $productSyncLimit = method_exists($settings, 'effectiveSeoProductSyncLimit')
+                ? $settings->effectiveSeoProductSyncLimit()
+                : max(1, min(10, (int) config('seo.product_sync_limit', 5)));
+            $productSyncHours = method_exists($settings, 'effectiveSeoProductSyncIntervalHours')
+                ? $settings->effectiveSeoProductSyncIntervalHours()
+                : (int) config('seo.product_sync_interval_hours', 6);
+
+            return [
+                ...$baseData,
+                'urls' => $urls,
+                'healthReport' => app(SeoHealthMonitor::class)->report(),
+                'productCandidates' => ProductSeoSnapshot::query()->count(),
+                'pendingCandidates' => DB::table('product_seo_candidates')->count(),
+                'productSyncLimit' => $productSyncLimit,
+                'productSyncHours' => $productSyncHours,
+                'products' => count(array_filter($urls, fn (string $url): bool => str_starts_with($url, $seo->origin().'/lich-su-gia-shopee/'))),
+            ];
+        }
+
+        $keywordClusters = config('seo-keywords', []);
+
+        return [
+            ...$baseData,
+            'priorityKeywords' => app(SeoGrowthPlanner::class)->priorityKeywords(),
+            'editorialQueue' => app(SeoGrowthPlanner::class)->editorialQueue(),
+            'keywordClusters' => $keywordClusters,
+            'keywordCount' => collect($keywordClusters)->sum(fn (array $cluster): int => count($cluster['terms'])),
+            'keywordResearchCount' => collect($keywordClusters)->sum(fn (array $cluster): int => $cluster['research_count'] ?? 0),
         ];
     }
 

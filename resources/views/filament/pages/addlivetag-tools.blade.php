@@ -49,6 +49,36 @@
                 </button>
             </div>
 
+            <div
+                wire:loading.delay.short.block
+                wire:target="setTab,runMarketSearch,runLiveCartSuggest,runBatchLookup,retryBatchPending"
+                class="admin-shimmer--card admin-inline-skel admin-skel-region"
+                role="status"
+                aria-busy="true"
+                aria-label="Đang tải dữ liệu công cụ AddLiveTag"
+            >
+                <span class="fi-sr-only">Đang tổng hợp dữ liệu sản phẩm AddLiveTag…</span>
+                <div class="admin-shimmer" style="width: 15rem; height: 1.05rem;"></div>
+                <div class="admin-inline-skel__kpis">
+                    @for ($i = 0; $i < 4; $i++)
+                        <div class="admin-inline-skel__kpi">
+                            <div class="admin-shimmer" style="width: 60%; height: 0.75rem;"></div>
+                            <div class="admin-shimmer" style="width: 70%; height: 1.4rem;"></div>
+                        </div>
+                    @endfor
+                </div>
+                <div class="admin-inline-skel__rows" aria-hidden="true">
+                    @for ($r = 0; $r < 5; $r++)
+                        <div class="admin-inline-skel__row">
+                            <div class="admin-shimmer" style="width: 84%; height: 0.9rem;"></div>
+                            <div class="admin-shimmer" style="width: 64%; height: 0.88rem;"></div>
+                            <div class="admin-shimmer admin-shimmer--pill" style="width: 4.5rem; height: 1.3rem;"></div>
+                            <div class="admin-shimmer" style="width: 68%; height: 0.88rem;"></div>
+                        </div>
+                    @endfor
+                </div>
+            </div>
+
             {{-- TAB 1: MARKET SEARCH --}}
             @if ($activeTab === 'market')
                 <x-filament::section heading="Phân tích thị trường Shopee theo từ khóa" description="Tổng hợp doanh thu, mức độ tập trung cạnh tranh (chỉ số HHI — càng thấp càng dễ tham gia), điểm đại dương xanh (0–100) và danh sách sản phẩm nổi bật.">

@@ -1347,25 +1347,110 @@ test('product catalog automatically loads subsequent pages near the end and retr
     await expect(root.locator('[data-deals-more]')).toHaveCount(0);
 });
 
-test('page entrance fades immediately and respects reduced motion', async ({ page }) => {
+test('page entrance shows instant 0ms skeleton on click, holds >=180ms with 150ms cross-fade and respects reduced motion', async ({ page }) => {
     await page.goto('/');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    const entrance = await page.evaluate(() => {
-        document.querySelector('.desktop-nav a[href*="san-deal-shopee"]').click();
-        const main = document.getElementById('main-content');
-        const animation = main.getAnimations()[0];
-        return { busy: main.getAttribute('aria-busy'), keyframes: animation?.effect.getKeyframes().map(frame => Number(frame.opacity)), duration: animation?.effect.getTiming().duration };
-    });
-    expect(entrance).toEqual({ busy: 'true', keyframes: [0.04, 0.35, 1], duration: 440 });
-    await expect(page.locator('[data-deals-root]')).toBeVisible();
+
+    // 1. Instant 0ms skeleton on click + >=180ms minimum hold even for fast (<20ms) server response + 150ms cross-fade.
+    const fastBody = await (await page.request.get('/gioi-thieu')).text();
+    const fastUrl = new URL('/gioi-thieu', page.url()).href;
+    await page.route(fastUrl, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fastBody }));
+    try {
+        await page.evaluate(() => {
+            const main = document.getElementById('main-content');
+            window.__instantNavTrace = {
+                immediateBusy: null,
+                immediateVariant: null,
+                entrance: null,
+                shownAt: null,
+                clearedAt: null,
+                reveal: null,
+            };
+            window.__instantNavObserver = new window.MutationObserver(() => {
+                if (main.getAttribute('aria-busy') === null && !main.querySelector('[data-page-skeleton]') && window.__instantNavTrace.clearedAt === null) {
+                    window.__instantNavTrace.clearedAt = performance.now();
+                    const anim = main.getAnimations()[0];
+                    if (anim) {
+                        window.__instantNavTrace.reveal = {
+                            keyframes: anim.effect.getKeyframes().map((frame) => Number(frame.opacity)),
+                            duration: anim.effect.getTiming().duration,
+                        };
+                    }
+                }
+            });
+            window.__instantNavObserver.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+            document.querySelector('.site-footer a[href$="/gioi-thieu"]').click();
+            window.__instantNavTrace.shownAt = performance.now();
+            window.__instantNavTrace.immediateBusy = main.getAttribute('aria-busy');
+            window.__instantNavTrace.immediateVariant = main.querySelector('[data-page-skeleton]')?.dataset.pageSkeleton ?? null;
+            const entranceAnim = main.getAnimations()[0];
+            if (entranceAnim) {
+                window.__instantNavTrace.entrance = {
+                    keyframes: entranceAnim.effect.getKeyframes().map((frame) => Number(frame.opacity)),
+                    duration: entranceAnim.effect.getTiming().duration,
+                };
+            }
+        });
+        await expect(page).toHaveURL(/\/gioi-thieu$/);
+        await expect(page.locator('#hoat-dong')).toBeVisible();
+        await expect(page.locator('main [data-page-skeleton]')).toHaveCount(0);
+        const fastTrace = await page.evaluate(() => {
+            window.__instantNavObserver?.disconnect();
+            return window.__instantNavTrace;
+        });
+        expect(fastTrace.immediateBusy).toBe('true');
+        expect(fastTrace.immediateVariant).toBe('about');
+        expect(fastTrace.entrance).toEqual({ keyframes: [0, 1], duration: 150 });
+        expect(fastTrace.clearedAt - fastTrace.shownAt).toBeGreaterThanOrEqual(165);
+        expect(fastTrace.reveal).toEqual({ keyframes: [0, 1], duration: 150 });
+    } finally {
+        await page.unroute(fastUrl);
+    }
+
+    // 2. Slow (>250ms) navigation: displays destination skeleton immediately at 0ms and swaps cleanly on response.
+    const slowUrl = new URL('/san-deal-shopee', page.url()).href;
+    let releaseSlow;
+    const slowGate = new Promise((resolve) => { releaseSlow = resolve; });
+    const slowHandler = async (route) => {
+        await slowGate;
+        await route.continue().catch(() => {});
+    };
+    await page.route(slowUrl, slowHandler);
+    try {
+        await chooseNavigation(page, 'Săn deal');
+        await expect(page.locator('main [data-page-skeleton="deals"]')).toBeVisible();
+        await expect(page.locator('#main-content')).toHaveAttribute('aria-busy', 'true');
+        releaseSlow();
+        await expect(page.locator('[data-deals-root]')).toBeVisible();
+        await expect(page.locator('main [data-page-skeleton]')).toHaveCount(0);
+    } finally {
+        releaseSlow();
+        await page.unroute(slowUrl, slowHandler);
+    }
+
+    // 3. Reduced motion: shows instant 0ms skeleton with aria-busy="true" and zero animations.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const reduced = await page.evaluate(() => {
-        document.querySelector('.desktop-nav a[href*="ma-giam-gia-shopee"]').click();
         const main = document.getElementById('main-content');
-        return { busy: main.getAttribute('aria-busy'), animations: main.getAnimations().length };
+        window.__reducedAnimations = 0;
+        window.__reducedObserver = new window.MutationObserver(() => {
+            window.__reducedAnimations = Math.max(window.__reducedAnimations, main.getAnimations().length);
+        });
+        window.__reducedObserver.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+        document.querySelector('.desktop-nav a[href*="ma-giam-gia-shopee"], #site-menu a[href*="ma-giam-gia-shopee"]').click();
+        return {
+            busy: main.getAttribute('aria-busy'),
+            variant: main.querySelector('[data-page-skeleton]')?.dataset.pageSkeleton ?? null,
+            animations: main.getAnimations().length,
+        };
     });
-    expect(reduced).toEqual({ busy: 'true', animations: 0 });
+    expect(reduced).toEqual({ busy: 'true', variant: 'vouchers', animations: 0 });
     await expect(page.locator('[data-voucher-root]')).toBeVisible();
+    const peakReducedAnimations = await page.evaluate(() => {
+        window.__reducedObserver?.disconnect();
+        return window.__reducedAnimations;
+    });
+    expect(peakReducedAnimations).toBe(0);
 });
 
 test('deal preview, load more and restoration preserve product state', async ({ page }) => {
@@ -1730,4 +1815,151 @@ test('customer navigation audit follows actual links and captures stable destina
         await verify(path,selector);
     }
     expect(errors).toEqual([]);
+});
+
+test('supports SPA navigation and bespoke skeletons on all 4 customer account sub-routes', async ({ page }, testInfo) => {
+    // Guests navigating to protected sub-routes must see the login shell, never private skeletons.
+    await page.goto('/');
+    const guestWithdrawUrl = new URL('/wallet/withdraw', page.url()).href;
+    let releaseGuest;
+    const guestGate = new Promise((resolve) => { releaseGuest = resolve; });
+    const guestHandler = async (route) => { await guestGate; await route.continue().catch(() => {}); };
+    await page.route(guestWithdrawUrl, guestHandler);
+    try {
+        const started = page.waitForRequest(guestWithdrawUrl);
+        await page.evaluate(() => {
+            const link = document.createElement('a');
+            link.href = '/wallet/withdraw';
+            link.textContent = 'Rút tiền';
+            document.getElementById('main-content').append(link);
+            link.click();
+        });
+        await started;
+        await expect(page.locator('main [data-page-skeleton="login"]')).toBeVisible();
+        await expect(page.locator('main [data-page-skeleton="wallet-withdraw"]')).toHaveCount(0);
+        releaseGuest();
+        await expect(page).toHaveURL(/\/login$/);
+    } finally {
+        releaseGuest();
+        await page.unroute(guestWithdrawUrl, guestHandler);
+    }
+
+    // Authenticated member: test all 4 customer account sub-routes via SPA (order-independent).
+    await page.context().clearCookies();
+    await signIn(page, testInfo.project.name);
+    await page.goto('/wallet');
+    await page.evaluate(() => { window.subRouteMarker = true; });
+    const withdrawUrl = new URL('/wallet/withdraw', page.url()).href;
+    let releaseWithdraw;
+    const withdrawGate = new Promise((resolve) => { releaseWithdraw = resolve; });
+    const withdrawHandler = async (route) => { await withdrawGate; await route.continue().catch(() => {}); };
+    await page.route(withdrawUrl, withdrawHandler);
+    try {
+        const started = page.waitForRequest(withdrawUrl);
+        await page.locator('[data-wallet-root]').getByRole('link', { name: 'Rút tiền', exact: true }).click();
+        await started;
+        const shell = page.locator('main [data-page-skeleton="wallet-withdraw"]');
+        await expect(shell).toBeVisible();
+        await expect(page.locator('#main-content')).toHaveAttribute('aria-busy', 'true');
+        releaseWithdraw();
+        await expect(shell).toHaveCount(0);
+        await expect(page).toHaveURL(/\/wallet\/withdraw$/);
+        await expect(page.locator('[data-withdrawal]')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Tóm tắt lệnh rút' })).toBeVisible();
+        expect(await page.evaluate(() => window.subRouteMarker)).toBe(true);
+    } finally {
+        releaseWithdraw();
+        await page.unroute(withdrawUrl, withdrawHandler);
+    }
+
+    await chooseNavigation(page, 'Đơn hàng');
+    await expect(page.locator('.sp-orders-board')).toBeVisible();
+    expect(await page.evaluate(() => window.subRouteMarker)).toBe(true);
+
+    const orderDetailUrl = new URL('/orders/detail?order_id=ORD-001', page.url()).href;
+    let releaseOrder;
+    const orderGate = new Promise((resolve) => { releaseOrder = resolve; });
+    const orderHandler = async (route) => { await orderGate; await route.continue().catch(() => {}); };
+    await page.route(orderDetailUrl, orderHandler);
+    try {
+        const started = page.waitForRequest(orderDetailUrl);
+        await page.evaluate((href) => {
+            const link = document.createElement('a');
+            link.href = href;
+            link.textContent = 'Chi tiết đơn ORD-001';
+            document.getElementById('main-content').append(link);
+            link.click();
+        }, orderDetailUrl);
+        await started;
+        const shell = page.locator('main [data-page-skeleton="order-detail"]');
+        await expect(shell).toBeVisible();
+        await expect(page.locator('#main-content')).toHaveAttribute('aria-busy', 'true');
+        releaseOrder();
+        await expect(shell).toHaveCount(0);
+        await expect(page).toHaveURL(/\/orders\/detail\?order_id=ORD-001$/);
+        await expect(page.locator('main .order-detail-content')).toContainText('#ORD-001');
+        await expect(page.locator('main .order-detail-item')).toHaveCount(2);
+        expect(await page.evaluate(() => window.subRouteMarker)).toBe(true);
+    } finally {
+        releaseOrder();
+        await page.unroute(orderDetailUrl, orderHandler);
+    }
+
+    // Test /wallet/withdrawals/{id} and /wallet/transactions/{id} bespoke skeletons & partial-fragment SPA shell.
+    const detailCases = [
+        {
+            path: '/wallet/withdrawals/991',
+            variant: 'wallet-withdrawal-detail',
+            body: '<div class="wallet-detail-content order-detail-content" data-detail-heading="Chi tiết yêu cầu rút tiền"><div class="order-detail-id"><div><p class="field-hint">Mã lệnh rút</p><strong>WD-TEST-991</strong></div></div><dl class="order-detail-values"><div><dt>Số tài khoản</dt><dd><span class="wallet-account-reveal"><span data-wallet-masked>•••• 1234</span><span data-wallet-unmasked hidden>123400001234</span><button type="button" class="btn btn-ghost btn-sm" data-wallet-reveal aria-expanded="false">Hiện</button></span></dd></div></dl></div>',
+            expectedText: 'WD-TEST-991',
+            checkReveal: true,
+        },
+        {
+            path: '/wallet/transactions/992',
+            variant: 'wallet-transaction-detail',
+            body: '<div class="wallet-detail-content order-detail-content" data-detail-heading="Chi tiết giao dịch"><div><h3 class="section-title">Cộng tiền hoàn</h3><p class="field-hint">ORD-001</p></div><section class="order-detail-item"><h3>Ví khả dụng</h3><dl class="order-detail-values"><div><dt>Số tiền</dt><dd class="order-positive">+14.000đ</dd></div></dl></section></div>',
+            expectedText: 'Cộng tiền hoàn',
+            checkReveal: false,
+        },
+    ];
+
+    for (const item of detailCases) {
+        const url = new URL(item.path, page.url()).href;
+        let release;
+        const gate = new Promise((resolve) => { release = resolve; });
+        const handler = async (route) => {
+            await gate;
+            await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: item.body });
+        };
+        await page.route(url, handler);
+        try {
+            const started = page.waitForRequest(url);
+            await page.evaluate((href) => {
+                const link = document.createElement('a');
+                link.href = href;
+                link.textContent = 'Mở chi tiết';
+                document.getElementById('main-content').append(link);
+                link.click();
+            }, item.path);
+            await started;
+            const shell = page.locator('main [data-page-skeleton="' + item.variant + '"]');
+            await expect(shell).toBeVisible();
+            await expect(page.locator('#main-content')).toHaveAttribute('aria-busy', 'true');
+            release();
+            await expect(shell).toHaveCount(0);
+            await expect(page).toHaveURL(new RegExp(item.path.replaceAll('/', '\\/') + '$'));
+            await expect(page.locator('main [data-wallet-detail-page]')).toContainText(item.expectedText);
+            await expect(page.locator('main h1')).toBeVisible();
+            expect(await page.evaluate(() => window.subRouteMarker)).toBe(true);
+            if (item.checkReveal) {
+                const revealBtn = page.locator('main [data-wallet-reveal]');
+                await revealBtn.click();
+                await expect(page.locator('main [data-wallet-unmasked]')).toBeVisible();
+                await expect(revealBtn).toHaveAttribute('aria-expanded', 'true');
+            }
+        } finally {
+            release();
+            await page.unroute(url, handler);
+        }
+    }
 });

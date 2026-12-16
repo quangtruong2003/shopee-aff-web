@@ -3,11 +3,37 @@ import { initInternalAnalytics, syncInternalAnalytics } from './internal-analyti
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-const shimmerDelay = 140;
+const PAGE_SKELETON_DELAY_MS = 0;
+const SKELETON_MIN_SHOW_MS = 180;
+const SKELETON_FADE_MS = 150;
+const shimmerDelay = PAGE_SKELETON_DELAY_MS;
+
+function waitMinSkeleton(shownAt, signal) {
+    if (shownAt === null) return Promise.resolve();
+    const remaining = Math.max(0, SKELETON_MIN_SHOW_MS - (performance.now() - shownAt));
+    if (remaining <= 0 || signal?.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+        const onAbort = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, remaining);
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
+function cloneVariantDetail(variant, selector) {
+    const node = document.getElementById('page-navigation-template')?.content
+        .querySelector(`[data-page-variant="${variant}"] ${selector}`);
+    return node ? node.cloneNode(true) : null;
+}
 
 function reveal(element) {
     if (!reducedMotion.matches) {
-        element.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160, easing: 'ease-out' });
+        element.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: SKELETON_FADE_MS, easing: 'ease-out' });
     }
 }
 
@@ -546,12 +572,12 @@ export async function loadAjaxContainer(name, url, options = {}) {
     feedback.append(status);
     (['orders','wallet'].includes(name) ? content : (stage ?? content)).before(feedback);
     content.setAttribute('aria-busy', 'true');
-    const shimmerTimer = name !== 'deals' && skeleton && setTimeout(() => {
-        if (ajaxControllers.get(name) === controller) {
-            for (const el of allSkeletons) el.hidden = el !== skeleton;
-            stage.setAttribute('data-loading', '');
-        }
-    }, shimmerDelay);
+    let skeletonShownAt = null;
+    if (name !== 'deals' && skeleton) {
+        for (const el of allSkeletons) el.hidden = el !== skeleton;
+        stage.setAttribute('data-loading', '');
+        skeletonShownAt = performance.now();
+    }
     NavProgress.start();
 
     try {
@@ -601,6 +627,9 @@ export async function loadAjaxContainer(name, url, options = {}) {
             : await response.text();
         if (ajaxControllers.get(name) !== controller) return false;
         if (typeof data !== 'string') throw new Error('Invalid partial response');
+
+        await waitMinSkeleton(skeletonShownAt, controller.signal);
+        if (ajaxControllers.get(name) !== controller || controller.signal.aborted) return false;
 
         const activeInside = content.contains(document.activeElement) ? document.activeElement : null;
         const focusSelector = activeInside?.id
@@ -683,7 +712,6 @@ export async function loadAjaxContainer(name, url, options = {}) {
         feedback.append(retry);
         return false;
     } finally {
-        clearTimeout(shimmerTimer);
         if (ajaxControllers.get(name) === controller) {
             ajaxControllers.delete(name);
             content.removeAttribute('aria-busy');
@@ -897,7 +925,9 @@ const pageRoutes = {
     '/check-gia-shopee': { title: 'Check giá Shopee', type: 'check-price' },
     '/check-hoan-tien-shopee': { title: 'Check hoàn tiền Shopee', type: 'check-cashback' },
     '/orders': { title: 'Đơn hàng', type: 'orders' },
+    '/orders/detail': { title: 'Chi tiết đơn hàng', type: 'order-detail' },
     '/wallet': { title: 'Ví tiền', type: 'wallet' },
+    '/wallet/withdraw': { title: 'Rút tiền về ngân hàng', type: 'wallet-withdraw' },
     '/profile': { title: 'Tài khoản', type: 'profile' },
     '/login': { title: 'Đăng nhập', type: 'login' },
     '/register': { title: 'Tạo tài khoản', type: 'register' },
@@ -928,6 +958,8 @@ function pageRoute(path) {
     if (/^\/lich-su-gia-shopee\/[a-z0-9-]+-[0-9]{5,20}$/.test(path)) return { title: 'Lịch sử giá sản phẩm', type: 'price-detail' };
     if (/^\/ma-giam-gia-shopee\/[a-z0-9-]+$/.test(path)) return { title: 'Voucher Shopee', type: 'voucher-category' };
     if (/^\/quyen-rieng-tu\/yeu-cau\/[0-9a-f-]{36}$/i.test(path)) return { title: 'Theo dõi yêu cầu dữ liệu cá nhân', type: 'privacy-request' };
+    if (/^\/wallet\/withdrawals\/[0-9]+$/.test(path)) return { title: 'Chi tiết lệnh rút tiền', type: 'wallet-withdrawal-detail' };
+    if (/^\/wallet\/transactions\/[0-9]+$/.test(path)) return { title: 'Chi tiết giao dịch ví', type: 'wallet-transaction-detail' };
     return null;
 }
 
@@ -939,7 +971,7 @@ function updatePageNavigation(url) {
     for (const link of document.querySelectorAll('.desktop-nav a, #site-menu a[href]:not(.site-menu-balance)')) {
         const destination = new URL(link.href);
         const path = destination.pathname;
-        const prefixPaths = ['/ma-giam-gia-shopee', '/huong-dan', '/lich-su-gia-shopee'];
+        const prefixPaths = ['/ma-giam-gia-shopee', '/huong-dan', '/lich-su-gia-shopee', '/orders', '/wallet'];
         const active = destination.origin === url.origin && (
             path === url.pathname
             || (prefixPaths.includes(path) && url.pathname.startsWith(path + '/'))
@@ -964,17 +996,15 @@ function promoteShellHeading(root) {
 
 let pageRevealAnimation = null;
 
-function revealPageContent(main, pending = false) {
+function revealPageContent(main) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !main.animate) {
         pageRevealAnimation?.cancel();
         return;
     }
-    // Fast responses share the running entrance animation instead of flashing twice.
-    if (!pending && pageRevealAnimation?.playState === 'running') return;
     pageRevealAnimation?.cancel();
-    pageRevealAnimation = main.animate([{ opacity: 0.04 }, { opacity: 0.35, offset: 0.35 }, { opacity: 1 }], {
-        duration: pending ? 440 : 320,
-        easing: 'cubic-bezier(0.33, 0, 0.25, 1)',
+    pageRevealAnimation = main.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: SKELETON_FADE_MS,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     });
 }
 
@@ -1078,7 +1108,7 @@ function showPageSkeleton(main, target, label = '') {
     }
     main.replaceChildren(shell);
     if (type === 'deals') sizeDealCatalog(shell.querySelector('.deals-page'));
-    revealPageContent(main, true);
+    revealPageContent(main);
     if (type === 'converter') initCashbackGuide();
     main.setAttribute('aria-busy', 'true');
     main.focus({ preventScroll: true });
@@ -1226,6 +1256,7 @@ function initVoucherWorkspace() {
         const backup = oldResults.innerHTML;
         oldResults.setAttribute('aria-busy', 'true');
         const skeleton = loadingTemplate();
+        let skeletonShownAt = null;
         if (more) {
             const grid = oldResults.querySelector('.voucher-grid');
             if (skeleton && grid) for (const item of [...skeleton.children]) { item.dataset.voucherMoreLoading = ''; grid.append(item); }
@@ -1245,6 +1276,7 @@ function initVoucherWorkspace() {
             const meta = oldResults.querySelector('.voucher-result-meta');
             if (meta && skeleton) { oldResults.replaceChildren(meta.cloneNode(true), skeleton); oldResults.querySelector('.voucher-result-meta').innerHTML = '<span><span class="shimmer-soft page-skel-count"></span> ưu đãi phù hợp</span><span>Thông tin cập nhật</span>'; }
             else if (skeleton) oldResults.replaceChildren(skeleton);
+            skeletonShownAt = performance.now();
         }
         try {
             const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'text/html' }, credentials: 'same-origin', cache: 'no-store' });
@@ -1253,6 +1285,8 @@ function initVoucherWorkspace() {
             if (generation !== token || !board.isConnected) return;
             const incoming = next.querySelector('[data-voucher-results]');
             if (!incoming) throw new Error('voucher');
+            await waitMinSkeleton(skeletonShownAt, controller.signal);
+            if (generation !== token || controller.signal.aborted || !board.isConnected) return;
             if (more) {
                 board.querySelectorAll('[data-voucher-more-loading]').forEach(node => node.remove());
                 const grid = oldResults.querySelector('.voucher-grid');
@@ -1443,27 +1477,30 @@ function initOrderWorkspace() {
         if (!dialog.open) dialog.showModal();
         dialog.scrollTop = 0;
         body.replaceChildren();
+        body.setAttribute('aria-busy', 'true');
         const loading = document.createElement('p');
-        loading.className = 'field-hint';
+        loading.className = 'sr-only';
         loading.setAttribute('role', 'status');
         loading.textContent = 'Đang tải chi tiết đơn hàng…';
-        const identity = document.createElement('div');
-        identity.className = 'order-detail-id';
-        const label = document.createElement('strong');
-        label.textContent = '#' + (link.closest('[data-order-id]')?.dataset.orderId || '');
-        identity.append(label);
-        const skeleton = document.createElement('div');
-        skeleton.className = 'order-detail-item';
-        skeleton.setAttribute('aria-hidden', 'true');
-        for (let i = 0; i < 4; i++) {
-            const line = document.createElement('div');
-            line.className = 'shimmer-soft order-skel-line';
-            line.style.width = i === 0 ? '60%' : '90%';
-            skeleton.append(line);
-        }
-        body.append(identity, loading, skeleton);
         const controller = new AbortController();
         request = controller;
+        const skeleton = cloneVariantDetail('order-detail', '.order-detail-content');
+        if (skeleton) {
+            const orderId = link.closest('[data-order-id]')?.dataset.orderId || '';
+            if (orderId) {
+                const idBox = skeleton.querySelector('.order-detail-id > div');
+                if (idBox) {
+                    const code = document.createElement('strong');
+                    code.textContent = '#' + orderId;
+                    idBox.querySelector('.shimmer')?.replaceWith(code);
+                }
+            }
+            body.replaceChildren(loading, skeleton);
+        } else {
+            loading.className = 'field-hint';
+            body.replaceChildren(loading);
+        }
+        const skeletonShownAt = performance.now();
         try {
             const response = await fetch(link.href, { signal:controller.signal, cache:'no-store', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest', Accept:'text/html'} });
             if (!response.ok || response.redirected) throw new Error('detail');
@@ -1471,18 +1508,25 @@ function initOrderWorkspace() {
             template.innerHTML = await response.text();
             const detail = template.content.querySelector('.order-detail-content');
             if (!detail) throw new Error('detail');
-            if (request === controller && dialog.open) body.replaceChildren(detail);
+            await waitMinSkeleton(skeletonShownAt, controller.signal);
+            if (request === controller && !controller.signal.aborted && dialog.open) {
+                body.replaceChildren(detail);
+                reveal(detail);
+            }
         } catch {
             if (request !== controller || controller.signal.aborted) return;
-            skeleton.remove();
+            loading.className = 'field-hint';
             loading.textContent = 'Chưa tải được chi tiết đơn hàng.';
             const retry = document.createElement('button');
             retry.className = 'btn btn-secondary';
             retry.textContent = 'Thử lại';
             retry.addEventListener('click', () => openDetail(link));
-            body.append(retry);
+            body.replaceChildren(loading, retry);
         } finally {
-            if (request === controller) request = null;
+            if (request === controller) {
+                request = null;
+                body.removeAttribute('aria-busy');
+            }
         }
     }
     root.addEventListener('click', event => {
@@ -1596,14 +1640,15 @@ function initProfileWorkspace() {
         for (const stale of region.querySelectorAll('[data-profile-pending]')) stale.remove();
         const controller = new AbortController();
         request=controller;
+        const previous=region.firstElementChild;
         const skeleton=template.content.cloneNode(true);
         const wrap=document.createElement('div');
         wrap.dataset.profilePending='';
         wrap.append(skeleton);configureProfileSkeleton(wrap,target);
-        const previous=region.firstElementChild;
         if(previous) previous.hidden=true;
         region.append(wrap);
         region.setAttribute('aria-busy','true');
+        const skeletonShownAt=performance.now();
         const url=new URL(target);url.searchParams.set('partial','1');
         try {
             const response=await fetch(url,{cache:'no-store',signal:controller.signal,headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}});
@@ -1613,6 +1658,8 @@ function initProfileWorkspace() {
             const next=doc.content.querySelector('.settings-workspace');
             if(request!==controller)return false;
             if(!next)throw new Error('Invalid partial');
+            await waitMinSkeleton(skeletonShownAt,controller.signal);
+            if(request!==controller||controller.signal.aborted)return false;
             region.replaceChildren(next);syncAccountIdentity(next);snapshots=new WeakMap();initForms();initAuthForms(region);
             if(push&&target.href!==location.href)history.pushState(null,'',target);
             current=target.href;
@@ -1811,6 +1858,7 @@ function initProfileWorkspace() {
                 otpCooldownButton = cooldownBtn;
                 region.querySelector('#bank-verification-code')?.focus();
             }
+            saving = false;
             if (!payload.stay) await navigate(new URL(payload.url),{force:true,focus:!!unlinkDialog});
         } catch (error) {
             const message = error instanceof TypeError || error instanceof SyntaxError
@@ -2202,6 +2250,7 @@ function initPageContent() {
     initBankPickers();
     initAccountNameInputs();
     initWalletHistory();
+    initWalletDetailPage();
     initWithdrawalFlow();
     announceGoogleVerification();
     initProfileWorkspace();
@@ -2238,7 +2287,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     // Guests entering a protected area should see the login shell immediately,
     // not a private orders/wallet placeholder. Let Laravel preserve the intended URL.
     const guestProtected = document.querySelector('.site-header')?.dataset.authenticated === 'false'
-        && (/^\/(orders|wallet|profile)$/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
+        && (/^\/(orders|wallet|profile)(\/|$)/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
     // A full document boundary prevents previously loaded third-party analytics
     // or Telegram scripts from retaining access to credential entry fields.
     const shellTarget = guestProtected ? new URL('/login', location.origin) : target;
@@ -2267,18 +2316,32 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     rememberOrderScroll();
     rememberWalletScroll();
     closeSiteMenu({ instant: true, restoreFocus: false });
-    if (historyMode === 'push') {
-        history.replaceState({ ...history.state, pageScroll: window.scrollY }, '', location.href);
-        if (target.href !== location.href) history.pushState({ pageScroll: 0 }, '', target.href);
-    }
 
     pageRequest?.abort();
+    pageRevealAnimation?.cancel();
     const request = new AbortController();
     pageRequest = request;
-    disposePage();
+    let disposed = false;
+    const ensureDisposed = () => {
+        if (disposed) return;
+        disposed = true;
+        disposePage();
+    };
+    let historyCommitted = false;
+    const commitHistory = (finalUrl = target.href) => {
+        if (historyCommitted) return;
+        historyCommitted = true;
+        if (historyMode === 'push') {
+            history.replaceState({ ...history.state, pageScroll: window.scrollY }, '', location.href);
+            if (finalUrl !== location.href) history.pushState({ pageScroll: 0 }, '', finalUrl);
+        }
+    };
+    commitHistory(target.href);
+    ensureDisposed();
     updatePageNavigation(shellTarget);
     document.title = pageRoute(shellTarget.pathname).title;
     showPageSkeleton(main, shellTarget, label);
+    const skeletonShownAt = performance.now();
     window.scrollTo({ top: 0, behavior: 'instant' });
     NavProgress.start();
     const timeout = setTimeout(() => request.abort('timeout'), 30000);
@@ -2300,6 +2363,60 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         const next = new DOMParser().parseFromString(await response.text(), 'text/html');
         if (pageRequest !== request) return;
         const nextMain = next.getElementById('main-content');
+        const destRoute = pageRoute(destination.pathname);
+        const walletDetailFragment = !nextMain
+            && (destRoute?.type === 'wallet-withdrawal-detail' || destRoute?.type === 'wallet-transaction-detail')
+            ? next.body.querySelector('.wallet-detail-content')
+            : null;
+        if (walletDetailFragment) {
+            await waitMinSkeleton(skeletonShownAt, request.signal);
+            if (pageRequest !== request || request.signal.aborted) return;
+            ensureDisposed();
+            if (destination.pathname === target.pathname && target.hash) destination.hash = target.hash;
+            commitHistory(destination.href);
+            if (destination.href !== location.href) history.replaceState(history.state, '', destination.href);
+            const reopenMenu = closeSiteMenu({ instant: true, restoreFocus: false });
+            updatePageNavigation(destination);
+            const wrapper = document.createElement('div');
+            wrapper.className = 'account-screen sp-account-page finance-wallet';
+            wrapper.dataset.walletDetailPage = '';
+            const headingText = walletDetailFragment.dataset.detailHeading || destRoute.title;
+            const subtitle = destRoute.type === 'wallet-withdrawal-detail'
+                ? 'Theo dõi trạng thái chuyển khoản và thông tin tài khoản nhận.'
+                : 'Đối chiếu biến động số dư và bút toán ghi nhận trong ví.';
+            const header = document.createElement('header');
+            header.className = 'order-page-heading';
+            const titleWrap = document.createElement('div');
+            const h1 = document.createElement('h1');
+            h1.className = 'page-title';
+            h1.textContent = headingText;
+            const desc = document.createElement('p');
+            desc.className = 'page-description mt-2';
+            desc.textContent = subtitle;
+            titleWrap.append(h1, desc);
+            const backLink = document.createElement('a');
+            backLink.className = 'btn btn-secondary';
+            backLink.href = destRoute.type === 'wallet-withdrawal-detail' ? '/wallet?tab=withdrawals' : '/wallet';
+            backLink.textContent = '← Về ví tiền';
+            header.append(titleWrap, backLink);
+            const card = document.createElement('div');
+            card.className = 'order-detail-card';
+            card.append(document.importNode(walletDetailFragment, true));
+            wrapper.append(header, card);
+            main.replaceChildren(wrapper);
+            main.removeAttribute('aria-busy');
+            document.title = headingText;
+            renderedPath = destination.pathname;
+            renderedSearch = destination.search;
+            syncAnalytics();
+            syncInternalAnalytics();
+            initPageContent();
+            main.focus({ preventScroll: true });
+            window.scrollTo({ top: scroll, behavior: 'instant' });
+            if (reopenMenu) openSiteMenu();
+            revealPageContent(main);
+            return;
+        }
         // Never transplant a different session's private DOM into the old document.
         if (next.querySelector('.site-header')?.dataset.authenticated !== document.querySelector('.site-header')?.dataset.authenticated ||
             next.querySelector('meta[name="csrf-token"]')?.content !== document.querySelector('meta[name="csrf-token"]')?.content) {
@@ -2312,7 +2429,12 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
             return;
         }
 
+        await waitMinSkeleton(skeletonShownAt, request.signal);
+        if (pageRequest !== request || request.signal.aborted) return;
+        ensureDisposed();
+
         if (destination.pathname === target.pathname && target.hash) destination.hash = target.hash;
+        commitHistory(destination.href);
         if (destination.href !== location.href) history.replaceState(history.state, '', destination.href);
         const reopenMenu = closeSiteMenu({ instant: true, restoreFocus: false });
         for (const selector of ['.site-header', '.site-footer']) {
@@ -2374,10 +2496,15 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         revealPageContent(main);
     } catch {
         if (pageRequest !== request) return;
+        commitHistory(target.href);
+        ensureDisposed();
         showPageError(main, target);
     } finally {
         clearTimeout(timeout);
-        if (pageRequest === request) pageRequest = null;
+        if (pageRequest === request) {
+            pageRequest = null;
+            if (!main.querySelector('[data-page-skeleton]')) main.removeAttribute('aria-busy');
+        }
         NavProgress.done();
     }
 }
@@ -2387,7 +2514,7 @@ function initPageNavigation() {
     document.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest('a[href]');
-        if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') || link.closest('[data-ajax-pagination], [data-ajax-link], [data-no-progress], [data-cashback-guide], [data-page-full-reload]')) return;
+        if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') || link.closest('[data-ajax-pagination], [data-ajax-link], [data-no-progress], [data-cashback-guide], [data-page-full-reload], [data-order-detail]')) return;
         const target = new URL(link.href);
         if (!supportedPage(target) || (target.hash && target.pathname === renderedPath && target.search === location.search && !pageRequest)) return;
         if (target.href === location.href && !pageRequest && !document.querySelector('[data-page-retry]')) {
@@ -3592,22 +3719,41 @@ function initWalletHistory() {
     });
     async function openDetail(trigger){
         detailTrigger=trigger;detailRequest?.abort();
-        if (detailTitle) detailTitle.textContent = 'Chi tiết giao dịch';
+        const detailUrl = trigger.dataset.walletDetail;
+        const variantType = detailUrl.includes('/withdrawals/') ? 'wallet-withdrawal-detail' : 'wallet-transaction-detail';
+        if (detailTitle) detailTitle.textContent = variantType === 'wallet-withdrawal-detail' ? 'Chi tiết yêu cầu rút tiền' : 'Chi tiết giao dịch';
         if(!detail.open)detail.showModal();
-        detailBody.innerHTML='<p class="field-hint" role="status">Đang tải chi tiết…</p>';
+        detailBody.replaceChildren();
+        detailBody.setAttribute('aria-busy','true');
+        const status = document.createElement('p');
+        status.className = 'sr-only';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Đang tải chi tiết…';
         const controller=new AbortController();detailRequest=controller;
+        const skeleton = cloneVariantDetail(variantType, '.wallet-detail-content');
+        if (skeleton) detailBody.replaceChildren(status, skeleton);
+        else { status.className = 'field-hint'; detailBody.replaceChildren(status); }
+        const skeletonShownAt = performance.now();
         try{
-            const response=await fetch(trigger.dataset.walletDetail,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html'}});
+            const response=await fetch(detailUrl,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html'}});
             if(!response.ok||response.redirected)throw new Error('detail');
             const template=document.createElement('template');template.innerHTML=await response.text();
             const content=template.content.querySelector('.wallet-detail-content');
             if(!content)throw new Error('detail');
-            if(detailRequest===controller&&detail.open){
+            await waitMinSkeleton(skeletonShownAt, controller.signal);
+            if(detailRequest===controller&&!controller.signal.aborted&&detail.open){
                 const heading = content.dataset.detailHeading || content.querySelector('[data-detail-heading]')?.dataset.detailHeading;
                 if (detailTitle && heading) detailTitle.textContent = heading;
                 detailBody.replaceChildren(content);
+                reveal(content);
             }
-        }catch{if(controller.signal.aborted)return;detailBody.textContent='Chưa tải được chi tiết. ';const retry=document.createElement('button');retry.className='btn btn-secondary';retry.textContent='Thử lại';retry.addEventListener('click',()=>openDetail(trigger));detailBody.append(retry);}
+        }catch{
+            if(controller.signal.aborted)return;
+            detailBody.textContent='Chưa tải được chi tiết. ';
+            const retry=document.createElement('button');retry.className='btn btn-secondary';retry.textContent='Thử lại';retry.addEventListener('click',()=>openDetail(trigger));detailBody.append(retry);
+        }finally{
+            if(detailRequest===controller){detailRequest=null;detailBody.removeAttribute('aria-busy');}
+        }
     }
     root.addEventListener('click',event=>{
         if(event.target.closest('[data-wallet-detail-close]')){detail.close();return;}
@@ -3621,6 +3767,20 @@ function initWalletHistory() {
         detailRequest = null;
         if (detailTrigger?.isConnected) detailTrigger.focus({ preventScroll: true });
         detailTrigger = null;
+    });
+}
+
+function initWalletDetailPage() {
+    const root = document.querySelector('[data-wallet-detail-page]');
+    if (!root) return;
+    root.addEventListener('click', (event) => {
+        const revealBtn = event.target.closest('[data-wallet-reveal]');
+        if (!revealBtn) return;
+        const shown = revealBtn.getAttribute('aria-expanded') === 'true';
+        revealBtn.setAttribute('aria-expanded', String(!shown));
+        revealBtn.textContent = shown ? 'Hiện' : 'Ẩn';
+        revealBtn.parentElement.querySelector('[data-wallet-masked]').hidden = !shown;
+        revealBtn.parentElement.querySelector('[data-wallet-unmasked]').hidden = shown;
     });
 }
 

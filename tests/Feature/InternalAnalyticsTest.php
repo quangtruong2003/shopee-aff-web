@@ -98,7 +98,15 @@ class InternalAnalyticsTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         DB::table('analytics_daily')->insert(['period' => now('Asia/Ho_Chi_Minh')->toDateString(), 'metric' => 'page_view', 'dimension' => 'converter', 'count' => 37]);
         $this->actingAs($member, 'admin')->get('/admin/analytics')->assertForbidden();
-        $this->actingAsVerifiedAdmin($admin)->get('/admin/analytics')->assertOk()->assertSee('Thống kê tăng trưởng')->assertSee('37');
+        $this->actingAsVerifiedAdmin($admin)->get('/admin/analytics')
+            ->assertOk()
+            ->assertSee('Thống kê tăng trưởng')
+            ->assertSee('data-analytics-skeleton="initial"', false);
+        Livewire::actingAs($admin, 'admin')
+            ->test(Analytics::class)
+            ->call('loadAnalytics')
+            ->assertSet('readyToLoad', true)
+            ->assertSee('37');
         $day = CarbonImmutable::now('Asia/Ho_Chi_Minh')->startOfDay();
         $report = app(InternalAnalyticsService::class)->report($day, $day);
         $this->assertSame(37, $report['views']);

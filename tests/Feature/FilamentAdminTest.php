@@ -247,13 +247,14 @@ class FilamentAdminTest extends TestCase
 
         $this->actingAsVerifiedAdmin($this->admin)->get('/admin')
             ->assertOk()
-            ->assertSee('Lệnh rút chờ duyệt')
+            ->assertSee('data-admin-widget-skeleton="dashboard-stats"', false)
             ->assertSee('Cảnh báo Clawback')
             ->assertSee('/admin/withdrawals')
             ->assertDontSee('FilamentInfoWidget');
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(DashboardStatsOverview::class)
+            ->assertSee('Lệnh rút chờ duyệt')
             ->assertSee('1 lệnh')
             ->assertSee('1 đơn')
             ->assertSee('60.000 ₫')
