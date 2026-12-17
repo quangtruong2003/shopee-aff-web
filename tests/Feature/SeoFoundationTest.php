@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\User;
+use App\Models\VoucherFeed;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -110,9 +111,28 @@ class SeoFoundationTest extends TestCase
     public function test_filtered_vouchers_are_noindex_and_tracking_does_not_change_canonical(): void
     {
         $this->production();
+        config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.addlivetag_enabled' => false]);
+        VoucherFeed::query()->create([
+            'source' => 'accesstrade',
+            'synced_at' => now(),
+            'items' => array_map(fn (int $i): array => [
+                'id' => 'voucher-'.$i,
+                'code' => 'CODE'.$i,
+                'title' => 'Ưu đãi Shopee '.$i,
+                'starts_at' => now()->subHour()->timestamp,
+                'ends_at' => now()->addHour()->timestamp,
+                'source' => 'accesstrade',
+            ], range(1, 30)),
+        ]);
 
         $this->get('https://hoantienshopee.online/ma-giam-gia-shopee?q=abc&utm_source=test')
             ->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow')
+            ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia-shopee"', false);
+
+        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee?page=2')
+            ->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, follow')
+            ->assertSee('name="robots" content="noindex, follow"', false)
             ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia-shopee"', false);
     }
 
@@ -215,9 +235,11 @@ class SeoFoundationTest extends TestCase
     {
         $robots = file_get_contents(public_path('robots.txt'));
         $this->assertIsString($robots);
-        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/'] as $disallowed) {
+        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal-shopee?*', '/ma-giam-gia-shopee?*', '/ma-giam-gia-shopee/*?*'] as $disallowed) {
             $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
         }
+        $this->assertStringNotContainsString("Disallow: /san-deal-shopee\n", $robots);
+        $this->assertStringNotContainsString("Disallow: /ma-giam-gia-shopee\n", $robots);
         $this->assertStringNotContainsString('Disallow: /login', $robots);
         $this->assertStringContainsString('Sitemap: https://hoantienshopee.online/sitemap.xml', $robots);
 
@@ -264,6 +286,8 @@ class SeoFoundationTest extends TestCase
         $this->assertSame(1, preg_match('~<main\b[^>]*>(.*?)</main>~s', $html, $mainMatch));
 
         $this->assertDoesNotMatchRegularExpression('/<a\b(?![^>]*\bhref=)[^>]*>/i', $mainMatch[1]);
+        $this->assertStringNotContainsString('san-deal-shopee?tab=products', $mainMatch[1]);
+        $this->assertStringContainsString('data-deals-tab="campaigns"', $mainMatch[1]);
         $this->assertStringContainsString('<link rel="preconnect" href="https://down-vn.img.susercontent.com">', $html);
         $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp">', $html);
         $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp" alt="" width="240" height="240"  fetchpriority="high"', $html);

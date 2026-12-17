@@ -370,6 +370,7 @@ class SeoExpansionTest extends TestCase
         }
 
         $rss = $this->get('https://hoantienshopee.online/rss.xml')->assertOk();
+        $rss->assertHeader('X-Robots-Tag', 'noindex, follow');
         $this->assertStringContainsString('public', (string) $rss->headers->get('Cache-Control'));
         $rss->assertSee('xmlns:atom="http://www.w3.org/2005/Atom"', false)
             ->assertSee('rel="self"', false)

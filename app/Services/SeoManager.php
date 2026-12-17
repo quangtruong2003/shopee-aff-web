@@ -17,8 +17,6 @@ class SeoManager
 {
     /** @var list<string> */
     private const PAGINATED_ROUTES = [
-        'vouchers.index',
-        'vouchers.category',
         'articles.index',
         'articles.category',
         'seo.price.index',

@@ -11,5 +11,8 @@ Disallow: /wallet
 Disallow: /profile
 Disallow: /quyen-rieng-tu/
 Disallow: /phap-ly/
+Disallow: /san-deal-shopee?*
+Disallow: /ma-giam-gia-shopee?*
+Disallow: /ma-giam-gia-shopee/*?*
 
 Sitemap: https://hoantienshopee.online/sitemap.xml

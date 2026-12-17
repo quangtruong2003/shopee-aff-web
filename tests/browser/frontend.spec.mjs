@@ -1219,7 +1219,7 @@ test('catalog keeps search and filter controls accessible while browsing a long 
             <div class="sp-main"><div class="sp-sort-bar"><label for="sticky-sort">Sắp xếp</label><select id="sticky-sort" class="sp-sort-select"><option>Phổ biến</option></select><button type="button" class="sp-filter-trigger btn btn-secondary" data-deals-filter-open hidden>Bộ lọc</button></div>
             <div class="deals-result-region" data-deals-results><div class="sp-grid">${cards}</div></div></div></div>`,
     }));
-    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
     await expect(root.locator('[data-deal-card]')).toHaveCount(50);
     const desktop = testInfo.project.name === 'desktop';
     await page.setViewportSize({ width: desktop ? 1440 : testInfo.project.name === 'tablet' ? 820 : 390, height: 720 });
@@ -1321,7 +1321,7 @@ test('product catalog automatically loads subsequent pages near the end and retr
         const next = p < 3 ? `<a class="btn btn-secondary" data-deals-more data-deals-auto href="/san-deal-shopee?tab=products&amp;page=${p+1}">Xem thêm sản phẩm</a>` : '<span>Đã đến cuối danh sách</span>';
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<form class="sp-search-bar"><input class="sp-search-input"><button class="sp-search-btn">Tìm</button></form><div class="sp-storefront"><aside class="sp-sidebar">Bộ lọc</aside><div class="sp-main"><div class="sp-sort-bar">Sắp xếp</div><div class="deals-result-region" data-deals-results><div class="sp-grid">${makeCards(p === 1 ? 1 : p === 2 ? 50 : 99, 50)}</div><nav class="deals-pagination" data-ajax-pagination>${next}</nav></div></div></div>` });
     });
-    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
     const cards = root.locator('[data-deal-card]');
     const results = root.locator('[data-deals-results]');
     await expect(cards).toHaveCount(50);
@@ -1470,7 +1470,7 @@ test('deal preview, load more and restoration preserve product state', async ({ 
         const pager = next ? '<span>Đã đến cuối danh sách</span>' : '<a data-deals-more href="/san-deal-shopee?tab=products&amp;page=2">Xem thêm sản phẩm</a>';
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form" action="/san-deal-shopee"><input type="hidden" name="tab" value="products"><label>Giá tối thiểu<input name="price_min" type="number"></label><button type="submit">Áp dụng</button></form></div></details></aside><div class="sp-main"><div class="sp-sort-bar"><button data-deals-filter-open hidden>Bộ lọc</button></div><div data-deals-results><div class="sp-grid">' + items + '</div><nav data-ajax-pagination>' + pager + '</nav></div></div></div>' });
     });
-    await root.locator('[data-ajax-tabs] a[href*="tab=products"]').click();
+    await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
     const cards = root.locator('[data-deal-card]');
     await expect(cards).toHaveCount(2);
     expect(historyRequests).toBe(0);

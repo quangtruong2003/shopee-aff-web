@@ -49,7 +49,7 @@
                         ], static fn (?string $value): bool => $value !== null);
                         $tabHref = $tabQuery === [] ? route('vouchers.index') : route('vouchers.index', $tabQuery);
                     @endphp
-                    <a data-voucher-nav data-voucher-category="{{ $key }}" href="{{ $tabHref }}" @if($category === $key) aria-current="page" @endif>
+                    <a data-voucher-nav data-voucher-category="{{ $key }}" href="{{ $tabHref }}" @if($tabQuery !== []) rel="nofollow" @endif @if($category === $key) aria-current="page" @endif>
                         {{ $label }}
                     </a>
                 @endforeach
@@ -90,7 +90,7 @@
                 <div class="voucher-result-meta" aria-live="polite">
                     <span><strong class="num-tabular">{{ number_format($vouchers->total(), 0, ',', '.') }}</strong> ưu đãi phù hợp</span>
                     @if ($hasActiveFilters)
-                        <a data-voucher-nav class="voucher-clear-filter text-link" href="{{ ($landing ?? null) ? route('vouchers.category', ['slug' => $currentLandingSlug]) : route('vouchers.index') }}">Xóa bộ lọc</a>
+                        <a data-voucher-nav rel="nofollow" class="voucher-clear-filter text-link" href="{{ ($landing ?? null) ? route('vouchers.category', ['slug' => $currentLandingSlug]) : route('vouchers.index') }}">Xóa bộ lọc</a>
                     @endif
                     @if ($sources !== [])
                         <details class="voucher-sources"><summary>Thông tin cập nhật</summary>
@@ -149,8 +149,8 @@
                         @endforeach
                     </div>
                     <nav class="voucher-pagination" aria-label="Phân trang voucher">
-                        @if ($vouchers->previousPageUrl())<a class="btn btn-secondary voucher-prev" href="{{ $vouchers->previousPageUrl() }}" data-voucher-nav>Trang trước</a>@endif
-                        @if ($vouchers->hasMorePages())<a class="btn btn-secondary" href="{{ $vouchers->nextPageUrl() }}" data-voucher-more>Xem thêm voucher</a>@else<p>Đã đến cuối danh sách</p>@endif
+                        @if ($vouchers->previousPageUrl())<a class="btn btn-secondary voucher-prev" href="{{ $vouchers->previousPageUrl() }}" rel="nofollow" data-voucher-nav>Trang trước</a>@endif
+                        @if ($vouchers->hasMorePages())<a class="btn btn-secondary" href="{{ $vouchers->nextPageUrl() }}" rel="nofollow" data-voucher-more>Xem thêm voucher</a>@else<p>Đã đến cuối danh sách</p>@endif
                     </nav>
                 @endif
             </div>
