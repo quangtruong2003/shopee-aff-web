@@ -75,14 +75,20 @@ Route::get('/vouchers', [SeoController::class, 'legacyVouchers'])->name('seo.leg
 Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');
 Route::get('/ma-giam-gia-shopee/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,vouchers-category')->name('vouchers.category');
 
-// Public Referral Short Link & VIP Membership Pricing
+// Public Referral Short Link, Referral Overview & VIP Membership Pricing
 Route::get('/r/{code}', [ReferralController::class, 'redirect'])
     ->where('code', '[A-Za-z0-9_-]{1,32}')
     ->middleware('throttle:60,1,referral-redirect')
     ->name('referrals.redirect');
+Route::get('/moi-ban', [ReferralController::class, 'index'])
+    ->middleware('throttle:90,1,referrals-index')
+    ->name('referrals.index');
 Route::get('/vip', [VipController::class, 'index'])
     ->middleware('throttle:90,1,vip-index')
     ->name('vip.index');
+Route::get('/nhiem-vu', [GrowthHubController::class, 'index'])
+    ->middleware('throttle:90,1,growth-index')
+    ->name('growth.index');
 
 // Auth — Guest-only Email/Password pages
 Route::middleware('guest')->group(function (): void {
@@ -156,9 +162,6 @@ Route::middleware('auth')->group(function (): void {
         ->name('profile.telegram.link');
 
     // Growth, Affiliate Referrals, VIP Checkout, Missions & Promo Codes
-    Route::get('/moi-ban', [ReferralController::class, 'index'])
-        ->middleware('throttle:90,1,referrals-index')
-        ->name('referrals.index');
     Route::post('/moi-ban/nhap-ma', [ReferralController::class, 'bindCode'])
         ->middleware('throttle:10,1,referrals-bind')
         ->name('referrals.bind');
@@ -172,10 +175,11 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/vip/tao-vietqr', [VipController::class, 'createVietQr'])
         ->middleware('throttle:10,1,vip-create-vietqr')
         ->name('vip.create-vietqr');
+    Route::post('/vip/huy-vietqr/{subscription}', [VipController::class, 'cancelVietQr'])
+        ->whereNumber('subscription')
+        ->middleware('throttle:10,1,vip-cancel-vietqr')
+        ->name('vip.cancel-vietqr');
 
-    Route::get('/nhiem-vu', [GrowthHubController::class, 'index'])
-        ->middleware('throttle:90,1,growth-index')
-        ->name('growth.index');
     Route::post('/nhiem-vu/diem-danh', [GrowthHubController::class, 'checkin'])
         ->middleware('throttle:10,1,growth-checkin')
         ->name('growth.checkin');

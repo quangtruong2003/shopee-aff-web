@@ -2,16 +2,19 @@
 
 namespace App\Filament\Resources\PromoCodes;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\PromoCodes\Pages\CreatePromoCode;
 use App\Filament\Resources\PromoCodes\Pages\EditPromoCode;
 use App\Filament\Resources\PromoCodes\Pages\ListPromoCodes;
 use App\Filament\Resources\PromoCodes\Schemas\PromoCodeForm;
 use App\Filament\Resources\PromoCodes\Tables\PromoCodesTable;
+use App\Models\AppSetting;
 use App\Models\PromoCode;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -56,6 +59,12 @@ class PromoCodeResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Mã khuyến mãi';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isPromoCodesEnabled()
+            || PromoCode::query()->exists();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return PromoCodeForm::configure($schema);
@@ -69,9 +78,30 @@ class PromoCodeResource extends Resource
     public static function makeDeleteAction(): DeleteAction
     {
         return DeleteAction::make()
+            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->schema([
+                AdminStepUp::operationalPasswordField(),
+            ])
+            ->before(function (PromoCode $record, array $data, DeleteAction $action): void {
+                if ($record->redemptions()->exists() || (int) $record->used_count > 0) {
+                    Notification::make()
+                        ->title('Không thể xóa mã khuyến mãi đã có lịch sử sử dụng')
+                        ->body('Mã khuyến mãi này đã phát sinh lượt đổi thưởng của thành viên. Vui lòng tắt trạng thái "Đang kích hoạt" thay vì xóa để bảo toàn dữ liệu đối soát.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                }
+
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+            })
             ->after(function (PromoCode $record): void {
                 /** @var User|null $admin */
-                $admin = auth()->user();
+                $admin = auth('admin')->user() ?? auth()->user();
 
                 app(AdminAuditLogService::class)->record(
                     action: 'promo_code.deleted',

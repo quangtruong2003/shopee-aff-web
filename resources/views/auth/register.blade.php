@@ -12,13 +12,32 @@
         <x-auth-field id="register_password" name="password" label="Mật khẩu" type="password" autocomplete="new-password" hint="Tối thiểu 8 ký tự. Có thể dùng một cụm từ dài dễ nhớ." :new-password="true" />
         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" autocomplete="new-password" />
         @if($appSetting->isReferralEnabled())
-            <div class="form-field auth-field">
-                <label for="register_referral_code">Mã giới thiệu (không bắt buộc)</label>
-                <input id="register_referral_code" name="referral_code" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"
-                    value="{{ old('referral_code', $referralCode ?? '') }}" placeholder="Ví dụ: AB12CD34"
-                    class="field-input" aria-describedby="register_referral_code_hint">
-                <p id="register_referral_code_hint" class="field-hint">Nhập mã từ bạn bè để nhận thưởng chào mừng sau đơn hàng đủ điều kiện.</p>
-            </div>
+            @php
+                $attributedCode = is_string($referralCode ?? null) ? trim($referralCode) : '';
+                $hasAutoAppliedRef = $attributedCode !== '' && ! $errors->has('referral_code') && old('referral_code') === null;
+                $referralInputVal = (string) old('referral_code', $attributedCode);
+            @endphp
+            @if($hasAutoAppliedRef)
+                <div class="auth-ref-applied" role="status">
+                    <x-ui-icon name="check" />
+                    <span>Đã áp dụng mã mời: <strong class="num-tabular">{{ $attributedCode }}</strong></span>
+                </div>
+                <input type="hidden" name="referral_code" value="{{ $attributedCode }}">
+            @else
+                <details class="auth-ref-disclosure" @if($errors->has('referral_code') || $referralInputVal !== '') open @endif>
+                    <summary><span>Bạn có mã từ bạn bè? (không bắt buộc)</span><x-ui-icon name="chevron" /></summary>
+                    <div class="form-field auth-field" data-auth-field="referral_code" @if($errors->has('referral_code')) data-invalid="true" @endif>
+                        <label for="register_referral_code">Mã mời từ bạn bè</label>
+                        <input id="register_referral_code" name="referral_code" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                            value="{{ $referralInputVal }}" placeholder="Ví dụ: AB12CD34"
+                            class="field-input"
+                            aria-invalid="{{ $errors->has('referral_code') ? 'true' : 'false' }}"
+                            aria-describedby="register_referral_code_error register_referral_code_hint">
+                        <p id="register_referral_code_error" data-auth-error class="auth-field-error" role="alert" @if(! $errors->has('referral_code')) hidden @endif>{{ $errors->first('referral_code') }}</p>
+                        <p id="register_referral_code_hint" class="field-hint">Để trống nếu bạn đăng ký trực tiếp.</p>
+                    </div>
+                </details>
+            @endif
         @endif
         <input type="hidden" name="document_id" value="{{ $terms->id }}">
         <div class="auth-field auth-terms-box" data-auth-field="accept_terms" @if($errors->has('accept_terms')) data-invalid="true" @endif>

@@ -225,7 +225,11 @@ class VipService
                 throw new RuntimeException('Số dư khả dụng không đủ để nâng cấp gói VIP.');
             }
 
-            [$startsAt, $endsAt] = $this->resolveStackedWindow($lockedUser->id, max(1, (int) $lockedPlan->duration_days));
+            [$startsAt, $endsAt] = $this->resolveActivationWindow(
+                userId: $lockedUser->id,
+                durationDays: max(1, (int) $lockedPlan->duration_days),
+                newBoostPercent: max(0, (int) $lockedPlan->cashback_boost_percent),
+            );
 
             $subscription = VipSubscription::query()->create([
                 'user_id' => $lockedUser->id,
@@ -305,8 +309,8 @@ class VipService
                 throw new DomainException('Tài khoản của bạn đang bị tạm khóa giao dịch VIP. Vui lòng liên hệ CSKH.');
             }
 
-            if (! $settings->hasVipReceivingBankAccount() || $settings->effectiveVipReceivingBankCode() === '') {
-                throw new DomainException('Hệ thống chưa cấu hình tài khoản ngân hàng nhận thanh toán VIP.');
+            if (! $settings->isVipVietQrConfigured()) {
+                throw new DomainException('Hệ thống chưa cấu hình đầy đủ tài khoản ngân hàng nhận thanh toán VIP.');
             }
 
             $hasPendingVietQr = VipSubscription::query()
@@ -481,8 +485,14 @@ class VipService
 
             $plan = VipPlan::query()->find($locked->vip_plan_id);
             $durationDays = max(1, (int) ($plan?->duration_days ?? 30));
+            $boostPercent = max(0, (int) $locked->cashback_boost_percent_snapshot);
 
-            [$startsAt, $endsAt] = $this->resolveStackedWindow((int) $locked->user_id, $durationDays);
+            [$startsAt, $endsAt] = $this->resolveActivationWindow(
+                userId: (int) $locked->user_id,
+                durationDays: $durationDays,
+                newBoostPercent: $boostPercent,
+                excludeSubscriptionId: (int) $locked->id,
+            );
 
             $oldValues = [
                 'status' => $locked->status,
@@ -587,6 +597,37 @@ class VipService
     }
 
     /**
+     * Atomically cancels a user's own pending_payment VietQR VIP order and releases any reserved promo code.
+     */
+    public function cancelPendingVietQrOrder(User $user, VipSubscription $subscription): VipSubscription
+    {
+        return DB::transaction(function () use ($user, $subscription): VipSubscription {
+            /** @var VipSubscription $locked */
+            $locked = VipSubscription::query()->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
+
+            if ((int) $locked->user_id !== (int) $user->id) {
+                throw new DomainException('Bạn không có quyền hủy đơn thanh toán VIP này.');
+            }
+
+            if ($locked->payment_method !== VipSubscription::METHOD_VIETQR) {
+                throw new DomainException('Chỉ có thể hủy đơn thanh toán VIP qua VietQR đang chờ xác nhận.');
+            }
+
+            if ($locked->status !== VipSubscription::STATUS_PENDING_PAYMENT) {
+                throw new DomainException('Đơn nâng cấp VIP này không còn ở trạng thái chờ thanh toán.');
+            }
+
+            $locked->status = VipSubscription::STATUS_CANCELLED;
+            $locked->admin_note = 'Người dùng tự hủy đơn chờ thanh toán VietQR.';
+            $locked->save();
+
+            $this->releaseReservedVipPromoCode($locked);
+
+            return $locked->fresh(['plan', 'promoCode']) ?? $locked;
+        });
+    }
+
+    /**
      * Idempotently grants complimentary VIP trial days (mission reward or admin grant)
      * without charging the user's wallet. Stacks cleanly onto any active VIP subscription.
      */
@@ -661,7 +702,11 @@ class VipService
                 $monthlyCapVnd = self::FALLBACK_TRIAL_MONTHLY_CAP_VND;
             }
 
-            [$startsAt, $endsAt] = $this->resolveStackedWindow($lockedUser->id, $days);
+            [$startsAt, $endsAt] = $this->resolveActivationWindow(
+                userId: $lockedUser->id,
+                durationDays: $days,
+                newBoostPercent: $boostPercent,
+            );
 
             $note = $admin !== null
                 ? "Quản trị viên tặng {$days} ngày VIP ({$source})"
@@ -713,18 +758,59 @@ class VipService
     }
 
     /**
-     * Marks all active VIP subscriptions whose ends_at has passed as expired.
+     * Marks all active VIP subscriptions whose ends_at has passed as expired,
+     * and auto-expires pending_payment VietQR orders older than 24 hours (releasing reserved promo codes).
      */
     public function expireStaleSubscriptions(): int
     {
-        return VipSubscription::query()
+        $now = now();
+
+        $expiredActive = VipSubscription::query()
             ->where('status', VipSubscription::STATUS_ACTIVE)
             ->whereNotNull('ends_at')
-            ->where('ends_at', '<', now())
+            ->where('ends_at', '<', $now)
             ->update([
                 'status' => VipSubscription::STATUS_EXPIRED,
-                'updated_at' => now(),
+                'updated_at' => $now,
             ]);
+
+        $staleCutoff = $now->copy()->subHours(24);
+        $stalePendingIds = VipSubscription::query()
+            ->where('payment_method', VipSubscription::METHOD_VIETQR)
+            ->where('status', VipSubscription::STATUS_PENDING_PAYMENT)
+            ->where('created_at', '<=', $staleCutoff)
+            ->pluck('id');
+
+        $expiredPending = 0;
+
+        foreach ($stalePendingIds as $subscriptionId) {
+            $didExpire = DB::transaction(function () use ($subscriptionId, $staleCutoff): bool {
+                /** @var VipSubscription|null $locked */
+                $locked = VipSubscription::query()->whereKey($subscriptionId)->lockForUpdate()->first();
+                if (
+                    $locked === null
+                    || $locked->payment_method !== VipSubscription::METHOD_VIETQR
+                    || $locked->status !== VipSubscription::STATUS_PENDING_PAYMENT
+                    || ($locked->created_at !== null && $locked->created_at->gt($staleCutoff))
+                ) {
+                    return false;
+                }
+
+                $locked->status = VipSubscription::STATUS_EXPIRED;
+                $locked->admin_note = $locked->admin_note ?: 'Tự động hết hạn sau 24 giờ chưa nhận thanh toán VietQR.';
+                $locked->save();
+
+                $this->releaseReservedVipPromoCode($locked);
+
+                return true;
+            });
+
+            if ($didExpire) {
+                $expiredPending++;
+            }
+        }
+
+        return $expiredActive + $expiredPending;
     }
 
     /**
@@ -752,8 +838,26 @@ class VipService
         AppSetting $settings,
         bool $lockPromo,
     ): array {
+        if (! $settings->isVipEnabled()) {
+            throw new DomainException('Tính năng nâng cấp VIP hiện đang tạm đóng.');
+        }
+
         if (! in_array($paymentMethod, [VipSubscription::METHOD_WALLET, VipSubscription::METHOD_VIETQR], true)) {
             throw new DomainException('Phương thức thanh toán VIP không hợp lệ.');
+        }
+
+        if ($paymentMethod === VipSubscription::METHOD_WALLET && ! $settings->isVipWalletConversionEnabled()) {
+            throw new DomainException('Tính năng quy đổi số dư ví nâng cấp VIP hiện đang tạm đóng.');
+        }
+
+        if ($paymentMethod === VipSubscription::METHOD_VIETQR) {
+            if (! $settings->isVipVietQrEnabled()) {
+                throw new DomainException('Tính năng thanh toán VIP qua VietQR hiện đang tạm đóng.');
+            }
+
+            if (! $settings->isVipVietQrConfigured()) {
+                throw new DomainException('Hệ thống chưa cấu hình đầy đủ tài khoản ngân hàng nhận thanh toán VIP.');
+            }
         }
 
         if ($plan->is_active === false) {
@@ -863,29 +967,69 @@ class VipService
     }
 
     /**
-     * Computes stacked [starts_at, ends_at] cleanly onto any active VIP subscription's latest end date (or now).
+     * Computes [starts_at, ends_at] for a newly activated VIP subscription.
+     * - When upgrading to a strictly higher cashback_boost_percent than the currently active tier,
+     *   activates IMMEDIATELY (`starts_at = now()`) carrying all remaining active duration cleanly
+     *   and closes the superseded weaker tier(s) at `now()`.
+     * - When renewing the same tier (or stacking an equal/lower tier), stacks cleanly onto latest ends_at.
      *
      * @return array{0: Carbon, 1: Carbon}
      */
-    private function resolveStackedWindow(int $userId, int $durationDays): array
-    {
+    private function resolveActivationWindow(
+        int $userId,
+        int $durationDays,
+        int $newBoostPercent,
+        ?int $excludeSubscriptionId = null,
+    ): array {
         $now = now();
-        $latestEndRaw = VipSubscription::query()
+        $days = max(1, $durationDays);
+
+        $activeSubs = VipSubscription::query()
             ->where('user_id', $userId)
             ->where('status', VipSubscription::STATUS_ACTIVE)
             ->whereNotNull('ends_at')
             ->where('ends_at', '>', $now)
+            ->when($excludeSubscriptionId !== null, static fn ($query) => $query->where('id', '!=', $excludeSubscriptionId))
+            ->orderBy('ends_at')
             ->lockForUpdate()
-            ->max('ends_at');
+            ->get();
 
-        $startsAt = $latestEndRaw !== null ? Carbon::parse((string) $latestEndRaw) : $now->copy();
-        if ($startsAt->lt($now)) {
-            $startsAt = $now->copy();
+        if ($activeSubs->isEmpty()) {
+            return [$now->copy(), $now->copy()->addDays($days)];
         }
 
-        $endsAt = $startsAt->copy()->addDays(max(1, $durationDays));
+        $latestEndRaw = $activeSubs->max('ends_at');
+        $latestEnd = $latestEndRaw instanceof Carbon
+            ? $latestEndRaw->copy()
+            : Carbon::parse((string) $latestEndRaw);
 
-        return [$startsAt, $endsAt];
+        if ($latestEnd->lt($now)) {
+            $latestEnd = $now->copy();
+        }
+
+        $currentActiveSubs = $activeSubs->filter(
+            static fn (VipSubscription $sub): bool => $sub->starts_at === null || $sub->starts_at->lte($now),
+        );
+        $currentBoostPercent = $currentActiveSubs->isNotEmpty()
+            ? (int) $currentActiveSubs->max('cashback_boost_percent_snapshot')
+            : (int) $activeSubs->max('cashback_boost_percent_snapshot');
+
+        if ($newBoostPercent > $currentBoostPercent) {
+            foreach ($activeSubs as $existingSub) {
+                if ((int) $existingSub->cashback_boost_percent_snapshot < $newBoostPercent) {
+                    if ($existingSub->starts_at !== null && $existingSub->starts_at->gt($now)) {
+                        $existingSub->starts_at = $now->copy();
+                    }
+                    $existingSub->ends_at = $now->copy();
+                    $existingSub->status = VipSubscription::STATUS_EXPIRED;
+                    $existingSub->save();
+                }
+            }
+
+            return [$now->copy(), $latestEnd->copy()->addDays($days)];
+        }
+
+        return [$latestEnd->copy(), $latestEnd->copy()->addDays($days)];
     }
 
     private function consumeVipPromoCode(

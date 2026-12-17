@@ -7,12 +7,14 @@ use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\FlashCampaign;
 use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\ProfileSecurity;
+use App\Services\ReferralService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
@@ -709,6 +711,161 @@ class FrontendAndAuthTest extends TestCase
             ->assertSee('Điều kiện rút tiền')
             ->assertSee('withdrawal-checklist', false)
             ->assertSee('Tạo link hoàn tiền');
+    }
+
+    public function test_safe_monetization_defaults_return_404_when_off_and_keep_clean_nav_home_wallet_register_and_headers(): void
+    {
+        $settings = AppSetting::current(fresh: true);
+
+        // Fresh default flags are strictly false
+        $this->assertFalse($settings->isReferralEnabled());
+        $this->assertFalse($settings->isReferralActivationBonusEnabled());
+        $this->assertFalse($settings->isVipEnabled());
+        $this->assertFalse($settings->isVipWalletConversionEnabled());
+        $this->assertFalse($settings->isVipVietQrEnabled());
+        $this->assertFalse($settings->isPromoCodesEnabled());
+        $this->assertFalse($settings->isFlashDealsEnabled());
+        $this->assertFalse($settings->isMissionsEnabled());
+        $this->assertFalse($settings->isShareCardsEnabled());
+
+        // Turn flags ON then verify resetSectionToDefaults() restores every flag safely back to false
+        $settings->applySectionPayload('referral', [
+            'referral_enabled' => true,
+            'referral_activation_bonus_enabled' => true,
+        ]);
+        $settings->applySectionPayload('vip_membership', [
+            'vip_enabled' => true,
+            'vip_wallet_conversion_enabled' => true,
+            'vip_vietqr_enabled' => true,
+            'vip_receiving_bank_code' => 'VCB',
+            'vip_receiving_bank_account' => '102030405060',
+            'vip_receiving_bank_name' => 'CONG TY HOAN TIEN',
+        ]);
+        $settings->applySectionPayload('promotions_missions', [
+            'promo_codes_enabled' => true,
+            'flash_deals_enabled' => true,
+            'missions_enabled' => true,
+            'share_cards_enabled' => true,
+        ]);
+
+        foreach (['referral', 'vip_membership', 'promotions_missions'] as $section) {
+            AppSetting::current(fresh: true)->resetSectionToDefaults($section);
+        }
+
+        $reset = AppSetting::current(fresh: true);
+        $this->assertFalse($reset->isReferralEnabled());
+        $this->assertFalse($reset->isReferralActivationBonusEnabled());
+        $this->assertFalse($reset->isVipEnabled());
+        $this->assertFalse($reset->isVipWalletConversionEnabled());
+        $this->assertFalse($reset->isVipVietQrEnabled());
+        $this->assertFalse($reset->isPromoCodesEnabled());
+        $this->assertFalse($reset->isFlashDealsEnabled());
+        $this->assertFalse($reset->isMissionsEnabled());
+        $this->assertFalse($reset->isShareCardsEnabled());
+
+        // Seed an active FlashCampaign to prove `/` NEVER shows a flash banner
+        FlashCampaign::query()->create([
+            'title' => 'Flash Should Not Show On Home',
+            'slug' => 'flash-not-on-home',
+            'boost_percent' => 5,
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(2),
+            'is_active' => true,
+        ]);
+
+        // Guest: 404 on /vip, /moi-ban, /nhiem-vu when OFF
+        $this->get('/vip')->assertNotFound();
+        $this->get('/moi-ban')->assertNotFound();
+        $this->get('/nhiem-vu')->assertNotFound();
+
+        // Guest /: exact 7 links in desktop-nav (no VIP, no Giới thiệu), 3-pillar trust strip, no flash banner, no empty img src, no X-Powered-By
+        $guestHome = $this->get(route('converter.index'))->assertOk();
+        $guestHome->assertHeaderMissing('X-Powered-By');
+        $guestHtml = (string) $guestHome->getContent();
+        $this->assertSame(1, preg_match('~<nav aria-label="Điều hướng chính" class="desktop-nav">(.*?)</nav>~s', $guestHtml, $guestNav));
+        $this->assertSame(7, preg_match_all('~<a\b~', $guestNav[1]));
+        $this->assertStringNotContainsString('VIP', $guestNav[1]);
+        $this->assertStringNotContainsString('Giới thiệu', $guestNav[1]);
+        $this->assertStringContainsString('Miễn phí 100%, không thu phí ẩn', $guestHtml);
+        $this->assertStringContainsString('Rút về ngân hàng 0đ phí', $guestHtml);
+        $this->assertStringContainsString('Giữ nguyên giá &amp; voucher Shopee', $guestHtml);
+        $this->assertStringNotContainsString('growth-flash-banner', $guestHtml);
+        $this->assertStringNotContainsString('<img src=""', $guestHtml);
+        $this->assertDoesNotMatchRegularExpression('/<img\b[^>]*\bsrc=""/i', $guestHtml);
+
+        // Guest /register: no unsolicited referral input when referral is OFF
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertHeaderMissing('X-Powered-By')
+            ->assertDontSee('register_referral_code', false)
+            ->assertDontSee('auth-ref-disclosure', false)
+            ->assertDontSee('name="referral_code"', false);
+
+        // Member: 404 on /vip, /moi-ban, /nhiem-vu when OFF; exact 5 links in desktop-nav; clean /wallet
+        $member = User::factory()->acceptedTerms()->create(['is_admin' => false, 'available_balance' => 80_000]);
+        $this->actingAs($member)->get('/vip')->assertNotFound();
+        $this->actingAs($member)->get('/moi-ban')->assertNotFound();
+        $this->actingAs($member)->get('/nhiem-vu')->assertNotFound();
+
+        $memberHtml = (string) $this->actingAs($member)->get(route('converter.index'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('~<nav aria-label="Điều hướng chính" class="desktop-nav">(.*?)</nav>~s', $memberHtml, $memberNav));
+        $this->assertSame(5, preg_match_all('~<a\b~', $memberNav[1]));
+        $this->assertStringNotContainsString('VIP', $memberNav[1]);
+        $this->assertStringNotContainsString('Giới thiệu', $memberNav[1]);
+
+        $walletHtml = (string) $this->actingAs($member)->get(route('wallet.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('growth-wallet-strip', $walletHtml);
+        $this->assertStringNotContainsString('Đổi số dư nâng cấp VIP', $walletHtml);
+        $this->assertStringNotContainsString('value="referral_credit"', $walletHtml);
+        $this->assertStringNotContainsString('value="promo_bonus_credit"', $walletHtml);
+        $this->assertStringNotContainsString('value="wallet_credit_spend"', $walletHtml);
+    }
+
+    public function test_register_referral_disclosure_validates_invalid_code_and_preserves_first_touch_cookie_over_ref_query(): void
+    {
+        AppSetting::current(fresh: true)->applySectionPayload('referral', [
+            'referral_enabled' => true,
+            'referral_attribution_mode' => 'first_touch',
+        ]);
+
+        // 1) Direct /register renders collapsed <details class="auth-ref-disclosure"> (NOT open)
+        $directHtml = (string) $this->get(route('register'))->assertOk()->getContent();
+        $this->assertStringContainsString('<details class="auth-ref-disclosure" >', $directHtml);
+        $this->assertStringNotContainsString('<details class="auth-ref-disclosure" open', $directHtml);
+
+        // 2) Submitting an invalid referral code returns inline validation error & does not register
+        $terms = LegalDocument::current('terms');
+        $this->post(route('register.store'), [
+            'accept_terms' => '1',
+            'document_id' => $terms->id,
+            'name' => 'Invalid Ref User',
+            'email' => 'invalid-ref@example.test',
+            'password' => 'StrongPassphrase42!',
+            'password_confirmation' => 'StrongPassphrase42!',
+            'referral_code' => 'NOEXIST99',
+        ])->assertSessionHasErrors('referral_code');
+
+        $this->assertDatabaseMissing('users', ['email' => 'invalid-ref@example.test']);
+
+        // 3) first_touch cookie A must NEVER be overridden by ?ref=B on /register
+        $this->flushSession();
+        $referrerA = User::factory()->create();
+        $referrerB = User::factory()->create();
+
+        $payloadA = [
+            'referrer_id' => $referrerA->id,
+            'code' => $referrerA->referral_code,
+            'click_id' => null,
+            'landed_at' => now()->timestamp,
+            'expires_at' => now()->addDays(10)->timestamp,
+        ];
+
+        $this->withCookie(ReferralService::ATTR_COOKIE, json_encode($payloadA, JSON_THROW_ON_ERROR))
+            ->get(route('register', ['ref' => $referrerB->referral_code]))
+            ->assertOk()
+            ->assertSee($referrerA->referral_code)
+            ->assertSee('value="'.$referrerA->referral_code.'"', false)
+            ->assertDontSee('value="'.$referrerB->referral_code.'"', false);
     }
 
     /**

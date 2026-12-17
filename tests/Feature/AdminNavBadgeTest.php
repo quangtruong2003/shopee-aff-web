@@ -9,6 +9,7 @@ use App\Filament\Resources\LegalDocuments\LegalDocumentResource;
 use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
 use App\Filament\Resources\SeoMetadata\SeoMetadataResource;
 use App\Filament\Resources\SeoRedirects\SeoRedirectResource;
+use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\PrivacyRequest;
 use App\Models\User;
@@ -27,7 +28,57 @@ class AdminNavBadgeTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAs($admin, 'admin');
 
-        $flat = collect(Filament::getNavigation())
+        $flatDefault = collect(Filament::getNavigation())
+            ->flatMap(fn ($group) => collect($group->getItems())->map(fn ($item) => [
+                $group->getLabel(),
+                $item->getLabel() instanceof Htmlable ? $item->getLabel()->toHtml() : $item->getLabel(),
+                $item->getSort(),
+            ]))
+            ->values();
+
+        // Safe default state: disabled & empty monetization resources stay hidden; ExecutiveProfit lives in Tài chính & Thành viên.
+        $this->assertSame([
+            [null, OperationsDashboard::getNavigationLabel(), OperationsDashboard::getNavigationSort()],
+            ['Đơn hàng & Hoàn tiền', 'Đơn hoàn tiền', 1],
+            ['Đơn hàng & Hoàn tiền', 'Import & Đồng bộ đơn', 2],
+            ['Đơn hàng & Hoàn tiền', 'Lịch sử Import', 3],
+            ['Tài chính & Thành viên', 'Lệnh rút tiền', 1],
+            ['Tài chính & Thành viên', 'Sổ cái ví', 2],
+            ['Tài chính & Thành viên', 'Thành viên', 3],
+            ['Tài chính & Thành viên', 'Lợi nhuận & Tăng trưởng', 4],
+            ['Affiliate & Công cụ', 'Tài khoản Affiliate', 1],
+            ['Affiliate & Công cụ', 'Lịch sử đổi link', 2],
+            ['Affiliate & Công cụ', 'Công cụ AddLiveTag', 3],
+            ['Affiliate & Công cụ', 'Shopee Browser Worker', 4],
+            ['Nội dung & Blog', 'Bài viết', 1],
+            ['Nội dung & Blog', 'Danh mục bài viết', 2],
+            ['SEO & Tăng trưởng', 'Thống kê tăng trưởng', 1],
+            ['SEO & Tăng trưởng', 'Trung tâm SEO', 2],
+            ['SEO & Tăng trưởng', 'Metadata SEO', 3],
+            ['SEO & Tăng trưởng', 'Chuyển hướng 301', 4],
+            ['Pháp lý & Riêng tư', 'Tài liệu pháp lý', 1],
+            ['Pháp lý & Riêng tư', 'Yêu cầu & Khiếu nại', 2],
+            ['Cài đặt & Hệ thống', 'Cài đặt hệ thống', 1],
+            ['Cài đặt & Hệ thống', 'Email SMTP', 2],
+            ['Cài đặt & Hệ thống', 'Bảo mật tài khoản Admin', 3],
+            ['Cài đặt & Hệ thống', 'Nhật ký kiểm toán', 4],
+        ], $flatDefault->all());
+    }
+
+    public function test_sidebar_includes_opt_in_monetization_resources_when_flags_enabled(): void
+    {
+        AppSetting::current(fresh: true)->applySectionPayload('referral', ['referral_enabled' => true]);
+        AppSetting::current(fresh: true)->applySectionPayload('vip_membership', ['vip_enabled' => true]);
+        AppSetting::current(fresh: true)->applySectionPayload('promotions_missions', [
+            'promo_codes_enabled' => true,
+            'flash_deals_enabled' => true,
+            'missions_enabled' => true,
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAs($admin, 'admin');
+
+        $flatEnabled = collect(Filament::getNavigation())
             ->flatMap(fn ($group) => collect($group->getItems())->map(fn ($item) => [
                 $group->getLabel(),
                 $item->getLabel() instanceof Htmlable ? $item->getLabel()->toHtml() : $item->getLabel(),
@@ -43,7 +94,7 @@ class AdminNavBadgeTest extends TestCase
             ['Tài chính & Thành viên', 'Lệnh rút tiền', 1],
             ['Tài chính & Thành viên', 'Sổ cái ví', 2],
             ['Tài chính & Thành viên', 'Thành viên', 3],
-            ['Giới thiệu & VIP', 'Lợi nhuận & Tăng trưởng', 1],
+            ['Tài chính & Thành viên', 'Lợi nhuận & Tăng trưởng', 4],
             ['Giới thiệu & VIP', 'Đơn & Gói VIP', 2],
             ['Giới thiệu & VIP', 'Lượt giới thiệu', 3],
             ['Giới thiệu & VIP', 'Hoa hồng giới thiệu', 4],
@@ -67,7 +118,7 @@ class AdminNavBadgeTest extends TestCase
             ['Cài đặt & Hệ thống', 'Email SMTP', 2],
             ['Cài đặt & Hệ thống', 'Bảo mật tài khoản Admin', 3],
             ['Cài đặt & Hệ thống', 'Nhật ký kiểm toán', 4],
-        ], $flat->all());
+        ], $flatEnabled->all());
     }
 
     public function test_grouped_links_have_icons_and_parent_child_hierarchy_is_balanced(): void

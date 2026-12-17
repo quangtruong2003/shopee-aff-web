@@ -57,6 +57,9 @@ class MonetizationVipPromoMissionsTest extends TestCase
             'subsequent_withdrawal_min_vnd' => 10_000,
             'withdrawal_fee_vnd' => 3_300,
         ]);
+        $settings->applySectionPayload('referral', [
+            'referral_enabled' => true,
+        ]);
         $settings->applySectionPayload('vip_membership', [
             'vip_enabled' => true,
             'vip_wallet_conversion_enabled' => true,
@@ -149,7 +152,8 @@ class MonetizationVipPromoMissionsTest extends TestCase
     public function test_wallet_to_vip_purchase_spends_atomically_replays_idempotently_stacks_dates_unlocks_perks_and_earns_zero_referral_commission(): void
     {
         $this->travelTo('2026-12-01 08:00:00');
-        $vipQuy = VipPlan::query()->where('slug', 'vip-quy')->firstOrFail(); // 90 days, 99,000 VND, first_withdrawal_min_vnd=10,000, zero_withdrawal_fee=true
+        $vipQuy = VipPlan::query()->where('slug', 'vip-quy')->firstOrFail(); // 90 days, 99,000 VND, first_withdrawal_min_vnd=10,000
+        $vipQuy->update(['zero_withdrawal_fee' => true]);
 
         $admin = User::factory()->create(['is_admin' => true]);
         $referrer = User::factory()->create();
@@ -410,7 +414,10 @@ class MonetizationVipPromoMissionsTest extends TestCase
             $this->assertStringContainsString('hết ngân sách', $exception->getMessage());
         }
 
-        // Global daily budget cap test
+        // Global daily budget cap test (respecting missions_daily <= promo_daily)
+        AppSetting::current(fresh: true)->applySectionPayload('promotions_missions', [
+            'missions_daily_budget_vnd' => 12_000,
+        ]);
         AppSetting::current(fresh: true)->applySectionPayload('margin_guardrails', [
             'promo_daily_budget_vnd' => 12_000, // 10,000 already spent today => only 2,000 left!
         ]);
@@ -1119,5 +1126,385 @@ class MonetizationVipPromoMissionsTest extends TestCase
         }
 
         $this->assertSame(1, VipSubscription::query()->where('user_id', $cleanUser->id)->count());
+    }
+
+    public function test_ordered_at_timing_pays_vip_trial_flash_and_ticket_boosts_when_unlocked_twenty_days_after_expiry(): void
+    {
+        Queue::fake();
+        $this->travelTo('2026-12-01 10:00:00');
+
+        $settings = AppSetting::current(fresh: true);
+        $settings->update([
+            'default_cashback_rate' => 70,
+            'auto_unlock_completed' => false,
+        ]);
+        $settings->applySectionPayload('margin_guardrails', [
+            'min_platform_margin_percent' => 15,
+            'max_buyer_boost_percent' => 15,
+            'max_order_bonus_vnd' => 100_000,
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $vipBuyer = User::factory()->create();
+        $trialBuyer = User::factory()->create();
+
+        // Buyer 1: active VIP Tháng (+5%, expires 2026-12-31), Flash (+4%, ends +4h), 24h Boost Ticket (+3%, expires +24h)
+        $vipThang = VipPlan::query()->where('slug', 'vip-thang')->firstOrFail();
+        $vipSub = VipSubscription::query()->create([
+            'user_id' => $vipBuyer->id,
+            'vip_plan_id' => $vipThang->id,
+            'idempotency_key' => 'ordered-at-vip-thang',
+            'payment_method' => VipSubscription::METHOD_VIETQR,
+            'status' => VipSubscription::STATUS_ACTIVE,
+            'price_vnd' => 49_000,
+            'discount_vnd' => 0,
+            'paid_amount_vnd' => 49_000,
+            'cashback_boost_percent_snapshot' => 5,
+            'monthly_boost_cap_vnd_snapshot' => 100_000,
+            'boost_used_this_month_vnd' => 0,
+            'boost_month_key' => '2026-12',
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(29), // 2026-12-30 10:00:00
+        ]);
+
+        $flash = FlashCampaign::query()->create([
+            'title' => 'Flash OrderedAt Test',
+            'slug' => 'flash-ordered-at-test',
+            'boost_percent' => 4,
+            'max_bonus_per_order_vnd' => 50_000,
+            'min_order_amount_vnd' => 50_000,
+            'max_claims' => 10,
+            'budget_cap_vnd' => 500_000,
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(4),
+            'is_active' => true,
+        ]);
+
+        $ticket = UserBoostTicket::query()->create([
+            'user_id' => $vipBuyer->id,
+            'source' => UserBoostTicket::SOURCE_PROMO_CODE,
+            'boost_percent' => 3,
+            'max_bonus_vnd' => 50_000,
+            'status' => UserBoostTicket::STATUS_ACTIVE,
+            'created_at' => now()->subMinutes(10),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        // Buyer 2: 7-day Trial (+5%, expires 2026-12-08)
+        $trialSub = app(VipService::class)->grantTrialDays(
+            $trialBuyer,
+            7,
+            VipSubscription::METHOD_MISSION_REWARD,
+            'ordered-at-trial-7d',
+        );
+
+        $orderedAt = '2026-12-01 10:30:00';
+        $trialOrderedAt = '2026-12-03 10:30:00'; // Inside 7-day Trial window, outside Day 1 Flash window
+
+        // Fast-forward 20 days AFTER VIP Tháng expired (2027-01-19) and run vip:expire-stale!
+        $this->travelTo('2027-01-19 12:00:00');
+        $this->artisan('vip:expire-stale')->assertSuccessful();
+        $this->assertSame(VipSubscription::STATUS_EXPIRED, $vipSub->fresh()->status);
+        $this->assertSame(VipSubscription::STATUS_EXPIRED, $trialSub->fresh()->status);
+
+        // Import & unlock BOTH orders AFTER every single boost source has expired!
+        $importService = app(ShopeeReportImportService::class);
+        $importService->commitParsed([
+            'filename' => 'delayed_unlock.csv',
+            'detected_columns' => ['order_id' => 'order_id'],
+            'rows' => [
+                [
+                    'line_number' => 2,
+                    'order_id' => 'ORD-DELAYED-VIP-FLASH-TICKET',
+                    'item_id' => '8101',
+                    'model_id' => '',
+                    'unique_item_key' => 'ORD-DELAYED-VIP-FLASH-TICKET:8101:nomodel',
+                    'item_name' => 'Delayed Triple Boost Item',
+                    'shopee_status' => 'Hoàn thành',
+                    'item_status' => 'Hoàn thành',
+                    'order_amount_vnd' => 1_000_000,
+                    'net_commission_float' => 100_000.0,
+                    'net_commission_vnd' => 100_000,
+                    'sub1' => $vipBuyer->attribution_code,
+                    'sub2' => 'cb',
+                    'sub3' => 'web',
+                    'sub4' => '',
+                    'sub5' => '',
+                    'ordered_at' => $orderedAt,
+                    'raw_row' => ['order_id' => 'ORD-DELAYED-VIP-FLASH-TICKET'],
+                ],
+                [
+                    'line_number' => 3,
+                    'order_id' => 'ORD-DELAYED-TRIAL',
+                    'item_id' => '8102',
+                    'model_id' => '',
+                    'unique_item_key' => 'ORD-DELAYED-TRIAL:8102:nomodel',
+                    'item_name' => 'Delayed Trial Item',
+                    'shopee_status' => 'Hoàn thành',
+                    'item_status' => 'Hoàn thành',
+                    'order_amount_vnd' => 1_000_000,
+                    'net_commission_float' => 100_000.0,
+                    'net_commission_vnd' => 100_000,
+                    'sub1' => $trialBuyer->attribution_code,
+                    'sub2' => 'cb',
+                    'sub3' => 'web',
+                    'sub4' => '',
+                    'sub5' => '',
+                    'ordered_at' => $trialOrderedAt,
+                    'raw_row' => ['order_id' => 'ORD-DELAYED-TRIAL'],
+                ],
+            ],
+        ], $admin);
+
+        $walletService = app(WalletService::class);
+        $vipOrder = CashbackOrder::query()->where('order_id', 'ORD-DELAYED-VIP-FLASH-TICKET')->firstOrFail();
+        $trialOrder = CashbackOrder::query()->where('order_id', 'ORD-DELAYED-TRIAL')->firstOrFail();
+
+        $this->assertTrue($walletService->unlockOrder($vipOrder, $admin, notifyTelegram: false));
+        $this->assertTrue($walletService->unlockOrder($trialOrder, $admin, notifyTelegram: false));
+
+        // Buyer 1 earned full 5% VIP (5k) + 4% Flash (4k) + 3% Ticket (3k) = 12,000 boost + 70,000 base = 82,000 VND!
+        $vipOrder->refresh();
+        $this->assertSame(12_000, $vipOrder->boost_amount_vnd);
+        $this->assertSame(82_000, $vipBuyer->fresh()->available_balance);
+        $this->assertSame(5_000, $vipSub->fresh()->boost_used_this_month_vnd);
+        $this->assertSame(1, $flash->fresh()->claimed_count);
+        $this->assertSame(4_000, $flash->fresh()->budget_spent_vnd);
+        $this->assertSame(UserBoostTicket::STATUS_USED, $ticket->fresh()->status);
+
+        // Buyer 2 earned full 5% Trial (5k) + 70,000 base = 75,000 VND!
+        $trialOrder->refresh();
+        $this->assertSame(5_000, $trialOrder->boost_amount_vnd);
+        $this->assertSame(75_000, $trialBuyer->fresh()->available_balance);
+    }
+
+    public function test_order_clawback_restores_vip_monthly_cap_flash_slots_budget_and_unexpired_boost_ticket(): void
+    {
+        Queue::fake();
+        $this->travelTo('2026-12-05 09:00:00');
+
+        $settings = AppSetting::current(fresh: true);
+        $settings->update([
+            'default_cashback_rate' => 70,
+            'auto_unlock_completed' => true,
+        ]);
+        $settings->applySectionPayload('margin_guardrails', [
+            'min_platform_margin_percent' => 15,
+            'max_buyer_boost_percent' => 15,
+            'max_order_bonus_vnd' => 100_000,
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $buyer = User::factory()->create();
+
+        $vipThang = VipPlan::query()->where('slug', 'vip-thang')->firstOrFail();
+        $vipSub = VipSubscription::query()->create([
+            'user_id' => $buyer->id,
+            'vip_plan_id' => $vipThang->id,
+            'idempotency_key' => 'clawback-restore-vip',
+            'payment_method' => VipSubscription::METHOD_VIETQR,
+            'status' => VipSubscription::STATUS_ACTIVE,
+            'price_vnd' => 49_000,
+            'discount_vnd' => 0,
+            'paid_amount_vnd' => 49_000,
+            'cashback_boost_percent_snapshot' => 5,
+            'monthly_boost_cap_vnd_snapshot' => 100_000,
+            'boost_used_this_month_vnd' => 0,
+            'boost_month_key' => '2026-12',
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(29),
+        ]);
+
+        $flash = FlashCampaign::query()->create([
+            'title' => 'Flash Clawback Restore',
+            'slug' => 'flash-clawback-restore',
+            'boost_percent' => 4,
+            'max_bonus_per_order_vnd' => 50_000,
+            'min_order_amount_vnd' => 50_000,
+            'max_claims' => 5,
+            'budget_cap_vnd' => 200_000,
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(4),
+            'is_active' => true,
+        ]);
+
+        $ticket = UserBoostTicket::query()->create([
+            'user_id' => $buyer->id,
+            'source' => UserBoostTicket::SOURCE_PROMO_CODE,
+            'boost_percent' => 3,
+            'max_bonus_vnd' => 50_000,
+            'status' => UserBoostTicket::STATUS_ACTIVE,
+            'created_at' => now()->subMinutes(5),
+            'expires_at' => now()->addHours(48),
+        ]);
+
+        $makeRow = static fn (string $status, int $netComm): array => [
+            'filename' => 'clawback_restore.csv',
+            'detected_columns' => ['order_id' => 'order_id'],
+            'rows' => [[
+                'line_number' => 2,
+                'order_id' => 'ORD-RESTORE-CAP',
+                'item_id' => '8201',
+                'model_id' => '',
+                'unique_item_key' => 'ORD-RESTORE-CAP:8201:nomodel',
+                'item_name' => 'Clawback Restore Item',
+                'shopee_status' => $status,
+                'item_status' => $status,
+                'order_amount_vnd' => 1_000_000,
+                'net_commission_float' => (float) $netComm,
+                'net_commission_vnd' => $netComm,
+                'sub1' => $buyer->attribution_code,
+                'sub2' => 'cb',
+                'sub3' => 'web',
+                'sub4' => '',
+                'sub5' => '',
+                'ordered_at' => '2026-12-05 09:00:00',
+                'raw_row' => ['order_id' => 'ORD-RESTORE-CAP'],
+            ]],
+        ];
+
+        $importService = app(ShopeeReportImportService::class);
+        $importService->commitParsed($makeRow('Hoàn thành', 100_000), $admin);
+
+        $this->assertSame(82_000, $buyer->fresh()->available_balance);
+        $this->assertSame(5_000, $vipSub->fresh()->boost_used_this_month_vnd);
+        $this->assertSame(1, $flash->fresh()->claimed_count);
+        $this->assertSame(4_000, $flash->fresh()->budget_spent_vnd);
+        $this->assertSame(UserBoostTicket::STATUS_USED, $ticket->fresh()->status);
+
+        // Clawback 2 hours later (ticket is still unexpired!) -> restores VIP cap, Flash slot/budget, and ticket!
+        $this->travelTo('2026-12-05 11:00:00');
+        $importService->commitParsed($makeRow('Đã hủy', 0), $admin);
+
+        $this->assertSame(0, $buyer->fresh()->available_balance);
+        $this->assertSame(0, $vipSub->fresh()->boost_used_this_month_vnd);
+        $this->assertSame(0, $flash->fresh()->claimed_count);
+        $this->assertSame(0, $flash->fresh()->budget_spent_vnd);
+        $this->assertSame(UserBoostTicket::STATUS_ACTIVE, $ticket->fresh()->status);
+        $this->assertNull($ticket->fresh()->used_on_order_id);
+        $this->assertNull($ticket->fresh()->used_at);
+    }
+
+    public function test_vip_expire_stale_cancel_vietqr_immediate_upgrade_clean_monthly_rounding_and_zero_duplicate_perks(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+
+        // 1) Clean rounded effectiveMonthlyPriceVnd() (never ugly 24,575!)
+        $vipThang = VipPlan::query()->where('slug', 'vip-thang')->firstOrFail();
+        $vipQuy = VipPlan::query()->where('slug', 'vip-quy')->firstOrFail();
+        $vipNam = VipPlan::query()->where('slug', 'vip-nam')->firstOrFail();
+
+        $this->assertSame(49_000, $vipThang->effectiveMonthlyPriceVnd());
+        $this->assertSame(33_000, $vipQuy->effectiveMonthlyPriceVnd());
+        $this->assertSame(25_000, $vipNam->effectiveMonthlyPriceVnd());
+
+        // 2) /vip page renders zero duplicated perks and hides 0đ fee copy when site withdrawal fee is 0đ
+        AppSetting::current(fresh: true)->update(['withdrawal_fee_vnd' => 0]);
+        $vipHtml = (string) $this->get('/vip')->assertOk()->getContent();
+        $this->assertStringNotContainsString('Miễn phí rút tiền về ngân hàng (0đ)', $vipHtml);
+        $this->assertStringNotContainsString('24.575', $vipHtml);
+        $this->assertStringContainsString('~25.000đ/tháng', $vipHtml);
+        preg_match_all('~<ul class="growth-plan-perks">(.*?)</ul>~s', $vipHtml, $perkLists);
+        $this->assertCount(3, $perkLists[1]);
+        foreach ($perkLists[1] as $listHtml) {
+            preg_match_all('~<li>(.*?)</li>~s', $listHtml, $items);
+            $normalized = array_map(static fn (string $li): string => trim(preg_replace('/\s+/u', ' ', strip_tags($li))), $items[1]);
+            $this->assertSame(count($normalized), count(array_unique($normalized)), 'Plan card must have zero duplicated perks.');
+        }
+
+        // 3) vip:expire-stale expires overdue active VIP and >24h pending VietQR (releasing promo), keeps fresh pending
+        $promo = PromoCode::query()->create([
+            'code' => 'STALE24H',
+            'name' => 'Giảm 10% VIP',
+            'reward_type' => PromoCode::REWARD_VIP_DISCOUNT_PERCENT,
+            'reward_value' => 10,
+            'max_total_uses' => 1,
+            'max_uses_per_user' => 1,
+            'is_active' => true,
+        ]);
+
+        $staleUser = User::factory()->create();
+        $freshUser = User::factory()->create();
+        $vipService = app(VipService::class);
+
+        $overdueActive = VipSubscription::query()->create([
+            'user_id' => $staleUser->id,
+            'vip_plan_id' => $vipThang->id,
+            'idempotency_key' => 'overdue-active-vip',
+            'payment_method' => VipSubscription::METHOD_WALLET,
+            'status' => VipSubscription::STATUS_ACTIVE,
+            'price_vnd' => 49_000,
+            'discount_vnd' => 0,
+            'paid_amount_vnd' => 49_000,
+            'cashback_boost_percent_snapshot' => 5,
+            'monthly_boost_cap_vnd_snapshot' => 100_000,
+            'starts_at' => now()->subDays(35),
+            'ends_at' => now()->subHour(),
+        ]);
+
+        $stalePending = $vipService->createVietQrOrder($staleUser, $vipThang, 'stale-pending-vietqr', 'STALE24H');
+        $this->assertSame(1, $promo->fresh()->used_count);
+
+        // Age pending order by 25 hours, create a fresh 1-hour-old pending order for another user
+        $this->travelTo('2026-12-11 11:00:00');
+        $freshPending = $vipService->createVietQrOrder($freshUser, $vipThang, 'fresh-pending-vietqr');
+
+        $this->artisan('vip:expire-stale')->assertSuccessful();
+
+        $this->assertSame(VipSubscription::STATUS_EXPIRED, $overdueActive->fresh()->status);
+        $this->assertSame(VipSubscription::STATUS_EXPIRED, $stalePending->fresh()->status);
+        $this->assertSame(0, $promo->fresh()->used_count);
+        $this->assertDatabaseHas('promo_redemptions', [
+            'promo_code_id' => $promo->id,
+            'user_id' => $staleUser->id,
+            'status' => PromoRedemption::STATUS_REVERSED,
+        ]);
+        $this->assertSame(VipSubscription::STATUS_PENDING_PAYMENT, $freshPending->fresh()->status);
+
+        // 4) POST /vip/huy-vietqr/{subscription}: other user cannot cancel; owner cancels cleanly & releases promo
+        $cancelPromo = PromoCode::query()->create([
+            'code' => 'CANCEL10',
+            'name' => 'Giảm 10% hủy test',
+            'reward_type' => PromoCode::REWARD_VIP_DISCOUNT_PERCENT,
+            'reward_value' => 10,
+            'max_total_uses' => 1,
+            'max_uses_per_user' => 1,
+            'is_active' => true,
+        ]);
+        $cancelOwner = User::factory()->create();
+        $cancelOrder = $vipService->createVietQrOrder($cancelOwner, $vipThang, 'cancel-own-vietqr', 'CANCEL10');
+        $this->assertSame(1, $cancelPromo->fresh()->used_count);
+
+        $this->actingAs($freshUser)
+            ->post(route('vip.cancel-vietqr', $cancelOrder))
+            ->assertRedirect(route('vip.index'))
+            ->assertSessionHas('error');
+        $this->assertSame(VipSubscription::STATUS_PENDING_PAYMENT, $cancelOrder->fresh()->status);
+
+        $this->actingAs($cancelOwner)
+            ->post(route('vip.cancel-vietqr', $cancelOrder))
+            ->assertRedirect(route('vip.index'))
+            ->assertSessionHas('success');
+        $this->assertSame(VipSubscription::STATUS_CANCELLED, $cancelOrder->fresh()->status);
+        $this->assertSame(0, $cancelPromo->fresh()->used_count);
+
+        // 5) Higher-tier upgrade activates IMMEDIATELY carrying remaining active days & closing weaker tier at now()
+        $upgrader = User::factory()->create();
+        $admin = User::factory()->create(['is_admin' => true]);
+        app(WalletService::class)->adjustBalance($upgrader, WalletTransaction::BUCKET_AVAILABLE, 400_000, 'Seed upgrade balance', $admin);
+
+        $baseSub = $vipService->purchaseWithWallet($upgrader, $vipThang, 'upgrade-base-thang'); // +5%, 30 days
+        $this->travel(15)->days(); // 15 days remain on VIP Tháng
+
+        $upgradeNow = now()->copy();
+        $upgradedSub = $vipService->purchaseWithWallet($upgrader, $vipNam, 'upgrade-to-nam'); // +10%, 365 days
+
+        $baseSub->refresh();
+        $this->assertSame(VipSubscription::STATUS_EXPIRED, $baseSub->status);
+        $this->assertSame($upgradeNow->format('Y-m-d H:i:s'), $baseSub->ends_at->format('Y-m-d H:i:s'));
+        $this->assertSame(VipSubscription::STATUS_ACTIVE, $upgradedSub->status);
+        $this->assertSame($upgradeNow->format('Y-m-d H:i:s'), $upgradedSub->starts_at->format('Y-m-d H:i:s'));
+        $this->assertSame($upgradeNow->copy()->addDays(15 + 365)->format('Y-m-d H:i:s'), $upgradedSub->ends_at->format('Y-m-d H:i:s'));
+        $this->assertSame(10, (int) $upgrader->fresh()->activeVipSubscription()->firstOrFail()->cashback_boost_percent_snapshot);
     }
 }

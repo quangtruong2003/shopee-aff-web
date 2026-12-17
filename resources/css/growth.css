@@ -1,32 +1,33 @@
 /* ==========================================================================
-   Growth, Affiliate Referrals, VIP Pass, Missions, Flash Banner & Share Card
-   Stone Finance / Stone Commerce Aesthetic — Zero Overflow 320..1440px
+   Growth, Referrals, VIP Pass, Member Offers & Quiet Flash Strip
+   Stone Finance Aesthetic — Zero Overflow 320..1440px
    ========================================================================== */
 
 .growth-page { gap: 20px; min-width: 0; }
 .growth-page > * { min-width: 0; }
-.growth-page .btn { min-height: 44px; }
 
-/* Flash Boost Campaign Banner (/, /san-deal-shopee, /nhiem-vu) */
+/* Quiet Editorial Flash Strip (/san-deal-shopee, /nhiem-vu) */
 .growth-flash-banner {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 8px 14px;
     min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid #f3c4b5;
-    border-left: 3px solid var(--primary);
+    padding: 10px 14px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--accent);
+    background: var(--card);
 }
-.growth-flash-main { display: grid; gap: 6px; min-width: 0; flex: 1 1 240px; }
-.growth-flash-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.growth-flash-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-width: 0;
+    flex: 1 1 240px;
+}
 .growth-flash-pill,
-.growth-flash-tag,
-.growth-flash-timer,
-.growth-tier-pill,
 .growth-streak-pill,
 .growth-plan-badge,
 .growth-reward-chip,
@@ -34,22 +35,53 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 3px 8px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+    background: var(--muted);
+    color: var(--foreground);
     font-size: .75rem;
-    font-weight: 650;
-    line-height: 1.35;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
 }
-.growth-flash-pill,
-.growth-plan-badge { background: var(--primary); color: var(--primary-foreground); }
-.growth-flash-tag { border: 1px solid #f3c4b5; background: var(--card); color: var(--accent-foreground); }
-.growth-flash-timer { border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
-.growth-flash-title { font-size: 1rem; font-weight: 700; color: var(--foreground); line-height: 1.35; overflow-wrap: anywhere; }
-.growth-flash-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 360px; }
-.growth-flash-progress .sp-progress { flex: 1 1 140px; height: 6px; }
-.growth-flash-cta { flex: none; }
+.growth-plan-badge,
+.growth-streak-pill,
+.growth-reward-chip {
+    border-color: #f3c4b5;
+    background: var(--accent);
+    color: var(--accent-foreground);
+}
+.growth-flash-title {
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--foreground);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.growth-flash-meta {
+    font-size: .78rem;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+}
+.growth-flash-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    font-size: .8125rem;
+    white-space: nowrap;
+}
 
-/* Referral Hero Share Card + QR */
+/* Referral Overview, Share Card & Compact Inline QR */
+.growth-ref-guest {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+.growth-ref-guest-copy { min-width: 0; flex: 1 1 260px; }
 .growth-ref-hero {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -57,17 +89,14 @@
 }
 .growth-ref-main { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .growth-ref-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.growth-tier-pill,
-.growth-streak-pill { border: 1px solid #f3c4b5; background: var(--accent); color: var(--accent-foreground); }
-.growth-tier-pill[data-tier="diamond"] { border-color: #b8d8c7; background: #edf7f1; color: var(--success); }
 .growth-code-pill { gap: 8px; }
 .growth-copy-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .growth-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .growth-qr-box {
     display: grid;
     justify-items: center;
-    align-content: start;
-    gap: 10px;
+    align-content: center;
+    gap: 8px;
     min-width: 0;
     padding: 14px;
     border: 1px solid var(--border);
@@ -77,8 +106,8 @@
 .growth-qr-frame {
     display: grid;
     place-items: center;
-    width: min(100%, 176px);
-    aspect-ratio: 1;
+    width: min(100%, 152px);
+    aspect-ratio: 1 / 1;
     padding: 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -86,16 +115,15 @@
 }
 .growth-qr-frame svg { display: block; width: 100%; height: 100%; }
 
-/* 5 KPI Cards & Dual CTA */
+/* Shared Panels & KPI Grid */
 .growth-kpi-panel,
-.growth-tier-card,
+.growth-example-card,
 .growth-bind-card,
 .growth-history-panel,
 .growth-promo-card,
 .growth-tickets-card,
 .growth-missions-section,
-.growth-vietqr-card,
-.growth-wallet-strip { display: grid; gap: 14px; min-width: 0; }
+.growth-vietqr-card { display: grid; gap: 14px; min-width: 0; }
 .growth-kpi-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -116,28 +144,63 @@
 .growth-kpi-card--highlight { border-color: #b8d8c7; background: #edf7f1; }
 .growth-dual-cta { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* 4-Tier Partner Ladder */
-.growth-tier-progress { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
-.growth-tier-ladder {
+/* Transparent Rules, Worked VND Example & Comparison Table */
+.growth-rule-list {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     list-style: none;
     margin: 0;
     padding: 0;
+    font-size: .875rem;
+    line-height: 1.55;
+    color: var(--foreground);
 }
-.growth-tier-step {
+.growth-rule-list li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.growth-rule-list .ui-icon { margin-top: 3px; color: var(--success); }
+.growth-worked-example {
     display: grid;
-    gap: 4px;
-    min-width: 0;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--background);
+    font-size: .85rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+}
+.growth-worked-example h3 { font-size: .9rem; font-weight: 650; color: var(--foreground); }
+.growth-worked-steps {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding-left: 18px;
+    color: var(--foreground);
+}
+.growth-compare-table-wrap {
+    overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--card);
 }
-.growth-tier-step.is-current { border-color: var(--primary); background: var(--accent); }
-.growth-tier-step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
-.growth-tier-rate { font-size: .9rem; font-weight: 700; color: var(--foreground); }
+.growth-compare-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .85rem;
+    text-align: left;
+}
+.growth-compare-table th,
+.growth-compare-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+.growth-compare-table thead th {
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: .78rem;
+    font-weight: 600;
+}
+.growth-compare-table tbody tr:last-child td { border-bottom: 0; }
 
 /* Post-Signup Bind & Inline Forms */
 .growth-inline-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: end; }
@@ -163,8 +226,6 @@
 /* VIP Page: Status, Pricing Grid, VietQR */
 .growth-vip-boost-headline { font-size: clamp(1.25rem, 2.8vw, 1.7rem); font-weight: 700; color: var(--primary); }
 .growth-vip-perks-badges { display: flex; flex-wrap: wrap; gap: 6px; }
-.growth-vip-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
-.growth-vip-banner-copy { min-width: 0; flex: 1 1 260px; }
 
 .growth-pricing-grid {
     display: grid;
@@ -182,14 +243,14 @@
     border-radius: var(--radius-md);
     background: var(--card);
 }
-.growth-plan-card.is-popular { border-color: var(--primary); border-top-width: 3px; }
+.growth-plan-card.is-popular { border-color: var(--primary); border-top-width: 2px; }
 .growth-plan-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .growth-plan-head h3 { font-size: 1.05rem; font-weight: 700; }
 .growth-plan-price-block { display: grid; gap: 4px; padding-block: 10px; border-block: 1px solid var(--border); }
 .growth-plan-price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .growth-plan-price { font-size: clamp(1.5rem, 3vw, 1.9rem); font-weight: 700; letter-spacing: -.03em; color: var(--foreground); }
 .growth-plan-subprice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8rem; color: var(--muted-foreground); }
-.growth-discount-tag { border: 1px solid #b8d8c7; background: #edf7f1; color: var(--success); }
+.growth-discount-tag { border-color: #b8d8c7; background: #edf7f1; color: var(--success); }
 .growth-plan-perks { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; font-size: .85rem; }
 .growth-plan-perks li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; line-height: 1.45; }
 .growth-plan-perks .ui-icon { margin-top: 2px; color: var(--success); }
@@ -219,8 +280,17 @@
 .growth-vietqr-row dt { font-size: .82rem; color: var(--muted-foreground); }
 .growth-vietqr-row dd { font-size: .88rem; overflow-wrap: anywhere; }
 .growth-vietqr-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.growth-vietqr-cancel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
 
-/* Growth Hub: Check-In Streak, Promo & Missions */
+/* Member Offers Hub: Check-In Streak, Promo & Missions */
 .growth-streak-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -247,9 +317,10 @@
 .growth-boost-mini {
     display: inline-flex;
     padding: 2px 6px;
+    border: 1px solid #f3c4b5;
     border-radius: var(--radius-sm);
-    background: var(--primary);
-    color: var(--primary-foreground);
+    background: var(--accent);
+    color: var(--accent-foreground);
     font-size: .69rem;
     font-weight: 650;
 }
@@ -276,6 +347,7 @@
     align-items: center;
     gap: 4px;
     padding: 6px 10px;
+    border: 1px solid #f3c4b5;
     border-radius: var(--radius-sm);
     background: var(--accent);
     color: var(--accent-foreground);
@@ -298,16 +370,11 @@
 .growth-mission-card.is-claimed { background: var(--muted); }
 .growth-mission-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .growth-mission-head h3 { font-size: .95rem; font-weight: 700; }
-.growth-reward-chip { border: 1px solid #f3c4b5; background: var(--accent); color: var(--accent-foreground); }
 .growth-mission-progress { display: grid; gap: 6px; }
 .growth-mission-foot { margin-top: auto; }
 
-/* Wallet Bottom Growth Action Strip */
-.growth-wallet-strip-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-
-/* Native Dialogs (VIP Checkout & Viral Share Card) */
+/* Native VIP Checkout Dialog */
 .growth-dialog { width: min(100% - 16px, 560px); max-width: 560px; }
-.growth-share-dialog { width: min(100% - 16px, 640px); max-width: 640px; }
 .growth-dialog-body { display: grid; gap: 14px; padding: 16px; min-width: 0; }
 .growth-checkout-plan-summary {
     display: flex;
@@ -349,14 +416,6 @@
 .growth-quote-row--total { padding-top: 8px; border-top: 1px solid var(--border); font-weight: 700; font-size: .98rem; }
 .growth-dialog-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
-.growth-canvas-frame {
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--muted);
-}
-.growth-canvas-frame canvas { display: block; width: 100%; height: auto; }
-
 /* Responsive Breakpoints */
 @media (min-width: 480px) {
     .growth-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -364,19 +423,17 @@
     .growth-inline-form { grid-template-columns: minmax(0, 1fr) auto; }
 }
 @media (min-width: 640px) {
-    .growth-tier-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .growth-streak-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .growth-missions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .growth-vietqr-layout { grid-template-columns: 244px minmax(0, 1fr); }
 }
 @media (min-width: 768px) {
-    .growth-ref-hero { grid-template-columns: minmax(0, 1fr) 216px; }
+    .growth-ref-hero { grid-template-columns: minmax(0, 1fr) 196px; }
     .growth-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .growth-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1024px) {
     .growth-kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .growth-tier-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .growth-pricing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .growth-streak-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }

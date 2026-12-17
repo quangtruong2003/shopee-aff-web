@@ -37,6 +37,11 @@ class ApplySeoHeaders
         if (! $response->headers->has('Referrer-Policy') || $sensitive) {
             $response->headers->set('Referrer-Policy', $sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin');
         }
+        $response->headers->remove('X-Powered-By');
+        if (function_exists('header_remove') && ! headers_sent()) {
+            @header_remove('X-Powered-By');
+        }
+
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

@@ -9,6 +9,13 @@
             $hasClawback = $item->has_clawback || $item->payout_status === 'clawback' || $item->deducted_total !== null;
             $hasLedgerMismatch = ($item->credited_total === null && $item->unlocked_amount_vnd !== 0) || ($item->credited_total !== null && $item->credited_total !== $item->unlocked_amount_vnd);
             $showExpandedLedger = $hasClawback || $hasLedgerMismatch;
+            $boostAmount = (int) ($item->boost_amount_vnd ?? 0);
+            $boostSourceLabel = match ($item->boost_source ?? null) {
+                'vip' => 'Gói VIP',
+                'flash' => 'Ưu đãi Flash',
+                'ticket' => 'Vé tăng hoàn tiền',
+                default => null,
+            };
         @endphp
         <section class="order-detail-item">
             <span class="order-status" data-status="{{ $item->payout_status }}">{{ $tabs[$item->payout_status] ?? 'Chưa xác định' }}</span>
@@ -17,6 +24,7 @@
                 <div><dt>Ngày đặt</dt><dd>{{ $item->ordered_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') ?? 'Chưa rõ' }}</dd></div>
                 <div><dt>Giá trị sản phẩm</dt><dd>{{ $money($item->order_amount_vnd) }}</dd></div>
                 <div><dt>Tiền hoàn hiện tại</dt><dd class="{{ $item->payout_status === 'cancelled' ? 'order-cancelled-amount' : '' }}">{{ $money($item->cashback_amount_vnd) }}</dd></div>
+                @if($boostAmount > 0)<div><dt>Thưởng cộng thêm</dt><dd class="order-positive num-tabular">+{{ $money($boostAmount) }}@if($boostSourceLabel) · {{ $boostSourceLabel }}@endif</dd></div>@endif
                 @if($item->remaining > 0 || in_array($item->payout_status,['pending','ready'],true))<div><dt>{{ $item->payout_status === 'pending' ? 'Dự kiến còn chờ' : 'Còn chờ cộng' }}</dt><dd class="order-expected">{{ $money($item->remaining) }}</dd></div>@endif
                 <div><dt>Đã cộng vào ví</dt><dd class="order-positive">{{ $money($item->unlocked_amount_vnd) }}</dd></div>
                 @if($showExpandedLedger)

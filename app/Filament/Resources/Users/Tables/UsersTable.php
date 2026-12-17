@@ -57,7 +57,7 @@ class UsersTable
                     ->placeholder('—')
                     ->copyable()
                     ->searchable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('referral_tier')
                     ->label('Hạng CTV')
@@ -69,7 +69,8 @@ class UsersTable
                         ReferralCommission::TIER_SILVER => 'info',
                         default => 'gray',
                     })
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('active_vip')
                     ->label('Gói VIP')
@@ -99,7 +100,8 @@ class UsersTable
                         return $sub->ends_at !== null
                             ? 'Hết hạn VIP: '.$sub->ends_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i')
                             : 'VIP đang hoạt động';
-                    }),
+                    })
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('referral_frozen')
                     ->label('Đóng băng GT')
@@ -108,7 +110,7 @@ class UsersTable
                     ->color(fn (bool $state): string => $state ? 'danger' : 'gray')
                     ->tooltip(fn (User $record): ?string => $record->isReferralFrozen() ? $record->referral_frozen_reason : null)
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('telegram_username')
                     ->label('Telegram')

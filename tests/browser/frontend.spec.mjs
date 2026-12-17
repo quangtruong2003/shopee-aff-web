@@ -1227,10 +1227,14 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     const sort = root.locator('.sp-sort-bar');
     const sidebar = root.locator('.sp-sidebar');
     const results = root.locator('[data-deals-results]');
-    const scrollProducts = (top) => desktop ? results.evaluate((el, y) => { el.scrollTop = y; }, top) : page.evaluate(y => window.scrollTo(0, y), top);
-    const productScroll = () => desktop ? results.evaluate(el => el.scrollTop) : page.evaluate(() => window.scrollY);
-    await scrollProducts(450);
-    await expect.poll(productScroll).toBe(450);
+
+    // Full document flow: results grid must never clip inside a fixed-height nested scroll pane.
+    expect(await results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('visible');
+
+    const scrollDoc = (top) => page.evaluate(y => window.scrollTo(0, y), top);
+    const docScroll = () => page.evaluate(() => window.scrollY);
+    await scrollDoc(450);
+    await expect.poll(docScroll).toBe(450);
     const before = await search.boundingBox();
     expect(await search.evaluate(el => [window.getComputedStyle(el).borderTopWidth, window.getComputedStyle(el).borderBottomWidth, window.getComputedStyle(el, '::before').content])).toEqual(['1px', '1px', 'none']);
     const sortBefore = await sort.boundingBox();
@@ -1239,11 +1243,10 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     expect(before.y).toBeGreaterThanOrEqual(headerBottom - 1);
     expect(sortBefore.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
     const sidebarScroll = desktop ? await sidebar.evaluate(el => el.scrollTop) : 0;
-    await scrollProducts(750);
-    await expect.poll(productScroll).toBe(750);
+    await scrollDoc(750);
+    await expect.poll(docScroll).toBe(750);
     if (desktop) {
         expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
-        expect(await page.evaluate(() => window.scrollY)).toBe(0);
     }
     expect((await search.boundingBox()).y).toBeCloseTo(before.y, 0);
     expect((await sort.boundingBox()).y).toBeCloseTo(sortBefore.y, 0);
@@ -1252,40 +1255,14 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         const bounds = await sidebar.boundingBox();
         expect(bounds.y).toBeCloseTo(sortBefore.y, 0);
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(720);
-        await results.hover();
-        await page.mouse.wheel(0, 300);
-        await expect.poll(productScroll).toBeGreaterThan(750);
-        expect(await sidebar.evaluate(el => el.scrollTop)).toBe(sidebarScroll);
-        expect(await page.evaluate(() => window.scrollY)).toBe(0);
-        await results.evaluate(el => { el.scrollTop = el.scrollHeight; });
-        await page.mouse.wheel(0, 600);
-        expect(await page.evaluate(() => window.scrollY)).toBe(0);
-        expect((await sidebar.boundingBox()).y).toBeCloseTo(bounds.y, 0);
         await sidebar.evaluate(el => { el.scrollTop = el.scrollHeight; });
         await expect(sidebar.getByRole('button', { name: 'Áp dụng' })).toBeInViewport();
         await expect(sidebar.getByText('Mức 14')).toBeInViewport();
 
-        // Native scroll ownership: header and gutters scroll the document, never the product pane.
-        for (const [width, height] of [[1440, 720], [1366, 768], [1280, 560], [1194, 768], [1024, 768], [1366, 480], [700, 650]]) {
+        for (const [width, height] of [[1440, 720], [1194, 768], [1024, 768], [700, 650]]) {
             await page.setViewportSize({ width, height });
-            await page.evaluate(() => window.scrollTo(0, 0));
-            await results.evaluate(el => { el.scrollTop = 0; });
-            await expect.poll(() => results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('auto');
-            await results.hover();
-            await page.mouse.wheel(0, 250);
-            await expect.poll(productScroll).toBeGreaterThan(0);
-            expect(await page.evaluate(() => window.scrollY)).toBe(0);
-            const paneScroll = await productScroll();
-            await page.mouse.move(1, 1);
-            await page.mouse.wheel(0, 150);
-            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-            expect(await productScroll()).toBe(paneScroll);
-            await page.evaluate(() => window.scrollTo(0, 0));
-            await page.mouse.move(width - 2, Math.floor(height / 2));
-            await page.mouse.wheel(0, 150);
-            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-            expect(await productScroll()).toBe(paneScroll);
-            await page.evaluate(() => window.scrollTo(0, 0));
+            await scrollDoc(0);
+            expect(await results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('visible');
             if (width < 1280) {
                 await root.locator('[data-deals-filter-open]').click();
                 await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
@@ -1307,7 +1284,7 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     });
 });
 
-test('product catalog automatically loads subsequent pages near the end and retries failures', async ({ page }, testInfo) => {
+test('product catalog automatically loads subsequent pages near the end and retries failures', async ({ page }) => {
     await page.goto('/san-deal-shopee');
     const root = page.locator('[data-deals-root]');
     const makeCards = (start, count) => Array.from({ length: count }, (_, i) => `<article class="sp-card" data-deal-card data-deal-key="1:${start+i}"><div class="sp-card-media"></div><div class="sp-card-body"><h3>Sản phẩm ${start+i}</h3></div></article>`).join('');
@@ -1323,13 +1300,11 @@ test('product catalog automatically loads subsequent pages near the end and retr
     });
     await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
     const cards = root.locator('[data-deal-card]');
-    const results = root.locator('[data-deals-results]');
     await expect(cards).toHaveCount(50);
     await expect(root.getByText('Xem thêm sản phẩm', { exact: true })).toBeHidden();
     expect(page2Requests).toBe(0);
     const nearEnd = async () => {
-        if (testInfo.project.name === 'desktop') await results.evaluate(el => { el.scrollTop = el.scrollHeight - el.clientHeight - 180; });
-        else await root.locator('[data-ajax-pagination]').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight - 180));
+        await root.locator('[data-ajax-pagination]').evaluate(el => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight - 180));
     };
     await nearEnd();
     await expect(root.getByRole('link', { name: 'Thử lại', exact: true })).toBeVisible();

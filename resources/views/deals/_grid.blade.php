@@ -78,7 +78,7 @@
             <div class="sp-search-field">
                 <x-ui-icon name="search" class="sp-search-icon" />
                 <input type="search" name="q" value="{{ $keyword }}" maxlength="120"
-                    placeholder="{{ $tab === 'shops' ? 'Tìm tên thương hiệu / shop Shopee...' : ($tab === 'campaigns' ? 'Tìm chiến dịch ưu đãi Shopee...' : 'Tìm sản phẩm Shopee hoàn tiền cao...') }}"
+                    placeholder="{{ $tab === 'shops' ? 'Tìm thương hiệu Shopee...' : ($tab === 'campaigns' ? 'Tìm chiến dịch Shopee...' : 'Tìm deal Shopee...') }}"
                     aria-label="Tìm kiếm ưu đãi Shopee"
                     class="sp-search-input">
                 @if ($keyword !== '')
@@ -232,7 +232,7 @@
 @foreach ($feed['items'] as $product)
 <article class="sp-card" data-deal-card data-deal-key="{{ ($product['shop_id'] && $product['item_id']) ? $product['shop_id'].':'.$product['item_id'] : sha1(($product['name'] ?? '').'|'.($product['image'] ?? '')) }}">
 <button type="button" class="sp-card-link" data-deal-preview disabled data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}" data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}" @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}" data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
-<span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index === 1) fetchpriority="low" decoding="async" @else loading="lazy" decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@else<span class="sp-card-fallback"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@endif</span>
+<span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index === 1) fetchpriority="low" decoding="async" @else loading="lazy" decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@else<span class="sp-card-fallback"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@endif</span>
 <span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong><span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
 </button>
 @if (! empty($product['public_price_url']))
@@ -298,7 +298,7 @@
                             <div class="sp-ticket-stub">
                                 <div class="sp-ticket-icon-box">
                                     @if ($offer['image'])
-                                        <img src="{{ $offer['image'] }}" alt="" width="58" height="58" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" class="sp-ticket-img" data-image-fallback>
+                                        <img src="{{ $offer['image'] }}" alt="{{ $campaignTitle }}" width="58" height="58" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" class="sp-ticket-img" data-image-fallback>
                                         <span data-image-placeholder hidden><x-ui-icon name="tag" /></span>
                                     @else
                                         <x-ui-icon name="tag" />
@@ -364,7 +364,7 @@
                             @if($shop['shop_id'])<a class="sp-shop-top" href="{{ route('deals.index', ['tab'=>'shops','shop_id'=>$shop['shop_id']]) }}" data-ajax-link rel="nofollow">@else<div class="sp-shop-top">@endif
                                 <div class="sp-shop-avatar">
                                     @if ($shop['image'])
-                                        <img src="{{ $shop['image'] }}" alt="" width="56" height="56" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" data-image-fallback>
+                                        <img src="{{ $shop['image'] }}" alt="{{ $shop['name'] ?: 'Shop #'.$shop['shop_id'] }}" width="56" height="56" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" data-image-fallback>
                                         <span data-image-placeholder hidden><x-ui-icon name="store" /></span>
                                     @else
                                         <x-ui-icon name="store" />

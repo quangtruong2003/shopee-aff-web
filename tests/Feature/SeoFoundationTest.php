@@ -290,8 +290,8 @@ class SeoFoundationTest extends TestCase
         $this->assertStringContainsString('data-deals-tab="campaigns"', $mainMatch[1]);
         $this->assertStringContainsString('<link rel="preconnect" href="https://down-vn.img.susercontent.com">', $html);
         $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp">', $html);
-        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp" alt="" width="240" height="240"  fetchpriority="high"', $html);
-        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-three@resize_w240_nl.webp" alt="" width="240" height="240"  loading="lazy" decoding="async"', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp" alt="Deal Một" width="240" height="240"  fetchpriority="high"', $html);
+        $this->assertStringContainsString('src="https://down-vn.img.susercontent.com/file/vn-img-three@resize_w240_nl.webp" alt="Deal Ba" width="240" height="240"  loading="lazy" decoding="async"', $html);
         $this->assertStringContainsString('<symbol id="sp-i-ext"', $html);
     }
 

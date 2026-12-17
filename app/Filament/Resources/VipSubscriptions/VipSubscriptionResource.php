@@ -7,6 +7,7 @@ use App\Filament\Resources\VipSubscriptions\Pages\ListVipSubscriptions;
 use App\Filament\Resources\VipSubscriptions\Pages\ViewVipSubscription;
 use App\Filament\Resources\VipSubscriptions\Schemas\VipSubscriptionInfolist;
 use App\Filament\Resources\VipSubscriptions\Tables\VipSubscriptionsTable;
+use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\VipSubscription;
 use App\Services\AdminNavigationBadgeService;
@@ -47,6 +48,12 @@ class VipSubscriptionResource extends Resource
     protected static ?string $modelLabel = 'Đơn VIP';
 
     protected static ?string $pluralModelLabel = 'Đơn & Gói VIP';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isVipEnabled()
+            || VipSubscription::query()->exists();
+    }
 
     public static function canCreate(): bool
     {

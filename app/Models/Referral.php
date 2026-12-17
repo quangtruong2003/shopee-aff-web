@@ -99,4 +99,15 @@ class Referral extends Model
             default => (string) $this->fraud_status,
         };
     }
+
+    public function sourceLabel(): string
+    {
+        return match (strtolower(trim((string) ($this->source ?? '')))) {
+            'web' => 'Website',
+            'google' => 'Google',
+            'telegram' => 'Telegram',
+            'manual' => 'Nhập mã',
+            default => (string) $this->source,
+        };
+    }
 }

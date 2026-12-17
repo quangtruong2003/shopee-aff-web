@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\UserBoostTicket;
 use App\Models\VipSubscription;
 use App\Models\WalletTransaction;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 class OrderMonetizationHookService
@@ -128,12 +129,14 @@ class OrderMonetizationHookService
                 ->exists();
 
             if (! $alreadyReversed) {
-                $creditedVnd = (int) WalletTransaction::query()
+                $creditTransactions = WalletTransaction::query()
                     ->where('user_id', $lockedUser->id)
                     ->where('type', WalletTransaction::TYPE_PROMO_BONUS_CREDIT)
                     ->where('reference_type', $locked->getMorphClass())
                     ->where('reference_id', $locked->id)
-                    ->sum('amount_vnd');
+                    ->get();
+
+                $creditedVnd = (int) $creditTransactions->sum('amount_vnd');
 
                 if ($creditedVnd > 0) {
                     $this->walletService->reversePromoBonus(
@@ -142,6 +145,19 @@ class OrderMonetizationHookService
                         reference: $locked,
                         note: "Thu hồi thưởng tăng hoàn tiền đơn #{$locked->order_id} (clawback)",
                     );
+
+                    $this->restoreConsumedBoostSourcesLocked(
+                        $lockedUser,
+                        $locked,
+                        $creditedVnd,
+                        $creditTransactions->first()?->created_at,
+                    );
+                } else {
+                    UserBoostTicket::query()
+                        ->where('user_id', $lockedUser->id)
+                        ->where('used_on_order_id', $locked->id)
+                        ->where('status', UserBoostTicket::STATUS_ACTIVE)
+                        ->update(['used_on_order_id' => null]);
                 }
             }
 
@@ -219,6 +235,7 @@ class OrderMonetizationHookService
 
             $sourceTokens = $this->parseSourceTokens($preResolvedBoost['boost_source'] ?? $locked->boost_source);
             $netCommissionVnd = max(0, (int) $locked->net_commission_vnd);
+            $referenceTime = $locked->ordered_at ?? $locked->created_at ?? now();
             $currentMonth = now(self::TIMEZONE)->format('Y-m');
 
             if ($sourceTokens === []) {
@@ -233,19 +250,20 @@ class OrderMonetizationHookService
             }
 
             // Lock all participating boost sources BEFORE crediting to enforce live caps,
-            // remaining Flash slots/budgets, and ticket availability under concurrent unlocks.
+            // remaining Flash slots/budgets, and ticket availability under concurrent unlocks,
+            // while validating eligibility windows strictly against $referenceTime (ordered_at).
             $remainingOrderCap = $snapshottedBoostVnd;
 
-            // 1) VIP monthly boost cap (with Asia/Ho_Chi_Minh Y-m rollover)
+            // 1) VIP monthly boost cap (eligible at ordered_at, with Asia/Ho_Chi_Minh Y-m rollover)
             $vipSub = null;
             $payableVipVnd = 0;
             $vipSubId = isset($preResolvedBoost['vip_sub_id']) ? (int) $preResolvedBoost['vip_sub_id'] : null;
             if ($vipSubId !== null || in_array('vip', $sourceTokens, true)) {
                 $candidateVip = $vipSubId !== null
                     ? VipSubscription::query()->whereKey($vipSubId)->lockForUpdate()->first()
-                    : $lockedUser->activeVipSubscription()->lockForUpdate()->first();
+                    : $this->lockEligibleVipSubscriptionAt($lockedUser->id, $referenceTime);
 
-                if ($candidateVip !== null && $candidateVip->isCurrentlyActive()) {
+                if ($candidateVip !== null && $this->wasVipActiveAt($candidateVip, $referenceTime)) {
                     $vipSub = $candidateVip;
                     $vipUsedThisMonth = $vipSub->boost_month_key === $currentMonth
                         ? max(0, (int) $vipSub->boost_used_this_month_vnd)
@@ -271,7 +289,7 @@ class OrderMonetizationHookService
                 }
             }
 
-            // 2) Flash campaign slots (max_claims) & remaining budget (budget_cap_vnd - budget_spent_vnd)
+            // 2) Flash campaign slots (max_claims) & remaining budget (validated at ordered_at)
             $campaign = null;
             $payableFlashVnd = 0;
             $flashId = isset($preResolvedBoost['flash_id']) ? (int) $preResolvedBoost['flash_id'] : null;
@@ -279,18 +297,14 @@ class OrderMonetizationHookService
                 if ($flashId !== null) {
                     $campaign = FlashCampaign::query()->whereKey($flashId)->lockForUpdate()->first();
                 } else {
-                    $matched = $this->promoFlashService->findBestMatchingFlashCampaign($locked)
-                        ?? $this->promoFlashService->findBestMatchingFlashCampaign(
-                            $locked,
-                            $locked->ordered_at ?? $locked->created_at,
-                        );
+                    $matched = $this->promoFlashService->findBestMatchingFlashCampaign($locked, $referenceTime);
 
                     if ($matched !== null) {
                         $campaign = FlashCampaign::query()->whereKey($matched->id)->lockForUpdate()->first();
                     }
                 }
 
-                if ($campaign !== null && $campaign->is_active && $remainingOrderCap > 0) {
+                if ($campaign !== null && $campaign->is_active && $this->wasFlashActiveAt($campaign, $referenceTime) && $remainingOrderCap > 0) {
                     $hasSlot = $campaign->max_claims === null
                         || (int) $campaign->claimed_count < (int) $campaign->max_claims;
                     $remainingBudget = $campaign->budget_cap_vnd !== null
@@ -326,13 +340,13 @@ class OrderMonetizationHookService
                 }
             }
 
-            // 3) Active usable UserBoostTicket
+            // 3) UserBoostTicket valid at ordered_at
             $ticket = null;
             $payableTicketVnd = 0;
             $ticketId = isset($preResolvedBoost['ticket_id']) ? (int) $preResolvedBoost['ticket_id'] : null;
             $hasTicketSource = $ticketId !== null || in_array('ticket', $sourceTokens, true);
             if ($hasTicketSource) {
-                $ticket = $this->lockEligibleUserBoostTicket($lockedUser, $locked, $ticketId);
+                $ticket = $this->lockEligibleUserBoostTicket($lockedUser, $locked, $ticketId, $referenceTime);
 
                 if ($ticket !== null && $remainingOrderCap > 0) {
                     if ($preResolvedBoost !== null) {
@@ -517,6 +531,7 @@ class OrderMonetizationHookService
         User $lockedUser,
         CashbackOrder $lockedOrder,
         ?int $ticketId,
+        CarbonInterface $referenceTime,
     ): ?UserBoostTicket {
         if ($ticketId !== null) {
             $candidate = UserBoostTicket::query()
@@ -528,9 +543,10 @@ class OrderMonetizationHookService
 
             if (
                 $candidate !== null
+                && $this->wasTicketEligibleAt($candidate, $referenceTime)
                 && (
                     (int) ($candidate->used_on_order_id ?? 0) === (int) $lockedOrder->id
-                    || ($candidate->used_on_order_id === null && $candidate->isUsable())
+                    || $candidate->used_on_order_id === null
                 )
             ) {
                 return $candidate;
@@ -544,19 +560,236 @@ class OrderMonetizationHookService
             ->lockForUpdate()
             ->first();
 
-        if ($reserved !== null) {
+        if ($reserved !== null && $this->wasTicketEligibleAt($reserved, $referenceTime)) {
             return $reserved;
         }
 
         return UserBoostTicket::query()
             ->where('user_id', $lockedUser->id)
-            ->usable()
+            ->where('status', UserBoostTicket::STATUS_ACTIVE)
             ->whereNull('used_on_order_id')
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('created_at')->orWhere('created_at', '<=', $referenceTime);
+            })
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>=', $referenceTime);
+            })
             ->orderByDesc('boost_percent')
             ->orderBy('expires_at')
             ->orderBy('id')
             ->lockForUpdate()
             ->first();
+    }
+
+    private function lockEligibleVipSubscriptionAt(int $userId, CarbonInterface $referenceTime): ?VipSubscription
+    {
+        return VipSubscription::query()
+            ->where('user_id', $userId)
+            ->whereIn('status', [VipSubscription::STATUS_ACTIVE, VipSubscription::STATUS_EXPIRED])
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', $referenceTime);
+            })
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', $referenceTime);
+            })
+            ->orderByDesc('cashback_boost_percent_snapshot')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->first();
+    }
+
+    private function wasVipActiveAt(VipSubscription $vip, CarbonInterface $at): bool
+    {
+        if (! in_array($vip->status, [VipSubscription::STATUS_ACTIVE, VipSubscription::STATUS_EXPIRED], true)) {
+            return false;
+        }
+
+        if ($vip->starts_at !== null && $vip->starts_at->gt($at)) {
+            return false;
+        }
+
+        return $vip->ends_at === null || $vip->ends_at->gte($at);
+    }
+
+    private function wasFlashActiveAt(FlashCampaign $campaign, CarbonInterface $at): bool
+    {
+        if ($campaign->starts_at !== null && $campaign->starts_at->gt($at)) {
+            return false;
+        }
+
+        return $campaign->ends_at === null || $campaign->ends_at->gte($at);
+    }
+
+    private function wasTicketEligibleAt(UserBoostTicket $ticket, CarbonInterface $at): bool
+    {
+        if ($ticket->status !== UserBoostTicket::STATUS_ACTIVE) {
+            return false;
+        }
+
+        if ($ticket->created_at !== null && $ticket->created_at->gt($at)) {
+            return false;
+        }
+
+        return $ticket->expires_at === null || $ticket->expires_at->gte($at);
+    }
+
+    /**
+     * Restores consumed VIP monthly cap, Flash campaign slots/budget, and unexpired UserBoostTicket
+     * when a previously credited order boost is reversed due to clawback.
+     */
+    private function restoreConsumedBoostSourcesLocked(
+        User $lockedUser,
+        CashbackOrder $lockedOrder,
+        int $creditedVnd,
+        ?CarbonInterface $creditedAt,
+    ): void {
+        $referenceTime = $lockedOrder->ordered_at ?? $lockedOrder->created_at ?? now();
+        $creditMonthKey = ($creditedAt ?? $lockedOrder->unlocked_at ?? now())
+            ->copy()
+            ->timezone(self::TIMEZONE)
+            ->format('Y-m');
+        $sourceTokens = $this->parseSourceTokens($lockedOrder->boost_source);
+
+        $usedTickets = UserBoostTicket::query()
+            ->where('user_id', $lockedUser->id)
+            ->where('used_on_order_id', $lockedOrder->id)
+            ->lockForUpdate()
+            ->get();
+
+        $consumedTicket = $usedTickets->first(
+            static fn (UserBoostTicket $ticket): bool => $ticket->status === UserBoostTicket::STATUS_USED,
+        );
+
+        $vipSub = in_array('vip', $sourceTokens, true)
+            ? $this->lockEligibleVipSubscriptionAt($lockedUser->id, $referenceTime)
+            : null;
+
+        $campaign = null;
+        if (in_array('flash', $sourceTokens, true)) {
+            $matchedFlash = $this->promoFlashService->findFlashCampaignForOrderAt(
+                $lockedOrder,
+                $referenceTime,
+                requireCapacity: false,
+            );
+            if ($matchedFlash !== null) {
+                $campaign = FlashCampaign::query()->whereKey($matchedFlash->id)->lockForUpdate()->first();
+            }
+        }
+
+        $vipRefundVnd = 0;
+        $flashRefundVnd = 0;
+
+        if ($sourceTokens === ['vip']) {
+            $vipRefundVnd = $creditedVnd;
+        } elseif ($sourceTokens === ['flash']) {
+            $flashRefundVnd = $creditedVnd;
+        } elseif ($sourceTokens !== [] && $sourceTokens !== ['ticket']) {
+            $origNetComm = $this->estimateOriginalNetCommissionVnd($lockedUser, $lockedOrder);
+            $vipPct = $vipSub !== null ? max(0, (int) $vipSub->cashback_boost_percent_snapshot) : 0;
+            $flashPct = $campaign !== null ? max(0, (int) $campaign->boost_percent) : 0;
+            $ticketPct = $consumedTicket !== null ? max(0, (int) $consumedTicket->boost_percent) : 0;
+            $totalPct = $vipPct + $flashPct + $ticketPct;
+            $remaining = $creditedVnd;
+
+            if ($vipSub !== null && in_array('vip', $sourceTokens, true) && $remaining > 0) {
+                $vipUsedLimit = $vipSub->boost_month_key === $creditMonthKey
+                    ? max(0, (int) $vipSub->boost_used_this_month_vnd)
+                    : $remaining;
+
+                if ($origNetComm > 0 && $vipPct > 0) {
+                    $vipEst = intdiv($origNetComm * $vipPct, 100);
+                } elseif ($totalPct > 0 && $vipPct > 0) {
+                    $vipEst = intdiv($creditedVnd * $vipPct, $totalPct);
+                } else {
+                    $vipEst = $remaining;
+                }
+
+                $vipRefundVnd = min($vipEst, $remaining, $vipUsedLimit);
+                $remaining -= $vipRefundVnd;
+            }
+
+            if ($campaign !== null && in_array('flash', $sourceTokens, true) && $remaining > 0) {
+                $flashSpentLimit = max(0, (int) $campaign->budget_spent_vnd);
+                if (! in_array('ticket', $sourceTokens, true)) {
+                    $flashRefundVnd = min($remaining, $flashSpentLimit);
+                } else {
+                    if ($origNetComm > 0 && $flashPct > 0) {
+                        $flashEst = intdiv($origNetComm * $flashPct, 100);
+                    } elseif ($totalPct > 0 && $flashPct > 0) {
+                        $flashEst = intdiv($creditedVnd * $flashPct, $totalPct);
+                    } else {
+                        $flashEst = $remaining;
+                    }
+
+                    if ((int) $campaign->max_bonus_per_order_vnd > 0) {
+                        $flashEst = min($flashEst, (int) $campaign->max_bonus_per_order_vnd);
+                    }
+
+                    $flashRefundVnd = min($flashEst, $remaining, $flashSpentLimit);
+                }
+            }
+        }
+
+        if (
+            $vipSub !== null
+            && $vipRefundVnd > 0
+            && $vipSub->boost_month_key === $creditMonthKey
+            && (int) $vipSub->boost_used_this_month_vnd > 0
+        ) {
+            $vipSub->boost_used_this_month_vnd = max(0, (int) $vipSub->boost_used_this_month_vnd - $vipRefundVnd);
+            $vipSub->save();
+        }
+
+        if ($campaign !== null && in_array('flash', $sourceTokens, true)) {
+            $campaign->claimed_count = max(0, (int) $campaign->claimed_count - 1);
+            if ($flashRefundVnd > 0) {
+                $campaign->budget_spent_vnd = max(0, (int) $campaign->budget_spent_vnd - $flashRefundVnd);
+            }
+            $campaign->save();
+            $this->promoFlashService->clearFlashCache();
+        }
+
+        $now = now();
+        foreach ($usedTickets as $ticket) {
+            if ($ticket->status === UserBoostTicket::STATUS_USED) {
+                if ($ticket->expires_at === null || $ticket->expires_at->gt($now)) {
+                    $ticket->status = UserBoostTicket::STATUS_ACTIVE;
+                    $ticket->used_on_order_id = null;
+                    $ticket->used_at = null;
+                    $ticket->save();
+                } else {
+                    $ticket->status = UserBoostTicket::STATUS_EXPIRED;
+                    $ticket->used_on_order_id = null;
+                    $ticket->save();
+                }
+            } elseif ($ticket->status === UserBoostTicket::STATUS_ACTIVE) {
+                $ticket->used_on_order_id = null;
+                $ticket->save();
+            }
+        }
+    }
+
+    private function estimateOriginalNetCommissionVnd(User $lockedUser, CashbackOrder $lockedOrder): int
+    {
+        if ((int) $lockedOrder->net_commission_vnd > 0) {
+            return (int) $lockedOrder->net_commission_vnd;
+        }
+
+        $rate = max(0, (int) $lockedOrder->cashback_rate_percent);
+        if ($rate <= 0) {
+            return 0;
+        }
+
+        $unlockedBaseVnd = (int) WalletTransaction::query()
+            ->where('user_id', $lockedUser->id)
+            ->where('type', WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE)
+            ->where('balance_bucket', WalletTransaction::BUCKET_AVAILABLE)
+            ->where('reference_type', $lockedOrder->getMorphClass())
+            ->where('reference_id', $lockedOrder->id)
+            ->sum('amount_vnd');
+
+        return $unlockedBaseVnd > 0 ? intdiv($unlockedBaseVnd * 100, $rate) : 0;
     }
 
     private function hasCreditedOrderBoost(CashbackOrder $order): bool

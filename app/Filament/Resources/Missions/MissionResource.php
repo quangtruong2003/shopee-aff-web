@@ -2,16 +2,20 @@
 
 namespace App\Filament\Resources\Missions;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Missions\Pages\CreateMission;
 use App\Filament\Resources\Missions\Pages\EditMission;
 use App\Filament\Resources\Missions\Pages\ListMissions;
 use App\Filament\Resources\Missions\Schemas\MissionForm;
 use App\Filament\Resources\Missions\Tables\MissionsTable;
+use App\Models\AppSetting;
 use App\Models\Mission;
+use App\Models\MissionClaim;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -53,6 +57,12 @@ class MissionResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Nhiệm vụ thành viên';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isMissionsEnabled()
+            || MissionClaim::query()->exists();
+    }
+
     /**
      * @return Builder<Mission>
      */
@@ -74,9 +84,30 @@ class MissionResource extends Resource
     public static function makeDeleteAction(): DeleteAction
     {
         return DeleteAction::make()
+            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->schema([
+                AdminStepUp::operationalPasswordField(),
+            ])
+            ->before(function (Mission $record, array $data, DeleteAction $action): void {
+                if ($record->claims()->exists()) {
+                    Notification::make()
+                        ->title('Không thể xóa nhiệm vụ đã có thành viên nhận thưởng')
+                        ->body('Nhiệm vụ này đã phát sinh lịch sử nhận thưởng. Vui lòng tắt trạng thái "Đang kích hoạt" thay vì xóa để bảo toàn dữ liệu đối soát.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                }
+
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+            })
             ->after(function (Mission $record): void {
                 /** @var User|null $admin */
-                $admin = auth()->user();
+                $admin = auth('admin')->user() ?? auth()->user();
 
                 app(AdminAuditLogService::class)->record(
                     action: 'mission.deleted',

@@ -17,51 +17,18 @@
         );
         $ctaHref = $isSafeCta ? $rawCtaUrl : route('deals.index');
         $isExternalCta = str_starts_with(strtolower($ctaHref), 'https://');
-
-        $progressPercent = null;
-        $progressLabel = null;
-        if ($flashCampaign->max_claims !== null && (int) $flashCampaign->max_claims > 0) {
-            $remainingSlots = $flashCampaign->remainingSlots() ?? 0;
-            $progressPercent = min(100, (int) floor(((int) $flashCampaign->claimed_count * 100) / (int) $flashCampaign->max_claims));
-            $progressLabel = 'Còn ' . number_format($remainingSlots, 0, ',', '.') . '/' . number_format((int) $flashCampaign->max_claims, 0, ',', '.') . ' suất';
-        } elseif ($flashCampaign->budget_cap_vnd !== null && (int) $flashCampaign->budget_cap_vnd > 0) {
-            $remainingBudget = $flashCampaign->remainingBudgetVnd() ?? 0;
-            $progressPercent = min(100, (int) floor(((int) $flashCampaign->budget_spent_vnd * 100) / (int) $flashCampaign->budget_cap_vnd));
-            $progressLabel = 'Quỹ thưởng còn ' . number_format($remainingBudget, 0, ',', '.') . 'đ';
-        }
+        $endsLabel = $flashCampaign->ends_at->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m');
     @endphp
-    <aside class="growth-flash-banner" role="region" aria-label="Chiến dịch tăng hoàn tiền Flash">
+    <aside class="growth-flash-banner" role="region" aria-label="Chương trình ưu đãi hoàn tiền">
         <div class="growth-flash-main">
-            <div class="growth-flash-badges">
-                <span class="growth-flash-pill num-tabular">
-                    <x-ui-icon name="zap" />
-                    +{{ (int) $flashCampaign->boost_percent }}% thưởng Flash
-                </span>
-                @if($flashCampaign->badge_text)
-                    <span class="growth-flash-tag">{{ $flashCampaign->badge_text }}</span>
-                @endif
-                <span class="growth-flash-timer num-tabular" aria-live="off">
-                    <x-ui-icon name="clock" />
-                    <time datetime="{{ $flashCampaign->ends_at->toIso8601String() }}" data-countdown-end="{{ $flashCampaign->ends_at->toIso8601String() }}">
-                        --:--:--
-                    </time>
-                </span>
-            </div>
-            <h2 class="growth-flash-title">{{ $flashCampaign->title }}</h2>
-            @if($flashCampaign->subtitle)
-                <p class="field-hint">{{ $flashCampaign->subtitle }}</p>
-            @endif
-            @if($progressPercent !== null && $progressLabel !== null)
-                <div class="growth-flash-progress">
-                    <progress class="sp-progress" max="100" value="{{ $progressPercent }}" aria-label="{{ $progressLabel }}"></progress>
-                    <span class="field-hint num-tabular">{{ $progressLabel }}</span>
-                </div>
-            @endif
+            <span class="growth-flash-pill num-tabular">+{{ (int) $flashCampaign->boost_percent }}% thưởng thêm</span>
+            <p class="growth-flash-title">{{ $flashCampaign->title }}</p>
+            <span class="growth-flash-meta num-tabular">Áp dụng đến {{ $endsLabel }}</span>
         </div>
-        <div class="growth-flash-cta">
-            <a class="btn btn-primary btn-sm" href="{{ $ctaHref }}" @if($isExternalCta) target="_blank" rel="noopener noreferrer" @endif>
-                Săn ưu đãi ngay <x-ui-icon name="arrow" />
+        @if($isSafeCta && $ctaHref !== route('deals.index'))
+            <a class="text-link growth-flash-link" href="{{ $ctaHref }}" @if($isExternalCta) target="_blank" rel="noopener noreferrer" @endif>
+                Xem chi tiết <x-ui-icon name="arrow" />
             </a>
-        </div>
+        @endif
     </aside>
 @endif

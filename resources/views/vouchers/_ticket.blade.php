@@ -1,14 +1,39 @@
 @php
+    $cleanZeroClauses = static function (?string $text): string {
+        $value = trim((string) $text);
+        if ($value === '') {
+            return '';
+        }
+        $zeroNum = '(?<!\d)0(?:[.,]0+)?(?:\s*(?:vnđ|vnd|đồng|₫|đ|k|triệu))?(?!\p{L}|\d|[.,]\d)';
+        $value = (string) preg_replace('/\s*\(\s*tối\s+đa\s+'.$zeroNum.'\s*\)/iu', '', $value);
+        $value = (string) preg_replace('/\s*[-–—,:·]?\s*tối\s+đa\s*[: ]*\s*'.$zeroNum.'/iu', '', $value);
+        $value = (string) preg_replace('/\s*[-–—,:·]?\s*(?:cho\s+|áp\s+dụng\s+cho\s+)?đơn(?:\s+hàng)?\s+(?:tối\s+thiểu|từ)\s*[: ]*\s*'.$zeroNum.'/iu', '', $value);
+        $value = (string) preg_replace('/\s{2,}/u', ' ', $value);
+
+        return trim($value, " \t\n\r\0\x0B-–—,·:");
+    };
+    $cleanedTitle = $cleanZeroClauses($ticketTitle);
+    if ($cleanedTitle !== '') {
+        $ticketTitle = $cleanedTitle;
+    }
+    $summary = $cleanZeroClauses($summary);
+    if ($summary === '') {
+        $summary = $ticketTitle;
+    }
+    if (is_string($minimum) && $minimum !== '') {
+        $cleanedMinimum = $cleanZeroClauses($minimum);
+        $minimum = $cleanedMinimum !== '' ? $cleanedMinimum : null;
+    }
     $stateLabel = $voucher['status'] === 'expired' ? (($voucher['expired_reason'] ?? '') === 'usage' ? 'Hết lượt' : 'Hết hạn') : $stateLabels[$voucher['status']];
     $compact = $voucher['source'] === 'addlivetag' && $voucher['code'] && ! $discount && ! $minimum && ! $voucher['starts_at'] && ! $voucher['ends_at'];
     $icon = match($voucher['category']) {'shop'=>'store', 'shipping'=>'truck', 'vip'=>'crown', default=>($voucher['coin_percentage'] ?? 0) > 0 ? 'coins' : 'tag'};
     $formatTime = static fn (?int $timestamp, bool $dateOnly): ?string => $timestamp
-        ? \Illuminate\Support\Carbon::createFromTimestamp($timestamp, 'Asia/Ho_Chi_Minh')->format($dateOnly ? 'd/m/Y' : 'H:i d/m/Y').($dateOnly ? ' · Chưa rõ giờ' : '')
+        ? \Illuminate\Support\Carbon::createFromTimestamp($timestamp, 'Asia/Ho_Chi_Minh')->format($dateOnly ? 'd/m/Y' : 'H:i d/m/Y')
         : null;
     $startTime = $formatTime($voucher['starts_at'], $voucher['start_date_only'] ?? false);
     $endTime = $formatTime($voucher['ends_at'], $voucher['end_date_only'] ?? false);
     $validity = $voucher['status'] === 'upcoming' && $startTime
-        ? 'Bắt đầu '.$startTime : ($endTime ? 'Hết hạn '.$endTime : null);
+        ? 'Bắt đầu '.$startTime : ($endTime ? 'HSD '.$endTime : null);
     $noCodeRequired = ! $voucher['code'] && preg_match('/(?:không cần (?:nhập )?mã|không yêu cầu mã)/iu', $voucher['title'].' '.($voucher['description'] ?? '')) === 1;
     $expiresAt = $voucher['ends_at'] && ($voucher['end_date_only'] ?? false)
         ? \Illuminate\Support\Carbon::createFromTimestamp($voucher['ends_at'], 'Asia/Ho_Chi_Minh')->addDay()->startOfDay()->timestamp
@@ -18,12 +43,13 @@
     if (($voucher['start_date_only'] ?? false) || ($voucher['end_date_only'] ?? false)) {
         $boundaries[] = now('Asia/Ho_Chi_Minh')->addDay()->startOfDay()->timestamp;
     }
+    $brandLogoAlt = $shop ? 'Logo '.$shop : 'Ưu đãi '.$label;
 @endphp
 <article class="voucher-ticket{{ $compact ? ' voucher-ticket-compact' : '' }}" data-voucher-id="{{ $voucher['id'] }}" data-category="{{ $voucher['category'] }}" data-type="{{ ($voucher['coin_percentage'] ?? 0) > 0 ? 'coin' : 'discount' }}" data-status="{{ $voucher['status'] }}" data-voucher-refresh-at="{{ $boundaries ? min($boundaries) : '' }}" data-voucher-retain-until="{{ $voucher['retain_until'] }}" data-voucher-expires-at="{{ $expiresAt }}">
     <div class="voucher-brand-icon">
         <div class="voucher-brand-artwork">
             @if (! empty($voucher['image_url']))
-                <img src="{{ $voucher['image_url'] }}" alt="" width="62" height="62" loading="lazy" decoding="async"
+                <img src="{{ $voucher['image_url'] }}" alt="{{ $brandLogoAlt }}" width="62" height="62" loading="lazy" decoding="async"
                      referrerpolicy="no-referrer" data-image-fallback>
                 <span data-image-placeholder hidden aria-hidden="true"><x-ui-icon :name="$icon" /></span>
             @else
@@ -67,7 +93,7 @@
             @else<span class="voucher-disabled">{{ $stateLabel }}</span>@endif
         @else
             <span class="voucher-ticket-sub">{{ $noCodeRequired ? 'Không cần mã (theo nguồn)' : 'Chưa có thông tin mã' }}</span>
-            <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl ?? 'https://shopee.vn/m/ma-giam-gia' }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
+            <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl ?? 'https://shopee.vn/m/ma-giam-gia' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
         @endif
     </div>
 </article>

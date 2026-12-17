@@ -316,6 +316,11 @@ html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
     background-color: var(--shopee-error-surface);
 }
 
+.shopee-admin-settings__status--warning {
+    border-color: var(--shopee-warning-line);
+    background-color: var(--shopee-warning-surface);
+}
+
 .shopee-admin-settings__status--neutral {
     border-color: var(--shopee-neutral-line);
     background-color: var(--shopee-neutral-surface);

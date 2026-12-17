@@ -1,8 +1,13 @@
 <section data-analytics-consent hidden class="privacy-card" aria-labelledby="privacy-consent-title" aria-describedby="privacy-consent-description">
-    <header class="privacy-card-heading"><span class="privacy-shield"><x-ui-icon name="shield" /></span><div><h2 id="privacy-consent-title">Quyền riêng tư của bạn</h2><p>Thống kê truy cập tùy chọn</p></div><button type="button" class="btn btn-ghost privacy-close" data-analytics-dismiss aria-label="Tạm ẩn thông báo"><x-ui-icon name="close" /></button></header>
-    <p id="privacy-consent-description">Cho phép Google Analytics đo lường lượt truy cập và hiệu quả dịch vụ để cải thiện trải nghiệm của bạn.</p>
-    <p class="privacy-secondary">Việc từ chối không ảnh hưởng đến chức năng hoàn tiền. <a class="text-link" href="{{ route('seo.privacy') }}">Tìm hiểu thêm</a>.</p>
-    <div class="privacy-actions"><button type="button" class="btn btn-secondary" data-analytics-choice="denied">Từ chối</button><button type="button" class="btn btn-secondary" data-analytics-choice="granted">Cho phép</button></div>
+    <h2 id="privacy-consent-title" class="sr-only">Quyền riêng tư của bạn</h2>
+    <div class="privacy-bar-row">
+        <p id="privacy-consent-description" class="privacy-bar-copy">Cho phép Google Analytics đo lượt truy cập? Từ chối không ảnh hưởng hoàn tiền. <a class="text-link" href="{{ route('seo.privacy') }}">Chi tiết</a></p>
+        <div class="privacy-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-analytics-choice="denied">Từ chối</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-analytics-choice="granted">Cho phép</button>
+            <button type="button" class="btn btn-ghost privacy-close" data-analytics-dismiss aria-label="Tạm ẩn thông báo"><x-ui-icon name="close" /></button>
+        </div>
+    </div>
 </section>
 <dialog data-analytics-settings class="privacy-dialog" aria-labelledby="privacy-settings-title">
     <header class="privacy-card-heading"><span class="privacy-shield"><x-ui-icon name="shield" /></span><h2 id="privacy-settings-title">Cài đặt quyền riêng tư</h2><button type="button" class="btn btn-ghost privacy-close" data-analytics-close aria-label="Đóng"><x-ui-icon name="close" /></button></header>

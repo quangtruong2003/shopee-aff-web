@@ -30,7 +30,20 @@ test('admin manages passkeys and signs in automatically after entering email', a
     };
     const signInWithPassword = async (destination = '') => {
         await passwordInput.fill(fixturePassword);
-        await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+        const submitLogin = page.getByRole('button', { name: 'Đăng nhập', exact: true });
+        await submitLogin.click();
+        const rateLimitAlert = page.locator('.fi-no-notification', { hasText: 'Quá nhiều lần đăng nhập' });
+        const outcome = await Promise.race([
+            page.waitForURL(adminPage(destination), { timeout: 10_000 }).then(() => 'ok'),
+            rateLimitAlert.waitFor({ state: 'visible', timeout: 10_000 }).then(() => 'throttled'),
+        ]);
+        if (outcome === 'throttled') {
+            const alertText = (await rateLimitAlert.textContent()) || '';
+            const match = alertText.match(/(\d+)\s*giây/i);
+            const waitSeconds = Math.min(Math.max(Number(match?.[1] || 10), 1), 65);
+            await page.waitForTimeout((waitSeconds + 1) * 1000);
+            await submitLogin.click();
+        }
         await expect(page).toHaveURL(adminPage(destination));
     };
 
@@ -228,6 +241,8 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await managementPassword(revokeDialog).fill(fixturePassword);
         await revokeDialog.getByRole('button', { name: 'Xóa passkey', exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/login$/);
+        await expect(emailInput).toBeVisible();
+        await page.waitForLoadState('networkidle');
 
         await page.evaluate(() => Object.defineProperty(window, 'PublicKeyCredential', { value: undefined }));
         await continueWithEmail();

@@ -212,6 +212,7 @@ html:has(.guide-dialog[open]) { overflow: hidden; }
 a.account-popover-balance:hover, a.account-popover-balance:focus-visible { background: var(--muted); }
 a.account-popover-balance:hover strong { color: var(--primary); }
 .account-popover-nav { display: grid; padding-block: 6px; }
+.account-popover-divider { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .account-popover-nav a, .account-popover-logout button { min-height: 44px; display: flex; align-items: center; gap: 10px; width: 100%; padding-inline: 9px; border-radius: var(--radius-sm); text-align: left; font-size: .85rem; font-weight: 550; }
 .account-popover-nav a:hover, .account-popover-nav a:focus-visible, .account-popover-logout button:hover { background: var(--muted); }
 .account-popover-logout { border-top: 1px solid var(--border); padding-top: 6px; }
@@ -698,6 +699,13 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 .legal-document section[id] { scroll-margin-top: 12px; }
 @media (max-width: 1023px) { .legal-document section[id] { scroll-margin-top: 76px; } }
 .legal-panel { border: 1px solid var(--border); padding: 20px; border-radius: var(--radius-md); background: var(--card); min-width: 0; overflow-wrap: anywhere; }
+.auth-ref-applied { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #b8d8c7; border-radius: var(--radius-md); background: #edf7f1; color: var(--success); font-size: .84rem; }
+.auth-ref-applied .ui-icon { flex: none; width: 16px; height: 16px; }
+.auth-ref-disclosure { border-top: 1px solid var(--border); padding-top: 4px; }
+.auth-ref-disclosure summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--muted-foreground); font-size: .84rem; font-weight: 550; list-style: none; }
+.auth-ref-disclosure summary::-webkit-details-marker { display: none; }
+.auth-ref-disclosure[open] summary .ui-icon { transform: rotate(180deg); }
+.auth-ref-disclosure .auth-field { padding-bottom: 4px; }
 .site-footer-group img { flex: none; width: 20px; height: 20px; object-fit: contain; }
 @media (min-width: 1024px) { .legal-document-grid { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); } }
 @media print { .legal-document-grid { display: block; } .legal-toc, .site-header, .site-footer, .privacy-card { display: none !important; } }

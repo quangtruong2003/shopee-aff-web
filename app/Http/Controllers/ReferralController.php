@@ -67,9 +67,42 @@ class ReferralController extends Controller
 
     public function index(Request $request, ReferralService $referralService): Response
     {
-        /** @var User $user */
-        $user = $request->user();
         $settings = AppSetting::current();
+        abort_unless($settings->isReferralEnabled(), 404);
+
+        /** @var User|null $user */
+        $user = $request->user();
+        $program = [
+            'qualifying_comm_min_vnd' => $settings->effectiveReferralQualifyingCommMinVnd(),
+            'hold_days' => $settings->effectiveReferralHoldDays(),
+            'activation_bonus_enabled' => $settings->isReferralActivationBonusEnabled(),
+            'referrer_fixed_bonus_vnd' => $settings->isReferralActivationBonusEnabled()
+                ? $settings->effectiveReferralReferrerFixedBonusVnd()
+                : 0,
+            'referee_welcome_bonus_vnd' => $settings->isReferralActivationBonusEnabled()
+                ? $settings->effectiveReferralRefereeWelcomeBonusVnd()
+                : 0,
+            'post_signup_bind_hours' => $settings->effectiveReferralPostSignupBindHours(),
+            'reward_duration_days' => $settings->effectiveReferralRewardDurationDays(),
+            'withdrawal_fee_vnd' => (int) $settings->withdrawal_fee_vnd,
+        ];
+
+        if ($user === null) {
+            return response()
+                ->view('referrals.index', [
+                    'appSetting' => $settings,
+                    'user' => null,
+                    'program' => $program,
+                    'stats' => null,
+                    'activeTab' => 'referrals',
+                    'referrals' => null,
+                    'commissions' => null,
+                    'referredByUser' => null,
+                    'canBindPostSignup' => false,
+                ])
+                ->header('X-Robots-Tag', 'noindex, follow');
+        }
+
         $stats = $referralService->dashboardStatsFor($user);
 
         $rawTab = $request->query('tab', 'referrals');
@@ -99,13 +132,13 @@ class ReferralController extends Controller
             ->view('referrals.index', [
                 'appSetting' => $settings,
                 'user' => $user,
+                'program' => $program,
                 'stats' => $stats,
                 'activeTab' => $activeTab,
                 'referrals' => $referrals,
                 'commissions' => $commissions,
                 'referredByUser' => $referredByUser,
                 'canBindPostSignup' => (bool) ($stats['can_bind_post_signup'] ?? false),
-                'vipWalletConversionEnabled' => $settings->isVipEnabled() && $settings->isVipWalletConversionEnabled(),
             ])
             ->header('Cache-Control', 'private, no-store, no-transform')
             ->header('X-Robots-Tag', 'noindex, follow');
@@ -113,13 +146,15 @@ class ReferralController extends Controller
 
     public function bindCode(Request $request, ReferralService $referralService): RedirectResponse
     {
+        abort_unless(AppSetting::current()->isReferralEnabled(), 404);
+
         $validated = $request->validate([
             'referral_code' => ['required', 'string', 'min:4', 'max:16', 'regex:/^[A-Za-z0-9]+$/'],
         ], [
-            'referral_code.required' => 'Vui lòng nhập mã giới thiệu.',
-            'referral_code.min' => 'Mã giới thiệu phải có ít nhất 4 ký tự.',
-            'referral_code.max' => 'Mã giới thiệu không được vượt quá 16 ký tự.',
-            'referral_code.regex' => 'Mã giới thiệu chỉ gồm chữ cái và số.',
+            'referral_code.required' => 'Vui lòng nhập mã mời.',
+            'referral_code.min' => 'Mã mời phải có ít nhất 4 ký tự.',
+            'referral_code.max' => 'Mã mời không được vượt quá 16 ký tự.',
+            'referral_code.regex' => 'Mã mời chỉ gồm chữ cái và số.',
         ]);
 
         try {
@@ -136,7 +171,7 @@ class ReferralController extends Controller
 
         return redirect()
             ->route('referrals.index')
-            ->with('success', 'Đã gắn mã giới thiệu thành công! Khi hoàn tất đơn hàng đủ điều kiện, bạn sẽ nhận ưu đãi chào mừng.');
+            ->with('success', 'Đã gắn mã mời thành công. Khoản thưởng chào mừng sẽ được ghi nhận khi đơn hàng đủ điều kiện đối soát.');
     }
 
     private function sanitizeDestination(mixed $raw): string

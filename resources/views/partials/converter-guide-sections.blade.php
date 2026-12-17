@@ -1,6 +1,8 @@
 @php
     $firstMin = number_format((int) $converterSettings->first_withdrawal_min_vnd, 0, ',', '.').'đ';
     $nextMin = number_format((int) $converterSettings->subsequent_withdrawal_min_vnd, 0, ',', '.').'đ';
+    $withdrawalFee = (int) $converterSettings->withdrawal_fee_vnd;
+    $withdrawalFeeLabel = $withdrawalFee === 0 ? '0đ phí' : 'phí '.number_format($withdrawalFee, 0, ',', '.').'đ';
     $telegramBotUsername = $converterSettings->effectiveTelegramBotUsername();
     $steps = [
         ['Dán link sản phẩm', 'Sao chép link từ Shopee và dán vào ô trên.'],
@@ -9,10 +11,35 @@
     ];
 @endphp
 <section class="how-to" id="how-to" aria-labelledby="how-to-heading">
-    <h2 class="how-to-eyebrow" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2>
+    <h2 class="section-title" id="how-to-heading">3 bước nhận hoàn tiền Shopee</h2>
     <ol class="how-to-steps">
         @include('partials.cashback-steps')
     </ol>
+</section>
+
+<section class="sp-cashflow-card" aria-labelledby="cashflow-heading">
+    <div class="sp-cashflow-head">
+        <h2 class="section-title" id="cashflow-heading">Minh bạch dòng tiền</h2>
+        <p class="sp-cashflow-intro">Tiền hoàn được trích từ hoa hồng tiếp thị liên kết mà Shopee chi trả cho đối tác khi đơn hàng thành công, không thu thêm bất kỳ khoản nào từ người mua.</p>
+    </div>
+    <ol class="sp-cashflow-flow">
+        <li class="sp-cashflow-step">
+            <span class="sp-cashflow-label">1. Đặt đơn Shopee</span>
+            <strong class="sp-cashflow-figure num-tabular">500.000đ</strong>
+            <p>Bạn mua đơn Shopee 500.000đ qua link đã đổi, thanh toán đúng 500.000đ trên ứng dụng Shopee như bình thường và dùng đủ voucher.</p>
+        </li>
+        <li class="sp-cashflow-step">
+            <span class="sp-cashflow-label">2. Shopee đối soát</span>
+            <strong class="sp-cashflow-figure">Tự động ghi nhận</strong>
+            <p>Sau khi bạn nhận hàng thành công và hết thời gian đổi trả, Shopee xác nhận giao dịch hợp lệ trong báo cáo đối soát.</p>
+        </li>
+        <li class="sp-cashflow-step sp-cashflow-step--payout">
+            <span class="sp-cashflow-label">3. Mở khóa vào Ví</span>
+            <strong class="sp-cashflow-figure num-tabular">Rút {{ $withdrawalFeeLabel }}</strong>
+            <p>Tiền hoàn tự động mở khóa vào Ví khả dụng để rút trực tiếp về tài khoản ngân hàng của bạn từ {{ $firstMin }}.</p>
+        </li>
+    </ol>
+    <p class="sp-cashflow-footnote">Ví dụ minh họa quy trình thanh toán và đối soát. Mức hoàn thực tế từng sản phẩm phụ thuộc ngành hàng, gian hàng và kết quả đối soát từ Shopee.</p>
 </section>
 
 @if ($telegramBotUsername)
@@ -37,7 +64,7 @@
             ['Khi nào cần đăng nhập?', 'Đăng nhập trước khi tạo link để gắn mã theo dõi của bạn. Link tạo khi chưa đăng nhập sẽ không ghi nhận tiền vào ví.'],
             ['Có dùng được voucher Shopee không?', 'Có. Bạn vẫn áp dụng bình thường mọi voucher giảm giá, freeship và Shopee Xu đủ điều kiện khi đặt hàng.'],
             ['Khi nào đơn xuất hiện?', 'Đơn hiển thị sau khi hệ thống nhận báo cáo đối soát từ Shopee. Mục Đơn hàng hiển thị mốc cập nhật gần nhất.'],
-            ['Có thể rút từ bao nhiêu?', "Từ {$firstMin} cho lần rút đầu tiên và {$nextMin} cho các lần sau; phí và số tiền thực nhận hiển thị rõ trước khi xác nhận."],
+            ['Có thể rút từ bao nhiêu?', "Từ {$firstMin} cho lần rút đầu tiên và {$nextMin} cho các lần sau; phí rút ({$withdrawalFeeLabel}) và số tiền thực nhận hiển thị rõ trước khi xác nhận."],
         ] as [$question, $answer])
             <details class="faq-item">
                 <summary>{{ $question }} <x-ui-icon name="chevron" class="faq-chevron" /></summary>

@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Withdrawals\Tables;
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Filament\Support\AdminTable;
+use App\Models\AppSetting;
+use App\Models\Referral;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Services\ReferralFraudService;
@@ -20,6 +22,11 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Pagination\AbstractPaginator;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use PDOException;
@@ -30,15 +37,16 @@ use WeakMap;
 class WithdrawalsTable
 {
     /**
-     * @var WeakMap<User, array{score: int, level: string, badges: array<int, string>}>|null
+     * @var WeakMap<object, array<int, array{score: int, level: string, badges: array<int, string>}>>|null
      */
-    private static ?WeakMap $riskSummaryCache = null;
+    private static ?WeakMap $pageRiskSummaryCache = null;
 
     public static function configure(Table $table): Table
     {
         $table = $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
-                'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked',
+                'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked,referred_by_user_id',
+                'user.activeVipSubscription.vipPlan:id,name,priority_withdrawal',
             ]))
             ->defaultSort('created_at', 'desc')
             ->searchDebounce('650ms')
@@ -53,6 +61,9 @@ class WithdrawalsTable
                 TextColumn::make('user.name')
                     ->label('Thành viên')
                     ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                    ->description(fn (Withdrawal $record): ?HtmlString => self::hasPriorityVip($record)
+                        ? new HtmlString('<span style="display:inline-flex;align-items:center;padding:0.1rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:600;border:1px solid var(--shopee-warning-line);background:var(--shopee-warning-surface);color:var(--shopee-warning-ink);">VIP ưu tiên</span>')
+                        : null)
                     ->searchable(),
 
                 AdminTable::vndColumn('amount_vnd', 'Số tiền rút')
@@ -77,8 +88,8 @@ class WithdrawalsTable
                 TextColumn::make('risk_badges')
                     ->label('Cảnh báo rủi ro')
                     ->badge()
-                    ->getStateUsing(function (Withdrawal $record): string {
-                        $summary = self::riskSummaryFor($record);
+                    ->getStateUsing(function (Withdrawal $record, TextColumn $column): string {
+                        $summary = self::riskSummaryFor($record, $column->getTable());
 
                         return match ($summary['level']) {
                             'high' => "Rủi ro cao ({$summary['score']})",
@@ -86,21 +97,21 @@ class WithdrawalsTable
                             default => '—',
                         };
                     })
-                    ->color(fn (Withdrawal $record): string => match (self::riskSummaryFor($record)['level']) {
+                    ->color(fn (Withdrawal $record, TextColumn $column): string => match (self::riskSummaryFor($record, $column->getTable())['level']) {
                         'high' => 'danger',
                         'medium' => 'warning',
                         default => 'gray',
                     })
-                    ->description(function (Withdrawal $record): ?string {
-                        $summary = self::riskSummaryFor($record);
+                    ->description(function (Withdrawal $record, TextColumn $column): ?string {
+                        $summary = self::riskSummaryFor($record, $column->getTable());
                         if ($summary['level'] === 'low' || $summary['badges'] === []) {
                             return null;
                         }
 
                         return implode(' · ', array_slice($summary['badges'], 0, 2));
                     })
-                    ->tooltip(function (Withdrawal $record): ?string {
-                        $badges = self::riskSummaryFor($record)['badges'];
+                    ->tooltip(function (Withdrawal $record, TextColumn $column): ?string {
+                        $badges = self::riskSummaryFor($record, $column->getTable())['badges'];
 
                         return $badges !== [] ? implode("\n", $badges) : null;
                     }),
@@ -166,8 +177,8 @@ class WithdrawalsTable
                 ? 'Mở băng hoa hồng / tài khoản'
                 : 'Đóng băng hoa hồng / tài khoản').' — '.($record->user?->name ?? "u{$record->user_id}"))
             ->modalDescription(fn (Withdrawal $record): string => ($record->user?->isReferralFrozen()
-                ? 'Khôi phục quyền nhận hoa hồng giới thiệu và tạo lệnh rút tiền cho thành viên này.'
-                : 'Đóng băng hoa hồng giới thiệu, tạm dừng mở khóa hoa hồng đến hạn và chặn tạo lệnh rút mới của thành viên này để kiểm tra gian lận.')
+                ? 'Khôi phục quyền nhận và mở khóa hoa hồng giới thiệu cho thành viên này.'
+                : 'Đóng băng hoa hồng giới thiệu và tạm dừng mở khóa hoa hồng giới thiệu đến hạn của thành viên này để kiểm tra gian lận (không khóa quyền rút tiền hoàn đơn Shopee hợp lệ).')
                 .(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
             ->modalSubmitActionLabel(fn (Withdrawal $record): string => $record->user?->isReferralFrozen()
                 ? 'Xác nhận mở băng'
@@ -209,6 +220,7 @@ class WithdrawalsTable
                     );
 
                     $record->unsetRelation('user');
+                    self::$pageRiskSummaryCache = null;
 
                     Notification::make()
                         ->title($targetFrozen
@@ -247,23 +259,117 @@ class WithdrawalsTable
             });
     }
 
+    private static function hasPriorityVip(Withdrawal $record): bool
+    {
+        $subscription = $record->user?->activeVipSubscription;
+
+        return $subscription !== null
+            && $subscription->isCurrentlyActive()
+            && (bool) ($subscription->vipPlan?->priority_withdrawal ?? false);
+    }
+
     /**
      * @return array{score: int, level: string, badges: array<int, string>}
      */
-    private static function riskSummaryFor(Withdrawal $record): array
+    private static function riskSummaryFor(Withdrawal $record, Table $table): array
     {
+        $empty = ['score' => 0, 'level' => 'low', 'badges' => []];
         $user = $record->user;
         if (! $user instanceof User) {
-            return ['score' => 0, 'level' => 'low', 'badges' => []];
+            return $empty;
         }
 
-        self::$riskSummaryCache ??= new WeakMap;
+        self::$pageRiskSummaryCache ??= new WeakMap;
 
-        if (! isset(self::$riskSummaryCache[$user])) {
-            self::$riskSummaryCache[$user] = app(ReferralFraudService::class)->withdrawalRiskSummary($user);
+        $records = null;
+        try {
+            $records = $table->getLivewire()->getTableRecords();
+        } catch (Throwable) {
+            $records = null;
         }
 
-        return self::$riskSummaryCache[$user];
+        if (is_object($records)) {
+            if (! isset(self::$pageRiskSummaryCache[$records])) {
+                $items = match (true) {
+                    $records instanceof AbstractPaginator, $records instanceof CursorPaginator => $records->getCollection(),
+                    $records instanceof SupportCollection => $records,
+                    default => collect(),
+                };
+
+                $pageUsers = $items
+                    ->map(static fn (mixed $item): ?User => $item instanceof Withdrawal && $item->user instanceof User ? $item->user : null)
+                    ->filter()
+                    ->unique('id')
+                    ->values();
+
+                self::$pageRiskSummaryCache[$records] = self::batchRiskSummaries(new EloquentCollection($pageUsers->all()));
+            }
+
+            return self::$pageRiskSummaryCache[$records][(int) $user->id] ?? $empty;
+        }
+
+        $single = self::batchRiskSummaries(new EloquentCollection([$user]));
+
+        return $single[(int) $user->id] ?? $empty;
+    }
+
+    /**
+     * @param  EloquentCollection<int, User>  $users
+     * @return array<int, array{score: int, level: string, badges: array<int, string>}>
+     */
+    private static function batchRiskSummaries(EloquentCollection $users): array
+    {
+        if ($users->isEmpty()) {
+            return [];
+        }
+
+        $service = app(ReferralFraudService::class);
+        if (method_exists($service, 'withdrawalRiskSummariesForUsers')) {
+            if (! AppSetting::current()->isReferralEnabled()) {
+                $hasAnyFlagOrRef = $users->contains(
+                    static fn (User $user): bool => $user->isReferralFrozen() || $user->referred_by_user_id !== null
+                );
+
+                if (! $hasAnyFlagOrRef) {
+                    $userIds = $users->pluck('id')->all();
+                    $hasHistoricalReferrals = Referral::query()
+                        ->whereIn('referrer_id', $userIds)
+                        ->exists();
+
+                    if ($hasHistoricalReferrals) {
+                        $users->load('referralsMade:id,referrer_id');
+                    }
+                }
+            }
+
+            /** @var array<int, array{score: int, level: string, badges: array<int, string>}> */
+            return $service->withdrawalRiskSummariesForUsers($users);
+        }
+
+        if (! AppSetting::current()->isReferralEnabled()) {
+            $hasAnyFlagOrRef = $users->contains(
+                static fn (User $user): bool => $user->isReferralFrozen() || $user->referred_by_user_id !== null
+            );
+
+            if (! $hasAnyFlagOrRef) {
+                $userIds = $users->pluck('id')->all();
+                $hasAnyReferralRows = Referral::query()
+                    ->whereIn('referrer_id', $userIds)
+                    ->orWhereIn('referred_user_id', $userIds)
+                    ->exists();
+
+                if (! $hasAnyReferralRows) {
+                    return [];
+                }
+            }
+        }
+
+        $summaries = [];
+        foreach ($users as $user) {
+            $summaries[(int) $user->id] = $service->withdrawalRiskSummary($user);
+        }
+
+        return $summaries;
     }
 
     /**

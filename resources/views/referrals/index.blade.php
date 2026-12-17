@@ -1,189 +1,133 @@
 @extends('layouts.app')
 
-@section('title', 'Giới thiệu bạn bè | ' . ($appSetting->brand_name ?: config('app.name')))
-@section('description', 'Mời bạn bè mua sắm Shopee hoàn tiền để nhận thưởng kích hoạt và hoa hồng cộng tác viên minh bạch vào ví.')
+@section('title', 'Mời bạn bè | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền Shopee với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
 
 @section('content')
     @php
         $money = static fn (int $amount): string => number_format($amount, 0, ',', '.') . 'đ';
-        $isEnabled = (bool) ($stats['enabled'] ?? false);
-        $currentTier = $stats['current_tier'] ?? ['key' => 'bronze', 'label' => 'Đồng', 'order_rate' => 5, 'vip_rate' => 10];
-        $nextTier = $stats['next_tier'] ?? null;
-        $tiers = $stats['tiers'] ?? [];
-        $pendingTotalVnd = (int) ($stats['pending_vnd'] ?? 0) + (int) ($stats['holding_vnd'] ?? 0);
-        $availableVnd = (int) ($stats['available_vnd'] ?? 0);
-        $shortLink = (string) ($stats['short_link'] ?? url('/r/' . $user->referral_code));
-        $referralCode = (string) ($stats['referral_code'] ?? $user->referral_code);
-        $telegramDeepLink = $stats['telegram_deep_link'] ?? null;
         $brandName = $appSetting->brand_name ?: config('app.name', 'Hoàn Tiền Shopee');
-        $shareText = "Mua Shopee nhận hoàn tiền tự động cùng {$brandName}. Dùng link giới thiệu của mình để nhận ưu đãi chào mừng:";
+        $qualifyingMinVnd = (int) ($program['qualifying_comm_min_vnd'] ?? $appSetting->effectiveReferralQualifyingCommMinVnd());
+        $holdDays = (int) ($program['hold_days'] ?? $appSetting->effectiveReferralHoldDays());
+        $activationBonusEnabled = (bool) ($program['activation_bonus_enabled'] ?? false);
+        $referrerBonusVnd = (int) ($program['referrer_fixed_bonus_vnd'] ?? 0);
+        $refereeBonusVnd = (int) ($program['referee_welcome_bonus_vnd'] ?? 0);
+        $postSignupBindHours = (int) ($program['post_signup_bind_hours'] ?? 24);
+        $withdrawalFeeVnd = (int) ($program['withdrawal_fee_vnd'] ?? $appSetting->withdrawal_fee_vnd);
+        $feeLabel = $withdrawalFeeVnd === 0 ? '0đ phí' : 'phí ' . $money($withdrawalFeeVnd);
     @endphp
 
     <div class="account-screen sp-account-page growth-page" data-growth-page="referrals">
         <header class="order-page-heading">
             <div>
-                <h1 class="page-title">Giới thiệu bạn bè</h1>
+                <h1 class="page-title">Mời bạn bè</h1>
                 <p class="page-description mt-2">
-                    Chia sẻ link giới thiệu để nhận hoa hồng cộng tác viên trên đơn Shopee đủ điều kiện
-                    @if(! empty($stats['activation_bonus_enabled']) && (int) ($stats['referrer_fixed_bonus_vnd'] ?? 0) > 0)
-                        và thưởng kích hoạt <strong class="num-tabular">+{{ $money((int) $stats['referrer_fixed_bonus_vnd']) }}</strong> khi bạn mới hoàn tất đơn hợp lệ.
-                    @else
-                        và theo dõi minh bạch trong sổ cái ví.
-                    @endif
+                    Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp, điều kiện và số tiền thưởng hiển thị rõ bằng VNĐ.
                 </p>
             </div>
-            <div class="inline-actions">
-                <a class="btn btn-secondary" href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
-                @if($vipWalletConversionEnabled)
-                    <a class="btn btn-primary" href="{{ route('vip.index') }}"><x-ui-icon name="crown" /> Nâng cấp VIP</a>
-                @endif
-            </div>
+            @auth
+                <div class="inline-actions">
+                    <a class="btn btn-secondary" href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
+                </div>
+            @endauth
         </header>
 
-        @if(! $isEnabled)
-            <section class="sp-empty-card" aria-label="Trạng thái chương trình giới thiệu">
-                <div class="account-empty">
-                    <x-ui-icon name="users" class="empty-icon" />
-                    <div class="empty-copy">
-                        <h3>Chương trình giới thiệu hiện đang tạm dừng</h3>
-                        <p>Hệ thống đang bảo trì hoặc tạm đóng ghi nhận lượt giới thiệu mới. Các khoản hoa hồng đã ghi nhận trước đó vẫn được bảo toàn trong ví của bạn.</p>
-                        <div class="inline-actions">
-                            <a class="btn btn-primary" href="{{ route('converter.index') }}">Đổi link hoàn tiền</a>
-                            <a class="btn btn-secondary" href="{{ route('wallet.index') }}">Xem ví tiền</a>
-                        </div>
-                    </div>
+        @guest
+            <section class="finance-balance growth-ref-guest" aria-labelledby="ref-guest-heading">
+                <div class="growth-ref-guest-copy">
+                    <h2 id="ref-guest-heading" class="section-title">Chia sẻ công cụ hoàn tiền Shopee miễn phí</h2>
+                    <p class="page-description mt-1">
+                        Đăng nhập để nhận đường dẫn mời cá nhân và mã QR. Không yêu cầu nạp tiền, không phân tầng nhiều cấp.
+                    </p>
+                </div>
+                <div class="inline-actions">
+                    <a class="btn btn-primary" href="{{ route('login') }}">Đăng nhập để lấy link mời <x-ui-icon name="arrow" /></a>
                 </div>
             </section>
         @else
+            @php
+                $pendingTotalVnd = (int) ($stats['pending_vnd'] ?? 0) + (int) ($stats['holding_vnd'] ?? 0);
+                $availableVnd = (int) ($stats['available_vnd'] ?? 0);
+                $shortLink = (string) ($stats['short_link'] ?? url('/r/' . $user->referral_code));
+                $referralCode = (string) ($stats['referral_code'] ?? $user->referral_code);
+                $shareText = "Đổi link mua Shopee nhận hoàn tiền trực tiếp về ngân hàng tại {$brandName}. Đăng ký qua link mời của mình:";
+            @endphp
+
             @if(! empty($stats['is_frozen']))
                 <div class="account-notice" data-tone="danger" role="alert">
                     <x-ui-icon name="shield-alert" />
                     <div>
-                        <strong>Tài khoản giới thiệu đang tạm đóng băng.</strong>
+                        <strong>Chức năng thưởng mời bạn đang tạm giữ để kiểm tra.</strong>
                         @if(! empty($stats['frozen_reason']))
                             <p class="mt-1">Lý do: {{ $stats['frozen_reason'] }}</p>
                         @else
-                            <p class="mt-1">Vui lòng liên hệ bộ phận hỗ trợ để kiểm tra lại trạng thái cộng tác viên.</p>
+                            <p class="mt-1">Tiền hoàn từ các đơn hàng Shopee bạn tự mua vẫn rút về ngân hàng bình thường. Liên hệ hỗ trợ nếu cần đối soát thêm.</p>
                         @endif
                     </div>
                 </div>
             @endif
 
-            {{-- Hero Share Card + Client QR --}}
+            {{-- Share Card + Compact Inline SVG QR --}}
             <section class="finance-balance growth-ref-hero" aria-labelledby="ref-share-heading">
                 <div class="growth-ref-main">
                     <div class="growth-ref-head">
                         <div>
-                            <p class="field-hint">Hạng cộng tác viên hiện tại</p>
-                            <h2 id="ref-share-heading" class="section-title mt-1 flex flex-wrap items-center gap-2">
-                                <span>Chia sẻ mã giới thiệu</span>
-                                <span class="growth-tier-pill" data-tier="{{ $currentTier['key'] }}">
-                                    <x-ui-icon name="trophy" /> Hạng {{ $currentTier['label'] }}
-                                </span>
-                            </h2>
+                            <h2 id="ref-share-heading" class="section-title">Link mời của bạn</h2>
+                            <p class="field-hint mt-1">Gửi link hoặc mã mời cho bạn bè trước khi họ tạo tài khoản.</p>
                         </div>
                         <button type="button" class="btn btn-secondary btn-sm growth-code-pill"
                             data-copy-text="{{ $referralCode }}"
-                            data-copy-toast="Đã sao chép mã giới thiệu {{ $referralCode }}.">
-                            <span>Mã: <strong class="num-tabular">{{ $referralCode }}</strong></span>
+                            data-copy-toast="Đã sao chép mã mời {{ $referralCode }}.">
+                            <span>Mã mời: <strong class="num-tabular">{{ $referralCode }}</strong></span>
                             <x-ui-icon name="copy" />
-                            <span data-copy-label class="sr-only">Sao chép mã</span>
+                            <span data-copy-label class="sr-only">Sao chép mã mời</span>
                         </button>
                     </div>
 
                     <div class="form-field">
-                        <label for="ref-short-link">Link giới thiệu cá nhân</label>
-                        <div class="growth-copy-row">
-                            <input id="ref-short-link" type="text" readonly class="field-input num-tabular" value="{{ $shortLink }}" aria-label="Link giới thiệu cá nhân">
-                            <button type="button" class="btn btn-primary" data-copy-target="#ref-short-link" data-copy-toast="Đã sao chép link giới thiệu.">
-                                <x-ui-icon name="copy" />
-                                <span data-copy-label>Sao chép link</span>
-                            </button>
-                        </div>
-                        <p class="field-hint">
-                            @if(! empty($stats['activation_bonus_enabled']) && (int) ($stats['referee_welcome_bonus_vnd'] ?? 0) > 0)
-                                Bạn bè đăng ký qua link này sẽ nhận thưởng chào mừng <strong class="num-tabular">{{ $money((int) $stats['referee_welcome_bonus_vnd']) }}</strong> khi đạt đơn hoàn tiền hợp lệ.
-                            @else
-                                Lượt giới thiệu được ghi nhận tự động khi bạn bè mở link và đăng ký tài khoản.
-                            @endif
-                        </p>
+                        <label for="ref-short-link">Đường dẫn mời cá nhân</label>
+                        <input id="ref-short-link" type="text" readonly class="field-input num-tabular" value="{{ $shortLink }}" aria-label="Đường dẫn mời cá nhân">
                     </div>
 
-                    <div class="growth-share-actions" role="group" aria-label="Kênh chia sẻ nhanh">
-                        <button type="button" class="btn btn-secondary btn-sm"
+                    <div class="growth-share-actions" role="group" aria-label="Chia sẻ link mời">
+                        <button type="button" class="btn btn-primary" data-copy-target="#ref-short-link" data-copy-toast="Đã sao chép link mời.">
+                            <x-ui-icon name="copy" />
+                            <span data-copy-label>Sao chép link mời</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary"
                             data-web-share
                             data-share-title="Hoàn tiền Shopee cùng {{ $brandName }}"
                             data-share-text="{{ $shareText }}"
                             data-share-url="{{ $shortLink }}">
-                            <x-ui-icon name="share" /> Chia sẻ nhanh
+                            <x-ui-icon name="share" /> Chia sẻ
                         </button>
-                        <button type="button" class="btn btn-secondary btn-sm"
-                            data-copy-text="{{ $shareText }} {{ $shortLink }}"
-                            data-copy-toast="Đã sao chép lời mời kèm link để dán vào Zalo.">
-                            <x-ui-icon name="message" /> <span data-copy-label>Chép gửi Zalo</span>
-                        </button>
-                        <a class="btn btn-secondary btn-sm"
-                            href="https://www.facebook.com/sharer/sharer.php?u={{ urlencode($shortLink) }}"
-                            target="_blank" rel="noopener noreferrer">
-                            <x-ui-icon name="external" /> Facebook
-                        </a>
-                        <a class="btn btn-secondary btn-sm"
-                            href="https://t.me/share/url?url={{ urlencode($shortLink) }}&text={{ urlencode($shareText) }}"
-                            target="_blank" rel="noopener noreferrer">
-                            <x-ui-icon name="send" /> Telegram
-                        </a>
-                        @if($telegramDeepLink)
-                            <button type="button" class="btn btn-secondary btn-sm"
-                                data-copy-text="{{ $telegramDeepLink }}"
-                                data-copy-toast="Đã sao chép link mời qua Telegram Bot.">
-                                <x-ui-icon name="copy" /> <span data-copy-label>Link Bot Telegram</span>
-                            </button>
-                        @endif
-                        @if($appSetting->isShareCardsEnabled())
-                            <button type="button" class="btn btn-primary btn-sm"
-                                data-share-card-trigger
-                                data-share-kind="referral"
-                                data-share-badge="Mời bạn cùng hoàn tiền"
-                                data-share-title="Mua Shopee hoàn tiền tự động mỗi đơn"
-                                data-share-highlight="{{ ! empty($stats['activation_bonus_enabled']) && (int) ($stats['referee_welcome_bonus_vnd'] ?? 0) > 0 ? 'Tặng ' . $money((int) $stats['referee_welcome_bonus_vnd']) . ' cho bạn mới' : 'Mã mời: ' . $referralCode }}"
-                                data-share-subtitle="Quét mã QR hoặc nhập mã {{ $referralCode }} khi đăng ký tại {{ $brandName }}"
-                                data-share-url="{{ $shortLink }}">
-                                <x-ui-icon name="sparkles" /> Tạo thẻ chia sẻ
-                            </button>
-                        @endif
                     </div>
                 </div>
 
-                <aside class="growth-qr-box" aria-label="Mã QR giới thiệu">
+                <aside class="growth-qr-box" aria-label="Mã QR link mời">
                     <div class="growth-qr-frame"
                         data-qr-value="{{ $shortLink }}"
-                        data-qr-size="168"
-                        data-qr-label="Mã QR link giới thiệu {{ $referralCode }}"
+                        data-qr-size="148"
+                        data-qr-label="Mã QR link mời {{ $referralCode }}"
                         role="img"
-                        aria-label="Mã QR link giới thiệu {{ $referralCode }}">
-                        <span class="field-hint">Đang tạo QR…</span>
+                        aria-label="Mã QR link mời {{ $referralCode }}">
+                        <span class="field-hint">Đang tạo QR...</span>
                     </div>
-                    <p class="field-hint text-center">Quét để mở link <strong class="num-tabular">{{ $referralCode }}</strong></p>
-                    <button type="button" class="btn btn-secondary btn-sm w-full"
-                        data-qr-download
-                        data-qr-source="{{ $shortLink }}"
-                        data-qr-filename="ma-gioi-thieu-{{ strtolower($referralCode) }}.png">
-                        <x-ui-icon name="download" /> Tải QR PNG
-                    </button>
+                    <p class="field-hint text-center">Quét QR mở link <strong class="num-tabular">{{ $referralCode }}</strong></p>
                 </aside>
             </section>
 
-            {{-- 5 FinTech Ledger KPI Cards + Dual CTA --}}
+            {{-- Ledger KPI Summary --}}
             <section class="sp-panel-card growth-kpi-panel" aria-labelledby="ref-kpi-heading">
                 <div class="sp-panel-head">
-                    <h2 id="ref-kpi-heading" class="section-title">Hiệu suất &amp; Sổ cái hoa hồng</h2>
-                    <span class="field-hint">Tạm giữ đối soát: <strong class="num-tabular">{{ (int) ($stats['hold_days'] ?? 7) }} ngày</strong></span>
+                    <h2 id="ref-kpi-heading" class="section-title">Tổng quan mời bạn</h2>
+                    <span class="field-hint">Tạm giữ đối soát: <strong class="num-tabular">{{ $holdDays }} ngày</strong></span>
                 </div>
                 <dl class="growth-kpi-grid">
                     <div class="growth-kpi-card">
-                        <dt>Lượt click</dt>
+                        <dt>Lượt mở link</dt>
                         <dd class="num-tabular">{{ number_format((int) ($stats['clicks_count'] ?? 0), 0, ',', '.') }}</dd>
-                        <p class="field-hint">Lượt mở link hợp lệ</p>
+                        <p class="field-hint">Lượt truy cập hợp lệ</p>
                     </div>
                     <div class="growth-kpi-card">
                         <dt>Đã đăng ký</dt>
@@ -191,110 +135,108 @@
                         <p class="field-hint">Bạn bè đã tạo tài khoản</p>
                     </div>
                     <div class="growth-kpi-card">
-                        <dt>Đủ điều kiện</dt>
+                        <dt>Đạt điều kiện</dt>
                         <dd class="num-tabular">{{ number_format((int) ($stats['qualified_count'] ?? 0), 0, ',', '.') }}</dd>
-                        <p class="field-hint">Đã hoàn tất đơn đối soát</p>
+                        <p class="field-hint">Đạt mốc {{ $money($qualifyingMinVnd) }}</p>
                     </div>
                     <div class="growth-kpi-card">
-                        <dt>Chờ duyệt &amp; Tạm giữ</dt>
+                        <dt>Đang chờ &amp; tạm giữ</dt>
                         <dd class="num-tabular">{{ $money($pendingTotalVnd) }}</dd>
                         <p class="field-hint">Chờ: {{ $money((int) ($stats['pending_vnd'] ?? 0)) }} · Giữ: {{ $money((int) ($stats['holding_vnd'] ?? 0)) }}</p>
                     </div>
                     <div class="growth-kpi-card growth-kpi-card--highlight">
-                        <dt>Hoa hồng khả dụng</dt>
+                        <dt>Đã cộng vào ví</dt>
                         <dd class="num-tabular order-positive">{{ $money($availableVnd) }}</dd>
-                        <p class="field-hint">Đã cộng vào ví khả dụng</p>
+                        <p class="field-hint">Sẵn sàng rút về ngân hàng</p>
                     </div>
                 </dl>
                 <div class="growth-dual-cta">
                     <a class="btn btn-primary" href="{{ route('wallet.form') }}">
                         <x-ui-icon name="bank" /> Rút về ngân hàng
                     </a>
-                    @if($vipWalletConversionEnabled)
-                        <a class="btn btn-secondary" href="{{ route('vip.index') }}">
-                            <x-ui-icon name="crown" /> Đổi sang gói VIP tiết kiệm
-                            @if($appSetting->effectiveVipWalletDiscountPercent() > 0)
-                                (-{{ $appSetting->effectiveVipWalletDiscountPercent() }}%)
-                            @endif
-                        </a>
-                    @endif
                 </div>
             </section>
+        @endguest
 
-            {{-- 4-Tier Partner Ladder --}}
-            <section class="sp-panel-card growth-tier-card" aria-labelledby="ref-tiers-heading">
-                <div class="sp-panel-head">
-                    <div>
-                        <h2 id="ref-tiers-heading" class="section-title">Lộ trình 4 hạng Cộng tác viên</h2>
-                        <p class="field-hint mt-1">
-                            Hạng hiện tại: <strong>{{ $currentTier['label'] }}</strong> —
-                            Thưởng đối tác đơn hàng <strong class="num-tabular">{{ (int) $currentTier['order_rate'] }}%</strong>
-                            @if((int) $currentTier['vip_rate'] > 0)
-                                · Thưởng giới thiệu VIP VietQR <strong class="num-tabular">{{ (int) $currentTier['vip_rate'] }}%</strong>
+        {{-- Transparent Flat 1-Tier Rule & Worked Real-VND Example --}}
+        <section class="sp-panel-card growth-example-card" aria-labelledby="ref-rules-heading">
+            <h2 id="ref-rules-heading" class="section-title">Cơ chế 1 cấp minh bạch</h2>
+            <ul class="growth-rule-list">
+                <li>
+                    <x-ui-icon name="check" />
+                    <span><strong>Chỉ 1 cấp trực tiếp:</strong> Ghi nhận trực tiếp giữa bạn và người bạn mời. Không phân hạng đa cấp và không tính thưởng từ giao dịch nạp tiền.</span>
+                </li>
+                <li>
+                    <x-ui-icon name="check" />
+                    <span><strong>Mốc đơn đạt điều kiện:</strong> Tài khoản bạn mới cần tích lũy tối thiểu <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong> giá trị đối soát từ các đơn Shopee hoàn tất hợp lệ.</span>
+                </li>
+                <li>
+                    <x-ui-icon name="check" />
+                    <span><strong>Thời gian tạm giữ đối soát:</strong> Khoản thưởng được tạm giữ <strong class="num-tabular">{{ $holdDays }} ngày</strong> sau khi đơn mở khóa để đảm bảo không phát sinh hoàn hủy, rồi tự động cộng vào Ví khả dụng (rút về ngân hàng {{ $feeLabel }}).</span>
+                </li>
+                @if($activationBonusEnabled && ($referrerBonusVnd > 0 || $refereeBonusVnd > 0))
+                    <li>
+                        <x-ui-icon name="check" />
+                        <span>
+                            <strong>Thưởng kích hoạt bạn mới:</strong>
+                            @if($referrerBonusVnd > 0)
+                                Người mời nhận <strong class="num-tabular">+{{ $money($referrerBonusVnd) }}</strong>
                             @endif
-                        </p>
-                    </div>
-                </div>
-
-                @if($nextTier)
-                    <div class="growth-tier-progress">
-                        <div class="finance-threshold-head">
-                            <span class="text-sm font-semibold">Tiến độ lên hạng {{ $nextTier['label'] }}</span>
-                            <span class="field-hint num-tabular">{{ (int) $nextTier['progress_percent'] }}%</span>
-                        </div>
-                        <progress class="sp-progress" max="100" value="{{ (int) $nextTier['progress_percent'] }}" aria-label="Tiến độ nâng hạng {{ $nextTier['label'] }}"></progress>
-                        <p class="field-hint">
-                            @if((int) $nextTier['remaining_referees'] > 0)
-                                Cần thêm <strong class="num-tabular">{{ (int) $nextTier['remaining_referees'] }}</strong> bạn bè đủ điều kiện
-                            @else
-                                Đã đạt đủ số lượng bạn bè đủ điều kiện
+                            @if($referrerBonusVnd > 0 && $refereeBonusVnd > 0)
+                                và
                             @endif
-                            @if((int) $nextTier['remaining_comm_vnd'] > 0)
-                                · Cần thêm doanh số đối soát đủ điều kiện từ bạn bè để thăng hạng {{ $nextTier['label'] }}.
-                            @else
-                                · Sẵn sàng cập nhật lên hạng {{ $nextTier['label'] }}.
+                            @if($refereeBonusVnd > 0)
+                                bạn mới nhận <strong class="num-tabular">+{{ $money($refereeBonusVnd) }}</strong>
                             @endif
-                        </p>
-                    </div>
-                @else
-                    <div class="account-notice" data-tone="success" role="status">
-                        <x-ui-icon name="trophy" />
-                        <span>Chúc mừng! Bạn đang ở hạng cao nhất <strong>{{ $currentTier['label'] }}</strong> với mức thưởng đối tác tối đa.</span>
-                    </div>
+                            ngay khi đạt mốc <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong> đối soát hợp lệ.
+                        </span>
+                    </li>
                 @endif
+            </ul>
 
-                <ol class="growth-tier-ladder" aria-label="Danh sách 4 hạng cộng tác viên">
-                    @foreach($tiers as $tier)
-                        <li class="growth-tier-step {{ ! empty($tier['is_current']) ? 'is-current' : '' }}" data-tier="{{ $tier['key'] }}">
-                            <div class="growth-tier-step-head">
-                                <strong>{{ $tier['label'] }}</strong>
-                                @if(! empty($tier['is_current']))
-                                    <span class="record-status" data-tone="success"><span class="record-status-dot" aria-hidden="true"></span><span>Hiện tại</span></span>
-                                @endif
-                            </div>
-                            <p class="growth-tier-rate num-tabular">+{{ (int) $tier['order_rate'] }}% thưởng CTV đơn</p>
-                            <p class="field-hint num-tabular">VIP VietQR: +{{ (int) $tier['vip_rate'] }}%</p>
-                            <p class="field-hint num-tabular">Mốc: ≥ {{ number_format((int) $tier['min_referees'], 0, ',', '.') }} bạn đủ điều kiện</p>
+            <div class="growth-worked-example">
+                <h3>Ví dụ minh họa thực tế</h3>
+                <p>
+                    Bạn gửi link mời cho Minh. Minh đăng ký tài khoản miễn phí, đổi link và mua sắm trên Shopee bình thường.
+                    Khi các đơn Shopee của Minh hoàn tất đối soát và tích lũy đủ mốc <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong>:
+                </p>
+                <ol class="growth-worked-steps">
+                    <li>Minh vẫn nhận đủ 100% tiền hoàn của các đơn Shopee mình đã mua vào ví cá nhân.</li>
+                    @if($activationBonusEnabled && ($referrerBonusVnd > 0 || $refereeBonusVnd > 0))
+                        <li>
+                            Hệ thống ghi nhận thưởng kích hoạt
+                            @if($referrerBonusVnd > 0)
+                                <strong class="num-tabular">+{{ $money($referrerBonusVnd) }}</strong> cho bạn
+                            @endif
+                            @if($refereeBonusVnd > 0)
+                                và <strong class="num-tabular">+{{ $money($refereeBonusVnd) }}</strong> vào ví cho Minh
+                            @endif
+                            cùng khoản thưởng chia sẻ từ đơn hàng hợp lệ.
                         </li>
-                    @endforeach
+                    @else
+                        <li>Hệ thống ghi nhận khoản thưởng mời bạn tương ứng từ các đơn hàng đối soát hợp lệ của Minh trong sổ cái.</li>
+                    @endif
+                    <li>Sau <strong class="num-tabular">{{ $holdDays }} ngày</strong> tạm giữ đối soát, tiền thưởng mở khóa sang Ví khả dụng để rút về ngân hàng với {{ $feeLabel }}.</li>
                 </ol>
-            </section>
+            </div>
+        </section>
 
+        @auth
             {{-- Post-signup Manual Referral Code Bind (Eligible only) --}}
             @if($canBindPostSignup)
                 <section class="sp-panel-card growth-bind-card" aria-labelledby="ref-bind-heading">
                     <div>
-                        <h2 id="ref-bind-heading" class="section-title">Nhập mã giới thiệu từ bạn bè</h2>
+                        <h2 id="ref-bind-heading" class="section-title">Nhập mã mời từ bạn bè</h2>
                         <p class="field-hint mt-1">
-                            Bạn có thể gắn mã giới thiệu trong vòng <strong class="num-tabular">{{ (int) ($stats['post_signup_bind_hours'] ?? 24) }} giờ</strong> sau khi tạo tài khoản và trước khi phát sinh đơn hàng đầu tiên.
+                            Bạn có thể gắn mã mời trong vòng <strong class="num-tabular">{{ $postSignupBindHours }} giờ</strong> sau khi tạo tài khoản và trước khi có đơn hàng đầu tiên.
                         </p>
                     </div>
                     <form method="POST" action="{{ route('referrals.bind') }}" class="growth-inline-form">
                         @csrf
                         <div class="form-field">
-                            <label for="post_signup_referral_code">Mã giới thiệu</label>
+                            <label for="post_signup_referral_code">Mã mời</label>
                             <input id="post_signup_referral_code" name="referral_code" type="text" required minlength="4" maxlength="16"
-                                value="{{ old('referral_code') }}" placeholder="Nhập mã giới thiệu (ví dụ: AB12CD34)"
+                                value="{{ old('referral_code') }}" placeholder="Ví dụ: AB12CD34"
                                 autocapitalize="characters" spellcheck="false" class="field-input"
                                 aria-invalid="{{ $errors->has('referral_code') ? 'true' : 'false' }}"
                                 aria-describedby="post_signup_referral_code_error">
@@ -302,20 +244,20 @@
                                 {{ $errors->first('referral_code') }}
                             </p>
                         </div>
-                        <button type="submit" class="btn btn-primary">Gắn mã giới thiệu</button>
+                        <button type="submit" class="btn btn-primary">Gắn mã mời</button>
                     </form>
                 </section>
             @elseif($referredByUser)
                 <div class="account-notice" data-tone="success">
                     <x-ui-icon name="check" />
-                    <span>Tài khoản của bạn đã gắn mã giới thiệu từ thành viên <strong>{{ $referredByUser->name }}</strong>.</span>
+                    <span>Tài khoản của bạn đã gắn mã mời từ thành viên <strong>{{ $referredByUser->name }}</strong>.</span>
                 </div>
             @endif
 
-            {{-- Tabbed History: Invited Friends & Commission Ledger --}}
+            {{-- Tabbed History: Invited Friends & Reward Ledger --}}
             <section class="sp-panel-card growth-history-panel" aria-labelledby="ref-history-heading">
-                <h2 id="ref-history-heading" class="section-title">Lịch sử giới thiệu &amp; Hoa hồng</h2>
-                <nav class="stone-tabs" aria-label="Chuyển mục lịch sử giới thiệu">
+                <h2 id="ref-history-heading" class="section-title">Lịch sử mời bạn &amp; sổ cái thưởng</h2>
+                <nav class="stone-tabs" aria-label="Chuyển mục lịch sử mời bạn">
                     <a href="{{ route('referrals.index', ['tab' => 'referrals']) }}"
                         data-active="{{ $activeTab === 'referrals' ? 'true' : 'false' }}"
                         @if($activeTab === 'referrals') aria-current="page" @endif>
@@ -324,7 +266,7 @@
                     <a href="{{ route('referrals.index', ['tab' => 'commissions']) }}"
                         data-active="{{ $activeTab === 'commissions' ? 'true' : 'false' }}"
                         @if($activeTab === 'commissions') aria-current="page" @endif>
-                        Sổ cái hoa hồng <span class="num-tabular">({{ number_format($commissions->total(), 0, ',', '.') }})</span>
+                        Sổ cái thưởng <span class="num-tabular">({{ number_format($commissions->total(), 0, ',', '.') }})</span>
                     </a>
                 </nav>
 
@@ -334,18 +276,29 @@
                             <x-ui-icon name="users" class="empty-icon" />
                             <div class="empty-copy">
                                 <h3>Chưa có bạn bè đăng ký qua link của bạn</h3>
-                                <p>Sao chép link giới thiệu hoặc tạo thẻ chia sẻ QR phía trên để gửi cho bạn bè qua Zalo, Facebook hoặc Telegram.</p>
+                                <p>Sao chép đường dẫn mời phía trên và gửi cho bạn bè khi họ cần mua sắm trên Shopee.</p>
                             </div>
                         </div>
                     @else
                         <div class="growth-list">
                             @foreach($referrals as $referral)
+                                @php
+                                    $sourceLabel = method_exists($referral, 'sourceLabel')
+                                        ? $referral->sourceLabel()
+                                        : match ((string) $referral->source) {
+                                            'web' => 'Website',
+                                            'google' => 'Google',
+                                            'telegram' => 'Telegram',
+                                            'manual' => 'Nhập mã',
+                                            default => strtoupper((string) $referral->source),
+                                        };
+                                @endphp
                                 <article class="growth-list-row">
                                     <div class="growth-list-main">
                                         <strong>{{ $referral->referredUser?->name ?: 'Thành viên #' . $referral->referred_user_id }}</strong>
                                         <p class="field-hint">
                                             Tham gia {{ $referral->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
-                                            · Nguồn: {{ strtoupper((string) $referral->source) }}
+                                            · Nguồn: {{ $sourceLabel }}
                                             @if($referral->qualified_at)
                                                 · Đạt điều kiện {{ $referral->qualified_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}
                                             @endif
@@ -366,8 +319,8 @@
                         <div class="account-empty">
                             <x-ui-icon name="coins" class="empty-icon" />
                             <div class="empty-copy">
-                                <h3>Chưa có bản ghi hoa hồng giới thiệu</h3>
-                                <p>Khi bạn bè phát sinh đơn Shopee đủ điều kiện hoặc nâng cấp gói VIP qua VietQR, hoa hồng sẽ hiển thị tại đây.</p>
+                                <h3>Chưa có khoản thưởng mời bạn nào</h3>
+                                <p>Khi bạn bè phát sinh đơn Shopee đạt điều kiện đối soát, các khoản thưởng sẽ hiển thị minh bạch tại đây.</p>
                             </div>
                         </div>
                     @else
@@ -378,10 +331,6 @@
                                         <strong>{{ $commission->sourceTypeLabel() }}</strong>
                                         <p class="field-hint">
                                             Từ: {{ $commission->referredUser?->name ?: 'Thành viên #' . $commission->referred_user_id }}
-                                            · Hạng {{ $commission->tierLabel() }}
-                                            @if((int) $commission->rate_percent > 0)
-                                                ({{ (int) $commission->rate_percent }}%)
-                                            @endif
                                         </p>
                                         <p class="field-hint">
                                             Ghi nhận {{ $commission->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
@@ -409,6 +358,6 @@
                     @endif
                 @endif
             </section>
-        @endif
+        @endauth
     </div>
 @endsection

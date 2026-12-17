@@ -388,23 +388,30 @@ class TelegramBotService
             return ['ok' => false, 'description' => 'Chưa cấu hình Telegram Bot Token.'];
         }
 
+        $commands = [
+            ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
+            ['command' => 'deal', 'description' => 'Săn deal Shopee hoàn tiền cao theo từ khóa'],
+            ['command' => 'gia', 'description' => 'Xem lịch sử biến động giá 90 ngày'],
+            ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
+            ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
+            ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
+            ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
+            ['command' => 'lichsu', 'description' => 'Xem 5 link Shopee vừa đổi gần đây'],
+        ];
+
+        if (AppSetting::current()->isReferralEnabled()) {
+            $commands[] = ['command' => 'moi', 'description' => 'Mời bạn bè cùng nhận hoàn tiền'];
+        }
+
+        $commands = array_merge($commands, [
+            ['command' => 'web', 'description' => 'Mở Website (tự đăng nhập 10 phút)'],
+            ['command' => 'hotro', 'description' => 'Liên hệ CSKH / báo thiếu đơn'],
+            ['command' => 'myid', 'description' => 'Xem Telegram ID & mã theo dõi'],
+            ['command' => 'help', 'description' => 'Xem danh sách lệnh hỗ trợ'],
+        ]);
+
         $response = Http::timeout(10)->post($this->apiUrl('setMyCommands', $token), [
-            'commands' => [
-                ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
-                ['command' => 'deal', 'description' => 'Săn deal Shopee hoàn tiền cao theo từ khóa'],
-                ['command' => 'gia', 'description' => 'Xem lịch sử biến động giá 90 ngày'],
-                ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
-                ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
-                ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
-                ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
-                ['command' => 'lichsu', 'description' => 'Xem 5 link Shopee vừa đổi gần đây'],
-                ['command' => 'diemdanh', 'description' => 'Điểm danh nhận thưởng & vé tăng hoàn tiền'],
-                ['command' => 'moi', 'description' => 'Mời bạn bè nhận hoa hồng giới thiệu'],
-                ['command' => 'web', 'description' => 'Mở Website (tự đăng nhập 10 phút)'],
-                ['command' => 'hotro', 'description' => 'Liên hệ CSKH / báo thiếu đơn'],
-                ['command' => 'myid', 'description' => 'Xem Telegram ID & mã theo dõi'],
-                ['command' => 'help', 'description' => 'Xem danh sách lệnh hỗ trợ'],
-            ],
+            'commands' => $commands,
         ]);
         $json = $response->json();
 
@@ -760,8 +767,7 @@ class TelegramBotService
                 ."• <code>/don</code> — Xem 5 đơn hoàn tiền gần nhất\n"
                 ."• <code>/rut</code> — Kiểm tra điều kiện & rút tiền (hoặc <code>/rut 50000</code>)\n"
                 ."• <code>/lichsu</code> — 5 link vừa đổi gần đây\n"
-                ."• <code>/diemdanh</code> — Điểm danh hằng ngày nhận thưởng &amp; vé tăng hoàn tiền\n"
-                ."• <code>/moi</code> — Mời bạn bè nhận hoa hồng giới thiệu\n"
+                .($settings->isReferralEnabled() ? "• <code>/moi</code> — Mời bạn bè cùng nhận hoàn tiền\n" : '')
                 ."• <code>/web</code> — Mở Website (tự đăng nhập 10 phút)\n"
                 .'• <code>/hotro</code> — Hỗ trợ CSKH / báo thiếu đơn'
                 .$adminLines;
@@ -800,12 +806,13 @@ class TelegramBotService
 
     private function handleUnknownCommand(int|string $chatId, User $user): void
     {
+        $referralHint = AppSetting::current()->isReferralEnabled() ? ', <code>/moi</code>' : '';
         $adminHint = $user->is_admin ? ', <code>/thongke</code>, <code>/bulk</code>' : '';
 
         $this->sendMessage(
             $chatId,
             "❓ Không nhận diện được lệnh này.\n\n"
-            ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>, <code>/diemdanh</code>, <code>/moi</code>, <code>/web</code>{$adminHint}.\n"
+            ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>{$referralHint}, <code>/web</code>{$adminHint}.\n"
             .'Hoặc dán trực tiếp link sản phẩm Shopee vào đây để đổi link hoàn tiền!'
         );
     }
@@ -816,7 +823,7 @@ class TelegramBotService
         if (! $settings->isReferralEnabled()) {
             $this->sendMessage(
                 $chatId,
-                "⚠️ <b>Chương trình giới thiệu bạn bè hiện đang tạm dừng.</b>\n\nVui lòng quay lại sau nhé!"
+                "ℹ️ <b>Chương trình mời bạn bè hiện chưa mở.</b>\n\nBạn vẫn có thể dán trực tiếp link sản phẩm Shopee vào đây để đổi link nhận hoàn tiền miễn phí nhé!"
             );
 
             return;
@@ -895,7 +902,7 @@ class TelegramBotService
         if (! $settings->isMissionsEnabled()) {
             $this->sendMessage(
                 $chatId,
-                "⚠️ <b>Tính năng điểm danh &amp; nhiệm vụ hiện đang tạm dừng.</b>\n\nVui lòng quay lại sau nhé!"
+                "ℹ️ <b>Tính năng điểm danh hiện không còn áp dụng.</b>\n\nBạn hãy dán trực tiếp link sản phẩm Shopee vào đây để nhận hoàn tiền cho đơn hàng của mình nhé!"
             );
 
             return;

@@ -23,12 +23,12 @@ class MonetizationSettingsSchema
     public static function marginGuardrails(): array
     {
         return [
-            Section::make('Ngưỡng bảo vệ biên lợi nhuận (Margin Guardrails)')
-                ->description('Đảm bảo mọi đơn hàng luôn giữ lại biên lợi nhuận dương cho nền tảng sau khi cộng Hoàn tiền gốc, Boost VIP/Promo và Hoa hồng giới thiệu.')
+            Section::make('Ngưỡng bảo vệ biên lợi nhuận')
+                ->description('Đảm bảo mọi đơn hàng luôn giữ lại phần lãi dương cho chủ trang sau khi trừ hoàn tiền gốc, ưu đãi cộng thêm (VIP / Giờ vàng / Vé thưởng) và hoa hồng giới thiệu.')
                 ->columns(2)
                 ->schema([
                     Placeholder::make('margin_guardrail_formula')
-                        ->label('Công thức trần chi trả tự động (Hard Guardrail)')
+                        ->label('Ví dụ minh họa chia tiền thực tế trên 1 đơn hàng mẫu')
                         ->content(function (Get $get): HtmlString {
                             $currentSetting = AppSetting::current();
                             $baseRate = (int) $currentSetting->default_cashback_rate;
@@ -47,50 +47,62 @@ class MonetizationSettingsSchema
                             $alertThreshold = $minMargin + $alertBuffer;
                             $isConflict = $baseRate > $maxPayoutPct;
 
+                            $sampleNetCommVnd = 100_000;
+                            $minKeepVnd = number_format((int) round($sampleNetCommVnd * $minMargin / 100), 0, ',', '.');
+                            $maxPayoutVnd = number_format((int) round($sampleNetCommVnd * $maxPayoutPct / 100), 0, ',', '.');
+                            $baseCashbackVnd = number_format((int) round($sampleNetCommVnd * $baseRate / 100), 0, ',', '.');
+                            $remainingPoolVnd = number_format((int) round($sampleNetCommVnd * $remainingPoolPct / 100), 0, ',', '.');
+                            $effectiveBoostPct = min($maxBoost, $remainingPoolPct);
+                            $effectiveBoostVnd = number_format((int) round($sampleNetCommVnd * $effectiveBoostPct / 100), 0, ',', '.');
+
                             $toneStyle = $isConflict
                                 ? 'background: var(--shopee-error-surface); border-color: var(--shopee-error-line); color: var(--shopee-error-ink);'
                                 : 'background: var(--shopee-success-surface); border-color: var(--shopee-success-line); color: var(--shopee-success-ink);';
 
-                            $statusLine = $isConflict
-                                ? "Cảnh báo: Hoàn tiền gốc hiện tại ({$baseRate}%) đang vượt trần chi trả ({$maxPayoutPct}%). Hãy giảm tỷ lệ hoàn tiền gốc hoặc giảm Biên LN tối thiểu trước khi lưu."
-                                : "Trần chi trả tối đa: <strong>{$maxPayoutPct}%</strong> hoa hồng ròng · Hoàn gốc mặc định: <strong>{$baseRate}%</strong> · Dư địa tối đa cho Boost + Giới thiệu: <strong>{$remainingPoolPct}%</strong> (trần Boost người mua: {$maxBoost}%). Cảnh báo sớm khi biên LN ròng &lt; <strong>{$alertThreshold}%</strong>.";
+                            $summaryLine = $isConflict
+                                ? "Cảnh báo cấu hình xung đột: Với mỗi <strong>100.000đ</strong> hoa hồng Shopee thực nhận, hoàn tiền gốc ({$baseRate}% = <strong>{$baseCashbackVnd}đ</strong>) đang vượt trần chi trả tối đa ({$maxPayoutPct}% = <strong>{$maxPayoutVnd}đ</strong>). Hãy giảm tỷ lệ hoàn tiền gốc hoặc giảm Biên lợi nhuận tối thiểu trước khi lưu."
+                                : "Ví dụ đơn có <strong>100.000đ</strong> hoa hồng Shopee thực nhận: chủ trang giữ tối thiểu <strong>{$minKeepVnd}đ ({$minMargin}%)</strong> · tổng chi tối đa cho người mua &amp; người giới thiệu là <strong>{$maxPayoutVnd}đ ({$maxPayoutPct}%)</strong>.";
+
+                            $detailLine = $isConflict
+                                ? 'Mọi khoản thưởng cộng thêm và hoa hồng giới thiệu sẽ bị tự động cắt về 0đ cho đến khi xử lý xung đột trên.'
+                                : "Trong đó: hoàn tiền gốc <strong>{$baseCashbackVnd}đ ({$baseRate}%)</strong> · dư địa còn lại tối đa cho thưởng cộng thêm &amp; giới thiệu là <strong>{$remainingPoolVnd}đ ({$remainingPoolPct}%)</strong> (riêng thưởng cộng thêm người mua tối đa <strong>{$effectiveBoostVnd}đ</strong>, tương ứng +{$effectiveBoostPct}%). Báo cáo Lợi nhuận sẽ bật cảnh báo đỏ khi biên thực tế xuống dưới <strong>{$alertThreshold}%</strong>.";
 
                             return new HtmlString(
                                 '<div style="padding: 0.75rem 0.9rem; border-radius: 0.625rem; border: 1px solid; font-size: 0.84rem; line-height: 1.55; '.$toneStyle.'">'
-                                .'<div><strong>Quy tắc kế toán:</strong> <code>Base Cashback + Boost + Referral &lt;= floor(Net Comm &times; (100 - Min Margin) / 100)</code></div>'
-                                .'<div style="margin-top: 0.35rem;">'.$statusLine.'</div>'
+                                .'<div>'.$summaryLine.'</div>'
+                                .'<div style="margin-top: 0.35rem;">'.$detailLine.'</div>'
                                 .'</div>'
                             );
                         })
                         ->columnSpanFull(),
 
-                    SettingsFieldFactory::percentage('min_platform_margin_percent', 'Biên lợi nhuận tối thiểu nền tảng', 5, 60)
+                    SettingsFieldFactory::percentage('min_platform_margin_percent', 'Biên lợi nhuận tối thiểu giữ lại', 5, 60)
                         ->required()
                         ->live()
-                        ->helperText('Tỷ lệ % hoa hồng ròng tối thiểu hệ thống bắt buộc giữ lại trên mỗi đơn (5%–60%). Mặc định: 15%.'),
+                        ->helperText('Tỷ lệ % hoa hồng Shopee tối thiểu chủ trang bắt buộc giữ lại trên mỗi đơn hàng (5%–60%). Ví dụ 15% = giữ tối thiểu 15.000đ trên mỗi 100.000đ hoa hồng. Mặc định: 15%.'),
 
                     SettingsFieldFactory::percentage('margin_alert_buffer_percent', 'Đệm cảnh báo sớm biên lợi nhuận', 1, 15)
                         ->required()
                         ->live()
-                        ->helperText('Bật cảnh báo đỏ trên bảng Lợi nhuận khi biên LN ròng thấp hơn (Biên tối thiểu + Đệm). Mặc định: 3%.'),
+                        ->helperText('Bật cảnh báo đỏ trên báo cáo Lợi nhuận khi biên lợi nhuận ròng thấp hơn (Biên tối thiểu + Đệm). Ví dụ: tối thiểu 15% + đệm 3% → cảnh báo khi dưới 18%. Mặc định: 3%.'),
 
-                    SettingsFieldFactory::percentage('max_buyer_boost_percent', 'Trần cộng thêm hoàn tiền người mua (Boost)', 0, 30)
+                    SettingsFieldFactory::percentage('max_buyer_boost_percent', 'Trần thưởng cộng thêm tối đa cho người mua', 0, 30)
                         ->required()
                         ->live()
-                        ->helperText('Tổng % cộng thêm tối đa từ VIP + Flash Sale + Vé Boost trên một đơn hàng (0%–30%). Mặc định: 10%.'),
+                        ->helperText('Tổng % cộng thêm tối đa từ gói VIP, chiến dịch Giờ vàng và Vé thưởng trên 1 đơn hàng (0%–30%). Mặc định: 10%.'),
 
                     SettingsFieldFactory::moneyVnd('max_order_bonus_vnd', 'Trần thưởng cộng thêm tối đa mỗi đơn', 0, 5000000)
                         ->required()
-                        ->helperText('Giới hạn tuyệt đối bằng VNĐ cho phần Boost cộng thêm trên 1 đơn hàng. Mặc định: 100.000đ.'),
+                        ->helperText('Giới hạn tuyệt đối bằng tiền mặt (VNĐ) cho phần thưởng cộng thêm trên 1 đơn hàng. Ví dụ: dù đơn rất lớn, phần thưởng cộng thêm tối đa vẫn không vượt quá 100.000đ. Mặc định: 100.000đ.'),
                 ]),
 
             Section::make('Ngân sách khuyến mãi toàn hệ thống')
-                ->description('Khống chế tổng chi ngân sách cho mã khuyến mãi, thưởng giới thiệu cố định, điểm danh và nhiệm vụ nhằm chống cạn quỹ.')
+                ->description('Khống chế tổng chi khuyến mãi cho mã ưu đãi, thưởng giới thiệu cố định, điểm danh và nhiệm vụ nhằm kiểm soát chặt chi phí marketing.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::moneyVnd('promo_daily_budget_vnd', 'Ngân sách khuyến mãi mỗi ngày', 0, 100000000)
                         ->required()
-                        ->helperText('Tự động chặn thưởng tiền mặt khi chạm hạn mức ngày (múi giờ Việt Nam). Mặc định: 500.000đ.'),
+                        ->helperText('Tự động dừng chi thưởng tiền mặt trong ngày (múi giờ Việt Nam) khi chạm hạn mức này. Không được lớn hơn ngân sách tháng. Mặc định: 500.000đ.'),
 
                     SettingsFieldFactory::moneyVnd('promo_monthly_budget_vnd', 'Ngân sách khuyến mãi mỗi tháng', 0, 2000000000)
                         ->required()
@@ -162,16 +174,16 @@ class MonetizationSettingsSchema
                     Select::make('referral_attribution_mode')
                         ->label('Chế độ ghi nhận người giới thiệu')
                         ->options([
-                            'first_touch' => 'Lần nhấn đầu tiên (First Touch)',
-                            'last_touch' => 'Lần nhấn gần nhất (Last Touch)',
+                            'first_touch' => 'Lần nhấn đầu tiên (ghi nhận người mời đầu tiên)',
+                            'last_touch' => 'Lần nhấn gần nhất (ghi nhận người mời cuối cùng)',
                         ])
                         ->required()
                         ->native(false)
-                        ->helperText('Xác định cookie nào thắng khi khách nhấn nhiều link giới thiệu khác nhau trước khi đăng ký.'),
+                        ->helperText('Quyết định người mời nào được ghi nhận khi khách bấm nhiều link mời khác nhau trước khi đăng ký.'),
 
-                    SettingsFieldFactory::duration('referral_cookie_ttl_days', 'Thời hạn cookie giới thiệu', 'ngày', 1, 180)
+                    SettingsFieldFactory::duration('referral_cookie_ttl_days', 'Thời hạn lưu mã giới thiệu trên trình duyệt', 'ngày', 1, 180)
                         ->required()
-                        ->helperText('Số ngày lưu cookie giới thiệu trên trình duyệt khách (1–180 ngày). Mặc định: 30 ngày.'),
+                        ->helperText('Số ngày trình duyệt khách ghi nhớ người giới thiệu sau khi bấm link mời (1–180 ngày). Mặc định: 30 ngày.'),
 
                     SettingsFieldFactory::duration('referral_post_signup_bind_hours', 'Cửa sổ nhập mã sau đăng ký', 'giờ', 0, 168)
                         ->required()
@@ -181,9 +193,9 @@ class MonetizationSettingsSchema
                         ->required()
                         ->helperText('Số ngày tính từ lúc đăng ký mà người mời nhận hoa hồng từ đơn của bạn mới (0 = trọn đời). Mặc định: 365 ngày.'),
 
-                    SettingsFieldFactory::duration('referral_hold_days', 'Thời gian tạm giữ hoa hồng (Hold)', 'ngày', 0, 90)
+                    SettingsFieldFactory::duration('referral_hold_days', 'Thời gian tạm giữ hoa hồng giới thiệu', 'ngày', 0, 90)
                         ->required()
-                        ->helperText('Số ngày tạm giữ sau khi đơn hoàn thành trước khi mở khóa sang ví Khả dụng để phòng clawback. Mặc định: 7 ngày.'),
+                        ->helperText('Số ngày tạm giữ sau khi đơn Shopee hoàn thành để phòng trường hợp trả hàng/hoàn tiền trước khi mở khóa sang ví Khả dụng. Mặc định: 7 ngày.'),
                 ]),
 
             Section::make('Thưởng kích hoạt & Trần hoa hồng mỗi đơn')
@@ -213,23 +225,23 @@ class MonetizationSettingsSchema
                         ->helperText('Cộng vào ví khả dụng của bạn mới sau khi hoàn tất đơn đủ điều kiện. Mặc định: 5.000đ.'),
                 ]),
 
-            Section::make('Bậc thang Cộng tác viên 4 hạng (Partner Ladder)')
-                ->description('Ngưỡng và tỷ lệ % phải tăng dần hoặc bằng nhau từ Đồng → Bạc → Vàng → Kim Cương. Hoa hồng luôn chịu kiểm soát của Biên lợi nhuận tối thiểu.')
+            Section::make('Bậc thang hạng Cộng tác viên')
+                ->description('Ngưỡng và tỷ lệ % phải tăng dần hoặc bằng nhau từ Đồng → Bạc → Vàng → Kim Cương. Mọi mức chi trả đều nằm trong giới hạn biên lợi nhuận tối thiểu đã cài đặt.')
                 ->columns(1)
                 ->schema($tierFieldsets),
 
-            Section::make('Kiểm soát gian lận tự động (Anti-Fraud)')
-                ->description('Tự động gắn cờ kiểm duyệt khi phát hiện hành vi tự giới thiệu, trùng tài khoản ngân hàng hoặc spam đăng ký cùng IP.')
+            Section::make('Kiểm soát gian lận tự động')
+                ->description('Tự động gắn cờ kiểm duyệt khi phát hiện hành vi tự giới thiệu, trùng tài khoản ngân hàng hoặc đăng ký bất thường cùng địa chỉ mạng.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::count('referral_auto_flag_ip_daily_limit', 'Giới hạn đăng ký nghi ngờ mỗi IP / ngày', 'tài khoản', 1, 50)
                         ->required()
-                        ->helperText('Vượt ngưỡng này trong 24 giờ trên cùng IP sẽ tự động gắn cờ chờ Admin duyệt. Mặc định: 3.'),
+                        ->helperText('Vượt ngưỡng này trong 24 giờ trên cùng địa chỉ mạng sẽ tự động gắn cờ chờ quản trị viên duyệt. Mặc định: 3.'),
 
                     SettingsFieldFactory::featureToggle(
                         'referral_block_same_bank_account',
                         'Chặn tự giới thiệu trùng số tài khoản ngân hàng',
-                        'Tự động phát hiện và gắn cờ nếu người mời và người được mời dùng chung STK ngân hàng rút tiền (đối chiếu qua HMAC).',
+                        'Tự động phát hiện và gắn cờ kiểm duyệt nếu người mời và người được mời dùng chung số tài khoản ngân hàng rút tiền (so khớp bằng mã hóa một chiều bảo mật, không làm lộ số tài khoản).',
                     ),
                 ]),
         ];
@@ -335,42 +347,42 @@ class MonetizationSettingsSchema
         }
 
         return [
-            Section::make('Công tắc tính năng Khuyến mãi, Flash Sale & Chia sẻ')
-                ->description('Bật hoặc tạm dừng từng tính năng tăng trưởng ngay lập tức mà không cần triển khai lại mã nguồn.')
+            Section::make('Công tắc tính năng Khuyến mãi, Giờ vàng & Chia sẻ')
+                ->description('Bật hoặc tắt ngay từng tính năng tăng trưởng mà không cần can thiệp kỹ thuật.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::featureToggle(
                         'promo_codes_enabled',
-                        'Bật nhập Mã khuyến mãi (Promo Codes)',
+                        'Bật nhập Mã ưu đãi',
                         'Cho phép thành viên đổi mã thưởng ví, vé tăng hoàn tiền hoặc mã giảm giá gói VIP.',
                     ),
 
                     SettingsFieldFactory::featureToggle(
                         'flash_deals_enabled',
-                        'Bật chiến dịch Giờ vàng (Flash Campaigns)',
-                        'Hiển thị banner đếm ngược và áp dụng mức tăng hoàn tiền trong khung giờ chiến dịch đang mở.',
+                        'Bật chiến dịch Giờ vàng tăng hoàn tiền',
+                        'Hiển thị thông báo khung giờ ưu đãi và tự động cộng thêm hoàn tiền cho đơn đặt trong thời gian diễn ra chiến dịch.',
                     ),
 
                     SettingsFieldFactory::featureToggle(
                         'missions_enabled',
                         'Bật Điểm danh & Nhiệm vụ thành viên',
-                        'Cho phép thành viên điểm danh 7 ngày và nhận thưởng hoàn thành nhiệm vụ trên Web & Telegram.',
+                        'Cho phép thành viên điểm danh 7 ngày và nhận thưởng hoàn thành nhiệm vụ.',
                     ),
 
                     SettingsFieldFactory::featureToggle(
                         'share_cards_enabled',
-                        'Bật Thẻ chia sẻ mạng xã hội (Viral Share Cards)',
-                        'Hiển thị nút tạo ảnh thẻ kèm mã QR giới thiệu trên trang Đổi link, Theo dõi giá và Ví.',
+                        'Bật Thẻ chia sẻ mạng xã hội',
+                        'Hiển thị tùy chọn tạo ảnh chia sẻ kèm mã mời (khuyến nghị giữ tắt để giao diện gọn nhẹ).',
                     ),
                 ]),
 
             Section::make('Điểm danh chuỗi 7 ngày & Ngân sách Nhiệm vụ')
-                ->description('Khi ngân sách ngày hết, hệ thống tự chuyển thưởng điểm danh sang Vé Boost +3% (24 giờ) để không vượt trần chi tiền mặt.')
+                ->description('Khi quỹ nhiệm vụ ngày hết, hệ thống tự chuyển thưởng điểm danh sang Vé tăng hoàn +3% (24 giờ) để không vượt trần chi tiền mặt.')
                 ->columns(3)
                 ->schema([
                     SettingsFieldFactory::moneyVnd('missions_daily_budget_vnd', 'Ngân sách điểm danh & nhiệm vụ / ngày', 0, 50000000)
                         ->required()
-                        ->helperText('Ngân sách riêng cho nhóm điểm danh & nhiệm vụ mỗi ngày. Mặc định: 200.000đ.'),
+                        ->helperText('Ngân sách riêng mỗi ngày cho điểm danh & nhiệm vụ (không được vượt quá Ngân sách khuyến mãi mỗi ngày và được tính chung trong tổng quỹ khuyến mãi ngày/tháng). Mặc định: 200.000đ.'),
 
                     SettingsFieldFactory::percentage('checkin_day3_boost_percent', 'Vé Boost mốc chuỗi ngày 3', 0, 20)
                         ->required()

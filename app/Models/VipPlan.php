@@ -57,8 +57,13 @@ class VipPlan extends Model
 
     public function effectiveMonthlyPriceVnd(): int
     {
+        $price = max(0, (int) $this->price_vnd);
         $days = max(1, (int) $this->duration_days);
 
-        return (int) round(((int) $this->price_vnd * 30) / $days);
+        if ($days <= 30) {
+            return $price;
+        }
+
+        return (int) (round((($price * 30) / $days) / 1000) * 1000);
     }
 }

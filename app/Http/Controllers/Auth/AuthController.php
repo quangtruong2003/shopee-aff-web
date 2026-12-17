@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ReferralService;
 use App\Services\SeoConversionTracker;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -93,10 +94,25 @@ class AuthController extends Controller
 
     public function showRegister(Request $request, ReferralService $referralService): View
     {
-        $queryRef = strtoupper(trim((string) $request->query('ref', '')));
-        $referralCode = preg_match('/^[A-Z0-9]{4,16}$/', $queryRef) === 1
-            ? $queryRef
-            : $referralService->currentAttributionCode($request);
+        $settings = AppSetting::current();
+        $referralCode = null;
+
+        if ($settings->isReferralEnabled()) {
+            $existingCode = $referralService->currentAttributionCode($request);
+            $queryRef = strtoupper(trim((string) $request->query('ref', '')));
+            $validQueryRef = preg_match('/^[A-Z0-9]{4,16}$/', $queryRef) === 1 ? $queryRef : null;
+
+            $candidateCode = ($existingCode !== null && $settings->effectiveReferralAttributionMode() === 'first_touch')
+                ? $existingCode
+                : ($validQueryRef ?? $existingCode);
+
+            if ($candidateCode !== null) {
+                $referrer = User::query()->where('referral_code', $candidateCode)->first();
+                if ($referrer !== null && ! $referrer->isReferralFrozen() && ! (bool) $referrer->withdrawal_locked) {
+                    $referralCode = (string) $referrer->referral_code;
+                }
+            }
+        }
 
         return view('auth.register', $this->providerFlags() + [
             'terms' => LegalDocument::current('terms'),
@@ -107,13 +123,36 @@ class AuthController extends Controller
     public function register(Request $request): RedirectResponse|JsonResponse
     {
         AuthPolicy::normalizeEmail($request);
-        $validated = $request->validate([
+        $settings = AppSetting::current();
+
+        $rules = [
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'email' => [...AuthPolicy::emailRules(), 'unique:users,email'],
             'password' => AuthPolicy::passwordRules(),
             'accept_terms' => ['accepted'],
             'document_id' => ['required', 'integer'],
-        ], [
+        ];
+
+        if ($settings->isReferralEnabled() && $request->filled('referral_code')) {
+            $rules['referral_code'] = [
+                'string',
+                static function (string $attribute, mixed $value, Closure $fail): void {
+                    $normalized = is_string($value) ? strtoupper(trim($value)) : '';
+                    if ($normalized === '' || preg_match('/^[A-Z0-9]{4,16}$/', $normalized) !== 1) {
+                        $fail('Mã giới thiệu không hợp lệ. Vui lòng kiểm tra lại hoặc để trống.');
+
+                        return;
+                    }
+
+                    $referrer = User::query()->where('referral_code', $normalized)->first();
+                    if ($referrer === null || $referrer->isReferralFrozen() || (bool) $referrer->withdrawal_locked) {
+                        $fail('Mã giới thiệu không tồn tại hoặc hiện không khả dụng. Vui lòng kiểm tra lại hoặc để trống.');
+                    }
+                },
+            ];
+        }
+
+        $validated = $request->validate($rules, [
             'name.required' => 'Vui lòng nhập họ tên hoặc tên hiển thị.',
             'name.min' => 'Tên hiển thị cần tối thiểu 2 ký tự.',
             'name.max' => 'Tên hiển thị không được vượt quá 100 ký tự.',
@@ -127,7 +166,6 @@ class AuthController extends Controller
             'accept_terms.accepted' => 'Vui lòng đồng ý với Điều khoản sử dụng để tiếp tục.',
             'document_id.required' => 'Phiên bản điều khoản không hợp lệ. Vui lòng tải lại trang.',
             'document_id.integer' => 'Phiên bản điều khoản không hợp lệ. Vui lòng tải lại trang.',
-
         ]);
 
         try {
@@ -145,10 +183,12 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy dùng phương thức đăng nhập đã liên kết.']);
         }
 
-        $explicitReferralCode = $request->input('referral_code');
+        $explicitReferralCode = ($settings->isReferralEnabled() && isset($validated['referral_code']) && is_string($validated['referral_code']))
+            ? strtoupper(trim($validated['referral_code']))
+            : null;
         app(ReferralService::class)->bindOnSignup(
             $user,
-            is_string($explicitReferralCode) ? $explicitReferralCode : null,
+            $explicitReferralCode,
             $request,
             'web',
         );
