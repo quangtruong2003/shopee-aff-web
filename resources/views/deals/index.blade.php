@@ -52,9 +52,11 @@
                         ['campaigns', 'Chiến dịch'],
                         ['shops', 'Thương hiệu'],
                     ] as [$tabKey, $tabLabel])
-                        <a href="{{ route('deals.index', ['tab' => $tabKey]) }}"
+                        <a href="{{ $tabKey === 'products' ? route('deals.index') : route('deals.index', ['tab' => $tabKey]) }}"
                             data-ajax-link
+                            data-deals-tab="{{ $tabKey }}"
                             data-active="{{ $tab === $tabKey ? 'true' : 'false' }}"
+                            @if ($tabKey !== 'products') rel="nofollow" @endif
                             @if ($tab === $tabKey) aria-current="page" @endif>
                             {{ $tabLabel }}
                         </a>

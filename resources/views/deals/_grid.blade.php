@@ -82,7 +82,7 @@
                     aria-label="Tìm kiếm ưu đãi Shopee"
                     class="sp-search-input">
                 @if ($keyword !== '')
-                    <a href="{{ $dealsUrl(['q' => null]) }}" data-ajax-link class="sp-search-clear" aria-label="Xóa từ khóa tìm kiếm">
+                    <a href="{{ $dealsUrl(['q' => null]) }}" data-ajax-link rel="nofollow" class="sp-search-clear" aria-label="Xóa từ khóa tìm kiếm">
                         <x-ui-icon name="close" />
                     </a>
                 @endif
@@ -99,7 +99,7 @@
                 <p class="deals-shop-eyebrow">Sản phẩm hoàn cao của gian hàng</p>
                 <h2 data-deals-shop-name>{{ $feed['shop_name'] ?: 'Shop #'.$shopId }}</h2>
             </div>
-            <a href="{{ route('deals.index', ['tab' => 'shops']) }}" data-ajax-link class="btn btn-secondary btn-sm">
+            <a href="{{ route('deals.index', ['tab' => 'shops']) }}" data-ajax-link rel="nofollow" class="btn btn-secondary btn-sm">
                 ← Quay lại danh sách Shop
             </a>
         </div>
@@ -144,7 +144,7 @@
                                     <label class="sp-filter-radio"><input type="radio" name="rating_min" value="{{ $rating }}" @checked($ratingMin === null ? $rating === null : $rating !== null && (float) $ratingMin === (float) $rating)> {{ $rating === null ? 'Tất cả' : 'Từ '.$rating.' ★' }}</label>
                                 @endforeach
                             </fieldset>
-                            <div class="sp-filter-actions"><a href="{{ $dealsUrl(['category'=>null,'price_min'=>null,'price_max'=>null,'comm_min'=>null,'cashback_min'=>null,'rating_min'=>null]) }}" data-ajax-link class="btn btn-secondary">Đặt lại</a><button type="submit" class="btn btn-primary">Áp dụng</button></div>
+                            <div class="sp-filter-actions"><a href="{{ $dealsUrl(['category'=>null,'price_min'=>null,'price_max'=>null,'comm_min'=>null,'cashback_min'=>null,'rating_min'=>null]) }}" data-ajax-link rel="nofollow" class="btn btn-secondary">Đặt lại</a><button type="submit" class="btn btn-primary">Áp dụng</button></div>
                         </form>
                     </div>
                 </details>
@@ -165,34 +165,34 @@
                 @if ($hasAnyFilter)
                     <div class="sp-active-pills" aria-label="Bộ lọc đang áp dụng">
                         @if ($activeCategory)
-                            <a href="{{ $dealsUrl(['category' => null]) }}" data-ajax-link class="sp-active-pill">
+                            <a href="{{ $dealsUrl(['category' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill">
                                 {{ $activeCategory['label'] }} <span aria-hidden="true">×</span>
                             </a>
                         @endif
                         @if ($keyword !== '')
-                            <a href="{{ $dealsUrl(['q' => null]) }}" data-ajax-link class="sp-active-pill">
+                            <a href="{{ $dealsUrl(['q' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill">
                                 “{{ $keyword }}” <span aria-hidden="true">×</span>
                             </a>
                         @endif
                         @if ($priceMin !== null || $priceMax !== null)
-                            <a href="{{ $dealsUrl(['price_min' => null, 'price_max' => null]) }}" data-ajax-link class="sp-active-pill num-tabular">
+                            <a href="{{ $dealsUrl(['price_min' => null, 'price_max' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill num-tabular">
                                 Giá: {{ $priceMin ? number_format($priceMin, 0, ',', '.').'đ' : '0đ' }} – {{ $priceMax ? number_format($priceMax, 0, ',', '.').'đ' : '∞' }} <span aria-hidden="true">×</span>
                             </a>
                         @endif
                         @if ($commMin !== null)
-                            <a href="{{ $dealsUrl(['comm_min' => null]) }}" data-ajax-link class="sp-active-pill num-tabular">
+                            <a href="{{ $dealsUrl(['comm_min' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill num-tabular">
                                 Lọc hoa hồng ≥ {{ rtrim(rtrim(number_format($commMin, 1, ',', ''), '0'), ',') }}% <span aria-hidden="true">×</span>
                             </a>
                         @endif
                         @if ($cashbackMin !== null)
-                            <a href="{{ $dealsUrl(['cashback_min' => null]) }}" data-ajax-link class="sp-active-pill">Hoàn ≥ {{ $cashbackMin }}% <span aria-hidden="true">×</span></a>
+                            <a href="{{ $dealsUrl(['cashback_min' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill">Hoàn ≥ {{ $cashbackMin }}% <span aria-hidden="true">×</span></a>
                         @endif
                         @if ($ratingMin !== null)
-                            <a href="{{ $dealsUrl(['rating_min' => null]) }}" data-ajax-link class="sp-active-pill num-tabular">
+                            <a href="{{ $dealsUrl(['rating_min' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill num-tabular">
                                 ≥ {{ number_format($ratingMin, 1) }} ★ <span aria-hidden="true">×</span>
                             </a>
                         @endif
-                        <a href="{{ $dealsUrl(['category'=>null,'q'=>null,'price_min'=>null,'price_max'=>null,'comm_min'=>null,'cashback_min'=>null,'rating_min'=>null]) }}" data-ajax-link class="sp-filter-remove-all text-link">Xóa tất cả</a>
+                        <a href="{{ $dealsUrl(['category'=>null,'q'=>null,'price_min'=>null,'price_max'=>null,'comm_min'=>null,'cashback_min'=>null,'rating_min'=>null]) }}" data-ajax-link rel="nofollow" class="sp-filter-remove-all text-link">Xóa tất cả</a>
                     </div>
                 @endif
 
@@ -247,8 +247,8 @@
 
                 @if ($feed['ok'])
                     <nav class="deals-pagination" data-ajax-pagination aria-label="Phân trang ưu đãi">
-                        @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
-                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" class="btn btn-secondary" data-deals-more data-deals-auto>Xem thêm sản phẩm</a>
+                        @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" rel="nofollow" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
+                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" rel="nofollow" class="btn btn-secondary" data-deals-more data-deals-auto>Xem thêm sản phẩm</a>
                         @else<span class="deals-page-indicator">Đã đến cuối danh sách</span>@endif
                     </nav>
                 @endif
@@ -361,7 +361,7 @@
                     @foreach ($feed['items'] as $shop)
                         @php($shopOpenUrl = $shop['open_url'] ?? $shop['link'])
                         <article class="sp-shop-card" data-deal-key="shop:{{ $shop['shop_id'] ?: sha1($shop['name'] ?? '') }}">
-                            @if($shop['shop_id'])<a class="sp-shop-top" href="{{ route('deals.index', ['tab'=>'shops','shop_id'=>$shop['shop_id']]) }}" data-ajax-link>@else<div class="sp-shop-top">@endif
+                            @if($shop['shop_id'])<a class="sp-shop-top" href="{{ route('deals.index', ['tab'=>'shops','shop_id'=>$shop['shop_id']]) }}" data-ajax-link rel="nofollow">@else<div class="sp-shop-top">@endif
                                 <div class="sp-shop-avatar">
                                     @if ($shop['image'])
                                         <img src="{{ $shop['image'] }}" alt="" width="56" height="56" @if($loop->index < 2) fetchpriority="high" @else loading="lazy" @endif decoding="async" data-image-fallback>
@@ -390,6 +390,7 @@
                                 @if ($shop['shop_id'])
                                     <a href="{{ route('deals.index', ['tab' => 'shops', 'shop_id' => $shop['shop_id']]) }}"
                                         data-ajax-link
+                                        rel="nofollow"
                                         class="sp-open-btn sp-open-btn--solid">
                                         Xem sản phẩm shop <x-ui-icon name="arrow" />
                                     </a>
@@ -407,8 +408,8 @@
 
             @if ($feed['ok'])
                 <nav class="deals-pagination" data-ajax-pagination aria-label="Phân trang ưu đãi">
-                        @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
-                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" class="btn btn-secondary" data-deals-more>Xem thêm {{ $isProductGrid ? 'sản phẩm' : 'ưu đãi' }}</a>
+                        @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" rel="nofollow" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
+                        @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" rel="nofollow" class="btn btn-secondary" data-deals-more>Xem thêm {{ $isProductGrid ? 'sản phẩm' : 'ưu đãi' }}</a>
                         @else<span class="deals-page-indicator">Đã đến cuối danh sách</span>@endif
                     </nav>
             @endif

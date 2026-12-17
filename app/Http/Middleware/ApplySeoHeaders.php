@@ -18,8 +18,9 @@ class ApplySeoHeaders
         $response = $next($request);
 
         $isHtml = str_contains((string) $response->headers->get('Content-Type'), 'text/html');
-        $isPublicFeed = $this->seo->isProductionHost($request) && $response->isSuccessful() && $request->routeIs('seo.sitemap', 'seo.sitemap.group', 'seo.rss');
-        if (! $isPublicFeed && (! $this->seo->isIndexable($request) || ! $response->isSuccessful()
+        $isPublicSitemap = $this->seo->isProductionHost($request) && $response->isSuccessful() && $request->routeIs('seo.sitemap', 'seo.sitemap.group');
+        $isPublicFeed = $isPublicSitemap || ($this->seo->isProductionHost($request) && $response->isSuccessful() && $request->routeIs('seo.rss'));
+        if (! $isPublicSitemap && (! $this->seo->isIndexable($request) || ! $response->isSuccessful()
             || ! $isHtml)) {
             if (! $response->headers->has('X-Robots-Tag')) {
                 $response->headers->set('X-Robots-Tag', 'noindex, follow');
