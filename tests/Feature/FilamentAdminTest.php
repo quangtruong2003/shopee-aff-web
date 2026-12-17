@@ -18,21 +18,25 @@ use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
 use App\Filament\Resources\Withdrawals\Pages\ViewWithdrawal;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Filament\Widgets\DashboardStatsOverview;
+use App\Models\AdminAuditLog;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
 use App\Models\PrivacyRequest;
+use App\Models\Referral;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\WalletService;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -404,6 +408,14 @@ class FilamentAdminTest extends TestCase
         $this->assertSame(85, $this->member->custom_cashback_rate);
         $this->assertTrue($this->member->withdrawal_locked);
 
+        $userAudit = AdminAuditLog::query()
+            ->where('action', 'user.updated')
+            ->where('subject_id', $this->member->id)
+            ->sole();
+        $this->assertSame($this->admin->id, $userAudit->admin_id);
+        $this->assertSame(['custom_cashback_rate' => null, 'withdrawal_locked' => false], $userAudit->old_values_json);
+        $this->assertSame(['custom_cashback_rate' => 85, 'withdrawal_locked' => true], $userAudit->new_values_json);
+
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListUsers::class)
             ->callAction(TestAction::make('adjustWallet')->table($this->member), data: [
@@ -458,6 +470,15 @@ class FilamentAdminTest extends TestCase
         $this->assertSame('Đã CK VCB mã FT999', $w1->admin_note);
         $this->assertNotNull($w1->processed_at);
 
+        $w1Audit = AdminAuditLog::query()
+            ->where('action', 'withdrawal.approved')
+            ->where('subject_id', $w1->id)
+            ->sole();
+        $this->assertSame($this->admin->id, $w1Audit->admin_id);
+        $this->assertSame(['status' => Withdrawal::STATUS_PENDING], $w1Audit->old_values_json);
+        $this->assertSame(Withdrawal::STATUS_PAID, $w1Audit->new_values_json['status'] ?? null);
+        $this->assertSame('Đã CK VCB mã FT999', $w1Audit->reason);
+
         // 2. Test Reject & Refund on ViewWithdrawal (subsequent withdrawal >= 10,000đ)
         $w2 = $walletService->createWithdrawal($this->member, 20000);
         $this->assertSame(50000, $this->member->fresh()->available_balance);
@@ -481,7 +502,16 @@ class FilamentAdminTest extends TestCase
             'amount_vnd' => 20000,
         ]);
 
-        // 3. Test quick VietQR & Approve action on ListWithdrawals table
+        $w2Audit = AdminAuditLog::query()
+            ->where('action', 'withdrawal.rejected')
+            ->where('subject_id', $w2->id)
+            ->sole();
+        $this->assertSame($this->admin->id, $w2Audit->admin_id);
+        $this->assertSame(['status' => Withdrawal::STATUS_PENDING], $w2Audit->old_values_json);
+        $this->assertSame(Withdrawal::STATUS_REJECTED, $w2Audit->new_values_json['status'] ?? null);
+        $this->assertSame('Sai số tài khoản ngân hàng', $w2Audit->reason);
+
+        // 3. Test quick VietQR & Approve action on ListWithdrawals table (must write exactly 1 audit entry, no duplicate)
         $w3 = $walletService->createWithdrawal($this->member, 15000);
 
         Livewire::actingAs($this->admin, 'admin')
@@ -494,6 +524,164 @@ class FilamentAdminTest extends TestCase
             ->assertNotified();
 
         $this->assertSame(Withdrawal::STATUS_PAID, $w3->fresh()->status);
+
+        $w3Audit = AdminAuditLog::query()
+            ->where('action', 'withdrawal.approved')
+            ->where('subject_id', $w3->id)
+            ->sole();
+        $this->assertSame('Quét VietQR OK', $w3Audit->reason);
+
+        // 4. Test Reject action on ListWithdrawals table (must write exactly 1 audit entry, no duplicate)
+        $w4 = $walletService->createWithdrawal($this->member, 10000);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListWithdrawals::class)
+            ->callAction(TestAction::make('reject')->table($w4), data: [
+                'confirmation_password' => 'password',
+                'reason' => 'Từ chối từ bảng danh sách',
+            ])
+            ->assertHasNoActionErrors()
+            ->assertNotified();
+
+        $this->assertSame(Withdrawal::STATUS_REJECTED, $w4->fresh()->status);
+
+        $w4Audit = AdminAuditLog::query()
+            ->where('action', 'withdrawal.rejected')
+            ->where('subject_id', $w4->id)
+            ->sole();
+        $this->assertSame('Từ chối từ bảng danh sách', $w4Audit->reason);
+    }
+
+    public function test_edit_user_caps_custom_cashback_rate_by_platform_margin_and_audits_sensitive_and_bank_changes(): void
+    {
+        // Default min_platform_margin_percent = 15% => max custom_cashback_rate = 85%.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditUser::class, ['record' => $this->member->getKey()])
+            ->fillForm([
+                'custom_cashback_rate' => 86,
+                'confirmation_password' => 'password',
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['custom_cashback_rate' => 'max']);
+
+        $this->assertNull($this->member->fresh()->custom_cashback_rate);
+        $this->assertSame(0, AdminAuditLog::query()->where('action', 'user.updated')->count());
+
+        // Raise min_platform_margin_percent to 25% => dynamic cap becomes 75%.
+        AppSetting::current(fresh: true)->applySectionPayload('margin_guardrails', [
+            'min_platform_margin_percent' => 25,
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditUser::class, ['record' => $this->member->getKey()])
+            ->fillForm([
+                'custom_cashback_rate' => 76,
+                'confirmation_password' => 'password',
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['custom_cashback_rate' => 'max']);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditUser::class, ['record' => $this->member->getKey()])
+            ->fillForm([
+                'custom_cashback_rate' => 75,
+                'is_admin' => true,
+                'withdrawal_locked' => true,
+                'confirmation_password' => 'password',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->member->refresh();
+        $this->assertSame(75, $this->member->custom_cashback_rate);
+        $this->assertTrue($this->member->is_admin);
+        $this->assertTrue($this->member->withdrawal_locked);
+
+        $audit = AdminAuditLog::query()
+            ->where('action', 'user.updated')
+            ->where('subject_id', $this->member->id)
+            ->sole();
+        $this->assertSame([
+            'is_admin' => false,
+            'custom_cashback_rate' => null,
+            'withdrawal_locked' => false,
+        ], $audit->old_values_json);
+        $this->assertSame([
+            'is_admin' => true,
+            'custom_cashback_rate' => 75,
+            'withdrawal_locked' => true,
+        ], $audit->new_values_json);
+
+        // Editing a non-sensitive attribute alone must not emit an extra user.updated audit row.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditUser::class, ['record' => $this->member->getKey()])
+            ->fillForm([
+                'name' => 'Nguyen Van A Updated',
+                'confirmation_password' => 'password',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(1, AdminAuditLog::query()->where('action', 'user.updated')->count());
+
+        // Server-side guard in EditUser::handleRecordUpdate() blocks rate > 75% and flags bank collision + audits bank change.
+        $this->actingAs($this->admin, 'admin');
+
+        $editPage = new class extends EditUser
+        {
+            /**
+             * @param  array<string, mixed>  $data
+             */
+            public function invokeHandleRecordUpdate(Model $record, array $data): Model
+            {
+                return $this->handleRecordUpdate($record, $data);
+            }
+        };
+
+        try {
+            $editPage->invokeHandleRecordUpdate($this->member->fresh(), [
+                'custom_cashback_rate' => 80,
+            ]);
+            $this->fail('Expected ValidationException when custom_cashback_rate breaches platform margin floor.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.custom_cashback_rate', $exception->errors());
+        }
+
+        $referrer = User::factory()->create([
+            'bank_code' => 'MB',
+            'bank_account_number' => '9988776655',
+            'bank_account_name' => 'NGUYEN REFERRER',
+        ]);
+        $this->member->forceFill(['referred_by_user_id' => $referrer->id])->save();
+
+        $referral = Referral::query()->create([
+            'referrer_id' => $referrer->id,
+            'referred_user_id' => $this->member->id,
+            'referral_code_used' => $referrer->referral_code,
+            'source' => 'web',
+            'status' => Referral::STATUS_REGISTERED,
+            'fraud_status' => Referral::FRAUD_CLEAN,
+        ]);
+
+        $editPage->invokeHandleRecordUpdate($this->member->fresh(), [
+            'bank_code' => 'MB',
+            'bank_account_number' => '9988776655',
+            'bank_account_name' => 'NGUYEN VAN A',
+        ]);
+
+        $referral->refresh();
+        $this->assertSame(Referral::FRAUD_FLAGGED, $referral->fraud_status);
+        $this->assertContains('same_bank_account', $referral->risk_flags_json ?? []);
+
+        $bankAudit = AdminAuditLog::query()
+            ->where('action', 'user.updated')
+            ->where('subject_id', $this->member->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame('VCB', $bankAudit->old_values_json['bank_code'] ?? null);
+        $this->assertSame('MB', $bankAudit->new_values_json['bank_code'] ?? null);
+        $this->assertSame('[REDACTED]', $bankAudit->old_values_json['bank_account_number'] ?? null);
+        $this->assertSame('[REDACTED]', $bankAudit->new_values_json['bank_account_number'] ?? null);
     }
 
     public function test_cashback_order_resource_unlock_record_and_bulk_actions(): void

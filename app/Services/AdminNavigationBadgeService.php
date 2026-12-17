@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\CashbackOrder;
 use App\Models\PrivacyRequest;
+use App\Models\Referral;
+use App\Models\ReferralCommission;
+use App\Models\VipSubscription;
 use App\Models\Withdrawal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +23,9 @@ class AdminNavigationBadgeService
      *     pending_withdrawals: int,
      *     open_privacy_requests: int,
      *     earliest_open_privacy_due_at: ?int,
+     *     pending_vip_subscriptions: int,
+     *     flagged_referrals: int,
+     *     holding_referral_commissions: int,
      *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
      *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
      *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
@@ -40,6 +46,21 @@ class AdminNavigationBadgeService
     public static function openPrivacyRequestsCount(): int
     {
         return app(self::class)->counts()['open_privacy_requests'];
+    }
+
+    public static function pendingVipSubscriptionsCount(): int
+    {
+        return app(self::class)->counts()['pending_vip_subscriptions'];
+    }
+
+    public static function flaggedReferralsCount(): int
+    {
+        return app(self::class)->counts()['flagged_referrals'];
+    }
+
+    public static function holdingReferralCommissionsCount(): int
+    {
+        return app(self::class)->counts()['holding_referral_commissions'];
     }
 
     public static function hasOverduePrivacyRequests(): bool
@@ -88,6 +109,9 @@ class AdminNavigationBadgeService
      *     pending_withdrawals: int,
      *     open_privacy_requests: int,
      *     earliest_open_privacy_due_at: ?int,
+     *     pending_vip_subscriptions: int,
+     *     flagged_referrals: int,
+     *     holding_referral_commissions: int,
      *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
      *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
      *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
@@ -103,6 +127,9 @@ class AdminNavigationBadgeService
         if (
             is_array($cached)
             && array_key_exists('ready_cashback_orders', $cached)
+            && array_key_exists('pending_vip_subscriptions', $cached)
+            && array_key_exists('flagged_referrals', $cached)
+            && array_key_exists('holding_referral_commissions', $cached)
             && array_key_exists('cashback_tabs', $cached)
             && array_key_exists('withdrawal_tabs', $cached)
             && array_key_exists('privacy_tabs', $cached)
@@ -113,6 +140,9 @@ class AdminNavigationBadgeService
              *     pending_withdrawals: int,
              *     open_privacy_requests: int,
              *     earliest_open_privacy_due_at: ?int,
+             *     pending_vip_subscriptions: int,
+             *     flagged_referrals: int,
+             *     holding_referral_commissions: int,
              *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
              *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
              *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
@@ -196,11 +226,30 @@ class AdminNavigationBadgeService
             'closed' => (int) ($privacySummary?->getAttribute('closed_count') ?? 0),
         ];
 
+        $pendingVipSubscriptions = VipSubscription::query()
+            ->where('payment_method', VipSubscription::METHOD_VIETQR)
+            ->where('status', VipSubscription::STATUS_PENDING_PAYMENT)
+            ->count();
+
+        $flaggedReferrals = Referral::query()
+            ->where(static function ($query): void {
+                $query->where('fraud_status', Referral::FRAUD_FLAGGED)
+                    ->orWhere('status', Referral::STATUS_FLAGGED);
+            })
+            ->count();
+
+        $holdingReferralCommissions = ReferralCommission::query()
+            ->where('status', ReferralCommission::STATUS_HOLDING)
+            ->count();
+
         $counts = [
             'ready_cashback_orders' => $cashbackTabs['ready'],
             'pending_withdrawals' => $withdrawalTabs['pending'],
             'open_privacy_requests' => $privacyTabs['open'],
             'earliest_open_privacy_due_at' => $earliestDueTimestamp,
+            'pending_vip_subscriptions' => $pendingVipSubscriptions,
+            'flagged_referrals' => $flaggedReferrals,
+            'holding_referral_commissions' => $holdingReferralCommissions,
             'cashback_tabs' => $cashbackTabs,
             'withdrawal_tabs' => $withdrawalTabs,
             'privacy_tabs' => $privacyTabs,

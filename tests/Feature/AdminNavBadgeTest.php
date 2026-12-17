@@ -43,6 +43,14 @@ class AdminNavBadgeTest extends TestCase
             ['Tài chính & Thành viên', 'Lệnh rút tiền', 1],
             ['Tài chính & Thành viên', 'Sổ cái ví', 2],
             ['Tài chính & Thành viên', 'Thành viên', 3],
+            ['Giới thiệu & VIP', 'Lợi nhuận & Tăng trưởng', 1],
+            ['Giới thiệu & VIP', 'Đơn & Gói VIP', 2],
+            ['Giới thiệu & VIP', 'Lượt giới thiệu', 3],
+            ['Giới thiệu & VIP', 'Hoa hồng giới thiệu', 4],
+            ['Khuyến mãi & Nhiệm vụ', 'Gói VIP', 1],
+            ['Khuyến mãi & Nhiệm vụ', 'Mã khuyến mãi', 2],
+            ['Khuyến mãi & Nhiệm vụ', 'Chiến dịch Flash Boost', 3],
+            ['Khuyến mãi & Nhiệm vụ', 'Nhiệm vụ thành viên', 4],
             ['Affiliate & Công cụ', 'Tài khoản Affiliate', 1],
             ['Affiliate & Công cụ', 'Lịch sử đổi link', 2],
             ['Affiliate & Công cụ', 'Công cụ AddLiveTag', 3],
@@ -58,6 +66,7 @@ class AdminNavBadgeTest extends TestCase
             ['Cài đặt & Hệ thống', 'Cài đặt hệ thống', 1],
             ['Cài đặt & Hệ thống', 'Email SMTP', 2],
             ['Cài đặt & Hệ thống', 'Bảo mật tài khoản Admin', 3],
+            ['Cài đặt & Hệ thống', 'Nhật ký kiểm toán', 4],
         ], $flat->all());
     }
 

@@ -161,6 +161,44 @@
             </section>
         </div>
 
+        <section class="admin-operations__card" aria-labelledby="growth-profit-title">
+            <div class="admin-operations__head">
+                <h2 id="growth-profit-title">Tăng trưởng &amp; Lợi nhuận ròng ({{ $range }} ngày)</h2>
+                <a class="admin-operations__link" href="{{ $executiveProfitUrl }}" wire:navigate>Báo cáo P&amp;L chi tiết</a>
+            </div>
+            <div class="admin-operations__services">
+                <a href="{{ $executiveProfitUrl }}" wire:navigate>
+                    <x-filament::icon icon="heroicon-o-chart-bar-square" />
+                    <span>
+                        <strong style="color: {{ ($executiveNetProfit < 0 || $executiveMarginAlert) ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">
+                            {{ number_format($executiveNetProfit, 0, ',', '.') }} ₫
+                        </strong>
+                        <small>
+                            Biên LN ròng {{ number_format($executiveNetMargin, 1, ',', '.') }}%{{ $executiveMarginAlert ? ' · Cảnh báo thấp' : '' }}
+                        </small>
+                    </span>
+                </a>
+                <a href="{{ $flaggedReferralsUrl }}" wire:navigate>
+                    <x-filament::icon icon="heroicon-o-shield-exclamation" />
+                    <span>
+                        <strong @if ($flaggedReferralsCount > 0) style="color: var(--shopee-warning-ink);" @endif>
+                            {{ number_format($flaggedReferralsCount, 0, ',', '.') }} hồ sơ giới thiệu
+                        </strong>
+                        <small>{{ $flaggedReferralsCount > 0 ? 'Đang gắn cờ chờ kiểm duyệt gian lận' : 'Không có hồ sơ giới thiệu nghi ngờ' }}</small>
+                    </span>
+                </a>
+                <a href="{{ $pendingVipUrl }}" wire:navigate>
+                    <x-filament::icon icon="heroicon-o-star" />
+                    <span>
+                        <strong @if ($pendingVipCount > 0) style="color: var(--shopee-info-ink);" @endif>
+                            {{ number_format($pendingVipCount, 0, ',', '.') }} đơn VIP VietQR
+                        </strong>
+                        <small>{{ $pendingVipCount > 0 ? 'Đang chờ đối soát chuyển khoản' : 'Không có đơn VIP chờ xác nhận' }}</small>
+                    </span>
+                </a>
+            </div>
+        </section>
+
         <section class="admin-operations__card" aria-labelledby="services-title">
             <h2 id="services-title">Tích hợp &amp; đối soát</h2>
             <div class="admin-operations__services">

@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AccountVerificationCode;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
+use App\Services\ReferralFraudService;
 use App\Support\VietnamBanks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -172,8 +173,10 @@ class ProfileController extends Controller
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
-        $request->user()->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
-        $security->notifyBankChange($request->user());
+        $user = $request->user();
+        $user->update(['bank_code' => $data['bank_code'], 'bank_account_number' => $number, 'bank_account_name' => $name]);
+        app(ReferralFraudService::class)->checkBankCollisionForUser($user);
+        $security->notifyBankChange($user);
 
         return $this->result($request, 'Đã lưu tài khoản nhận tiền.', 'bank');
     }

@@ -13,22 +13,29 @@
     $availableBalance = (int) ($authUser?->available_balance ?? 0);
     $isAuthPage = request()->routeIs('login', 'register', 'password.*', 'verification.*', 'auth.*');
     $navItems = $authUser
-        ? [
+        ? array_values(array_filter([
             ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
             ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
             ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
             ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
             ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
-        ]
-        : [
+            $setting->isReferralEnabled() ? ['users', 'Giới thiệu', route('referrals.index'), request()->routeIs('referrals.*')] : null,
+            $setting->isVipEnabled() ? ['crown', 'VIP', route('vip.index'), request()->routeIs('vip.*')] : null,
+        ]))
+        : array_values(array_filter([
             ['link', 'Đổi link', route('converter.index'), request()->routeIs('converter.*')],
             ['spark', 'Săn deal', route('deals.index'), request()->routeIs('deals.*')],
             ['tag', 'Voucher', route('vouchers.index'), request()->routeIs('vouchers.*')],
             ['chart', 'Lịch sử giá', route('seo.price.index'), request()->routeIs('seo.price.*')],
             ['list', 'Hướng dẫn', route('articles.index'), request()->routeIs('articles.*')],
+            $setting->isVipEnabled() ? ['crown', 'VIP', route('vip.index'), request()->routeIs('vip.*')] : null,
             ['orders', 'Đơn hàng', route('orders.index'), request()->routeIs('orders.*')],
             ['wallet', 'Ví tiền', route('wallet.index'), request()->routeIs('wallet.*')],
-        ];
+        ]));
+    $mobileNavItems = $navItems;
+    if ($authUser && ($setting->isMissionsEnabled() || $setting->isPromoCodesEnabled())) {
+        $mobileNavItems[] = ['gift', 'Nhiệm vụ', route('growth.index'), request()->routeIs('growth.*')];
+    }
     $flashToasts = [];
     if (! $isAuthPage) {
         foreach (['success' => 'success', 'status' => 'success', 'error' => 'error', 'warning' => 'warning', 'info' => 'info'] as $key => $tone) {
@@ -116,7 +123,7 @@
         <div id="site-menu" class="site-menu" aria-hidden="true" inert>
             <div class="app-container site-menu-content">
                 <nav aria-label="Điều hướng di động" class="site-menu-nav">
-                    @foreach ($navItems as [$icon, $label, $href, $active])
+                    @foreach ($mobileNavItems as [$icon, $label, $href, $active])
                         <a href="{{ $href }}" @if ($active) aria-current="page" @endif>
                             <span class="site-menu-icon"><x-ui-icon :name="$icon" /></span>
                             <span>{{ $label }}</span>
@@ -158,6 +165,15 @@
                     <nav class="account-popover-nav" aria-label="Quản lý tài khoản">
                         <a href="{{ route('profile.edit') }}"><x-ui-icon name="account" /> Hồ sơ cá nhân</a>
                         <a href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
+                        @if($setting->isReferralEnabled())
+                            <a href="{{ route('referrals.index') }}"><x-ui-icon name="users" /> Giới thiệu bạn bè</a>
+                        @endif
+                        @if($setting->isVipEnabled())
+                            <a href="{{ route('vip.index') }}"><x-ui-icon name="crown" /> Gói VIP</a>
+                        @endif
+                        @if($setting->isMissionsEnabled() || $setting->isPromoCodesEnabled())
+                            <a href="{{ route('growth.index') }}"><x-ui-icon name="gift" /> Điểm danh &amp; Nhiệm vụ</a>
+                        @endif
                         <a href="{{ route('profile.edit', ['section'=>'bank']) }}"><x-ui-icon name="bank" /> Tài khoản ngân hàng</a>
                         <a href="{{ route('profile.edit', ['section'=>'connections']) }}"><x-ui-icon name="link" /> Tài khoản liên kết</a>
                         <a href="{{ route('profile.edit', ['section'=>'security']) }}"><x-ui-icon name="shield" /> Bảo mật</a>
@@ -283,6 +299,9 @@
     </footer>
     @if(!auth()->user()?->is_admin)
         <x-privacy-consent />
+    @endif
+    @if($setting->isShareCardsEnabled() && ! $isAuthPage)
+        @include('partials.share-card-modal')
     @endif
 
     @include('partials.page-navigation-skeleton')

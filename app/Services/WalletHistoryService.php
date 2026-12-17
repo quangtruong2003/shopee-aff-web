@@ -4,7 +4,12 @@ namespace App\Services;
 
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
+use App\Models\MissionClaim;
+use App\Models\PromoRedemption;
+use App\Models\ReferralCommission;
 use App\Models\User;
+use App\Models\UserCheckin;
+use App\Models\VipSubscription;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +19,23 @@ use Illuminate\Support\Collection;
 
 class WalletHistoryService
 {
-    public const TYPES = ['all' => 'Tất cả giao dịch', 'pending_add' => 'Ghi nhận tiền hoàn', 'pending_adjust' => 'Điều chỉnh tiền chờ duyệt', 'unlock_to_available' => 'Cộng tiền hoàn khả dụng', 'clawback_deduct' => 'Thu hồi tiền hoàn', 'withdrawal_hold' => 'Tạm giữ lệnh rút', 'withdrawal_refund' => 'Hoàn lại tiền rút', 'admin_adjust' => 'Điều chỉnh số dư'];
+    public const TYPES = [
+        'all' => 'Tất cả giao dịch',
+        'pending_add' => 'Ghi nhận tiền hoàn',
+        'pending_adjust' => 'Điều chỉnh tiền chờ duyệt',
+        'unlock_to_available' => 'Cộng tiền hoàn khả dụng',
+        'clawback_deduct' => 'Thu hồi tiền hoàn',
+        'withdrawal_hold' => 'Tạm giữ lệnh rút',
+        'withdrawal_refund' => 'Hoàn lại tiền rút',
+        'admin_adjust' => 'Điều chỉnh số dư',
+        'referral_pending_add' => 'Hoa hồng giới thiệu (chờ duyệt)',
+        'referral_pending_adjust' => 'Điều chỉnh hoa hồng giới thiệu',
+        'referral_unlock_to_available' => 'Hoa hồng giới thiệu khả dụng',
+        'referral_clawback_deduct' => 'Thu hồi hoa hồng giới thiệu',
+        'promo_bonus_credit' => 'Thưởng khuyến mãi / nhiệm vụ',
+        'promo_bonus_reverse' => 'Thu hồi thưởng khuyến mãi',
+        'wallet_credit_spend' => 'Quy đổi số dư nâng cấp VIP',
+    ];
 
     public const STATUSES = ['all' => 'Tất cả trạng thái', 'pending' => 'Chờ duyệt', 'paid' => 'Đã chuyển khoản', 'rejected' => 'Đã từ chối'];
 
@@ -82,9 +103,14 @@ class WalletHistoryService
 
     public function pairs(Builder $query): Builder
     {
-        return (clone $query)->where('type', WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE)->whereNotNull('operation_id')
+        return (clone $query)
+            ->whereIn('type', [
+                WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
+                WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE,
+            ])
+            ->whereNotNull('operation_id')
             ->select('operation_id')->selectRaw('MAX(id) AS last_id')->groupBy('operation_id')
-            ->havingRaw("COUNT(*) = 2 AND COUNT(DISTINCT balance_bucket) = 2 AND SUM(amount_vnd) = 0 AND SUM(CASE WHEN balance_bucket = 'available' AND amount_vnd > 0 THEN 1 ELSE 0 END) = 1 AND SUM(CASE WHEN balance_bucket = 'pending' AND amount_vnd < 0 THEN 1 ELSE 0 END) = 1 AND COUNT(DISTINCT reference_type) = 1 AND COUNT(DISTINCT reference_id) = 1");
+            ->havingRaw("COUNT(*) = 2 AND COUNT(DISTINCT type) = 1 AND COUNT(DISTINCT balance_bucket) = 2 AND SUM(amount_vnd) = 0 AND SUM(CASE WHEN balance_bucket = 'available' AND amount_vnd > 0 THEN 1 ELSE 0 END) = 1 AND SUM(CASE WHEN balance_bucket = 'pending' AND amount_vnd < 0 THEN 1 ELSE 0 END) = 1 AND COUNT(DISTINCT COALESCE(reference_type, '')) = 1 AND COUNT(DISTINCT COALESCE(reference_id, 0)) = 1");
     }
 
     private function legacyPairs(Builder $query): Builder
@@ -124,13 +150,57 @@ class WalletHistoryService
     {
         $orderType = (new CashbackOrder)->getMorphClass();
         $withdrawType = (new Withdrawal)->getMorphClass();
-        $orders = CashbackOrder::query()->where('user_id', $user->id)->whereIn('id', $transactions->where('reference_type', $orderType)->pluck('reference_id'))->pluck('order_id', 'id');
-        $withdrawals = Withdrawal::query()->where('user_id', $user->id)->whereIn('id', $transactions->where('reference_type', $withdrawType)->pluck('reference_id'))->pluck('transfer_code', 'id');
+        $referralCommType = (new ReferralCommission)->getMorphClass();
+        $vipSubType = (new VipSubscription)->getMorphClass();
+        $promoRedeemType = (new PromoRedemption)->getMorphClass();
+        $missionClaimType = (new MissionClaim)->getMorphClass();
+        $checkinType = (new UserCheckin)->getMorphClass();
+
+        $orderIds = $transactions->where('reference_type', $orderType)->pluck('reference_id')->filter()->unique()->values();
+        $withdrawIds = $transactions->where('reference_type', $withdrawType)->pluck('reference_id')->filter()->unique()->values();
+        $referralCommIds = $transactions->where('reference_type', $referralCommType)->pluck('reference_id')->filter()->unique()->values();
+        $vipSubIds = $transactions->where('reference_type', $vipSubType)->pluck('reference_id')->filter()->unique()->values();
+        $promoRedeemIds = $transactions->where('reference_type', $promoRedeemType)->pluck('reference_id')->filter()->unique()->values();
+        $missionClaimIds = $transactions->where('reference_type', $missionClaimType)->pluck('reference_id')->filter()->unique()->values();
+        $checkinIds = $transactions->where('reference_type', $checkinType)->pluck('reference_id')->filter()->unique()->values();
+
+        $orders = $orderIds->isNotEmpty()
+            ? CashbackOrder::query()->where('user_id', $user->id)->whereIn('id', $orderIds)->pluck('order_id', 'id')
+            : collect();
+        $withdrawals = $withdrawIds->isNotEmpty()
+            ? Withdrawal::query()->where('user_id', $user->id)->whereIn('id', $withdrawIds)->pluck('transfer_code', 'id')
+            : collect();
+        $referralComms = $referralCommIds->isNotEmpty()
+            ? ReferralCommission::query()->where('referrer_id', $user->id)->whereIn('id', $referralCommIds)->get(['id', 'source_type'])
+                ->mapWithKeys(static fn (ReferralCommission $comm): array => [$comm->id => "REF-{$comm->id}"])
+            : collect();
+        $vipSubs = $vipSubIds->isNotEmpty()
+            ? VipSubscription::query()->where('user_id', $user->id)->whereIn('id', $vipSubIds)->get(['id', 'transfer_code'])
+                ->mapWithKeys(static fn (VipSubscription $sub): array => [$sub->id => $sub->transfer_code ?: "VIP-{$sub->id}"])
+            : collect();
+        $promoRedemptions = $promoRedeemIds->isNotEmpty()
+            ? PromoRedemption::query()->with('promoCode:id,code')->where('user_id', $user->id)->whereIn('id', $promoRedeemIds)->get(['id', 'promo_code_id'])
+                ->mapWithKeys(static fn (PromoRedemption $redemption): array => [$redemption->id => $redemption->promoCode?->code ?: "PROMO-{$redemption->id}"])
+            : collect();
+        $missionClaims = $missionClaimIds->isNotEmpty()
+            ? MissionClaim::query()->with('mission:id,title')->where('user_id', $user->id)->whereIn('id', $missionClaimIds)->get(['id', 'mission_id'])
+                ->mapWithKeys(static fn (MissionClaim $claim): array => [$claim->id => $claim->mission?->title ?: "NV-{$claim->id}"])
+            : collect();
+        $checkins = $checkinIds->isNotEmpty()
+            ? UserCheckin::query()->where('user_id', $user->id)->whereIn('id', $checkinIds)->get(['id', 'checkin_date'])
+                ->mapWithKeys(static fn (UserCheckin $checkin): array => [$checkin->id => 'Điểm danh '.($checkin->checkin_date?->format('d/m/Y') ?? "#{$checkin->id}")])
+            : collect();
+
         $refs = [];
         foreach ($transactions as $tx) {
             $refs[$tx->id] = match ($tx->reference_type) {
                 $orderType => $orders->get($tx->reference_id),
                 $withdrawType => $withdrawals->get($tx->reference_id),
+                $referralCommType => $referralComms->get($tx->reference_id),
+                $vipSubType => $vipSubs->get($tx->reference_id),
+                $promoRedeemType => $promoRedemptions->get($tx->reference_id),
+                $missionClaimType => $missionClaims->get($tx->reference_id),
+                $checkinType => $checkins->get($tx->reference_id),
                 default => null,
             };
         }
@@ -143,8 +213,13 @@ class WalletHistoryService
         $base = WalletTransaction::query()->where('user_id', $user->id);
         $tx = (clone $base)->findOrFail($id);
         $entries = collect([$tx]);
-        if ($tx->type === WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE && $tx->operation_id && $this->pairs(clone $base)->where('operation_id', $tx->operation_id)->exists()) {
-            $entries = (clone $base)->where('operation_id', $tx->operation_id)->where('type', WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE)->orderBy('id')->get();
+        $isPairedUnlock = in_array($tx->type, [
+            WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
+            WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE,
+        ], true);
+
+        if ($isPairedUnlock && $tx->operation_id && $this->pairs(clone $base)->where('operation_id', $tx->operation_id)->exists()) {
+            $entries = (clone $base)->where('operation_id', $tx->operation_id)->where('type', $tx->type)->orderBy('id')->get();
         } elseif ($tx->type === WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE && ! $tx->operation_id) {
             $pair = $this->legacyPairs(clone $base)->where('reference_type', $tx->reference_type)->where('reference_id', $tx->reference_id)->where('created_at', $tx->getRawOriginal('created_at'))->where('created_by', $tx->created_by)->first();
             if ($pair && in_array($tx->id, [(int) $pair->first_id, (int) $pair->last_id], true)) {

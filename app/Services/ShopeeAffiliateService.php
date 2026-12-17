@@ -308,11 +308,14 @@ class ShopeeAffiliateService
 
     /**
      * Wraps a general Shopee campaign/shop URL (e.g., https://shopee.vn/m/...) with an_redir tracking
-     * when an active affiliate account is configured. Returns the original URL if wrapping is unavailable.
+     * when an active affiliate account is configured. Gracefully returns $targetUrl if wrapping is unavailable.
      */
-    public function buildGeneralAffiliateUrl(string $rawUrl, ?User $user = null, string $source = ConvertedLink::SOURCE_WEB): string
-    {
-        $trimmed = trim($rawUrl);
+    public function buildGeneralAffiliateUrl(
+        string $targetUrl,
+        ?User $user = null,
+        string $campaign = 'voucher_hub',
+    ): string {
+        $trimmed = trim($targetUrl);
         if ($trimmed === '') {
             return '';
         }
@@ -332,11 +335,21 @@ class ShopeeAffiliateService
 
             $settings = AppSetting::current();
             $sub1 = $user !== null ? $user->attribution_code : 'guest';
-            $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign();
-            $sub3 = match ($source) {
-                ConvertedLink::SOURCE_TELEGRAM => ConvertedLink::SOURCE_TELEGRAM,
-                default => $settings->effectiveDefaultSub3Source(),
-            };
+            $rawCampaign = trim($campaign);
+
+            if ($rawCampaign === '' || $rawCampaign === ConvertedLink::SOURCE_WEB || $rawCampaign === ConvertedLink::SOURCE_TELEGRAM) {
+                $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign();
+                $sub3 = $rawCampaign === ConvertedLink::SOURCE_TELEGRAM
+                    ? ConvertedLink::SOURCE_TELEGRAM
+                    : $settings->effectiveDefaultSub3Source();
+            } else {
+                $sanitizedCampaign = preg_replace('/[^a-zA-Z0-9_]/', '', $rawCampaign) ?? '';
+                $sub2 = $sanitizedCampaign !== ''
+                    ? substr($sanitizedCampaign, 0, 32)
+                    : (trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
+                $sub3 = $settings->effectiveDefaultSub3Source();
+            }
+
             $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
 
             $redirBase = $this->countries[$country]['redir'];

@@ -2,21 +2,28 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\ExecutiveProfit as ProfitDashboardPage;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
+use App\Filament\Resources\Referrals\ReferralResource;
+use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
+use App\Models\Referral;
+use App\Models\VipSubscription;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\AdminNavigationBadgeService;
+use App\Services\ExecutiveProfitService;
 use BackedEnum;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
 use Livewire\Attributes\Url;
+use Throwable;
 
 class OperationsDashboard extends Dashboard
 {
@@ -99,6 +106,12 @@ class OperationsDashboard extends Dashboard
         $badges = app(AdminNavigationBadgeService::class);
         $readyOrdersCount = $badges->readyCashbackOrdersCount();
         $openPrivacyCount = $badges->openPrivacyRequestsCount();
+        $flaggedReferralsCount = $badges->flaggedReferralsCount();
+        $pendingVipCount = $badges->pendingVipSubscriptionsCount();
+
+        $profitReport = app(ExecutiveProfitService::class)->report($start, $today);
+        $pnl = $profitReport['pnl'];
+        $executiveProfitUrl = ProfitDashboardPage::getUrl();
 
         return [
             'range' => (string) $days,
@@ -125,6 +138,38 @@ class OperationsDashboard extends Dashboard
             'telegramUrl' => ManageSettings::getUrl(['section' => 'telegram']),
             'shopeeApiReady' => $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured(),
             'shopeeUrl' => ManageSettings::getUrl(['section' => 'shopee']),
+            'executiveProfitUrl' => $executiveProfitUrl,
+            'executiveNetProfit' => (int) $pnl['net_platform_profit_vnd'],
+            'executiveNetMargin' => (float) $pnl['net_margin_percent'],
+            'executiveMarginAlert' => (bool) $pnl['margin_alert'],
+            'flaggedReferralsCount' => $flaggedReferralsCount,
+            'flaggedReferralsUrl' => $this->resolvePeerResourceUrl(
+                ReferralResource::class,
+                ['filters' => ['fraud_status' => ['value' => Referral::FRAUD_FLAGGED]]],
+                $executiveProfitUrl,
+            ),
+            'pendingVipCount' => $pendingVipCount,
+            'pendingVipUrl' => $this->resolvePeerResourceUrl(
+                VipSubscriptionResource::class,
+                ['filters' => ['status' => ['value' => VipSubscription::STATUS_PENDING_PAYMENT]]],
+                $executiveProfitUrl,
+            ),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     */
+    private function resolvePeerResourceUrl(string $resourceClass, array $parameters, string $fallbackUrl): string
+    {
+        if (! class_exists($resourceClass) || ! method_exists($resourceClass, 'getUrl')) {
+            return $fallbackUrl;
+        }
+
+        try {
+            return $resourceClass::getUrl('index', $parameters);
+        } catch (Throwable) {
+            return $fallbackUrl;
+        }
     }
 }

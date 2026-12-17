@@ -7,6 +7,8 @@ use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\PrivacyRequest;
+use App\Models\Referral;
+use App\Models\ReferralCommission;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\Withdrawal;
@@ -15,6 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 class TelegramBotService
@@ -81,7 +84,15 @@ class TelegramBotService
             return;
         }
 
-        $user = $this->resolveOrCreateUser($telegramId, $telegramUsername, $displayName);
+        $referralCode = null;
+        if ($parsedCommand !== null && $parsedCommand['command'] === 'start' && str_starts_with($parsedCommand['args'], 'ref_')) {
+            $candidate = strtoupper(trim(substr($parsedCommand['args'], 4)));
+            if ($candidate !== '' && preg_match('/^[A-Z0-9]{4,16}$/', $candidate) === 1) {
+                $referralCode = $candidate;
+            }
+        }
+
+        $user = $this->resolveOrCreateUser($telegramId, $telegramUsername, $displayName, $referralCode);
 
         if ($parsedCommand !== null) {
             match ($parsedCommand['command']) {
@@ -94,6 +105,8 @@ class TelegramBotService
                 'lichsu' => $this->handleRecentLinks($chatId, $user),
                 'deal' => $this->handleDeals($chatId, $user, $parsedCommand['args']),
                 'gia' => $this->handlePriceHistoryCommand($chatId, $user, $parsedCommand['args']),
+                'moi' => $this->handleInvite($chatId, $user),
+                'diemdanh' => $this->handleCheckin($chatId, $user),
                 'hotro' => $this->handleSupport($chatId, $user),
                 'web' => $this->handleWebMagicLogin($chatId, $user),
                 'myid' => $this->handleMyId($chatId, $user),
@@ -385,6 +398,8 @@ class TelegramBotService
                 ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
                 ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
                 ['command' => 'lichsu', 'description' => 'Xem 5 link Shopee vừa đổi gần đây'],
+                ['command' => 'diemdanh', 'description' => 'Điểm danh nhận thưởng & vé tăng hoàn tiền'],
+                ['command' => 'moi', 'description' => 'Mời bạn bè nhận hoa hồng giới thiệu'],
                 ['command' => 'web', 'description' => 'Mở Website (tự đăng nhập 10 phút)'],
                 ['command' => 'hotro', 'description' => 'Liên hệ CSKH / báo thiếu đơn'],
                 ['command' => 'myid', 'description' => 'Xem Telegram ID & mã theo dõi'],
@@ -661,8 +676,12 @@ class TelegramBotService
         return true;
     }
 
-    private function resolveOrCreateUser(int $telegramId, ?string $telegramUsername, string $displayName): User
-    {
+    private function resolveOrCreateUser(
+        int $telegramId,
+        ?string $telegramUsername,
+        string $displayName,
+        ?string $referralCode = null,
+    ): User {
         $existing = User::query()->where('telegram_id', $telegramId)->first();
         if ($existing !== null) {
             if ($telegramUsername !== null && $existing->telegram_username !== $telegramUsername) {
@@ -674,13 +693,26 @@ class TelegramBotService
         }
 
         try {
-            return User::create([
+            $createdUser = User::create([
                 'name' => $displayName,
                 'email' => null,
                 'password' => null,
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
             ]);
+
+            if ($referralCode !== null && $createdUser->wasRecentlyCreated && class_exists(ReferralService::class)) {
+                try {
+                    app(ReferralService::class)->bindOnSignup($createdUser, $referralCode, null, 'telegram');
+                } catch (Throwable $exception) {
+                    Log::warning('Telegram referral bindOnSignup failed.', [
+                        'user_id' => $createdUser->id,
+                        'exception_class' => $exception::class,
+                    ]);
+                }
+            }
+
+            return $createdUser;
         } catch (QueryException) {
             /** @var User $concurrent */
             $concurrent = User::query()->where('telegram_id', $telegramId)->firstOrFail();
@@ -728,6 +760,8 @@ class TelegramBotService
                 ."• <code>/don</code> — Xem 5 đơn hoàn tiền gần nhất\n"
                 ."• <code>/rut</code> — Kiểm tra điều kiện & rút tiền (hoặc <code>/rut 50000</code>)\n"
                 ."• <code>/lichsu</code> — 5 link vừa đổi gần đây\n"
+                ."• <code>/diemdanh</code> — Điểm danh hằng ngày nhận thưởng &amp; vé tăng hoàn tiền\n"
+                ."• <code>/moi</code> — Mời bạn bè nhận hoa hồng giới thiệu\n"
                 ."• <code>/web</code> — Mở Website (tự đăng nhập 10 phút)\n"
                 .'• <code>/hotro</code> — Hỗ trợ CSKH / báo thiếu đơn'
                 .$adminLines;
@@ -771,9 +805,157 @@ class TelegramBotService
         $this->sendMessage(
             $chatId,
             "❓ Không nhận diện được lệnh này.\n\n"
-            ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>, <code>/web</code>{$adminHint}.\n"
+            ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>, <code>/diemdanh</code>, <code>/moi</code>, <code>/web</code>{$adminHint}.\n"
             .'Hoặc dán trực tiếp link sản phẩm Shopee vào đây để đổi link hoàn tiền!'
         );
+    }
+
+    private function handleInvite(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        if (! $settings->isReferralEnabled()) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Chương trình giới thiệu bạn bè hiện đang tạm dừng.</b>\n\nVui lòng quay lại sau nhé!"
+            );
+
+            return;
+        }
+
+        if (trim((string) ($user->referral_code ?? '')) === '') {
+            $user->forceFill(['referral_code' => User::generateReferralCode()])->save();
+        }
+
+        $code = (string) $user->referral_code;
+        $webShortLink = $this->appUrl('/r/'.$code);
+        $botUsername = $settings->effectiveTelegramBotUsername();
+        $telegramDeepLink = $botUsername !== null ? "https://t.me/{$botUsername}?start=ref_{$code}" : null;
+
+        $totalInvited = Referral::query()
+            ->where('referrer_id', $user->id)
+            ->count();
+
+        $qualifiedCount = Referral::query()
+            ->where('referrer_id', $user->id)
+            ->where('status', Referral::STATUS_QUALIFIED)
+            ->count();
+
+        $commissionStats = ReferralCommission::query()
+            ->toBase()
+            ->where('referrer_id', $user->id)
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN status IN (?, ?) THEN commission_vnd ELSE 0 END), 0) as pending_holding_vnd',
+                [ReferralCommission::STATUS_PENDING, ReferralCommission::STATUS_HOLDING],
+            )
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN status = ? THEN commission_vnd ELSE 0 END), 0) as available_vnd',
+                [ReferralCommission::STATUS_AVAILABLE],
+            )
+            ->first();
+
+        $pendingHoldingVnd = (int) ($commissionStats->pending_holding_vnd ?? 0);
+        $availableVnd = (int) ($commissionStats->available_vnd ?? 0);
+        $tierLabel = ReferralCommission::tierLabelFor((string) ($user->referral_tier ?: ReferralCommission::TIER_BRONZE));
+
+        $lines = [
+            "🤝 <b>Mời bạn bè — Nhận hoa hồng giới thiệu</b>\n",
+            "• Mã giới thiệu của bạn: <code>{$this->escapeHtml($code)}</code>",
+            "• Link chia sẻ Web: <code>{$this->escapeHtml($webShortLink)}</code>",
+        ];
+
+        if ($telegramDeepLink !== null) {
+            $lines[] = "• Link mời qua Telegram: <code>{$this->escapeHtml($telegramDeepLink)}</code>";
+        }
+
+        $lines[] = "\n📊 <b>Thống kê nhanh:</b>";
+        $lines[] = "• Hạng cộng tác viên: <b>{$this->escapeHtml($tierLabel)}</b>";
+        $lines[] = "• Bạn bè đã mời: <b>{$totalInvited}</b> (Đủ điều kiện: <b>{$qualifiedCount}</b>)";
+        $lines[] = "• Hoa hồng đã cộng ví: <b>{$this->formatVnd($availableVnd)}</b>";
+        $lines[] = "• Hoa hồng chờ duyệt / tạm giữ: <b>{$this->formatVnd($pendingHoldingVnd)}</b>";
+        $lines[] = "\n💡 <i>Gửi link trên cho bạn bè — khi bạn bè đăng ký và mua sắm Shopee hoàn tiền hợp lệ, hoa hồng sẽ tự động ghi nhận cho bạn!</i>";
+
+        $buttons = [
+            [['text' => '🤝 Mở trang Mời bạn bè', 'url' => $this->appUrl('/moi-ban')]],
+        ];
+
+        if ($telegramDeepLink !== null) {
+            $shareText = "Mua sắm Shopee nhận hoàn tiền tự động cùng {$settings->brand_name}!";
+            $buttons[] = [[
+                'text' => '📤 Chia sẻ ngay trên Telegram',
+                'url' => 'https://t.me/share/url?url='.rawurlencode($telegramDeepLink).'&text='.rawurlencode($shareText),
+            ]];
+        }
+
+        $this->sendMessage($chatId, implode("\n", $lines), $buttons);
+    }
+
+    private function handleCheckin(int|string $chatId, User $user): void
+    {
+        $settings = AppSetting::current();
+        if (! $settings->isMissionsEnabled()) {
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Tính năng điểm danh &amp; nhiệm vụ hiện đang tạm dừng.</b>\n\nVui lòng quay lại sau nhé!"
+            );
+
+            return;
+        }
+
+        $checkinService = app(CheckinMissionService::class);
+
+        try {
+            $result = $checkinService->performCheckin($user, 'telegram');
+        } catch (RuntimeException $exception) {
+            $state = $checkinService->getCheckinState($user);
+
+            if ($state['checked_in_today']) {
+                $todayCheckin = $state['today_checkin'];
+                $rewardTag = $todayCheckin !== null && (int) $todayCheckin->reward_vnd > 0
+                    ? ' (+'.$this->formatVnd((int) $todayCheckin->reward_vnd).')'
+                    : '';
+
+                $this->sendMessage(
+                    $chatId,
+                    "✅ <b>Bạn đã điểm danh hôm nay rồi!</b>\n\n"
+                    ."• Chuỗi hiện tại: <b>Ngày {$state['current_streak']}/7</b>{$rewardTag}\n"
+                    ."• Ngày mai sẽ là mốc <b>Ngày {$state['next_streak_day']}/7</b> — nhớ quay lại giữ chuỗi nhé!",
+                    [
+                        [['text' => '🎯 Xem điểm danh & Nhiệm vụ', 'url' => $this->appUrl('/nhiem-vu')]],
+                    ],
+                );
+
+                return;
+            }
+
+            $this->sendMessage(
+                $chatId,
+                "⚠️ <b>Chưa thể điểm danh lúc này</b>\n\n".$this->escapeHtml($exception->getMessage()),
+            );
+
+            return;
+        }
+
+        $lines = [
+            "🎉 <b>Điểm danh thành công — Chuỗi ngày {$result['streak_day']}/7!</b>\n",
+        ];
+
+        if ($result['reward_vnd'] > 0) {
+            $lines[] = "• Thưởng tiền mặt: <b>+{$this->formatVnd($result['reward_vnd'])}</b> (đã cộng ví Khả dụng)";
+        } elseif ($result['budget_fallback_used']) {
+            $lines[] = '• Quỹ thưởng tiền mặt hôm nay đã đầy — bạn được tặng <b>Vé tăng +3% hoàn tiền (hiệu lực 24 giờ)</b> thay thế!';
+        }
+
+        if ($result['milestone_boost_percent'] > 0) {
+            $lines[] = "• Quà mốc ngày {$result['streak_day']}: <b>Vé tăng +{$result['milestone_boost_percent']}% hoàn tiền (hiệu lực 24 giờ)</b>";
+        }
+
+        $nextDay = ($result['streak_day'] % 7) + 1;
+        $lines[] = "\n📅 Quay lại vào ngày mai để nhận mốc <b>Ngày {$nextDay}/7</b> nhé!";
+
+        $this->sendMessage($chatId, implode("\n", $lines), [
+            [['text' => '🎯 Xem điểm danh & Nhiệm vụ', 'url' => $this->appUrl('/nhiem-vu')]],
+            [['text' => '💰 Xem ví của bạn', 'url' => $this->appUrl('/wallet')]],
+        ]);
     }
 
     private function handleWallet(int|string $chatId, User $user): void

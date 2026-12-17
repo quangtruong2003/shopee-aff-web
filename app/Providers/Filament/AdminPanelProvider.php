@@ -123,6 +123,12 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Tài chính & Thành viên')
                     ->icon(Heroicon::OutlinedBanknotes)
                     ->collapsible(true),
+                NavigationGroup::make('Giới thiệu & VIP')
+                    ->icon(Heroicon::OutlinedSparkles)
+                    ->collapsed(),
+                NavigationGroup::make('Khuyến mãi & Nhiệm vụ')
+                    ->icon(Heroicon::OutlinedGift)
+                    ->collapsed(),
                 NavigationGroup::make('Affiliate & Công cụ')
                     ->icon(Heroicon::OutlinedLink)
                     ->collapsed(),

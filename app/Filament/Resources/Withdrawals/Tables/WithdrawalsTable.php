@@ -2,23 +2,44 @@
 
 namespace App\Filament\Resources\Withdrawals\Tables;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Filament\Support\AdminTable;
+use App\Models\User;
 use App\Models\Withdrawal;
+use App\Services\ReferralFraudService;
+use App\Services\ReferralService;
 use App\Support\VietnamBanks;
+use DomainException;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use PDOException;
+use RuntimeException;
 use Throwable;
+use WeakMap;
 
 class WithdrawalsTable
 {
+    /**
+     * @var WeakMap<User, array{score: int, level: string, badges: array<int, string>}>|null
+     */
+    private static ?WeakMap $riskSummaryCache = null;
+
     public static function configure(Table $table): Table
     {
         $table = $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
+                'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked',
+            ]))
             ->defaultSort('created_at', 'desc')
             ->searchDebounce('650ms')
             ->searchPlaceholder('Tìm mã CK, thành viên, ngân hàng, STK, chủ TK...')
@@ -51,6 +72,37 @@ class WithdrawalsTable
                     ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return self::applyBankSearch($query, $search);
+                    }),
+
+                TextColumn::make('risk_badges')
+                    ->label('Cảnh báo rủi ro')
+                    ->badge()
+                    ->getStateUsing(function (Withdrawal $record): string {
+                        $summary = self::riskSummaryFor($record);
+
+                        return match ($summary['level']) {
+                            'high' => "Rủi ro cao ({$summary['score']})",
+                            'medium' => "Rủi ro TB ({$summary['score']})",
+                            default => '—',
+                        };
+                    })
+                    ->color(fn (Withdrawal $record): string => match (self::riskSummaryFor($record)['level']) {
+                        'high' => 'danger',
+                        'medium' => 'warning',
+                        default => 'gray',
+                    })
+                    ->description(function (Withdrawal $record): ?string {
+                        $summary = self::riskSummaryFor($record);
+                        if ($summary['level'] === 'low' || $summary['badges'] === []) {
+                            return null;
+                        }
+
+                        return implode(' · ', array_slice($summary['badges'], 0, 2));
+                    })
+                    ->tooltip(function (Withdrawal $record): ?string {
+                        $badges = self::riskSummaryFor($record)['badges'];
+
+                        return $badges !== [] ? implode("\n", $badges) : null;
                     }),
 
                 TextColumn::make('status')
@@ -87,6 +139,7 @@ class WithdrawalsTable
             ->recordActions([
                 WithdrawalResource::makeVietQrApproveAction(),
                 WithdrawalResource::makeRejectAction(),
+                self::makeToggleFreezeReferrerAction(),
                 ViewAction::make(),
             ]);
 
@@ -96,6 +149,121 @@ class WithdrawalsTable
             description: 'Các yêu cầu rút tiền từ thành viên sẽ hiển thị tại đây để đối soát và chuyển khoản VietQR.',
             icon: Heroicon::OutlinedBanknotes,
         );
+    }
+
+    private static function makeToggleFreezeReferrerAction(): Action
+    {
+        return Action::make('toggleFreezeReferrer')
+            ->label(fn (Withdrawal $record): string => $record->user?->isReferralFrozen()
+                ? 'Mở băng hoa hồng'
+                : 'Đóng băng hoa hồng / tài khoản')
+            ->icon(fn (Withdrawal $record): Heroicon => $record->user?->isReferralFrozen()
+                ? Heroicon::OutlinedLockOpen
+                : Heroicon::OutlinedShieldExclamation)
+            ->color(fn (Withdrawal $record): string => $record->user?->isReferralFrozen() ? 'success' : 'warning')
+            ->visible(fn (Withdrawal $record): bool => $record->user !== null)
+            ->modalHeading(fn (Withdrawal $record): string => ($record->user?->isReferralFrozen()
+                ? 'Mở băng hoa hồng / tài khoản'
+                : 'Đóng băng hoa hồng / tài khoản').' — '.($record->user?->name ?? "u{$record->user_id}"))
+            ->modalDescription(fn (Withdrawal $record): string => ($record->user?->isReferralFrozen()
+                ? 'Khôi phục quyền nhận hoa hồng giới thiệu và tạo lệnh rút tiền cho thành viên này.'
+                : 'Đóng băng hoa hồng giới thiệu, tạm dừng mở khóa hoa hồng đến hạn và chặn tạo lệnh rút mới của thành viên này để kiểm tra gian lận.')
+                .(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
+            ->modalSubmitActionLabel(fn (Withdrawal $record): string => $record->user?->isReferralFrozen()
+                ? 'Xác nhận mở băng'
+                : 'Xác nhận đóng băng')
+            ->schema([
+                AdminStepUp::operationalPasswordField(),
+                Textarea::make('reason')
+                    ->label('Lý do đóng băng / mở băng (bắt buộc)')
+                    ->placeholder('Ví dụ: Phát hiện trùng tài khoản ngân hàng với nhiều tài khoản được mời')
+                    ->required()
+                    ->minLength(3)
+                    ->maxLength(255),
+            ])
+            ->action(function (Withdrawal $record, array $data, Action $action): void {
+                /** @var User $admin */
+                $admin = auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+
+                $targetUser = $record->user ?? User::query()->find($record->user_id);
+                if (! $targetUser instanceof User) {
+                    Notification::make()
+                        ->title('Không tìm thấy tài khoản thành viên.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                }
+
+                $targetFrozen = ! $targetUser->isReferralFrozen();
+
+                try {
+                    app(ReferralService::class)->setReferrerFrozen(
+                        $targetUser,
+                        $targetFrozen,
+                        $admin,
+                        (string) $data['reason'],
+                    );
+
+                    $record->unsetRelation('user');
+
+                    Notification::make()
+                        ->title($targetFrozen
+                            ? "Đã đóng băng hoa hồng / tài khoản {$targetUser->name}"
+                            : "Đã mở băng hoa hồng / tài khoản {$targetUser->name}")
+                        ->body('Trạng thái đóng băng đã được cập nhật và ghi nhận vào nhật ký kiểm toán.')
+                        ->success()
+                        ->send();
+                } catch (PDOException $e) {
+                    report($e);
+
+                    Notification::make()
+                        ->title('Không thể cập nhật trạng thái đóng băng. Vui lòng thử lại sau.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                } catch (DomainException|RuntimeException|InvalidArgumentException|ValidationException $e) {
+                    Notification::make()
+                        ->title('Không thể cập nhật trạng thái đóng băng')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                } catch (Throwable $e) {
+                    report($e);
+
+                    Notification::make()
+                        ->title('Không thể cập nhật trạng thái đóng băng. Vui lòng thử lại sau.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                }
+            });
+    }
+
+    /**
+     * @return array{score: int, level: string, badges: array<int, string>}
+     */
+    private static function riskSummaryFor(Withdrawal $record): array
+    {
+        $user = $record->user;
+        if (! $user instanceof User) {
+            return ['score' => 0, 'level' => 'low', 'badges' => []];
+        }
+
+        self::$riskSummaryCache ??= new WeakMap;
+
+        if (! isset(self::$riskSummaryCache[$user])) {
+            self::$riskSummaryCache[$user] = app(ReferralFraudService::class)->withdrawalRiskSummary($user);
+        }
+
+        return self::$riskSummaryCache[$user];
     }
 
     /**

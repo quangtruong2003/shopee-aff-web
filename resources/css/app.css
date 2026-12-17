@@ -4,6 +4,7 @@
 @import "./deals.css";
 @import "./vouchers.css";
 @import "./privacy.css";
+@import "./growth.css";
 
 @source '../views/**/*.blade.php';
 @source not '../views/filament';
@@ -575,7 +576,8 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 .toast-dismiss:hover { background: var(--muted); }
 @media (min-width: 640px) { .toast-root { inset: calc(76px + env(safe-area-inset-top, 0px)) 16px auto auto; width: min(360px, calc(100% - 32px)); } }
 
-[data-copy-text][data-copied="true"], [data-copy-target][data-copied="true"], [data-deal-copy-go][data-copied="true"] {
+[data-copy-text][data-copied="true"], [data-copy-target][data-copied="true"], [data-deal-copy-go][data-copied="true"],
+.btn[data-copied="true"]:hover, .btn-primary[data-copied="true"]:hover {
     color: var(--success);
     border-color: #9bd3ba;
     background: #effbf4;

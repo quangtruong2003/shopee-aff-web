@@ -1301,9 +1301,21 @@ html.dark .alt-tab.is-active {
 .shopee-admin-seo,
 .shopee-admin-analytics {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
+    max-width: 100%;
     gap: 1.25rem;
     color: var(--shopee-ink);
+}
+
+.shopee-admin-seo > *,
+.shopee-admin-analytics > *,
+.shopee-admin-analytics__metrics > *,
+.shopee-admin-analytics__breakdown > *,
+.shopee-admin-analytics .fi-section-content-ctn,
+.shopee-admin-analytics .fi-section-content {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .shopee-admin-seo__metrics,
@@ -2847,6 +2859,7 @@ html.fi.dark .admin-shimmer--card {
 .admin-loading-shell {
     position: relative;
     min-width: 0;
+    max-width: 100%;
 }
 
 /* Hide compound Livewire v4 wire:loading.<display>.delay* / delay*.<display> elements until Livewire sets inline display. */

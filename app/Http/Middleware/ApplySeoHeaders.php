@@ -27,13 +27,13 @@ class ApplySeoHeaders
             }
         }
 
-        if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*')) {
+        if ($request->user() || $isHtml || $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'orders.*', 'wallet.*', 'profile.*', 'converter.recent', 'converter.convert', 'filament.*', 'referrals.index', 'referrals.bind', 'growth.*', 'promos.*', 'vip.quote', 'vip.purchase-wallet', 'vip.create-vietqr')) {
             $response->headers->set('Cache-Control', $isHtml ? 'private, no-store, no-transform' : 'private, no-store');
         } elseif ($isPublicFeed) {
             $response->headers->set('Cache-Control', 'public, max-age=300');
         }
 
-        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center');
+        $sensitive = $request->routeIs('login*', 'register*', 'auth.*', 'password.*', 'verification.*', 'profile.*', 'wallet.*', 'orders.*', 'converter.recent', 'privacy.*', 'seo.privacy-center', 'referrals.index', 'referrals.bind', 'growth.*', 'promos.*', 'vip.quote', 'vip.purchase-wallet', 'vip.create-vietqr');
         if (! $response->headers->has('Referrer-Policy') || $sensitive) {
             $response->headers->set('Referrer-Policy', $sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin');
         }

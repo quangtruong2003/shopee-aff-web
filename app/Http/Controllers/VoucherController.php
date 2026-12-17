@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppSetting;
+use App\Services\ShopeeAffiliateService;
 use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Illuminate\View\View;
 
 class VoucherController extends Controller
 {
-    public function index(Request $request, VoucherSyncService $sync): View
+    public function index(Request $request, VoucherSyncService $sync, ShopeeAffiliateService $affiliateService): View
     {
         $rawPage = $request->query('page');
         if ($rawPage !== null && (! is_scalar($rawPage) || preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', (string) $rawPage) !== 1)) {
@@ -71,9 +72,16 @@ class VoucherController extends Controller
             'next' => $vouchers->nextPageUrl(),
         ]);
 
+        $shopeeVoucherUrl = $affiliateService->buildGeneralAffiliateUrl(
+            'https://shopee.vn/m/ma-giam-gia',
+            $request->user(),
+            'voucher_hub',
+        );
+
         return view('vouchers.index', [
             'landing' => $landing, 'vouchers' => $vouchers, 'counts' => $counts, 'search' => $search, 'status' => $status,
             'type' => $type, 'category' => $category, 'categories' => $categories, 'categoryCounts' => $categoryCounts, 'activeCategoryCounts' => $activeCategoryCounts, 'sources' => $sources, 'enabledSources' => $sync->enabledSources(),
+            'shopeeVoucherUrl' => $shopeeVoucherUrl,
         ]);
     }
 

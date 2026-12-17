@@ -92,6 +92,7 @@ class ShopeeReportImportService
 
     public function __construct(
         private readonly WalletService $walletService,
+        private readonly ?OrderMonetizationHookService $orderMonetizationHookService = null,
     ) {}
 
     /**
@@ -395,7 +396,7 @@ class ShopeeReportImportService
                 continue;
             }
 
-            /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, auto_unlock_order_id: ?int} $rowResult */
+            /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, auto_unlock_order_id: ?int, synced_order_id: ?int, previous_payout_status: string} $rowResult */
             $rowResult = DB::transaction(function () use ($row, $batch, $settings, $admin): array {
                 $existing = CashbackOrder::query()
                     ->where('unique_item_key', $row['unique_item_key'])
@@ -504,6 +505,8 @@ class ShopeeReportImportService
                         'delta_vnd' => $targetCashback,
                         'notify' => $notify,
                         'auto_unlock_order_id' => $shouldAutoUnlock ? $order->id : null,
+                        'synced_order_id' => $order->id,
+                        'previous_payout_status' => '',
                     ];
                 }
 
@@ -544,6 +547,8 @@ class ShopeeReportImportService
                         );
                     }
 
+                    $previousPayoutStatus = (string) $existing->payout_status;
+
                     $existing->fill([
                         'import_batch_id' => $batch->id,
                         'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
@@ -576,6 +581,8 @@ class ShopeeReportImportService
                         'delta_vnd' => $delta,
                         'notify' => $notify,
                         'auto_unlock_order_id' => null,
+                        'synced_order_id' => $existing->id,
+                        'previous_payout_status' => $previousPayoutStatus,
                     ];
                 }
 
@@ -609,6 +616,8 @@ class ShopeeReportImportService
                         'delta_vnd' => 0,
                         'notify' => null,
                         'auto_unlock_order_id' => null,
+                        'synced_order_id' => null,
+                        'previous_payout_status' => '',
                     ];
                 }
 
@@ -626,7 +635,8 @@ class ShopeeReportImportService
                     );
                 }
 
-                $wasAlreadyCancelled = $existing->payout_status === CashbackOrder::PAYOUT_CANCELLED;
+                $previousPayoutStatus = (string) $existing->payout_status;
+                $wasAlreadyCancelled = $previousPayoutStatus === CashbackOrder::PAYOUT_CANCELLED;
 
                 $existing->fill([
                     'import_batch_id' => $batch->id,
@@ -647,6 +657,8 @@ class ShopeeReportImportService
                     'delta_vnd' => $delta,
                     'notify' => null,
                     'auto_unlock_order_id' => $shouldAutoUnlock ? $existing->id : null,
+                    'synced_order_id' => $existing->id,
+                    'previous_payout_status' => $previousPayoutStatus,
                 ];
             });
 
@@ -667,7 +679,20 @@ class ShopeeReportImportService
             if ($rowResult['auto_unlock_order_id'] !== null) {
                 $orderToUnlock = CashbackOrder::query()->find($rowResult['auto_unlock_order_id']);
                 if ($orderToUnlock !== null) {
-                    $this->walletService->unlockOrder($orderToUnlock, $admin, notifyTelegram: true);
+                    $this->walletService->unlockOrder(
+                        $orderToUnlock,
+                        $admin,
+                        notifyTelegram: true,
+                        runMonetizationHooks: false,
+                    );
+                }
+            }
+
+            if ($rowResult['synced_order_id'] !== null) {
+                $syncedOrder = CashbackOrder::query()->find($rowResult['synced_order_id']);
+                if ($syncedOrder !== null) {
+                    ($this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class))
+                        ->onOrderSynced($syncedOrder, $rowResult['previous_payout_status']);
                 }
             }
 
@@ -921,7 +946,7 @@ class ShopeeReportImportService
             throw new DomainException('Cần quản trị viên và lý do đối soát từ 10 đến 500 ký tự.');
         }
 
-        return DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
+        $approved = DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
             $locked = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $member = User::query()->whereKey($member->id)->lockForUpdate()->firstOrFail();
             if (! $locked->attribution_review || $locked->user_id !== null || $locked->cashback_amount_vnd !== 0 || $locked->unlocked_amount_vnd !== 0) {
@@ -949,6 +974,11 @@ class ShopeeReportImportService
 
             return $locked;
         });
+
+        ($this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class))
+            ->onOrderSynced($approved->fresh() ?? $approved, '');
+
+        return $approved->fresh() ?? $approved;
     }
 
     private function resolveInitialRate(?User $user, ?ConvertedLink $convertedLink, AppSetting $settings): int

@@ -19,6 +19,8 @@
             </div>
         </header>
 
+        @include('partials.flash-campaign-banner')
+
         <section class="sp-conv-card" aria-label="Công cụ đổi link">
             <div class="converter-surface">
                 <form id="convertForm" method="POST" action="{{ route('converter.convert') }}"

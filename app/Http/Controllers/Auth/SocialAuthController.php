@@ -8,6 +8,7 @@ use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
+use App\Services\ReferralService;
 use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -158,6 +159,7 @@ class SocialAuthController extends Controller
 
         // Case 2: Guest login or auto-register via Google
         $user = User::query()->where('google_id', $googleId)->first();
+        $wasRecentlyCreated = false;
 
         if ($user === null && $email !== null && User::query()->where('email', $email)->exists()) {
             return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
@@ -171,7 +173,8 @@ class SocialAuthController extends Controller
                     'google_id' => $googleId,
                     'password' => null,
                 ]);
-                if ($user->wasRecentlyCreated && $verifiedEmail && $email !== null) {
+                $wasRecentlyCreated = $user->wasRecentlyCreated;
+                if ($wasRecentlyCreated && $verifiedEmail && $email !== null) {
                     $user->forceFill(['email_verified_at' => now()])->save();
                 }
             } catch (UniqueConstraintViolationException) {
@@ -183,7 +186,8 @@ class SocialAuthController extends Controller
         Auth::login($user, false);
         $request->session()->regenerate(true);
 
-        if ($user->wasRecentlyCreated) {
+        if ($wasRecentlyCreated) {
+            app(ReferralService::class)->bindOnSignup($user, null, $request, 'google');
             app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
         }
         // Ordinary Google sign-in always opens the converter. Reauthentication and
@@ -266,6 +270,7 @@ class SocialAuthController extends Controller
         }
         // Case 2: Guest login or create Telegram-first user
         $user = User::query()->where('telegram_id', $telegramId)->first();
+        $wasRecentlyCreated = false;
 
         if ($user === null) {
             $user = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
@@ -275,6 +280,7 @@ class SocialAuthController extends Controller
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
             ]);
+            $wasRecentlyCreated = $user->wasRecentlyCreated;
         } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
             $user->update(['telegram_username' => $telegramUsername]);
         }
@@ -283,7 +289,8 @@ class SocialAuthController extends Controller
         Auth::login($user, false);
         $request->session()->regenerate(true);
 
-        if ($user->wasRecentlyCreated) {
+        if ($wasRecentlyCreated) {
+            app(ReferralService::class)->bindOnSignup($user, null, $request, 'telegram');
             app(SeoConversionTracker::class)->capture($request, 'sign_up', $user->id);
         }
 

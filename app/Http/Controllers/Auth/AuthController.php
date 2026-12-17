@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\AuthPolicy;
+use App\Services\ReferralService;
 use App\Services\SeoConversionTracker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -90,9 +91,17 @@ class AuthController extends Controller
         ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
-    public function showRegister(): View
+    public function showRegister(Request $request, ReferralService $referralService): View
     {
-        return view('auth.register', $this->providerFlags() + ['terms' => LegalDocument::current('terms')]);
+        $queryRef = strtoupper(trim((string) $request->query('ref', '')));
+        $referralCode = preg_match('/^[A-Z0-9]{4,16}$/', $queryRef) === 1
+            ? $queryRef
+            : $referralService->currentAttributionCode($request);
+
+        return view('auth.register', $this->providerFlags() + [
+            'terms' => LegalDocument::current('terms'),
+            'referralCode' => $referralCode,
+        ]);
     }
 
     public function register(Request $request): RedirectResponse|JsonResponse
@@ -135,6 +144,14 @@ class AuthController extends Controller
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['email' => 'Email này đã được đăng ký. Hãy dùng phương thức đăng nhập đã liên kết.']);
         }
+
+        $explicitReferralCode = $request->input('referral_code');
+        app(ReferralService::class)->bindOnSignup(
+            $user,
+            is_string($explicitReferralCode) ? $explicitReferralCode : null,
+            $request,
+            'web',
+        );
 
         Auth::login($user, false);
         $request->session()->regenerate(true);

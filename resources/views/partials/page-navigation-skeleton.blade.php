@@ -148,7 +148,26 @@
                 <section class="order-detail-item"><div class="shimmer order-skel-line w-28"></div><dl class="order-detail-values">@foreach(['Số tiền','Số dư trước','Số dư sau','Thời gian'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl></section>
             </div></div>
         </div>
+        <div data-page-variant="referrals" class="account-screen sp-account-page growth-page">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Mời bạn bè nhận hoa hồng</p><p class="page-description mt-2">Chia sẻ link giới thiệu để nhận hoa hồng tự động từ đơn hàng và gói VIP của bạn bè.</p></div></header>
+            <section class="sp-panel-card space-y-4" aria-hidden="true">
+                <div class="shimmer page-skel-line w-56"></div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">@for($i=0;$i<3;$i++)<div class="legal-panel space-y-2"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount"></div></div>@endfor</div>
+                <div class="space-y-2">@for($i=0;$i<3;$i++)<div class="shimmer-soft page-skel-line"></div>@endfor</div>
+            </section>
+        </div>
+        <div data-page-variant="growth" class="account-screen sp-account-page growth-page">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Điểm danh &amp; Nhiệm vụ</p><p class="page-description mt-2">Điểm danh chuỗi 7 ngày, hoàn thành nhiệm vụ và nhập mã khuyến mãi nhận thưởng.</p></div></header>
+            <section class="sp-panel-card space-y-4" aria-hidden="true">
+                <div class="grid grid-cols-7 gap-2">@for($i=0;$i<7;$i++)<div class="legal-panel space-y-1.5 p-2"><div class="shimmer-soft order-skel-line w-full"></div><div class="shimmer order-skel-line w-3/4"></div></div>@endfor</div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">@for($i=0;$i<4;$i++)<div class="legal-panel space-y-2"><div class="shimmer page-skel-line w-3/4"></div><div class="shimmer-soft page-skel-line"></div></div>@endfor</div>
+            </section>
+        </div>
         @endauth
+        <section data-page-variant="vip" class="mx-auto max-w-5xl space-y-6 w-full growth-page">
+            <header class="space-y-2 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Gói thành viên VIP</p><p class="page-description max-w-2xl">Tăng tỷ lệ hoàn tiền Shopee, miễn phí rút tiền và nhận hạn mức rút ưu tiên.</p></header>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">@for($i=0;$i<3;$i++)<article class="legal-panel space-y-3"><div class="shimmer page-skel-line w-1/2"></div><div class="shimmer page-skel-amount"></div><div class="space-y-2">@for($j=0;$j<4;$j++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>@endfor</div>
+        </section>
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
                 <header class="auth-heading"><p class="page-title" data-shell-h1>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</p><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>

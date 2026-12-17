@@ -4,6 +4,7 @@ use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\DealsController;
+use App\Http\Controllers\GrowthHubController;
 use App\Http\Controllers\InternalAnalyticsController;
 use App\Http\Controllers\LegalCenterController;
 use App\Http\Controllers\LinkConverterController;
@@ -11,8 +12,10 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductHistoryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicPriceController;
+use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SeoConversionController;
+use App\Http\Controllers\VipController;
 use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
@@ -71,6 +74,15 @@ Route::get('/deals/go', [DealsController::class, 'go'])
 Route::get('/vouchers', [SeoController::class, 'legacyVouchers'])->name('seo.legacy.vouchers');
 Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');
 Route::get('/ma-giam-gia-shopee/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,vouchers-category')->name('vouchers.category');
+
+// Public Referral Short Link & VIP Membership Pricing
+Route::get('/r/{code}', [ReferralController::class, 'redirect'])
+    ->where('code', '[A-Za-z0-9_-]{1,32}')
+    ->middleware('throttle:60,1,referral-redirect')
+    ->name('referrals.redirect');
+Route::get('/vip', [VipController::class, 'index'])
+    ->middleware('throttle:90,1,vip-index')
+    ->name('vip.index');
 
 // Auth — Guest-only Email/Password pages
 Route::middleware('guest')->group(function (): void {
@@ -142,4 +154,36 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/profile/telegram-link', [ProfileController::class, 'generateTelegramLink'])
         ->middleware('throttle:10,1,profile-telegram-link')
         ->name('profile.telegram.link');
+
+    // Growth, Affiliate Referrals, VIP Checkout, Missions & Promo Codes
+    Route::get('/moi-ban', [ReferralController::class, 'index'])
+        ->middleware('throttle:90,1,referrals-index')
+        ->name('referrals.index');
+    Route::post('/moi-ban/nhap-ma', [ReferralController::class, 'bindCode'])
+        ->middleware('throttle:10,1,referrals-bind')
+        ->name('referrals.bind');
+
+    Route::post('/vip/quote', [VipController::class, 'quote'])
+        ->middleware('throttle:40,1,vip-quote')
+        ->name('vip.quote');
+    Route::post('/vip/mua-vi', [VipController::class, 'purchaseWithWallet'])
+        ->middleware('throttle:10,1,vip-purchase-wallet')
+        ->name('vip.purchase-wallet');
+    Route::post('/vip/tao-vietqr', [VipController::class, 'createVietQr'])
+        ->middleware('throttle:10,1,vip-create-vietqr')
+        ->name('vip.create-vietqr');
+
+    Route::get('/nhiem-vu', [GrowthHubController::class, 'index'])
+        ->middleware('throttle:90,1,growth-index')
+        ->name('growth.index');
+    Route::post('/nhiem-vu/diem-danh', [GrowthHubController::class, 'checkin'])
+        ->middleware('throttle:10,1,growth-checkin')
+        ->name('growth.checkin');
+    Route::post('/nhiem-vu/{mission}/nhan', [GrowthHubController::class, 'claimMission'])
+        ->whereNumber('mission')
+        ->middleware('throttle:15,1,growth-mission-claim')
+        ->name('growth.mission.claim');
+    Route::post('/ma-khuyen-mai/ap-dung', [GrowthHubController::class, 'redeemPromo'])
+        ->middleware('throttle:10,1,promo-redeem')
+        ->name('promos.redeem');
 });
