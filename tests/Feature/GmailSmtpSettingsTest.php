@@ -26,7 +26,15 @@ class GmailSmtpSettingsTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $mailer = Mockery::mock(Mailer::class);
-        $mailer->shouldReceive('raw')->once()->andReturn(Mockery::mock(SentMessage::class));
+        $mailer->shouldReceive('send')
+            ->once()
+            ->with(
+                ['html' => 'emails.transactional', 'text' => 'emails.transactional-text'],
+                Mockery::on(static fn (array $data): bool => $data['heading'] === 'Kết nối gửi email đã sẵn sàng'
+                    && ! str_contains(implode(' ', $data['lines']), 'OTP')),
+                Mockery::type('callable'),
+            )
+            ->andReturn(Mockery::mock(SentMessage::class));
         Mail::shouldReceive('build')->once()->with(Mockery::on(fn ($config) => $config['host'] === 'smtp.gmail.com' && $config['scheme'] === 'smtps' && $config['port'] === 465 && $config['username'] === 'fixture@example.test' && $config['password'] === str_repeat('x', 16)))->andReturn($mailer);
         $this->actingAs($admin, 'admin');
         AdminSessionSecurity::record(session()->driver(), $admin);
@@ -64,7 +72,14 @@ class GmailSmtpSettingsTest extends TestCase
         RateLimiter::clear('admin-gmail-smtp:'.$admin->id);
 
         $mailer = Mockery::mock(Mailer::class);
-        $mailer->shouldReceive('raw')->once()->andReturn(Mockery::mock(SentMessage::class));
+        $mailer->shouldReceive('send')
+            ->once()
+            ->with(
+                ['html' => 'emails.transactional', 'text' => 'emails.transactional-text'],
+                Mockery::type('array'),
+                Mockery::type('callable'),
+            )
+            ->andReturn(Mockery::mock(SentMessage::class));
         Mail::shouldReceive('build')
             ->once()
             ->with(Mockery::on(fn (array $config): bool => $config['host'] === 'smtp.gmail.com'
@@ -166,5 +181,51 @@ class GmailSmtpSettingsTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('gmail_smtp_settings', 0);
+    }
+
+    public function test_gmail_smtp_renders_multipart_html_and_text_with_domain_sender_name_and_reply_to(): void
+    {
+        config(['app.url' => 'https://hoantienshopee.online']);
+
+        $arrayMailer = Mail::mailer('array');
+        $arrayMailer->getSymfonyTransport()->flush();
+
+        Mail::shouldReceive('build')
+            ->once()
+            ->with(Mockery::on(static fn (array $config): bool => $config['host'] === 'smtp.gmail.com'
+                && $config['scheme'] === 'smtps'
+                && $config['port'] === 465
+                && $config['local_domain'] === 'hoantienshopee.online'
+                && $config['username'] === 'hoantienshopee.online@gmail.com'
+                && $config['password'] === str_repeat('a', 16)))
+            ->andReturn($arrayMailer);
+
+        app(GmailSmtp::class)->sendTemplateUsing(
+            'hoantienshopee.online@gmail.com',
+            str_repeat('a', 16),
+            'member@example.test',
+            'Yêu cầu đặt lại mật khẩu tài khoản',
+            [
+                'heading' => 'Đặt lại mật khẩu',
+                'greeting' => 'Xin chào Minh,',
+                'lines' => ['Nhấn vào nút bên dưới để tạo mật khẩu mới.'],
+                'actionLabel' => 'Đặt lại mật khẩu',
+                'actionUrl' => 'https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test',
+                'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
+            ],
+        );
+
+        $messages = $arrayMailer->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+
+        $email = $messages[0]->getOriginalMessage();
+        $this->assertSame('hoantienshopee.online', $email->getFrom()[0]->getName());
+        $this->assertSame('hoantienshopee.online@gmail.com', $email->getFrom()[0]->getAddress());
+        $this->assertSame('hoantienshopee.online@gmail.com', $email->getReplyTo()[0]->getAddress());
+        $this->assertSame('Yêu cầu đặt lại mật khẩu tài khoản', $email->getSubject());
+        $this->assertStringContainsString('Xin chào Minh,', (string) $email->getHtmlBody());
+        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test', (string) $email->getHtmlBody());
+        $this->assertStringContainsString('Đặt lại mật khẩu: https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test', (string) $email->getTextBody());
+        $this->assertStringNotContainsString('Hoàn tiền Shopee', (string) $email->getHtmlBody());
     }
 }

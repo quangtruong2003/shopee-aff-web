@@ -40,6 +40,7 @@ class FrontendSkeletonCoverageTest extends TestCase
             'auth/google/callback',
             'auth/telegram/callback',
             'auth/telegram/magic/{token}',
+            'reset-password/{token}',
             'recent-links',
             'orders/export',
             'wallet/withdraw/form',
