@@ -11,6 +11,15 @@
         <x-auth-field id="register_email" name="email" label="Email" type="email" autocomplete="email" />
         <x-auth-field id="register_password" name="password" label="Mật khẩu" type="password" autocomplete="new-password" hint="Tối thiểu 8 ký tự. Có thể dùng một cụm từ dài dễ nhớ." :new-password="true" />
         <x-auth-field id="register_password_confirmation" name="password_confirmation" label="Xác nhận mật khẩu" type="password" autocomplete="new-password" />
+        @if($appSetting->isReferralEnabled())
+            <div class="form-field auth-field">
+                <label for="register_referral_code">Mã giới thiệu (không bắt buộc)</label>
+                <input id="register_referral_code" name="referral_code" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                    value="{{ old('referral_code', $referralCode ?? '') }}" placeholder="Ví dụ: AB12CD34"
+                    class="field-input" aria-describedby="register_referral_code_hint">
+                <p id="register_referral_code_hint" class="field-hint">Nhập mã từ bạn bè để nhận thưởng chào mừng sau đơn hàng đủ điều kiện.</p>
+            </div>
+        @endif
         <input type="hidden" name="document_id" value="{{ $terms->id }}">
         <div class="auth-field auth-terms-box" data-auth-field="accept_terms" @if($errors->has('accept_terms')) data-invalid="true" @endif>
             <label class="auth-terms-label">

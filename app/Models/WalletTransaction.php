@@ -37,6 +37,20 @@ class WalletTransaction extends Model
 
     public const TYPE_ADMIN_ADJUST = 'admin_adjust';
 
+    public const TYPE_REFERRAL_PENDING_ADD = 'referral_pending_add';
+
+    public const TYPE_REFERRAL_PENDING_ADJUST = 'referral_pending_adjust';
+
+    public const TYPE_REFERRAL_UNLOCK_TO_AVAILABLE = 'referral_unlock_to_available';
+
+    public const TYPE_REFERRAL_CLAWBACK_DEDUCT = 'referral_clawback_deduct';
+
+    public const TYPE_PROMO_BONUS_CREDIT = 'promo_bonus_credit';
+
+    public const TYPE_PROMO_BONUS_REVERSE = 'promo_bonus_reverse';
+
+    public const TYPE_WALLET_CREDIT_SPEND = 'wallet_credit_spend';
+
     public const BUCKET_PENDING = 'pending';
 
     public const BUCKET_AVAILABLE = 'available';
@@ -86,6 +100,13 @@ class WalletTransaction extends Model
             self::TYPE_WITHDRAWAL_HOLD => 'Tạm giữ lệnh rút',
             self::TYPE_WITHDRAWAL_REFUND => 'Hoàn lại tiền rút',
             self::TYPE_ADMIN_ADJUST => 'Điều chỉnh số dư',
+            self::TYPE_REFERRAL_PENDING_ADD => 'Hoa hồng giới thiệu (chờ duyệt)',
+            self::TYPE_REFERRAL_PENDING_ADJUST => 'Điều chỉnh hoa hồng giới thiệu',
+            self::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE => 'Hoa hồng giới thiệu khả dụng',
+            self::TYPE_REFERRAL_CLAWBACK_DEDUCT => 'Thu hồi hoa hồng giới thiệu',
+            self::TYPE_PROMO_BONUS_CREDIT => 'Thưởng khuyến mãi / nhiệm vụ',
+            self::TYPE_PROMO_BONUS_REVERSE => 'Thu hồi thưởng khuyến mãi',
+            self::TYPE_WALLET_CREDIT_SPEND => 'Quy đổi số dư nâng cấp VIP',
             default => (string) $this->type,
         };
     }

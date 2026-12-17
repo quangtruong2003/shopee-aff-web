@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'unique_item_key',
@@ -24,6 +25,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'cashback_rate_percent',
     'cashback_amount_vnd',
     'unlocked_amount_vnd',
+    'boost_amount_vnd',
+    'boost_source',
+    'margin_guardrail_applied',
     'has_clawback',
     'sub1',
     'sub2',
@@ -59,6 +63,8 @@ class CashbackOrder extends Model
             'cashback_rate_percent' => 'integer',
             'cashback_amount_vnd' => 'integer',
             'unlocked_amount_vnd' => 'integer',
+            'boost_amount_vnd' => 'integer',
+            'margin_guardrail_applied' => 'boolean',
             'has_clawback' => 'boolean',
             'ordered_at' => 'datetime',
             'unlocked_at' => 'datetime',
@@ -87,6 +93,12 @@ class CashbackOrder extends Model
     public function importBatch(): BelongsTo
     {
         return $this->belongsTo(ImportBatch::class);
+    }
+
+    public function referralCommission(): HasOne
+    {
+        return $this->hasOne(ReferralCommission::class, 'source_id')
+            ->where('source_type', ReferralCommission::SOURCE_ORDER);
     }
 
     public function payoutStatusLabel(): string

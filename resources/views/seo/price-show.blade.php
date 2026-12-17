@@ -32,6 +32,22 @@
         <h1 class="page-title">Lịch sử giá {{ $product->name }}</h1>
         <div class="flex flex-wrap items-center gap-3">
             <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ rtrim(config('seo.origin'), '/').route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id], false) }}" data-copy-toast="Đã sao chép đường dẫn lịch sử giá."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ lịch sử giá</span></button>
+            @if(($appSetting ?? \App\Models\AppSetting::current())->isShareCardsEnabled())
+                @php
+                    $pricePath = route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id], false);
+                @endphp
+                <button type="button" class="btn btn-secondary btn-sm"
+                    data-share-card-trigger
+                    data-share-kind="price"
+                    data-share-badge="{{ $dropFromPeakPct >= 5 ? 'Giảm ' . $dropFromPeakPct . '% so với đỉnh' : 'Lịch sử giá Shopee' }}"
+                    data-share-title="{{ $product->name }}"
+                    data-share-highlight="Giá gần nhất: {{ number_format($summary['latest'], 0, ',', '.') }}đ"
+                    data-share-subtitle="Thấp nhất: {{ number_format($summary['min'], 0, ',', '.') }}đ · Cao nhất: {{ number_format($summary['max'], 0, ',', '.') }}đ"
+                    data-share-to="{{ $pricePath }}"
+                    data-share-url="{{ rtrim(config('seo.origin'), '/') . $pricePath }}">
+                    <x-ui-icon name="sparkles" /> Tạo thẻ chia sẻ
+                </button>
+            @endif
             <p class="text-sm text-[var(--muted-foreground)]">Nguồn: AddLiveTag · Đồng bộ <time datetime="{{ $product->observed_at->toIso8601String() }}">{{ $product->observed_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</time></p>
         </div>
     </header>

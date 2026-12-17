@@ -9,6 +9,14 @@
             '/admin/withdrawals' => 'rut tien withdraw tien vietqr chuyen khoan duyet lenh',
             '/admin/wallet-transactions' => 'so cai vi giao dich bien dong so du ledger',
             '/admin/users' => 'thanh vien nguoi dung user vip khoa rut dieu chinh vi',
+            '/admin/executive-profit' => 'loi nhuan tang truong executive profit pnl bien loi nhuan doanh thu chi phi funnel top gioi thieu csv',
+            '/admin/referrals' => 'gioi thieu referral affiliate cong tac vien gian lan fraud flag dong bang duyet',
+            '/admin/referral-commissions' => 'hoa hong gioi thieu referral commission tam giu hold mo khoa thu hoi reversal tier',
+            '/admin/vip-plans' => 'goi vip membership plan bang gia quyen loi boost hoan tien',
+            '/admin/vip-subscriptions' => 'dang ky vip subscription vietqr cho duyet tang ngay vip thanh vien',
+            '/admin/promo-codes' => 'ma khuyen mai promo code voucher thuong uu dai boost ticket',
+            '/admin/flash-campaigns' => 'flash sale deal chien dich tang thuong gio vang countdown',
+            '/admin/missions' => 'nhiem vu mission diem danh checkin thuong chuoi streak',
             '/admin/affiliate-accounts' => 'tai khoan affiliate shopee sub id',
             '/admin/converted-links' => 'lich su doi link rut gon an_redir',
             '/admin/addlivetag-tools' => 'cong cu addlivetag thi truong gio live batch 100',
@@ -21,9 +29,10 @@
             '/admin/seo-redirects' => 'chuyen huong redirect 301 url cu',
             '/admin/legal-documents' => 'tai lieu phap ly dieu khoan bao mat',
             '/admin/privacy-requests' => 'quyen rieng tu privacy yeu cau du lieu khieu nai',
-            '/admin/manage-settings' => 'cai dat settings cau hinh he thong',
+            '/admin/manage-settings' => 'cai dat settings cau hinh he thong bien loi nhuan gioi thieu vip khuyen mai nhiem vu',
             '/admin/gmail-smtp' => 'email smtp gmail gui thu xac minh mat khau ung dung',
             '/admin/passkeys' => 'bao mat tai khoan admin passkey cloudflare access dang nhap',
+            '/admin/admin-audit-logs' => 'nhat ky kiem toan audit log lich su thao tac admin diff bao mat',
         ];
         $icons = [];
         $renderIcon = static function (mixed $icon) use (&$icons): ?string {

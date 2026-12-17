@@ -9,6 +9,7 @@ use App\Filament\Resources\Withdrawals\Schemas\WithdrawalInfolist;
 use App\Filament\Resources\Withdrawals\Tables\WithdrawalsTable;
 use App\Models\User;
 use App\Models\Withdrawal;
+use App\Services\AdminAuditLogService;
 use App\Services\AdminNavigationBadgeService;
 use App\Services\WalletService;
 use BackedEnum;
@@ -162,14 +163,35 @@ class WithdrawalResource extends Resource
                     ->maxLength(500),
             ])
             ->action(function (Withdrawal $record, array $data, Action $action): void {
-                /** @var User $admin */
-                $admin = auth()->user();
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
 
                 AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+
+                $previousStatus = $record->status;
 
                 try {
                     app(WalletService::class)->rejectWithdrawal($record, $admin, (string) $data['reason']);
                     $record->refresh();
+
+                    if ($record->status === Withdrawal::STATUS_REJECTED) {
+                        app(AdminAuditLogService::class)->record(
+                            action: 'withdrawal.rejected',
+                            admin: $admin,
+                            subject: $record,
+                            oldValues: ['status' => $previousStatus],
+                            newValues: [
+                                'status' => $record->status,
+                                'user_id' => $record->user_id,
+                                'transfer_code' => $record->transfer_code,
+                                'amount_vnd' => (int) $record->amount_vnd,
+                                'processed_by' => $record->processed_by,
+                                'processed_at' => $record->processed_at?->toIso8601String(),
+                            ],
+                            reason: filled($data['reason'] ?? null) ? trim((string) $data['reason']) : null,
+                        );
+                    }
 
                     Notification::make()
                         ->title("Đã từ chối lệnh {$record->transfer_code}")
@@ -199,14 +221,37 @@ class WithdrawalResource extends Resource
 
     private static function handleApprove(Withdrawal $record, ?string $adminNote, ?string $password, Action $action): void
     {
-        /** @var User $admin */
-        $admin = auth()->user();
+        /** @var User|null $admin */
+        $admin = auth('admin')->user() ?? auth()->user();
+        abort_unless($admin instanceof User && $admin->is_admin, 403);
 
         AdminStepUp::confirmOperation($admin, $password);
+
+        $previousStatus = $record->status;
 
         try {
             app(WalletService::class)->approveWithdrawal($record, $admin, $adminNote);
             $record->refresh();
+
+            if ($record->status === Withdrawal::STATUS_PAID) {
+                app(AdminAuditLogService::class)->record(
+                    action: 'withdrawal.approved',
+                    admin: $admin,
+                    subject: $record,
+                    oldValues: ['status' => $previousStatus],
+                    newValues: [
+                        'status' => $record->status,
+                        'user_id' => $record->user_id,
+                        'transfer_code' => $record->transfer_code,
+                        'amount_vnd' => (int) $record->amount_vnd,
+                        'fee_vnd' => (int) $record->fee_vnd,
+                        'net_amount_vnd' => (int) $record->net_amount_vnd,
+                        'processed_by' => $record->processed_by,
+                        'processed_at' => $record->processed_at?->toIso8601String(),
+                    ],
+                    reason: filled($adminNote) ? trim($adminNote) : null,
+                );
+            }
 
             Notification::make()
                 ->title("Đã duyệt chuyển khoản — {$record->transfer_code}")

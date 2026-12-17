@@ -130,6 +130,18 @@
                 </a>
                 <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
                     class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
+                @if(($appSetting ?? \App\Models\AppSetting::current())->isShareCardsEnabled())
+                    <button type="button" id="shareCardResultBtn" class="btn btn-secondary"
+                        data-share-card-trigger
+                        data-share-kind="deal"
+                        data-share-badge="Deal Shopee hoàn tiền"
+                        data-share-title="{{ $name }}"
+                        data-share-highlight="{{ $estimate !== null && $estimate > 0 ? 'Hoàn dự kiến ~' . number_format($estimate, 0, ',', '.') . 'đ' : ($price > 0 ? 'Giá ' . number_format($price, 0, ',', '.') . 'đ' : 'Đổi link nhận hoàn tiền') }}"
+                        data-share-subtitle="{{ $price > 0 ? 'Giá tham khảo: ' . number_format($price, 0, ',', '.') . 'đ · Quét QR để đổi link nhận hoàn tiền' : 'Quét QR để tạo link mua Shopee nhận hoàn tiền' }}"
+                        data-share-to="/">
+                        <x-ui-icon name="sparkles" /> Tạo thẻ chia sẻ
+                    </button>
+                @endif
             </div>
 
             <div class="result-url" @if(! $link) hidden @endif>

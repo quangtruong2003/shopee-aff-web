@@ -4,9 +4,11 @@ namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
+use App\Models\ReferralCommission;
 use App\Models\User;
 use App\Support\VietnamBanks;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -15,6 +17,13 @@ use Filament\Schemas\Schema;
 
 class UserForm
 {
+    public static function maxAllowedCustomCashbackRate(?AppSetting $settings = null): int
+    {
+        $minMargin = ($settings ?? AppSetting::current())->effectiveMinPlatformMarginPercent();
+
+        return max(0, 100 - $minMargin);
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -67,9 +76,15 @@ class UserForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
-                            ->maxValue(100)
+                            ->maxValue(fn (): int => self::maxAllowedCustomCashbackRate())
                             ->suffix('%')
-                            ->helperText('Để trống để áp dụng tỷ lệ mặc định hệ thống.'),
+                            ->helperText(function (): string {
+                                $settings = AppSetting::current();
+                                $minMargin = $settings->effectiveMinPlatformMarginPercent();
+                                $maxRate = self::maxAllowedCustomCashbackRate($settings);
+
+                                return "Để trống để áp dụng tỷ lệ mặc định hệ thống. Tối đa {$maxRate}% theo sàn biên lợi nhuận nền tảng tối thiểu ({$minMargin}%).";
+                            }),
 
                         Toggle::make('withdrawal_locked')
                             ->label('Khóa chức năng rút tiền')
@@ -84,6 +99,90 @@ class UserForm
                         AdminStepUp::passwordField()
                             ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
                             ->required(fn (): bool => AppSetting::current()->operationalReauthRequired())
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Chương trình giới thiệu & Gói VIP')
+                    ->description('Cập nhật hạng cộng tác viên hoặc đóng băng chương trình giới thiệu. Mọi thay đổi đều được thực thi qua dịch vụ kiểm toán (forceFill + AdminAuditLog).')
+                    ->columns(2)
+                    ->schema([
+                        TextEntry::make('referral_code_summary')
+                            ->label('Mã giới thiệu cá nhân')
+                            ->state(fn (?User $record): string => (string) ($record?->referral_code ?? '—'))
+                            ->copyable()
+                            ->badge()
+                            ->color('gray'),
+
+                        TextEntry::make('active_vip_summary')
+                            ->label('Gói VIP hiện tại')
+                            ->badge()
+                            ->state(function (?User $record): string {
+                                if ($record === null) {
+                                    return 'Chưa kích hoạt VIP';
+                                }
+
+                                $record->loadMissing('activeVipSubscription.vipPlan');
+                                $sub = $record->activeVipSubscription;
+                                if ($sub === null || ! $sub->isCurrentlyActive()) {
+                                    return 'Chưa kích hoạt VIP';
+                                }
+
+                                $planName = $sub->vipPlan?->name ?? 'VIP';
+                                $boost = (int) $sub->cashback_boost_percent_snapshot;
+                                $endsFmt = $sub->ends_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
+
+                                return $endsFmt !== null
+                                    ? "{$planName} (+{$boost}%) · đến {$endsFmt}"
+                                    : "{$planName} (+{$boost}%)";
+                            })
+                            ->color(function (?User $record): string {
+                                if ($record === null) {
+                                    return 'gray';
+                                }
+
+                                $record->loadMissing('activeVipSubscription.vipPlan');
+
+                                return $record->hasActiveVip() ? 'success' : 'gray';
+                            }),
+
+                        Select::make('referral_tier')
+                            ->label('Hạng cộng tác viên')
+                            ->options([
+                                ReferralCommission::TIER_BRONZE => 'Đồng (Bronze)',
+                                ReferralCommission::TIER_SILVER => 'Bạc (Silver)',
+                                ReferralCommission::TIER_GOLD => 'Vàng (Gold)',
+                                ReferralCommission::TIER_DIAMOND => 'Kim Cương (Diamond)',
+                            ])
+                            ->default(ReferralCommission::TIER_BRONZE)
+                            ->required()
+                            ->helperText('Thay đổi hạng sẽ ghi đè trực tiếp và lưu nhật ký kiểm toán.'),
+
+                        Toggle::make('referral_frozen')
+                            ->label('Đóng băng hoa hồng giới thiệu')
+                            ->helperText('Bật để chặn nhận/mở khóa hoa hồng giới thiệu và chặn tạo lệnh rút mới.')
+                            ->inline(false),
+
+                        TextEntry::make('referral_frozen_meta')
+                            ->label('Thông tin đóng băng hiện tại')
+                            ->visible(fn (?User $record): bool => (bool) ($record?->isReferralFrozen() ?? false))
+                            ->state(function (?User $record): string {
+                                if ($record === null || ! $record->isReferralFrozen()) {
+                                    return '—';
+                                }
+
+                                $time = $record->referral_frozen_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?? '—';
+                                $reason = trim((string) ($record->referral_frozen_reason ?? ''));
+
+                                return $reason !== '' ? "{$reason} (từ {$time})" : "Đang đóng băng từ {$time}";
+                            })
+                            ->color('danger')
+                            ->columnSpanFull(),
+
+                        Textarea::make('referral_moderation_reason')
+                            ->label('Lý do thay đổi hạng / đóng băng (lưu nhật ký kiểm toán)')
+                            ->placeholder('Ví dụ: Nâng hạng đối tác KOC chiến lược hoặc đóng băng để xác minh chống gian lận')
+                            ->rows(2)
+                            ->maxLength(255)
                             ->columnSpanFull(),
                     ]),
 

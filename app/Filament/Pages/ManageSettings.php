@@ -6,11 +6,13 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\Settings\Schemas\CommerceSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\GrowthSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\IntegrationsSettingsSchema;
+use App\Filament\Pages\Settings\Schemas\MonetizationSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\SecuritySettingsSchema;
 use App\Filament\Pages\Settings\Schemas\WebsiteSettingsSchema;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
+use App\Services\AdminAuditLogService;
 use App\Services\OpenRouterSeo;
 use App\Services\TelegramBotService;
 use BackedEnum;
@@ -137,6 +139,34 @@ class ManageSettings extends Page
             'icon' => Heroicon::OutlinedShieldCheck,
             'subheading' => 'Kênh xác minh tài chính thành viên, thời hạn đăng nhập, xác thực thao tác và thông báo Admin.',
             'keywords' => 'bao mat security xac minh otp phien dang nhap step up thong bao admin',
+        ],
+        'margin_guardrails' => [
+            'label' => 'Biên LN & Ngân sách',
+            'group' => 'Tăng trưởng & Kiếm tiền',
+            'icon' => Heroicon::OutlinedShieldExclamation,
+            'subheading' => 'Biên lợi nhuận tối thiểu nền tảng, trần cộng thêm hoàn tiền, ngân sách khuyến mãi ngày/tháng và ngưỡng cảnh báo sớm.',
+            'keywords' => 'bien loi nhuan margin guardrail tran boost ngan sach khuyen mai budget canh bao',
+        ],
+        'referral' => [
+            'label' => 'Giới thiệu & CTV',
+            'group' => 'Tăng trưởng & Kiếm tiền',
+            'icon' => Heroicon::OutlinedUsers,
+            'subheading' => 'Chính sách giới thiệu, cookie, cửa sổ nhập mã, thưởng kích hoạt, bậc thang 4 hạng CTV và chống gian lận tự động.',
+            'keywords' => 'gioi thieu referral affiliate cong tac vien ctv tier hang dong bac vang kim cuong anti fraud',
+        ],
+        'vip_membership' => [
+            'label' => 'Gói VIP & VietQR',
+            'group' => 'Tăng trưởng & Kiếm tiền',
+            'icon' => Heroicon::OutlinedStar,
+            'subheading' => 'Bật/tắt gói VIP, chiết khấu đổi số dư ví sang VIP và tài khoản ngân hàng mã hóa nhận thanh toán VietQR.',
+            'keywords' => 'vip membership goi thanh vien vietqr chiet khau doi vi ngan hang nhan tien',
+        ],
+        'promotions_missions' => [
+            'label' => 'Khuyến mãi & Nhiệm vụ',
+            'group' => 'Tăng trưởng & Kiếm tiền',
+            'icon' => Heroicon::OutlinedGift,
+            'subheading' => 'Công tắc Mã khuyến mãi, Flash Sale, Thẻ chia sẻ, ngân sách nhiệm vụ ngày và bảng thưởng chuỗi điểm danh 7 ngày.',
+            'keywords' => 'khuyen mai promo code flash sale nhiem vu mission diem danh checkin streak share card',
         ],
     ];
 
@@ -308,6 +338,34 @@ class ManageSettings extends Page
                     : 'Chưa cấu hình OpenRouter AI',
                 'detail' => 'Giới hạn hiện tại: '.$setting->effectiveOpenRouterDailyLimit().' bài nháp / 24 giờ · tối đa '.number_format($setting->effectiveOpenRouterMaxTokens(), 0, ',', '.').' tokens.',
             ],
+            'margin_guardrails' => [
+                'tone' => ((int) $setting->default_cashback_rate <= (100 - $setting->effectiveMinPlatformMarginPercent())) ? 'success' : 'error',
+                'title' => 'Trần chi trả tối đa '.(100 - $setting->effectiveMinPlatformMarginPercent()).'% · Biên LN tối thiểu '.$setting->effectiveMinPlatformMarginPercent().'%',
+                'detail' => 'Ngân sách KM ngày: '.number_format($setting->effectivePromoDailyBudgetVnd(), 0, ',', '.').'đ · Tháng: '.number_format($setting->effectivePromoMonthlyBudgetVnd(), 0, ',', '.').'đ · Cảnh báo sớm khi biên < '.($setting->effectiveMinPlatformMarginPercent() + $setting->effectiveMarginAlertBufferPercent()).'%.',
+            ],
+            'referral' => [
+                'tone' => $setting->isReferralEnabled() ? 'success' : 'neutral',
+                'title' => $setting->isReferralEnabled()
+                    ? 'Chương trình Giới thiệu đang bật ('.($setting->effectiveReferralAttributionMode() === 'last_touch' ? 'Last Touch' : 'First Touch').')'
+                    : 'Chương trình Giới thiệu đang tạm tắt',
+                'detail' => 'Cookie '.$setting->effectiveReferralCookieTtlDays().' ngày · Hold '.$setting->effectiveReferralHoldDays().' ngày · Chặn trùng STK: '.($setting->shouldReferralBlockSameBankAccount() ? 'Bật' : 'Tắt').'.',
+            ],
+            'vip_membership' => [
+                'tone' => $setting->isVipEnabled() && ($setting->isVipWalletConversionEnabled() || $setting->isVipVietQrConfigured()) ? 'success' : 'neutral',
+                'title' => $setting->isVipEnabled()
+                    ? 'Thành viên VIP đang bật · VietQR '.($setting->isVipVietQrConfigured() ? 'đã cấu hình đầy đủ' : 'chưa đủ thông tin ngân hàng')
+                    : 'Tính năng thành viên VIP đang tạm tắt',
+                'detail' => 'Đổi số dư ví: '.($setting->isVipWalletConversionEnabled() ? 'Bật (-'.$setting->effectiveVipWalletDiscountPercent().'%)' : 'Tắt').' · Tiền tố CK: '.$setting->effectiveVipTransferPrefix().'.',
+            ],
+            'promotions_missions' => [
+                'tone' => ($setting->isPromoCodesEnabled() || $setting->isFlashDealsEnabled() || $setting->isMissionsEnabled()) ? 'success' : 'neutral',
+                'title' => 'Trạng thái Khuyến mãi & Nhiệm vụ',
+                'detail' => 'Promo: '.($setting->isPromoCodesEnabled() ? 'Bật' : 'Tắt')
+                    .' · Flash: '.($setting->isFlashDealsEnabled() ? 'Bật' : 'Tắt')
+                    .' · Nhiệm vụ: '.($setting->isMissionsEnabled() ? 'Bật' : 'Tắt')
+                    .' · Share Cards: '.($setting->isShareCardsEnabled() ? 'Bật' : 'Tắt')
+                    .' · Quỹ NV/ngày: '.number_format($setting->effectiveMissionsDailyBudgetVnd(), 0, ',', '.').'đ.',
+            ],
             default => null,
         };
     }
@@ -348,8 +406,17 @@ class ManageSettings extends Page
             ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
             ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
             ->action(function () use ($field): void {
-                AppSetting::current()->forceFill([$field => null])->save();
-                $this->fillFormFromSetting(AppSetting::current(fresh: true));
+                $setting = AppSetting::current(fresh: true);
+                $setting->forceFill([$field => null])->save();
+                $fresh = AppSetting::current(fresh: true);
+                $this->fillFormFromSetting($fresh);
+                app(AdminAuditLogService::class)->record(
+                    action: 'settings.updated',
+                    subject: $fresh,
+                    oldValues: ['section' => $this->section, $field => '[REDACTED]'],
+                    newValues: ['section' => $this->section, $field => null],
+                    reason: 'Xóa khóa bí mật đã lưu tại mục '.$this->getTitle(),
+                );
                 Notification::make()->title('Đã xoá key đã lưu.')->success()->send();
                 Log::notice('admin.secret.cleared', ['field' => $field, 'admin_id' => auth()->id()]);
             });
@@ -361,6 +428,53 @@ class ManageSettings extends Page
     private function clearSecretActions(string $field): array
     {
         return [$this->clearSecretAction($field)];
+    }
+
+    private function vipBankAccountStatus(): string
+    {
+        return AppSetting::current()->hasVipReceivingBankAccount()
+            ? 'Đã lưu mã hóa tại admin. Để trống khi lưu để giữ nguyên số tài khoản hiện tại.'
+            : 'Chưa cấu hình số tài khoản ngân hàng nhận thanh toán VIP.';
+    }
+
+    /**
+     * @return list<Action>
+     */
+    private function clearVipBankAccountActions(): array
+    {
+        return [
+            Action::make('clear_vip_receiving_bank_account')
+                ->label('Xoá STK đã lưu')
+                ->color('danger')
+                ->icon(Heroicon::OutlinedTrash)
+                ->button()
+                ->outlined()
+                ->size('xs')
+                ->requiresConfirmation()
+                ->modalHeading('Xoá số tài khoản nhận VIP đã lưu?')
+                ->modalDescription('Số tài khoản ngân hàng nhận VietQR VIP sẽ bị xoá khỏi cơ sở dữ liệu. Thanh toán VietQR VIP sẽ tạm dừng cho đến khi bạn nhập số tài khoản mới.')
+                ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
+                ->action(function (): void {
+                    abort_unless(static::canAccess(), 403);
+
+                    $setting = AppSetting::current(fresh: true);
+                    $hadAccount = $setting->hasVipReceivingBankAccount();
+                    $setting->clearVipReceivingBankAccount();
+                    $fresh = AppSetting::current(fresh: true);
+                    $this->fillFormFromSetting($fresh);
+
+                    app(AdminAuditLogService::class)->record(
+                        action: 'settings.updated',
+                        subject: $fresh,
+                        oldValues: ['section' => 'vip_membership', 'vip_receiving_bank_account' => $hadAccount ? '[REDACTED]' : null],
+                        newValues: ['section' => 'vip_membership', 'vip_receiving_bank_account' => null],
+                        reason: 'Xóa số tài khoản ngân hàng nhận thanh toán VIP',
+                    );
+
+                    Notification::make()->title('Đã xoá số tài khoản nhận VIP đã lưu.')->success()->send();
+                    Log::notice('admin.secret.cleared', ['field' => 'vip_receiving_bank_account', 'admin_id' => auth()->id()]);
+                }),
+        ];
     }
 
     private function generateWebhookSecretAction(): Action
@@ -440,8 +554,21 @@ class ManageSettings extends Page
                 abort_unless(static::canAccess(), 403);
 
                 $setting = AppSetting::current(fresh: true);
+                $before = $this->auditSnapshotForSection($setting, $this->section);
                 $setting->resetSectionToDefaults($this->section);
-                $this->fillFormFromSetting(AppSetting::current(fresh: true));
+                $fresh = AppSetting::current(fresh: true);
+                $after = $this->auditSnapshotForSection($fresh, $this->section);
+                [$oldDiff, $newDiff] = $this->diffAuditSnapshots($before, $after);
+
+                app(AdminAuditLogService::class)->record(
+                    action: 'settings.reset',
+                    subject: $fresh,
+                    oldValues: ['section' => $this->section, ...$oldDiff],
+                    newValues: ['section' => $this->section, ...$newDiff],
+                    reason: 'Khôi phục mặc định mục '.$this->getTitle(),
+                );
+
+                $this->fillFormFromSetting($fresh);
                 $this->dispatch('settings-saved');
 
                 Notification::make()
@@ -555,6 +682,13 @@ class ManageSettings extends Page
                 openRouterTestAction: $this->openRouterTestAction(...),
             ),
             'security' => SecuritySettingsSchema::security(),
+            'margin_guardrails' => MonetizationSettingsSchema::marginGuardrails(),
+            'referral' => MonetizationSettingsSchema::referral(),
+            'vip_membership' => MonetizationSettingsSchema::vipMembership(
+                vipBankAccountStatus: $this->vipBankAccountStatus(...),
+                clearVipBankAccountActions: $this->clearVipBankAccountActions(...),
+            ),
+            'promotions_missions' => MonetizationSettingsSchema::promotionsMissions(),
         };
 
         return $schema
@@ -1049,14 +1183,30 @@ class ManageSettings extends Page
             $this->data['confirmation_password'] = null;
         }
 
+        if ($this->section === 'promotions_missions' && is_array($state['checkin_streak_rewards'] ?? null)) {
+            $state['checkin_streak_rewards'] = $this->normalizeCheckinStreakFormInput($state['checkin_streak_rewards']);
+        }
+
         $setting = AppSetting::current(fresh: true);
+        $before = $this->auditSnapshotForSection($setting, $this->section);
         $result = $setting->applySectionPayload($this->section, $state);
+        $fresh = AppSetting::current(fresh: true);
+        $after = $this->auditSnapshotForSection($fresh, $this->section);
+        [$oldDiff, $newDiff] = $this->diffAuditSnapshots($before, $after, $result['saved_secrets']);
+
+        app(AdminAuditLogService::class)->record(
+            action: 'settings.updated',
+            subject: $fresh,
+            oldValues: ['section' => $this->section, ...$oldDiff],
+            newValues: ['section' => $this->section, ...$newDiff],
+            reason: 'Cập nhật mục '.$this->getTitle(),
+        );
 
         if ($result['saved_secrets'] !== []) {
             Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => $result['saved_secrets']]);
         }
 
-        return $setting;
+        return $fresh;
     }
 
     private function fillFormFromSetting(AppSetting $setting): void
@@ -1065,12 +1215,99 @@ class ManageSettings extends Page
 
         // Reload stored singleton secrets into masked type="password" inputs so reveal/copy works on demand.
         // Blank submission still preserves stored ciphertext via AppSetting::applySectionPayload().
+        // Note: vip_receiving_bank_account is intentionally NOT in singletonSecretAttributes() so plaintext never renders.
         foreach (AppSetting::singletonSecretAttributes() as $secretField) {
             if (array_key_exists($secretField, $data)) {
                 $data[$secretField] = $setting->safeDecrypted($secretField);
             }
         }
 
+        if ($this->section === 'promotions_missions' && is_array($data['checkin_streak_rewards'] ?? null)) {
+            $rewards = array_values($data['checkin_streak_rewards']);
+            $mapped = [];
+            for ($day = 1; $day <= 7; $day++) {
+                $mapped["day_{$day}"] = (int) ($rewards[$day - 1] ?? AppSetting::DEFAULT_CHECKIN_STREAK_REWARDS[$day - 1]);
+            }
+            $data['checkin_streak_rewards'] = $mapped;
+        }
+
         $this->form->fill($data);
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $raw
+     * @return list<mixed>
+     */
+    private function normalizeCheckinStreakFormInput(array $raw): array
+    {
+        if (array_key_exists('day_1', $raw)) {
+            $ordered = [];
+            for ($day = 1; $day <= 7; $day++) {
+                $ordered[] = $raw["day_{$day}"] ?? null;
+            }
+
+            return $ordered;
+        }
+
+        return array_values($raw);
+    }
+
+    /**
+     * Builds a secret-safe snapshot of a settings section for immutable audit diffing.
+     *
+     * @return array<string, mixed>
+     */
+    private function auditSnapshotForSection(AppSetting $setting, string $section): array
+    {
+        $state = $setting->formStateForSection($section);
+        $secretFields = [...AppSetting::secretAttributes(), 'vip_receiving_bank_account'];
+
+        foreach ($secretFields as $secretField) {
+            if (! array_key_exists($secretField, $state)) {
+                continue;
+            }
+
+            if ($secretField === 'shopee_data_api_extra_keys') {
+                $state[$secretField] = ['configured_count' => count($setting->safeDecryptedArray('shopee_data_api_extra_keys'))];
+            } elseif ($secretField === 'vip_receiving_bank_account') {
+                $state[$secretField] = $setting->hasVipReceivingBankAccount() ? '[CONFIGURED]' : null;
+            } else {
+                $state[$secretField] = $setting->safeDecrypted($secretField) !== null ? '[CONFIGURED]' : null;
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @param  list<string>  $savedSecrets
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function diffAuditSnapshots(array $before, array $after, array $savedSecrets = []): array
+    {
+        $oldDiff = [];
+        $newDiff = [];
+        $keys = array_unique([...array_keys($before), ...array_keys($after), ...$savedSecrets]);
+
+        foreach ($keys as $key) {
+            if (in_array($key, $savedSecrets, true)) {
+                $oldDiff[$key] = $before[$key] ?? null;
+                $newDiff[$key] = '[UPDATED]';
+
+                continue;
+            }
+
+            $oldVal = $before[$key] ?? null;
+            $newVal = $after[$key] ?? null;
+
+            if ($oldVal !== $newVal) {
+                $oldDiff[$key] = $oldVal;
+                $newDiff[$key] = $newVal;
+            }
+        }
+
+        return [$oldDiff, $newDiff];
     }
 }

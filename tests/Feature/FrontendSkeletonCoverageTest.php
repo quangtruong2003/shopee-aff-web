@@ -34,6 +34,7 @@ class FrontendSkeletonCoverageTest extends TestCase
             'deals',
             'deals/go',
             'vouchers',
+            'r/{code}',
             'auth/google/redirect',
             'auth/google/callback',
             'auth/telegram/callback',
@@ -109,6 +110,8 @@ class FrontendSkeletonCoverageTest extends TestCase
             'wallet-withdrawal-detail',
             'wallet-transaction-detail',
             'profile',
+            'referrals',
+            'growth',
         ];
 
         $guestHtml = (string) $this->get(route('converter.index'))->assertOk()->getContent();
@@ -162,7 +165,7 @@ class FrontendSkeletonCoverageTest extends TestCase
         $this->assertStringContainsString('const PAGE_SKELETON_DELAY_MS = 0;', $appJs);
         $this->assertStringContainsString('const SKELETON_MIN_SHOW_MS = 180;', $appJs);
         $this->assertStringContainsString('const SKELETON_FADE_MS = 150;', $appJs);
-        $this->assertStringContainsString('/^\/(orders|wallet|profile)(\/|$)/', $appJs);
+        $this->assertStringContainsString('/^\/(orders|wallet|profile|moi-ban|nhiem-vu)(\/|$)/', $appJs);
     }
 
     /**
@@ -273,8 +276,8 @@ class FrontendSkeletonCoverageTest extends TestCase
 
         $sample = '/'.ltrim($uri, '/');
         $sample = str_replace(
-            ['{slug}', '{itemId}', '{reference}', '{id}', '{group}', '{format}', '{token}', '{key}'],
-            ['sample-topic', '45364504028', '00000000-0000-4000-8000-000000000000', '123', 'pages', 'json', 'sample-link', '00000000-0000-4000-8000-000000000000'],
+            ['{slug}', '{itemId}', '{reference}', '{id}', '{group}', '{format}', '{token}', '{key}', '{code}'],
+            ['sample-topic', '45364504028', '00000000-0000-4000-8000-000000000000', '123', 'pages', 'json', 'sample-link', '00000000-0000-4000-8000-000000000000', 'AB12CD34'],
             $sample,
         );
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 class WalletService
@@ -175,11 +176,228 @@ class WalletService
     }
 
     /**
+     * Credits a pending referral commission into pending_balance atomically.
+     */
+    public function addReferralPending(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền hoa hồng giới thiệu chờ duyệt phải lớn hơn 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_REFERRAL_PENDING_ADD,
+            WalletTransaction::BUCKET_PENDING,
+            $amountVnd,
+            $reference,
+            $note ?? 'Ghi nhận hoa hồng giới thiệu chờ duyệt',
+            $actor,
+        );
+    }
+
+    /**
+     * Adjusts a pending referral balance delta (positive or negative) atomically.
+     */
+    public function adjustReferralPending(
+        User $user,
+        int $deltaVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($deltaVnd === 0) {
+            throw new InvalidArgumentException('Chênh lệch điều chỉnh hoa hồng giới thiệu phải khác 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_REFERRAL_PENDING_ADJUST,
+            WalletTransaction::BUCKET_PENDING,
+            $deltaVnd,
+            $reference,
+            $note ?? 'Điều chỉnh hoa hồng giới thiệu chờ duyệt',
+            $actor,
+        );
+    }
+
+    /**
+     * Atomically unlocks referral commission from pending_balance to available_balance
+     * using a paired UUID operation_id.
+     */
+    public function unlockReferralToAvailable(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): string {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền mở khóa hoa hồng giới thiệu phải lớn hơn 0đ.');
+        }
+
+        return DB::transaction(function () use ($user, $amountVnd, $reference, $note, $actor): string {
+            /** @var User $lockedUser */
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            $operationId = (string) Str::uuid();
+            $debitNote = $note ?? 'Mở khóa hoa hồng giới thiệu sang ví Khả dụng';
+            $creditNote = $note ?? 'Nhận hoa hồng giới thiệu vào ví Khả dụng';
+
+            $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE,
+                WalletTransaction::BUCKET_PENDING,
+                -$amountVnd,
+                $reference,
+                $debitNote,
+                $actor,
+                $operationId,
+            );
+
+            $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE,
+                WalletTransaction::BUCKET_AVAILABLE,
+                $amountVnd,
+                $reference,
+                $creditNote,
+                $actor,
+                $operationId,
+            );
+
+            return $operationId;
+        });
+    }
+
+    /**
+     * Deducts clawed-back referral commission from available_balance (allows negative offset balance).
+     */
+    public function deductReferralClawback(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền thu hồi hoa hồng giới thiệu phải lớn hơn 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_REFERRAL_CLAWBACK_DEDUCT,
+            WalletTransaction::BUCKET_AVAILABLE,
+            -$amountVnd,
+            $reference,
+            $note ?? 'Thu hồi hoa hồng giới thiệu',
+            $actor,
+        );
+    }
+
+    /**
+     * Credits a promotional, mission, check-in, or welcome bonus into available_balance.
+     */
+    public function creditPromoBonus(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền thưởng khuyến mãi phải lớn hơn 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_PROMO_BONUS_CREDIT,
+            WalletTransaction::BUCKET_AVAILABLE,
+            $amountVnd,
+            $reference,
+            $note ?? 'Cộng thưởng khuyến mãi vào ví Khả dụng',
+            $actor,
+        );
+    }
+
+    /**
+     * Reverses a promotional or mission bonus from available_balance.
+     */
+    public function reversePromoBonus(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền thu hồi thưởng khuyến mãi phải lớn hơn 0đ.');
+        }
+
+        return $this->recordLedgerEntry(
+            $user,
+            WalletTransaction::TYPE_PROMO_BONUS_REVERSE,
+            WalletTransaction::BUCKET_AVAILABLE,
+            -$amountVnd,
+            $reference,
+            $note ?? 'Thu hồi thưởng khuyến mãi',
+            $actor,
+        );
+    }
+
+    /**
+     * Spends available_balance for in-app VIP conversion / credit purchases.
+     * Strictly checks lock/freeze status and sufficient balance inside lockForUpdate() — never goes negative.
+     */
+    public function spendAvailableCredit(
+        User $user,
+        int $amountVnd,
+        ?Model $reference = null,
+        ?string $note = null,
+        ?User $actor = null,
+    ): WalletTransaction {
+        if ($amountVnd <= 0) {
+            throw new InvalidArgumentException('Số tiền thanh toán bằng số dư ví phải lớn hơn 0đ.');
+        }
+
+        return DB::transaction(function () use ($user, $amountVnd, $reference, $note, $actor): WalletTransaction {
+            /** @var User $lockedUser */
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->withdrawal_locked || $lockedUser->isReferralFrozen()) {
+                throw new RuntimeException('Tài khoản đang bị tạm khóa giao dịch ví. Vui lòng liên hệ CSKH.');
+            }
+
+            if ((int) $lockedUser->available_balance < $amountVnd) {
+                throw new RuntimeException('Số dư khả dụng không đủ để thực hiện giao dịch.');
+            }
+
+            return $this->recordLedgerEntry(
+                $lockedUser,
+                WalletTransaction::TYPE_WALLET_CREDIT_SPEND,
+                WalletTransaction::BUCKET_AVAILABLE,
+                -$amountVnd,
+                $reference,
+                $note ?? 'Quy đổi số dư ví khả dụng',
+                $actor ?? $lockedUser,
+            );
+        });
+    }
+
+    /**
      * Moves a 'ready' order's remaining cashback from pending_balance to available_balance.
      * Idempotent: returns false if order is not ready or already fully unlocked.
      */
-    public function unlockOrder(CashbackOrder $order, ?User $admin = null, bool $notifyTelegram = true): bool
-    {
+    public function unlockOrder(
+        CashbackOrder $order,
+        ?User $admin = null,
+        bool $notifyTelegram = true,
+        bool $runMonetizationHooks = true,
+    ): bool {
         $telegramNotification = null;
 
         $unlocked = DB::transaction(function () use ($order, $admin, &$telegramNotification): bool {
@@ -245,6 +463,20 @@ class WalletService
 
             return true;
         });
+
+        if ($unlocked && $runMonetizationHooks) {
+            $freshOrder = $order->fresh();
+            if ($freshOrder !== null) {
+                app(OrderMonetizationHookService::class)->onOrderUnlocked($freshOrder);
+
+                if ($telegramNotification !== null && $freshOrder->user_id !== null) {
+                    $updatedAvailable = User::query()->whereKey($freshOrder->user_id)->value('available_balance');
+                    if ($updatedAvailable !== null) {
+                        $telegramNotification['available'] = (int) $updatedAvailable;
+                    }
+                }
+            }
+        }
 
         if ($unlocked && $notifyTelegram && $telegramNotification !== null && AppSetting::current()->shouldTelegramNotifyUserUnlock()) {
             $amtFmt = number_format($telegramNotification['amount'], 0, ',', '.');
@@ -316,13 +548,13 @@ class WalletService
         $paidCount = $user->withdrawals()->where('status', Withdrawal::STATUS_PAID)->count();
         $isFirst = $paidCount === 0;
         $minAmount = $isFirst
-            ? (int) $settings->first_withdrawal_min_vnd
+            ? $user->effectiveFirstWithdrawalMinVnd($settings)
             : (int) $settings->subsequent_withdrawal_min_vnd;
         $hasPending = $user->withdrawals()->where('status', Withdrawal::STATUS_PENDING)->exists();
         $available = (int) $user->available_balance;
-        $fee = max(0, (int) $settings->withdrawal_fee_vnd);
+        $fee = $user->effectiveWithdrawalFeeVnd($settings);
         $minAmount = max(1000, $minAmount, $fee + 1);
-        $isLocked = (bool) $user->withdrawal_locked;
+        $isLocked = (bool) $user->withdrawal_locked || $user->isReferralFrozen();
 
         $needsVerification = AuthPolicy::verificationRequired($user);
         $canWithdraw = ! $needsVerification && ! $isLocked
@@ -403,6 +635,9 @@ class WalletService
             if ($lockedUser->withdrawal_locked) {
                 throw new DomainException('Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.');
             }
+            if ($lockedUser->isReferralFrozen()) {
+                throw new DomainException('Tài khoản của bạn đang bị tạm đóng băng để kiểm tra chương trình giới thiệu. Vui lòng liên hệ CSKH.');
+            }
 
             if ((int) $lockedUser->available_balance <= 0) {
                 throw new DomainException('Số dư khả dụng hiện không đủ để tạo lệnh rút tiền.');
@@ -424,10 +659,10 @@ class WalletService
                 ->count();
 
             $minAmount = $paidCount === 0
-                ? (int) $settings->first_withdrawal_min_vnd
+                ? $lockedUser->effectiveFirstWithdrawalMinVnd($settings)
                 : (int) $settings->subsequent_withdrawal_min_vnd;
 
-            $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
+            $feeVnd = $lockedUser->effectiveWithdrawalFeeVnd($settings);
             $minAmount = max(1000, $minAmount, $feeVnd + 1);
             if ($confirmation !== null && ($confirmation['balance'] !== (int) $lockedUser->available_balance || $confirmation['fee'] !== $feeVnd || $confirmation['minimum'] !== $minAmount)) {
                 throw new DomainException('Số dư, phí hoặc hạn mức đã thay đổi. Vui lòng kiểm tra lại lệnh rút.');
@@ -467,7 +702,7 @@ class WalletService
                 throw new DomainException('Tài khoản ngân hàng mới có thể dùng từ '.($lockedUser->bankCooldownEndsAt() ?? '').'.');
             }
 
-            $feeVnd = max(0, (int) $settings->withdrawal_fee_vnd);
+            $feeVnd = $lockedUser->effectiveWithdrawalFeeVnd($settings);
             $netAmountVnd = $amountVnd - $feeVnd;
             if ($netAmountVnd <= 0) {
                 throw new DomainException('Số tiền thực nhận sau phí rút phải lớn hơn 0đ.');

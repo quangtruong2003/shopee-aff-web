@@ -28,3 +28,5 @@ Schedule::command('seo:refresh-products')->cron('0 */'.$seoSyncHours.' * * *')->
 Schedule::call(fn () => app(SeoProductCandidates::class)->prune())->name('seo-candidate-prune')->dailyAt('03:30')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('internal-analytics-rollup')->dailyAt('03:15')->withoutOverlapping(30);
+
+Schedule::command('referrals:release-matured')->hourly()->withoutOverlapping();

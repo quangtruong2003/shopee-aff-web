@@ -47,6 +47,7 @@ if [[ -f "$release/$bank_migration" && ( -z "$previous" || ! -f "$previous/$bank
 fi
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
+php artisan db:seed --class=MonetizationDefaultsSeeder --force --no-interaction
 php artisan optimize --no-interaction
 php artisan seo:send-conversions --validate --no-interaction
 bash "$release/ops/activate-release.sh" "$release_id"

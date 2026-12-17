@@ -1,5 +1,6 @@
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
+import { initGrowthFeatures, syncConverterShareCard } from './growth';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -929,6 +930,9 @@ const pageRoutes = {
     '/wallet': { title: 'Ví tiền', type: 'wallet' },
     '/wallet/withdraw': { title: 'Rút tiền về ngân hàng', type: 'wallet-withdraw' },
     '/profile': { title: 'Tài khoản', type: 'profile' },
+    '/vip': { title: 'Gói thành viên VIP', type: 'vip' },
+    '/moi-ban': { title: 'Mời bạn bè nhận hoa hồng', type: 'referrals' },
+    '/nhiem-vu': { title: 'Điểm danh & Nhiệm vụ', type: 'growth' },
     '/login': { title: 'Đăng nhập', type: 'login' },
     '/register': { title: 'Tạo tài khoản', type: 'register' },
     '/forgot-password': { title: 'Quên mật khẩu?', type: 'forgot' },
@@ -2255,6 +2259,7 @@ function initPageContent() {
     announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
+    initGrowthFeatures(pageLifecycle.signal);
     if (document.querySelector('[data-public-price-chart]')) {
         import('./price-history-chart')
             .then(({ initPublicPriceCharts }) => initPublicPriceCharts())
@@ -2287,7 +2292,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     // Guests entering a protected area should see the login shell immediately,
     // not a private orders/wallet placeholder. Let Laravel preserve the intended URL.
     const guestProtected = document.querySelector('.site-header')?.dataset.authenticated === 'false'
-        && (/^\/(orders|wallet|profile)(\/|$)/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
+        && (/^\/(orders|wallet|profile|moi-ban|nhiem-vu)(\/|$)/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
     // A full document boundary prevents previously loaded third-party analytics
     // or Telegram scripts from retaining access to credential entry fields.
     const shellTarget = guestProtected ? new URL('/login', location.origin) : target;
@@ -3010,6 +3015,7 @@ function initConverter() {
         else thumb.removeAttribute('src');
 
         result.classList.remove('hidden');
+        syncConverterShareCard(data);
         resetHistoryPanel(data.item_id || '', true);
         reveal(result);
         status.textContent = 'Link hoàn tiền đã sẵn sàng.';
@@ -4602,7 +4608,7 @@ function initDealsWorkspace() {
 
 function boot() {
     window.addEventListener('pageshow', event => {
-        if (event.persisted && (document.querySelector('[data-page-skeleton]') || authDocument(location.pathname) || /^\/(?:auth|profile|orders|wallet)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
+        if (event.persisted && (document.querySelector('[data-page-skeleton]') || authDocument(location.pathname) || /^\/(?:auth|profile|orders|wallet|moi-ban|nhiem-vu|vip)(?:\/|$)/.test(location.pathname) || document.querySelector('.header-balance'))) {
             window.location.reload();
         }
     });

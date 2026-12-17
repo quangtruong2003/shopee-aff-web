@@ -44,6 +44,8 @@
             @endguest
         </header>
 
+        @include('partials.flash-campaign-banner')
+
         <section class="deals-workspace" data-ajax-container="deals" data-sync-url="true" @if($feedPending ?? false) data-deferred-deals @endif aria-label="Danh sách ưu đãi Shopee">
             <div class="deals-header-bar">
                 <nav data-ajax-tabs class="stone-tabs" aria-label="Loại ưu đãi">

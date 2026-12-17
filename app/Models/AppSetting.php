@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use App\Services\PromoFlashService;
+use App\Services\VipService;
+use App\Support\VietnamBanks;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -82,6 +86,40 @@ class AppSetting extends Model
     public const DEFAULT_RSS_TITLE = 'Hướng dẫn hoàn tiền Shopee';
 
     public const DEFAULT_RSS_DESCRIPTION = 'Bài hướng dẫn mua sắm, săn voucher và theo dõi hoàn tiền Shopee đã được duyệt.';
+
+    public const DEFAULT_VIP_TRANSFER_PREFIX = 'VIP';
+
+    public const VIP_BANK_ACCOUNT_ENCRYPTED_KEY = 'vip_receiving_bank_account_encrypted';
+
+    /**
+     * @var list<string>
+     */
+    public const MONETIZATION_SECTION_KEYS = [
+        'margin_guardrails',
+        'referral',
+        'vip_membership',
+        'promotions_missions',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const REFERRAL_TIER_ORDER = ['bronze', 'silver', 'gold', 'diamond'];
+
+    /**
+     * @var array<string, array{min_referees: int, min_comm_vnd: int, order_rate: int, vip_rate: int}>
+     */
+    public const DEFAULT_REFERRAL_TIER_CONFIG = [
+        'bronze' => ['min_referees' => 0, 'min_comm_vnd' => 0, 'order_rate' => 5, 'vip_rate' => 10],
+        'silver' => ['min_referees' => 5, 'min_comm_vnd' => 500000, 'order_rate' => 7, 'vip_rate' => 15],
+        'gold' => ['min_referees' => 20, 'min_comm_vnd' => 2500000, 'order_rate' => 10, 'vip_rate' => 20],
+        'diamond' => ['min_referees' => 50, 'min_comm_vnd' => 10000000, 'order_rate' => 12, 'vip_rate' => 25],
+    ];
+
+    /**
+     * @var list<int>
+     */
+    public const DEFAULT_CHECKIN_STREAK_REWARDS = [100, 150, 200, 250, 300, 400, 1000];
 
     /**
      * @var array<string, list<string>>
@@ -225,6 +263,50 @@ class AppSetting extends Model
             'admin_notify_failed_job',
             'privacy_response_due_days',
         ],
+        'margin_guardrails' => [
+            'min_platform_margin_percent',
+            'max_buyer_boost_percent',
+            'max_order_bonus_vnd',
+            'promo_daily_budget_vnd',
+            'promo_monthly_budget_vnd',
+            'margin_alert_buffer_percent',
+        ],
+        'referral' => [
+            'referral_enabled',
+            'referral_attribution_mode',
+            'referral_cookie_ttl_days',
+            'referral_post_signup_bind_hours',
+            'referral_reward_duration_days',
+            'referral_hold_days',
+            'referral_activation_bonus_enabled',
+            'referral_qualifying_comm_min_vnd',
+            'referral_referrer_fixed_bonus_vnd',
+            'referral_referee_welcome_bonus_vnd',
+            'referral_max_commission_per_order_vnd',
+            'referral_tier_config',
+            'referral_auto_flag_ip_daily_limit',
+            'referral_block_same_bank_account',
+        ],
+        'vip_membership' => [
+            'vip_enabled',
+            'vip_wallet_conversion_enabled',
+            'vip_wallet_discount_percent',
+            'vip_vietqr_enabled',
+            'vip_receiving_bank_code',
+            'vip_receiving_bank_account',
+            'vip_receiving_bank_name',
+            'vip_transfer_prefix',
+        ],
+        'promotions_missions' => [
+            'promo_codes_enabled',
+            'flash_deals_enabled',
+            'missions_enabled',
+            'missions_daily_budget_vnd',
+            'checkin_streak_rewards',
+            'checkin_day3_boost_percent',
+            'checkin_day7_boost_percent',
+            'share_cards_enabled',
+        ],
     ];
 
     /**
@@ -367,9 +449,31 @@ class AppSetting extends Model
     }
 
     /**
+     * Core 12 settings center sections (preserved for backward-compatible callers).
+     *
      * @return list<string>
      */
     public static function sectionKeys(): array
+    {
+        return array_values(array_diff(array_keys(self::SECTION_FIELD_MAP), self::MONETIZATION_SECTION_KEYS));
+    }
+
+    /**
+     * Monetization & growth dynamic control center sections.
+     *
+     * @return list<string>
+     */
+    public static function monetizationSectionKeys(): array
+    {
+        return self::MONETIZATION_SECTION_KEYS;
+    }
+
+    /**
+     * All settings sections (12 core + 4 monetization/growth).
+     *
+     * @return list<string>
+     */
+    public static function allSectionKeys(): array
     {
         return array_keys(self::SECTION_FIELD_MAP);
     }
@@ -520,6 +624,12 @@ class AppSetting extends Model
         Cache::forget('app_settings.current.v3');
         Cache::forget('app_settings.current.v2');
         Cache::forget('app_settings.current.v1');
+        Cache::forget('growth.tiers.v1');
+        Cache::forget(VipService::CACHE_PLANS_KEY);
+        Cache::forget('growth.vip_plans.v1');
+        Cache::forget(PromoFlashService::CACHE_FLASH_KEY);
+        Cache::forget('growth.flash_active.v1');
+        Cache::forget('growth.missions_active.v1');
     }
 
     /**
@@ -614,6 +724,12 @@ class AppSetting extends Model
                 continue;
             }
 
+            if ($field === 'vip_receiving_bank_account') {
+                $state[$field] = null;
+
+                continue;
+            }
+
             $state[$field] = match ($field) {
                 'seo_site_name' => $this->effectiveSeoSiteName(),
                 'contact_operator_name' => $this->effectiveContactOperatorName(),
@@ -700,6 +816,41 @@ class AppSetting extends Model
                 'admin_notify_new_member' => $this->shouldAdminNotifyNewMember(),
                 'admin_notify_failed_job' => $this->shouldAdminNotifyFailedJob(),
                 'privacy_response_due_days' => $this->effectivePrivacyResponseDueDays(),
+                'min_platform_margin_percent' => $this->effectiveMinPlatformMarginPercent(),
+                'max_buyer_boost_percent' => $this->effectiveMaxBuyerBoostPercent(),
+                'max_order_bonus_vnd' => $this->effectiveMaxOrderBonusVnd(),
+                'promo_daily_budget_vnd' => $this->effectivePromoDailyBudgetVnd(),
+                'promo_monthly_budget_vnd' => $this->effectivePromoMonthlyBudgetVnd(),
+                'margin_alert_buffer_percent' => $this->effectiveMarginAlertBufferPercent(),
+                'referral_enabled' => $this->isReferralEnabled(),
+                'referral_attribution_mode' => $this->effectiveReferralAttributionMode(),
+                'referral_cookie_ttl_days' => $this->effectiveReferralCookieTtlDays(),
+                'referral_post_signup_bind_hours' => $this->effectiveReferralPostSignupBindHours(),
+                'referral_reward_duration_days' => $this->effectiveReferralRewardDurationDays(),
+                'referral_hold_days' => $this->effectiveReferralHoldDays(),
+                'referral_activation_bonus_enabled' => $this->isReferralActivationBonusEnabled(),
+                'referral_qualifying_comm_min_vnd' => $this->effectiveReferralQualifyingCommMinVnd(),
+                'referral_referrer_fixed_bonus_vnd' => $this->effectiveReferralReferrerFixedBonusVnd(),
+                'referral_referee_welcome_bonus_vnd' => $this->effectiveReferralRefereeWelcomeBonusVnd(),
+                'referral_max_commission_per_order_vnd' => $this->effectiveReferralMaxCommissionPerOrderVnd(),
+                'referral_tier_config' => $this->effectiveReferralTierConfig(),
+                'referral_auto_flag_ip_daily_limit' => $this->effectiveReferralAutoFlagIpDailyLimit(),
+                'referral_block_same_bank_account' => $this->shouldReferralBlockSameBankAccount(),
+                'vip_enabled' => $this->isVipEnabled(),
+                'vip_wallet_conversion_enabled' => $this->isVipWalletConversionEnabled(),
+                'vip_wallet_discount_percent' => $this->effectiveVipWalletDiscountPercent(),
+                'vip_vietqr_enabled' => $this->isVipVietQrEnabled(),
+                'vip_receiving_bank_code' => $this->effectiveVipReceivingBankCode(),
+                'vip_receiving_bank_name' => $this->effectiveVipReceivingBankName(),
+                'vip_transfer_prefix' => $this->effectiveVipTransferPrefix(),
+                'promo_codes_enabled' => $this->isPromoCodesEnabled(),
+                'flash_deals_enabled' => $this->isFlashDealsEnabled(),
+                'missions_enabled' => $this->isMissionsEnabled(),
+                'missions_daily_budget_vnd' => $this->effectiveMissionsDailyBudgetVnd(),
+                'checkin_streak_rewards' => $this->effectiveCheckinStreakRewards(),
+                'checkin_day3_boost_percent' => $this->effectiveCheckinDay3BoostPercent(),
+                'checkin_day7_boost_percent' => $this->effectiveCheckinDay7BoostPercent(),
+                'share_cards_enabled' => $this->isShareCardsEnabled(),
                 default => $this->getAttribute($field),
             };
         }
@@ -738,6 +889,31 @@ class AppSetting extends Model
             }
         }
 
+        if (in_array($section, self::MONETIZATION_SECTION_KEYS, true)) {
+            $this->validateMonetizationSectionPayload($section, $scoped);
+        }
+
+        if ($section === 'cashback' || $section === 'margin_guardrails') {
+            $nextCashbackRate = ($section === 'cashback' && array_key_exists('default_cashback_rate', $scoped))
+                ? max(0, min(100, (int) ($scoped['default_cashback_rate'] ?? 0)))
+                : (int) $this->default_cashback_rate;
+
+            $nextMinMargin = ($section === 'margin_guardrails' && array_key_exists('min_platform_margin_percent', $scoped))
+                ? (int) $scoped['min_platform_margin_percent']
+                : $this->effectiveMinPlatformMarginPercent();
+
+            $maxAllowedCashback = 100 - $nextMinMargin;
+            if ($nextCashbackRate > $maxAllowedCashback) {
+                $errorKey = $section === 'cashback'
+                    ? 'data.default_cashback_rate'
+                    : 'data.min_platform_margin_percent';
+
+                throw ValidationException::withMessages([
+                    $errorKey => "Tỷ lệ hoàn tiền mặc định ({$nextCashbackRate}%) vượt quá trần chi trả cho phép ({$maxAllowedCashback}%) khi biên lợi nhuận tối thiểu là {$nextMinMargin}%.",
+                ]);
+            }
+        }
+
         $columnUpdates = [];
         $extraUpdates = $this->extraSettings();
         $changedSecretFields = [];
@@ -748,6 +924,28 @@ class AppSetting extends Model
             }
 
             $raw = $scoped[$field];
+
+            if ($field === 'vip_receiving_bank_account') {
+                unset($extraUpdates['vip_receiving_bank_account']);
+                $normalizedAccount = filled($raw) ? VietnamBanks::normalizeAccountNumber((string) $raw) : '';
+                if ($normalizedAccount === '') {
+                    continue;
+                }
+
+                if (strlen($normalizedAccount) < 4 || strlen($normalizedAccount) > 32) {
+                    throw ValidationException::withMessages([
+                        'data.vip_receiving_bank_account' => 'Số tài khoản ngân hàng nhận VIP phải từ 4 đến 32 ký tự chữ hoặc số.',
+                    ]);
+                }
+
+                if ($normalizedAccount !== $this->decryptedVipReceivingBankAccount()) {
+                    $changedSecretFields[] = 'vip_receiving_bank_account';
+                }
+
+                $extraUpdates[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY] = Crypt::encryptString($normalizedAccount);
+
+                continue;
+            }
 
             if (in_array($field, self::SINGLETON_SECRET_FIELDS, true)) {
                 $trimmed = filled($raw) ? trim((string) $raw) : '';
@@ -816,7 +1014,7 @@ class AppSetting extends Model
         $extra = $this->extraSettings();
 
         foreach ($allowedFields as $field) {
-            if (isset($secretSet[$field])) {
+            if (isset($secretSet[$field]) || $field === 'vip_receiving_bank_account') {
                 continue;
             }
 
@@ -1611,6 +1809,280 @@ class AppSetting extends Model
     }
 
     // -------------------------------------------------------------------------
+    // Section 13: Margin Guardrails & Budgets
+    // -------------------------------------------------------------------------
+
+    public function effectiveMinPlatformMarginPercent(): int
+    {
+        return $this->extraInt('min_platform_margin_percent', 15, 5, 60);
+    }
+
+    public function effectiveMaxBuyerBoostPercent(): int
+    {
+        return $this->extraInt('max_buyer_boost_percent', 10, 0, 30);
+    }
+
+    public function effectiveMaxOrderBonusVnd(): int
+    {
+        return $this->extraInt('max_order_bonus_vnd', 100000, 0, 5000000);
+    }
+
+    public function effectivePromoDailyBudgetVnd(): int
+    {
+        return $this->extraInt('promo_daily_budget_vnd', 500000, 0, 100000000);
+    }
+
+    public function effectivePromoMonthlyBudgetVnd(): int
+    {
+        return $this->extraInt('promo_monthly_budget_vnd', 10000000, 0, 2000000000);
+    }
+
+    public function effectiveMarginAlertBufferPercent(): int
+    {
+        return $this->extraInt('margin_alert_buffer_percent', 3, 1, 15);
+    }
+
+    // -------------------------------------------------------------------------
+    // Section 14: Referral & Affiliate Program
+    // -------------------------------------------------------------------------
+
+    public function isReferralEnabled(): bool
+    {
+        return (bool) $this->extra('referral_enabled', true);
+    }
+
+    public function effectiveReferralAttributionMode(): string
+    {
+        $mode = trim((string) ($this->extra('referral_attribution_mode') ?? ''));
+
+        return in_array($mode, ['first_touch', 'last_touch'], true) ? $mode : 'first_touch';
+    }
+
+    public function effectiveReferralCookieTtlDays(): int
+    {
+        return $this->extraInt('referral_cookie_ttl_days', 30, 1, 180);
+    }
+
+    public function effectiveReferralPostSignupBindHours(): int
+    {
+        return $this->extraInt('referral_post_signup_bind_hours', 24, 0, 168);
+    }
+
+    public function effectiveReferralRewardDurationDays(): int
+    {
+        return $this->extraInt('referral_reward_duration_days', 365, 0, 3650);
+    }
+
+    public function effectiveReferralHoldDays(): int
+    {
+        return $this->extraInt('referral_hold_days', 7, 0, 90);
+    }
+
+    public function isReferralActivationBonusEnabled(): bool
+    {
+        return (bool) $this->extra('referral_activation_bonus_enabled', true);
+    }
+
+    public function effectiveReferralQualifyingCommMinVnd(): int
+    {
+        return $this->extraInt('referral_qualifying_comm_min_vnd', 50000, 10000, 1000000);
+    }
+
+    public function effectiveReferralReferrerFixedBonusVnd(): int
+    {
+        return $this->extraInt('referral_referrer_fixed_bonus_vnd', 5000, 0, 200000);
+    }
+
+    public function effectiveReferralRefereeWelcomeBonusVnd(): int
+    {
+        return $this->extraInt('referral_referee_welcome_bonus_vnd', 5000, 0, 200000);
+    }
+
+    public function effectiveReferralMaxCommissionPerOrderVnd(): int
+    {
+        return $this->extraInt('referral_max_commission_per_order_vnd', 200000, 0, 5000000);
+    }
+
+    /**
+     * @return array<string, array{min_referees: int, min_comm_vnd: int, order_rate: int, vip_rate: int}>
+     */
+    public function effectiveReferralTierConfig(): array
+    {
+        $raw = $this->extra('referral_tier_config');
+        if (! is_array($raw)) {
+            return self::DEFAULT_REFERRAL_TIER_CONFIG;
+        }
+
+        $normalized = [];
+        foreach (self::REFERRAL_TIER_ORDER as $tierKey) {
+            $default = self::DEFAULT_REFERRAL_TIER_CONFIG[$tierKey];
+            $entry = is_array($raw[$tierKey] ?? null) ? $raw[$tierKey] : $default;
+
+            $normalized[$tierKey] = [
+                'min_referees' => max(0, is_numeric($entry['min_referees'] ?? null) ? (int) $entry['min_referees'] : $default['min_referees']),
+                'min_comm_vnd' => max(0, is_numeric($entry['min_comm_vnd'] ?? null) ? (int) $entry['min_comm_vnd'] : $default['min_comm_vnd']),
+                'order_rate' => max(0, min(40, is_numeric($entry['order_rate'] ?? null) ? (int) $entry['order_rate'] : $default['order_rate'])),
+                'vip_rate' => max(0, min(40, is_numeric($entry['vip_rate'] ?? null) ? (int) $entry['vip_rate'] : $default['vip_rate'])),
+            ];
+        }
+
+        return $normalized;
+    }
+
+    public function effectiveReferralAutoFlagIpDailyLimit(): int
+    {
+        return $this->extraInt('referral_auto_flag_ip_daily_limit', 3, 1, 50);
+    }
+
+    public function shouldReferralBlockSameBankAccount(): bool
+    {
+        return (bool) $this->extra('referral_block_same_bank_account', true);
+    }
+
+    // -------------------------------------------------------------------------
+    // Section 15: VIP Membership & VietQR Checkout
+    // -------------------------------------------------------------------------
+
+    public function isVipEnabled(): bool
+    {
+        return (bool) $this->extra('vip_enabled', true);
+    }
+
+    public function isVipWalletConversionEnabled(): bool
+    {
+        return (bool) $this->extra('vip_wallet_conversion_enabled', true);
+    }
+
+    public function effectiveVipWalletDiscountPercent(): int
+    {
+        return $this->extraInt('vip_wallet_discount_percent', 10, 0, 30);
+    }
+
+    public function isVipVietQrEnabled(): bool
+    {
+        return (bool) $this->extra('vip_vietqr_enabled', true);
+    }
+
+    public function effectiveVipReceivingBankCode(): string
+    {
+        $code = strtoupper(trim((string) ($this->extra('vip_receiving_bank_code') ?? '')));
+
+        return $code !== '' ? substr($code, 0, 32) : '';
+    }
+
+    public function decryptedVipReceivingBankAccount(): string
+    {
+        $ciphertext = $this->extra(self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY);
+        if (! is_string($ciphertext) || trim($ciphertext) === '') {
+            return '';
+        }
+
+        try {
+            return trim(Crypt::decryptString($ciphertext));
+        } catch (Throwable) {
+            if (! isset(self::$decryptWarned[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY])) {
+                self::$decryptWarned[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY] = true;
+                Log::warning('app_setting.decrypt_failed', ['attribute' => self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY]);
+            }
+
+            return '';
+        }
+    }
+
+    public function hasVipReceivingBankAccount(): bool
+    {
+        return $this->decryptedVipReceivingBankAccount() !== '';
+    }
+
+    public function clearVipReceivingBankAccount(): void
+    {
+        $extra = $this->extraSettings();
+        unset($extra[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY], $extra['vip_receiving_bank_account']);
+        $this->extra_settings = $extra !== [] ? $extra : null;
+        $this->save();
+    }
+
+    public function effectiveVipReceivingBankName(): string
+    {
+        $name = trim((string) ($this->extra('vip_receiving_bank_name') ?? ''));
+
+        return $name !== '' ? mb_substr($name, 0, 120) : '';
+    }
+
+    public function effectiveVipTransferPrefix(): string
+    {
+        $raw = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) ($this->extra('vip_transfer_prefix') ?? '')) ?? '');
+
+        return preg_match('/^[A-Z0-9]{2,8}$/', $raw) === 1 ? $raw : self::DEFAULT_VIP_TRANSFER_PREFIX;
+    }
+
+    public function isVipVietQrConfigured(): bool
+    {
+        return $this->isVipVietQrEnabled()
+            && $this->effectiveVipReceivingBankCode() !== ''
+            && $this->decryptedVipReceivingBankAccount() !== ''
+            && $this->effectiveVipReceivingBankName() !== '';
+    }
+
+    // -------------------------------------------------------------------------
+    // Section 16: Promotions, Flash Deals, Check-in & Missions
+    // -------------------------------------------------------------------------
+
+    public function isPromoCodesEnabled(): bool
+    {
+        return (bool) $this->extra('promo_codes_enabled', true);
+    }
+
+    public function isFlashDealsEnabled(): bool
+    {
+        return (bool) $this->extra('flash_deals_enabled', true);
+    }
+
+    public function isMissionsEnabled(): bool
+    {
+        return (bool) $this->extra('missions_enabled', true);
+    }
+
+    public function effectiveMissionsDailyBudgetVnd(): int
+    {
+        return $this->extraInt('missions_daily_budget_vnd', 200000, 0, 50000000);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function effectiveCheckinStreakRewards(): array
+    {
+        $raw = $this->extra('checkin_streak_rewards');
+        if (! is_array($raw) || count($raw) !== 7) {
+            return self::DEFAULT_CHECKIN_STREAK_REWARDS;
+        }
+
+        $rewards = [];
+        foreach (array_values($raw) as $index => $amount) {
+            $default = self::DEFAULT_CHECKIN_STREAK_REWARDS[$index] ?? 0;
+            $rewards[] = max(0, min(50000, is_numeric($amount) ? (int) $amount : $default));
+        }
+
+        return $rewards;
+    }
+
+    public function effectiveCheckinDay3BoostPercent(): int
+    {
+        return $this->extraInt('checkin_day3_boost_percent', 5, 0, 20);
+    }
+
+    public function effectiveCheckinDay7BoostPercent(): int
+    {
+        return $this->extraInt('checkin_day7_boost_percent', 8, 0, 25);
+    }
+
+    public function isShareCardsEnabled(): bool
+    {
+        return (bool) $this->extra('share_cards_enabled', true);
+    }
+
+    // -------------------------------------------------------------------------
     // Internal Normalization Helpers
     // -------------------------------------------------------------------------
 
@@ -1695,6 +2167,35 @@ class AppSetting extends Model
             'admin_step_up_throttle_minutes' => max(1, min(120, (int) ($raw ?? 15))),
             'admin_notifications_polling_seconds' => max(10, min(600, (int) ($raw ?? 60))),
             'privacy_response_due_days' => max(1, min(30, (int) ($raw ?? 2))),
+            'min_platform_margin_percent' => max(5, min(60, (int) ($raw ?? 15))),
+            'max_buyer_boost_percent' => max(0, min(30, (int) ($raw ?? 10))),
+            'max_order_bonus_vnd' => max(0, min(5000000, (int) ($raw ?? 100000))),
+            'promo_daily_budget_vnd' => max(0, min(100000000, (int) ($raw ?? 500000))),
+            'promo_monthly_budget_vnd' => max(0, min(2000000000, (int) ($raw ?? 10000000))),
+            'margin_alert_buffer_percent' => max(1, min(15, (int) ($raw ?? 3))),
+            'referral_attribution_mode' => in_array(trim((string) ($raw ?? '')), ['first_touch', 'last_touch'], true)
+                ? trim((string) $raw)
+                : 'first_touch',
+            'referral_cookie_ttl_days' => max(1, min(180, (int) ($raw ?? 30))),
+            'referral_post_signup_bind_hours' => max(0, min(168, (int) ($raw ?? 24))),
+            'referral_reward_duration_days' => max(0, min(3650, (int) ($raw ?? 365))),
+            'referral_hold_days' => max(0, min(90, (int) ($raw ?? 7))),
+            'referral_qualifying_comm_min_vnd' => max(10000, min(1000000, (int) ($raw ?? 50000))),
+            'referral_referrer_fixed_bonus_vnd' => max(0, min(200000, (int) ($raw ?? 5000))),
+            'referral_referee_welcome_bonus_vnd' => max(0, min(200000, (int) ($raw ?? 5000))),
+            'referral_max_commission_per_order_vnd' => max(0, min(5000000, (int) ($raw ?? 200000))),
+            'referral_tier_config' => $this->normalizeReferralTierConfig($raw),
+            'referral_auto_flag_ip_daily_limit' => max(1, min(50, (int) ($raw ?? 3))),
+            'vip_wallet_discount_percent' => max(0, min(30, (int) ($raw ?? 10))),
+            'vip_receiving_bank_code' => ($code = strtoupper(trim((string) ($raw ?? '')))) !== '' ? substr($code, 0, 32) : '',
+            'vip_receiving_bank_name' => filled($raw) ? VietnamBanks::normalizeAccountName((string) $raw) : '',
+            'vip_transfer_prefix' => ($prefix = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) ($raw ?? '')) ?? '')) !== ''
+                ? substr($prefix, 0, 8)
+                : self::DEFAULT_VIP_TRANSFER_PREFIX,
+            'missions_daily_budget_vnd' => max(0, min(50000000, (int) ($raw ?? 200000))),
+            'checkin_streak_rewards' => $this->normalizeCheckinStreakRewards($raw),
+            'checkin_day3_boost_percent' => max(0, min(20, (int) ($raw ?? 5))),
+            'checkin_day7_boost_percent' => max(0, min(25, (int) ($raw ?? 8))),
             'auto_unlock_completed',
             'shopee_shortlink_enabled',
             'addlivetag_vouchers_enabled',
@@ -1715,9 +2216,251 @@ class AppSetting extends Model
             'seo_google_reporting_enabled',
             'auth_require_verified_account',
             'admin_notify_new_member',
-            'admin_notify_failed_job' => (bool) ($raw ?? false),
+            'admin_notify_failed_job',
+            'referral_enabled',
+            'referral_activation_bonus_enabled',
+            'referral_block_same_bank_account',
+            'vip_enabled',
+            'vip_wallet_conversion_enabled',
+            'vip_vietqr_enabled',
+            'promo_codes_enabled',
+            'flash_deals_enabled',
+            'missions_enabled',
+            'share_cards_enabled' => (bool) ($raw ?? false),
             default => filled($raw) ? trim((string) $raw) : null,
         };
+    }
+
+    /**
+     * Enforces strict server-side bounds on monetization & growth sections before persisting.
+     *
+     * @param  array<string, mixed>  $scoped
+     */
+    private function validateMonetizationSectionPayload(string $section, array $scoped): void
+    {
+        $intBounds = match ($section) {
+            'margin_guardrails' => [
+                'min_platform_margin_percent' => [5, 60],
+                'max_buyer_boost_percent' => [0, 30],
+                'max_order_bonus_vnd' => [0, 5000000],
+                'promo_daily_budget_vnd' => [0, 100000000],
+                'promo_monthly_budget_vnd' => [0, 2000000000],
+                'margin_alert_buffer_percent' => [1, 15],
+            ],
+            'referral' => [
+                'referral_cookie_ttl_days' => [1, 180],
+                'referral_post_signup_bind_hours' => [0, 168],
+                'referral_reward_duration_days' => [0, 3650],
+                'referral_hold_days' => [0, 90],
+                'referral_qualifying_comm_min_vnd' => [10000, 1000000],
+                'referral_referrer_fixed_bonus_vnd' => [0, 200000],
+                'referral_referee_welcome_bonus_vnd' => [0, 200000],
+                'referral_max_commission_per_order_vnd' => [0, 5000000],
+                'referral_auto_flag_ip_daily_limit' => [1, 50],
+            ],
+            'vip_membership' => [
+                'vip_wallet_discount_percent' => [0, 30],
+            ],
+            'promotions_missions' => [
+                'missions_daily_budget_vnd' => [0, 50000000],
+                'checkin_day3_boost_percent' => [0, 20],
+                'checkin_day7_boost_percent' => [0, 25],
+            ],
+            default => [],
+        };
+
+        $errors = [];
+
+        foreach ($intBounds as $field => [$min, $max]) {
+            if (! array_key_exists($field, $scoped)) {
+                continue;
+            }
+
+            $raw = $scoped[$field];
+            if (! is_numeric($raw) || (float) $raw != (int) $raw) {
+                $errors["data.{$field}"] = "Giá trị {$field} phải là số nguyên trong khoảng {$min}..{$max}.";
+
+                continue;
+            }
+
+            $val = (int) $raw;
+            if ($val < $min || $val > $max) {
+                $errors["data.{$field}"] = "Giá trị {$field} phải nằm trong khoảng từ {$min} đến {$max}.";
+            }
+        }
+
+        if ($section === 'referral') {
+            if (array_key_exists('referral_attribution_mode', $scoped)) {
+                $mode = trim((string) ($scoped['referral_attribution_mode'] ?? ''));
+                if (! in_array($mode, ['first_touch', 'last_touch'], true)) {
+                    $errors['data.referral_attribution_mode'] = 'Chế độ ghi nhận phải là first_touch hoặc last_touch.';
+                }
+            }
+
+            if (array_key_exists('referral_tier_config', $scoped)) {
+                $tierError = $this->validateReferralTierConfig($scoped['referral_tier_config']);
+                if ($tierError !== null) {
+                    $errors['data.referral_tier_config'] = $tierError;
+                }
+            }
+        }
+
+        if ($section === 'vip_membership') {
+            if (array_key_exists('vip_transfer_prefix', $scoped)) {
+                $prefix = strtoupper(trim((string) ($scoped['vip_transfer_prefix'] ?? '')));
+                if ($prefix !== '' && preg_match('/^[A-Z0-9]{2,8}$/', $prefix) !== 1) {
+                    $errors['data.vip_transfer_prefix'] = 'Tiền tố chuyển khoản VIP chỉ gồm chữ in hoa và số (2–8 ký tự).';
+                }
+            }
+
+            if (array_key_exists('vip_receiving_bank_code', $scoped)) {
+                $bankCode = strtoupper(trim((string) ($scoped['vip_receiving_bank_code'] ?? '')));
+                if ($bankCode !== '' && ! VietnamBanks::isValid($bankCode)) {
+                    $errors['data.vip_receiving_bank_code'] = 'Mã ngân hàng nhận thanh toán VIP không hợp lệ.';
+                }
+            }
+        }
+
+        if ($section === 'promotions_missions' && array_key_exists('checkin_streak_rewards', $scoped)) {
+            $rewards = $scoped['checkin_streak_rewards'];
+            if (! is_array($rewards) || count($rewards) !== 7) {
+                $errors['data.checkin_streak_rewards'] = 'Phần thưởng chuỗi điểm danh phải gồm đúng 7 ngày.';
+            } else {
+                foreach (array_values($rewards) as $idx => $amount) {
+                    if (! is_numeric($amount) || (float) $amount != (int) $amount || (int) $amount < 0 || (int) $amount > 50000) {
+                        $day = $idx + 1;
+                        $errors['data.checkin_streak_rewards'] = "Thưởng điểm danh ngày {$day} phải là số nguyên từ 0 đến 50.000đ.";
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function validateReferralTierConfig(mixed $raw): ?string
+    {
+        if (! is_array($raw)) {
+            return 'Cấu hình hạng cộng tác viên không hợp lệ.';
+        }
+
+        $indexed = $this->indexReferralTierInput($raw);
+        $prev = null;
+
+        foreach (self::REFERRAL_TIER_ORDER as $tierKey) {
+            $entry = $indexed[$tierKey] ?? null;
+            if (! is_array($entry)) {
+                return "Thiếu cấu hình cho hạng {$tierKey}.";
+            }
+
+            foreach (['min_referees', 'min_comm_vnd', 'order_rate', 'vip_rate'] as $metric) {
+                if (! array_key_exists($metric, $entry) || ! is_numeric($entry[$metric]) || (float) $entry[$metric] != (int) $entry[$metric]) {
+                    return "Chỉ số {$metric} của hạng {$tierKey} phải là số nguyên.";
+                }
+            }
+
+            $minReferees = (int) $entry['min_referees'];
+            $minCommVnd = (int) $entry['min_comm_vnd'];
+            $orderRate = (int) $entry['order_rate'];
+            $vipRate = (int) $entry['vip_rate'];
+
+            if ($minReferees < 0 || $minCommVnd < 0) {
+                return "Ngưỡng đạt hạng {$tierKey} không được âm.";
+            }
+
+            if ($orderRate < 0 || $orderRate > 40 || $vipRate < 0 || $vipRate > 40) {
+                return "Tỷ lệ hoa hồng của hạng {$tierKey} phải nằm trong khoảng 0%–40%.";
+            }
+
+            if ($prev !== null) {
+                if ($minReferees < $prev['min_referees'] || $minCommVnd < $prev['min_comm_vnd']) {
+                    return "Ngưỡng đạt hạng {$tierKey} phải lớn hơn hoặc bằng hạng trước đó.";
+                }
+                if ($orderRate < $prev['order_rate'] || $vipRate < $prev['vip_rate']) {
+                    return "Tỷ lệ hoa hồng hạng {$tierKey} phải lớn hơn hoặc bằng hạng trước đó.";
+                }
+            }
+
+            $prev = [
+                'min_referees' => $minReferees,
+                'min_comm_vnd' => $minCommVnd,
+                'order_rate' => $orderRate,
+                'vip_rate' => $vipRate,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<mixed, mixed>  $raw
+     * @return array<string, array<string, mixed>>
+     */
+    private function indexReferralTierInput(array $raw): array
+    {
+        $indexed = [];
+        foreach ($raw as $key => $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            if (is_string($key) && in_array($key, self::REFERRAL_TIER_ORDER, true)) {
+                $indexed[$key] = $entry;
+            } elseif (isset($entry['key']) && is_string($entry['key']) && in_array($entry['key'], self::REFERRAL_TIER_ORDER, true)) {
+                $indexed[$entry['key']] = $entry;
+            }
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * @return array<string, array{min_referees: int, min_comm_vnd: int, order_rate: int, vip_rate: int}>
+     */
+    private function normalizeReferralTierConfig(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return self::DEFAULT_REFERRAL_TIER_CONFIG;
+        }
+
+        $indexed = $this->indexReferralTierInput($raw);
+        $normalized = [];
+
+        foreach (self::REFERRAL_TIER_ORDER as $tierKey) {
+            $default = self::DEFAULT_REFERRAL_TIER_CONFIG[$tierKey];
+            $entry = $indexed[$tierKey] ?? $default;
+
+            $normalized[$tierKey] = [
+                'min_referees' => max(0, (int) ($entry['min_referees'] ?? $default['min_referees'])),
+                'min_comm_vnd' => max(0, (int) ($entry['min_comm_vnd'] ?? $default['min_comm_vnd'])),
+                'order_rate' => max(0, min(40, (int) ($entry['order_rate'] ?? $default['order_rate']))),
+                'vip_rate' => max(0, min(40, (int) ($entry['vip_rate'] ?? $default['vip_rate']))),
+            ];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function normalizeCheckinStreakRewards(mixed $raw): array
+    {
+        if (! is_array($raw) || count($raw) !== 7) {
+            return self::DEFAULT_CHECKIN_STREAK_REWARDS;
+        }
+
+        $rewards = [];
+        foreach (array_values($raw) as $idx => $amount) {
+            $default = self::DEFAULT_CHECKIN_STREAK_REWARDS[$idx] ?? 0;
+            $rewards[] = max(0, min(50000, is_numeric($amount) ? (int) $amount : $default));
+        }
+
+        return $rewards;
     }
 
     private static function sanitizeAssetUrl(mixed $raw): ?string
