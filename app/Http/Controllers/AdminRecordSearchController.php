@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\CashbackOrder;
 use App\Models\User;
+use App\Models\VipSubscription;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use Filament\Facades\Filament;
@@ -34,6 +36,7 @@ class AdminRecordSearchController extends Controller
         // escape character (same convention as WalletHistoryService) because
         // SQLite has no default LIKE escape character without ESCAPE clause.
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query);
+        $escapedUpper = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtoupper($query, 'UTF-8'));
 
         // Panel guard is canonical here: Filament::auth() resolves the
         // current panel's guard ('admin' for this panel).
@@ -64,10 +67,16 @@ class AdminRecordSearchController extends Controller
 
         if ($user->can('viewAny', User::class)) {
             $users = User::query()
-                ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q
-                    ->where(fn ($w) => $w
+                ->when(
+                    $isNumeric,
+                    fn ($q) => $q->where(fn ($w) => $w
+                        ->whereKey((int) $query)
+                        ->orWhere('referral_code', mb_strtoupper($query, 'UTF-8'))),
+                    fn ($q) => $q->where(fn ($w) => $w
                         ->whereRaw("email LIKE ? ESCAPE '!'", [$escaped.'%'])
-                        ->orWhereRaw("name LIKE ? ESCAPE '!'", [$escaped.'%'])))
+                        ->orWhereRaw("name LIKE ? ESCAPE '!'", [$escaped.'%'])
+                        ->orWhereRaw("referral_code LIKE ? ESCAPE '!'", [$escapedUpper.'%'])),
+                )
                 ->limit(5)
                 ->get();
 
@@ -76,7 +85,7 @@ class AdminRecordSearchController extends Controller
                     'type' => 'user',
                     'id' => $found->id,
                     'title' => $found->name,
-                    'subtitle' => $found->email,
+                    'subtitle' => $found->email ?: ($found->referral_code ? 'Mã GT: '.$found->referral_code : null),
                     'status' => $found->is_admin ? 'Quản trị viên' : null,
                     'url' => UserResource::getUrl('edit', ['record' => $found->id]),
                 ];
@@ -103,6 +112,37 @@ class AdminRecordSearchController extends Controller
                     'subtitle' => $subtitle,
                     'status' => $withdrawal->statusLabel(),
                     'url' => WithdrawalResource::getUrl('view', ['record' => $withdrawal->id]),
+                ];
+            }
+        }
+
+        if ($user->can('viewAny', VipSubscription::class)) {
+            $vipSubscriptions = VipSubscription::query()
+                ->with(['user:id,name', 'plan:id,name'])
+                ->when(
+                    $isNumeric,
+                    fn ($q) => $q->whereKey((int) $query),
+                    fn ($q) => $q->whereNotNull('transfer_code')
+                        ->whereRaw("transfer_code LIKE ? ESCAPE '!'", [$escapedUpper.'%']),
+                )
+                ->limit(5)
+                ->get();
+
+            foreach ($vipSubscriptions as $subscription) {
+                $amount = number_format((int) $subscription->paid_amount_vnd, 0, ',', '.').'đ';
+                $subtitle = implode(' · ', array_filter([
+                    $subscription->user?->name,
+                    $subscription->plan?->name,
+                    $amount,
+                ]));
+
+                $results[] = [
+                    'type' => 'vip_subscription',
+                    'id' => $subscription->id,
+                    'title' => $subscription->transfer_code ?: '#'.$subscription->id,
+                    'subtitle' => $subtitle !== '' ? $subtitle : null,
+                    'status' => $subscription->statusLabel(),
+                    'url' => VipSubscriptionResource::getUrl('view', ['record' => $subscription->id]),
                 ];
             }
         }

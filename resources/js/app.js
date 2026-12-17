@@ -1,6 +1,5 @@
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
-import { initGrowthFeatures, syncConverterShareCard } from './growth';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -412,27 +411,15 @@ const ajaxControllers = new Map();
 const dealsSnapshots = new Map();
 let dealsViewUrl = '';
 
-const catalogPaneMedia = window.matchMedia('(min-width: 1280px) and (min-height: 420px), (min-width: 640px) and (min-height: 420px) and (pointer: fine)');
-function sizeDealCatalog(root) {
-    const storefront = root.querySelector('.sp-storefront:has(> .sp-main > [data-deals-results])');
-    if (!storefront) return;
-    storefront.setAttribute('data-deals-catalog-pane', '');
-    const top = Math.ceil(storefront.getBoundingClientRect().top + window.scrollY);
-    storefront.style.setProperty('--deals-catalog-top', top + 'px');
-    const results = storefront.querySelector('[data-deals-results]');
-    if (root.hasAttribute('data-deals-root')) {
-        const sidebar = storefront.querySelector('.sp-sidebar');
-        if (sidebar) sidebar.tabIndex = catalogPaneMedia.matches ? 0 : -1;
-        results.tabIndex = 0;
-        results.setAttribute('role', 'region');
-        results.setAttribute('aria-label', 'Danh sách sản phẩm');
-    }
-}
 function enhanceDeals() {
     const root = document.querySelector('[data-deals-root]');
     if (!root) return;
     root.classList.add('sp-deals-enhanced');
-    sizeDealCatalog(root);
+    const results = root.querySelector('[data-deals-results]');
+    if (results) {
+        results.setAttribute('role', 'region');
+        results.setAttribute('aria-label', 'Danh sách sản phẩm');
+    }
     for (const img of root.querySelectorAll('.sp-card-img')) {
         if (img.complete && !img.naturalWidth) {
             img.hidden = true;
@@ -448,7 +435,7 @@ function rememberDeals() {
     const content = root?.querySelector('[data-ajax-content]');
     if (!content || !dealsViewUrl || content.querySelector('[data-deals-pending], [data-deals-more-loading], [data-deals-loading-more]') || content.getAttribute('aria-busy') === 'true') return;
     dealsSnapshots.delete(dealsViewUrl);
-    dealsSnapshots.set(dealsViewUrl, { html: content.innerHTML, scroll: window.scrollY, productScroll: content.querySelector('[data-deals-results]')?.scrollTop || 0 });
+    dealsSnapshots.set(dealsViewUrl, { html: content.innerHTML, scroll: window.scrollY });
     while (dealsSnapshots.size > 6) dealsSnapshots.delete(dealsSnapshots.keys().next().value);
 }
 
@@ -466,8 +453,6 @@ function restoreDeals(url) {
     updateFilterTabs(container, url);
     dealsViewUrl = url.href;
     enhanceDeals();
-    const results = content.querySelector('[data-deals-results]');
-    if (results) results.scrollTop = snapshot.productScroll || 0;
     window.scrollTo({ top: snapshot.scroll, behavior: 'instant' });
     return true;
 }
@@ -931,8 +916,8 @@ const pageRoutes = {
     '/wallet/withdraw': { title: 'Rút tiền về ngân hàng', type: 'wallet-withdraw' },
     '/profile': { title: 'Tài khoản', type: 'profile' },
     '/vip': { title: 'Gói thành viên VIP', type: 'vip' },
-    '/moi-ban': { title: 'Mời bạn bè nhận hoa hồng', type: 'referrals' },
-    '/nhiem-vu': { title: 'Điểm danh & Nhiệm vụ', type: 'growth' },
+    '/moi-ban': { title: 'Mời bạn bè', type: 'referrals' },
+    '/nhiem-vu': { title: 'Ưu đãi thành viên', type: 'growth' },
     '/login': { title: 'Đăng nhập', type: 'login' },
     '/register': { title: 'Tạo tài khoản', type: 'register' },
     '/forgot-password': { title: 'Quên mật khẩu?', type: 'forgot' },
@@ -1111,7 +1096,6 @@ function showPageSkeleton(main, target, label = '') {
         if (paste) paste.hidden = !navigator.clipboard?.readText;
     }
     main.replaceChildren(shell);
-    if (type === 'deals') sizeDealCatalog(shell.querySelector('.deals-page'));
     revealPageContent(main);
     if (type === 'converter') initCashbackGuide();
     main.setAttribute('aria-busy', 'true');
@@ -2259,7 +2243,14 @@ function initPageContent() {
     announceGoogleVerification();
     initProfileWorkspace();
     initAuthForms();
-    initGrowthFeatures(pageLifecycle.signal);
+    if (document.querySelector('[data-growth-page], [data-countdown-end]')) {
+        const signal = pageLifecycle.signal;
+        import('./growth')
+            .then(({ initGrowthFeatures }) => {
+                if (!signal.aborted) initGrowthFeatures(signal);
+            })
+            .catch(() => {});
+    }
     if (document.querySelector('[data-public-price-chart]')) {
         import('./price-history-chart')
             .then(({ initPublicPriceCharts }) => initPublicPriceCharts())
@@ -2292,7 +2283,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
     // Guests entering a protected area should see the login shell immediately,
     // not a private orders/wallet placeholder. Let Laravel preserve the intended URL.
     const guestProtected = document.querySelector('.site-header')?.dataset.authenticated === 'false'
-        && (/^\/(orders|wallet|profile|moi-ban|nhiem-vu)(\/|$)/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
+        && (/^\/(orders|wallet|profile|nhiem-vu)(\/|$)/.test(target.pathname) || target.pathname.startsWith('/quyen-rieng-tu/yeu-cau/'));
     // A full document boundary prevents previously loaded third-party analytics
     // or Telegram scripts from retaining access to credential entry fields.
     const shellTarget = guestProtected ? new URL('/login', location.origin) : target;
@@ -2643,7 +2634,8 @@ function initConverter() {
     const error = field('errorBox');
     const status = field('converter-status');
     const output = field('outputUrl');
-    const thumb = field('resultProductImage');
+    const thumbLink = field('resultThumbLink');
+    let thumb = field('resultProductImage');
     const placeholder = field('resultProductFallback');
     const subInputs = Array.from(form.querySelectorAll('[name^="sub_ids"]'));
     const hosts = form.dataset.shopeeHosts?.split(',') || ['shopee.vn'];
@@ -2930,8 +2922,27 @@ function initConverter() {
         });
     });
 
+    function bindThumbError(img) {
+        img.addEventListener('error', () => {
+            showThumbnail(false);
+            showMetadataNotice(field('resultProductPrice').textContent !== 'Chưa có dữ liệu', false);
+        });
+    }
+
+    function ensureThumb() {
+        if (thumb && thumb.isConnected) return thumb;
+        thumb = document.createElement('img');
+        thumb.id = 'resultProductImage';
+        thumb.width = 104;
+        thumb.height = 104;
+        thumb.decoding = 'async';
+        bindThumbError(thumb);
+        thumbLink?.prepend(thumb);
+        return thumb;
+    }
+
     function showThumbnail(show) {
-        thumb.classList.toggle('hidden', !show);
+        if (thumb) thumb.classList.toggle('hidden', !show);
         placeholder.classList.toggle('hidden', show);
         placeholder.classList.toggle('flex', !show);
     }
@@ -3009,13 +3020,21 @@ function initConverter() {
             data.product_sales > 0 ? 'Đã bán ' + numberFormat.format(data.product_sales) : '',
         ].filter(Boolean);
         text('resultRatingSales', metrics.join(' · '), metrics.length > 0);
-        showThumbnail(Boolean(data.product_image));
+        if (data.product_image) {
+            const img = ensureThumb();
+            img.alt = title;
+            img.src = data.product_image;
+            showThumbnail(true);
+        } else {
+            if (thumb) {
+                thumb.remove();
+                thumb = null;
+            }
+            showThumbnail(false);
+        }
         showMetadataNotice(hasPrice, Boolean(data.product_image));
-        if (data.product_image) thumb.src = data.product_image;
-        else thumb.removeAttribute('src');
 
         result.classList.remove('hidden');
-        syncConverterShareCard(data);
         resetHistoryPanel(data.item_id || '', true);
         reveal(result);
         status.textContent = 'Link hoàn tiền đã sẵn sàng.';
@@ -3122,11 +3141,10 @@ function initConverter() {
     updateSubPreview();
     affiliate?.addEventListener('input', changed);
 
-    thumb.addEventListener('error', () => {
-        showThumbnail(false);
-        showMetadataNotice(field('resultProductPrice').textContent !== 'Chưa có dữ liệu', false);
-    });
-    if (thumb.hasAttribute('src') && thumb.complete && !thumb.naturalWidth) showThumbnail(false);
+    if (thumb) {
+        bindThumbError(thumb);
+        if (thumb.hasAttribute('src') && thumb.complete && !thumb.naturalWidth) showThumbnail(false);
+    }
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         convert();
@@ -4174,14 +4192,13 @@ function initDealsWorkspace() {
         const link = container.querySelector('[data-deals-auto]:not([data-deals-retry])');
         const pager = link?.closest('[data-ajax-pagination]');
         if (!supportsAutoPagination || !pager || moreRequest || ajaxControllers.has('deals')) return;
-        const root = catalogPaneMedia.matches ? pager.closest('[data-deals-catalog-pane] [data-deals-results]') : null;
         const observer = new IntersectionObserver(entries => {
             if (autoPagination !== observer || moreRequest || ajaxControllers.has('deals')) return;
             if (entries.some(entry => entry.isIntersecting) && link.isConnected) {
                 observer.disconnect();
                 loadMore(link);
             }
-        }, { root, rootMargin: '0px 0px 400px 0px' });
+        }, { root: null, rootMargin: '0px 0px 400px 0px' });
         autoPagination = observer;
         observer.observe(pager);
     }
@@ -4224,6 +4241,9 @@ function initDealsWorkspace() {
         historyRequest?.abort();
         historyRequest = null;
         activePreview = null;
+        panel('image')?.remove();
+        const placeholderEl = panel('placeholder');
+        if (placeholderEl) placeholderEl.hidden = false;
         const copyStatus = panel('copy-status');
         if (copyStatus) { copyStatus.hidden = true; copyStatus.textContent = ''; }
         const target = previewTrigger;
@@ -4237,9 +4257,6 @@ function initDealsWorkspace() {
         if (desktop.matches && disclosure) disclosure.open = true;
     };
     desktop.addEventListener('change', onResize);
-    const resizeCatalog = () => { sizeDealCatalog(container); observeMore(); };
-    window.addEventListener('resize', resizeCatalog, { passive: true, signal: pageLifecycle.signal });
-    catalogPaneMedia.addEventListener('change', resizeCatalog, { signal: pageLifecycle.signal });
     function cancelMore() {
         autoPagination?.disconnect();
         autoPagination = null;
@@ -4356,11 +4373,29 @@ function initDealsWorkspace() {
         panel('metrics').textContent = [Number(activePreview.rating) > 0 ? '★ ' + activePreview.rating : '', activePreview.sales ? 'Đã bán ' + activePreview.sales : ''].filter(Boolean).join(' · ');
         panel('commission').hidden = !activePreview.commission;
         panel('commission').textContent = activePreview.commission ? 'Hoa hồng gốc: ' + activePreview.commission : '';
-        const image = panel('image');
-        image.hidden = !activePreview.image;
-        panel('placeholder').hidden = Boolean(activePreview.image);
-        if (activePreview.image) image.src = activePreview.image; else image.removeAttribute('src');
-        image.onerror = () => { image.hidden = true; panel('placeholder').hidden = false; };
+        const media = panel('media');
+        let image = panel('image');
+        if (activePreview.image && media) {
+            if (!image) {
+                image = document.createElement('img');
+                image.setAttribute('data-preview-image', '');
+                image.width = 136;
+                image.height = 136;
+                image.decoding = 'async';
+                image.addEventListener('error', () => {
+                    image.remove();
+                    panel('placeholder').hidden = false;
+                });
+                media.prepend(image);
+            }
+            image.alt = activePreview.name || 'Ảnh sản phẩm Shopee';
+            image.src = activePreview.image;
+            image.hidden = false;
+            panel('placeholder').hidden = true;
+        } else {
+            image?.remove();
+            panel('placeholder').hidden = false;
+        }
         const publicPrice = panel('public-price');
         if (publicPrice) {
             publicPrice.hidden = !activePreview.publicPrice;

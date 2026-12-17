@@ -89,12 +89,6 @@ class OperationsDashboard extends Dashboard
             $series[] = ['date' => $day->format('d/m'), 'amount' => (int) ($daily[$day->toDateString()] ?? 0)];
         }
 
-        $finance = CashbackOrder::query()
-            ->where('payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
-            ->whereRaw('COALESCE(ordered_at, created_at) >= ?', [$start])
-            ->whereRaw('COALESCE(ordered_at, created_at) < ?', [$end])
-            ->selectRaw('COALESCE(SUM(net_commission_vnd), 0) AS commission, COALESCE(SUM(cashback_amount_vnd), 0) AS cashback')
-            ->first();
         $settings = AppSetting::current();
         $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
         $withdrawals = Withdrawal::query()
@@ -109,16 +103,25 @@ class OperationsDashboard extends Dashboard
         $flaggedReferralsCount = $badges->flaggedReferralsCount();
         $pendingVipCount = $badges->pendingVipSubscriptionsCount();
 
-        $profitReport = app(ExecutiveProfitService::class)->report($start, $today);
-        $pnl = $profitReport['pnl'];
+        $profitService = app(ExecutiveProfitService::class);
+        $pnlResult = method_exists($profitService, 'pnlSummary')
+            ? $profitService->pnlSummary($start, $today)
+            : $profitService->report($start, $today);
+        $pnl = is_array($pnlResult['pnl'] ?? null) ? $pnlResult['pnl'] : $pnlResult;
         $executiveProfitUrl = ProfitDashboardPage::getUrl();
+        $vipEnabled = $settings->isVipEnabled();
+        $referralEnabled = $settings->isReferralEnabled();
+        $showMonetizationStrip = $vipEnabled
+            || $referralEnabled
+            || $flaggedReferralsCount > 0
+            || $pendingVipCount > 0;
 
         return [
             'range' => (string) $days,
             'series' => $series,
             'maxAmount' => max(1, max(array_column($series, 'amount'))),
             'credited' => array_sum(array_column($series, 'amount')),
-            'margin' => (int) $finance->commission - (int) $finance->cashback,
+            'margin' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
             'pendingUrl' => $pendingUrl,
             'withdrawals' => $withdrawals,
             'withdrawalUrls' => $withdrawals->mapWithKeys(fn (Withdrawal $withdrawal): array => [
@@ -139,9 +142,12 @@ class OperationsDashboard extends Dashboard
             'shopeeApiReady' => $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured(),
             'shopeeUrl' => ManageSettings::getUrl(['section' => 'shopee']),
             'executiveProfitUrl' => $executiveProfitUrl,
-            'executiveNetProfit' => (int) $pnl['net_platform_profit_vnd'],
-            'executiveNetMargin' => (float) $pnl['net_margin_percent'],
-            'executiveMarginAlert' => (bool) $pnl['margin_alert'],
+            'executiveNetProfit' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
+            'executiveNetMargin' => (float) ($pnl['net_margin_percent'] ?? 0.0),
+            'executiveMarginAlert' => (bool) ($pnl['margin_alert'] ?? false),
+            'vipEnabled' => $vipEnabled,
+            'referralEnabled' => $referralEnabled,
+            'showMonetizationStrip' => $showMonetizationStrip,
             'flaggedReferralsCount' => $flaggedReferralsCount,
             'flaggedReferralsUrl' => $this->resolvePeerResourceUrl(
                 ReferralResource::class,

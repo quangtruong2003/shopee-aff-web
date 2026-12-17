@@ -35,11 +35,11 @@ class ExecutiveProfit extends Page
 
     protected string $view = 'filament.pages.executive-profit';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Giới thiệu & VIP';
+    protected static string|UnitEnum|null $navigationGroup = 'Tài chính & Thành viên';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBarSquare;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Lợi nhuận & Tăng trưởng';
 
@@ -72,13 +72,13 @@ class ExecutiveProfit extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Báo cáo lãi lỗ ròng (P&L), biên lợi nhuận nền tảng, dư nợ ví, ngân sách khuyến mãi, phễu chuyển đổi 8 bước và bảng xếp hạng CTV sinh lời.';
+        return 'Báo cáo lãi lỗ ròng (P&L), biên lợi nhuận nền tảng, dư nợ ví, ngân sách khuyến mãi, phễu hoàn tiền cốt lõi, phễu giới thiệu và bảng xếp hạng CTV sinh lời.';
     }
 
     public function getBreadcrumbs(): array
     {
         return [
-            'Giới thiệu & VIP',
+            'Tài chính & Thành viên',
             $this->getTitle(),
         ];
     }
@@ -244,6 +244,9 @@ class ExecutiveProfit extends Page
             $referrerEditUrls[$row['user_id']] = UserResource::getUrl('edit', ['record' => $row['user_id']]);
         }
 
+        $rawCoreFunnel = $report['core_funnel'] ?? ($report['funnel']['core_funnel'] ?? null);
+        $rawReferralFunnel = $report['referral_funnel'] ?? ($report['funnel']['referral_funnel'] ?? null);
+
         return [
             'presets' => self::PRESETS,
             'report' => $report,
@@ -252,6 +255,8 @@ class ExecutiveProfit extends Page
             'topReferrers' => $report['top_referrers'],
             'referrerEditUrls' => $referrerEditUrls,
             'funnel' => $report['funnel'],
+            'coreFunnelSteps' => $this->extractFunnelSteps($rawCoreFunnel),
+            'referralFunnelSteps' => $this->extractFunnelSteps($rawReferralFunnel),
             'dailySeries' => $report['daily_series'],
             'chart' => $chart,
             'hasChartActivity' => $hasChartActivity,
@@ -269,6 +274,42 @@ class ExecutiveProfit extends Page
                 ['filters' => ['status' => ['value' => VipSubscription::STATUS_PENDING_PAYMENT]]],
             ),
         ];
+    }
+
+    /**
+     * @return list<array{key: string, label: string, count: int, conversion_rate_percent: ?float}>
+     */
+    private function extractFunnelSteps(mixed $funnelData): array
+    {
+        if (! is_array($funnelData)) {
+            return [];
+        }
+
+        $rawSteps = is_array($funnelData['steps'] ?? null) ? $funnelData['steps'] : $funnelData;
+        if (! array_is_list($rawSteps)) {
+            return [];
+        }
+
+        $steps = [];
+        foreach ($rawSteps as $step) {
+            if (! is_array($step) || ! isset($step['label'])) {
+                continue;
+            }
+
+            $rawRate = $step['conversion_rate_percent'] ?? null;
+            $rate = is_numeric($rawRate)
+                ? round(max(0.0, min(100.0, (float) $rawRate)), 1)
+                : null;
+
+            $steps[] = [
+                'key' => (string) ($step['key'] ?? ''),
+                'label' => (string) $step['label'],
+                'count' => max(0, (int) ($step['count'] ?? 0)),
+                'conversion_rate_percent' => $rate,
+            ];
+        }
+
+        return $steps;
     }
 
     /**
@@ -557,7 +598,13 @@ class ExecutiveProfit extends Page
                 'frozen_referrers_count' => 0,
             ],
             'top_referrers' => [],
-            'funnel' => ['steps' => []],
+            'funnel' => [
+                'steps' => [],
+                'core_funnel' => ['steps' => []],
+                'referral_funnel' => ['steps' => []],
+            ],
+            'core_funnel' => ['steps' => []],
+            'referral_funnel' => ['steps' => []],
             'daily_series' => $series,
         ];
     }

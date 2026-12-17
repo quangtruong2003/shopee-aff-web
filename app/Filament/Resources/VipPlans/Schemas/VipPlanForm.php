@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VipPlans\Schemas;
 
+use App\Models\AppSetting;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -9,6 +10,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 class VipPlanForm
@@ -68,6 +70,7 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->live(onBlur: true)
                             ->suffix('đ')
                             ->required(),
 
@@ -76,12 +79,17 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->nullable()
+                            ->gt('price_vnd')
+                            ->validationMessages([
+                                'gt' => 'Giá gốc gạch ngang phải lớn hơn giá bán hiện tại.',
+                            ])
                             ->suffix('đ')
-                            ->helperText('Để trống nếu không hiển thị giá gạch ngang.'),
+                            ->helperText('Chỉ nhập khi có giá gốc cao hơn giá bán hiện tại; để trống nếu không hiển thị giá gạch ngang.'),
                     ]),
 
                 Section::make('Quyền lợi hoàn tiền & Rút tiền')
-                    ->description('Mức tăng thưởng hoàn tiền vẫn chịu ràng buộc bởi Guardrail biên lợi nhuận tối thiểu trong Cài đặt.')
+                    ->description('Mức tăng thưởng hoàn tiền luôn bị giới hạn bởi trần thưởng cộng thêm tối đa cho người mua và biên lợi nhuận tối thiểu trong Cài đặt.')
                     ->columns(3)
                     ->schema([
                         TextInput::make('cashback_boost_percent')
@@ -89,10 +97,30 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
-                            ->maxValue(50)
+                            ->maxValue(30)
                             ->default(5)
+                            ->live(onBlur: true)
                             ->suffix('%')
-                            ->required(),
+                            ->required()
+                            ->helperText(function (Get $get): HtmlString|string {
+                                $settings = AppSetting::current();
+                                $maxBoost = $settings->effectiveMaxBuyerBoostPercent();
+                                $baseRate = (int) $settings->default_cashback_rate;
+                                $minMargin = $settings->effectiveMinPlatformMarginPercent();
+                                $remainingRoom = max(0, 100 - $minMargin - $baseRate);
+                                $effectiveLimit = min($maxBoost, $remainingRoom);
+                                $value = is_numeric($get('cashback_boost_percent')) ? (int) $get('cashback_boost_percent') : 0;
+
+                                if ($value > $maxBoost) {
+                                    return new HtmlString(
+                                        '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
+                                        ."Cảnh báo: Mức +{$value}% vượt trần cộng thêm tối đa cho người mua ({$maxBoost}%). Khi tính thưởng thực tế, hệ thống sẽ tự động giới hạn còn tối đa +{$effectiveLimit}%."
+                                        .'</span>'
+                                    );
+                                }
+
+                                return "Trần cộng thêm hiện tại là +{$maxBoost}% trên hoa hồng ròng (dư địa an toàn sau hoàn gốc {$baseRate}% và biên lợi nhuận tối thiểu {$minMargin}% là +{$remainingRoom}%).";
+                            }),
 
                         TextInput::make('monthly_boost_cap_vnd')
                             ->label('Trần thưởng thêm / tháng')
@@ -113,13 +141,26 @@ class VipPlanForm
 
                         Toggle::make('zero_withdrawal_fee')
                             ->label('Miễn phí rút tiền (0đ)')
-                            ->default(true)
-                            ->inline(false),
+                            ->default(fn (): bool => (int) AppSetting::current()->withdrawal_fee_vnd > 0)
+                            ->inline(false)
+                            ->helperText(function (): HtmlString|string {
+                                $fee = (int) AppSetting::current()->withdrawal_fee_vnd;
+                                if ($fee === 0) {
+                                    return new HtmlString(
+                                        '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
+                                        .'Cảnh báo: Phí rút tiền mặc định toàn hệ thống hiện đang là 0đ (đã miễn phí cho mọi thành viên). Không nên bật để bán quyền lợi "Miễn phí rút tiền 0đ".'
+                                        .'</span>'
+                                    );
+                                }
+
+                                return 'Phí rút tiền mặc định hiện tại là '.number_format($fee, 0, ',', '.').'đ/lệnh — bật tùy chọn này để miễn phí rút cho thành viên VIP.';
+                            }),
 
                         Toggle::make('priority_withdrawal')
                             ->label('Ưu tiên duyệt lệnh rút')
                             ->default(false)
-                            ->inline(false),
+                            ->inline(false)
+                            ->helperText('Gắn nhãn "VIP ưu tiên" trên danh sách lệnh rút tiền của quản trị viên.'),
 
                         Toggle::make('is_popular')
                             ->label('Đánh dấu gói phổ biến')
@@ -141,19 +182,19 @@ class VipPlanForm
                             ->required(),
                     ]),
 
-                Section::make('Danh sách quyền lợi hiển thị')
-                    ->description('Hiển thị dạng gạch đầu dòng trên thẻ giá gói VIP cho thành viên.')
+                Section::make('Ghi chú bổ sung tùy chọn')
+                    ->description('Các thông số chính (+% hoàn tiền, trần thưởng/tháng, hạn mức rút lần đầu, ưu tiên duyệt rút) được tự động hiển thị từ cấu hình phía trên. Không nhập lại tại đây để tránh trùng lặp trên trang VIP.')
                     ->schema([
                         Repeater::make('perks_json')
-                            ->label('Quyền lợi chi tiết')
+                            ->label('Ghi chú bổ sung tùy chọn (không lặp lại thông số cấu hình phía trên)')
                             ->simple(
                                 TextInput::make('perk')
-                                    ->label('Nội dung quyền lợi')
-                                    ->placeholder('Ví dụ: Cộng thêm +8% tỷ lệ hoàn tiền trên mọi đơn hàng hợp lệ')
+                                    ->label('Nội dung ghi chú bổ sung')
+                                    ->placeholder('Ví dụ: Hỗ trợ đối soát đơn hàng nhanh qua kênh CSKH riêng')
                                     ->required()
                                     ->maxLength(220),
                             )
-                            ->addActionLabel('Thêm quyền lợi')
+                            ->addActionLabel('Thêm ghi chú bổ sung')
                             ->defaultItems(0)
                             ->reorderable()
                             ->columnSpanFull(),

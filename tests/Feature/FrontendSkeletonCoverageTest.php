@@ -110,12 +110,13 @@ class FrontendSkeletonCoverageTest extends TestCase
             'wallet-withdrawal-detail',
             'wallet-transaction-detail',
             'profile',
-            'referrals',
             'growth',
         ];
 
         $guestHtml = (string) $this->get(route('converter.index'))->assertOk()->getContent();
         $guestVariants = $this->extractRenderedVariants($guestHtml);
+
+        $this->assertContains('referrals', $guestVariants, 'Guest home page should include public /moi-ban skeleton variant.');
 
         foreach ($privateVariants as $variant) {
             $this->assertNotContains(
@@ -165,7 +166,7 @@ class FrontendSkeletonCoverageTest extends TestCase
         $this->assertStringContainsString('const PAGE_SKELETON_DELAY_MS = 0;', $appJs);
         $this->assertStringContainsString('const SKELETON_MIN_SHOW_MS = 180;', $appJs);
         $this->assertStringContainsString('const SKELETON_FADE_MS = 150;', $appJs);
-        $this->assertStringContainsString('/^\/(orders|wallet|profile|moi-ban|nhiem-vu)(\/|$)/', $appJs);
+        $this->assertStringContainsString('/^\/(orders|wallet|profile|nhiem-vu)(\/|$)/', $appJs);
     }
 
     /**

@@ -1164,6 +1164,134 @@
     }
 }
 
+/* 3-Pillar Honesty Strip & Cashflow Transparency (Stone Finance) */
+.sp-trust-strip,
+.sp-cashflow-card {
+    width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+}
+.sp-trust-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.sp-trust-item {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+}
+.sp-trust-item:last-child { border-bottom: 0; }
+.sp-trust-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--muted);
+    color: var(--foreground);
+}
+.sp-trust-icon .ui-icon { width: 16px; height: 16px; }
+.sp-trust-body { min-width: 0; }
+.sp-trust-body h3 {
+    color: var(--sp-ink);
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.4;
+    text-wrap: balance;
+}
+.sp-trust-body p {
+    margin-top: 4px;
+    color: var(--sp-muted);
+    font-size: .8125rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+}
+
+.sp-cashflow-card {
+    display: grid;
+    gap: 16px;
+    padding: clamp(16px, 2.5vw, 22px);
+}
+.sp-cashflow-head { display: grid; gap: 6px; }
+.sp-cashflow-intro {
+    max-width: 65ch;
+    color: var(--sp-muted);
+    font-size: .84rem;
+    line-height: 1.6;
+}
+.sp-cashflow-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.sp-cashflow-step {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--background);
+}
+.sp-cashflow-step--payout {
+    border-color: #b8d8c7;
+    background: #f4faf6;
+}
+.sp-cashflow-label {
+    color: var(--sp-muted);
+    font-size: .75rem;
+    font-weight: 600;
+}
+.sp-cashflow-figure {
+    color: var(--sp-ink);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    line-height: 1.3;
+}
+.sp-cashflow-step--payout .sp-cashflow-figure { color: var(--success); }
+.sp-cashflow-step p {
+    color: var(--sp-muted);
+    font-size: .8rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+}
+.sp-cashflow-footnote {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    color: var(--sp-muted);
+    font-size: .75rem;
+    line-height: 1.55;
+}
+
+@media (min-width: 720px) {
+    .sp-trust-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .sp-trust-item {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        padding: 16px 18px;
+        border-bottom: 0;
+        border-inline-end: 1px solid var(--border);
+    }
+    .sp-trust-item:last-child { border-inline-end: 0; }
+    .sp-cashflow-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .sp-input-shell,
     .sp-tool-btn,

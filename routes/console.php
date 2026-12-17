@@ -30,3 +30,4 @@ Schedule::call(fn () => app(SeoProductCandidates::class)->prune())->name('seo-ca
 Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('internal-analytics-rollup')->dailyAt('03:15')->withoutOverlapping(30);
 
 Schedule::command('referrals:release-matured')->hourly()->withoutOverlapping();
+Schedule::command('vip:expire-stale')->hourly()->withoutOverlapping();

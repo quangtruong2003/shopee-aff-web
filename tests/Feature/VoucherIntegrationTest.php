@@ -118,7 +118,8 @@ class VoucherIntegrationTest extends TestCase
             ->assertOk()->assertSee('LEGACY10')->assertSee('src="https://cf.shopee.vn/file/shopee-campaign"', false)
             ->assertSee('<h2 class="voucher-ticket-title">Giảm 10.000đ</h2>', false)
             ->assertSee('Đơn tối thiểu 50.000đ')
-            ->assertSee('Chưa rõ giờ');
+            ->assertSee('HSD '.now('Asia/Ho_Chi_Minh')->addDay()->format('d/m/Y'))
+            ->assertDontSee('Chưa rõ giờ');
         $this->travelTo(now('Asia/Ho_Chi_Minh')->addDay()->startOfDay());
         $this->get(route('vouchers.index', ['status' => 'unknown']))->assertOk()->assertSee('LEGACY10');
         Http::assertSentCount(4);
@@ -269,5 +270,40 @@ class VoucherIntegrationTest extends TestCase
         $this->artisan('vouchers:sync')
             ->expectsOutputToContain('accesstrade [http_401]:')
             ->assertFailed();
+    }
+
+    public function test_vouchers_page_strips_zero_cap_and_zero_minimum_clauses_and_marks_outbound_links_sponsored(): void
+    {
+        $this->freezeTime();
+        config(['vouchers.accesstrade_token' => 'fixture', 'vouchers.addlivetag_enabled' => false]);
+
+        VoucherFeed::create([
+            'source' => 'accesstrade',
+            'synced_at' => now(),
+            'items' => [
+                [
+                    'id' => 'zero-clause-no-code',
+                    'title' => 'Giảm 15% tối đa 0 VNĐ cho đơn tối thiểu 0 VNĐ',
+                    'code' => null,
+                    'description' => 'Không cần nhập mã - tối đa 0 VNĐ - đơn tối thiểu 0 VNĐ',
+                    'starts_at' => now()->subHour()->timestamp,
+                    'ends_at' => now()->addDay()->timestamp,
+                    'discount_value' => 0,
+                    'source' => 'accesstrade',
+                    'percentage_used' => 10,
+                ],
+            ],
+        ]);
+
+        $response = $this->get(route('vouchers.index'))
+            ->assertOk()
+            ->assertHeaderMissing('X-Powered-By')
+            ->assertSee('Giảm 15%')
+            ->assertDontSee('tối đa 0 VNĐ')
+            ->assertDontSee('tối thiểu 0 VNĐ')
+            ->assertDontSee('Chưa rõ giờ')
+            ->assertSee('rel="noopener noreferrer nofollow sponsored"', false);
+
+        $this->assertStringNotContainsString('tối đa 0', (string) $response->getContent());
     }
 }

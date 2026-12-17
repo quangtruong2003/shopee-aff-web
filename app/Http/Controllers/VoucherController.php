@@ -35,7 +35,7 @@ class VoucherController extends Controller
         $category = $landing['category'] ?? $query['category'] ?? 'all';
         $categories = ['all' => 'Tất cả', 'platform' => 'Shopee', 'vip' => 'ShopeeVIP', 'shop' => 'Shop', 'shipping' => 'Freeship', 'service' => 'Dịch vụ', 'scan' => 'Scan & Pay', 'other' => 'Khác'];
         $snapshot = app(VoucherCatalog::class)->snapshot($sync);
-        $items = $snapshot['items'];
+        $items = $snapshot['items']->map(fn (array $item): array => $this->sanitizeVoucherItem($item));
         $sources = $snapshot['sources'];
 
         $items = $items->filter(function (array $item) use ($search, $type): bool {
@@ -103,5 +103,45 @@ class VoucherController extends Controller
         }
 
         return $needle !== '' && str_contains($haystack, $needle);
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function sanitizeVoucherItem(array $item): array
+    {
+        foreach (['title', 'coupon_description', 'description'] as $field) {
+            if (! isset($item[$field]) || ! is_string($item[$field])) {
+                continue;
+            }
+
+            $original = trim($item[$field]);
+            $cleaned = $this->stripZeroVoucherClauses($original);
+
+            if ($field === 'title') {
+                $item[$field] = $cleaned !== '' ? $cleaned : $original;
+            } else {
+                $item[$field] = $cleaned;
+            }
+        }
+
+        return $item;
+    }
+
+    private function stripZeroVoucherClauses(string $text): string
+    {
+        if ($text === '') {
+            return '';
+        }
+
+        $zeroNum = '(?<!\d)0(?:[.,]0+)?(?:\s*(?:vnđ|vnd|đồng|₫|đ|k|triệu))?(?!\p{L}|\d|[.,]\d)';
+        $cleaned = (string) preg_replace('/\s*\(\s*tối\s+đa\s+'.$zeroNum.'\s*\)/iu', '', $text);
+        $cleaned = (string) preg_replace('/\s*[-–—,:·]?\s*tối\s+đa\s*[: ]*\s*'.$zeroNum.'/iu', '', $cleaned);
+        $cleaned = (string) preg_replace('/\s*[-–—,:·]?\s*(?:cho\s+|áp\s+dụng\s+cho\s+)?đơn(?:\s+hàng)?\s+(?:tối\s+thiểu|từ)\s*[: ]*\s*'.$zeroNum.'/iu', '', $cleaned);
+        $cleaned = (string) preg_replace('/\s*·\s*(?:·\s*)+/u', ' · ', $cleaned);
+        $cleaned = (string) preg_replace('/\s{2,}/u', ' ', $cleaned);
+
+        return trim($cleaned, " \t\n\r\0\x0B-–—,·:");
     }
 }

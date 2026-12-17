@@ -421,16 +421,16 @@ class PromoFlashService
             ];
         }
 
+        $referenceTime = $order->ordered_at ?? $order->created_at ?? now();
         $currentMonth = now(self::TIMEZONE)->format('Y-m');
 
-        // 1) Active VIP Subscription (reset monthly boost usage counter on month rollover)
+        // 1) VIP Subscription active at ordered_at (reset monthly boost counter on month rollover)
         $vipSub = null;
         $vipBoostPercent = 0;
         $vipRemainingCap = 0;
 
         if ($settings->isVipEnabled()) {
-            /** @var VipSubscription|null $candidateVip */
-            $candidateVip = $user->activeVipSubscription()->first();
+            $candidateVip = $this->findEligibleVipSubscription($user, $referenceTime);
             if ($candidateVip !== null) {
                 if ($candidateVip->boost_month_key !== $currentMonth) {
                     $candidateVip->boost_month_key = $currentMonth;
@@ -449,13 +449,13 @@ class PromoFlashService
             }
         }
 
-        // 2) Best live Flash Campaign with capacity & matching order amount/category
+        // 2) Best Flash Campaign active at ordered_at with capacity & matching order amount/category
         $flash = null;
         $flashBoostPercent = 0;
         $flashEffectiveCap = null;
 
         if ($settings->isFlashDealsEnabled()) {
-            $candidateFlash = $this->findBestMatchingFlashCampaign($order);
+            $candidateFlash = $this->findBestMatchingFlashCampaign($order, $referenceTime);
             if ($candidateFlash !== null && (int) $candidateFlash->boost_percent > 0) {
                 $flashCap = $this->computeFlashEffectiveCap($candidateFlash);
                 if ($flashCap === null || $flashCap > 0) {
@@ -466,8 +466,8 @@ class PromoFlashService
             }
         }
 
-        // 3) Highest active usable UserBoostTicket (prefer ticket already reserved for this order)
-        $ticket = $this->findEligibleBoostTicket($user, $order);
+        // 3) Highest UserBoostTicket valid at ordered_at (prefer ticket already reserved for this order)
+        $ticket = $this->findEligibleBoostTicket($user, $order, $referenceTime);
         $ticketBoostPercent = $ticket !== null ? max(0, (int) $ticket->boost_percent) : 0;
         $ticketCap = $ticket !== null && (int) $ticket->max_bonus_vnd > 0 ? (int) $ticket->max_bonus_vnd : null;
 
@@ -544,19 +544,57 @@ class PromoFlashService
     }
 
     /**
+     * Locates the best VIP subscription that was active at $referenceTime
+     * (including rows that later transitioned to `expired` before delayed order settlement).
+     */
+    public function findEligibleVipSubscription(
+        User $user,
+        CarbonInterface $referenceTime,
+    ): ?VipSubscription {
+        return VipSubscription::query()
+            ->where('user_id', $user->id)
+            ->whereIn('status', [VipSubscription::STATUS_ACTIVE, VipSubscription::STATUS_EXPIRED])
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', $referenceTime);
+            })
+            ->where(static function ($query) use ($referenceTime): void {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', $referenceTime);
+            })
+            ->orderByDesc('cashback_boost_percent_snapshot')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
      * Locates the best matching FlashCampaign with remaining capacity for an order.
-     * When $referenceTime is given (e.g. delayed settlement unlock), matches campaigns active at that timestamp.
+     * When $referenceTime is given (e.g. ordered_at), matches campaigns active at that timestamp.
      */
     public function findBestMatchingFlashCampaign(
         CashbackOrder $order,
         ?CarbonInterface $referenceTime = null,
     ): ?FlashCampaign {
-        $at = $referenceTime ?? now();
+        return $this->findFlashCampaignForOrderAt(
+            $order,
+            $referenceTime ?? $order->ordered_at ?? $order->created_at ?? now(),
+            requireCapacity: true,
+        );
+    }
 
+    /**
+     * Matches a FlashCampaign active at $referenceTime for an order.
+     * When $requireCapacity is false (e.g. clawback restoration), matches even exhausted campaigns.
+     */
+    public function findFlashCampaignForOrderAt(
+        CashbackOrder $order,
+        CarbonInterface $referenceTime,
+        bool $requireCapacity = true,
+    ): ?FlashCampaign {
         $campaigns = FlashCampaign::query()
-            ->where('is_active', true)
-            ->where('starts_at', '<=', $at)
-            ->where('ends_at', '>', $at)
+            ->when($requireCapacity, static fn ($query) => $query->where('is_active', true))
+            ->when(! $requireCapacity, static fn ($query) => $query->where('claimed_count', '>', 0))
+            ->where('starts_at', '<=', $referenceTime)
+            ->where('ends_at', '>=', $referenceTime)
             ->orderByDesc('boost_percent')
             ->orderBy('ends_at')
             ->orderBy('id')
@@ -570,7 +608,7 @@ class PromoFlashService
         $orderCategory = $this->resolveOrderCategory($order);
 
         foreach ($campaigns as $campaign) {
-            if (! $campaign->hasCapacity()) {
+            if ($requireCapacity && ! $campaign->hasCapacity()) {
                 continue;
             }
 
@@ -589,13 +627,24 @@ class PromoFlashService
         return null;
     }
 
-    private function findEligibleBoostTicket(User $user, CashbackOrder $order): ?UserBoostTicket
-    {
+    private function findEligibleBoostTicket(
+        User $user,
+        CashbackOrder $order,
+        ?CarbonInterface $referenceTime = null,
+    ): ?UserBoostTicket {
+        $at = $referenceTime ?? $order->ordered_at ?? $order->created_at ?? now();
+
         if ($order->exists) {
             $reserved = UserBoostTicket::query()
                 ->where('user_id', $user->id)
                 ->where('used_on_order_id', $order->id)
                 ->where('status', UserBoostTicket::STATUS_ACTIVE)
+                ->where(static function ($query) use ($at): void {
+                    $query->whereNull('created_at')->orWhere('created_at', '<=', $at);
+                })
+                ->where(static function ($query) use ($at): void {
+                    $query->whereNull('expires_at')->orWhere('expires_at', '>=', $at);
+                })
                 ->first();
 
             if ($reserved !== null) {
@@ -605,8 +654,14 @@ class PromoFlashService
 
         return UserBoostTicket::query()
             ->where('user_id', $user->id)
-            ->usable()
+            ->where('status', UserBoostTicket::STATUS_ACTIVE)
             ->whereNull('used_on_order_id')
+            ->where(static function ($query) use ($at): void {
+                $query->whereNull('created_at')->orWhere('created_at', '<=', $at);
+            })
+            ->where(static function ($query) use ($at): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>=', $at);
+            })
             ->orderByDesc('boost_percent')
             ->orderBy('expires_at')
             ->orderBy('id')

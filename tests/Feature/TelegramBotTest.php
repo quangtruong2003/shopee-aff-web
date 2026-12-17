@@ -1142,4 +1142,21 @@ class TelegramBotTest extends TestCase
         $this->assertSame(0, $member->fresh()->pending_balance);
         $this->assertDatabaseCount('cashback_orders', 0);
     }
+
+    public function test_start_help_omits_diemdanh_and_disabled_monetization_commands_reply_gracefully(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]], 200),
+        ]);
+
+        $this->postWebhook($this->privateMessageUpdate(905551, '/start'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate(905551, '/moi'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate(905551, '/diemdanh'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertCount(3, $sent);
+        $this->assertStringNotContainsString('/diemdanh', $sent[0]['text']);
+        $this->assertStringContainsString('chưa mở', mb_strtolower($sent[1]['text']));
+        $this->assertStringContainsString('không còn áp dụng', mb_strtolower($sent[2]['text']));
+    }
 }

@@ -39,6 +39,81 @@ class WalletHistoryService
 
     public const STATUSES = ['all' => 'Tất cả trạng thái', 'pending' => 'Chờ duyệt', 'paid' => 'Đã chuyển khoản', 'rejected' => 'Đã từ chối'];
 
+    /**
+     * Returns transaction filter types visible to a member: always includes the core cashback
+     * filter keys, and appends referral/promo/VIP keys only when their feature flag is enabled
+     * or the user already has at least one ledger transaction of that type.
+     *
+     * @return array<string, string>
+     */
+    public function availableTypesFor(?User $user = null, ?AppSetting $settings = null): array
+    {
+        $cfg = $settings ?? AppSetting::current();
+
+        $coreKeys = [
+            'all',
+            WalletTransaction::TYPE_PENDING_ADD,
+            WalletTransaction::TYPE_PENDING_ADJUST,
+            WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE,
+            WalletTransaction::TYPE_CLAWBACK_DEDUCT,
+            WalletTransaction::TYPE_WITHDRAWAL_HOLD,
+            WalletTransaction::TYPE_WITHDRAWAL_REFUND,
+            WalletTransaction::TYPE_ADMIN_ADJUST,
+        ];
+
+        $referralEnabled = $cfg->isReferralEnabled();
+        $promoEnabled = $cfg->isPromoCodesEnabled()
+            || $cfg->isFlashDealsEnabled()
+            || $cfg->isMissionsEnabled()
+            || $cfg->isVipEnabled()
+            || ($referralEnabled && $cfg->isReferralActivationBonusEnabled());
+        $vipWalletEnabled = $cfg->isVipEnabled() && $cfg->isVipWalletConversionEnabled();
+
+        $optionalFlags = [
+            WalletTransaction::TYPE_REFERRAL_PENDING_ADD => $referralEnabled,
+            WalletTransaction::TYPE_REFERRAL_PENDING_ADJUST => $referralEnabled,
+            WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE => $referralEnabled,
+            WalletTransaction::TYPE_REFERRAL_CLAWBACK_DEDUCT => $referralEnabled,
+            WalletTransaction::TYPE_PROMO_BONUS_CREDIT => $promoEnabled,
+            WalletTransaction::TYPE_PROMO_BONUS_REVERSE => $promoEnabled,
+            WalletTransaction::TYPE_WALLET_CREDIT_SPEND => $vipWalletEnabled,
+        ];
+
+        $disabledOptionalKeys = [];
+        foreach ($optionalFlags as $key => $enabled) {
+            if (! $enabled) {
+                $disabledOptionalKeys[] = $key;
+            }
+        }
+
+        $userOwnedOptionalTypes = [];
+        if ($user !== null && $disabledOptionalKeys !== []) {
+            $userOwnedOptionalTypes = array_flip(
+                WalletTransaction::query()
+                    ->where('user_id', $user->id)
+                    ->whereIn('type', $disabledOptionalKeys)
+                    ->distinct()
+                    ->pluck('type')
+                    ->all(),
+            );
+        }
+
+        $available = [];
+        foreach (self::TYPES as $key => $label) {
+            if (in_array($key, $coreKeys, true)) {
+                $available[$key] = $label;
+
+                continue;
+            }
+
+            if (($optionalFlags[$key] ?? false) || isset($userOwnedOptionalTypes[$key])) {
+                $available[$key] = $label;
+            }
+        }
+
+        return $available;
+    }
+
     public function filters(Request $request): array
     {
         $string = fn (string $key, string $default = ''): string => is_string($request->query($key)) ? trim($request->query($key)) : $default;

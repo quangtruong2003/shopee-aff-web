@@ -33,7 +33,9 @@ use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\FlashCampaign;
 use App\Models\Mission;
+use App\Models\MissionClaim;
 use App\Models\PromoCode;
+use App\Models\PromoRedemption;
 use App\Models\Referral;
 use App\Models\ReferralClick;
 use App\Models\ReferralCommission;
@@ -54,6 +56,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -806,7 +809,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
             ->fillForm(['reward_value' => 8])
             ->call('save')
             ->assertHasNoFormErrors()
-            ->callAction(DeleteAction::class)
+            ->callAction(DeleteAction::class, data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
         $this->assertModelMissing($promo);
@@ -959,5 +962,340 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
         $this->assertSame(70_000, $pnl['clawbacks_recovered_vnd']);
         $this->assertSame(0, $pnl['total_incentive_cost_vnd']);
         $this->assertSame(0, $pnl['net_platform_profit_vnd']);
+    }
+
+    public function test_withdrawals_table_batches_risk_queries_without_n_plus_one_for_fifteen_distinct_users(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+
+        // Seed 15 distinct users with pending withdrawals (including some with referrals & frozen flags)
+        $referrer = User::factory()->create();
+        for ($i = 1; $i <= 15; $i++) {
+            $user = User::factory()->create([
+                'bank_code' => 'VCB',
+                'bank_account_number' => sprintf('10000000%04d', $i),
+                'bank_account_name' => "USER {$i}",
+                'referral_frozen' => $i === 1,
+            ]);
+
+            if ($i <= 5) {
+                $user->forceFill(['referred_by_user_id' => $referrer->id])->save();
+                Referral::query()->create([
+                    'referrer_id' => $referrer->id,
+                    'referred_user_id' => $user->id,
+                    'referral_code_used' => $referrer->referral_code,
+                    'source' => 'web',
+                    'status' => Referral::STATUS_REGISTERED,
+                    'fraud_status' => $i === 2 ? Referral::FRAUD_FLAGGED : Referral::FRAUD_CLEAN,
+                    'risk_flags_json' => $i === 2 ? ['same_bank_account'] : [],
+                ]);
+            }
+
+            Withdrawal::query()->create([
+                'user_id' => $user->id,
+                'amount_vnd' => 50_000,
+                'fee_vnd' => 0,
+                'net_amount_vnd' => 50_000,
+                'bank_code' => 'VCB',
+                'bank_account_number' => sprintf('10000000%04d', $i),
+                'bank_account_name' => "USER {$i}",
+                'transfer_code' => sprintf('RTNPLUS1%04d', $i),
+                'status' => Withdrawal::STATUS_PENDING,
+            ]);
+        }
+
+        // Test with referral enabled (exercises full batched risk summaries)
+        AppSetting::current(fresh: true)->applySectionPayload('referral', ['referral_enabled' => true]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListWithdrawals::class)
+            ->assertOk();
+
+        $queriesEnabled = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertLessThan(35, count($queriesEnabled), 'WithdrawalsTable must batch risk queries (expected < 35 queries for 15 users, not 150+).');
+
+        // Also test with referral disabled
+        AppSetting::current(fresh: true)->applySectionPayload('referral', ['referral_enabled' => false]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListWithdrawals::class)
+            ->assertOk();
+
+        $queriesDisabled = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertLessThan(35, count($queriesDisabled), 'WithdrawalsTable must remain bounded when referral is disabled.');
+    }
+
+    public function test_executive_profit_separates_monotone_funnels_excludes_admin_liability_and_matches_pnl_summary(): void
+    {
+        $this->travelTo('2026-12-16 12:00:00');
+
+        // Admin holds huge balances -> MUST be excluded from liability monitor
+        $this->admin->forceFill([
+            'available_balance' => 50_000_000,
+            'pending_balance' => 10_000_000,
+        ])->save();
+
+        // Regular members hold 120k available & 30k pending
+        $memberA = User::factory()->create([
+            'available_balance' => 120_000,
+            'pending_balance' => 30_000,
+            'created_at' => now()->subHours(5),
+        ]);
+        $memberB = User::factory()->create([
+            'available_balance' => 0,
+            'pending_balance' => 0,
+            'created_at' => now()->subHours(4),
+        ]);
+
+        // Stress-test funnel monotonicity: fewer page_views than clicks/orders, multiple orders per user
+        DB::table('analytics_daily')->insert([
+            'period' => '2026-12-16',
+            'metric' => 'page_view',
+            'dimension' => 'home',
+            'count' => 1,
+        ]);
+
+        for ($i = 1; $i <= 5; $i++) {
+            ReferralClick::query()->create([
+                'referrer_id' => $memberA->id,
+                'referral_code' => $memberA->referral_code,
+                'landing_path' => '/',
+                'created_at' => now()->subHours(3),
+            ]);
+            CashbackOrder::query()->create([
+                'unique_item_key' => "MONO-{$i}:1:nomodel",
+                'user_id' => $memberA->id,
+                'order_id' => "MONO-{$i}",
+                'item_id' => (string) $i,
+                'item_name' => "Mono Item {$i}",
+                'shopee_status' => 'Hoàn thành',
+                'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+                'order_amount_vnd' => 200_000,
+                'net_commission_vnd' => 20_000,
+                'cashback_rate_percent' => 70,
+                'cashback_amount_vnd' => 14_000,
+                'unlocked_amount_vnd' => 14_000,
+                'ordered_at' => now()->subHours(2),
+            ]);
+        }
+
+        $memberB->forceFill(['referred_by_user_id' => $memberA->id])->save();
+        Referral::query()->create([
+            'referrer_id' => $memberA->id,
+            'referred_user_id' => $memberB->id,
+            'referral_code_used' => $memberA->referral_code,
+            'source' => 'web',
+            'status' => Referral::STATUS_QUALIFIED,
+            'fraud_status' => Referral::FRAUD_CLEAN,
+            'qualified_at' => now()->subHour(),
+            'created_at' => now()->subHours(2),
+        ]);
+
+        $service = app(ExecutiveProfitService::class);
+        $start = now()->startOfDay();
+        $end = now()->endOfDay();
+
+        $report = $service->report($start, $end);
+        $summary = $service->pnlSummary($start, $end);
+
+        // 1) Admin balances strictly excluded from liability monitor
+        $this->assertSame(120_000, $report['liability']['available_balance_vnd']);
+        $this->assertSame(30_000, $report['liability']['pending_balance_vnd']);
+
+        // 2) Separated core_funnel and referral_funnel rates are strictly bounded in [0.0, 100.0]
+        $this->assertNotEmpty($report['core_funnel']['steps']);
+        $this->assertNotEmpty($report['referral_funnel']['steps']);
+
+        foreach (['core_funnel', 'referral_funnel'] as $funnelKey) {
+            foreach ($report[$funnelKey]['steps'] as $step) {
+                $rate = $step['conversion_rate_percent'];
+                if ($rate !== null) {
+                    $this->assertGreaterThanOrEqual(0.0, $rate, "{$funnelKey}.{$step['key']} rate must be >= 0.0");
+                    $this->assertLessThanOrEqual(100.0, $rate, "{$funnelKey}.{$step['key']} rate must be <= 100.0");
+                }
+            }
+        }
+
+        // 3) Lightweight pnlSummary() matches full report()['pnl'] identically
+        $this->assertSame($report['pnl'], $summary);
+    }
+
+    public function test_cascade_delete_guards_admin_step_up_and_monetization_settings_validation(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $member = User::factory()->create();
+
+        // 1) Used PromoCode cannot be deleted (even with valid AdminStepUp password)
+        $usedPromo = PromoCode::query()->create([
+            'code' => 'USEDGUARD1',
+            'name' => 'Used Promo',
+            'reward_type' => PromoCode::REWARD_FIXED_WALLET_BONUS,
+            'reward_value' => 5_000,
+            'used_count' => 1,
+            'max_uses_per_user' => 1,
+            'is_active' => true,
+        ]);
+        PromoRedemption::query()->create([
+            'promo_code_id' => $usedPromo->id,
+            'user_id' => $member->id,
+            'idempotency_key' => 'guard-promo-redemption-1',
+            'reward_type' => PromoCode::REWARD_FIXED_WALLET_BONUS,
+            'reward_amount_vnd' => 5_000,
+            'status' => PromoRedemption::STATUS_APPLIED,
+            'created_at' => now(),
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditPromoCode::class, ['record' => $usedPromo->getKey()])
+            ->callAction(DeleteAction::class, data: ['confirmation_password' => 'password']);
+        $this->assertModelExists($usedPromo);
+
+        // 2) Claimed Mission cannot be deleted
+        $claimedMission = Mission::query()->create([
+            'title' => 'Claimed Mission Guard',
+            'key' => 'claimed-mission-guard',
+            'mission_type' => Mission::TYPE_PROFILE_BANK_SETUP,
+            'target_count' => 1,
+            'period' => Mission::PERIOD_ONCE,
+            'reward_type' => Mission::REWARD_WALLET_BONUS,
+            'reward_value' => 2_000,
+            'is_active' => true,
+        ]);
+        MissionClaim::query()->create([
+            'mission_id' => $claimedMission->id,
+            'user_id' => $member->id,
+            'period_key' => 'once',
+            'idempotency_key' => 'guard-mission-claim-1',
+            'reward_type' => Mission::REWARD_WALLET_BONUS,
+            'reward_value' => 2_000,
+            'claimed_at' => now(),
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditMission::class, ['record' => $claimedMission->getKey()])
+            ->callAction(DeleteAction::class, data: ['confirmation_password' => 'password']);
+        $this->assertModelExists($claimedMission);
+
+        // 3) Used FlashCampaign (claimed_count > 0) cannot be deleted
+        $usedFlash = FlashCampaign::query()->create([
+            'title' => 'Used Flash Guard',
+            'slug' => 'used-flash-guard',
+            'boost_percent' => 5,
+            'claimed_count' => 1,
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(2),
+            'is_active' => true,
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditFlashCampaign::class, ['record' => $usedFlash->getKey()])
+            ->callAction(DeleteAction::class, data: ['confirmation_password' => 'password']);
+        $this->assertModelExists($usedFlash);
+
+        // 4) Unused PromoCode / Mission / FlashCampaign delete REQUIRES AdminStepUp password (without prior grace session)
+        session()->forget('admin_operational_reauth_at');
+        $unusedPromo = PromoCode::query()->create([
+            'code' => 'UNUSEDSTEPUP',
+            'name' => 'Unused Promo',
+            'reward_type' => PromoCode::REWARD_FIXED_WALLET_BONUS,
+            'reward_value' => 2_000,
+            'used_count' => 0,
+            'max_uses_per_user' => 1,
+            'is_active' => true,
+        ]);
+        $unusedMission = Mission::query()->create([
+            'title' => 'Unused Mission StepUp',
+            'key' => 'unused-mission-stepup',
+            'mission_type' => Mission::TYPE_PROFILE_BANK_SETUP,
+            'target_count' => 1,
+            'period' => Mission::PERIOD_ONCE,
+            'reward_type' => Mission::REWARD_WALLET_BONUS,
+            'reward_value' => 2_000,
+            'is_active' => true,
+        ]);
+        $unusedFlash = FlashCampaign::query()->create([
+            'title' => 'Unused Flash StepUp',
+            'slug' => 'unused-flash-stepup',
+            'boost_percent' => 4,
+            'claimed_count' => 0,
+            'starts_at' => now()->subHour(),
+            'ends_at' => now()->addHours(2),
+            'is_active' => true,
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditPromoCode::class, ['record' => $unusedPromo->getKey()])
+            ->callAction(DeleteAction::class)
+            ->assertHasActionErrors(['confirmation_password']);
+        $this->assertModelExists($unusedPromo);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditMission::class, ['record' => $unusedMission->getKey()])
+            ->callAction(DeleteAction::class)
+            ->assertHasActionErrors(['confirmation_password']);
+        $this->assertModelExists($unusedMission);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(EditFlashCampaign::class, ['record' => $unusedFlash->getKey()])
+            ->callAction(DeleteAction::class)
+            ->assertHasActionErrors(['confirmation_password']);
+        $this->assertModelExists($unusedFlash);
+
+        // 5) vip_vietqr_enabled = true rejected without receiving bank details
+        $settings = AppSetting::current(fresh: true);
+        $settings->applySectionPayload('vip_membership', [
+            'vip_vietqr_enabled' => false,
+            'vip_receiving_bank_code' => '',
+            'vip_receiving_bank_name' => '',
+        ]);
+        // Clear encrypted receiving account as well
+        $extra = is_array($settings->extra_settings) ? $settings->extra_settings : [];
+        unset($extra['vip_receiving_bank_account_encrypted']);
+        $settings->forceFill(['extra_settings' => $extra])->save();
+        AppSetting::clearCache();
+
+        try {
+            AppSetting::current(fresh: true)->applySectionPayload('vip_membership', [
+                'vip_vietqr_enabled' => true,
+            ]);
+            $this->fail('Expected ValidationException when enabling VietQR without receiving bank details.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.vip_vietqr_enabled', $exception->errors());
+        }
+
+        // 6) Budget hierarchy missions_daily <= promo_daily <= promo_monthly enforced strictly
+        AppSetting::current(fresh: true)->applySectionPayload('margin_guardrails', [
+            'promo_daily_budget_vnd' => 500_000,
+            'promo_monthly_budget_vnd' => 5_000_000,
+        ]);
+
+        try {
+            AppSetting::current(fresh: true)->applySectionPayload('promotions_missions', [
+                'missions_daily_budget_vnd' => 600_000,
+            ]);
+            $this->fail('Expected ValidationException when missions_daily_budget_vnd > promo_daily_budget_vnd.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.missions_daily_budget_vnd', $exception->errors());
+        }
+
+        try {
+            AppSetting::current(fresh: true)->applySectionPayload('margin_guardrails', [
+                'promo_daily_budget_vnd' => 6_000_000,
+                'promo_monthly_budget_vnd' => 5_000_000,
+            ]);
+            $this->fail('Expected ValidationException when promo_daily_budget_vnd > promo_monthly_budget_vnd.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.promo_daily_budget_vnd', $exception->errors());
+        }
     }
 }

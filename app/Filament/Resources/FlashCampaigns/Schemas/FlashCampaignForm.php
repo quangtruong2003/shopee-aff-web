@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FlashCampaigns\Schemas;
 
+use App\Models\AppSetting;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -9,6 +10,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 class FlashCampaignForm
@@ -18,7 +20,7 @@ class FlashCampaignForm
         return $schema
             ->components([
                 Section::make('Nội dung chiến dịch Flash Boost')
-                    ->description('Chiến dịch đang chạy sẽ hiển thị banner đếm ngược trên trang chủ & trang săn deal, tự động cộng thưởng hoàn tiền cho đơn hàng hợp lệ.')
+                    ->description('Chiến dịch đang chạy sẽ hiển thị thông báo trên trang săn deal và tự động cộng thưởng hoàn tiền cho đơn hàng đặt trong khung giờ ưu đãi.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('title')
@@ -72,10 +74,30 @@ class FlashCampaignForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->maxValue(50)
+                            ->maxValue(30)
                             ->default(5)
+                            ->live(onBlur: true)
                             ->suffix('%')
-                            ->required(),
+                            ->required()
+                            ->helperText(function (Get $get): HtmlString|string {
+                                $settings = AppSetting::current();
+                                $maxBoost = $settings->effectiveMaxBuyerBoostPercent();
+                                $baseRate = (int) $settings->default_cashback_rate;
+                                $minMargin = $settings->effectiveMinPlatformMarginPercent();
+                                $remainingRoom = max(0, 100 - $minMargin - $baseRate);
+                                $effectiveLimit = min($maxBoost, $remainingRoom);
+                                $value = is_numeric($get('boost_percent')) ? (int) $get('boost_percent') : 0;
+
+                                if ($value > $maxBoost) {
+                                    return new HtmlString(
+                                        '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
+                                        ."Cảnh báo: Mức +{$value}% vượt trần cộng thêm tối đa cho người mua ({$maxBoost}%). Hệ thống sẽ tự động cắt xuống tối đa +{$effectiveLimit}% để bảo vệ biên lợi nhuận."
+                                        .'</span>'
+                                    );
+                                }
+
+                                return "Tối đa 30%. Trần cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa an toàn sau hoàn gốc {$baseRate}% và biên lợi nhuận tối thiểu {$minMargin}% là +{$remainingRoom}%).";
+                            }),
 
                         TextInput::make('max_bonus_per_order_vnd')
                             ->label('Thưởng tối đa / đơn hàng')

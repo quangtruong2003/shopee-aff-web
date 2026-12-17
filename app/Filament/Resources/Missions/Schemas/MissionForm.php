@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Missions\Schemas;
 
+use App\Models\AppSetting;
 use App\Models\Mission;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -11,6 +12,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 
 class MissionForm
@@ -129,15 +131,44 @@ class MissionForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->maxValue(fn (Get $get): ?int => match ($get('reward_type')) {
-                                Mission::REWARD_BOOST_TICKET => 50,
+                            ->maxValue(fn (Get $get): int => match ($get('reward_type')) {
+                                Mission::REWARD_BOOST_TICKET => 30,
                                 Mission::REWARD_VIP_TRIAL_DAYS => 365,
-                                default => null,
+                                default => 5_000_000,
                             })
+                            ->live(onBlur: true)
                             ->suffix(fn (Get $get): string => match ($get('reward_type')) {
                                 Mission::REWARD_BOOST_TICKET => '%',
                                 Mission::REWARD_VIP_TRIAL_DAYS => 'ngày',
                                 default => 'đ',
+                            })
+                            ->helperText(function (Get $get): HtmlString|string {
+                                $rewardType = $get('reward_type') ?? Mission::REWARD_WALLET_BONUS;
+                                if ($rewardType === Mission::REWARD_VIP_TRIAL_DAYS) {
+                                    return 'Số ngày trải nghiệm VIP tặng miễn phí (tối đa 365 ngày).';
+                                }
+
+                                if ($rewardType === Mission::REWARD_BOOST_TICKET) {
+                                    $settings = AppSetting::current();
+                                    $maxBoost = $settings->effectiveMaxBuyerBoostPercent();
+                                    $baseRate = (int) $settings->default_cashback_rate;
+                                    $minMargin = $settings->effectiveMinPlatformMarginPercent();
+                                    $remainingRoom = max(0, 100 - $minMargin - $baseRate);
+                                    $effectiveLimit = min($maxBoost, $remainingRoom);
+                                    $value = is_numeric($get('reward_value')) ? (int) $get('reward_value') : 0;
+
+                                    if ($value > $maxBoost) {
+                                        return new HtmlString(
+                                            '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
+                                            ."Cảnh báo: Mức +{$value}% vượt trần cộng thêm tối đa cho người mua ({$maxBoost}%). Hệ thống sẽ tự động cắt xuống tối đa +{$effectiveLimit}% khi áp dụng."
+                                            .'</span>'
+                                        );
+                                    }
+
+                                    return "Tối đa 30%. Trần cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa biên lợi nhuận: +{$remainingRoom}%).";
+                                }
+
+                                return 'Tối đa 5.000.000đ mỗi lượt nhận và chịu giới hạn bởi ngân sách nhiệm vụ & khuyến mãi ngày.';
                             })
                             ->required(),
 
@@ -149,7 +180,8 @@ class MissionForm
                             ->maxValue(8760)
                             ->default(24)
                             ->suffix('giờ')
-                            ->required(),
+                            ->visible(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET)
+                            ->required(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET),
                     ]),
             ]);
     }

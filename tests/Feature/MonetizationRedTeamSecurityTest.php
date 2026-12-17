@@ -151,13 +151,15 @@ class MonetizationRedTeamSecurityTest extends TestCase
         $fraudService = app(ReferralFraudService::class);
         $referralService = app(ReferralService::class);
 
-        // 1) Same signup IP + same signup device auto-flagging
+        // 1) Same signup IP + same server-issued sp_dev_id cookie auto-flagging
         $referrer = User::factory()->create([
             'bank_code' => 'VCB',
             'bank_account_number' => '555666777888',
             'bank_account_name' => 'NGUYEN REFERRER',
         ]);
-        $sameReq = Request::create('/register', 'POST', [], [], [], [
+        $sameReq = Request::create('/register', 'POST', [], [
+            ReferralService::DEVICE_COOKIE => 'shared-device-cookie-abc123',
+        ], [], [
             'REMOTE_ADDR' => '203.0.113.50',
             'HTTP_USER_AGENT' => 'SharedBrowserUA/1.0',
             'HTTP_ACCEPT_LANGUAGE' => 'vi-VN,vi;q=0.9',
@@ -319,14 +321,20 @@ class MonetizationRedTeamSecurityTest extends TestCase
         app(ReferralService::class)->setReferrerFrozen($frozenUser, true, $admin, 'Nghi vấn trục lợi');
         $frozenUser->refresh();
 
-        // 1) Blocked from withdrawal
-        $this->assertFalse(app(WalletService::class)->getWithdrawalEligibility($frozenUser)['can_withdraw']);
+        // 1) Referral freeze is decoupled from withdrawing user's own legitimate Shopee cashback,
+        //    while withdrawal_locked strictly blocks withdrawal!
+        $this->assertTrue(app(WalletService::class)->getWithdrawalEligibility($frozenUser)['can_withdraw']);
+
+        $frozenUser->forceFill(['withdrawal_locked' => true])->save();
+        $this->assertFalse(app(WalletService::class)->getWithdrawalEligibility($frozenUser->fresh())['can_withdraw']);
         try {
-            app(WalletService::class)->createWithdrawal($frozenUser, 50_000);
-            $this->fail('Frozen referrer must be blocked from withdrawal');
+            app(WalletService::class)->createWithdrawal($frozenUser->fresh(), 50_000);
+            $this->fail('Withdrawal-locked user must be blocked from withdrawal');
         } catch (DomainException $e) {
-            $this->assertStringContainsString('đóng băng', $e->getMessage());
+            $this->assertStringContainsString('tạm khóa', $e->getMessage());
         }
+        $frozenUser->forceFill(['withdrawal_locked' => false])->save();
+        $frozenUser->refresh();
 
         // 2) Blocked from Wallet-to-VIP spend
         $vipThang = VipPlan::query()->where('slug', 'vip-thang')->firstOrFail();
@@ -337,7 +345,12 @@ class MonetizationRedTeamSecurityTest extends TestCase
             $this->assertStringContainsString('tạm khóa', $e->getMessage());
         }
 
-        // 3) Blocked from Promo redemption
+        // 3) Blocked from Promo redemption & Check-in when those features are enabled
+        AppSetting::current(fresh: true)->applySectionPayload('promotions_missions', [
+            'promo_codes_enabled' => true,
+            'missions_enabled' => true,
+        ]);
+
         PromoCode::query()->create([
             'code' => 'FROZENTEST',
             'name' => 'Frozen Promo',
@@ -594,6 +607,11 @@ class MonetizationRedTeamSecurityTest extends TestCase
         $this->assertSame(8, $sub->cashback_boost_percent_snapshot);
         $this->assertSame(10_900, $member->fresh()->available_balance);
 
+        // Enable missions_enabled to inspect /nhiem-vu alongside /, /moi-ban, /vip
+        AppSetting::current(fresh: true)->applySectionPayload('promotions_missions', [
+            'missions_enabled' => true,
+        ]);
+
         // Non-admin HTML on /, /moi-ban, /vip, /nhiem-vu NEVER leaks internal margin guardrail keys or VIP bank ciphertext/plaintext
         foreach (['/', '/moi-ban', '/vip', '/nhiem-vu'] as $path) {
             $html = $this->actingAs($member)->get($path)->assertOk()->getContent();
@@ -750,10 +768,13 @@ class MonetizationRedTeamSecurityTest extends TestCase
     {
         $referralService = app(ReferralService::class);
         $referrer = User::factory()->create();
-        $referee = User::factory()->create();
+        $cleanStranger = User::factory()->create();
+        $sameBrowserClone = User::factory()->create();
 
-        // Referrer signs up with browser headers + custom X-Device-Id #1
-        $referrerReq = Request::create('/register', 'POST', [], [], [], [
+        // Referrer signs up with common browser headers + server-issued sp_dev_id cookie + custom X-Device-Id #1
+        $referrerReq = Request::create('/register', 'POST', [], [
+            ReferralService::DEVICE_COOKIE => 'server-issued-device-token-001',
+        ], [], [
             'REMOTE_ADDR' => '203.0.113.71',
             'HTTP_USER_AGENT' => 'Mozilla/5.0 SameDeviceBrowser/9.0',
             'HTTP_ACCEPT_LANGUAGE' => 'vi-VN,vi;q=0.9',
@@ -764,18 +785,32 @@ class MonetizationRedTeamSecurityTest extends TestCase
         ]);
         $referralService->bindOnSignup($referrer, null, $referrerReq, 'web');
 
-        // Attacker signs up referee from a different IP with forged different X-Device-Id headers,
-        // but identical server-observed browser fingerprint headers -> MUST STILL FLAG same_signup_device!
-        $refereeReq = Request::create('/register', 'POST', [], [], [], [
-            'REMOTE_ADDR' => '198.51.100.72',
+        // Anti-false-positive proof: a stranger with identical UA/Accept-Language/Sec-Ch-Ua headers
+        // and NO shared sp_dev_id cookie MUST NOT be flagged as same_signup_device.
+        $strangerReq = Request::create('/register', 'POST', [], [], [], [
+            'REMOTE_ADDR' => '198.51.100.70',
             'HTTP_USER_AGENT' => 'Mozilla/5.0 SameDeviceBrowser/9.0',
             'HTTP_ACCEPT_LANGUAGE' => 'vi-VN,vi;q=0.9',
             'HTTP_SEC_CH_UA' => '"Chromium";v="130"',
             'HTTP_SEC_CH_UA_PLATFORM' => '"Windows"',
+        ]);
+        $cleanReferral = $referralService->bindOnSignup($cleanStranger, $referrer->referral_code, $strangerReq, 'web');
+        $this->assertNotNull($cleanReferral);
+        $this->assertSame(Referral::FRAUD_CLEAN, $cleanReferral->fraud_status);
+        $this->assertNotContains('same_signup_device', $cleanReferral->risk_flags_json ?? []);
+
+        // Same-browser attacker signs up referee from a different IP with forged different X-Device-Id headers,
+        // while carrying the same server-issued sp_dev_id cookie -> MUST STILL FLAG same_signup_device!
+        $refereeReq = Request::create('/register', 'POST', [], [
+            ReferralService::DEVICE_COOKIE => 'server-issued-device-token-001',
+        ], [], [
+            'REMOTE_ADDR' => '198.51.100.72',
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 DifferentUA/10.0',
+            'HTTP_ACCEPT_LANGUAGE' => 'en-US,en;q=0.9',
             'HTTP_X_DEVICE_ID' => 'attacker-spoofed-device-999',
             'HTTP_X_DEVICE_FINGERPRINT' => 'attacker-fp-999',
         ]);
-        $referral = $referralService->bindOnSignup($referee, $referrer->referral_code, $refereeReq, 'web');
+        $referral = $referralService->bindOnSignup($sameBrowserClone, $referrer->referral_code, $refereeReq, 'web');
 
         $this->assertNotNull($referral);
         $this->assertSame(Referral::FRAUD_FLAGGED, $referral->fraud_status);

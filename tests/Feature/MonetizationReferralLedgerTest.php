@@ -15,6 +15,7 @@ use App\Services\ReferralService;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -105,7 +106,7 @@ class MonetizationReferralLedgerTest extends TestCase
 
         // 1) ?ref= middleware captures click and sets attribution cookie + session payload
         $firstVisit = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.10'])
-            ->get('/vip?ref='.$firstReferrer->referral_code);
+            ->get('/?ref='.$firstReferrer->referral_code);
 
         $firstVisit->assertOk();
         $firstVisit->assertSessionHas(ReferralService::SESSION_KEY);
@@ -713,7 +714,10 @@ class MonetizationReferralLedgerTest extends TestCase
                 'diamond' => ['min_referees' => 3, 'min_comm_vnd' => 120_000, 'order_rate' => 12, 'vip_rate' => 18],
             ],
         ]);
-        // Exhaust daily promo budget below both 5,000 and 3,000 bonuses!
+        // Exhaust daily promo budget below both 5,000 and 3,000 bonuses (respecting missions_daily <= promo_daily)!
+        $settings->applySectionPayload('promotions_missions', [
+            'missions_daily_budget_vnd' => 1_000,
+        ]);
         $settings->applySectionPayload('margin_guardrails', [
             'promo_daily_budget_vnd' => 1_000,
             'promo_monthly_budget_vnd' => 1_000_000,
@@ -873,5 +877,77 @@ class MonetizationReferralLedgerTest extends TestCase
         }
 
         return null;
+    }
+
+    public function test_lone_same_signup_ip_does_not_block_clean_family_referral_and_referral_frozen_allows_own_cashback_withdrawal(): void
+    {
+        Queue::fake();
+        $this->travelTo('2026-12-06 09:00:00');
+
+        AppSetting::current(fresh: true)->update([
+            'default_cashback_rate' => 70,
+            'auto_unlock_completed' => true,
+            'first_withdrawal_min_vnd' => 50_000,
+            'withdrawal_fee_vnd' => 0,
+        ]);
+        AppSetting::current(fresh: true)->applySectionPayload('referral', [
+            'referral_enabled' => true,
+            'referral_hold_days' => 7,
+            'referral_activation_bonus_enabled' => false,
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $referralService = app(ReferralService::class);
+        $walletService = app(WalletService::class);
+
+        // Two family members on home Wi-Fi (same IP), different browsers (no shared sp_dev_id), distinct bank accounts
+        $referrer = User::factory()->create([
+            'telegram_id' => 7112233,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '111122223333',
+            'bank_account_name' => 'NGUYEN ANH',
+        ]);
+        $familyMember = User::factory()->create([
+            'bank_code' => 'MB',
+            'bank_account_number' => '444455556666',
+            'bank_account_name' => 'NGUYEN EM',
+        ]);
+
+        $homeWifiReqA = Request::create('/register', 'POST', [], [], [], [
+            'REMOTE_ADDR' => '198.51.100.42',
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 Chrome/131.0',
+        ]);
+        $homeWifiReqB = Request::create('/register', 'POST', [], [], [], [
+            'REMOTE_ADDR' => '198.51.100.42',
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 Chrome/131.0',
+        ]);
+
+        $referralService->bindOnSignup($referrer, null, $homeWifiReqA, 'web');
+        $referral = $referralService->bindOnSignup($familyMember, $referrer->referral_code, $homeWifiReqB, 'web');
+
+        // Lone same_signup_ip MUST stay FRAUD_CLEAN (informational signal only, never blocks clean family referral)
+        $this->assertNotNull($referral);
+        $this->assertSame(Referral::FRAUD_CLEAN, $referral->fraud_status);
+
+        // Family member completes order -> after 7-day hold, commission releases cleanly to referrer
+        app(ShopeeReportImportService::class)->commitParsed($this->makeParsedReport([
+            $this->makeParsedRow('ORD-FAMILY-1', '9001', 'Hoàn thành', 1_000_000, 100_000, $familyMember),
+        ]), $admin);
+
+        $this->travelTo('2026-12-14 10:00:00');
+        $this->artisan('referrals:release-matured')->assertSuccessful();
+        $this->assertSame(5_000, $referrer->fresh()->available_balance);
+
+        // Seed user's own legitimate Shopee cashback (100k) and freeze referral_frozen -> user can STILL withdraw own cashback!
+        $walletService->adjustBalance($referrer, WalletTransaction::BUCKET_AVAILABLE, 100_000, 'Own Shopee cashback', $admin);
+        $referralService->setReferrerFrozen($referrer->fresh(), true, $admin, 'Kiểm tra nguồn giới thiệu');
+        $frozenReferrer = $referrer->fresh();
+
+        $eligibility = $walletService->getWithdrawalEligibility($frozenReferrer);
+        $this->assertTrue($eligibility['can_withdraw']);
+
+        $withdrawal = $walletService->createWithdrawal($frozenReferrer, 50_000);
+        $this->assertSame(50_000, $withdrawal->amount_vnd);
+        $this->assertSame(55_000, $frozenReferrer->fresh()->available_balance);
     }
 }

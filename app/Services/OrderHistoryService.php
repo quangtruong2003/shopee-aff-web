@@ -132,7 +132,7 @@ class OrderHistoryService
 
     public function items(User $user, array $ids, bool $withLedger = false): Collection
     {
-        $items = $this->base($user)->whereIn('order_id', $ids)->select(['id', 'order_id', 'item_id', 'item_name', 'payout_status', 'shopee_status', 'order_amount_vnd', 'cashback_amount_vnd', 'unlocked_amount_vnd', 'has_clawback', 'ordered_at', 'unlocked_at'])->orderBy('id')->get();
+        $items = $this->base($user)->whereIn('order_id', $ids)->select(['id', 'order_id', 'item_id', 'item_name', 'payout_status', 'shopee_status', 'order_amount_vnd', 'cashback_amount_vnd', 'unlocked_amount_vnd', 'boost_amount_vnd', 'boost_source', 'has_clawback', 'ordered_at', 'unlocked_at'])->orderBy('id')->get();
         $ledger = $withLedger ? $this->ledger($user)->whereIn('reference_id', $items->modelKeys())
             ->select('reference_id')->selectRaw("SUM(CASE WHEN type = 'unlock_to_available' THEN amount_vnd ELSE 0 END) AS credited, SUM(CASE WHEN type = 'clawback_deduct' THEN -amount_vnd ELSE 0 END) AS deducted, SUM(CASE WHEN type = 'clawback_deduct' THEN 1 ELSE 0 END) AS deductions")
             ->groupBy('reference_id')->get()->keyBy('reference_id') : collect();

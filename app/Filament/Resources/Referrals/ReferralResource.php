@@ -7,6 +7,7 @@ use App\Filament\Resources\Referrals\Pages\ListReferrals;
 use App\Filament\Resources\Referrals\Pages\ViewReferral;
 use App\Filament\Resources\Referrals\Schemas\ReferralInfolist;
 use App\Filament\Resources\Referrals\Tables\ReferralsTable;
+use App\Models\AppSetting;
 use App\Models\Referral;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
@@ -44,6 +45,12 @@ class ReferralResource extends Resource
     protected static ?string $modelLabel = 'Lượt giới thiệu';
 
     protected static ?string $pluralModelLabel = 'Lượt giới thiệu';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isReferralEnabled()
+            || Referral::query()->exists();
+    }
 
     public static function canCreate(): bool
     {
@@ -294,8 +301,8 @@ class ReferralResource extends Resource
             ->visible(fn (Referral $record): bool => $record->referrer !== null)
             ->modalHeading(fn (Referral $record): string => ($record->referrer?->isReferralFrozen() ? 'Mở băng người mời' : 'Đóng băng người mời').' — '.($record->referrer?->name ?? "#{$record->referrer_id}"))
             ->modalDescription(fn (Referral $record): string => ($record->referrer?->isReferralFrozen()
-                ? 'Khôi phục quyền nhận hoa hồng giới thiệu và rút tiền cho người mời này.'
-                : 'Tạm khóa hoa hồng giới thiệu, tạm dừng mở khóa hoa hồng đến hạn và chặn tạo lệnh rút tiền mới của người mời.')
+                ? 'Khôi phục quyền nhận và mở khóa hoa hồng giới thiệu cho người mời này.'
+                : 'Tạm khóa ghi nhận và mở khóa hoa hồng giới thiệu đến hạn của người mời để kiểm tra gian lận (không khóa quyền rút tiền hoàn đơn Shopee hợp lệ).')
                 .(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
             ->modalSubmitActionLabel(fn (Referral $record): string => $record->referrer?->isReferralFrozen() ? 'Xác nhận mở băng' : 'Xác nhận đóng băng')
             ->schema([

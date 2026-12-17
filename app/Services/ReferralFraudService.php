@@ -8,6 +8,7 @@ use App\Models\ReferralCommission;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ReferralFraudService
@@ -155,7 +156,17 @@ class ReferralFraudService
 
         $riskFlags = array_values(array_unique($riskFlags));
         $score = min(100, $score);
-        $isFlagged = $riskFlags !== [];
+
+        // Require high-confidence abuse evidence before flagging; a lone same_signup_ip (+40)
+        // is recorded as an informational signal so legitimate family/office users are not zeroed out.
+        $highConfidenceFlags = [
+            'same_bank_account',
+            'ip_velocity_exceeded',
+            'ip_velocity',
+            'same_signup_device',
+            'device_reused_24h',
+        ];
+        $isFlagged = array_intersect($riskFlags, $highConfidenceFlags) !== [] || $score >= 70;
         $fraudStatus = $isFlagged ? Referral::FRAUD_FLAGGED : Referral::FRAUD_CLEAN;
 
         return [
@@ -301,6 +312,236 @@ class ReferralFraudService
             'level' => $level,
             'badges' => $badges,
         ];
+    }
+
+    /**
+     * Batch-computes withdrawal anti-fraud risk summaries for an entire table page of users.
+     * Executes 0 queries when referral is disabled and no user has referrals/frozen flags,
+     * and at most 3 batched aggregate queries total otherwise (eliminating table N+1 queries).
+     *
+     * @param  Collection<int, User>  $users
+     * @return array<int, array{score: int, level: string, badges: list<string>}>
+     */
+    public function withdrawalRiskSummariesForUsers(Collection $users): array
+    {
+        /** @var Collection<int, User> $usersById */
+        $usersById = $users
+            ->filter(static fn (mixed $item): bool => $item instanceof User && $item->getKey() !== null)
+            ->keyBy(static fn (User $user): int => (int) $user->getKey());
+
+        if ($usersById->isEmpty()) {
+            return [];
+        }
+
+        $referralEnabled = AppSetting::current()->isReferralEnabled();
+        $hasAnyFrozenOrReferred = $usersById->contains(
+            static fn (User $user): bool => $user->isReferralFrozen()
+                || $user->referred_by_user_id !== null
+                || ($user->relationLoaded('referralsMade') && $user->referralsMade->isNotEmpty()),
+        );
+
+        if (! $referralEnabled && ! $hasAnyFrozenOrReferred) {
+            return $this->assembleWithdrawalRiskSummaries($usersById, [], [], [], []);
+        }
+
+        $userIds = $usersById->keys()->map(static fn (mixed $id): int => (int) $id)->values()->all();
+        $userIdSet = array_flip($userIds);
+
+        // Query 1: Fetch referrals touching any target user, joined with referrer/referee bank hashes
+        // plus sibling-referee bank collision detection in one SQL statement.
+        $referralRows = DB::table('referrals')
+            ->leftJoin('users as r_ref', 'r_ref.id', '=', 'referrals.referrer_id')
+            ->leftJoin('users as r_sub', 'r_sub.id', '=', 'referrals.referred_user_id')
+            ->where(static function ($query) use ($userIds): void {
+                $query->whereIn('referrals.referrer_id', $userIds)
+                    ->orWhereIn('referrals.referred_user_id', $userIds);
+            })
+            ->select([
+                'referrals.referrer_id',
+                'referrals.referred_user_id',
+                'referrals.status',
+                'referrals.fraud_status',
+                'r_ref.bank_account_hash as referrer_bank_hash',
+                'r_sub.bank_account_hash as referee_bank_hash',
+            ])
+            ->selectRaw(
+                'CASE WHEN r_sub.bank_account_hash IS NOT NULL AND r_sub.bank_account_hash != ? AND EXISTS ('
+                .'SELECT 1 FROM users AS sibling_u '
+                .'WHERE sibling_u.referred_by_user_id = referrals.referrer_id '
+                .'AND sibling_u.id != referrals.referred_user_id '
+                .'AND sibling_u.bank_account_hash = r_sub.bank_account_hash'
+                .') THEN 1 ELSE 0 END AS has_sibling_bank_collision',
+                [''],
+            )
+            ->get();
+
+        $flaggedMadeCounts = [];
+        $incomingFlaggedMap = [];
+        $bankCollisionMap = [];
+
+        foreach ($referralRows as $row) {
+            $referrerId = (int) $row->referrer_id;
+            $refereeId = (int) $row->referred_user_id;
+            $isFlaggedRow = $row->fraud_status === Referral::FRAUD_FLAGGED
+                || $row->status === Referral::STATUS_FLAGGED;
+
+            if ($isFlaggedRow) {
+                if (isset($userIdSet[$referrerId])) {
+                    $flaggedMadeCounts[$referrerId] = ($flaggedMadeCounts[$referrerId] ?? 0) + 1;
+                }
+                if (isset($userIdSet[$refereeId])) {
+                    $incomingFlaggedMap[$refereeId] = true;
+                }
+            }
+
+            $refBank = is_string($row->referrer_bank_hash) ? $row->referrer_bank_hash : '';
+            $subBank = is_string($row->referee_bank_hash) ? $row->referee_bank_hash : '';
+            $directBankMatch = $refBank !== '' && $subBank !== '' && hash_equals($refBank, $subBank);
+
+            if ($directBankMatch) {
+                if (isset($userIdSet[$referrerId])) {
+                    $bankCollisionMap[$referrerId] = true;
+                }
+                if (isset($userIdSet[$refereeId])) {
+                    $bankCollisionMap[$refereeId] = true;
+                }
+            }
+
+            if ((int) ($row->has_sibling_bank_collision ?? 0) === 1 && isset($userIdSet[$refereeId])) {
+                $bankCollisionMap[$refereeId] = true;
+            }
+        }
+
+        // Query 2: Batched wallet credit share per user (replaces 2 queries per user).
+        $txShareRows = WalletTransaction::query()
+            ->toBase()
+            ->whereIn('user_id', $userIds)
+            ->where('balance_bucket', WalletTransaction::BUCKET_AVAILABLE)
+            ->where('amount_vnd', '>', 0)
+            ->where('type', '!=', WalletTransaction::TYPE_WITHDRAWAL_REFUND)
+            ->select('user_id')
+            ->selectRaw('COALESCE(SUM(amount_vnd), 0) as total_credits')
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN type = ? THEN amount_vnd ELSE 0 END), 0) as referral_credits',
+                [WalletTransaction::TYPE_REFERRAL_UNLOCK_TO_AVAILABLE],
+            )
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        $highReferralShareMap = [];
+        $fallbackCommissionUserIds = [];
+
+        foreach ($usersById as $userId => $user) {
+            $txRow = $txShareRows->get($userId);
+            $totalCredits = (int) ($txRow->total_credits ?? 0);
+
+            if ($totalCredits > 0) {
+                $referralCredits = (int) ($txRow->referral_credits ?? 0);
+                if (($referralCredits * 100) > ($totalCredits * 80)) {
+                    $highReferralShareMap[$userId] = true;
+                }
+            } elseif ((int) $user->available_balance > 0) {
+                $fallbackCommissionUserIds[] = $userId;
+            }
+        }
+
+        // Query 3 (only if any user has available_balance > 0 without wallet credit rows):
+        if ($fallbackCommissionUserIds !== []) {
+            $commissionSums = ReferralCommission::query()
+                ->toBase()
+                ->whereIn('referrer_id', $fallbackCommissionUserIds)
+                ->where('status', ReferralCommission::STATUS_AVAILABLE)
+                ->select('referrer_id')
+                ->selectRaw('COALESCE(SUM(commission_vnd), 0) as available_comm')
+                ->groupBy('referrer_id')
+                ->pluck('available_comm', 'referrer_id');
+
+            foreach ($fallbackCommissionUserIds as $userId) {
+                $user = $usersById->get($userId);
+                $availableBalance = (int) ($user?->available_balance ?? 0);
+                $availableComm = (int) ($commissionSums->get($userId) ?? 0);
+                if ($availableBalance > 0 && ($availableComm * 100) > ($availableBalance * 80)) {
+                    $highReferralShareMap[$userId] = true;
+                }
+            }
+        }
+
+        return $this->assembleWithdrawalRiskSummaries(
+            $usersById,
+            $bankCollisionMap,
+            $highReferralShareMap,
+            $flaggedMadeCounts,
+            $incomingFlaggedMap,
+        );
+    }
+
+    /**
+     * @param  Collection<int, User>  $usersById
+     * @param  array<int, bool>  $bankCollisionMap
+     * @param  array<int, bool>  $highReferralShareMap
+     * @param  array<int, int>  $flaggedMadeCounts
+     * @param  array<int, bool>  $incomingFlaggedMap
+     * @return array<int, array{score: int, level: string, badges: list<string>}>
+     */
+    private function assembleWithdrawalRiskSummaries(
+        Collection $usersById,
+        array $bankCollisionMap,
+        array $highReferralShareMap,
+        array $flaggedMadeCounts,
+        array $incomingFlaggedMap,
+    ): array {
+        $recentThreshold = now()->subDays(7);
+        $summaries = [];
+
+        foreach ($usersById as $userId => $user) {
+            $score = 0;
+            $badges = [];
+
+            if ($user->isReferralFrozen()) {
+                $score += 50;
+                $badges[] = 'Tài khoản đang bị đóng băng chương trình giới thiệu';
+            }
+
+            if ($bankCollisionMap[$userId] ?? false) {
+                $score += 45;
+                $badges[] = 'Trùng tài khoản ngân hàng với người giới thiệu hoặc bạn được mời';
+            }
+
+            if ($highReferralShareMap[$userId] ?? false) {
+                $score += 20;
+                $badges[] = 'Trên 80% số dư khả dụng đến từ hoa hồng giới thiệu';
+            }
+
+            if ($user->created_at !== null && $user->created_at->gt($recentThreshold)) {
+                $score += 15;
+                $badges[] = 'Tài khoản mới tạo dưới 7 ngày';
+            }
+
+            $flaggedMade = (int) ($flaggedMadeCounts[$userId] ?? 0);
+            if ($flaggedMade > 0) {
+                $score += 25;
+                $badges[] = "Có {$flaggedMade} lượt giới thiệu đang nghi ngờ gian lận";
+            } elseif ($incomingFlaggedMap[$userId] ?? false) {
+                $score += 20;
+                $badges[] = 'Lượt giới thiệu đăng ký đang bị gắn cờ kiểm duyệt';
+            }
+
+            $score = min(100, $score);
+            $level = match (true) {
+                $score >= 50 => 'high',
+                $score >= 25 => 'medium',
+                default => 'low',
+            };
+
+            $summaries[(int) $userId] = [
+                'score' => $score,
+                'level' => $level,
+                'badges' => $badges,
+            ];
+        }
+
+        return $summaries;
     }
 
     /**

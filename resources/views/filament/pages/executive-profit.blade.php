@@ -16,8 +16,13 @@
         $missionsSpent = (int) ($liability['missions_daily_spent_vnd'] ?? 0);
         $missionsCap = (int) ($liability['missions_daily_cap_vnd'] ?? 0);
 
-        $funnelSteps = $funnel['steps'] ?? [];
-        $funnelPeak = max(1, ...array_map(static fn (array $step): int => (int) ($step['count'] ?? 0), $funnelSteps ?: [['count' => 0]]));
+        $coreSteps = $coreFunnelSteps ?? [];
+        $referralSteps = $referralFunnelSteps ?? [];
+        $legacyFunnelSteps = $funnel['steps'] ?? [];
+
+        $corePeak = max(1, ...array_map(static fn (array $step): int => (int) ($step['count'] ?? 0), $coreSteps ?: [['count' => 0]]));
+        $referralPeak = max(1, ...array_map(static fn (array $step): int => (int) ($step['count'] ?? 0), $referralSteps ?: [['count' => 0]]));
+        $legacyPeak = max(1, ...array_map(static fn (array $step): int => (int) ($step['count'] ?? 0), $legacyFunnelSteps ?: [['count' => 0]]));
     @endphp
 
     <div class="shopee-admin-analytics">
@@ -185,7 +190,7 @@
                     <p class="shopee-admin-analytics__metric-label">3. Tổng chi phí Hoa hồng &amp; KM</p>
                     <p class="shopee-admin-analytics__metric-value" style="color: var(--shopee-error-ink);">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
                     <p class="shopee-admin-analytics__metric-previous">
-                        Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · GT {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}@if ($pnl['clawbacks_recovered_vnd'] > 0) · Truy thu -{{ $fmtVnd($pnl['clawbacks_recovered_vnd']) }}@endif
+                        Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · Giới thiệu {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}
                     </p>
                 </x-filament::section>
 
@@ -465,37 +470,121 @@
             </div>
         </x-filament::section>
 
-        {{-- 8-Step Conversion Funnel + P&L Waterfall Breakdown --}}
+        {{-- Separated Core & Referral Funnels + P&L Waterfall Breakdown --}}
         <div class="shopee-admin-analytics__breakdown">
-            <x-filament::section heading="Phễu chuyển đổi 8 bước (Conversion Funnel)">
-                <div style="display: grid; gap: 0.7rem;">
-                    @foreach ($funnelSteps as $stepIndex => $step)
-                        @php
-                            $stepCount = (int) ($step['count'] ?? 0);
-                            $barWidth = $stepCount > 0 ? max(4, (int) round(($stepCount * 100) / $funnelPeak)) : 0;
-                            $stepRate = $step['conversion_rate_percent'] ?? null;
-                        @endphp
-                        <div style="display: grid; gap: 0.3rem;">
-                            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.85rem;">
-                                <span style="min-width: 0; overflow-wrap: anywhere;">
-                                    <strong style="color: var(--shopee-muted); margin-right: 0.35rem;">{{ $stepIndex + 1 }}.</strong>
-                                    {{ $step['label'] }}
-                                </span>
-                                <span style="display: inline-flex; align-items: center; gap: 0.45rem; flex: none; font-variant-numeric: tabular-nums;">
-                                    <strong>{{ number_format($stepCount, 0, ',', '.') }}</strong>
-                                    @if ($stepRate !== null)
-                                        <span style="font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--shopee-line); background: var(--shopee-nav); color: var(--shopee-muted);">
-                                            {{ number_format((float) $stepRate, 1, ',', '.') }}%
-                                        </span>
-                                    @endif
-                                </span>
+            <x-filament::section heading="Phễu chuyển đổi (tách theo từng luồng)">
+                @if ($coreSteps !== [] || $referralSteps !== [])
+                    <div style="display: grid; gap: 1.15rem;">
+                        <div>
+                            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem;">
+                                <h3 style="margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--shopee-ink);">Phễu hoàn tiền cốt lõi</h3>
+                                <span style="font-size: 0.75rem; color: var(--shopee-muted);">Tỷ lệ chuyển đổi từng bước (0%–100%)</span>
                             </div>
-                            <div style="height: 0.45rem; border-radius: 999px; background: var(--shopee-nav); overflow: hidden;">
-                                <div style="height: 100%; width: {{ $barWidth }}%; background: var(--shopee-link); border-radius: 999px; transition: width 180ms ease;"></div>
-                            </div>
+                            @if ($coreSteps === [])
+                                <p class="shopee-admin-analytics__note" style="margin: 0;">Chưa có dữ liệu phễu hoàn tiền cốt lõi trong kỳ này.</p>
+                            @else
+                                <div style="display: grid; gap: 0.65rem;">
+                                    @foreach ($coreSteps as $stepIndex => $step)
+                                        @php
+                                            $stepCount = (int) ($step['count'] ?? 0);
+                                            $barWidth = $stepCount > 0 ? max(4, min(100, (int) round(($stepCount * 100) / $corePeak))) : 0;
+                                            $stepRate = $step['conversion_rate_percent'] ?? null;
+                                        @endphp
+                                        <div style="display: grid; gap: 0.3rem;">
+                                            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.85rem;">
+                                                <span style="min-width: 0; overflow-wrap: anywhere;">
+                                                    <strong style="color: var(--shopee-muted); margin-right: 0.35rem;">{{ $stepIndex + 1 }}.</strong>
+                                                    {{ $step['label'] }}
+                                                </span>
+                                                <span style="display: inline-flex; align-items: center; gap: 0.45rem; flex: none; font-variant-numeric: tabular-nums;">
+                                                    <strong>{{ number_format($stepCount, 0, ',', '.') }}</strong>
+                                                    @if ($stepRate !== null)
+                                                        <span style="font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--shopee-line); background: var(--shopee-nav); color: var(--shopee-muted);">
+                                                            {{ number_format(max(0.0, min(100.0, (float) $stepRate)), 1, ',', '.') }}%
+                                                        </span>
+                                                    @endif
+                                                </span>
+                                            </div>
+                                            <div style="height: 0.45rem; border-radius: 999px; background: var(--shopee-nav); overflow: hidden;">
+                                                <div style="height: 100%; width: {{ $barWidth }}%; background: var(--shopee-link); border-radius: 999px; transition: width 180ms ease;"></div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
-                    @endforeach
-                </div>
+
+                        <div style="padding-top: 1rem; border-top: 1px solid var(--shopee-line);">
+                            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem;">
+                                <h3 style="margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--shopee-ink);">Phễu giới thiệu</h3>
+                                <span style="font-size: 0.75rem; color: var(--shopee-muted);">Click link → Đăng ký → Đủ điều kiện (0%–100%)</span>
+                            </div>
+                            @if ($referralSteps === [])
+                                <p class="shopee-admin-analytics__note" style="margin: 0;">Chưa có dữ liệu phễu giới thiệu trong kỳ này.</p>
+                            @else
+                                <div style="display: grid; gap: 0.65rem;">
+                                    @foreach ($referralSteps as $stepIndex => $step)
+                                        @php
+                                            $stepCount = (int) ($step['count'] ?? 0);
+                                            $barWidth = $stepCount > 0 ? max(4, min(100, (int) round(($stepCount * 100) / $referralPeak))) : 0;
+                                            $stepRate = $step['conversion_rate_percent'] ?? null;
+                                        @endphp
+                                        <div style="display: grid; gap: 0.3rem;">
+                                            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.85rem;">
+                                                <span style="min-width: 0; overflow-wrap: anywhere;">
+                                                    <strong style="color: var(--shopee-muted); margin-right: 0.35rem;">{{ $stepIndex + 1 }}.</strong>
+                                                    {{ $step['label'] }}
+                                                </span>
+                                                <span style="display: inline-flex; align-items: center; gap: 0.45rem; flex: none; font-variant-numeric: tabular-nums;">
+                                                    <strong>{{ number_format($stepCount, 0, ',', '.') }}</strong>
+                                                    @if ($stepRate !== null)
+                                                        <span style="font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--shopee-line); background: var(--shopee-nav); color: var(--shopee-muted);">
+                                                            {{ number_format(max(0.0, min(100.0, (float) $stepRate)), 1, ',', '.') }}%
+                                                        </span>
+                                                    @endif
+                                                </span>
+                                            </div>
+                                            <div style="height: 0.45rem; border-radius: 999px; background: var(--shopee-nav); overflow: hidden;">
+                                                <div style="height: 100%; width: {{ $barWidth }}%; background: var(--shopee-info-ink); border-radius: 999px; transition: width 180ms ease;"></div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @else
+                    <div style="display: grid; gap: 0.7rem;">
+                        @forelse ($legacyFunnelSteps as $stepIndex => $step)
+                            @php
+                                $stepCount = (int) ($step['count'] ?? 0);
+                                $barWidth = $stepCount > 0 ? max(4, min(100, (int) round(($stepCount * 100) / $legacyPeak))) : 0;
+                                $stepRate = $step['conversion_rate_percent'] ?? null;
+                            @endphp
+                            <div style="display: grid; gap: 0.3rem;">
+                                <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; font-size: 0.85rem;">
+                                    <span style="min-width: 0; overflow-wrap: anywhere;">
+                                        <strong style="color: var(--shopee-muted); margin-right: 0.35rem;">{{ $stepIndex + 1 }}.</strong>
+                                        {{ $step['label'] }}
+                                    </span>
+                                    <span style="display: inline-flex; align-items: center; gap: 0.45rem; flex: none; font-variant-numeric: tabular-nums;">
+                                        <strong>{{ number_format($stepCount, 0, ',', '.') }}</strong>
+                                        @if ($stepRate !== null)
+                                            <span style="font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--shopee-line); background: var(--shopee-nav); color: var(--shopee-muted);">
+                                                {{ number_format(max(0.0, min(100.0, (float) $stepRate)), 1, ',', '.') }}%
+                                            </span>
+                                        @endif
+                                    </span>
+                                </div>
+                                <div style="height: 0.45rem; border-radius: 999px; background: var(--shopee-nav); overflow: hidden;">
+                                    <div style="height: 100%; width: {{ $barWidth }}%; background: var(--shopee-link); border-radius: 999px; transition: width 180ms ease;"></div>
+                                </div>
+                            </div>
+                        @empty
+                            <p class="shopee-admin-analytics__note" style="margin: 0;">Chưa có dữ liệu phễu chuyển đổi trong kỳ này.</p>
+                        @endforelse
+                    </div>
+                @endif
             </x-filament::section>
 
             <x-filament::section heading="Đối soát thác nước P&L & Rủi ro tăng trưởng">
@@ -516,7 +605,7 @@
                     <strong style="color: var(--shopee-error-ink);">-{{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }}</strong>
                 </div>
                 <div class="shopee-admin-analytics__breakdown-row">
-                    <span>Thưởng Boost (VIP / Flash / Vé Boost)</span>
+                    <span>Thưởng cộng thêm (VIP / Flash / Vé thưởng)</span>
                     <strong style="color: var(--shopee-error-ink);">-{{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }}</strong>
                 </div>
                 <div class="shopee-admin-analytics__breakdown-row">
@@ -524,16 +613,17 @@
                     <strong style="color: var(--shopee-error-ink);">-{{ $fmtVnd($pnl['referral_commission_cost_vnd']) }}</strong>
                 </div>
                 <div class="shopee-admin-analytics__breakdown-row">
-                    <span>Thưởng Mã KM, Điểm danh &amp; Nhiệm vụ</span>
+                    <span>Thưởng Mã ưu đãi, Điểm danh &amp; Nhiệm vụ</span>
                     <strong style="color: var(--shopee-error-ink);">-{{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}</strong>
-                </div>
-                <div class="shopee-admin-analytics__breakdown-row">
-                    <span>Truy thu (Clawback) thu hồi lại</span>
-                    <strong style="color: var(--shopee-success-ink);">+{{ $fmtVnd($pnl['clawbacks_recovered_vnd']) }}</strong>
                 </div>
                 <div class="shopee-admin-analytics__breakdown-row" style="border-bottom: 0; padding-top: 0.85rem;">
                     <strong>Lợi nhuận ròng nền tảng</strong>
                     <strong style="color: {{ $pnl['net_platform_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($pnl['net_platform_profit_vnd']) }}</strong>
+                </div>
+                <div style="margin-top: 0.65rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--shopee-line); background: var(--shopee-nav); font-size: 0.78rem; color: var(--shopee-muted); line-height: 1.5;">
+                    <strong style="color: var(--shopee-ink);">Ghi chú tham khảo — Truy thu (Clawback) thu hồi:</strong>
+                    <strong style="color: var(--shopee-ink);">{{ $fmtVnd($pnl['clawbacks_recovered_vnd']) }}</strong>.
+                    <span>Số liệu theo dõi riêng (các đơn hoàn/hủy đã được hạch toán trực tiếp vào Hoa hồng ròng Shopee và Hoàn tiền gốc ở trên, không cộng/trừ trùng vào dòng Lợi nhuận ròng).</span>
                 </div>
 
                 <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid var(--shopee-line); font-size: 0.8125rem;">

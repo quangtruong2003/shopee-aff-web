@@ -20,6 +20,8 @@ class VipController extends Controller
     public function index(Request $request, VipService $vipService): Response
     {
         $settings = AppSetting::current();
+        abort_unless($settings->isVipEnabled(), 404);
+
         /** @var User|null $user */
         $user = $request->user();
         $plans = $vipService->activePlans();
@@ -81,6 +83,8 @@ class VipController extends Controller
 
     public function quote(Request $request, VipService $vipService): JsonResponse
     {
+        abort_unless(AppSetting::current()->isVipEnabled(), 404);
+
         $validated = $request->validate([
             'vip_plan_id' => ['required', 'integer', 'exists:vip_plans,id'],
             'payment_method' => ['required', 'string', Rule::in([VipSubscription::METHOD_WALLET, VipSubscription::METHOD_VIETQR])],
@@ -130,6 +134,8 @@ class VipController extends Controller
 
     public function purchaseWithWallet(Request $request, VipService $vipService): RedirectResponse
     {
+        abort_unless(AppSetting::current()->isVipEnabled(), 404);
+
         $validated = $request->validate([
             'vip_plan_id' => ['required', 'integer', 'exists:vip_plans,id'],
             'idempotency_key' => ['required', 'string', 'min:8', 'max:100'],
@@ -177,6 +183,8 @@ class VipController extends Controller
 
     public function createVietQr(Request $request, VipService $vipService): RedirectResponse
     {
+        abort_unless(AppSetting::current()->isVipEnabled(), 404);
+
         $validated = $request->validate([
             'vip_plan_id' => ['required', 'integer', 'exists:vip_plans,id'],
             'idempotency_key' => ['required', 'string', 'min:8', 'max:100'],
@@ -214,5 +222,27 @@ class VipController extends Controller
             ->route('vip.index', ['vietqr' => $subscription->id])
             ->with('vip_vietqr_order_id', $subscription->id)
             ->with('success', "Đã tạo lệnh chuyển khoản VietQR cho {$plan->name} ({$paidFmt}đ). Chuyển khoản đúng mã {$subscription->transfer_code} để kích hoạt VIP.");
+    }
+
+    public function cancelVietQr(Request $request, VipSubscription $subscription, VipService $vipService): RedirectResponse
+    {
+        abort_unless(AppSetting::current()->isVipEnabled(), 404);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $cancelled = $vipService->cancelPendingVietQrOrder($user, $subscription);
+        } catch (DomainException|RuntimeException $exception) {
+            return redirect()
+                ->route('vip.index')
+                ->with('error', $exception->getMessage());
+        }
+
+        $code = $cancelled->transfer_code ?: "#{$cancelled->id}";
+
+        return redirect()
+            ->route('vip.index')
+            ->with('success', "Đã hủy lệnh chuyển khoản VietQR {$code}.");
     }
 }

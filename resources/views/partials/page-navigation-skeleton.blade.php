@@ -31,10 +31,11 @@
             <section class="sp-conv-card"><div class="converter-surface">
                 <div class="commerce-form sp-conv-form"><div class="sp-input-block">
                     <span class="sr-only">Link sản phẩm</span>
-                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee tại đây…"><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
+                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee..."><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                 </div>@if($authUser?->is_admin || ! $shellAffiliateLocked)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
                 @guest<p class="converter-account-note"><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</p>@endguest</div>
             </div></section>
+            @include('partials.converter-trust-strip')
             @auth
                 <section class="converter-member"><section class="sp-panel-card member-links"><div class="sp-panel-head"><h2 class="section-title">Link gần đây</h2><button class="btn btn-ghost btn-sm" disabled><x-ui-icon name="refresh" /> Làm mới</button></div><x-shimmer-rows variant="compact" :rows="5" /></section></section>
             @else
@@ -62,7 +63,7 @@
             </header>
             <section class="deals-workspace">
                 <div class="deals-header-bar"><nav class="stone-tabs"><a data-shell-deal-tab="products" data-active="true">Sản phẩm</a><a data-shell-deal-tab="campaigns">Chiến dịch</a><a data-shell-deal-tab="shops">Thương hiệu</a></nav></div>
-                <div><div class="sp-search-bar"><div class="sp-search-field"><x-ui-icon name="search" class="sp-search-icon" /><input class="sp-search-input" data-shell-deals-query disabled placeholder="Tìm sản phẩm Shopee hoàn tiền cao..."></div><button class="sp-search-btn" disabled><x-ui-icon name="search" /> Tìm</button></div>
+                <div><div class="sp-search-bar"><div class="sp-search-field"><x-ui-icon name="search" class="sp-search-icon" /><input class="sp-search-input" data-shell-deals-query disabled placeholder="Tìm deal Shopee..."></div><button class="sp-search-btn" disabled><x-ui-icon name="search" /> Tìm</button></div>
                 <div class="sp-storefront" data-shell-deals-kind="products">
                     <aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary><x-ui-icon name="filter" /> Bộ lọc</summary><div class="sp-deals-filter-form sp-price-form"><div class="sp-filter-group"><p class="sp-filter-title">Danh mục</p><select class="field-input" disabled><option>Tất cả danh mục</option></select><p class="sp-filter-hint">Từ khóa tìm kiếm được ưu tiên khi có cả hai.</p></div><div class="sp-filter-group"><p class="sp-filter-title">Khoảng giá (đ)</p><div class="sp-price-inputs"><input disabled placeholder="Từ"><span>–</span><input disabled placeholder="Đến"></div></div>@if(auth()->user()?->is_admin)<div class="sp-filter-group"><p class="sp-filter-title">Tỷ lệ hoàn dự kiến</p>@foreach(['Tất cả','Từ 2%','Từ 5%','Từ 10%'] as $label)<label class="sp-filter-radio"><input type="radio" disabled> {{ $label }}</label>@endforeach</div>@endif<div class="sp-filter-group"><p class="sp-filter-title">Đánh giá</p>@foreach(['Tất cả','Từ 4.5 ★','Từ 4.8 ★'] as $label)<label class="sp-filter-radio"><input type="radio" disabled> {{ $label }}</label>@endforeach</div><div class="sp-filter-actions"><button class="btn btn-secondary" disabled>Đặt lại</button><button class="btn btn-primary" disabled>Áp dụng</button></div></div></details></aside>
                     <div class="sp-main"><div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp</span><select data-shell-deals-sort class="sp-sort-select" disabled>@foreach(['1'=>'Phổ biến','2'=>'Tỷ lệ hoàn cao','5'=>'Bán chạy','price_asc'=>'Giá thấp đến cao (trang hiện tại)','price_desc'=>'Giá cao đến thấp (trang hiện tại)'] as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button class="btn btn-secondary sp-filter-trigger" disabled><x-ui-icon name="filter" /> Bộ lọc</button></div><div class="deals-result-region" data-deals-results><x-deals-loading variant="products" :compact="true" /></div></div>
@@ -148,24 +149,23 @@
                 <section class="order-detail-item"><div class="shimmer order-skel-line w-28"></div><dl class="order-detail-values">@foreach(['Số tiền','Số dư trước','Số dư sau','Thời gian'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl></section>
             </div></div>
         </div>
+        <div data-page-variant="growth" class="account-screen sp-account-page growth-page">
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Ưu đãi thành viên</p><p class="page-description mt-2">Nhập mã ưu đãi, quản lý vé tăng hoàn tiền và theo dõi các mốc thưởng đang mở.</p></div></header>
+            <section class="sp-panel-card space-y-4" aria-hidden="true">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">@for($i=0;$i<4;$i++)<div class="legal-panel space-y-2"><div class="shimmer page-skel-line w-3/4"></div><div class="shimmer-soft page-skel-line"></div></div>@endfor</div>
+            </section>
+        </div>
+        @endauth
         <div data-page-variant="referrals" class="account-screen sp-account-page growth-page">
-            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Mời bạn bè nhận hoa hồng</p><p class="page-description mt-2">Chia sẻ link giới thiệu để nhận hoa hồng tự động từ đơn hàng và gói VIP của bạn bè.</p></div></header>
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Mời bạn bè</p><p class="page-description mt-2">Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng với cơ chế 1 cấp minh bạch.</p></div></header>
             <section class="sp-panel-card space-y-4" aria-hidden="true">
                 <div class="shimmer page-skel-line w-56"></div>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">@for($i=0;$i<3;$i++)<div class="legal-panel space-y-2"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount"></div></div>@endfor</div>
                 <div class="space-y-2">@for($i=0;$i<3;$i++)<div class="shimmer-soft page-skel-line"></div>@endfor</div>
             </section>
         </div>
-        <div data-page-variant="growth" class="account-screen sp-account-page growth-page">
-            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Điểm danh &amp; Nhiệm vụ</p><p class="page-description mt-2">Điểm danh chuỗi 7 ngày, hoàn thành nhiệm vụ và nhập mã khuyến mãi nhận thưởng.</p></div></header>
-            <section class="sp-panel-card space-y-4" aria-hidden="true">
-                <div class="grid grid-cols-7 gap-2">@for($i=0;$i<7;$i++)<div class="legal-panel space-y-1.5 p-2"><div class="shimmer-soft order-skel-line w-full"></div><div class="shimmer order-skel-line w-3/4"></div></div>@endfor</div>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">@for($i=0;$i<4;$i++)<div class="legal-panel space-y-2"><div class="shimmer page-skel-line w-3/4"></div><div class="shimmer-soft page-skel-line"></div></div>@endfor</div>
-            </section>
-        </div>
-        @endauth
         <section data-page-variant="vip" class="mx-auto max-w-5xl space-y-6 w-full growth-page">
-            <header class="space-y-2 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Gói thành viên VIP</p><p class="page-description max-w-2xl">Tăng tỷ lệ hoàn tiền Shopee, miễn phí rút tiền và nhận hạn mức rút ưu tiên.</p></header>
+            <header class="space-y-2 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Gói thành viên VIP</p><p class="page-description max-w-2xl">Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn Shopee đặt trong thời gian gói còn hạn.</p></header>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">@for($i=0;$i<3;$i++)<article class="legal-panel space-y-3"><div class="shimmer page-skel-line w-1/2"></div><div class="shimmer page-skel-amount"></div><div class="space-y-2">@for($j=0;$j<4;$j++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>@endfor</div>
         </section>
         @foreach(['login','register'] as $kind)

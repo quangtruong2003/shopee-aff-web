@@ -22,10 +22,15 @@ class GrowthHubController extends Controller
         Request $request,
         CheckinMissionService $checkinMissionService,
         PromoFlashService $promoFlashService,
-    ): Response {
-        /** @var User $user */
-        $user = $request->user();
+    ): Response|RedirectResponse {
         $settings = AppSetting::current();
+        abort_unless($settings->isMissionsEnabled() || $settings->isPromoCodesEnabled(), 404);
+
+        /** @var User|null $user */
+        $user = $request->user();
+        if ($user === null) {
+            return redirect()->guest(route('login'));
+        }
 
         $checkinState = $checkinMissionService->getCheckinState($user);
         $missions = $checkinMissionService->listMissionsWithProgress($user);
@@ -70,6 +75,8 @@ class GrowthHubController extends Controller
         CheckinMissionService $checkinMissionService,
         ReferralFraudService $fraudService,
     ): RedirectResponse {
+        abort_unless(AppSetting::current()->isMissionsEnabled(), 404);
+
         try {
             /** @var User $user */
             $user = $request->user();
@@ -94,6 +101,8 @@ class GrowthHubController extends Controller
         Mission $mission,
         CheckinMissionService $checkinMissionService,
     ): RedirectResponse {
+        abort_unless(AppSetting::current()->isMissionsEnabled(), 404);
+
         try {
             /** @var User $user */
             $user = $request->user();
@@ -118,6 +127,8 @@ class GrowthHubController extends Controller
 
     public function redeemPromo(Request $request, PromoFlashService $promoFlashService): RedirectResponse
     {
+        abort_unless(AppSetting::current()->isPromoCodesEnabled(), 404);
+
         $validated = $request->validate([
             'code' => ['required', 'string', 'min:2', 'max:64'],
             'idempotency_key' => ['required', 'string', 'min:8', 'max:100'],

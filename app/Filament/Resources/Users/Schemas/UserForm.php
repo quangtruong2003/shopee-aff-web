@@ -103,7 +103,7 @@ class UserForm
                     ]),
 
                 Section::make('Chương trình giới thiệu & Gói VIP')
-                    ->description('Cập nhật hạng cộng tác viên hoặc đóng băng chương trình giới thiệu. Mọi thay đổi đều được thực thi qua dịch vụ kiểm toán (forceFill + AdminAuditLog).')
+                    ->description('Cập nhật hạng cộng tác viên hoặc đóng băng chương trình giới thiệu. Mọi thay đổi đều được ghi nhận đầy đủ trong Nhật ký quản trị.')
                     ->columns(2)
                     ->schema([
                         TextEntry::make('referral_code_summary')
@@ -159,7 +159,7 @@ class UserForm
 
                         Toggle::make('referral_frozen')
                             ->label('Đóng băng hoa hồng giới thiệu')
-                            ->helperText('Bật để chặn nhận/mở khóa hoa hồng giới thiệu và chặn tạo lệnh rút mới.')
+                            ->helperText('Bật để tạm dừng nhận và mở khóa hoa hồng giới thiệu khi kiểm tra gian lận (không chặn rút tiền hoàn từ đơn Shopee hợp lệ của thành viên).')
                             ->inline(false),
 
                         TextEntry::make('referral_frozen_meta')

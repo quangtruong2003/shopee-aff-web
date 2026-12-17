@@ -111,24 +111,7 @@ class ExecutiveProfitService
     public function report(CarbonInterface $start, CarbonInterface $end): array
     {
         $settings = AppSetting::current();
-
-        $rangeStartLocal = CarbonImmutable::instance($start)->setTimezone(self::TIMEZONE)->startOfDay();
-        $rangeEndLocal = CarbonImmutable::instance($end)->setTimezone(self::TIMEZONE)->endOfDay();
-
-        if ($rangeEndLocal->lt($rangeStartLocal)) {
-            [$rangeStartLocal, $rangeEndLocal] = [
-                $rangeEndLocal->startOfDay(),
-                $rangeStartLocal->endOfDay(),
-            ];
-        }
-
-        $appTz = (string) config('app.timezone', self::TIMEZONE);
-        $rangeStart = $rangeStartLocal->setTimezone($appTz);
-        $rangeEnd = $rangeEndLocal->setTimezone($appTz);
-        $rangeStartStr = $rangeStart->toDateTimeString();
-        $rangeEndStr = $rangeEnd->toDateTimeString();
-        $startDateStr = $rangeStartLocal->toDateString();
-        $endDateStr = $rangeEndLocal->toDateString();
+        [$rangeStartLocal, $rangeEndLocal, $rangeStartStr, $rangeEndStr, $startDateStr, $endDateStr] = $this->normalizeRange($start, $end);
         $orderMorphClass = (new CashbackOrder)->getMorphClass();
 
         $pnl = $this->buildPnlWaterfall($settings, $rangeStartStr, $rangeEndStr, $orderMorphClass);
@@ -147,7 +130,71 @@ class ExecutiveProfitService
             'liability' => $liability,
             'top_referrers' => $topReferrers,
             'funnel' => $funnel,
+            'core_funnel' => $funnel['core_funnel'],
+            'referral_funnel' => $funnel['referral_funnel'],
             'daily_series' => $dailySeries,
+        ];
+    }
+
+    /**
+     * Lightweight P&L-only summary (~5 aggregate queries) for OperationsDashboard,
+     * avoiding the full 22-query report when only net profit & margin KPIs are needed.
+     *
+     * @return array{
+     *     shopee_gmv_vnd: int,
+     *     shopee_net_commission_vnd: int,
+     *     guest_100pct_commission_vnd: int,
+     *     cash_vip_revenue_vnd: int,
+     *     withdrawal_fee_revenue_vnd: int,
+     *     gross_platform_revenue_vnd: int,
+     *     buyer_base_cashback_vnd: int,
+     *     buyer_boost_cost_vnd: int,
+     *     referral_commission_cost_vnd: int,
+     *     promo_mission_bonus_cost_vnd: int,
+     *     clawbacks_recovered_vnd: int,
+     *     total_incentive_cost_vnd: int,
+     *     net_platform_profit_vnd: int,
+     *     net_margin_percent: float,
+     *     min_margin_target_percent: int,
+     *     alert_threshold_percent: int,
+     *     margin_alert: bool
+     * }
+     */
+    public function pnlSummary(CarbonInterface $start, CarbonInterface $end): array
+    {
+        $settings = AppSetting::current();
+        [, , $rangeStartStr, $rangeEndStr] = $this->normalizeRange($start, $end);
+        $orderMorphClass = (new CashbackOrder)->getMorphClass();
+
+        return $this->buildPnlWaterfall($settings, $rangeStartStr, $rangeEndStr, $orderMorphClass);
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable, 2: string, 3: string, 4: string, 5: string}
+     */
+    private function normalizeRange(CarbonInterface $start, CarbonInterface $end): array
+    {
+        $rangeStartLocal = CarbonImmutable::instance($start)->setTimezone(self::TIMEZONE)->startOfDay();
+        $rangeEndLocal = CarbonImmutable::instance($end)->setTimezone(self::TIMEZONE)->endOfDay();
+
+        if ($rangeEndLocal->lt($rangeStartLocal)) {
+            [$rangeStartLocal, $rangeEndLocal] = [
+                $rangeEndLocal->startOfDay(),
+                $rangeStartLocal->endOfDay(),
+            ];
+        }
+
+        $appTz = (string) config('app.timezone', self::TIMEZONE);
+        $rangeStart = $rangeStartLocal->setTimezone($appTz);
+        $rangeEnd = $rangeEndLocal->setTimezone($appTz);
+
+        return [
+            $rangeStartLocal,
+            $rangeEndLocal,
+            $rangeStart->toDateTimeString(),
+            $rangeEnd->toDateTimeString(),
+            $rangeStartLocal->toDateString(),
+            $rangeEndLocal->toDateString(),
         ];
     }
 
@@ -346,6 +393,7 @@ class ExecutiveProfitService
     {
         $userStats = User::query()
             ->toBase()
+            ->where('is_admin', false)
             ->selectRaw('COALESCE(SUM(pending_balance), 0) as pending_balance_vnd')
             ->selectRaw('COALESCE(SUM(available_balance), 0) as available_balance_vnd')
             ->selectRaw('COALESCE(SUM(CASE WHEN referral_frozen = 1 THEN 1 ELSE 0 END), 0) as frozen_referrers_count')
@@ -589,6 +637,11 @@ class ExecutiveProfitService
             ->whereBetween('created_at', [$rangeStartStr, $rangeEndStr])
             ->count();
 
+        $referralsQualified = Referral::query()
+            ->where('status', Referral::STATUS_QUALIFIED)
+            ->whereRaw('COALESCE(qualified_at, created_at) >= ? AND COALESCE(qualified_at, created_at) <= ?', [$rangeStartStr, $rangeEndStr])
+            ->count();
+
         $firstLinkConverted = (int) ConvertedLink::query()
             ->whereNotNull('user_id')
             ->whereBetween('created_at', [$rangeStartStr, $rangeEndStr])
@@ -604,10 +657,17 @@ class ExecutiveProfitService
                 'COALESCE(SUM(CASE WHEN payout_status = ? AND has_clawback = 0 THEN 1 ELSE 0 END), 0) as unlocked_orders',
                 [CashbackOrder::PAYOUT_UNLOCKED],
             )
+            ->selectRaw('COUNT(DISTINCT CASE WHEN user_id IS NOT NULL THEN user_id END) as verified_order_buyers')
+            ->selectRaw(
+                'COUNT(DISTINCT CASE WHEN user_id IS NOT NULL AND payout_status = ? AND has_clawback = 0 THEN user_id END) as unlocked_order_buyers',
+                [CashbackOrder::PAYOUT_UNLOCKED],
+            )
             ->first();
 
         $verifiedOrders = (int) ($orderFunnel->verified_orders ?? 0);
         $unlockedOrders = (int) ($orderFunnel->unlocked_orders ?? 0);
+        $verifiedOrderBuyers = (int) ($orderFunnel->verified_order_buyers ?? 0);
+        $unlockedOrderBuyers = (int) ($orderFunnel->unlocked_order_buyers ?? 0);
 
         $vipUsers = VipSubscription::query()
             ->toBase()
@@ -625,43 +685,158 @@ class ExecutiveProfitService
             ->fromSub($vipUsers->union($withdrawalUsers), 'vip_or_withdrawal_users')
             ->count();
 
-        $rawSteps = [
-            ['key' => 'page_views', 'label' => 'Lượt xem trang', 'count' => $pageViews],
-            ['key' => 'referral_clicks', 'label' => 'Click link giới thiệu', 'count' => $referralClicks],
-            ['key' => 'signups_total', 'label' => 'Tổng đăng ký mới', 'count' => $signupsTotal],
-            ['key' => 'signups_referred', 'label' => 'Đăng ký qua giới thiệu', 'count' => $signupsReferred],
-            ['key' => 'first_link_converted', 'label' => 'Thành viên đổi link đầu tiên', 'count' => $firstLinkConverted],
-            ['key' => 'verified_orders', 'label' => 'Đơn hàng ghi nhận', 'count' => $verifiedOrders],
-            ['key' => 'unlocked_orders', 'label' => 'Đơn hàng đã cộng ví', 'count' => $unlockedOrders],
-            ['key' => 'vip_or_first_withdrawal', 'label' => 'Nâng VIP / Rút tiền', 'count' => $vipOrFirstWithdrawal],
+        $safeRate = static function (int $numerator, int $denominator): float {
+            if ($denominator <= 0 || $numerator <= 0) {
+                return 0.0;
+            }
+
+            return min(100.0, round(($numerator * 100) / $denominator, 1));
+        };
+
+        $coreSteps = [
+            [
+                'key' => 'page_views',
+                'label' => 'Lượt xem trang',
+                'count' => $pageViews,
+                'conversion_rate_percent' => null,
+            ],
+            [
+                'key' => 'signups_total',
+                'label' => 'Thành viên đăng ký mới',
+                'count' => $signupsTotal,
+                'conversion_rate_percent' => $safeRate($signupsTotal, $pageViews),
+            ],
+            [
+                'key' => 'first_link_converted',
+                'label' => 'Thành viên đổi link Shopee',
+                'count' => $firstLinkConverted,
+                'conversion_rate_percent' => $safeRate($firstLinkConverted, $signupsTotal),
+            ],
+            [
+                'key' => 'verified_order_buyers',
+                'label' => 'Thành viên phát sinh đơn hàng',
+                'count' => $verifiedOrderBuyers,
+                'conversion_rate_percent' => $safeRate($verifiedOrderBuyers, $firstLinkConverted),
+            ],
+            [
+                'key' => 'unlocked_order_buyers',
+                'label' => 'Thành viên đã nhận hoàn tiền',
+                'count' => $unlockedOrderBuyers,
+                'conversion_rate_percent' => $safeRate($unlockedOrderBuyers, $verifiedOrderBuyers),
+            ],
+            [
+                'key' => 'vip_or_first_withdrawal',
+                'label' => 'Thành viên rút tiền / nâng VIP',
+                'count' => $vipOrFirstWithdrawal,
+                'conversion_rate_percent' => $safeRate($vipOrFirstWithdrawal, $unlockedOrderBuyers),
+            ],
         ];
 
-        $steps = [];
-        $previousCount = null;
-        foreach ($rawSteps as $step) {
-            $rate = $previousCount === null
-                ? null
-                : ($previousCount > 0 ? round(($step['count'] * 100) / $previousCount, 1) : 0.0);
+        $referralSteps = [
+            [
+                'key' => 'referral_clicks',
+                'label' => 'Click link giới thiệu',
+                'count' => $referralClicks,
+                'conversion_rate_percent' => null,
+            ],
+            [
+                'key' => 'referrals_registered',
+                'label' => 'Đăng ký qua giới thiệu',
+                'count' => $signupsReferred,
+                'conversion_rate_percent' => $safeRate($signupsReferred, $referralClicks),
+            ],
+            [
+                'key' => 'referrals_qualified',
+                'label' => 'Giới thiệu đủ điều kiện',
+                'count' => $referralsQualified,
+                'conversion_rate_percent' => $safeRate($referralsQualified, $signupsReferred),
+            ],
+        ];
 
-            $steps[] = [
-                'key' => $step['key'],
-                'label' => $step['label'],
-                'count' => $step['count'],
-                'conversion_rate_percent' => $rate,
-            ];
+        $coreFunnel = [
+            'page_views' => $pageViews,
+            'signups_total' => $signupsTotal,
+            'first_link_converted' => $firstLinkConverted,
+            'verified_order_buyers' => $verifiedOrderBuyers,
+            'unlocked_order_buyers' => $unlockedOrderBuyers,
+            'vip_or_first_withdrawal' => $vipOrFirstWithdrawal,
+            'steps' => $coreSteps,
+        ];
 
-            $previousCount = $step['count'];
-        }
+        $referralFunnel = [
+            'referral_clicks' => $referralClicks,
+            'referrals_registered' => $signupsReferred,
+            'referrals_qualified' => $referralsQualified,
+            'steps' => $referralSteps,
+        ];
+
+        // Backward-compatible 8-step array using valid per-stream denominators clamped strictly to 0.0%..100.0%.
+        $steps = [
+            [
+                'key' => 'page_views',
+                'label' => 'Lượt xem trang',
+                'count' => $pageViews,
+                'conversion_rate_percent' => null,
+            ],
+            [
+                'key' => 'referral_clicks',
+                'label' => 'Click link giới thiệu',
+                'count' => $referralClicks,
+                'conversion_rate_percent' => $safeRate($referralClicks, $pageViews),
+            ],
+            [
+                'key' => 'signups_total',
+                'label' => 'Tổng đăng ký mới',
+                'count' => $signupsTotal,
+                'conversion_rate_percent' => $safeRate($signupsTotal, $pageViews),
+            ],
+            [
+                'key' => 'signups_referred',
+                'label' => 'Đăng ký qua giới thiệu',
+                'count' => $signupsReferred,
+                'conversion_rate_percent' => $safeRate($signupsReferred, $referralClicks),
+            ],
+            [
+                'key' => 'first_link_converted',
+                'label' => 'Thành viên đổi link đầu tiên',
+                'count' => $firstLinkConverted,
+                'conversion_rate_percent' => $safeRate($firstLinkConverted, $signupsTotal),
+            ],
+            [
+                'key' => 'verified_orders',
+                'label' => 'Đơn hàng ghi nhận',
+                'count' => $verifiedOrders,
+                'conversion_rate_percent' => $safeRate($verifiedOrderBuyers, $firstLinkConverted),
+            ],
+            [
+                'key' => 'unlocked_orders',
+                'label' => 'Đơn hàng đã cộng ví',
+                'count' => $unlockedOrders,
+                'conversion_rate_percent' => $safeRate($unlockedOrders, $verifiedOrders),
+            ],
+            [
+                'key' => 'vip_or_first_withdrawal',
+                'label' => 'Nâng VIP / Rút tiền',
+                'count' => $vipOrFirstWithdrawal,
+                'conversion_rate_percent' => $safeRate($vipOrFirstWithdrawal, $unlockedOrderBuyers),
+            ],
+        ];
 
         return [
             'page_views' => $pageViews,
             'referral_clicks' => $referralClicks,
             'signups_total' => $signupsTotal,
             'signups_referred' => $signupsReferred,
+            'referrals_registered' => $signupsReferred,
+            'referrals_qualified' => $referralsQualified,
             'first_link_converted' => $firstLinkConverted,
             'verified_orders' => $verifiedOrders,
             'unlocked_orders' => $unlockedOrders,
+            'verified_order_buyers' => $verifiedOrderBuyers,
+            'unlocked_order_buyers' => $unlockedOrderBuyers,
             'vip_or_first_withdrawal' => $vipOrFirstWithdrawal,
+            'core_funnel' => $coreFunnel,
+            'referral_funnel' => $referralFunnel,
             'steps' => $steps,
         ];
     }

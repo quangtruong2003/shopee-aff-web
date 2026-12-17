@@ -1848,7 +1848,7 @@ class AppSetting extends Model
 
     public function isReferralEnabled(): bool
     {
-        return (bool) $this->extra('referral_enabled', true);
+        return (bool) $this->extra('referral_enabled', false);
     }
 
     public function effectiveReferralAttributionMode(): string
@@ -1880,7 +1880,7 @@ class AppSetting extends Model
 
     public function isReferralActivationBonusEnabled(): bool
     {
-        return (bool) $this->extra('referral_activation_bonus_enabled', true);
+        return (bool) $this->extra('referral_activation_bonus_enabled', false);
     }
 
     public function effectiveReferralQualifyingCommMinVnd(): int
@@ -1945,12 +1945,12 @@ class AppSetting extends Model
 
     public function isVipEnabled(): bool
     {
-        return (bool) $this->extra('vip_enabled', true);
+        return (bool) $this->extra('vip_enabled', false);
     }
 
     public function isVipWalletConversionEnabled(): bool
     {
-        return (bool) $this->extra('vip_wallet_conversion_enabled', true);
+        return (bool) $this->extra('vip_wallet_conversion_enabled', false);
     }
 
     public function effectiveVipWalletDiscountPercent(): int
@@ -1960,7 +1960,7 @@ class AppSetting extends Model
 
     public function isVipVietQrEnabled(): bool
     {
-        return (bool) $this->extra('vip_vietqr_enabled', true);
+        return (bool) $this->extra('vip_vietqr_enabled', false);
     }
 
     public function effectiveVipReceivingBankCode(): string
@@ -2030,17 +2030,17 @@ class AppSetting extends Model
 
     public function isPromoCodesEnabled(): bool
     {
-        return (bool) $this->extra('promo_codes_enabled', true);
+        return (bool) $this->extra('promo_codes_enabled', false);
     }
 
     public function isFlashDealsEnabled(): bool
     {
-        return (bool) $this->extra('flash_deals_enabled', true);
+        return (bool) $this->extra('flash_deals_enabled', false);
     }
 
     public function isMissionsEnabled(): bool
     {
-        return (bool) $this->extra('missions_enabled', true);
+        return (bool) $this->extra('missions_enabled', false);
     }
 
     public function effectiveMissionsDailyBudgetVnd(): int
@@ -2079,7 +2079,7 @@ class AppSetting extends Model
 
     public function isShareCardsEnabled(): bool
     {
-        return (bool) $this->extra('share_cards_enabled', true);
+        return (bool) $this->extra('share_cards_enabled', false);
     }
 
     // -------------------------------------------------------------------------
@@ -2305,6 +2305,34 @@ class AppSetting extends Model
             }
         }
 
+        if ($section === 'margin_guardrails') {
+            $nextPromoDaily = array_key_exists('promo_daily_budget_vnd', $scoped) && ! isset($errors['data.promo_daily_budget_vnd'])
+                ? (int) $scoped['promo_daily_budget_vnd']
+                : $this->effectivePromoDailyBudgetVnd();
+            $nextPromoMonthly = array_key_exists('promo_monthly_budget_vnd', $scoped) && ! isset($errors['data.promo_monthly_budget_vnd'])
+                ? (int) $scoped['promo_monthly_budget_vnd']
+                : $this->effectivePromoMonthlyBudgetVnd();
+
+            if (
+                (array_key_exists('promo_daily_budget_vnd', $scoped) || array_key_exists('promo_monthly_budget_vnd', $scoped))
+                && ! isset($errors['data.promo_daily_budget_vnd'])
+                && ! isset($errors['data.promo_monthly_budget_vnd'])
+                && $nextPromoMonthly > 0
+                && $nextPromoDaily > $nextPromoMonthly
+            ) {
+                $errors['data.promo_daily_budget_vnd'] = 'Ngân sách khuyến mãi mỗi ngày không được vượt quá ngân sách khuyến mãi mỗi tháng.';
+            }
+
+            if (
+                array_key_exists('promo_daily_budget_vnd', $scoped)
+                && ! isset($errors['data.promo_daily_budget_vnd'])
+                && $nextPromoDaily > 0
+                && $this->effectiveMissionsDailyBudgetVnd() > $nextPromoDaily
+            ) {
+                $errors['data.promo_daily_budget_vnd'] = 'Ngân sách khuyến mãi mỗi ngày không được nhỏ hơn ngân sách nhiệm vụ & điểm danh mỗi ngày hiện tại.';
+            }
+        }
+
         if ($section === 'vip_membership') {
             if (array_key_exists('vip_transfer_prefix', $scoped)) {
                 $prefix = strtoupper(trim((string) ($scoped['vip_transfer_prefix'] ?? '')));
@@ -2319,19 +2347,49 @@ class AppSetting extends Model
                     $errors['data.vip_receiving_bank_code'] = 'Mã ngân hàng nhận thanh toán VIP không hợp lệ.';
                 }
             }
+
+            $nextVietQrEnabled = array_key_exists('vip_vietqr_enabled', $scoped)
+                ? (bool) $scoped['vip_vietqr_enabled']
+                : $this->isVipVietQrEnabled();
+
+            if ($nextVietQrEnabled) {
+                $nextBankCode = array_key_exists('vip_receiving_bank_code', $scoped)
+                    ? strtoupper(trim((string) ($scoped['vip_receiving_bank_code'] ?? '')))
+                    : $this->effectiveVipReceivingBankCode();
+                $nextBankName = array_key_exists('vip_receiving_bank_name', $scoped)
+                    ? VietnamBanks::normalizeAccountName((string) ($scoped['vip_receiving_bank_name'] ?? ''))
+                    : $this->effectiveVipReceivingBankName();
+                $nextBankAccount = array_key_exists('vip_receiving_bank_account', $scoped) && filled($scoped['vip_receiving_bank_account'])
+                    ? VietnamBanks::normalizeAccountNumber((string) $scoped['vip_receiving_bank_account'])
+                    : $this->decryptedVipReceivingBankAccount();
+
+                if ($nextBankCode === '' || $nextBankName === '' || $nextBankAccount === '') {
+                    $errors['data.vip_vietqr_enabled'] = 'Vui lòng cấu hình đầy đủ mã ngân hàng, số tài khoản và tên chủ tài khoản nhận tiền trước khi bật thanh toán VIP VietQR.';
+                }
+            }
         }
 
-        if ($section === 'promotions_missions' && array_key_exists('checkin_streak_rewards', $scoped)) {
-            $rewards = $scoped['checkin_streak_rewards'];
-            if (! is_array($rewards) || count($rewards) !== 7) {
-                $errors['data.checkin_streak_rewards'] = 'Phần thưởng chuỗi điểm danh phải gồm đúng 7 ngày.';
-            } else {
-                foreach (array_values($rewards) as $idx => $amount) {
-                    if (! is_numeric($amount) || (float) $amount != (int) $amount || (int) $amount < 0 || (int) $amount > 50000) {
-                        $day = $idx + 1;
-                        $errors['data.checkin_streak_rewards'] = "Thưởng điểm danh ngày {$day} phải là số nguyên từ 0 đến 50.000đ.";
+        if ($section === 'promotions_missions') {
+            if (array_key_exists('missions_daily_budget_vnd', $scoped) && ! isset($errors['data.missions_daily_budget_vnd'])) {
+                $nextMissionsDaily = (int) $scoped['missions_daily_budget_vnd'];
+                $promoDaily = $this->effectivePromoDailyBudgetVnd();
+                if ($promoDaily > 0 && $nextMissionsDaily > $promoDaily) {
+                    $errors['data.missions_daily_budget_vnd'] = 'Ngân sách nhiệm vụ & điểm danh mỗi ngày không được vượt quá ngân sách khuyến mãi mỗi ngày.';
+                }
+            }
 
-                        break;
+            if (array_key_exists('checkin_streak_rewards', $scoped)) {
+                $rewards = $scoped['checkin_streak_rewards'];
+                if (! is_array($rewards) || count($rewards) !== 7) {
+                    $errors['data.checkin_streak_rewards'] = 'Phần thưởng chuỗi điểm danh phải gồm đúng 7 ngày.';
+                } else {
+                    foreach (array_values($rewards) as $idx => $amount) {
+                        if (! is_numeric($amount) || (float) $amount != (int) $amount || (int) $amount < 0 || (int) $amount > 50000) {
+                            $day = $idx + 1;
+                            $errors['data.checkin_streak_rewards'] = "Thưởng điểm danh ngày {$day} phải là số nguyên từ 0 đến 50.000đ.";
+
+                            break;
+                        }
                     }
                 }
             }

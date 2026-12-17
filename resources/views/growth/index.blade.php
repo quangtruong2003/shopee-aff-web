@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Điểm danh & Nhiệm vụ | ' . ($appSetting->brand_name ?: config('app.name')))
-@section('description', 'Điểm danh nhận thưởng mỗi ngày, nhập mã khuyến mãi và hoàn thành nhiệm vụ để nhận thêm vé tăng hoàn tiền Shopee.')
+@section('title', 'Ưu đãi thành viên | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('description', 'Nhập mã ưu đãi, quản lý vé tăng hoàn tiền và theo dõi các mốc thưởng đang mở trên tài khoản của bạn.')
 
 @section('content')
     @php
@@ -15,15 +15,15 @@
     <div class="account-screen sp-account-page growth-page" data-growth-page="growth">
         <header class="order-page-heading">
             <div>
-                <h1 class="page-title">Điểm danh &amp; Nhiệm vụ</h1>
+                <h1 class="page-title">Ưu đãi thành viên</h1>
                 <p class="page-description mt-2">
-                    Duy trì chuỗi điểm danh 7 ngày, đổi mã ưu đãi và hoàn thành mốc mua sắm để nhận thêm tiền thưởng cùng vé tăng hoàn tiền.
+                    Nhập mã ưu đãi, quản lý vé tăng hoàn tiền và theo dõi các mốc thưởng đang mở trên tài khoản của bạn.
                 </p>
             </div>
             <div class="inline-actions">
                 <a class="btn btn-secondary" href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
                 @if($appSetting->isReferralEnabled())
-                    <a class="btn btn-secondary" href="{{ route('referrals.index') }}"><x-ui-icon name="users" /> Mời bạn</a>
+                    <a class="btn btn-secondary" href="{{ route('referrals.index') }}"><x-ui-icon name="users" /> Mời bạn bè</a>
                 @endif
             </div>
         </header>
@@ -32,6 +32,7 @@
             @include('partials.flash-campaign-banner', ['flashCampaigns' => $flashCampaigns])
         @endif
 
+        @if($missionsEnabled)
         {{-- 7-Day Daily Check-In Streak --}}
         <section class="finance-balance growth-checkin-card" aria-labelledby="checkin-heading">
             <div class="finance-main-balance">
@@ -98,6 +99,7 @@
                 @endforeach
             </ol>
         </section>
+        @endif
 
         {{-- Promo Code Redemption + Active Boost Tickets --}}
         <div class="growth-two-col">
@@ -115,7 +117,7 @@
                             <label for="growth-promo-code">Mã khuyến mãi</label>
                             <div class="growth-copy-row">
                                 <input id="growth-promo-code" name="code" type="text" required minlength="2" maxlength="64"
-                                    value="{{ old('code') }}" placeholder="Ví dụ: TANGHOAN5"
+                                    value="{{ old('code') }}" placeholder="Nhập mã ưu đãi của bạn"
                                     autocomplete="off" autocapitalize="characters" spellcheck="false" class="field-input"
                                     aria-invalid="{{ $errors->has('promo_code') || $errors->has('code') ? 'true' : 'false' }}"
                                     aria-describedby="growth-promo-error">
@@ -203,12 +205,13 @@
             </section>
         </div>
 
+        @if($missionsEnabled)
         {{-- High-Intent Shopping Missions Grid --}}
         <section class="sp-panel-card growth-missions-section" aria-labelledby="missions-heading">
             <div class="sp-panel-head">
                 <div>
-                    <h2 id="missions-heading" class="section-title">Nhiệm vụ thành viên</h2>
-                    <p class="field-hint mt-1">Hoàn thành từng mốc mua sắm hoặc bảo mật tài khoản để nhận thưởng ngay.</p>
+                    <h2 id="missions-heading" class="section-title">Mốc thưởng thành viên</h2>
+                    <p class="field-hint mt-1">Hoàn thành từng mốc mua sắm hoặc thiết lập bảo mật để nhận thưởng trực tiếp vào ví.</p>
                 </div>
             </div>
 
@@ -255,7 +258,12 @@
                                     <span class="field-hint">{{ $mission->periodLabel() }}</span>
                                     <span class="field-hint num-tabular">{{ (int) $item['current_count'] }}/{{ (int) $item['target_count'] }} · {{ (int) $item['progress_percent'] }}%</span>
                                 </div>
-                                <progress class="sp-progress" max="100" value="{{ (int) $item['progress_percent'] }}" aria-label="Tiến độ nhiệm vụ {{ $mission->title }}"></progress>
+                                <progress class="sp-progress" max="100" value="{{ (int) $item['progress_percent'] }}" aria-label="Tiến độ mốc thưởng {{ $mission->title }}"></progress>
+                                @if((int) ($item['min_net_commission_vnd'] ?? 0) > 0)
+                                    <p class="field-hint num-tabular">
+                                        Mốc giá trị đối soát: {{ $money((int) ($item['current_comm_vnd'] ?? 0)) }} / {{ $money((int) $item['min_net_commission_vnd']) }}
+                                    </p>
+                                @endif
                             </div>
 
                             <div class="growth-mission-foot">
@@ -281,5 +289,6 @@
                 </div>
             @endif
         </section>
+        @endif
     </div>
 @endsection

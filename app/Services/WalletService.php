@@ -554,7 +554,7 @@ class WalletService
         $available = (int) $user->available_balance;
         $fee = $user->effectiveWithdrawalFeeVnd($settings);
         $minAmount = max(1000, $minAmount, $fee + 1);
-        $isLocked = (bool) $user->withdrawal_locked || $user->isReferralFrozen();
+        $isLocked = (bool) $user->withdrawal_locked;
 
         $needsVerification = AuthPolicy::verificationRequired($user);
         $canWithdraw = ! $needsVerification && ! $isLocked
@@ -634,9 +634,6 @@ class WalletService
             }
             if ($lockedUser->withdrawal_locked) {
                 throw new DomainException('Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.');
-            }
-            if ($lockedUser->isReferralFrozen()) {
-                throw new DomainException('Tài khoản của bạn đang bị tạm đóng băng để kiểm tra chương trình giới thiệu. Vui lòng liên hệ CSKH.');
             }
 
             if ((int) $lockedUser->available_balance <= 0) {

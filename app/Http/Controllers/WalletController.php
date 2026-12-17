@@ -31,8 +31,22 @@ class WalletController extends Controller
     public function index(Request $request, WalletService $walletService, WalletHistoryService $history): Response
     {
         $user = $request->user();
+        $settings = AppSetting::current();
         $filters = $history->filters($request);
-        $data = ['activeTab' => $filters['tab'], 'filters' => $filters, ...$history->history($user, $filters), 'appSetting' => AppSetting::current(), 'user' => $user, 'eligibility' => $walletService->getWithdrawalEligibility($user), 'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'), 'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null];
+        $availableTypes = method_exists($history, 'availableTypesFor')
+            ? $history->availableTypesFor($user, $settings)
+            : WalletHistoryService::TYPES;
+        $data = [
+            'activeTab' => $filters['tab'],
+            'filters' => $filters,
+            'availableTypes' => $availableTypes,
+            ...$history->history($user, $filters),
+            'appSetting' => $settings,
+            'user' => $user,
+            'eligibility' => $walletService->getWithdrawalEligibility($user),
+            'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'),
+            'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null,
+        ];
 
         $partial = $request->boolean('partial') || $request->ajax();
 

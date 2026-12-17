@@ -167,7 +167,7 @@
             return this.results.length ? ('Tìm thấy ' + this.results.length + ' kết quả.') : '0 kết quả phù hợp.'
         },
         typeLabel(type) {
-            return ({ cashback_order: 'Đơn hoàn tiền', user: 'Thành viên', withdrawal: 'Lệnh rút', wallet_transaction: 'Giao dịch ví' })[type] || 'Kết quả'
+            return ({ cashback_order: 'Đơn hoàn tiền', user: 'Thành viên', withdrawal: 'Lệnh rút', vip_subscription: 'Đơn VIP', wallet_transaction: 'Giao dịch ví' })[type] || 'Kết quả'
         },
         clampSelection() {
             const count = this.results.length

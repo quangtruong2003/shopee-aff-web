@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PromoCodes\Schemas;
 
+use App\Models\AppSetting;
 use App\Models\PromoCode;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -11,6 +12,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 class PromoCodeForm
 {
@@ -68,8 +70,41 @@ class PromoCodeForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->maxValue(fn (Get $get): ?int => $get('reward_type') === PromoCode::REWARD_FIXED_WALLET_BONUS ? null : 100)
+                            ->maxValue(fn (Get $get): int => match ($get('reward_type')) {
+                                PromoCode::REWARD_FIXED_WALLET_BONUS => 5_000_000,
+                                PromoCode::REWARD_CASHBACK_BOOST_TICKET => 30,
+                                default => 100,
+                            })
+                            ->live(onBlur: true)
                             ->suffix(fn (Get $get): string => $get('reward_type') === PromoCode::REWARD_FIXED_WALLET_BONUS ? 'đ' : '%')
+                            ->helperText(function (Get $get): HtmlString|string {
+                                $rewardType = $get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET;
+                                if ($rewardType === PromoCode::REWARD_FIXED_WALLET_BONUS) {
+                                    return 'Tối đa 5.000.000đ mỗi lượt đổi và luôn bị khống chế bởi ngân sách khuyến mãi ngày/tháng.';
+                                }
+
+                                if ($rewardType === PromoCode::REWARD_VIP_DISCOUNT_PERCENT) {
+                                    return 'Phần trăm giảm trực tiếp trên giá gói VIP (1%–100%).';
+                                }
+
+                                $settings = AppSetting::current();
+                                $maxBoost = $settings->effectiveMaxBuyerBoostPercent();
+                                $baseRate = (int) $settings->default_cashback_rate;
+                                $minMargin = $settings->effectiveMinPlatformMarginPercent();
+                                $remainingRoom = max(0, 100 - $minMargin - $baseRate);
+                                $effectiveLimit = min($maxBoost, $remainingRoom);
+                                $value = is_numeric($get('reward_value')) ? (int) $get('reward_value') : 0;
+
+                                if ($value > $maxBoost) {
+                                    return new HtmlString(
+                                        '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
+                                        ."Cảnh báo: Mức +{$value}% vượt trần cộng thêm tối đa cho người mua ({$maxBoost}%). Hệ thống sẽ tự động cắt xuống tối đa +{$effectiveLimit}% khi áp dụng lên đơn hàng."
+                                        .'</span>'
+                                    );
+                                }
+
+                                return "Tối đa 30%. Trần thưởng cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa biên lợi nhuận: +{$remainingRoom}%).";
+                            })
                             ->required(),
 
                         TextInput::make('max_discount_vnd')
@@ -97,7 +132,8 @@ class PromoCodeForm
                             ->maxValue(8760)
                             ->default(48)
                             ->suffix('giờ')
-                            ->required(),
+                            ->visible(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET)
+                            ->required(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET),
 
                         TextInput::make('budget_cap_vnd')
                             ->label('Giới hạn ngân sách mã (VNĐ)')
@@ -145,7 +181,7 @@ class PromoCodeForm
                         DateTimePicker::make('starts_at')
                             ->label('Bắt đầu áp dụng')
                             ->placeholder('Áp dụng ngay')
-                            ->live(),
+                            ->live(onBlur: true),
 
                         DateTimePicker::make('ends_at')
                             ->label('Kết thúc áp dụng')

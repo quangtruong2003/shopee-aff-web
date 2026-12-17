@@ -141,7 +141,7 @@ class ManageSettings extends Page
             'keywords' => 'bao mat security xac minh otp phien dang nhap step up thong bao admin',
         ],
         'margin_guardrails' => [
-            'label' => 'Biên LN & Ngân sách',
+            'label' => 'Biên lợi nhuận & Ngân sách',
             'group' => 'Tăng trưởng & Kiếm tiền',
             'icon' => Heroicon::OutlinedShieldExclamation,
             'subheading' => 'Biên lợi nhuận tối thiểu nền tảng, trần cộng thêm hoàn tiền, ngân sách khuyến mãi ngày/tháng và ngưỡng cảnh báo sớm.',
@@ -340,31 +340,53 @@ class ManageSettings extends Page
             ],
             'margin_guardrails' => [
                 'tone' => ((int) $setting->default_cashback_rate <= (100 - $setting->effectiveMinPlatformMarginPercent())) ? 'success' : 'error',
-                'title' => 'Trần chi trả tối đa '.(100 - $setting->effectiveMinPlatformMarginPercent()).'% · Biên LN tối thiểu '.$setting->effectiveMinPlatformMarginPercent().'%',
-                'detail' => 'Ngân sách KM ngày: '.number_format($setting->effectivePromoDailyBudgetVnd(), 0, ',', '.').'đ · Tháng: '.number_format($setting->effectivePromoMonthlyBudgetVnd(), 0, ',', '.').'đ · Cảnh báo sớm khi biên < '.($setting->effectiveMinPlatformMarginPercent() + $setting->effectiveMarginAlertBufferPercent()).'%.',
+                'title' => 'Trần chi trả tối đa '.(100 - $setting->effectiveMinPlatformMarginPercent()).'% · Biên lợi nhuận tối thiểu '.$setting->effectiveMinPlatformMarginPercent().'%',
+                'detail' => 'Ngân sách khuyến mãi ngày: '.number_format($setting->effectivePromoDailyBudgetVnd(), 0, ',', '.').'đ · Tháng: '.number_format($setting->effectivePromoMonthlyBudgetVnd(), 0, ',', '.').'đ · Cảnh báo sớm khi biên lợi nhuận ròng < '.($setting->effectiveMinPlatformMarginPercent() + $setting->effectiveMarginAlertBufferPercent()).'%.',
             ],
             'referral' => [
                 'tone' => $setting->isReferralEnabled() ? 'success' : 'neutral',
                 'title' => $setting->isReferralEnabled()
-                    ? 'Chương trình Giới thiệu đang bật ('.($setting->effectiveReferralAttributionMode() === 'last_touch' ? 'Last Touch' : 'First Touch').')'
+                    ? 'Chương trình Giới thiệu đang bật ('.($setting->effectiveReferralAttributionMode() === 'last_touch' ? 'ưu tiên link nhấn gần nhất' : 'ưu tiên link nhấn đầu tiên').')'
                     : 'Chương trình Giới thiệu đang tạm tắt',
-                'detail' => 'Cookie '.$setting->effectiveReferralCookieTtlDays().' ngày · Hold '.$setting->effectiveReferralHoldDays().' ngày · Chặn trùng STK: '.($setting->shouldReferralBlockSameBankAccount() ? 'Bật' : 'Tắt').'.',
+                'detail' => 'Ghi nhớ mã giới thiệu '.$setting->effectiveReferralCookieTtlDays().' ngày · Tạm giữ hoa hồng '.$setting->effectiveReferralHoldDays().' ngày · Chặn trùng số tài khoản: '.($setting->shouldReferralBlockSameBankAccount() ? 'Bật' : 'Tắt').'.',
             ],
-            'vip_membership' => [
-                'tone' => $setting->isVipEnabled() && ($setting->isVipWalletConversionEnabled() || $setting->isVipVietQrConfigured()) ? 'success' : 'neutral',
-                'title' => $setting->isVipEnabled()
-                    ? 'Thành viên VIP đang bật · VietQR '.($setting->isVipVietQrConfigured() ? 'đã cấu hình đầy đủ' : 'chưa đủ thông tin ngân hàng')
-                    : 'Tính năng thành viên VIP đang tạm tắt',
-                'detail' => 'Đổi số dư ví: '.($setting->isVipWalletConversionEnabled() ? 'Bật (-'.$setting->effectiveVipWalletDiscountPercent().'%)' : 'Tắt').' · Tiền tố CK: '.$setting->effectiveVipTransferPrefix().'.',
-            ],
+            'vip_membership' => (static function () use ($setting): array {
+                $vipEnabled = $setting->isVipEnabled();
+                $vietQrEnabled = $setting->isVipVietQrEnabled();
+                $vietQrConfigured = $setting->isVipVietQrConfigured();
+                $vietQrMisconfigured = $vipEnabled && $vietQrEnabled && ! $vietQrConfigured;
+
+                $tone = match (true) {
+                    ! $vipEnabled => 'neutral',
+                    $vietQrMisconfigured => 'warning',
+                    $setting->isVipWalletConversionEnabled() || $vietQrConfigured => 'success',
+                    default => 'warning',
+                };
+
+                $vietQrLabel = match (true) {
+                    ! $vietQrEnabled => 'VietQR đang tắt',
+                    $vietQrConfigured => 'VietQR đã cấu hình đầy đủ',
+                    default => 'VietQR chưa đủ thông tin ngân hàng',
+                };
+
+                return [
+                    'tone' => $tone,
+                    'title' => $vipEnabled
+                        ? "Thành viên VIP đang bật · {$vietQrLabel}"
+                        : 'Tính năng thành viên VIP đang tạm tắt',
+                    'detail' => $vietQrMisconfigured
+                        ? 'Cảnh báo: Chuyển khoản VietQR VIP đang bật nhưng chưa nhập đủ Ngân hàng, Số tài khoản và Tên chủ tài khoản. Hãy hoàn tất bên dưới hoặc tắt thanh toán VietQR.'
+                        : 'Đổi số dư ví: '.($setting->isVipWalletConversionEnabled() ? 'Bật (-'.$setting->effectiveVipWalletDiscountPercent().'%)' : 'Tắt').' · Tiền tố chuyển khoản: '.$setting->effectiveVipTransferPrefix().'.',
+                ];
+            })(),
             'promotions_missions' => [
                 'tone' => ($setting->isPromoCodesEnabled() || $setting->isFlashDealsEnabled() || $setting->isMissionsEnabled()) ? 'success' : 'neutral',
                 'title' => 'Trạng thái Khuyến mãi & Nhiệm vụ',
-                'detail' => 'Promo: '.($setting->isPromoCodesEnabled() ? 'Bật' : 'Tắt')
-                    .' · Flash: '.($setting->isFlashDealsEnabled() ? 'Bật' : 'Tắt')
+                'detail' => 'Mã ưu đãi: '.($setting->isPromoCodesEnabled() ? 'Bật' : 'Tắt')
+                    .' · Giờ vàng: '.($setting->isFlashDealsEnabled() ? 'Bật' : 'Tắt')
                     .' · Nhiệm vụ: '.($setting->isMissionsEnabled() ? 'Bật' : 'Tắt')
-                    .' · Share Cards: '.($setting->isShareCardsEnabled() ? 'Bật' : 'Tắt')
-                    .' · Quỹ NV/ngày: '.number_format($setting->effectiveMissionsDailyBudgetVnd(), 0, ',', '.').'đ.',
+                    .' · Thẻ chia sẻ: '.($setting->isShareCardsEnabled() ? 'Bật' : 'Tắt')
+                    .' · Quỹ nhiệm vụ/ngày: '.number_format($setting->effectiveMissionsDailyBudgetVnd(), 0, ',', '.').'đ.',
             ],
             default => null,
         };

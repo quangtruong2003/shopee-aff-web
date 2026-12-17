@@ -22,7 +22,11 @@ class ReferralService
 {
     public const ATTR_COOKIE = 'ref_attribution';
 
+    public const DEVICE_COOKIE = 'sp_dev_id';
+
     public const SESSION_KEY = 'referral.attribution';
+
+    private const DEVICE_COOKIE_TTL_MINUTES = 259200;
 
     private const BOT_USER_AGENT_PATTERN = '/bot|crawl|spider|slurp|facebookexternalhit|facebot|whatsapp|telegrambot|twitterbot|linkedinbot|discordbot|pinterest|bingpreview|google-inspectiontool|lighthouse|headlesschrome|curl\/|wget\/|python-requests|go-http-client|scrapy|ahrefs|semrush|mj12bot|dotbot|petalbot|bytespider|yandex|baiduspider|duckduckbot/i';
 
@@ -164,6 +168,40 @@ class ReferralService
     public function currentAttributionCode(?Request $request = null): ?string
     {
         return $this->currentAttributionPayload($request)['code'] ?? null;
+    }
+
+    /**
+     * Ensures the browser carries a server-issued signed HttpOnly random device cookie (`sp_dev_id`)
+     * for accurate per-browser anti-fraud detection without colliding across shared UA headers.
+     */
+    public function ensureDeviceCookie(Request $request): string
+    {
+        $existing = $this->readDeviceToken($request);
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $request->attributes->set(self::DEVICE_COOKIE, $token);
+
+        Cookie::queue(cookie(
+            name: self::DEVICE_COOKIE,
+            value: $token,
+            minutes: self::DEVICE_COOKIE_TTL_MINUTES,
+            path: '/',
+            domain: config('session.domain'),
+            secure: (bool) (config('session.secure') ?? $request->isSecure()),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax',
+        ));
+
+        return $token;
+    }
+
+    public function isBotOrPrefetchRequest(Request $request): bool
+    {
+        return $this->isBotOrPrefetch($request);
     }
 
     /**
@@ -1592,10 +1630,11 @@ class ReferralService
 
     /**
      * Disburses the double-sided activation bonus (referrer holding commission + referee welcome bonus)
-     * strictly under BudgetGuardService caps.
+     * strictly under BudgetGuardService caps. Consumes the combined budget atomically BEFORE disbursing
+     * either side so partial budget exhaustion never forfeits the second bonus.
      *
-     * Returns true when at least one bonus disburses (or when both configured fixed bonuses are 0),
-     * and false when promo budget exhaustion prevents disbursement so eligibility is preserved.
+     * Returns true ONLY on full success (or when no remaining bonus is owed), and false when promo
+     * budget exhaustion prevents atomic disbursement so eligibility is preserved for retry.
      */
     private function disburseActivationBonusesLocked(
         Referral $referral,
@@ -1612,14 +1651,29 @@ class ReferralService
             return true;
         }
 
-        $disbursedAny = false;
         $activationKey = "ref_activation:{$referral->id}";
+        $needsReferrerBonus = $referrerBonusVnd > 0
+            && ! ReferralCommission::query()->where('idempotency_key', $activationKey)->exists();
 
-        if (
-            $referrerBonusVnd > 0
-            && ! ReferralCommission::query()->where('idempotency_key', $activationKey)->exists()
-            && $this->budgetGuard->consumePromoBudget($referrerBonusVnd, $settings)
-        ) {
+        $refereeEligible = $refereeBonusVnd > 0
+            && ! (bool) $lockedReferee->withdrawal_locked
+            && ! $lockedReferee->isReferralFrozen();
+        $needsRefereeBonus = $refereeEligible
+            && ! WalletTransaction::query()
+                ->where('user_id', $lockedReferee->id)
+                ->where('type', WalletTransaction::TYPE_PROMO_BONUS_CREDIT)
+                ->where('reference_type', $referral->getMorphClass())
+                ->where('reference_id', $referral->id)
+                ->exists();
+
+        $combinedBudgetVnd = ($needsReferrerBonus ? $referrerBonusVnd : 0)
+            + ($needsRefereeBonus ? $refereeBonusVnd : 0);
+
+        if ($combinedBudgetVnd > 0 && ! $this->budgetGuard->consumePromoBudget($combinedBudgetVnd, $settings)) {
+            return false;
+        }
+
+        if ($needsReferrerBonus) {
             $bonusCommission = ReferralCommission::query()->create([
                 'idempotency_key' => $activationKey,
                 'referral_id' => $referral->id,
@@ -1643,35 +1697,18 @@ class ReferralService
                 $bonusCommission,
                 'Thưởng kích hoạt bạn mới đủ điều kiện',
             );
-
-            $disbursedAny = true;
         }
 
-        if (
-            $refereeBonusVnd > 0
-            && ! (bool) $lockedReferee->withdrawal_locked
-            && ! $lockedReferee->isReferralFrozen()
-        ) {
-            $alreadyCreditedReferee = WalletTransaction::query()
-                ->where('user_id', $lockedReferee->id)
-                ->where('type', WalletTransaction::TYPE_PROMO_BONUS_CREDIT)
-                ->where('reference_type', $referral->getMorphClass())
-                ->where('reference_id', $referral->id)
-                ->exists();
-
-            if (! $alreadyCreditedReferee && $this->budgetGuard->consumePromoBudget($refereeBonusVnd, $settings)) {
-                $this->walletService->creditPromoBonus(
-                    $lockedReferee,
-                    $refereeBonusVnd,
-                    $referral,
-                    'Thưởng chào mừng thành viên được giới thiệu',
-                );
-
-                $disbursedAny = true;
-            }
+        if ($needsRefereeBonus) {
+            $this->walletService->creditPromoBonus(
+                $lockedReferee,
+                $refereeBonusVnd,
+                $referral,
+                'Thưởng chào mừng thành viên được giới thiệu',
+            );
         }
 
-        return $disbursedAny;
+        return true;
     }
 
     /**
@@ -1830,25 +1867,28 @@ class ReferralService
 
     private function resolveDeviceHash(Request $request): ?string
     {
-        $ua = trim((string) ($request->userAgent() ?? ''));
-        $lang = trim((string) $request->headers->get('Accept-Language', ''));
-        $chUa = trim((string) $request->headers->get('Sec-Ch-Ua', ''));
-        $chMobile = trim((string) $request->headers->get('Sec-Ch-Ua-Mobile', ''));
-        $chPlatform = trim((string) $request->headers->get('Sec-Ch-Ua-Platform', ''));
+        $token = $this->readDeviceToken($request);
 
-        if ($ua === '' && $lang === '' && $chUa === '' && $chMobile === '' && $chPlatform === '') {
+        return $token !== null ? $this->fraudService->hmacHash($token) : null;
+    }
+
+    private function readDeviceToken(Request $request): ?string
+    {
+        $raw = $request->cookie(self::DEVICE_COOKIE);
+        if (! is_string($raw) || trim($raw) === '') {
+            $raw = $request->attributes->get(self::DEVICE_COOKIE);
+        }
+
+        if (! is_string($raw)) {
             return null;
         }
 
-        $seed = implode('|', [
-            mb_strtolower($ua),
-            mb_strtolower($lang),
-            mb_strtolower($chUa),
-            mb_strtolower($chMobile),
-            mb_strtolower($chPlatform),
-        ]);
+        $token = trim($raw);
+        if (preg_match('/^[A-Za-z0-9._-]{16,128}$/', $token) !== 1) {
+            return null;
+        }
 
-        return $this->fraudService->hmacHash($seed);
+        return $token;
     }
 
     private function extractRefererHost(Request $request): ?string

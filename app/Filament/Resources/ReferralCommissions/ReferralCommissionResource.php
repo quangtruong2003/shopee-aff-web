@@ -7,6 +7,7 @@ use App\Filament\Resources\ReferralCommissions\Pages\ListReferralCommissions;
 use App\Filament\Resources\ReferralCommissions\Pages\ViewReferralCommission;
 use App\Filament\Resources\ReferralCommissions\Schemas\ReferralCommissionInfolist;
 use App\Filament\Resources\ReferralCommissions\Tables\ReferralCommissionsTable;
+use App\Models\AppSetting;
 use App\Models\ReferralCommission;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -45,6 +46,12 @@ class ReferralCommissionResource extends Resource
     protected static ?string $modelLabel = 'Hoa hồng giới thiệu';
 
     protected static ?string $pluralModelLabel = 'Hoa hồng giới thiệu';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isReferralEnabled()
+            || ReferralCommission::query()->exists();
+    }
 
     public static function canCreate(): bool
     {

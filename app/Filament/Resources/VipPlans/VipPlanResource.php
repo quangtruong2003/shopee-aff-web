@@ -7,6 +7,7 @@ use App\Filament\Resources\VipPlans\Pages\EditVipPlan;
 use App\Filament\Resources\VipPlans\Pages\ListVipPlans;
 use App\Filament\Resources\VipPlans\Schemas\VipPlanForm;
 use App\Filament\Resources\VipPlans\Tables\VipPlansTable;
+use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\VipPlan;
 use App\Services\AdminAuditLogService;
@@ -58,6 +59,12 @@ class VipPlanResource extends Resource
     protected static ?string $modelLabel = 'Gói VIP';
 
     protected static ?string $pluralModelLabel = 'Gói VIP';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return AppSetting::current()->isVipEnabled()
+            || VipPlan::query()->whereHas('subscriptions')->exists();
+    }
 
     /**
      * @return Builder<VipPlan>
