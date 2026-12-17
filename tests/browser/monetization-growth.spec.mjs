@@ -542,13 +542,23 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         await captureShot(page, testInfo, isMobile ? 'mobile-deals.png' : 'desktop-deals.png');
         await page.unroute(dealsPartialPattern);
 
-        // 3. /ma-giam-gia-shopee clean rendering
+        // 3. /ma-giam-gia-shopee clean rendering (stub fixture example.test artwork so CI never hits external DNS)
+        const voucherArtworkPattern = 'https://example.test/voucher-artwork-*.png';
+        const transparentPng = Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            'base64',
+        );
+        await page.route(voucherArtworkPattern, (route) => route.fulfill({
+            contentType: 'image/png',
+            body: transparentPng,
+        }));
         const vouchersResp = await page.goto('/ma-giam-gia-shopee');
         expect(vouchersResp.status()).toBe(200);
         await auditCustomerPage(page, `${testInfo.project.name} /ma-giam-gia-shopee`, { check320: isMobile });
         if (!isMobile) {
             await captureShot(page, testInfo, 'desktop-vouchers.png');
         }
+        await page.unroute(voucherArtworkPattern);
 
         // 4. Guest /register has ZERO unsolicited referral input when referral is OFF
         const regResp = await page.goto('/register');
