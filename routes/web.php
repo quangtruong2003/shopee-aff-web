@@ -15,6 +15,7 @@ use App\Http\Controllers\PublicPriceController;
 use App\Http\Controllers\ReferralController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SeoConversionController;
+use App\Http\Controllers\ShortLinkController;
 use App\Http\Controllers\VipController;
 use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
@@ -70,6 +71,10 @@ Route::get('/san-deal-shopee', [DealsController::class, 'index'])
 Route::get('/deals/go', [DealsController::class, 'go'])
     ->middleware('throttle:60,1,deals-go')
     ->name('deals.go');
+Route::get('/go/{code}', [ShortLinkController::class, 'redirect'])
+    ->where('code', '[A-Za-z0-9]{6,16}')
+    ->middleware('throttle:120,1,shortlink-redirect')
+    ->name('shortlink.redirect');
 
 Route::get('/vouchers', [SeoController::class, 'legacyVouchers'])->name('seo.legacy.vouchers');
 Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');

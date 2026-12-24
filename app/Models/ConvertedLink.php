@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'raw_input',
     'clean_landing_url',
     'affiliate_link',
+    'short_code',
     'sub_id',
     'source',
     'cashback_rate_snapshot',
@@ -40,13 +41,75 @@ class ConvertedLink extends Model
 
     public const SOURCE_TELEGRAM = 'tg';
 
+    public const SHORT_CODE_LENGTH = 10;
+
+    private const SHORT_CODE_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+    private const EXTERNAL_SHORT_LINK_PATTERN = '~^https://(?:s\.shopee\.[a-z.]+|shope\.ee|shopee\.ee|(?:[a-z]{2}\.)?shp\.ee)/[A-Za-z0-9]+$~i';
+
     protected static function booted(): void
     {
         static::creating(function (ConvertedLink $link): void {
             if ($link->user_id !== null) {
                 $link->attribution_code ??= 'l'.bin2hex(random_bytes(16));
             }
+
+            if (! is_string($link->short_code) || trim($link->short_code) === '') {
+                $link->short_code = self::generateUniqueShortCode();
+            } else {
+                $link->short_code = strtolower(trim($link->short_code));
+            }
         });
+    }
+
+    public static function generateShortCode(int $length = self::SHORT_CODE_LENGTH): string
+    {
+        $alphabet = self::SHORT_CODE_ALPHABET;
+        $maxIndex = strlen($alphabet) - 1;
+        $code = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $code .= $alphabet[random_int(0, $maxIndex)];
+        }
+
+        return $code;
+    }
+
+    private static function generateUniqueShortCode(): string
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $candidate = self::generateShortCode();
+            if (! self::query()->where('short_code', $candidate)->exists()) {
+                return $candidate;
+            }
+        }
+
+        return self::generateShortCode(14);
+    }
+
+    public function shortUrl(): ?string
+    {
+        if (! is_string($this->short_code) || $this->short_code === '') {
+            return null;
+        }
+
+        return route('shortlink.redirect', ['code' => $this->short_code]);
+    }
+
+    public function hasExternalShortLink(): bool
+    {
+        $link = trim((string) $this->affiliate_link);
+
+        return $link !== '' && preg_match(self::EXTERNAL_SHORT_LINK_PATTERN, $link) === 1;
+    }
+
+    public function shareUrl(): string
+    {
+        if ($this->hasExternalShortLink()) {
+            return (string) $this->affiliate_link;
+        }
+
+        return $this->shortUrl() ?? (string) $this->affiliate_link;
     }
 
     protected function casts(): array

@@ -1,5 +1,5 @@
 @php
-    $link = $serverResult['affiliate_link'] ?? '';
+    $link = $serverResult['share_link'] ?? $serverResult['short_link'] ?? $serverResult['affiliate_link'] ?? '';
     $itemId = $serverResult['item_id'] ?? '';
     $name = $serverResult['product_name'] ?? (! empty($itemId) ? 'Sản phẩm Shopee #'.$itemId : 'Sản phẩm Shopee');
     $image = $serverResult['product_image'] ?? null;

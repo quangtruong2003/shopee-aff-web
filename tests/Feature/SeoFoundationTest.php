@@ -235,7 +235,7 @@ class SeoFoundationTest extends TestCase
     {
         $robots = file_get_contents(public_path('robots.txt'));
         $this->assertIsString($robots);
-        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal-shopee?*', '/ma-giam-gia-shopee?*', '/ma-giam-gia-shopee/*?*'] as $disallowed) {
+        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/go/', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal-shopee?*', '/ma-giam-gia-shopee?*', '/ma-giam-gia-shopee/*?*'] as $disallowed) {
             $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
         }
         $this->assertStringNotContainsString("Disallow: /san-deal-shopee\n", $robots);

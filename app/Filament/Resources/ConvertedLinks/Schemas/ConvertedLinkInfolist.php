@@ -86,6 +86,11 @@ class ConvertedLinkInfolist
                             ->label('Link sản phẩm gốc đã làm sạch')
                             ->copyable()
                             ->placeholder('—'),
+                        TextEntry::make('short_code')
+                            ->label('Link rút gọn nội bộ (/go)')
+                            ->formatStateUsing(fn (?string $state, ConvertedLink $record): ?string => $record->shortUrl())
+                            ->copyable()
+                            ->placeholder('—'),
                         TextEntry::make('affiliate_link')
                             ->label('Link Affiliate hoàn tiền')
                             ->copyable()
