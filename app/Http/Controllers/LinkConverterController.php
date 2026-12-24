@@ -151,6 +151,9 @@ class LinkConverterController extends Controller
                     ...$built,
                     ...$metadata,
                     'affiliate_link' => $finalAffiliateLink,
+                    'short_code' => $convertedLink->short_code,
+                    'short_link' => $convertedLink->shortUrl(),
+                    'share_link' => $convertedLink->shareUrl(),
                     'is_short_affiliate_link' => $isShortAffiliateLink,
                     'source' => ConvertedLink::SOURCE_WEB,
                     'cashback_rate_snapshot' => $rateSnapshot,
@@ -195,6 +198,8 @@ class LinkConverterController extends Controller
             'clean_landing_url' => $result['clean_landing_url'],
             'affiliate_id' => $result['affiliate_id'],
             'affiliate_link' => $result['affiliate_link'],
+            'short_link' => $result['short_link'] ?? null,
+            'share_link' => $result['share_link'] ?? $result['affiliate_link'],
             'is_short_affiliate_link' => (bool) ($result['is_short_affiliate_link'] ?? false),
             'was_short_link' => (bool) ($result['was_short_link'] ?? false),
             'converted_link_id' => $result['converted_link_id'] ?? null,
@@ -229,6 +234,6 @@ class LinkConverterController extends Controller
         return $user->convertedLinks()
             ->latest('id')
             ->limit(AppSetting::current()->effectiveRecentLinksLimit())
-            ->get(['id', 'item_id', 'product_image', 'product_name', 'is_xtra', 'sub_id', 'affiliate_link', 'created_at']);
+            ->get(['id', 'item_id', 'product_image', 'product_name', 'is_xtra', 'sub_id', 'affiliate_link', 'short_code', 'created_at']);
     }
 }

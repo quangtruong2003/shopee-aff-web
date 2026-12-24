@@ -413,6 +413,10 @@ class ShopeeAffiliateService
      *     affiliate_id: string,
      *     sub_id: string,
      *     affiliate_link: string,
+     *     short_code: ?string,
+     *     short_link: ?string,
+     *     share_link: string,
+     *     is_short_affiliate_link: bool,
      *     was_short_link: bool,
      *     source: string,
      *     cashback_rate_snapshot: int,
@@ -529,20 +533,21 @@ class ShopeeAffiliateService
             ];
         });
 
+        $convertedLink = $persisted['converted_link'];
         $finalAffiliateLink = $persisted['built']['affiliate_link'];
         $isShortAffiliateLink = false;
         if ($resolved['country'] === 'vn') {
             $shortResult = $this->tryShortenAffiliateLink(
                 $resolved['clean_landing_url'],
                 $affiliateId,
-                [$sub1, $sub2, $sub3, $persisted['converted_link']->attribution_code ?? 'c'.$persisted['converted_link']->id, $sub5Val],
+                [$sub1, $sub2, $sub3, $convertedLink->attribution_code ?? 'c'.$convertedLink->id, $sub5Val],
                 $settings,
             );
             if ($shortResult !== null) {
                 $finalAffiliateLink = $shortResult;
                 $isShortAffiliateLink = true;
-                $persisted['converted_link']->update(['affiliate_link' => $shortResult]);
-                $persisted['converted_link']->refresh();
+                $convertedLink->update(['affiliate_link' => $shortResult]);
+                $convertedLink->refresh();
             }
         }
 
@@ -550,12 +555,15 @@ class ShopeeAffiliateService
             ...$persisted['built'],
             ...$metadata,
             'affiliate_link' => $finalAffiliateLink,
+            'short_code' => $convertedLink->short_code,
+            'short_link' => $convertedLink->shortUrl(),
+            'share_link' => $convertedLink->shareUrl(),
             'is_short_affiliate_link' => $isShortAffiliateLink,
             'was_short_link' => $resolved['was_short_link'],
             'source' => $safeSource,
             'cashback_rate_snapshot' => $rateSnapshot,
-            'converted_link_id' => $persisted['converted_link']->id,
-            'converted_link' => $persisted['converted_link'],
+            'converted_link_id' => $convertedLink->id,
+            'converted_link' => $convertedLink,
         ];
     }
 

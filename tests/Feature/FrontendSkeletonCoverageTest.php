@@ -33,6 +33,7 @@ class FrontendSkeletonCoverageTest extends TestCase
             'product-history/{itemId}',
             'deals',
             'deals/go',
+            'go/{code}',
             'vouchers',
             'r/{code}',
             'auth/google/redirect',

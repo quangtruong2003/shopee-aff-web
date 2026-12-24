@@ -2962,10 +2962,11 @@ function initConverter() {
         const isAdmin = result.dataset.canViewCommission === '1';
         const title = data.product_name || (data.item_id ? 'Sản phẩm Shopee #' + data.item_id : 'Sản phẩm Shopee');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
-        output.value = data.affiliate_link;
+        const displayLink = data.share_link || data.short_link || data.affiliate_link;
+        output.value = displayLink;
         output.closest('.result-url').hidden = false;
-        field('openLink').href = data.affiliate_link;
-        field('resultThumbLink').href = data.affiliate_link;
+        field('openLink').href = displayLink;
+        field('resultThumbLink').href = displayLink;
         field('openLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
         field('resultThumbLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
         text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : cashbackDialog ? 'Đăng nhập để nhận hoàn tiền' : 'Hoàn tiền cho đơn đủ điều kiện');
@@ -4597,12 +4598,13 @@ function initDealsWorkspace() {
                 },
             });
             const data = await response.json().catch(() => ({}));
-            if (!response.ok || !data.ok || !data.affiliate_link) {
+            const shareUrl = data.share_link || data.short_link || data.affiliate_link;
+            if (!response.ok || !data.ok || !shareUrl) {
                 showToast(data.error || 'Chưa tạo được link hoàn tiền cho sản phẩm này.', 'error');
                 return;
             }
 
-            const copied = await copyToClipboard(data.affiliate_link);
+            const copied = await copyToClipboard(shareUrl);
             if (!copied) {
                 showToast('Không thể sao chép tự động, vui lòng thử mở Shopee trực tiếp.', 'warning');
                 return;

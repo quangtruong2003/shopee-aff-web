@@ -478,6 +478,8 @@ class DealsController extends Controller
             return response()->json([
                 'ok' => true,
                 'affiliate_link' => $result['affiliate_link'],
+                'short_link' => $result['short_link'] ?? null,
+                'share_link' => $result['share_link'] ?? $result['affiliate_link'],
                 'shop_id' => $result['shop_id'],
                 'item_id' => $result['item_id'],
                 ...($request->user()?->is_admin ? ['cashback_rate_percent' => $result['cashback_rate_snapshot']] : []),
