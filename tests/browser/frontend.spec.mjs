@@ -726,9 +726,13 @@ test('converts a verified Shopee URL and prompts guests before leaving', async (
     expect((await response).ok()).toBeTruthy();
     await expect(page.locator('#resultProductName')).toContainText(/Binh giu nhiet/i);
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
-    await expect(page.getByRole('link', { name: 'Mở Shopee', exact: true })).toHaveAttribute('href', /^https:\/\/s\.shopee\.vn\//);
-    await expect(page.getByRole('button', { name: 'Sao chép', exact: true })).toBeVisible();
     const openShopee = page.getByRole('link', { name: 'Mở Shopee', exact: true });
+    await expect(openShopee).toHaveAttribute('href', /\/go\/[a-z0-9]{10}$/);
+    const shortHref = await openShopee.getAttribute('href');
+    const shortRedirect = await page.request.get(shortHref, { maxRedirects: 0 });
+    expect(shortRedirect.status()).toBe(302);
+    expect(shortRedirect.headers().location).toMatch(/^https:\/\/s\.shopee\.vn\/an_redir\?/);
+    await expect(page.getByRole('button', { name: 'Sao chép', exact: true })).toBeVisible();
     await openShopee.click();
     const cashback = page.getByRole('dialog', { name: 'Đăng nhập để nhận hoàn tiền' });
     await expect(cashback).toBeVisible();
