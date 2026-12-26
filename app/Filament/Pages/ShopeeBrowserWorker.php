@@ -2,9 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Exceptions\ShopeeLinkException;
 use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
+use App\Models\ConvertedLink;
+use App\Services\ManualShortlinkService;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
 use BackedEnum;
@@ -12,8 +15,11 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use UnitEnum;
 
@@ -48,6 +54,57 @@ class ShopeeBrowserWorker extends Page
     #[Locked]
     public ?string $diagnosticLink = null;
 
+    public string $manualProductInput = '';
+
+    public string $manualSub1 = '';
+
+    public string $manualSub2 = '';
+
+    public string $manualSub3 = '';
+
+    public string $manualSub4 = '';
+
+    public string $manualSub5 = '';
+
+    public string $pastedShortLink = '';
+
+    #[Locked]
+    public ?int $selectedConvertedLinkId = null;
+
+    /**
+     * @var array{
+     *     mode: string,
+     *     record_id: ?int,
+     *     clean_landing_url: string,
+     *     affiliate_id: string,
+     *     sub_ids: list<string>,
+     *     sub_id: string,
+     *     product_name: ?string,
+     *     short_code: ?string,
+     *     short_url: ?string,
+     *     custom_link_url: string
+     * }|null
+     */
+    #[Locked]
+    public ?array $preparedPayload = null;
+
+    /**
+     * @var array{
+     *     mode: string,
+     *     record_id: ?int,
+     *     short_link: string,
+     *     internal_short_url: ?string,
+     *     affiliate_id: ?string,
+     *     sub_id: ?string,
+     *     clean_landing_url: ?string
+     * }|null
+     */
+    #[Locked]
+    public ?array $verifiedResult = null;
+
+    #[Locked]
+    public ?string $manualError = null;
+
     public static function canAccess(): bool
     {
         return (bool) auth('admin')->user()?->is_admin;
@@ -56,6 +113,378 @@ class ShopeeBrowserWorker extends Page
     public function mount(): void
     {
         $this->refreshConnection();
+        $this->fillDefaultSubIds();
+    }
+
+    #[Computed]
+    public function activeAffiliateAccount(): ?AffiliateAccount
+    {
+        return AffiliateAccount::active();
+    }
+
+    /**
+     * Returns the latest 10 VN ConvertedLink records that do not yet have an official external short link.
+     *
+     * @return Collection<int, ConvertedLink>
+     */
+    #[Computed]
+    public function pendingUpgradeLinks(): Collection
+    {
+        return ConvertedLink::query()
+            ->with(['user:id,name'])
+            ->where('country', 'vn')
+            ->where(function (Builder $query): void {
+                $query->where('affiliate_link', 'like', '%/an_redir%')
+                    ->orWhere(function (Builder $sub): void {
+                        $sub->where('affiliate_link', 'not like', 'https://s.shopee.vn/%')
+                            ->where('affiliate_link', 'not like', 'https://shope.ee/%')
+                            ->where('affiliate_link', 'not like', 'https://shopee.ee/%')
+                            ->where('affiliate_link', 'not like', 'https://vn.shp.ee/%');
+                    });
+            })
+            ->latest('id')
+            ->limit(25)
+            ->get([
+                'id',
+                'user_id',
+                'affiliate_id',
+                'country',
+                'shop_id',
+                'item_id',
+                'product_name',
+                'clean_landing_url',
+                'affiliate_link',
+                'short_code',
+                'sub_id',
+                'created_at',
+            ])
+            ->filter(static fn (ConvertedLink $link): bool => ! $link->hasExternalShortLink())
+            ->take(10)
+            ->values();
+    }
+
+    public function shouldPollLegacyWorker(): bool
+    {
+        return $this->launchUrl !== null
+            || in_array($this->connectionStatus, [
+                'connecting',
+                'verifying',
+                'login_required',
+                'busy',
+                'display_required',
+                'account_mismatch',
+                'operator_required',
+            ], true);
+    }
+
+    public function isLegacySectionExpanded(): bool
+    {
+        return $this->active()
+            || $this->shouldPollLegacyWorker()
+            || in_array($this->connectionStatus, ['ready', 'diagnostic_failed'], true)
+            || $this->diagnosticLink !== null;
+    }
+
+    public function selectRecordForManualUpgrade(int $recordId): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->manualError = null;
+        $this->verifiedResult = null;
+        $this->pastedShortLink = '';
+
+        $record = ConvertedLink::query()->find($recordId);
+        if (! $record instanceof ConvertedLink) {
+            $this->manualError = 'Không tìm thấy bản ghi link cần nâng cấp.';
+            Notification::make()
+                ->title('Không tìm thấy bản ghi')
+                ->body($this->manualError)
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($record->hasExternalShortLink()) {
+            $this->manualError = 'Bản ghi này đã có link ngắn chính thức s.shopee.vn.';
+            Notification::make()
+                ->title('Bản ghi đã có link ngắn s.shopee.vn')
+                ->body($this->manualError)
+                ->info()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $prepared = app(ManualShortlinkService::class)->prepareForRecord($record);
+        } catch (ShopeeLinkException $e) {
+            $this->manualError = $e->getMessage();
+            $this->selectedConvertedLinkId = null;
+            $this->preparedPayload = null;
+            Notification::make()
+                ->title('Không thể nạp thông số bản ghi')
+                ->body($this->manualError)
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->selectedConvertedLinkId = $record->id;
+        $this->manualProductInput = $prepared['clean_landing_url'];
+        $this->manualSub1 = $prepared['sub_ids'][0] ?? '';
+        $this->manualSub2 = $prepared['sub_ids'][1] ?? '';
+        $this->manualSub3 = $prepared['sub_ids'][2] ?? '';
+        $this->manualSub4 = $prepared['sub_ids'][3] ?? '';
+        $this->manualSub5 = $prepared['sub_ids'][4] ?? '';
+        $this->preparedPayload = [
+            'mode' => 'upgrade',
+            'record_id' => $record->id,
+            'clean_landing_url' => $prepared['clean_landing_url'],
+            'affiliate_id' => $prepared['affiliate_id'],
+            'sub_ids' => $prepared['sub_ids'],
+            'sub_id' => $prepared['sub_id'],
+            'product_name' => $prepared['product_name'],
+            'short_code' => $prepared['short_code'],
+            'short_url' => $prepared['short_url'],
+            'custom_link_url' => $prepared['custom_link_url'],
+        ];
+
+        Notification::make()
+            ->title("Đã nạp thông số bản ghi #{$record->id}")
+            ->body('Affiliate ID và 5 ô Sub ID đã được khóa chính xác theo bản ghi gốc.')
+            ->info()
+            ->send();
+    }
+
+    public function updated(string $property): void
+    {
+        if (
+            $this->selectedConvertedLinkId === null
+            && in_array($property, [
+                'manualProductInput',
+                'manualSub1',
+                'manualSub2',
+                'manualSub3',
+                'manualSub4',
+                'manualSub5',
+            ], true)
+        ) {
+            $this->preparedPayload = null;
+            $this->manualError = null;
+        }
+    }
+
+    public function resetManualWorkflow(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->selectedConvertedLinkId = null;
+        $this->preparedPayload = null;
+        $this->verifiedResult = null;
+        $this->manualError = null;
+        $this->manualProductInput = '';
+        $this->pastedShortLink = '';
+        $this->fillDefaultSubIds();
+    }
+
+    public function prepareManualShortlink(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->manualError = null;
+        $this->verifiedResult = null;
+
+        if ($this->selectedConvertedLinkId !== null) {
+            $this->selectRecordForManualUpgrade($this->selectedConvertedLinkId);
+
+            return;
+        }
+
+        $rateLimitKey = 'shopee.manual_shortlink.prepare:'.((string) (auth('admin')->id() ?? 'guest'));
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 30)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            $this->manualError = "Bạn thao tác chuẩn bị quá nhanh. Vui lòng thử lại sau {$seconds} giây.";
+            Notification::make()
+                ->title('Thao tác quá nhanh')
+                ->body($this->manualError)
+                ->warning()
+                ->send();
+
+            return;
+        }
+        RateLimiter::hit($rateLimitKey, 60);
+
+        $subIds = [
+            $this->manualSub1,
+            $this->manualSub2,
+            $this->manualSub3,
+            $this->manualSub4,
+            $this->manualSub5,
+        ];
+
+        try {
+            $prepared = app(ManualShortlinkService::class)->prepare(
+                $this->manualProductInput,
+                $subIds,
+                auth('admin')->user(),
+            );
+        } catch (ShopeeLinkException $e) {
+            $this->preparedPayload = null;
+            $this->manualError = $e->getMessage();
+            Notification::make()
+                ->title('Không thể chuẩn bị thông số')
+                ->body($this->manualError)
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->preparedPayload = [
+            'mode' => 'create',
+            'record_id' => null,
+            'clean_landing_url' => $prepared['clean_landing_url'],
+            'affiliate_id' => $prepared['affiliate_id'],
+            'sub_ids' => $prepared['sub_ids'],
+            'sub_id' => $prepared['sub_id'],
+            'product_name' => $prepared['product_name'],
+            'short_code' => null,
+            'short_url' => null,
+            'custom_link_url' => $prepared['custom_link_url'],
+        ];
+        $this->pastedShortLink = '';
+
+        Notification::make()
+            ->title('Đã chuẩn bị thông số tạo link ngắn')
+            ->body('Sao chép Link sản phẩm sạch và đúng 5 ô Sub ID vào Shopee Custom Link (Chrome chính chủ).')
+            ->success()
+            ->send();
+    }
+
+    public function verifyAndSaveManualShortlink(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->manualError = null;
+
+        $rateLimitKey = 'shopee.manual_shortlink.verify:'.((string) (auth('admin')->id() ?? 'guest'));
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 20)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            $this->manualError = "Bạn thao tác xác minh quá nhanh. Vui lòng thử lại sau {$seconds} giây.";
+            Notification::make()
+                ->title('Quá nhiều lần xác minh')
+                ->body($this->manualError)
+                ->warning()
+                ->send();
+
+            return;
+        }
+        RateLimiter::hit($rateLimitKey, 60);
+
+        $pasted = trim($this->pastedShortLink);
+        if ($pasted === '') {
+            $this->manualError = 'Vui lòng dán link rút gọn https://s.shopee.vn/... trước khi xác minh.';
+            Notification::make()
+                ->title('Chưa dán link rút gọn')
+                ->body($this->manualError)
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $service = app(ManualShortlinkService::class);
+        $isUpgrade = $this->selectedConvertedLinkId !== null;
+
+        if ($isUpgrade) {
+            $record = ConvertedLink::query()->find($this->selectedConvertedLinkId);
+            if (! $record instanceof ConvertedLink) {
+                $this->selectedConvertedLinkId = null;
+                $this->preparedPayload = null;
+                $this->manualError = 'Không tìm thấy bản ghi link cần nâng cấp.';
+                Notification::make()
+                    ->title('Xác minh link thất bại')
+                    ->body($this->manualError)
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+
+            $result = $service->assignToRecord($record, $pasted);
+        } else {
+            if ($this->preparedPayload !== null && ($this->preparedPayload['mode'] ?? null) === 'create') {
+                $rawInput = $this->preparedPayload['clean_landing_url'];
+                $subIds = $this->preparedPayload['sub_ids'];
+                $fallbackProductName = $this->preparedPayload['product_name'] ?? null;
+            } else {
+                $rawInput = $this->manualProductInput;
+                $subIds = [
+                    $this->manualSub1,
+                    $this->manualSub2,
+                    $this->manualSub3,
+                    $this->manualSub4,
+                    $this->manualSub5,
+                ];
+                $fallbackProductName = null;
+            }
+
+            $result = $service->createVerifiedLink(
+                $rawInput,
+                $subIds,
+                $pasted,
+                auth('admin')->user(),
+                fallbackProductName: $fallbackProductName,
+            );
+        }
+
+        if (! $result['ok']) {
+            $this->verifiedResult = null;
+            $this->manualError = (string) ($result['message'] ?? 'Không xác minh được link rút gọn chính thức của Shopee.');
+            Notification::make()
+                ->title('Xác minh link thất bại')
+                ->body($this->manualError)
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $savedRecord = $result['record'];
+        $this->verifiedResult = [
+            'mode' => $isUpgrade ? 'upgrade' : 'create',
+            'record_id' => $savedRecord?->id,
+            'short_link' => (string) $result['short_link'],
+            'internal_short_url' => $result['internal_short_url'],
+            'affiliate_id' => $savedRecord?->affiliate_id,
+            'sub_id' => $savedRecord?->sub_id,
+            'clean_landing_url' => $savedRecord?->clean_landing_url,
+        ];
+        $this->pastedShortLink = '';
+        $this->selectedConvertedLinkId = null;
+        $this->preparedPayload = null;
+        $this->manualProductInput = '';
+        $this->fillDefaultSubIds();
+
+        unset($this->pendingUpgradeLinks);
+
+        Notification::make()
+            ->title($isUpgrade ? 'Đã xác minh và gắn link ngắn s.shopee.vn' : 'Đã xác minh và lưu link ngắn s.shopee.vn')
+            ->body('Link chính thức: '.(string) $result['short_link'])
+            ->success()
+            ->send();
+    }
+
+    private function fillDefaultSubIds(): void
+    {
+        $account = AffiliateAccount::active();
+        $this->manualSub1 = trim((string) ($account?->default_sub1 ?? ''));
+        $this->manualSub2 = trim((string) ($account?->default_sub2 ?? ''));
+        $this->manualSub3 = trim((string) ($account?->default_sub3 ?? ''));
+        $this->manualSub4 = '';
+        $this->manualSub5 = '';
     }
 
     public function refreshConnection(): void
