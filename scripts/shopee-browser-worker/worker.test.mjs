@@ -2,8 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { detectAccount, verifyForm, generateAuto } from './auto-ui.mjs';
-import { validateJob, extractShort, validateConfig, generate } from './worker.mjs';
+import { validateJob, extractShort, validateConfig, generate, chromeLaunchArgs } from './worker.mjs';
 const job={product_url:'https://shopee.vn/product/123/456',affiliate_id:'12345678901',sub_ids:['user_1','','web','link123','']};
+test('Chrome launches with a fixed loopback port and no Playwright automation flags',()=>{
+    const args=chromeLaunchArgs('C:\\profile', 43123);
+    assert.ok(args.includes('--remote-debugging-port=43123'));
+    assert.ok(args.includes('--user-data-dir=C:\\profile'));
+    assert.ok(!args.some(a=>a.startsWith('--remote-debugging-pipe')));
+    assert.ok(!args.includes('--enable-automation'));
+    assert.ok(!args.some(a=>a.includes('AutomationControlled')));
+});
 test('preserves all five slots including empty interior slot',()=>assert.deepEqual(validateJob(job,job.affiliate_id),job));
 test('rejects wrong account, malformed URL and mutated tracking',()=>{
     assert.throws(()=>validateJob(job,'12345678902'));

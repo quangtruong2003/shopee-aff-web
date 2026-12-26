@@ -1,4 +1,7 @@
 import { createServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
@@ -93,8 +96,145 @@ export async function generate(page, c, job) {
 }
 
 const defaultRoot = resolve(process.env.LOCALAPPDATA || homedir(), 'shopee-affiliate-worker');
-const profile = resolve(process.env.SHOPEE_WORKER_PROFILE || resolve(defaultRoot,'profile'));
+const channel = (process.env.SHOPEE_WORKER_CHANNEL ?? 'chrome').trim();
+const profile = resolve(process.env.SHOPEE_WORKER_PROFILE || resolve(defaultRoot, channel === 'chrome' ? 'profile-chrome' : 'profile'));
 const configPath = resolve(process.env.SHOPEE_WORKER_CONFIG || resolve(defaultRoot,'config.json'));
+const chromePath = process.env.SHOPEE_WORKER_CHROME_PATH?.trim()
+    || [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
+        .filter(Boolean)
+        .map(root => resolve(root, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+        .find(candidate => existsSync(candidate));
+
+function reserveLoopbackPort() {
+    return new Promise((resolvePort, reject) => {
+        const server = createNetServer();
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            const { port } = server.address();
+            server.close(error => error ? reject(error) : resolvePort(port));
+        });
+    });
+}
+
+export function chromeLaunchArgs(profileDir, port, initialUrl = 'about:blank') {
+    return [
+        `--user-data-dir=${profileDir}`,
+        `--remote-debugging-port=${port}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        initialUrl,
+    ];
+}
+
+export async function openChrome(profileDir, { attach = true, initialUrl = 'about:blank' } = {}) {
+    if (channel !== 'chrome' || !chromePath) fail('chrome_not_found');
+    await mkdir(profileDir, { recursive: true, mode: 0o700 });
+    const port = await reserveLoopbackPort();
+    // Launch normal Chrome with a fixed loopback debugging port. Playwright's own
+    // persistent launcher adds --remote-debugging-pipe, which makes navigator.webdriver
+    // true; Shopee then redirects the logged-in session to /verify/traffic/error.
+    const env = { ...process.env };
+    for (const key of ['SHOPEE_WORKER_TOKEN', 'SHOPEE_WORKER_PAIR_TICKET', 'SHOPEE_WORKER_AUTHORIZED']) delete env[key];
+    const child = spawn(chromePath, chromeLaunchArgs(profileDir, port, initialUrl), { stdio: 'ignore', env });
+    let exited = false;
+    const closeCallbacks = [];
+    let closeNotified = false;
+    const notifyClose = () => {
+        if (closeNotified) return;
+        closeNotified = true;
+        for (const callback of closeCallbacks) callback();
+    };
+    child.once('error', () => { exited = true; notifyClose(); });
+    child.once('exit', () => { exited = true; notifyClose(); });
+    const endpoint = `http://127.0.0.1:${port}`;
+    let ready = false;
+    const deadline = Date.now() + 20000;
+    while (!ready && !exited && Date.now() < deadline) {
+        try {
+            const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1000) });
+            ready = response.ok;
+        } catch {}
+        if (!ready) await new Promise(resolveWait => setTimeout(resolveWait, 200));
+    }
+    if (!ready) {
+        try { child.kill(); } catch {}
+        fail(exited ? 'chrome_launch_failed' : 'chrome_launch_timeout');
+    }
+    const launched = {
+        browser: null,
+        page: null,
+        port,
+        endpoint,
+        isExited: () => exited,
+        onClose: callback => {
+            closeCallbacks.push(callback);
+            if (exited) notifyClose();
+        },
+        urls: async () => {
+            try {
+                const response = await fetch(`${endpoint}/json/list`, { signal: AbortSignal.timeout(1000) });
+                if (!response.ok) return [];
+                const targets = await response.json();
+                return Array.isArray(targets)
+                    ? targets.filter(target => target && target.type === 'page' && typeof target.url === 'string').map(target => target.url)
+                    : [];
+            } catch {
+                return [];
+            }
+        },
+        async attach() {
+            if (launched.browser && launched.page) return launched.page;
+            let browser;
+            try {
+                browser = await chromium.connectOverCDP(endpoint);
+            } catch {
+                try { child.kill(); } catch {}
+                fail('chrome_connect_failed');
+            }
+            const context = browser.contexts()[0];
+            if (!context) {
+                await browser.close().catch(() => {});
+                try { child.kill(); } catch {}
+                fail('browser_context_missing');
+            }
+            const pages = context.pages();
+            const page = pages.find(candidate => {
+                try { return new URL(candidate.url()).origin === ORIGIN; } catch { return false; }
+            }) || pages.find(candidate => /^https?:/.test(candidate.url())) || pages[0] || await context.newPage();
+            if (await page.evaluate(() => navigator.webdriver !== false).catch(() => true)) {
+                await browser.close().catch(() => {});
+                try { child.kill(); } catch {}
+                fail('automation_detected');
+            }
+            browser.once('disconnected', notifyClose);
+            launched.browser = browser;
+            launched.page = page;
+            return page;
+        },
+        async close() {
+            if (!launched.browser && !exited) {
+                await chromium.connectOverCDP(endpoint).then(existing => existing.close()).catch(() => {});
+            }
+            await launched.browser?.close().catch(() => {});
+            if (!exited) {
+                await Promise.race([
+                    new Promise(resolveExit => child.once('exit', resolveExit)),
+                    new Promise(resolveWait => setTimeout(resolveWait, 1500)),
+                ]);
+                if (!exited) { try { child.kill(); } catch {} }
+            }
+        },
+    };
+    if (attach) {
+        try {
+            await launched.attach();
+        } catch (error) {
+            try { child.kill(); } catch {}
+            throw error;
+        }
+    }
+    return launched;
+}
 function equalToken(a,b) {
     const aa=Buffer.from(a || ''), bb=Buffer.from(b);
     return aa.length===bb.length && timingSafeEqual(aa,bb);
@@ -165,16 +305,39 @@ async function calibrate(page) {
     } finally {rl.close();}
 }
 
+const sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms));
+const loginUrl = next => 'https://shopee.vn/buyer/login?next=' + encodeURIComponent(next);
+
+async function waitForAffiliatePage(launched, timeoutMs, onPoll) {
+    const deadline = Date.now() + timeoutMs;
+    let stableOrigin = false;
+    while (Date.now() < deadline) {
+        if (launched.isExited()) return false;
+        const urls = await launched.urls();
+        if (onPoll) onPoll(urls);
+        const onAffiliate = urls.some(url => {
+            try { return new URL(url).origin === ORIGIN; } catch { return false; }
+        });
+        if (onAffiliate && stableOrigin) return true;
+        stableOrigin = onAffiliate;
+        await sleep(1000);
+    }
+    return false;
+}
+
 async function main() {
     // Persistent profiles may contain login credentials. Use a dedicated profile outside the repository.
     await mkdir(dirname(profile), {recursive:true, mode:0o700});
     const setup = process.argv.includes('--setup');
     if (setup) {
-        const context=await chromium.launchPersistentContext(profile,{headless:false});
-        const page=context.pages()[0] || await context.newPage();
-        await page.goto(CUSTOM);
+        const launched=await openChrome(profile, {attach:false, initialUrl:loginUrl(CUSTOM)});
         if(process.argv.includes('--calibrate')) {
-            try { await calibrate(page); } finally { await context.close(); }
+            try {
+                console.log('Sign in in the opened Chrome window; calibration continues after Affiliate loads.');
+                if(!await waitForAffiliatePage(launched, 10*60*1000)) fail('login_required');
+                await launched.attach();
+                await calibrate(launched.page);
+            } finally { await launched.close(); }
         } else {
             console.log('Sign in manually, verify your Affiliate ID, inspect selectors, then close the browser.');
         }
@@ -204,15 +367,24 @@ async function main() {
     }
     const port=Number(process.env.SHOPEE_WORKER_PORT || '8765');
     if(!Number.isInteger(port)||port<1024||port>65535) fail('invalid_port');
-    const context=await chromium.launchPersistentContext(profile,{headless:false});
-    const page=context.pages()[0] || await context.newPage();
-    page.setDefaultTimeout(2500);
-    let busy=false, paused=false, status=auto?'connecting':'ready';
+    // Login happens before Playwright attaches, so Google/Shopee authenticate a normal Chrome session.
+    const launched=await openChrome(profile, {attach:false, initialUrl:loginUrl(ACCOUNT)});
+    let page=null;
+    let busy=false, paused=false, status='connecting';
     let stopped=false;
     async function connect(){
-        // Initial navigation opens the official login when the session is absent.
-        await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:15000}).catch(()=>{});
         const deadline=Date.now()+10*60*1000;
+        try {
+            const attached=await waitForAffiliatePage(launched, 10*60*1000, urls => {
+                if(urls.some(url => /buyer\/login|accounts\.google\.com|\/verify\/traffic/.test(url))) status='login_required';
+            });
+            if(!attached){if(!stopped) status='operator_required';return;}
+            page=await launched.attach();
+        } catch (e) {
+            status=e.message==='unsupported_form'?'unsupported_form':'operator_required';
+            return;
+        }
+        page.setDefaultTimeout(2500);
         while(!stopped&&Date.now()<deadline){
             try {
                 const u=new URL(page.url());
@@ -233,7 +405,7 @@ async function main() {
                 if(e.message==='unsupported_form'){status='unsupported_form';return;}
                 status='login_required';
             }
-            await new Promise(resolve=>setTimeout(resolve,1500));
+            await sleep(1500);
         }
         if(!stopped) status='operator_required';
     }
@@ -260,10 +432,10 @@ async function main() {
     });
     server.requestTimeout=30000;
     server.listen(port,'127.0.0.1',()=>console.log('Shopee worker listening on loopback only.'));
-    if(auto) connect().catch(()=>{status='operator_required';});
-    const stop=async()=>{stopped=true;server.close();await context.close();};
+    const stop=async()=>{stopped=true;server.close();await launched.close();};
     process.once('SIGINT',stop);process.once('SIGTERM',stop);
-    context.once('close',()=>{stopped=true;server.close();});
+    launched.onClose(()=>{stopped=true;server.close();});
+    connect().catch(()=>{status='operator_required';});
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
     main().catch(()=>{console.error('Worker startup failed; check configuration, profile and authorization.');process.exitCode=1;});
