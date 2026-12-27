@@ -157,6 +157,45 @@ class ShopeeAffiliateTest extends TestCase
         }
     }
 
+    public function test_preview_returns_product_info_without_persisting_or_shortening(): void
+    {
+        AffiliateAccount::create([
+            'name' => 'Main Acc',
+            'affiliate_id' => '17300001111',
+            'is_active' => true,
+        ]);
+        AppSetting::current()->update(['default_cashback_rate' => 70]);
+        Http::fake();
+
+        $response = $this->postJson(route('converter.preview'), [
+            'input' => 'https://shopee.vn/Ao-Thun-i.1608621545.43363310862?spm=x',
+        ]);
+
+        $response->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'country' => 'vn',
+                'shop_id' => '1608621545',
+                'item_id' => '43363310862',
+                'product_name' => 'Ao Thun',
+                'affiliate_id' => '17300001111',
+                'affiliate_link' => null,
+                'short_link' => null,
+                'converted_link_id' => null,
+            ]);
+        $this->assertSame(0, ConvertedLink::count());
+        Http::assertNothingSent();
+
+        $this->postJson(route('converter.preview'), ['input' => 'https://example.com/not-shopee'])
+            ->assertStatus(422)
+            ->assertJsonPath('ok', false);
+
+        $this->get(route('converter.index'))
+            ->assertOk()
+            ->assertSee('data-preview-url="'.route('converter.preview').'"', false)
+            ->assertSee('id="resultLinkPending"', false);
+    }
+
     public function test_filament_admin_panel_requires_admin_user_and_renders_resources(): void
     {
         $this->get('/admin')->assertRedirect('/admin/login');

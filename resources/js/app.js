@@ -3054,26 +3054,38 @@ function initConverter() {
         return `${num.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
     }
 
-    function render(data) {
+    function render(data, { preview = false } = {}) {
         const isAdmin = result.dataset.canViewCommission === '1';
         const title = data.product_name || (data.item_id ? 'Sản phẩm Shopee #' + data.item_id : 'Sản phẩm Shopee');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
-        const displayLink = data.share_link || data.short_link || data.affiliate_link;
+        const displayLink = preview ? '' : (data.share_link || data.short_link || data.affiliate_link || '');
+        const openLink = field('openLink');
+        const thumbLink = field('resultThumbLink');
+        const actions = result.querySelector('.result-actions');
         output.value = displayLink;
-        output.closest('.result-url').hidden = false;
-        field('openLink').href = displayLink;
-        field('resultThumbLink').href = displayLink;
-        field('openLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
-        field('resultThumbLink').dataset.analyticsLinkId = String(data.converted_link_id || '');
+        output.closest('.result-url').hidden = preview || !displayLink;
+        actions?.classList.toggle('hidden', preview);
+        if (displayLink) {
+            openLink.href = displayLink;
+            thumbLink.href = displayLink;
+        } else {
+            openLink.removeAttribute('href');
+            thumbLink.removeAttribute('href');
+        }
+        openLink.dataset.analyticsLinkId = String(data.converted_link_id || '');
+        thumbLink.dataset.analyticsLinkId = String(data.converted_link_id || '');
         text('resultCashbackRate', isAdmin && rate ? `Admin · Hoàn ${rate}% hoa hồng` : cashbackDialog ? 'Đăng nhập để nhận hoàn tiền' : 'Hoàn tiền cho đơn đủ điều kiện');
         text('resultCountryBadge', String(data.country || 'VN').toUpperCase());
         text('resultShopName', data.shop_name || '', Boolean(data.shop_name));
         text('resultProductName', title);
+        toggleEl('resultLinkPending', preview);
+        const headingLabel = result.querySelector('[data-result-heading-label]');
+        if (headingLabel) headingLabel.textContent = preview ? 'Thông tin sản phẩm & hoàn tiền' : 'Link hoàn tiền đã sẵn sàng';
 
         const isXtra = Boolean(data.is_xtra);
         const hasCat = Boolean(data.category_name);
         const isCapped = isAdmin && Boolean(data.is_capped);
-        const isShort = Boolean(data.is_short_affiliate_link);
+        const isShort = !preview && Boolean(data.is_short_affiliate_link);
         toggleEl('resultXtraBadge', isXtra);
         text('resultCategoryBadge', data.category_name || '', hasCat);
         toggleEl('resultCappedBadge', isCapped);
@@ -3131,10 +3143,11 @@ function initConverter() {
         }
         showMetadataNotice(hasPrice, Boolean(data.product_image));
 
+        const firstShow = result.classList.contains('hidden');
         result.classList.remove('hidden');
         resetHistoryPanel(data.item_id || '', true);
-        reveal(result);
-        status.textContent = 'Link hoàn tiền đã sẵn sàng.';
+        if (firstShow) reveal(result);
+        status.textContent = preview ? 'Đang tạo link rút gọn...' : 'Link hoàn tiền đã sẵn sàng.';
         // Keep the viewport where the user left it while the asynchronous result loads.
     }
 
@@ -3193,9 +3206,10 @@ function initConverter() {
         }
         loading(true);
         NavProgress.start();
+        let previewShown = false;
 
         try {
-            const response = await fetch(form.action, {
+            const requestBase = {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -3203,12 +3217,44 @@ function initConverter() {
                     'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
                     'X-Requested-With': 'XMLHttpRequest',
                 },
+            };
+            if (form.dataset.previewUrl) {
+                const previewController = new AbortController();
+                const previewTimeout = setTimeout(() => previewController.abort(), 1800);
+                const parentAbort = () => previewController.abort();
+                controller.signal.addEventListener('abort', parentAbort, { once: true });
+                try {
+                    const previewResponse = await fetch(form.dataset.previewUrl, {
+                        ...requestBase,
+                        body: JSON.stringify(payload),
+                        signal: previewController.signal,
+                    });
+                    const previewData = await previewResponse.json().catch(() => ({}));
+                    if (pending !== controller) return;
+                    if (previewResponse.ok && previewData.ok && (previewData.product_name || previewData.item_id)) {
+                        previewShown = true;
+                        render(previewData, { preview: true });
+                        clearTimeout(shimmerTimer);
+                        progress.hidden = true;
+                    }
+                } catch {
+                    // Preview is optional; the final conversion response still renders everything.
+                } finally {
+                    clearTimeout(previewTimeout);
+                    controller.signal.removeEventListener('abort', parentAbort);
+                }
+                if (pending !== controller) return;
+            }
+
+            const response = await fetch(form.action, {
+                ...requestBase,
                 body: JSON.stringify(payload),
                 signal: controller.signal,
             });
             const data = await response.json().catch(() => ({}));
             if (pending !== controller) return;
             if (!response.ok || !data.ok || !data.affiliate_link) {
+                if (previewShown) toggleEl('resultLinkPending', false);
                 const message = data.error || Object.values(data.errors || {})[0]?.[0];
                 const fallback = {
                     419: 'Phiên đã hết hạn. Hãy tải lại trang rồi thử lại.',
@@ -3221,7 +3267,10 @@ function initConverter() {
             render(data);
             if (form.dataset.recentLinksUrl) loadAjaxContainer('recent-links', form.dataset.recentLinksUrl);
         } catch {
-            if (pending === controller) showError('Kết nối bị gián đoạn. Link bạn nhập vẫn được giữ để thử lại.');
+            if (pending === controller) {
+                if (previewShown) toggleEl('resultLinkPending', false);
+                showError('Kết nối bị gián đoạn. Link bạn nhập vẫn được giữ để thử lại.');
+            }
         } finally {
             if (pending === controller) {
                 pending = null;

@@ -441,6 +441,43 @@ class ShopeeAffiliateService
     }
 
     /**
+     * Resolves product metadata and cashback without persisting a link or calling a shortlink worker.
+     * Used to paint product/cashback details while the official shortlink is still being created.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewForUser(
+        string $input,
+        ?User $user = null,
+        ?string $fallbackAffiliateId = null,
+    ): array {
+        $resolvedAccount = $this->resolveActiveAffiliateAccount($fallbackAffiliateId);
+        $settings = AppSetting::current();
+        $rateSnapshot = $user !== null
+            ? $user->effectiveCashbackRate($settings)
+            : (int) $settings->default_cashback_rate;
+
+        $extractedUrl = $this->extractUrl($input);
+        $resolved = $this->resolveUrl($extractedUrl);
+        $metadata = app(ShopeeProductMetadataService::class)->resolveMetadata(
+            country: $resolved['country'],
+            shopId: $resolved['shop_id'],
+            itemId: $resolved['item_id'],
+            slugName: $resolved['product_slug_name'] ?? null,
+            rawInput: $input,
+            userCashbackRate: $rateSnapshot,
+        );
+
+        return [
+            ...$resolved,
+            ...$metadata,
+            'affiliate_id' => $resolvedAccount['affiliate_id'],
+            'cashback_rate_snapshot' => $rateSnapshot,
+            'source' => ConvertedLink::SOURCE_WEB,
+        ];
+    }
+
+    /**
      * Converts a Shopee link for a user (or guest), locking cashback_rate_snapshot and assigning
      * 5-slot tracking sub_id: opaque member and link codes for authenticated users; guest links retain their existing format.
      *

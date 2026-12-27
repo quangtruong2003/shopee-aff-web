@@ -854,6 +854,7 @@ test('clearing a pending conversion prevents a late response from restoring the 
     await page.goto('/');
     let release;
     const pending = new Promise((resolve) => { release = resolve; });
+    await page.route('**/convert/preview', (route) => route.fulfill({ status: 503, body: '' }));
     await page.route('**/convert', async (route) => {
         await pending;
         await route.fulfill({ json: mockedResult }).catch(() => {});
@@ -878,6 +879,45 @@ test('clearing a pending conversion prevents a late response from restoring the 
     await expect(skeleton).toBeHidden();
     await expect(page.locator('#resultBox')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toBeEnabled();
+});
+
+test('converter paints product and cashback before the short link resolves', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const product = {
+        ...mockedResult,
+        affiliate_link: null,
+        short_link: null,
+        share_link: null,
+        converted_link_id: null,
+        is_short_affiliate_link: false,
+        product_name: 'Sản phẩm xem trước',
+        product_price_vnd: 129000,
+        estimated_cashback_vnd: 14000,
+    };
+    await page.route('**/convert/preview', (route) => route.fulfill({ json: product }));
+    await page.route('**/convert', async (route) => {
+        await pending;
+        await route.fulfill({ json: { ...product, affiliate_link: mockedResult.affiliate_link, converted_link_id: 9 } });
+    });
+
+    await page.getByLabel('Link sản phẩm', { exact: true }).fill(inputUrl);
+    await page.getByRole('button', { name: 'Tạo link hoàn tiền' }).click();
+
+    await expect(page.locator('#resultProductName')).toHaveText('Sản phẩm xem trước');
+    await expect(page.locator('#resultEstCashback')).toHaveText('14.000đ');
+    await expect(page.locator('#resultLinkPending')).toBeVisible();
+    await expect(page.locator('#resultLinkPending')).toHaveText('Đang tạo link rút gọn s.shopee.vn...');
+    await expect(page.locator('#resultBox .result-actions')).toBeHidden();
+    await expect(page.locator('#outputUrl')).toBeHidden();
+
+    release();
+    await expect(page.locator('#outputUrl')).toHaveValue(mockedResult.affiliate_link);
+    await expect(page.locator('#resultLinkPending')).toBeHidden();
+    await expect(page.locator('#resultBox .result-actions')).toBeVisible();
+    await expect(page.locator('#convertForm')).toHaveAttribute('aria-busy', 'false');
 });
 
 test('preserves the order filter on failure, supports retry and restores it on Back', async ({ page }, testInfo) => {
