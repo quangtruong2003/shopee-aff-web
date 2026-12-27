@@ -1225,7 +1225,7 @@ class AppSetting extends Model
     {
         $clean = preg_replace('/[^A-Za-z0-9_]/', '', trim((string) ($this->extra('default_sub3_source') ?? ''))) ?? '';
 
-        return $clean !== '' ? substr($clean, 0, 32) : 'web';
+        return $clean !== '' ? substr($clean, 0, 32) : '';
     }
 
     // -------------------------------------------------------------------------

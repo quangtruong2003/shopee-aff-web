@@ -15,6 +15,7 @@ use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
 use App\Services\ProfileSecurity;
 use App\Services\ReferralService;
+use App\Services\ShopeeAffiliateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
@@ -97,7 +98,10 @@ class FrontendAndAuthTest extends TestCase
         $link = ConvertedLink::query()->latest('id')->firstOrFail();
         $this->assertSame($member->id, $link->user_id);
         $this->assertSame(70, (int) $link->cashback_rate_snapshot);
-        $this->assertSame("{$member->attribution_code}-cb-web-{$link->attribution_code}", $link->sub_id);
+        $channel = ShopeeAffiliateService::parseSubIds($link->sub_id)['sub3'];
+        $this->assertNotSame('web', $channel);
+        $this->assertContains($channel, ShopeeAffiliateService::TRACKING_CHANNELS);
+        $this->assertSame("{$member->attribution_code}-cb-{$channel}-{$link->attribution_code}", $link->sub_id);
 
         // AJAX recent links partial works for member
         $this->actingAs($member)
@@ -125,13 +129,37 @@ class FrontendAndAuthTest extends TestCase
         $this->actingAs($admin)
             ->postJson(route('converter.convert'), [
                 'input' => 'https://shopee.vn/product/100/200',
-                'sub_ids' => ['kol1', 'flash', 'web'],
+                'sub_ids' => ['kol1', 'flash', 'messenger'],
             ])
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'sub_id' => 'kol1-flash-web',
+                'sub_id' => 'kol1-flash-messenger',
             ]);
+    }
+
+    public function test_admin_web_source_is_replaced_with_random_non_web_channel(): void
+    {
+        AffiliateAccount::create([
+            'name' => 'Main Affiliate',
+            'affiliate_id' => '17300001111',
+            'default_sub3' => 'web',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $response = $this->actingAs($admin)
+            ->postJson(route('converter.convert'), [
+                'input' => 'https://shopee.vn/product/100/200',
+                'sub_ids' => ['kol1', 'flash', 'web'],
+            ])
+            ->assertOk();
+
+        $subId = (string) $response->json('sub_id');
+        $channel = ShopeeAffiliateService::parseSubIds($subId)['sub3'];
+        $this->assertNotSame('web', $channel);
+        $this->assertContains($channel, ShopeeAffiliateService::TRACKING_CHANNELS);
+        $this->assertSame("kol1-flash-{$channel}", $subId);
     }
 
     public function test_footer_exposes_public_navigation_and_keeps_auth_pages_compact(): void

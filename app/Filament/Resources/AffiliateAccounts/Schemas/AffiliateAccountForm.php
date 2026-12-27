@@ -62,11 +62,11 @@ class AffiliateAccountForm
 
                         TextInput::make('default_sub3')
                             ->label('Sub3 mặc định (Kênh tạo link)')
-                            ->placeholder('Ví dụ: web')
-                            ->helperText('Mặc định là "web" cho trang đổi link (Telegram sẽ tự ghi "tg").')
+                            ->placeholder('messenger / threads / ...')
+                            ->helperText('Để trống để hệ thống chọn ngẫu nhiên một kênh (messenger, threads, facebook, instagram, zalo, tiktok, youtube).')
                             ->regex('/^[a-zA-Z0-9_]*$/')
                             ->maxLength(64)
-                            ->default('web'),
+                            ->default(null),
                     ]),
             ]);
     }

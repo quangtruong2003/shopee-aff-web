@@ -19,6 +19,9 @@ return [
         'diagnostic_product_url' => env('SHOPEE_BROWSER_DIAGNOSTIC_PRODUCT_URL', 'https://shopee.vn/product/1608621545/43363310862'),
         'url' => env('SHOPEE_BROWSER_SHORTLINK_URL', 'http://127.0.0.1:8765'),
         'token' => env('SHOPEE_BROWSER_SHORTLINK_TOKEN'),
+        'busy_retry_ms' => (int) env('SHOPEE_BROWSER_SHORTLINK_BUSY_RETRY_MS', 24000),
+        'busy_retry_interval_ms' => (int) env('SHOPEE_BROWSER_SHORTLINK_BUSY_RETRY_INTERVAL_MS', 400),
+        'connection_retry_ms' => (int) env('SHOPEE_BROWSER_SHORTLINK_CONNECTION_RETRY_MS', 5000),
     ],
 
     'resolve_timeout_seconds' => 8,

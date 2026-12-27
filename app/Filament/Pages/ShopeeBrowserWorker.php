@@ -480,9 +480,13 @@ class ShopeeBrowserWorker extends Page
     private function fillDefaultSubIds(): void
     {
         $account = AffiliateAccount::active();
+        $service = app(ShopeeAffiliateService::class);
+        $settings = AppSetting::current();
         $this->manualSub1 = trim((string) ($account?->default_sub1 ?? ''));
         $this->manualSub2 = trim((string) ($account?->default_sub2 ?? ''));
-        $this->manualSub3 = trim((string) ($account?->default_sub3 ?? ''));
+        $this->manualSub3 = $service->resolveTrackingChannel(
+            $service->configuredTrackingChannel($account?->default_sub3) ?? $settings->effectiveDefaultSub3Source()
+        );
         $this->manualSub4 = '';
         $this->manualSub5 = '';
     }
