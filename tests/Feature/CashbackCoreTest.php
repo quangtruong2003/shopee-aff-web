@@ -109,6 +109,7 @@ class CashbackCoreTest extends TestCase
             'name' => 'Main',
             'affiliate_id' => '17300001111',
             'default_sub2' => 'cb',
+            'default_sub3' => 'messenger',
             'is_active' => true,
         ]);
 
@@ -125,9 +126,9 @@ class CashbackCoreTest extends TestCase
         );
 
         $this->assertSame(85, $vipRes['cashback_rate_snapshot']);
-        $this->assertSame("{$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}", $vipRes['sub_id']);
+        $this->assertSame("{$vipUser->attribution_code}-cb-messenger-{$vipRes['converted_link']->attribution_code}", $vipRes['sub_id']);
         $this->assertSame(
-            "https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id={$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}",
+            "https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id={$vipUser->attribution_code}-cb-messenger-{$vipRes['converted_link']->attribution_code}",
             $vipRes['affiliate_link']
         );
 
@@ -136,7 +137,7 @@ class CashbackCoreTest extends TestCase
             'user_id' => $vipUser->id,
             'source' => 'web',
             'cashback_rate_snapshot' => 85,
-            'sub_id' => "{$vipUser->attribution_code}-cb-web-{$vipRes['converted_link']->attribution_code}",
+            'sub_id' => "{$vipUser->attribution_code}-cb-messenger-{$vipRes['converted_link']->attribution_code}",
             'raw_input' => 'https://shopee.vn/product/1608621545/43363310862',
             'ip_address' => null,
         ]);
@@ -152,7 +153,7 @@ class CashbackCoreTest extends TestCase
         $this->assertSame("{$normalUser->attribution_code}-sale1212-tg-{$normalRes['converted_link']->attribution_code}", $normalRes['sub_id']);
 
         $guestRes = $service->convertForUser('https://shopee.vn/product/333/444');
-        $this->assertSame("guest-cb-web-c{$guestRes['converted_link_id']}", $guestRes['sub_id']);
+        $this->assertSame("guest-cb-messenger-c{$guestRes['converted_link_id']}", $guestRes['sub_id']);
     }
 
     public function test_shopee_affiliate_service_bulk_text_replaces_only_shopee_links_and_preserves_captions(): void

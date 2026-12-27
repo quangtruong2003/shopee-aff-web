@@ -27,10 +27,13 @@ class LinkConverterController extends Controller
         $configuredFallback = $settings->effectiveShopeeFallbackAffiliateId();
         $affiliateIdLocked = $activeAccount !== null || $configuredFallback !== null;
 
+        $affiliateService = app(ShopeeAffiliateService::class);
+        $defaultChannel = $affiliateService->configuredTrackingChannel($activeAccount?->default_sub3)
+            ?? $affiliateService->configuredTrackingChannel($settings->effectiveDefaultSub3Source());
         $defaultSubIds = [
             $activeAccount?->default_sub1 ?? '',
             $activeAccount?->default_sub2 ?? $settings->effectiveDefaultSub2Campaign(),
-            $activeAccount?->default_sub3 ?? $settings->effectiveDefaultSub3Source(),
+            $defaultChannel ?? 'messenger / threads / ...',
             '',
             '',
         ];
@@ -87,17 +90,20 @@ class LinkConverterController extends Controller
                 $resolvedAccount = $service->resolveActiveAffiliateAccount($fallbackAffiliateId);
                 $activeAccount = $resolvedAccount['account'];
                 $affiliateId = $resolvedAccount['affiliate_id'];
+                $settings = AppSetting::current();
+                $channelSource = $service->configuredTrackingChannel($rawSubs[2] ?? '')
+                    ?? $service->configuredTrackingChannel($activeAccount?->default_sub3)
+                    ?? $settings->effectiveDefaultSub3Source();
 
                 $subIds = [
                     $rawSubs[0] ?? $activeAccount?->default_sub1 ?? '',
                     $rawSubs[1] ?? $activeAccount?->default_sub2 ?? '',
-                    $rawSubs[2] ?? $activeAccount?->default_sub3 ?? '',
+                    $service->resolveTrackingChannel($channelSource),
                     $rawSubs[3] ?? '',
                     $rawSubs[4] ?? '',
                 ];
 
                 $built = $service->convert($validated['input'], $affiliateId, $subIds);
-                $settings = AppSetting::current();
                 $rateSnapshot = $user !== null
                     ? $user->effectiveCashbackRate($settings)
                     : (int) $settings->default_cashback_rate;

@@ -118,18 +118,50 @@ class ShopeeBrowserShortlinkClient
             }
         }
 
-        try {
-            $response = Http::acceptJson()->withToken($token)->withoutRedirecting()
-                ->connectTimeout(2)->timeout(25)->post(rtrim($url, '/').'/v1/short-links', [
-                    'product_url' => $productUrl,
-                    'affiliate_id' => $affiliateId,
-                    'sub_ids' => $slots,
-                ]);
+        $retryBudgetMs = max(0, (int) config('shopee.browser_shortlink.busy_retry_ms', 24000));
+        $retryIntervalMs = max(0, (int) config('shopee.browser_shortlink.busy_retry_interval_ms', 400));
+        $connectionRetryMs = max(0, (int) config('shopee.browser_shortlink.connection_retry_ms', 5000));
+        $deadline = microtime(true) + ($retryBudgetMs / 1000);
+        $connectionDeadline = min($deadline, microtime(true) + ($connectionRetryMs / 1000));
+
+        while (true) {
+            $remaining = $deadline - microtime(true);
+            $timeout = $retryBudgetMs > 0 ? (int) max(1, min(25, ceil($remaining))) : 25;
+
+            try {
+                $response = Http::acceptJson()->withToken($token)->withoutRedirecting()
+                    ->connectTimeout(min(2, $timeout))->timeout($timeout)->post(rtrim($url, '/').'/v1/short-links', [
+                        'product_url' => $productUrl,
+                        'affiliate_id' => $affiliateId,
+                        'sub_ids' => $slots,
+                    ]);
+            } catch (Throwable) {
+                if (microtime(true) < $connectionDeadline) {
+                    usleep($retryIntervalMs * 1000);
+
+                    continue;
+                }
+
+                return $this->failure('worker_or_resolution_failed');
+            }
 
             if (! $response->successful()) {
+                $workerStatus = (string) ($response->json('status') ?? $response->json('error') ?? '');
+                $retryable = $response->status() === 429
+                    || in_array($workerStatus, ['busy', 'connecting', 'verifying'], true);
+                if ($retryable && microtime(true) < $deadline) {
+                    usleep($retryIntervalMs * 1000);
+
+                    continue;
+                }
+
                 return $this->failure('worker_http_'.$response->status());
             }
 
+            break;
+        }
+
+        try {
             $data = $response->json();
             if (! is_array($data) || ($data['ok'] ?? false) !== true
                 || ($data['affiliate_id'] ?? null) !== $affiliateId

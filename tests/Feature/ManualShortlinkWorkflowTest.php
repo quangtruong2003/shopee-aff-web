@@ -53,7 +53,7 @@ class ManualShortlinkWorkflowTest extends TestCase
 
         Http::fake([
             self::SHORT => Http::response('', 302, [
-                'Location' => $this->redirectUrl(self::PRODUCT, ['u42', '', 'web', 'camp7', 'note5']),
+                'Location' => $this->redirectUrl(self::PRODUCT, ['u42', '', 'messenger', 'camp7', 'note5']),
             ]),
         ]);
 
@@ -73,7 +73,7 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->set('manualProductInput', 'https://shopee.vn/Ao-Thun-Nam-i.1608621545.43363310862?sp_atk=abc')
             ->set('manualSub1', 'u42')
             ->set('manualSub2', '')
-            ->set('manualSub3', 'web')
+            ->set('manualSub3', 'messenger')
             ->set('manualSub4', 'camp7')
             ->set('manualSub5', 'note5')
             ->call('prepareManualShortlink')
@@ -81,8 +81,8 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->assertSet('manualError', null)
             ->assertSet('preparedPayload.clean_landing_url', self::PRODUCT)
             ->assertSet('preparedPayload.affiliate_id', self::ACCOUNT)
-            ->assertSet('preparedPayload.sub_ids', ['u42', '', 'web', 'camp7', 'note5'])
-            ->assertSet('preparedPayload.sub_id', 'u42--web-camp7-note5')
+            ->assertSet('preparedPayload.sub_ids', ['u42', '', 'messenger', 'camp7', 'note5'])
+            ->assertSet('preparedPayload.sub_id', 'u42--messenger-camp7-note5')
             ->assertSet('preparedPayload.custom_link_url', ManualShortlinkService::CUSTOM_LINK_URL)
             ->assertSee(self::PRODUCT)
             ->assertSee(self::ACCOUNT)
@@ -109,7 +109,7 @@ class ManualShortlinkWorkflowTest extends TestCase
         $this->assertSame(self::ACCOUNT, $link->affiliate_id);
         $this->assertSame(self::PRODUCT, $link->clean_landing_url);
         $this->assertSame('Ao Thun Nam', $link->product_name);
-        $this->assertSame('u42--web-camp7-note5', $link->sub_id);
+        $this->assertSame('u42--messenger-camp7-note5', $link->sub_id);
         $this->assertSame($admin->id, $link->user_id);
         $this->assertSame(ConvertedLink::SOURCE_WEB, $link->source);
         $this->assertNotNull($link->short_code);
@@ -312,7 +312,7 @@ class ManualShortlinkWorkflowTest extends TestCase
                 'status' => 302,
                 'location' => self::PRODUCT.'?'.http_build_query([
                     'utm_source' => 'an_'.self::OTHER_ACCOUNT,
-                    'utm_content' => 'u1--web-c9',
+                    'utm_content' => 'u1--messenger-c9',
                 ]),
                 'expectedErrorFragment' => 'Affiliate ID',
             ],
@@ -321,7 +321,7 @@ class ManualShortlinkWorkflowTest extends TestCase
                 'status' => 302,
                 'location' => self::PRODUCT.'?'.http_build_query([
                     'utm_source' => 'an_'.self::ACCOUNT,
-                    'utm_content' => 'u1-web-c9',
+                    'utm_content' => 'u1-messenger-c9',
                 ]),
                 'expectedErrorFragment' => 'Sub ID',
             ],
@@ -330,7 +330,7 @@ class ManualShortlinkWorkflowTest extends TestCase
                 'status' => 302,
                 'location' => self::WRONG_PRODUCT.'?'.http_build_query([
                     'utm_source' => 'an_'.self::ACCOUNT,
-                    'utm_content' => 'u1--web-c9',
+                    'utm_content' => 'u1--messenger-c9',
                 ]),
                 'expectedErrorFragment' => 'Đích sản phẩm',
             ],
@@ -352,7 +352,7 @@ class ManualShortlinkWorkflowTest extends TestCase
                 'location' => 'https://shopee.vn/universal-link?'.http_build_query([
                     'redir' => 'https://s.shopee.vn/an_redir?origin_link='.urlencode(self::PRODUCT).'&affiliate_id='.self::OTHER_ACCOUNT,
                     'utm_source' => 'an_'.self::ACCOUNT,
-                    'utm_content' => 'u1--web-c9',
+                    'utm_content' => 'u1--messenger-c9',
                 ]),
                 'expectedErrorFragment' => 'không thuộc domain Shopee VN an toàn',
             ],
@@ -362,7 +362,7 @@ class ManualShortlinkWorkflowTest extends TestCase
                 'location' => self::PRODUCT.'?'.http_build_query([
                     'redir' => 'https://s.shopee.vn/an_redir?origin_link='.urlencode(self::PRODUCT).'&affiliate_id='.self::OTHER_ACCOUNT,
                     'utm_source' => 'an_'.self::ACCOUNT,
-                    'utm_content' => 'u1--web-c9',
+                    'utm_content' => 'u1--messenger-c9',
                 ]),
                 'expectedErrorFragment' => 'chuyển hướng lồng nhau',
             ],
@@ -397,7 +397,7 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->set('manualProductInput', self::PRODUCT)
             ->set('manualSub1', 'u1')
             ->set('manualSub2', '')
-            ->set('manualSub3', 'web')
+            ->set('manualSub3', 'messenger')
             ->set('manualSub4', 'c9')
             ->set('manualSub5', '')
             ->call('prepareManualShortlink')
@@ -428,7 +428,7 @@ class ManualShortlinkWorkflowTest extends TestCase
         ]);
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $originalAffiliateLink = 'https://s.shopee.vn/an_redir?origin_link='.urlencode(self::PRODUCT).'&affiliate_id='.self::ACCOUNT.'&sub_id=u1--web-c9';
+        $originalAffiliateLink = 'https://s.shopee.vn/an_redir?origin_link='.urlencode(self::PRODUCT).'&affiliate_id='.self::ACCOUNT.'&sub_id=u1--messenger-c9';
         $record = ConvertedLink::create([
             'affiliate_account_id' => $account->id,
             'affiliate_id' => self::ACCOUNT,
@@ -439,7 +439,7 @@ class ManualShortlinkWorkflowTest extends TestCase
             'clean_landing_url' => self::PRODUCT,
             'affiliate_link' => $originalAffiliateLink,
             'short_code' => 'safeorig12',
-            'sub_id' => 'u1--web-c9',
+            'sub_id' => 'u1--messenger-c9',
             'source' => ConvertedLink::SOURCE_WEB,
             'cashback_rate_snapshot' => 70,
             'was_short_link' => false,
@@ -474,7 +474,7 @@ class ManualShortlinkWorkflowTest extends TestCase
         $record->refresh();
         $this->assertSame($originalAffiliateLink, $record->affiliate_link);
         $this->assertSame('safeorig12', $record->short_code);
-        $this->assertSame('u1--web-c9', $record->sub_id);
+        $this->assertSame('u1--messenger-c9', $record->sub_id);
 
         if ($status === null) {
             Http::assertNothingSent();
@@ -621,7 +621,7 @@ class ManualShortlinkWorkflowTest extends TestCase
 
         Http::fake([
             self::SHORT => Http::response('', 302, [
-                'Location' => $this->redirectUrl(self::PRODUCT, ['u1', '', 'web', '', '']),
+                'Location' => $this->redirectUrl(self::PRODUCT, ['u1', '', 'messenger', '', '']),
             ]),
         ]);
 
@@ -630,9 +630,9 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->set('manualProductInput', self::PRODUCT)
             ->set('manualSub1', 'u1')
             ->set('manualSub2', '')
-            ->set('manualSub3', 'web')
+            ->set('manualSub3', 'messenger')
             ->call('prepareManualShortlink')
-            ->assertSet('preparedPayload.sub_id', 'u1--web')
+            ->assertSet('preparedPayload.sub_id', 'u1--messenger')
             ->set('manualSub1', 'u2')
             ->assertSet('preparedPayload', null)
             ->assertSet('manualError', null)
@@ -644,7 +644,7 @@ class ManualShortlinkWorkflowTest extends TestCase
         $this->assertSame(0, ConvertedLink::query()->count());
 
         $page->call('prepareManualShortlink')
-            ->assertSet('preparedPayload.sub_id', 'u2--web')
+            ->assertSet('preparedPayload.sub_id', 'u2--messenger')
             ->set('manualProductInput', self::WRONG_PRODUCT)
             ->assertSet('preparedPayload', null)
             ->assertSet('manualError', null);

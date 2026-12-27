@@ -37,10 +37,10 @@ class InternalShortLinkTest extends TestCase
 
         $response = $this->actingAs($admin)->postJson(route('converter.convert'), [
             'input' => self::PRODUCT,
-            'sub_ids' => ['u1', '', 'web', 'c99', 'note5'],
+            'sub_ids' => ['u1', '', 'messenger', 'c99', 'note5'],
         ]);
 
-        $expectedDestination = 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id='.self::ACCOUNT.'&sub_id=u1--web-c99-note5';
+        $expectedDestination = 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id='.self::ACCOUNT.'&sub_id=u1--messenger-c99-note5';
 
         $response->assertOk()
             ->assertJsonPath('affiliate_link', $expectedDestination)

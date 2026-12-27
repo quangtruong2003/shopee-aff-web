@@ -44,10 +44,10 @@ class CommerceSettingsSchema
 
                     TextInput::make('default_sub3_source')
                         ->label('Nhãn nguồn mặc định (sub3)')
-                        ->placeholder('web')
+                        ->placeholder('messenger / threads / ...')
                         ->regex('/^[A-Za-z0-9_]*$/')
                         ->maxLength(32)
-                        ->helperText('Phân biệt nguồn chuyển đổi trong báo cáo Shopee Affiliate. Mặc định: web.'),
+                        ->helperText('Phân biệt kênh chuyển đổi trong báo cáo Shopee Affiliate. Để trống: hệ thống chọn ngẫu nhiên messenger, threads, facebook, instagram, zalo, tiktok, youtube.'),
                 ]),
         ];
     }

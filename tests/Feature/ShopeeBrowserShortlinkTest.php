@@ -8,6 +8,7 @@ use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
+use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -25,12 +26,12 @@ class ShopeeBrowserShortlinkTest extends TestCase
 
     private const ACCOUNT = '12345678901';
 
-    private const SLOTS = ['user_1', '', 'web', 'link123', ''];
+    private const SLOTS = ['user_1', '', 'messenger', 'link123', ''];
 
     protected function setUp(): void
     {
         parent::setUp();
-        config(['shopee.browser_shortlink.enabled' => true, 'shopee.browser_shortlink.activation_required' => false, 'shopee.browser_shortlink.url' => 'http://127.0.0.1:8765', 'shopee.browser_shortlink.token' => str_repeat('a', 32)]);
+        config(['shopee.browser_shortlink.enabled' => true, 'shopee.browser_shortlink.activation_required' => false, 'shopee.browser_shortlink.url' => 'http://127.0.0.1:8765', 'shopee.browser_shortlink.token' => str_repeat('a', 32), 'shopee.browser_shortlink.busy_retry_ms' => 0]);
         Http::preventStrayRequests();
     }
 
@@ -56,13 +57,44 @@ class ShopeeBrowserShortlinkTest extends TestCase
     public function test_rejects_wrong_tracking_and_long_link(): void
     {
         Http::fake(['http://127.0.0.1:8765/v1/short-links' => Http::sequence()
-            ->push([...$this->payload(), 'sub_ids' => ['other', '', 'web', 'link123', '']])
+            ->push([...$this->payload(), 'sub_ids' => ['other', '', 'threads', 'link123', '']])
             ->push([...$this->payload(), 'short_link' => 'https://s.shopee.vn/an_redir?origin_link=x'])
             ->push([...$this->payload(), 'affiliate_id' => '99999999999'])
             ->push([], 503)]);
         for ($i = 0; $i < 4; $i++) {
             $this->assertNull(app(ShopeeBrowserShortlinkClient::class)->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
         }
+    }
+
+    public function test_create_retries_when_worker_busy_then_verifies(): void
+    {
+        config(['shopee.browser_shortlink.busy_retry_ms' => 1000, 'shopee.browser_shortlink.busy_retry_interval_ms' => 10]);
+        Http::fake([
+            'http://127.0.0.1:8765/v1/short-links' => Http::sequence()
+                ->push(['ok' => false, 'status' => 'busy'], 503)
+                ->push($this->payload()),
+            self::SHORT => Http::response('', 302, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS)]),
+        ]);
+
+        $this->assertSame(self::SHORT, app(ShopeeBrowserShortlinkClient::class)->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
+        $requests = Http::recorded(fn ($request) => str_ends_with($request->url(), '/v1/short-links'));
+        $this->assertCount(2, $requests);
+    }
+
+    public function test_converter_fails_closed_without_long_link_when_worker_fails(): void
+    {
+        config(['shopee.browser_shortlink.busy_retry_ms' => 0]);
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        Http::fake([
+            'http://127.0.0.1:8765/v1/short-links' => Http::response(['ok' => false, 'status' => 'busy'], 503),
+        ]);
+
+        $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'SHORTLINK_UNAVAILABLE');
+
+        $this->assertSame(0, ConvertedLink::count());
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'an_redir'));
     }
 
     public function test_disabled_worker_does_not_send_requests(): void
@@ -94,7 +126,10 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $link = ConvertedLink::findOrFail($response->json('converted_link_id'));
         $this->assertSame(self::SHORT, $link->affiliate_link);
         $this->assertSame(self::ACCOUNT, $link->affiliate_id);
-        $this->assertStringContainsString('guest-cb-web-', $link->sub_id);
+        $channel = ShopeeAffiliateService::parseSubIds($link->sub_id)['sub3'];
+        $this->assertNotSame('web', $channel);
+        $this->assertContains($channel, ShopeeAffiliateService::TRACKING_CHANNELS);
+        $this->assertSame(implode('-', array_slice($slots, 0, 4)), $link->sub_id);
         Http::assertSent(fn ($r) => str_contains($r->url(), '/v1/short-links')
             && implode('-', array_slice($r['sub_ids'], 0, 4)) === $link->sub_id);
     }
@@ -128,7 +163,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
             'http://127.0.0.1:8765/v1/short-links' => Http::response($this->payload()),
             self::SHORT => Http::sequence()
                 ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS, '99999999999')])
-                ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, ['other', '', 'web', 'link123', ''])])
+                ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, ['other', '', 'threads', 'link123', ''])])
                 ->push('', 301, ['Location' => $this->redirectUrl(self::PRODUCT, self::SLOTS).'&utm_source=an_99999999999']),
         ]);
         for ($i = 0; $i < 3; $i++) {

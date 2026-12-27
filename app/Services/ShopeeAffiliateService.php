@@ -21,6 +21,17 @@ class ShopeeAffiliateService
 
     private const AFFILIATE_ID_PATTERN = '/^\d{5,20}$/';
 
+    /** @var list<string> Non-web channel labels used for random sub3 tracking. */
+    public const TRACKING_CHANNELS = [
+        'messenger',
+        'threads',
+        'facebook',
+        'instagram',
+        'zalo',
+        'tiktok',
+        'youtube',
+    ];
+
     /** @var array<string, array{storefront: string, redir: string, label: string}> */
     private array $countries;
 
@@ -207,6 +218,34 @@ class ShopeeAffiliateService
         throw new ShopeeLinkException('Link rút gọn chuyển hướng quá nhiều lần.', 'TOO_MANY_REDIRECTS');
     }
 
+    public function configuredTrackingChannel(?string $preferred = null): ?string
+    {
+        $clean = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '', trim((string) ($preferred ?? ''))) ?? '');
+
+        if ($clean === '' || $clean === 'web') {
+            return null;
+        }
+
+        return substr($clean, 0, 32);
+    }
+
+    public function resolveTrackingChannel(?string $preferred = null): string
+    {
+        $configured = $this->configuredTrackingChannel($preferred);
+        if ($configured !== null) {
+            return $configured;
+        }
+
+        return self::TRACKING_CHANNELS[random_int(0, count(self::TRACKING_CHANNELS) - 1)];
+    }
+
+    private function resolveChannelForAccount(?AffiliateAccount $account, AppSetting $settings): string
+    {
+        return $this->resolveTrackingChannel(
+            $this->configuredTrackingChannel($account?->default_sub3) ?? $settings->effectiveDefaultSub3Source()
+        );
+    }
+
     /**
      * @param  array<int, string|null>  $subIds
      */
@@ -341,13 +380,13 @@ class ShopeeAffiliateService
                 $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign();
                 $sub3 = $rawCampaign === ConvertedLink::SOURCE_TELEGRAM
                     ? ConvertedLink::SOURCE_TELEGRAM
-                    : $settings->effectiveDefaultSub3Source();
+                    : $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
             } else {
                 $sanitizedCampaign = preg_replace('/[^a-zA-Z0-9_]/', '', $rawCampaign) ?? '';
                 $sub2 = $sanitizedCampaign !== ''
                     ? substr($sanitizedCampaign, 0, 32)
                     : (trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
-                $sub3 = $settings->effectiveDefaultSub3Source();
+                $sub3 = $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
             }
 
             $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
@@ -447,7 +486,7 @@ class ShopeeAffiliateService
             ? trim($campaign)
             : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
         $sub3 = $safeSource === ConvertedLink::SOURCE_WEB
-            ? $settings->effectiveDefaultSub3Source()
+            ? $this->resolveChannelForAccount($activeAccount, $settings)
             : $safeSource;
         $sub5Val = trim((string) ($sub5 ?? ''));
 
@@ -537,12 +576,18 @@ class ShopeeAffiliateService
         $finalAffiliateLink = $persisted['built']['affiliate_link'];
         $isShortAffiliateLink = false;
         if ($resolved['country'] === 'vn') {
-            $shortResult = $this->tryShortenAffiliateLink(
-                $resolved['clean_landing_url'],
-                $affiliateId,
-                [$sub1, $sub2, $sub3, $convertedLink->attribution_code ?? 'c'.$convertedLink->id, $sub5Val],
-                $settings,
-            );
+            try {
+                $shortResult = $this->tryShortenAffiliateLink(
+                    $resolved['clean_landing_url'],
+                    $affiliateId,
+                    [$sub1, $sub2, $sub3, $convertedLink->attribution_code ?? 'c'.$convertedLink->id, $sub5Val],
+                    $settings,
+                );
+            } catch (ShopeeLinkException $e) {
+                $convertedLink->delete();
+
+                throw $e;
+            }
             if ($shortResult !== null) {
                 $finalAffiliateLink = $shortResult;
                 $isShortAffiliateLink = true;
@@ -568,8 +613,8 @@ class ShopeeAffiliateService
     }
 
     /**
-     * Attempts the opt-in browser worker first, then the account-locked AddLiveTag API.
-     * Always returns null on any error/429 so the caller falls back cleanly to `an_redir`.
+     * When the browser worker is active, retries happen inside the client and failures are
+     * fail-closed (no long an_redir fallback). Otherwise falls back to the opt-in AddLiveTag API.
      *
      * @param  array<int, string|null>  $subIds
      */
@@ -583,8 +628,10 @@ class ShopeeAffiliateService
                 return $short;
             }
 
-            // Preserve service availability; the browser client logs the failure reason.
-            // The existing AddLiveTag provider remains opt-in and account-locked.
+            throw new ShopeeLinkException(
+                'Hệ thống tạm thời chưa tạo được link rút gọn chính thức s.shopee.vn. Vui lòng thử lại sau ít phút.',
+                'SHORTLINK_UNAVAILABLE'
+            );
         }
 
         if (! $settings->isShopeeShortlinkEnabled()) {

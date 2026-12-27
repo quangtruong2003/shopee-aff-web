@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
+use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Services\ShopeeAffiliateService;
@@ -106,7 +107,7 @@ class ShopeeAffiliateTest extends TestCase
         $active = AffiliateAccount::create([
             'name' => 'Main Acc',
             'affiliate_id' => '17300001111',
-            'default_sub3' => 'web',
+            'default_sub3' => 'messenger',
             'is_active' => true,
         ]);
 
@@ -122,7 +123,7 @@ class ShopeeAffiliateTest extends TestCase
             ->assertJson([
                 'ok' => true,
                 'affiliate_id' => '17300001111',
-                'affiliate_link' => 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id=guest-cb-web-c'.$response->json('converted_link_id'),
+                'affiliate_link' => 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopee.vn%2Fproduct%2F1608621545%2F43363310862&affiliate_id=17300001111&sub_id=guest-cb-messenger-c'.$response->json('converted_link_id'),
             ]);
 
         $this->assertDatabaseHas('converted_links', [
@@ -131,9 +132,29 @@ class ShopeeAffiliateTest extends TestCase
             'shop_id' => '1608621545',
             'item_id' => '43363310862',
             'user_id' => null,
-            'sub_id' => 'guest-cb-web-c'.$response->json('converted_link_id'),
+            'sub_id' => 'guest-cb-messenger-c'.$response->json('converted_link_id'),
         ]);
         $this->assertSame(1, ConvertedLink::count());
+    }
+
+    public function test_web_source_assigns_random_non_web_channel_sub3(): void
+    {
+        AffiliateAccount::create([
+            'name' => 'Main Acc',
+            'affiliate_id' => '17300001111',
+            'default_sub3' => 'web',
+            'is_active' => true,
+        ]);
+        AppSetting::current()->applySectionPayload('cashback', ['default_sub3_source' => 'web']);
+
+        $service = app(ShopeeAffiliateService::class);
+        for ($i = 0; $i < 12; $i++) {
+            $result = $service->convertForUser('https://shopee.vn/product/100/'.(200 + $i));
+            $channel = ShopeeAffiliateService::parseSubIds($result['sub_id'])['sub3'];
+
+            $this->assertNotSame('web', $channel);
+            $this->assertContains($channel, ShopeeAffiliateService::TRACKING_CHANNELS);
+        }
     }
 
     public function test_filament_admin_panel_requires_admin_user_and_renders_resources(): void

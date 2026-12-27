@@ -318,6 +318,7 @@ class ManualShortlinkService
     {
         $resolvedAccount = $this->affiliateService->resolveActiveAffiliateAccount();
         $slots = $this->normalizeSubIds($subIds);
+        $slots[2] = $this->affiliateService->resolveTrackingChannel($slots[2]);
 
         $extractedUrl = $this->affiliateService->extractUrl($rawInput);
         $resolved = $this->affiliateService->resolveUrl($extractedUrl);
