@@ -110,6 +110,64 @@ async function shortValues(page) {
         return [...new Set(result)];
     });
 }
+async function shortValuesFast(page) {
+    return page.evaluate(() => {
+        const re=/^https:\/\/(?:s\.shopee\.vn|shope\.ee|shopee\.ee|vn\.shp\.ee)\/[A-Za-z0-9]+$/;
+        const visible=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden';};
+        const result=[];
+        for(const e of document.querySelectorAll('input:not([type=password]),textarea,a')){
+            if(!visible(e)) continue;
+            const v=(['INPUT','TEXTAREA'].includes(e.tagName)?e.value:e.getAttribute('href'))?.trim();
+            if(v&&re.test(v)) result.push(v);
+        }
+        if(!result.length){
+            for(const e of document.querySelectorAll('span,p,div')){
+                if(e.children.length||!visible(e)) continue;
+                const v=e.textContent?.trim();
+                if(v&&re.test(v)) result.push(v);
+            }
+        }
+        return [...new Set(result)];
+    });
+}
+export async function generateAutoFast(page, job, form) {
+    check(page,'/offer/custom_link');
+    if(!form||typeof form.product!=='string'||typeof form.submit!=='string'||!Array.isArray(form.subIds)||form.subIds.length!==5) fail('unsupported_form');
+    const selectors=[form.product,...form.subIds];
+    const values=[job.product_url,...job.sub_ids];
+    const filled=await page.evaluate(({selectors,values})=>{
+        for(let i=0;i<selectors.length;i++){
+            const el=document.querySelector(selectors[i]);
+            if(!el) return {ok:false,missing:i};
+            const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto,'value').set.call(el,values[i]);
+            el.dispatchEvent(new Event('input',{bubbles:true}));
+            el.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        return {ok:true};
+    },{selectors,values});
+    if(!filled.ok) fail('field_missing');
+    await page.waitForTimeout(60);
+    const actual=await page.evaluate(selectors=>selectors.map(selector=>document.querySelector(selector)?.value??null),selectors);
+    for(let i=0;i<actual.length;i++) if(actual[i]!==values[i]) fail(i===0?'product_changed':'tracking_changed');
+    const before=await shortValuesFast(page);
+    check(page,'/offer/custom_link');
+    const clicked=await page.evaluate(selector=>{
+        const el=document.querySelector(selector);
+        if(!el) return false;
+        el.click();
+        return true;
+    },form.submit);
+    if(!clicked) fail('unsupported_form');
+    for(let i=0;i<40;i++){
+        check(page,'/offer/custom_link');
+        const fresh=(await shortValuesFast(page)).filter(x=>!before.includes(x));
+        if(fresh.length>1) fail('ambiguous_result');
+        if(fresh.length===1&&SHORT.test(fresh[0])) return fresh[0];
+        await page.waitForTimeout(100);
+    }
+    fail('no_fresh_result');
+}
 export async function generateAuto(page, job) {
     const id=await detectAccount(page);
     if(id!==job.affiliate_id) fail('account_mismatch');

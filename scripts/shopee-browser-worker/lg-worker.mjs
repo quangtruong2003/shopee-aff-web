@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { ACCOUNT, readCurrentAccount, verifyForm, generateAuto } from './auto-ui.mjs';
+import { ACCOUNT, readCurrentAccount, verifyForm, generateAutoFast } from './auto-ui.mjs';
 import { adaptPage } from './lg-page.mjs';
 import { attachConsole } from './lg-console.mjs';
 
@@ -26,7 +26,7 @@ const accountFile = join(root,'account-id');
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 let accountId = (await readFile(accountFile,'utf8').catch(()=> '')).trim();
 if (!/^[0-9]{5,20}$/.test(accountId)) accountId = '';
-let status='idle', busy=false, connecting=false, stopping=false, browser, page, rawPage, x11, timer;
+let status='idle', busy=false, connecting=false, stopping=false, browser, page, rawPage, readyForm, x11, timer;
 const validAccount = v => typeof v==='string' && /^[0-9]{5,20}$/.test(v);
 const validJob = job => job && validAccount(job.affiliate_id) && job.affiliate_id===accountId
     && typeof job.product_url==='string' && /^https:\/\/shopee\.vn\/product\/[0-9]+\/[0-9]+$/.test(job.product_url) && job.product_url.trim()===job.product_url
@@ -80,7 +80,7 @@ async function ensureBrowser() {
         ],
         timeout:25000,
     });
-    browser.once('disconnected',()=>{browser=undefined;page=undefined;rawPage=undefined;if(!stopping&&status!=='display_required')status='connecting';});
+    browser.once('disconnected',()=>{browser=undefined;page=undefined;rawPage=undefined;readyForm=undefined;if(!stopping&&status!=='display_required')status='connecting';});
     const pages=await browser.pages();
     const raw=pages.find(p=>{try{return new URL(p.url()).origin==='https://affiliate.shopee.vn';}catch{return false;}})
         ||pages.find(p=>/^https?:/.test(p.url()))||pages[0]||await browser.newPage();
@@ -104,11 +104,12 @@ async function checkLogin() {
     if(current.origin==='https://affiliate.shopee.vn'&&current.pathname==='/account_setting'){
         const actual=await readCurrentAccount(page);
         if(actual){
-            if(actual!==accountId){status='account_mismatch';return;}
-            await verifyForm(page);
+            if(actual!==accountId){readyForm=undefined;status='account_mismatch';return;}
+            readyForm=await verifyForm(page);
             status='ready';return;
         }
     }
+    readyForm=undefined;
     status='login_required';
 }
 async function connect() {
@@ -156,7 +157,15 @@ const server=createServer(async(req,res)=>{
         try{
             const job=await body(req);
             if(!validJob(job))return reply(res,400,{ok:false});
-            const short_link=await generateAuto(page,job);
+            if(!readyForm) readyForm=await verifyForm(page);
+            let short_link;
+            try {
+                short_link=await generateAutoFast(page,job,readyForm);
+            } catch (firstError) {
+                if(firstError.message!=='field_missing') throw firstError;
+                readyForm=await verifyForm(page);
+                short_link=await generateAutoFast(page,job,readyForm);
+            }
             return reply(res,200,{ok:true,product_url:job.product_url,affiliate_id:job.affiliate_id,sub_ids:job.sub_ids,short_link});
         }catch(e){
             status=['login_required','account_mismatch','unsupported_form'].includes(e.message)?e.message:'operator_required';

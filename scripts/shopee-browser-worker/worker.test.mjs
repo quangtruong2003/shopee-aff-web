@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { detectAccount, verifyForm, generateAuto } from './auto-ui.mjs';
+import { detectAccount, verifyForm, generateAuto, generateAutoFast } from './auto-ui.mjs';
 import { validateJob, extractShort, validateConfig, generate, chromeLaunchArgs } from './worker.mjs';
 const job={product_url:'https://shopee.vn/product/123/456',affiliate_id:'12345678901',sub_ids:['user_1','','web','link123','']};
 test('Chrome launches with a fixed loopback port and no Playwright automation flags',()=>{
@@ -74,6 +74,24 @@ test('auto UI recognizes disabled account field, exact named slots and new short
         account='99999999999'; await assert.rejects(()=>generateAuto(page,job),/account_mismatch/);
         account=job.affiliate_id; duplicate=true; await assert.rejects(()=>verifyForm(page),/unsupported_form/);
         duplicate=false; stale=true; await assert.rejects(()=>generateAuto(page,job),/no_fresh_result/);
+    }finally{await browser.close();}
+});
+
+test('auto UI fast path fills cached form and reads fresh short link', async()=>{
+    const browser=await chromium.launch({headless:true});
+    try{
+        const page=await browser.newPage();
+        await page.route('https://affiliate.shopee.vn/**',async route=>{
+            const body='<label>Product link<textarea id="p"></textarea></label>'+
+                [1,2,3,4,5].map(i=>'<label>Sub ID '+i+'<input id="slot'+i+'"></label>').join('')+
+                '<button id="submit">Get Link</button><input id="result" readonly value="https://s.shopee.vn/Old123">'+
+                '<script>document.querySelector("#submit").onclick=()=>document.querySelector("#result").value="https://s.shopee.vn/Ab123";</script>';
+            await route.fulfill({contentType:'text/html',body});
+        });
+        const form=await verifyForm(page);
+        assert.equal(await generateAutoFast(page,job,form),'https://s.shopee.vn/Ab123');
+        assert.deepEqual(await Promise.all([1,2,3,4,5].map(i=>page.locator('#slot'+i).inputValue())),job.sub_ids);
+        assert.equal(await page.locator('#p').inputValue(),job.product_url);
     }finally{await browser.close();}
 });
 
