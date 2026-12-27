@@ -760,17 +760,24 @@ class ShopeeOrderAutoSyncTest extends TestCase
         $regular = $events->first(
             fn ($event): bool => str_contains((string) $event->command, 'addlivetag:sync-conversions --scheduled')
                 && ! str_contains((string) $event->command, '--deep')
+                && ! str_contains((string) $event->command, '--all')
         );
         $deep = $events->first(
             fn ($event): bool => str_contains((string) $event->command, 'addlivetag:sync-conversions --scheduled --deep')
         );
+        $initial = $events->first(
+            fn ($event): bool => str_contains((string) $event->command, 'addlivetag:sync-conversions --scheduled --all')
+        );
 
         $this->assertNotNull($regular, 'Regular scheduled order sync event should be registered.');
         $this->assertNotNull($deep, 'Daily deep reconciliation sync event should be registered.');
+        $this->assertNotNull($initial, 'Initial full-history backfill sync event should be registered.');
         $this->assertSame('0 */6 * * *', $regular->expression);
         $this->assertSame('Asia/Ho_Chi_Minh', $regular->timezone);
         $this->assertSame('45 3 * * *', $deep->expression);
         $this->assertSame('Asia/Ho_Chi_Minh', $deep->timezone);
+        $this->assertSame('*/5 * * * *', $initial->expression);
+        $this->assertSame('Asia/Ho_Chi_Minh', $initial->timezone);
 
         // When disabled, `--scheduled` exits 0 without firing any HTTP request
         AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'ALT_KEY']);

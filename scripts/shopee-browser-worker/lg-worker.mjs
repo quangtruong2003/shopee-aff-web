@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { ACCOUNT, readCurrentAccount, verifyForm, generateAutoFast } from './auto-ui.mjs';
 import { adaptPage } from './lg-page.mjs';
 import { attachConsole } from './lg-console.mjs';
+import { fetchConversionsFromPage } from './lg-conversions.mjs';
 
 const exec = promisify(execFile);
 const root = process.env.SHOPEE_LG_ROOT;
@@ -172,11 +173,40 @@ const server=createServer(async(req,res)=>{
             return reply(res,503,{ok:false,status});
         }finally{busy=false;}
     }
+    if(req.method==='POST'&&req.url==='/v1/conversions'){
+        if(busy||connecting||status!=='ready'||!rawPage)return reply(res,503,{ok:false,status});
+        busy=true;
+        try{
+            let job;
+            try{job=await body(req);}catch{return reply(res,400,{ok:false,error_code:'invalid_job',error:'Invalid JSON body.'});}
+            const result=await fetchConversionsFromPage(rawPage,job,accountId);
+            if(result.navigated) readyForm=undefined;
+            return reply(res,200,{
+                ok:true,
+                affiliate_id:accountId,
+                mode:result.mode,
+                fetched_pages:result.fetched_pages,
+                total_available:result.total_available,
+                truncated:result.truncated,
+                summary:result.summary,
+                items:result.items,
+            });
+        }catch(e){
+            const code=e?.code||e?.message||'api_error';
+            if(code==='invalid_job')return reply(res,400,{ok:false,error_code:'invalid_job',error:e.message});
+            if(['login_required','account_mismatch'].includes(code)){
+                readyForm=undefined;
+                status=code;
+                return reply(res,503,{ok:false,status:code,error_code:code,error:e.message});
+            }
+            return reply(res,502,{ok:false,error_code:code,error:e?.message||'Failed to fetch conversions from Shopee Affiliate.'});
+        }finally{busy=false;}
+    }
     return reply(res,404,{ok:false});
 });
 const closeConsole=attachConsole({server,WebSocketServer,token,socketPath:rfbSocket,
     allowed:()=>Boolean(page&&browser?.connected&&!busy&&!stopping&&['connecting','login_required','account_mismatch','operator_required','unsupported_form'].includes(status))});
-server.requestTimeout=35000;
+server.requestTimeout=120000;
 server.listen(8767,'127.0.0.1',()=>console.log('LG browser worker listening locally'));
 timer=setInterval(()=>void tick(),4000);
 if(accountId)void connect();

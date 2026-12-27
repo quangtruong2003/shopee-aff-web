@@ -49,3 +49,10 @@ Schedule::command('addlivetag:sync-conversions --scheduled --deep')
     ->withoutOverlapping(45)
     ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync()
         && AppSetting::current()->effectiveShopeeOrderSyncReconcileDays() > AppSetting::current()->effectiveShopeeOrderSyncLookbackDays());
+
+Schedule::command('addlivetag:sync-conversions --scheduled --all')
+    ->everyFiveMinutes()
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->withoutOverlapping(30)
+    ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync()
+        && ! AppSetting::current()->hasCompletedInitialOrderSync());
