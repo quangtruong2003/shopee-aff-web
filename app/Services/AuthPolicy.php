@@ -27,6 +27,11 @@ class AuthPolicy
         return ['required', 'string', 'email:rfc', 'max:255', 'regex:/^[^\s@]+@[^\s@]+\.[^\s@]+$/u'];
     }
 
+    public static function emailUrl(string $path): string
+    {
+        return rtrim((string) config('app.url'), '/').'/'.ltrim($path, '/');
+    }
+
     public static function passwordError(string $value): ?string
     {
         if (mb_strlen($value) < self::MIN_LENGTH) {

@@ -109,8 +109,19 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [AuthController::class, 'register'])
         ->middleware('throttle:5,1,auth-register')
         ->name('register.store');
-    Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
 });
+
+// Password reset works for guests and already-authenticated customers clicking an emailed link.
+Route::get('/forgot-password', [AuthController::class, 'forgotPassword'])->name('password.request');
+Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])
+    ->middleware('throttle:5,1,auth-password-email')
+    ->name('password.email');
+Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])
+    ->middleware('throttle:20,1,auth-password-reset-show')
+    ->name('password.reset');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+    ->middleware('throttle:10,1,auth-password-reset')
+    ->name('password.update');
 
 // Social & Telegram Auth (supports both guest login and authenticated account linking)
 Route::get('/auth/google/redirect', [SocialAuthController::class, 'redirectToGoogle'])
