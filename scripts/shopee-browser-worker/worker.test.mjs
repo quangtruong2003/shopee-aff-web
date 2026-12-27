@@ -83,15 +83,15 @@ test('LG adapter preserves exact field values and timeout semantics', async()=>{
     const raw={
         url:()=> 'https://affiliate.shopee.vn/account_setting',
         goto:async(url,options)=>recorded.push(['goto',url,options]),
-        evaluate:async(fn,arg)=>fn(arg),
-        locator:selector=>({setTimeout:timeout=>({fill:async value=>recorded.push(['fill',selector,timeout,value]),click:async()=>recorded.push(['click',selector,timeout])})}),
+        evaluate:async(fn,arg)=>recorded.push(['evaluate',arg]),
+        locator:selector=>({setTimeout:timeout=>({click:async()=>recorded.push(['click',selector,timeout])})}),
         $eval:async(selector,fn)=>fn({value:'exact_1'}),
     };
     const page=adaptPage(raw);
     await page.locator('#sub1').fill('exact_1',{timeout:1500});
     await page.locator('#submit').click({timeout:2000});
     assert.equal(await page.locator('#sub1').inputValue(),'exact_1');
-    assert.deepEqual(recorded,[['fill','#sub1',1500,'exact_1'],['click','#submit',2000]]);
+    assert.deepEqual(recorded,[['evaluate',{selector:'#sub1',value:'exact_1',timeout:1500}],['click','#submit',2000]]);
 });
 
 import {grantVerifier} from './lg-console.mjs';
