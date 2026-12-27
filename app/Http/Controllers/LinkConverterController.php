@@ -186,6 +186,57 @@ class LinkConverterController extends Controller
         app(SeoProductCandidates::class)->capture($request, $result, $result);
 
         // Build response payload; keep internal payout rate (%) and commission breakdown confidential to admins.
+        $publicResult = $this->publicResult($result, $isAdmin);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, ...$publicResult]);
+        }
+
+        return redirect()
+            ->route('converter.index')
+            ->with('result', $publicResult)
+            ->withInput();
+    }
+
+    public function preview(Request $request, ShopeeAffiliateService $service): JsonResponse
+    {
+        $validated = $request->validate([
+            'input' => ['required', 'string', 'max:2048'],
+            'affiliate_id' => ['nullable', 'string', 'max:32'],
+        ], [
+            'input.required' => 'Vui lòng dán link sản phẩm Shopee.',
+            'input.max' => 'Nội dung dán quá dài (tối đa 2048 ký tự).',
+        ]);
+
+        $user = $request->user();
+
+        try {
+            $result = $service->previewForUser(
+                input: $validated['input'],
+                user: $user,
+                fallbackAffiliateId: $validated['affiliate_id'] ?? null,
+            );
+        } catch (ShopeeLinkException $e) {
+            return response()->json([
+                'ok' => false,
+                'code' => $e->errorCode,
+                'error' => $e->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            ...$this->publicResult($result, (bool) ($user?->is_admin ?? false)),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function publicResult(array $result, bool $isAdmin): array
+    {
+        $affiliateLink = $result['affiliate_link'] ?? null;
         $publicResult = [
             'country' => $result['country'],
             'shop_id' => $result['shop_id'],
@@ -203,9 +254,9 @@ class LinkConverterController extends Controller
             'metadata_source' => $result['metadata_source'] ?? 'id_only',
             'clean_landing_url' => $result['clean_landing_url'],
             'affiliate_id' => $result['affiliate_id'],
-            'affiliate_link' => $result['affiliate_link'],
+            'affiliate_link' => $affiliateLink,
             'short_link' => $result['short_link'] ?? null,
-            'share_link' => $result['share_link'] ?? $result['affiliate_link'],
+            'share_link' => $result['share_link'] ?? $affiliateLink,
             'is_short_affiliate_link' => (bool) ($result['is_short_affiliate_link'] ?? false),
             'was_short_link' => (bool) ($result['was_short_link'] ?? false),
             'converted_link_id' => $result['converted_link_id'] ?? null,
@@ -224,14 +275,7 @@ class LinkConverterController extends Controller
             $publicResult['sub_id'] = $result['sub_id'] ?? '';
         }
 
-        if ($request->expectsJson()) {
-            return response()->json(['ok' => true, ...$publicResult]);
-        }
-
-        return redirect()
-            ->route('converter.index')
-            ->with('result', $publicResult)
-            ->withInput();
+        return $publicResult;
     }
 
     /** @return Collection<int, ConvertedLink> */

@@ -55,13 +55,14 @@
     data-history-url-template="{{ route('product.history', ['itemId' => '__ITEM__']) }}"
     data-can-view-commission="{{ $isAdmin ? '1' : '0' }}">
     <div class="result-heading">
-        <h2 id="result-heading"><x-ui-icon name="check" /> Link hoàn tiền đã sẵn sàng</h2>
+        <h2 id="result-heading"><x-ui-icon name="check" /> <span data-result-heading-label>Link hoàn tiền đã sẵn sàng</span></h2>
         @if ($isAdmin)
             <span id="resultCashbackRate" class="num-tabular">Admin · Hoàn {{ $rate }}% hoa hồng</span>
         @else
             <span id="resultCashbackRate">{{ auth()->check() ? 'Hoàn tiền cho đơn đủ điều kiện' : 'Đăng nhập để nhận hoàn tiền' }}</span>
         @endif
     </div>
+    <p id="resultLinkPending" class="result-estimate-note hidden">Đang tạo link rút gọn s.shopee.vn...</p>
 
     <div class="result-split">
         {{-- Product and cashback: left on desktop, first on mobile (DOM matches visual order). --}}

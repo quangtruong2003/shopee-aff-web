@@ -25,6 +25,7 @@
                     data-ajax-form
                     @if ($isAdmin) data-cashback-rate="{{ $cashback }}" @endif
                     data-shopee-hosts="{{ implode(',', array_column(config('shopee.countries', []), 'storefront')) }}"
+                    data-preview-url="{{ route('converter.preview') }}"
                     data-recent-links-url="{{ $user ? route('converter.recent') : '' }}" class="commerce-form sp-conv-form">
                     @csrf
                     <div class="sp-input-block">
