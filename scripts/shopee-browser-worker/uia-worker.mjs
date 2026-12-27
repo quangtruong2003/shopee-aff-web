@@ -85,8 +85,15 @@ async function main() {
         spawn(chromePath, [`--user-data-dir=${profile}`, initialUrl], { stdio: 'ignore', env, detached: true }).unref();
     }
 
-    let busy = false, paused = false, stopped = false, status = 'connecting', refreshing = false;
+    let busy = false, paused = false, stopped = false, status = 'connecting', refreshing = false, healCooldown = false;
     let lastError = '';
+    const sleep = ms => new Promise(resolveWait => setTimeout(resolveWait, ms));
+    const openFreshTab = () => {
+        if (stopped || child.exitCode !== null || healCooldown) return;
+        healCooldown = true;
+        spawn(chromePath, [`--user-data-dir=${profile}`, initialUrl], { stdio: 'ignore', env, detached: true }).unref();
+        setTimeout(() => { healCooldown = false; }, 10000);
+    };
     const refreshStatus = async () => {
         if (stopped || refreshing) return;
         if (child.exitCode !== null) { status = 'operator_required'; return; }
@@ -96,7 +103,7 @@ async function main() {
             if (stopped) return;
             status = info?.state === 'ready' ? 'ready' : info?.state === 'loading' ? 'connecting' : 'login_required';
         } catch (e) {
-            if (!stopped) status = status === 'ready' ? 'connecting' : 'connecting';
+            if (!stopped) { status = 'connecting'; openFreshTab(); }
         } finally {
             refreshing = false;
         }
@@ -116,10 +123,22 @@ async function main() {
             try { job = validateJob(await readJson(req), accountId); }
             catch { return reply(res, 400, { ok: false, error: 'invalid_job' }); }
             try {
-                const info = await runBridge(child.pid, 'generate', [
+                const generate = () => runBridge(child.pid, 'generate', [
                     '-ProductUrl', job.product_url,
                     '-SubIdsBase64', Buffer.from(JSON.stringify(job.sub_ids), 'utf8').toString('base64'),
                 ]);
+                let info;
+                try {
+                    info = await generate();
+                    if (info?.ok !== true) throw new Error(info?.error || 'bridge_failed');
+                } catch (firstError) {
+                    lastError = String(firstError?.message || firstError).slice(0, 120);
+                    if (child.exitCode === null) {
+                        openFreshTab();
+                        await sleep(6000);
+                        info = await generate();
+                    }
+                }
                 if (info?.ok !== true || typeof info.short_link !== 'string' || !SHORT_LINK.test(info.short_link)) {
                     throw new Error('bridge_failed:' + (info?.error || 'invalid_result'));
                 }

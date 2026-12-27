@@ -109,6 +109,20 @@ function Invoke-Element($el) {
     $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+function Invoke-BrowserReload([int]$procId) {
+    $top = Get-ChromeRoot $procId
+    $topRoot = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$top)
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+    $buttons = $topRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+    foreach ($button in $buttons) {
+        if ($button.Current.Name -eq 'Reload') {
+            Invoke-Element $button
+            return $true
+        }
+    }
+    return $false
+}
+
 function Set-ElementValue($el, [string]$value) {
     $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
 }
@@ -166,13 +180,47 @@ try {
             }
         }
         if (-not $textarea) { throw 'custom_link_form_missing' }
-        Set-ElementValue $textarea $ProductUrl
+        $existingSlots = @()
+        for ($i = 1; $i -le 5; $i++) {
+            $slot = Find-Element $renderer 'Edit' '' ("customLink_sub_id$i")
+            if ($slot) { $existingSlots += [string](Get-Value $slot) }
+        }
+        $needsReload = ([string](Get-Value $textarea) -ne '') -or (($existingSlots -join '') -ne '')
+        if ($needsReload) {
+            if (-not (Invoke-BrowserReload $ProcessId)) { throw 'reload_button_missing' }
+            $deadline = (Get-Date).AddSeconds(15)
+            $textarea = $null
+            while ((Get-Date) -lt $deadline) {
+                Start-Sleep -Milliseconds 500
+                $renderer = Get-RendererRoot $ProcessId
+                $textarea = Find-Element $renderer 'Edit' '^If you wish to convert'
+                if (-not $textarea) { continue }
+                $empty = ([string](Get-Value $textarea) -eq '')
+                for ($i = 1; $i -le 5; $i++) {
+                    $slot = Find-Element $renderer 'Edit' '' ("customLink_sub_id$i")
+                    if (-not $slot -or [string](Get-Value $slot) -ne '') { $empty = $false }
+                }
+                if ($empty) { break }
+            }
+            if (-not $textarea) { throw 'custom_link_form_missing_after_reload' }
+        }
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Set-ElementValue $textarea $ProductUrl
+            Start-Sleep -Milliseconds 200
+            if ((Get-Value $textarea) -eq $ProductUrl) { break }
+            if ($attempt -eq 3) { throw 'product_url_changed' }
+        }
         for ($i = 1; $i -le 5; $i++) {
             $slot = Find-Element $renderer 'Edit' '' ("customLink_sub_id$i")
             if (-not $slot) { throw "sub_id_${i}_missing" }
-            Set-ElementValue $slot ([string]$subIds[$i - 1])
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                Set-ElementValue $slot ([string]$subIds[$i - 1])
+                Start-Sleep -Milliseconds 200
+                if ((Get-Value $slot) -eq [string]$subIds[$i - 1]) { break }
+                if ($attempt -eq 3) { throw "sub_id_${i}_changed" }
+            }
         }
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 300
         if ((Get-Value $textarea) -ne $ProductUrl) { throw 'product_url_changed' }
         for ($i = 1; $i -le 5; $i++) {
             $slot = Find-Element $renderer 'Edit' '' ("customLink_sub_id$i")
