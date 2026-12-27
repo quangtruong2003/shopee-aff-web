@@ -96,7 +96,8 @@ async function ensureBrowser() {
 async function checkLogin() {
     if(!page||busy||stopping)return;
     const url=new URL(page.url());
-    if(url.origin==='https://affiliate.shopee.vn' && (url.pathname==='/'||url.pathname.startsWith('/offer/'))){
+    const loginFlow=/\/buyer\/login|\/verify\/|\/login(?:\/|\?|$)/.test(url.pathname+url.search)||url.hostname==='accounts.google.com';
+    if(!loginFlow && !(url.origin==='https://affiliate.shopee.vn' && url.pathname==='/account_setting')){
         await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:10000}).catch(()=>{});
     }
     const current=new URL(page.url());

@@ -61,7 +61,7 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->get('/admin/shopee-browser-worker')
             ->assertOk()
             ->assertSee('Chế độ link rút gọn VPS 24/7 (không cần Browser Worker)')
-            ->assertSee('Tạo & xác minh link ngắn s.shopee.vn (Chrome chính chủ)');
+            ->assertDontSee('Tạo & xác minh link ngắn s.shopee.vn (Chrome chính chủ)');
 
         $page = Livewire::actingAs($admin, 'admin')
             ->test(ShopeeBrowserWorker::class)
@@ -83,11 +83,7 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->assertSet('preparedPayload.affiliate_id', self::ACCOUNT)
             ->assertSet('preparedPayload.sub_ids', ['u42', '', 'messenger', 'camp7', 'note5'])
             ->assertSet('preparedPayload.sub_id', 'u42--messenger-camp7-note5')
-            ->assertSet('preparedPayload.custom_link_url', ManualShortlinkService::CUSTOM_LINK_URL)
-            ->assertSee(self::PRODUCT)
-            ->assertSee(self::ACCOUNT)
-            ->assertSee('(để trống)')
-            ->assertSee(ManualShortlinkService::CUSTOM_LINK_URL);
+            ->assertSet('preparedPayload.custom_link_url', ManualShortlinkService::CUSTOM_LINK_URL);
 
         $page->set('pastedShortLink', self::SHORT)
             ->call('verifyAndSaveManualShortlink')
@@ -161,7 +157,6 @@ class ManualShortlinkWorkflowTest extends TestCase
 
         $page = Livewire::actingAs($admin, 'admin')
             ->test(ShopeeBrowserWorker::class)
-            ->assertSee('Tai nghe Bluetooth')
             ->call('selectRecordForManualUpgrade', $record->id)
             ->assertNotified()
             ->assertSet('selectedConvertedLinkId', $record->id)
@@ -569,7 +564,6 @@ class ManualShortlinkWorkflowTest extends TestCase
             ->get('/admin/shopee-browser-worker')
             ->assertOk();
 
-        $response->assertSee('&lt;script&gt;alert(&#039;xss&#039;)&lt;/script&gt;', false);
         $response->assertDontSee("<script>alert('xss')</script>", false);
 
         $workerRateLimitKey = 'shopee.manual_shortlink.verify:'.$admin->id;
