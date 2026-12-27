@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
+use App\Models\ConvertedLink;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,6 +17,74 @@ use Illuminate\Support\Str;
 class OrderHistoryService
 {
     public const TABS = ['all' => 'Tất cả', 'pending' => 'Chờ đối soát', 'ready' => 'Chờ cộng ví', 'unlocked' => 'Đã cộng ví', 'cancelled' => 'Đã hủy', 'clawback' => 'Thu hồi'];
+
+    /**
+     * Explicit buyer-safe CashbackOrder column whitelist (excludes commissions, rate %, sub1..sub5, raw_row_json).
+     *
+     * @var list<string>
+     */
+    private const BUYER_ORDER_COLUMNS = [
+        'id',
+        'order_id',
+        'item_id',
+        'item_name',
+        'quantity',
+        'payout_status',
+        'shopee_status',
+        'shopee_item_status',
+        'order_amount_vnd',
+        'cashback_amount_vnd',
+        'unlocked_amount_vnd',
+        'boost_amount_vnd',
+        'boost_source',
+        'has_clawback',
+        'invalid_reason',
+        'clicked_at',
+        'ordered_at',
+        'completed_at',
+        'unlocked_at',
+        'last_synced_at',
+    ];
+
+    /**
+     * Explicit buyer-safe CashbackOrderEvent column whitelist (excludes gross/mcn/net commissions and internal actors).
+     *
+     * @var list<string>
+     */
+    private const BUYER_EVENT_COLUMNS = [
+        'id',
+        'cashback_order_id',
+        'event_type',
+        'from_shopee_status',
+        'to_shopee_status',
+        'from_item_status',
+        'to_item_status',
+        'from_payout_status',
+        'to_payout_status',
+        'cashback_amount_vnd',
+        'cashback_delta_vnd',
+        'unlocked_amount_vnd',
+        'boost_amount_vnd',
+        'note',
+        'occurred_at',
+    ];
+
+    /**
+     * Explicit buyer-safe ConvertedLink column whitelist (excludes attribution_code, sub_id, snapshot rate, IP).
+     *
+     * @var list<string>
+     */
+    private const BUYER_AWAITING_LINK_COLUMNS = [
+        'id',
+        'item_id',
+        'shop_id',
+        'product_name',
+        'product_image',
+        'product_price_vnd',
+        'affiliate_link',
+        'source',
+        'created_at',
+    ];
 
     private const REMAINING = 'CASE WHEN cashback_amount_vnd > unlocked_amount_vnd THEN cashback_amount_vnd - unlocked_amount_vnd ELSE 0 END';
 
@@ -130,9 +201,26 @@ class OrderHistoryService
             ->whereIn('type', [WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE, WalletTransaction::TYPE_CLAWBACK_DEDUCT]);
     }
 
-    public function items(User $user, array $ids, bool $withLedger = false): Collection
+    public function items(User $user, array $ids, bool $withLedger = false, ?bool $withEvents = null): Collection
     {
-        $items = $this->base($user)->whereIn('order_id', $ids)->select(['id', 'order_id', 'item_id', 'item_name', 'payout_status', 'shopee_status', 'order_amount_vnd', 'cashback_amount_vnd', 'unlocked_amount_vnd', 'boost_amount_vnd', 'boost_source', 'has_clawback', 'ordered_at', 'unlocked_at'])->orderBy('id')->get();
+        if ($ids === []) {
+            return collect();
+        }
+
+        $loadEvents = $withEvents ?? $withLedger;
+
+        $query = $this->base($user)
+            ->whereIn('order_id', $ids)
+            ->select(self::BUYER_ORDER_COLUMNS)
+            ->orderBy('id');
+
+        if ($loadEvents) {
+            $query->with(['events' => static function ($eventQuery): void {
+                $eventQuery->select(self::BUYER_EVENT_COLUMNS);
+            }]);
+        }
+
+        $items = $query->get();
         $ledger = $withLedger ? $this->ledger($user)->whereIn('reference_id', $items->modelKeys())
             ->select('reference_id')->selectRaw("SUM(CASE WHEN type = 'unlock_to_available' THEN amount_vnd ELSE 0 END) AS credited, SUM(CASE WHEN type = 'clawback_deduct' THEN -amount_vnd ELSE 0 END) AS deducted, SUM(CASE WHEN type = 'clawback_deduct' THEN 1 ELSE 0 END) AS deductions")
             ->groupBy('reference_id')->get()->keyBy('reference_id') : collect();
@@ -141,9 +229,75 @@ class OrderHistoryService
             $item->setAttribute('remaining', in_array($item->payout_status, ['pending', 'ready'], true) ? max(0, $item->cashback_amount_vnd - $item->unlocked_amount_vnd) : 0);
             $item->setAttribute('credited_total', $entry ? (int) $entry->credited : null);
             $item->setAttribute('deducted_total', $entry && $entry->deductions > 0 ? (int) $entry->deducted : null);
+            $item->setAttribute(
+                'buyer_events',
+                $loadEvents
+                    ? $item->events->map(static fn (CashbackOrderEvent $event): array => $event->toBuyerSummary())->values()->all()
+                    : []
+            );
         }
 
         return $items->groupBy('order_id');
+    }
+
+    /**
+     * Returns recent buyer-safe converted links that do not yet have a linked CashbackOrder.
+     *
+     * @return Collection<int, ConvertedLink>
+     */
+    public function awaitingLinks(User $user, int $days = 7, int $limit = 8): Collection
+    {
+        return ConvertedLink::query()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', now()->subDays(max(1, $days)))
+            ->whereDoesntHave('cashbackOrders')
+            ->select(self::BUYER_AWAITING_LINK_COLUMNS)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    /**
+     * Builds buyer-safe order sync cadence and freshness metadata (excludes internal provider/error diagnostics).
+     *
+     * @return array{
+     *   enabled: bool,
+     *   canAutoSync: bool,
+     *   intervalMinutes: int,
+     *   intervalLabel: string,
+     *   shortInterval: string,
+     *   cadenceText: string,
+     *   lastSyncAt: ?Carbon
+     * }
+     */
+    public function syncMeta(AppSetting $settings): array
+    {
+        $enabled = $settings->isShopeeOrderSyncEnabled();
+        $canAutoSync = $settings->canAutoSyncShopeeOrders();
+        $intervalMinutes = $settings->effectiveShopeeOrderSyncIntervalMinutes();
+        $shortInterval = match ($intervalMinutes) {
+            5 => '5 phút',
+            15 => '15 phút',
+            30 => '30 phút',
+            60 => '1 giờ',
+            120 => '2 giờ',
+            180 => '3 giờ',
+            360 => '6 giờ',
+            720 => '12 giờ',
+            1440 => '24 giờ',
+            default => '6 giờ',
+        };
+
+        return [
+            'enabled' => $enabled,
+            'canAutoSync' => $canAutoSync,
+            'intervalMinutes' => $intervalMinutes,
+            'intervalLabel' => $settings->shopeeOrderSyncIntervalLabel(),
+            'shortInterval' => $shortInterval,
+            'cadenceText' => 'Tự động đồng bộ mỗi '.$shortInterval,
+            'lastSyncAt' => $settings->addlivetag_last_conversion_sync_at ?? $settings->last_reconciled_at,
+        ];
     }
 
     public function csvCell(?string $value): string

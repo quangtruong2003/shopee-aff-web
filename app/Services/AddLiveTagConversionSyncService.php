@@ -3,9 +3,13 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
 use App\Models\ImportBatch;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class AddLiveTagConversionSyncService
 {
@@ -13,18 +17,29 @@ class AddLiveTagConversionSyncService
 
     public const PAGE_SIZE = 200;
 
+    public const CHUNK_DAYS = 15;
+
+    public const LOCK_KEY = 'shopee.conversion_sync';
+
+    public const LOCK_SECONDS = 300;
+
     public function __construct(
         private readonly AddLiveTagClient $client,
         private readonly ShopeeReportImportService $importService,
+        private readonly ?ShopeeOpenApiConversionClient $openApiClient = null,
     ) {}
 
     /**
-     * Fetches paginated Shopee conversion items from AddLiveTag API and runs a zero-write dry-run preview.
+     * Fetches paginated Shopee conversion items from the active provider (AddLiveTag or Shopee Open API)
+     * and runs a zero-write dry-run preview.
      *
      * @param  array<string, mixed>  $filters
      * @return array{
      *   ok: bool,
+     *   empty: bool,
      *   error: ?string,
+     *   error_code: ?string,
+     *   provider: string,
      *   preview: ?array<string, mixed>,
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
@@ -38,7 +53,10 @@ class AddLiveTagConversionSyncService
         if (! $fetched['ok']) {
             return [
                 'ok' => false,
+                'empty' => false,
                 'error' => $fetched['error'],
+                'error_code' => $fetched['error_code'],
+                'provider' => $fetched['provider'],
                 'preview' => null,
                 'summary' => [],
                 'fetched_pages' => 0,
@@ -51,7 +69,10 @@ class AddLiveTagConversionSyncService
 
         return [
             'ok' => true,
+            'empty' => $fetched['parsed']['rows'] === [],
             'error' => null,
+            'error_code' => null,
+            'provider' => $fetched['provider'],
             'preview' => $preview,
             'summary' => $fetched['summary'],
             'fetched_pages' => $fetched['fetched_pages'],
@@ -61,12 +82,16 @@ class AddLiveTagConversionSyncService
     }
 
     /**
-     * Fetches paginated Shopee conversion items from AddLiveTag API and commits them into the cashback ledger.
+     * Fetches paginated Shopee conversion items from the active provider and commits them into the cashback ledger.
+     * Guarded by an atomic cache lock to prevent overlapping concurrent commits.
      *
      * @param  array<string, mixed>  $filters
      * @return array{
      *   ok: bool,
+     *   empty: bool,
      *   error: ?string,
+     *   error_code: ?string,
+     *   provider: string,
      *   batch: ?ImportBatch,
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
@@ -76,11 +101,20 @@ class AddLiveTagConversionSyncService
      */
     public function commit(array $filters = [], ?User $admin = null, ?AppSetting $settings = null): array
     {
-        $fetched = $this->fetchAndNormalize($filters, $settings);
-        if (! $fetched['ok']) {
+        $settings ??= AppSetting::current();
+        $resolvedProvider = $this->resolveProvider($filters, $settings);
+        $providerSource = $resolvedProvider === 'shopee_open_api'
+            ? CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API
+            : CashbackOrderEvent::SOURCE_ADDLIVETAG_API;
+
+        $lock = Cache::lock(self::LOCK_KEY, self::LOCK_SECONDS);
+        if (! $lock->get()) {
             return [
                 'ok' => false,
-                'error' => $fetched['error'],
+                'empty' => false,
+                'error' => 'Đang có một tiến trình đồng bộ đơn hàng Shopee khác chạy song song. Vui lòng thử lại sau ít phút.',
+                'error_code' => 'locked',
+                'provider' => $providerSource,
                 'batch' => null,
                 'summary' => [],
                 'fetched_pages' => 0,
@@ -89,43 +123,162 @@ class AddLiveTagConversionSyncService
             ];
         }
 
-        if ($fetched['parsed']['rows'] === []) {
+        $startedAt = hrtime(true);
+        $tz = 'Asia/Ho_Chi_Minh';
+        $from = trim((string) ($filters['from'] ?? now($tz)->subDays($settings->effectiveShopeeOrderSyncLookbackDays())->format('Y-m-d')));
+        $to = trim((string) ($filters['to'] ?? now($tz)->format('Y-m-d')));
+
+        try {
+            $fetched = $this->fetchAndNormalize($filters, $settings);
+            $durationMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
+
+            if (! $fetched['ok']) {
+                $settings->recordOrderSyncTelemetry(
+                    status: 'error',
+                    source: $fetched['provider'],
+                    error: $fetched['error'],
+                    errorCode: $fetched['error_code'],
+                    summary: [
+                        'from' => $from,
+                        'to' => $to,
+                        'duration_ms' => $durationMs,
+                    ],
+                    markReconciled: false,
+                );
+
+                return [
+                    'ok' => false,
+                    'empty' => false,
+                    'error' => $fetched['error'],
+                    'error_code' => $fetched['error_code'],
+                    'provider' => $fetched['provider'],
+                    'batch' => null,
+                    'summary' => [],
+                    'fetched_pages' => 0,
+                    'total_available' => 0,
+                    'truncated' => false,
+                ];
+            }
+
+            if ($fetched['parsed']['rows'] === []) {
+                $settings->recordOrderSyncTelemetry(
+                    status: 'empty',
+                    source: $fetched['provider'],
+                    error: null,
+                    errorCode: null,
+                    summary: [
+                        'from' => $from,
+                        'to' => $to,
+                        'total_rows' => 0,
+                        'inserted_rows' => 0,
+                        'updated_rows' => 0,
+                        'cancelled_rows' => 0,
+                        'clawback_rows' => 0,
+                        'skipped_rows' => 0,
+                        'total_delta_vnd' => 0,
+                        'fetched_pages' => $fetched['fetched_pages'],
+                        'truncated' => $fetched['truncated'],
+                        'duration_ms' => $durationMs,
+                    ],
+                    markReconciled: true,
+                );
+
+                return [
+                    'ok' => true,
+                    'empty' => true,
+                    'error' => null,
+                    'error_code' => null,
+                    'provider' => $fetched['provider'],
+                    'batch' => null,
+                    'summary' => $fetched['summary'],
+                    'fetched_pages' => $fetched['fetched_pages'],
+                    'total_available' => $fetched['total_available'],
+                    'truncated' => $fetched['truncated'],
+                ];
+            }
+
+            $batch = $this->importService->commitParsed($fetched['parsed'], $admin);
+            $durationMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
+
+            $settings->recordOrderSyncTelemetry(
+                status: 'ok',
+                source: $fetched['provider'],
+                error: null,
+                errorCode: null,
+                summary: [
+                    'from' => $from,
+                    'to' => $to,
+                    'batch_id' => $batch->id,
+                    'total_rows' => $batch->total_rows,
+                    'inserted_rows' => $batch->inserted_rows,
+                    'updated_rows' => $batch->updated_rows,
+                    'cancelled_rows' => $batch->cancelled_rows,
+                    'clawback_rows' => $batch->clawback_rows,
+                    'skipped_rows' => $batch->skipped_rows,
+                    'total_delta_vnd' => $batch->total_delta_vnd,
+                    'fetched_pages' => $fetched['fetched_pages'],
+                    'truncated' => $fetched['truncated'],
+                    'duration_ms' => $durationMs,
+                ],
+                markReconciled: true,
+            );
+
             return [
-                'ok' => false,
-                'error' => 'Không có đơn hàng nào từ AddLiveTag trong khoảng lọc đã chọn.',
-                'batch' => null,
+                'ok' => true,
+                'empty' => false,
+                'error' => null,
+                'error_code' => null,
+                'provider' => $fetched['provider'],
+                'batch' => $batch,
                 'summary' => $fetched['summary'],
                 'fetched_pages' => $fetched['fetched_pages'],
                 'total_available' => $fetched['total_available'],
                 'truncated' => $fetched['truncated'],
             ];
+        } finally {
+            $lock->release();
         }
-
-        $batch = $this->importService->commitParsed($fetched['parsed'], $admin);
-
-        AppSetting::current(fresh: true)->update([
-            'addlivetag_last_conversion_sync_at' => now(),
-        ]);
-
-        return [
-            'ok' => true,
-            'error' => null,
-            'batch' => $batch,
-            'summary' => $fetched['summary'],
-            'fetched_pages' => $fetched['fetched_pages'],
-            'total_available' => $fetched['total_available'],
-            'truncated' => $fetched['truncated'],
-        ];
     }
 
     /**
-     * Fetches paginated items from `addlivetag.com/api/v1/conversions.php?source=shopee&type=items`
-     * and converts them to the canonical row structure expected by `ShopeeReportImportService`.
+     * Resolves active sync provider:
+     * In `auto` mode, ALWAYS prefers AddLiveTag primary key first, falling back to Shopee Open API
+     * only when AddLiveTag primary key is unconfigured.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function resolveProvider(array $filters = [], ?AppSetting $settings = null): string
+    {
+        $settings ??= AppSetting::current();
+        $requested = trim((string) ($filters['provider'] ?? ''));
+        $mode = in_array($requested, ['auto', 'addlivetag', 'shopee_open_api'], true)
+            ? $requested
+            : $settings->effectiveShopeeOrderSyncProvider();
+
+        if ($mode === 'addlivetag' || $mode === 'shopee_open_api') {
+            return $mode;
+        }
+
+        if ($settings->effectiveShopeeDataApiKey() !== '') {
+            return 'addlivetag';
+        }
+
+        if ($settings->isShopeeOpenApiConfigured()) {
+            return 'shopee_open_api';
+        }
+
+        return 'addlivetag';
+    }
+
+    /**
+     * Dispatches fetch & normalization to the resolved provider.
      *
      * @param  array<string, mixed>  $filters
      * @return array{
      *   ok: bool,
      *   error: ?string,
+     *   error_code: ?string,
+     *   provider: string,
      *   parsed: array{filename: string, detected_columns: array<string, string>, rows: array<int, array<string, mixed>>},
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
@@ -136,23 +289,64 @@ class AddLiveTagConversionSyncService
     private function fetchAndNormalize(array $filters, ?AppSetting $settings = null): array
     {
         $settings ??= AppSetting::current();
-        if ($settings->effectiveShopeeDataApiKey() === '') {
-            return $this->failedFetch('Chưa nhập AddLiveTag API Key chính trong Cài đặt hệ thống.');
+        $provider = $this->resolveProvider($filters, $settings);
+
+        if ($provider === 'shopee_open_api') {
+            return ($this->openApiClient ?? app(ShopeeOpenApiConversionClient::class))
+                ->fetchNormalizedConversions($filters, $settings);
         }
 
-        $from = trim((string) ($filters['from'] ?? now('Asia/Ho_Chi_Minh')->subDays(7)->format('Y-m-d')));
-        $to = trim((string) ($filters['to'] ?? now('Asia/Ho_Chi_Minh')->format('Y-m-d')));
+        return $this->fetchFromAddLiveTag($filters, $settings);
+    }
 
-        $queryBase = [
+    /**
+     * Fetches paginated items from `addlivetag.com/api/v1/conversions.php?source=shopee&type=items`
+     * (chunking >15-day lookback windows cleanly) and converts them into canonical rows.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{
+     *   ok: bool,
+     *   error: ?string,
+     *   error_code: ?string,
+     *   provider: string,
+     *   parsed: array{filename: string, detected_columns: array<string, string>, rows: array<int, array<string, mixed>>},
+     *   summary: array<string, mixed>,
+     *   fetched_pages: int,
+     *   total_available: int,
+     *   truncated: bool
+     * }
+     */
+    private function fetchFromAddLiveTag(array $filters, AppSetting $settings): array
+    {
+        if ($settings->effectiveShopeeDataApiKey() === '') {
+            return $this->failedFetch(
+                'Chưa nhập AddLiveTag API Key chính (hoặc Shopee Open API) trong Cài đặt hệ thống.',
+                'unconfigured',
+                CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
+            );
+        }
+
+        $tz = 'Asia/Ho_Chi_Minh';
+        $from = trim((string) ($filters['from'] ?? now($tz)->subDays($settings->effectiveShopeeOrderSyncLookbackDays())->format('Y-m-d')));
+        $to = trim((string) ($filters['to'] ?? now($tz)->format('Y-m-d')));
+
+        $slices = $this->splitDateSlices($from, $to, self::CHUNK_DAYS, $tz);
+        if ($slices === null) {
+            return $this->failedFetch(
+                'Khoảng ngày đồng bộ không hợp lệ (cần định dạng YYYY-MM-DD và từ ngày <= đến ngày).',
+                'invalid_range',
+                CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
+            );
+        }
+
+        $queryExtras = [
             'type' => 'items',
             'page_size' => self::PAGE_SIZE,
-            'from' => $from,
-            'to' => $to,
         ];
 
         foreach (['status', 'sub_id', 'order_id', 'account_id'] as $opt) {
             if (! empty($filters[$opt]) && (string) $filters[$opt] !== 'all') {
-                $queryBase[$opt] = trim((string) $filters[$opt]);
+                $queryExtras[$opt] = trim((string) $filters[$opt]);
             }
         }
 
@@ -162,30 +356,65 @@ class AddLiveTagConversionSyncService
         $fetchedPages = 0;
         $truncated = false;
 
-        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
-            $res = $this->client->fetchConversions([...$queryBase, 'page' => $page], $settings);
-            if (! $res['ok']) {
-                return $this->failedFetch($res['error'] ?? 'Lỗi khi gọi AddLiveTag Conversion API.');
+        foreach ($slices as [$sliceFrom, $sliceTo]) {
+            $chunkTotal = null;
+            $chunkCount = 0;
+
+            for ($page = 1; $page <= self::MAX_PAGES; $page++) {
+                $res = $this->client->fetchConversions([
+                    ...$queryExtras,
+                    'from' => $sliceFrom,
+                    'to' => $sliceTo,
+                    'page' => $page,
+                ], $settings);
+
+                if (! $res['ok']) {
+                    return $this->failedFetch(
+                        $res['error'] ?? 'Lỗi khi gọi AddLiveTag Conversion API.',
+                        $res['error_code'] ?? 'api_error',
+                        CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
+                    );
+                }
+
+                $fetchedPages++;
+                $batchItems = $res['data'];
+                $batchCount = count($batchItems);
+
+                if ($page === 1) {
+                    $summary = $this->mergeSummaries($summary, $res['summary']);
+                    if (isset($res['meta']['total']) && is_numeric($res['meta']['total'])) {
+                        $chunkTotal = (int) $res['meta']['total'];
+                    }
+                }
+
+                foreach ($batchItems as $item) {
+                    $allItems[] = $item;
+                }
+                $chunkCount += $batchCount;
+
+                if ($batchCount === 0) {
+                    break;
+                }
+
+                if ($chunkTotal !== null) {
+                    if (($page * self::PAGE_SIZE) >= $chunkTotal) {
+                        break;
+                    }
+                    if ($page === self::MAX_PAGES) {
+                        $truncated = true;
+                    }
+                } else {
+                    // When meta.total is absent, continue paging on full pages until a short/empty page arrives.
+                    if ($batchCount < self::PAGE_SIZE) {
+                        break;
+                    }
+                    if ($page === self::MAX_PAGES) {
+                        $truncated = true;
+                    }
+                }
             }
 
-            $fetchedPages++;
-            if ($page === 1) {
-                $summary = $res['summary'];
-                $totalAvailable = (int) ($res['meta']['total'] ?? count($res['data']));
-            }
-
-            $batchItems = $res['data'];
-            foreach ($batchItems as $item) {
-                $allItems[] = $item;
-            }
-
-            if ($batchItems === [] || ($page * self::PAGE_SIZE) >= $totalAvailable) {
-                break;
-            }
-
-            if ($page === self::MAX_PAGES && ($page * self::PAGE_SIZE) < $totalAvailable) {
-                $truncated = true;
-            }
+            $totalAvailable += $chunkTotal ?? $chunkCount;
         }
 
         $rows = [];
@@ -198,42 +427,80 @@ class AddLiveTagConversionSyncService
 
             $orderId = trim((string) ($item['order_sn'] ?? $item['checkout_id'] ?? ''));
             $itemId = trim((string) ($item['item_id'] ?? ''));
+            $modelId = trim((string) ($item['model_id'] ?? ''));
             $itemName = trim((string) ($item['item_name'] ?? ''));
 
-            // Per AddLiveTag docs: commission is gross before MCN fee; net = commission - mcn_fee.
-            $grossComm = is_numeric($item['commission'] ?? null) ? (float) $item['commission'] : 0.0;
-            $mcnFee = is_numeric($item['mcn_fee'] ?? null) ? (float) $item['mcn_fee'] : 0.0;
-            $netCommFloat = max(0.0, $grossComm - $mcnFee);
+            // Per AddLiveTag docs: commission is gross before MCN fee; prefer explicit net_commission if provided.
+            $hasGross = is_numeric($item['commission'] ?? null);
+            $grossComm = $hasGross ? max(0.0, (float) $item['commission']) : 0.0;
+            $mcnFee = is_numeric($item['mcn_fee'] ?? null) ? max(0.0, (float) $item['mcn_fee']) : 0.0;
+            $netCommFloat = is_numeric($item['net_commission'] ?? null)
+                ? max(0.0, (float) $item['net_commission'])
+                : max(0.0, $grossComm - $mcnFee);
+
+            $grossCommVnd = $hasGross
+                ? (int) floor($grossComm)
+                : ($mcnFee > 0 ? (int) floor($netCommFloat) + (int) round($mcnFee) : (int) floor($netCommFloat));
+            $mcnFeeVnd = (int) round($mcnFee);
 
             $orderAmount = is_numeric($item['order_value'] ?? null)
                 ? (int) round((float) $item['order_value'])
                 : (is_numeric($item['price'] ?? null) ? (int) round((float) $item['price']) : 0);
 
-            // IMPORTANT: In AddLiveTag Conversion API, `paid` is treated like `pending` (paid by buyer, not yet completed).
-            // Only `completed` (with complete_time > 0 or explicit status_code=completed) marks completion.
-            $rawStatusCode = strtolower(trim((string) ($item['status_code'] ?? $item['status'] ?? 'pending')));
-            $shopeeStatus = match ($rawStatusCode) {
-                'completed', 'hoàn thành', 'da hoan thanh' => 'Completed',
-                'cancelled', 'canceled', 'hủy', 'huỷ', 'không hợp lệ', 'invalid' => 'Cancelled',
-                default => 'Pending',
-            };
+            // Preserve granular Shopee status; ShopeeReportImportService::classifySingleStatus() ensures
+            // Unpaid & Paid stay PAYOUT_PENDING while only Completed unlocks.
+            $rawStatus = trim((string) ($item['status_code'] ?? $item['status'] ?? 'pending'));
+            $shopeeStatus = $this->formatGranularStatus($rawStatus);
+
+            $itemStatus = filled($item['item_status'] ?? null)
+                ? mb_substr(trim((string) $item['item_status']), 0, 64)
+                : null;
+            $fraudStatus = filled($item['fraud_status'] ?? null)
+                ? mb_substr(trim((string) $item['fraud_status']), 0, 64)
+                : null;
+            $invalidReason = filled($item['invalid_reason'] ?? null)
+                ? mb_substr(trim((string) $item['invalid_reason']), 0, 255)
+                : null;
+            $buyerType = filled($item['buyer_type'] ?? null)
+                ? mb_substr(trim((string) $item['buyer_type']), 0, 32)
+                : null;
+
+            $rawQty = $item['qty'] ?? $item['quantity'] ?? null;
+            $quantity = is_numeric($rawQty) && (int) $rawQty > 0 ? (int) $rawQty : 1;
+
+            // Populate affiliate_id ONLY from explicit affiliate_id / aff_id (never AddLiveTag internal account_id).
+            $rawAffiliateId = $item['affiliate_id'] ?? $item['aff_id'] ?? null;
+            $affiliateId = is_string($rawAffiliateId) || is_int($rawAffiliateId)
+                ? (trim((string) $rawAffiliateId) !== '' ? mb_substr(trim((string) $rawAffiliateId), 0, 32) : null)
+                : null;
 
             $utm = trim((string) ($item['utm'] ?? ''));
             $subs = $utm !== ''
                 ? ShopeeAffiliateService::parseSubIds($utm)
                 : ['sub1' => null, 'sub2' => null, 'sub3' => null, 'sub4' => null, 'sub5' => null];
-            if ($subs['sub1'] === null && ! empty($item['sub_id1'])) {
-                $subs['sub1'] = mb_substr(trim((string) $item['sub_id1']), 0, 64);
+            for ($slot = 1; $slot <= 5; $slot++) {
+                $subKey = 'sub'.$slot;
+                $apiKey = 'sub_id'.$slot;
+                if ($subs[$subKey] === null && ! empty($item[$apiKey])) {
+                    $clean = trim((string) $item[$apiKey]);
+                    if ($clean !== '' && $clean !== '-' && $clean !== '--') {
+                        $subs[$subKey] = mb_substr($clean, 0, 64);
+                    }
+                }
             }
 
-            $orderedAt = null;
-            if (! empty($item['purchase_time']) && is_numeric($item['purchase_time']) && (int) $item['purchase_time'] > 0) {
-                $orderedAt = Carbon::createFromTimestamp((int) $item['purchase_time'], 'Asia/Ho_Chi_Minh');
-            }
+            $clickedAt = $this->fromUnixSeconds($item['click_time'] ?? null, $tz);
+            $orderedAt = $this->fromUnixSeconds($item['purchase_time'] ?? null, $tz);
+            $completedAt = $this->fromUnixSeconds($item['complete_time'] ?? null, $tz);
 
             $uniqueKey = '';
             if ($orderId !== '') {
-                $baseKey = sprintf('%s:%s:nomodel', $orderId, $itemId !== '' ? $itemId : 'noitem');
+                $baseKey = sprintf(
+                    '%s:%s:%s',
+                    $orderId,
+                    $itemId !== '' ? $itemId : 'noitem',
+                    $modelId !== '' ? $modelId : 'nomodel',
+                );
                 $seenBaseKeys[$baseKey] = ($seenBaseKeys[$baseKey] ?? 0) + 1;
                 $occurrence = $seenBaseKeys[$baseKey];
                 $uniqueKey = $occurrence === 1 ? $baseKey : "{$baseKey}#{$occurrence}";
@@ -247,11 +514,19 @@ class AddLiveTagConversionSyncService
                 'unique_item_key' => $uniqueKey,
                 'order_id' => $orderId,
                 'item_id' => $itemId,
-                'model_id' => '',
+                'model_id' => $modelId,
                 'item_name' => $itemName,
+                'quantity' => $quantity,
+                'buyer_type' => $buyerType,
                 'shopee_status' => $shopeeStatus,
-                'item_status' => null,
+                'item_status' => $itemStatus,
+                'shopee_item_status' => $itemStatus,
+                'fraud_status' => $fraudStatus,
+                'invalid_reason' => $invalidReason,
+                'affiliate_id' => $affiliateId,
                 'order_amount_vnd' => max(0, $orderAmount),
+                'gross_commission_vnd' => $grossCommVnd,
+                'mcn_fee_vnd' => $mcnFeeVnd,
                 'net_commission_float' => $netCommFloat,
                 'net_commission_vnd' => (int) floor($netCommFloat),
                 'sub1' => $subs['sub1'],
@@ -259,7 +534,10 @@ class AddLiveTagConversionSyncService
                 'sub3' => $subs['sub3'],
                 'sub4' => $subs['sub4'],
                 'sub5' => $subs['sub5'],
+                'clicked_at' => $clickedAt,
                 'ordered_at' => $orderedAt,
+                'completed_at' => $completedAt,
+                'sync_source' => CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
                 'raw_row' => $item,
             ];
         }
@@ -269,13 +547,15 @@ class AddLiveTagConversionSyncService
         return [
             'ok' => true,
             'error' => null,
+            'error_code' => null,
+            'provider' => CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
             'parsed' => [
                 'filename' => $label,
                 'detected_columns' => [
                     'source' => 'AddLiveTag Conversion API (type=items)',
                     'order_id' => 'order_sn',
                     'net_commission_vnd' => 'commission - mcn_fee',
-                    'sub_id' => 'utm / sub_id1',
+                    'sub_id' => 'utm / sub_id1..5',
                 ],
                 'rows' => $rows,
             ],
@@ -286,14 +566,108 @@ class AddLiveTagConversionSyncService
         ];
     }
 
+    private function formatGranularStatus(string $raw): string
+    {
+        return match (CashbackOrder::normalizeShopeeStatusCode($raw)) {
+            'unpaid' => 'Unpaid',
+            'pending' => 'Pending',
+            'paid' => 'Paid',
+            'completed' => 'Completed',
+            'cancelled' => 'Cancelled',
+            'invalid' => 'Invalid',
+            default => $raw !== '' ? $raw : 'Pending',
+        };
+    }
+
     /**
-     * @return array{ok: false, error: string, parsed: array{filename: string, detected_columns: array<never>, rows: array<never>}, summary: array<never>, fetched_pages: int, total_available: int, truncated: false}
+     * Splits date ranges longer than $chunkDays into inclusive slices.
+     *
+     * @return list<array{0: string, 1: string}>|null
      */
-    private function failedFetch(string $error): array
+    private function splitDateSlices(string $from, string $to, int $chunkDays, string $tz): ?array
+    {
+        try {
+            $start = Carbon::createFromFormat('Y-m-d', $from, $tz)->startOfDay();
+            $end = Carbon::createFromFormat('Y-m-d', $to, $tz)->startOfDay();
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($start->greaterThan($end)) {
+            return null;
+        }
+
+        $slices = [];
+        $cursor = $start->copy();
+
+        while ($cursor->lessThanOrEqualTo($end)) {
+            $sliceEnd = $cursor->copy()->addDays($chunkDays - 1);
+            if ($sliceEnd->greaterThan($end)) {
+                $sliceEnd = $end->copy();
+            }
+
+            $slices[] = [$cursor->format('Y-m-d'), $sliceEnd->format('Y-m-d')];
+            $cursor = $sliceEnd->copy()->addDay();
+        }
+
+        return $slices;
+    }
+
+    /**
+     * @param  array<string, mixed>  $base
+     * @param  array<string, mixed>  $incoming
+     * @return array<string, mixed>
+     */
+    private function mergeSummaries(array $base, array $incoming): array
+    {
+        if ($base === []) {
+            return $incoming;
+        }
+
+        $merged = $base;
+        foreach (['orders', 'gmv', 'estimated_total_commission', 'clicks'] as $sumKey) {
+            if (isset($incoming[$sumKey]) && is_numeric($incoming[$sumKey])) {
+                $merged[$sumKey] = (is_numeric($merged[$sumKey] ?? null) ? (float) $merged[$sumKey] : 0.0)
+                    + (float) $incoming[$sumKey];
+            }
+        }
+
+        if (isset($merged['clicks'], $merged['orders']) && (float) $merged['clicks'] > 0) {
+            $merged['conversion_rate'] = round(((float) $merged['orders'] / (float) $merged['clicks']) * 100, 2);
+        }
+
+        return $merged;
+    }
+
+    private function fromUnixSeconds(mixed $raw, string $tz): ?Carbon
+    {
+        if (! is_numeric($raw) || (int) $raw <= 0) {
+            return null;
+        }
+
+        return Carbon::createFromTimestamp((int) $raw, $tz);
+    }
+
+    /**
+     * @return array{
+     *   ok: false,
+     *   error: string,
+     *   error_code: string,
+     *   provider: string,
+     *   parsed: array{filename: string, detected_columns: array<never>, rows: array<never>},
+     *   summary: array<never>,
+     *   fetched_pages: int,
+     *   total_available: int,
+     *   truncated: false
+     * }
+     */
+    private function failedFetch(string $error, string $errorCode, string $provider): array
     {
         return [
             'ok' => false,
             'error' => $error,
+            'error_code' => $errorCode,
+            'provider' => $provider,
             'parsed' => ['filename' => '', 'detected_columns' => [], 'rows' => []],
             'summary' => [],
             'fetched_pages' => 0,

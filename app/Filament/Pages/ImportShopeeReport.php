@@ -5,11 +5,13 @@ namespace App\Filament\Pages;
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
 use App\Models\AppSetting;
+use App\Models\CashbackOrderEvent;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeReportImportService;
 use BackedEnum;
+use Carbon\Carbon;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -129,10 +131,16 @@ class ImportShopeeReport extends Page
         $this->form->fill();
 
         $settings = AppSetting::current(fresh: true);
-        $this->addLiveTagConfigured = $settings->effectiveShopeeDataApiKey() !== '';
-        $this->lastApiSyncAt = $settings->addlivetag_last_conversion_sync_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
-        $this->syncFrom = now('Asia/Ho_Chi_Minh')->subDays(7)->format('Y-m-d');
+        $this->refreshSyncTelemetry($settings);
+        $this->syncFrom = now('Asia/Ho_Chi_Minh')->subDays($settings->effectiveShopeeOrderSyncLookbackDays())->format('Y-m-d');
         $this->syncTo = now('Asia/Ho_Chi_Minh')->format('Y-m-d');
+    }
+
+    protected function getViewData(): array
+    {
+        return [
+            'syncTelemetry' => $this->buildAutoSyncTelemetryViewData(AppSetting::current(fresh: true)),
+        ];
     }
 
     public function form(Schema $schema): Schema
@@ -283,13 +291,16 @@ class ImportShopeeReport extends Page
         $this->lastErrorSource = null;
         $this->resetErrorBag(['syncFrom', 'syncTo']);
 
-        if (AppSetting::current(fresh: true)->effectiveShopeeDataApiKey() === '') {
-            $this->lastError = 'Chưa cấu hình AddLiveTag API Key chính. Hãy dán API Key tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.';
+        $settings = AppSetting::current(fresh: true);
+        $this->refreshSyncTelemetry($settings);
+
+        if (! $settings->canAutoSyncShopeeOrders()) {
+            $this->lastError = 'Chưa cấu hình khóa API đồng bộ đơn Shopee (AddLiveTag API Key chính hoặc Shopee Open API). Hãy cấu hình tại Cài đặt hệ thống trước khi đồng bộ.';
             $this->lastErrorSource = 'api';
 
             Notification::make()
-                ->title('Chưa cấu hình AddLiveTag API Key chính')
-                ->body('Hãy dán API Key tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.')
+                ->title('Chưa cấu hình khóa API đồng bộ đơn Shopee')
+                ->body('Hãy dán AddLiveTag API Key chính hoặc App ID/Secret Shopee Open API tại Cài đặt hệ thống trước khi đồng bộ đơn hàng.')
                 ->warning()
                 ->send();
 
@@ -363,12 +374,25 @@ class ImportShopeeReport extends Page
             'fetched_pages' => $result['fetched_pages'],
             'total_available' => $result['total_available'],
             'truncated' => $result['truncated'],
+            'provider' => $result['provider'] ?? null,
+            'empty' => (bool) ($result['empty'] ?? false),
         ];
         $this->writeStagedSnapshot();
+        $this->refreshSyncTelemetry();
 
         $p = $result['preview'];
+        if (! empty($result['empty']) || (int) ($p['total_rows'] ?? 0) === 0) {
+            Notification::make()
+                ->title('Không có đơn hàng mới trong khoảng thời gian đã chọn')
+                ->body("API phản hồi bình thường nhưng không có đơn hàng khớp bộ lọc ({$filters['from']} → {$filters['to']}).")
+                ->info()
+                ->send();
+
+            return;
+        }
+
         Notification::make()
-            ->title('Xem trước đồng bộ AddLiveTag hoàn tất')
+            ->title('Xem trước đồng bộ API hoàn tất')
             ->body("Lấy {$p['total_rows']} dòng đơn hàng (Mới: {$p['inserted_rows']}, Cập nhật: {$p['updated_rows']}, Clawback: {$p['clawback_rows']}).")
             ->success()
             ->send();
@@ -468,18 +492,34 @@ class ImportShopeeReport extends Page
                 return;
             }
 
-            if (! $res['ok'] || $res['batch'] === null) {
+            if (! $res['ok']) {
+                $this->refreshSyncTelemetry();
+
+                $errorCode = filled($res['error_code'] ?? null) ? "[{$res['error_code']}] " : '';
                 Notification::make()
-                    ->title('Ghi đồng bộ đơn từ AddLiveTag thất bại')
-                    ->body($res['error'] ?? 'Lỗi không xác định.')
+                    ->title('Ghi đồng bộ đơn từ API thất bại')
+                    ->body($errorCode.($res['error'] ?? 'Lỗi không xác định.'))
                     ->danger()
                     ->send();
 
                 return;
             }
 
+            if (! empty($res['empty']) || $res['batch'] === null) {
+                $this->refreshSyncTelemetry();
+                $this->resetStagedState();
+
+                Notification::make()
+                    ->title('Đồng bộ hoàn tất — không có đơn hàng mới')
+                    ->body('API phản hồi thành công nhưng không có đơn hàng nào cần ghi nhận trong khoảng thời gian đã chọn. Mốc đồng bộ gần nhất đã được cập nhật.')
+                    ->info()
+                    ->send();
+
+                return;
+            }
+
             $batch = $res['batch'];
-            $this->lastApiSyncAt = AppSetting::current(fresh: true)->addlivetag_last_conversion_sync_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+            $this->refreshSyncTelemetry();
             $this->resetStagedState();
             $this->recordLastBatchSummary($batch);
 
@@ -688,5 +728,168 @@ class ImportShopeeReport extends Page
         $this->resetErrorBag(['syncFrom', 'syncTo']);
         $this->data = [];
         $this->form->fill();
+    }
+
+    private function refreshSyncTelemetry(?AppSetting $settings = null): void
+    {
+        $settings ??= AppSetting::current(fresh: true);
+        $this->addLiveTagConfigured = $settings->canAutoSyncShopeeOrders();
+
+        $telemetry = $settings->orderSyncTelemetry();
+        $lastSyncIso = $telemetry['last_conversion_sync_at'] ?? $telemetry['last_run_at'];
+        $this->lastApiSyncAt = $this->formatVnTimestamp($lastSyncIso);
+    }
+
+    /**
+     * @return array{
+     *   enabled: bool,
+     *   can_auto_sync: bool,
+     *   status_label: string,
+     *   status_tone: string,
+     *   interval_label: string,
+     *   cron: string,
+     *   provider_key: string,
+     *   provider_label: string,
+     *   lookback_days: int,
+     *   reconcile_days: int,
+     *   last_run_at: ?string,
+     *   last_status: ?string,
+     *   last_status_label: string,
+     *   last_status_tone: string,
+     *   last_source_label: string,
+     *   last_error: ?string,
+     *   last_error_code: ?string,
+     *   last_summary: array<string, mixed>,
+     *   recent_runs: list<array{
+     *     run_at: string,
+     *     status: string,
+     *     status_label: string,
+     *     status_tone: string,
+     *     source_label: string,
+     *     range: string,
+     *     detail: string
+     *   }>,
+     *   settings_url: string
+     * }
+     */
+    private function buildAutoSyncTelemetryViewData(AppSetting $settings): array
+    {
+        $telemetry = $settings->orderSyncTelemetry();
+        $enabled = $settings->isShopeeOrderSyncEnabled();
+        $canAutoSync = $settings->canAutoSyncShopeeOrders();
+        $lastStatus = $telemetry['last_status'];
+
+        $statusLabel = match (true) {
+            ! $enabled => 'Đang tạm dừng',
+            ! $canAutoSync => 'Chưa cấu hình API',
+            default => 'Đang bật tự động',
+        };
+        $statusTone = match (true) {
+            ! $enabled => 'warning',
+            ! $canAutoSync => 'neutral',
+            default => 'success',
+        };
+
+        $lastStatusLabel = match ($lastStatus) {
+            'ok' => 'Thành công',
+            'empty' => 'Không có đơn mới',
+            'error' => 'Gặp lỗi',
+            default => 'Chưa chạy',
+        };
+        $lastStatusTone = match ($lastStatus) {
+            'ok' => 'success',
+            'empty' => 'info',
+            'error' => 'danger',
+            default => 'neutral',
+        };
+
+        $recentRuns = [];
+        foreach (array_slice($telemetry['recent_runs'], 0, 5) as $run) {
+            $runStatus = (string) ($run['status'] ?? 'error');
+            $summary = is_array($run['summary'] ?? null) ? $run['summary'] : [];
+            $from = is_string($summary['from'] ?? null) ? $summary['from'] : '';
+            $to = is_string($summary['to'] ?? null) ? $summary['to'] : '';
+            $range = ($from !== '' && $to !== '') ? "{$from} → {$to}" : '—';
+
+            if ($runStatus === 'ok') {
+                $detail = sprintf(
+                    'Tổng %s · Mới %s · Cập nhật %s · Truy thu %s',
+                    number_format((int) ($summary['total_rows'] ?? 0)),
+                    number_format((int) ($summary['inserted_rows'] ?? 0)),
+                    number_format((int) ($summary['updated_rows'] ?? 0)),
+                    number_format((int) ($summary['clawback_rows'] ?? 0)),
+                );
+            } elseif ($runStatus === 'empty') {
+                $detail = 'API phản hồi thành công (0 đơn mới)';
+            } else {
+                $errCode = filled($run['error_code'] ?? null) ? "[{$run['error_code']}] " : '';
+                $detail = $errCode.(string) ($run['error'] ?? 'Lỗi không xác định');
+            }
+
+            $recentRuns[] = [
+                'run_at' => $this->formatVnTimestamp(is_string($run['run_at'] ?? null) ? $run['run_at'] : null) ?? '—',
+                'status' => $runStatus,
+                'status_label' => match ($runStatus) {
+                    'ok' => 'Thành công',
+                    'empty' => '0 đơn mới',
+                    default => 'Lỗi',
+                },
+                'status_tone' => match ($runStatus) {
+                    'ok' => 'success',
+                    'empty' => 'info',
+                    default => 'danger',
+                },
+                'source_label' => $this->formatSyncSourceLabel(is_string($run['source'] ?? null) ? $run['source'] : null),
+                'range' => $range,
+                'detail' => $detail,
+            ];
+        }
+
+        return [
+            'enabled' => $enabled,
+            'can_auto_sync' => $canAutoSync,
+            'status_label' => $statusLabel,
+            'status_tone' => $statusTone,
+            'interval_label' => $settings->shopeeOrderSyncIntervalLabel(),
+            'cron' => $settings->shopeeOrderSyncCronExpression(),
+            'provider_key' => $settings->effectiveShopeeOrderSyncProvider(),
+            'provider_label' => $settings->shopeeOrderSyncProviderLabel(),
+            'lookback_days' => $settings->effectiveShopeeOrderSyncLookbackDays(),
+            'reconcile_days' => $settings->effectiveShopeeOrderSyncReconcileDays(),
+            'last_run_at' => $this->formatVnTimestamp($telemetry['last_run_at'] ?? $telemetry['last_conversion_sync_at']),
+            'last_status' => $lastStatus,
+            'last_status_label' => $lastStatusLabel,
+            'last_status_tone' => $lastStatusTone,
+            'last_source_label' => $this->formatSyncSourceLabel($telemetry['last_source']),
+            'last_error' => $telemetry['last_error'],
+            'last_error_code' => $telemetry['last_error_code'],
+            'last_summary' => $telemetry['last_summary'],
+            'recent_runs' => $recentRuns,
+            'settings_url' => ManageSettings::getUrl(['section' => 'shopee']),
+        ];
+    }
+
+    private function formatVnTimestamp(?string $iso): ?string
+    {
+        if (! is_string($iso) || trim($iso) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($iso)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function formatSyncSourceLabel(?string $source): string
+    {
+        return match ($source) {
+            CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
+            CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
+            CashbackOrderEvent::SOURCE_CSV => 'File CSV',
+            CashbackOrderEvent::SOURCE_XLSX => 'File XLSX',
+            default => filled($source) ? (string) $source : 'Chưa xác định',
+        };
     }
 }

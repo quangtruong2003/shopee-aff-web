@@ -3,7 +3,7 @@
 @section('title', 'Đơn hàng hoàn tiền | ' . ($appSetting->brand_name ?: config('app.name')))
 
 @section('content')
-<div class="account-screen sp-account-page order-history" data-order-root>
+<div class="account-screen sp-account-page order-history" data-order-root data-order-auto-refresh="90000">
     <header class="order-page-heading">
         <div><h1 class="page-title">Đơn hàng</h1><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn Shopee.</p></div>
         <button type="button" class="btn btn-secondary" data-order-support><x-ui-icon name="help" /> Báo thiếu đơn</button>

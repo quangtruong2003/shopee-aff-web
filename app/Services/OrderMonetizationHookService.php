@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
 use App\Models\FlashCampaign;
 use App\Models\User;
 use App\Models\UserBoostTicket;
@@ -152,6 +153,18 @@ class OrderMonetizationHookService
                         $creditedVnd,
                         $creditTransactions->first()?->created_at,
                     );
+
+                    CashbackOrderEvent::record($locked, CashbackOrderEvent::TYPE_BOOST_UPDATED, [
+                        'source' => CashbackOrderEvent::SOURCE_BOOST,
+                        'from_shopee_status' => $locked->shopee_status,
+                        'to_shopee_status' => $locked->shopee_status,
+                        'from_item_status' => $locked->shopee_item_status,
+                        'to_item_status' => $locked->shopee_item_status,
+                        'from_payout_status' => $locked->payout_status,
+                        'to_payout_status' => $locked->payout_status,
+                        'boost_amount_vnd' => 0,
+                        'note' => 'Thu hồi thưởng tăng hoàn tiền -'.number_format($creditedVnd, 0, ',', '.').'đ do đơn hàng bị điều chỉnh',
+                    ]);
                 } else {
                     UserBoostTicket::query()
                         ->where('user_id', $lockedUser->id)
@@ -245,6 +258,18 @@ class OrderMonetizationHookService
                     reference: $locked,
                     note: "Thưởng tăng hoàn tiền đơn #{$locked->order_id}",
                 );
+
+                CashbackOrderEvent::record($locked, CashbackOrderEvent::TYPE_BOOST_UPDATED, [
+                    'source' => CashbackOrderEvent::SOURCE_BOOST,
+                    'from_shopee_status' => $locked->shopee_status,
+                    'to_shopee_status' => $locked->shopee_status,
+                    'from_item_status' => $locked->shopee_item_status,
+                    'to_item_status' => $locked->shopee_item_status,
+                    'from_payout_status' => $locked->payout_status,
+                    'to_payout_status' => $locked->payout_status,
+                    'boost_amount_vnd' => $snapshottedBoostVnd,
+                    'note' => 'Đã cộng thưởng tăng hoàn tiền +'.number_format($snapshottedBoostVnd, 0, ',', '.').'đ vào ví khả dụng',
+                ]);
 
                 return $locked;
             }
@@ -404,6 +429,18 @@ class OrderMonetizationHookService
                     note: "Thưởng tăng hoàn tiền đơn #{$locked->order_id}",
                 );
 
+                CashbackOrderEvent::record($locked, CashbackOrderEvent::TYPE_BOOST_UPDATED, [
+                    'source' => CashbackOrderEvent::SOURCE_BOOST,
+                    'from_shopee_status' => $locked->shopee_status,
+                    'to_shopee_status' => $locked->shopee_status,
+                    'from_item_status' => $locked->shopee_item_status,
+                    'to_item_status' => $locked->shopee_item_status,
+                    'from_payout_status' => $locked->payout_status,
+                    'to_payout_status' => $locked->payout_status,
+                    'boost_amount_vnd' => $finalBoostVnd,
+                    'note' => 'Đã cộng thưởng tăng hoàn tiền +'.number_format($finalBoostVnd, 0, ',', '.').'đ vào ví khả dụng',
+                ]);
+
                 if ($vipSub !== null && $payableVipVnd > 0) {
                     if ($vipSub->boost_month_key !== $currentMonth) {
                         $vipSub->boost_month_key = $currentMonth;
@@ -449,12 +486,13 @@ class OrderMonetizationHookService
      */
     private function persistOrderBoostSnapshot(CashbackOrder $order, array $boost): void
     {
+        $previousAmount = (int) $order->boost_amount_vnd;
         $nextAmount = max(0, (int) $boost['boost_amount_vnd']);
         $nextSource = $boost['boost_source'];
         $nextGuardrail = (bool) $boost['margin_guardrail_applied'];
 
         if (
-            (int) $order->boost_amount_vnd === $nextAmount
+            $previousAmount === $nextAmount
             && $order->boost_source === $nextSource
             && (bool) $order->margin_guardrail_applied === $nextGuardrail
         ) {
@@ -466,6 +504,24 @@ class OrderMonetizationHookService
             'boost_source' => $nextSource,
             'margin_guardrail_applied' => $nextGuardrail,
         ])->save();
+
+        if ($previousAmount !== $nextAmount && $order->payout_status !== CashbackOrder::PAYOUT_UNLOCKED) {
+            $note = $nextAmount > 0
+                ? 'Cập nhật thưởng tăng hoàn tiền dự kiến (+'.number_format($nextAmount, 0, ',', '.').'đ)'
+                : 'Hủy thưởng tăng hoàn tiền dự kiến';
+
+            CashbackOrderEvent::record($order, CashbackOrderEvent::TYPE_BOOST_UPDATED, [
+                'source' => CashbackOrderEvent::SOURCE_BOOST,
+                'from_shopee_status' => $order->shopee_status,
+                'to_shopee_status' => $order->shopee_status,
+                'from_item_status' => $order->shopee_item_status,
+                'to_item_status' => $order->shopee_item_status,
+                'from_payout_status' => $order->payout_status,
+                'to_payout_status' => $order->payout_status,
+                'boost_amount_vnd' => $nextAmount,
+                'note' => $note,
+            ]);
+        }
     }
 
     private function reserveOrderTicket(CashbackOrder $order, ?int $ticketId): void

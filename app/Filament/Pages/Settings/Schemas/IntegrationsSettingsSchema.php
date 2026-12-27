@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
@@ -53,6 +54,45 @@ class IntegrationsSettingsSchema
                         ->reorderable(false)
                         ->addActionLabel('Thêm key bổ sung')
                         ->helperText('Các key bổ sung tự động xoay vòng chia đều lưu lượng. Nếu 1 key chạm giới hạn (HTTP 429), hệ thống tạm nghỉ key đó và chuyển sang key còn lại. Nút Kiểm tra không lưu cấu hình.'),
+                ]),
+
+            Section::make('Đồng bộ đơn hàng Shopee tự động')
+                ->description('Cấu hình lịch nền tự động kéo đơn hàng affiliate Shopee định kỳ (mặc định 6 giờ/lần) và đối soát sâu hằng đêm lúc 03:45 giờ Việt Nam.')
+                ->columns(2)
+                ->schema([
+                    SettingsFieldFactory::featureToggle(
+                        'shopee_order_sync_enabled',
+                        'Bật tự động đồng bộ đơn hàng Shopee',
+                        'Khi bật, bộ lập lịch sẽ định kỳ kéo đơn hàng mới và cập nhật trạng thái thanh toán, hoàn thành, hủy hoặc truy thu. Khi tắt, bạn vẫn có thể đồng bộ thủ công tại mục Import & Đồng bộ đơn.',
+                    )
+                        ->default(true)
+                        ->columnSpanFull(),
+
+                    Select::make('shopee_order_sync_interval_minutes')
+                        ->label('Chu kỳ đồng bộ định kỳ')
+                        ->options(AppSetting::ORDER_SYNC_INTERVAL_OPTIONS)
+                        ->default(AppSetting::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES)
+                        ->selectablePlaceholder(false)
+                        ->required()
+                        ->helperText('Mặc định 6 giờ/lần (0 */6 * * *). Chọn 5–30 phút nếu cần đơn hiển thị sớm hơn cho khách hàng.'),
+
+                    Select::make('shopee_order_sync_provider')
+                        ->label('Nguồn API đồng bộ đơn hàng')
+                        ->options(AppSetting::ORDER_SYNC_PROVIDER_OPTIONS)
+                        ->default('auto')
+                        ->selectablePlaceholder(false)
+                        ->required()
+                        ->helperText('Mặc định ưu tiên AddLiveTag API Key chính và tự dự phòng sang Shopee Affiliate Open API khi chưa nhập khóa AddLiveTag.'),
+
+                    SettingsFieldFactory::count('shopee_order_sync_lookback_days', 'Cửa sổ quét mỗi lượt định kỳ', 'ngày', 1, 90)
+                        ->default(7)
+                        ->required()
+                        ->helperText('Số ngày gần nhất được đồng bộ trong mỗi lượt chạy định kỳ. Mặc định: 7 ngày.'),
+
+                    SettingsFieldFactory::count('shopee_order_sync_reconcile_days', 'Cửa sổ đối soát sâu hằng đêm (03:45 VN)', 'ngày', 7, 90)
+                        ->default(30)
+                        ->required()
+                        ->helperText('Quét lại đơn cũ hơn để không bỏ sót đơn hoàn thành trễ, hủy đơn hoặc truy thu sau mở khóa. Mặc định: 30 ngày.'),
                 ]),
 
             Section::make('Chuẩn hóa hoa hồng & Link rút gọn')

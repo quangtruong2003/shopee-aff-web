@@ -2,15 +2,20 @@
 
 namespace App\Filament\Resources\CashbackOrders\Schemas;
 
+use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
+use App\Models\ReferralCommission;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Collection;
 
 class CashbackOrderInfolist
 {
@@ -39,22 +44,39 @@ class CashbackOrderInfolist
                             ->placeholder('—')
                             ->columnSpanFull(),
 
+                        TextEntry::make('quantity')
+                            ->label('Số lượng')
+                            ->formatStateUsing(fn (?int $state): string => number_format(max(1, (int) ($state ?? 1)), 0, ',', '.').' sản phẩm'),
+
+                        TextEntry::make('buyer_type')
+                            ->label('Loại người mua')
+                            ->formatStateUsing(fn (?string $state): string => self::formatBuyerType($state))
+                            ->placeholder('—'),
+
+                        TextEntry::make('sync_source')
+                            ->label('Nguồn đồng bộ')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->syncSourceLabel() ?? '—')
+                            ->placeholder('—')
+                            ->color(fn (?string $state): string => match ($state) {
+                                CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'info',
+                                CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'success',
+                                default => 'gray',
+                            }),
+
                         TextEntry::make('shopee_status')
                             ->label('Trạng thái Shopee')
                             ->badge()
-                            ->formatStateUsing(fn (?string $state): string => match (strtolower(trim((string) $state))) {
-                                'pending', 'processing', 'chờ xác nhận' => 'Chờ xác nhận',
-                                'completed', 'hoàn thành', 'đã hoàn thành' => 'Hoàn thành',
-                                'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'Đã hủy',
-                                'unpaid', 'chưa thanh toán' => 'Chưa thanh toán',
-                                default => filled($state) ? (string) $state : '—',
-                            })
-                            ->color(fn (?string $state): string => match (strtolower(trim((string) $state))) {
-                                'completed', 'hoàn thành', 'đã hoàn thành' => 'success',
-                                'pending', 'processing', 'chờ xác nhận' => 'warning',
-                                'cancelled', 'canceled', 'invalid', 'đã hủy', 'không hợp lệ' => 'danger',
-                                default => 'gray',
-                            }),
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—')
+                            ->placeholder('—')
+                            ->color(fn (?string $state, CashbackOrder $record): string => CashbackOrdersTable::filamentColorForTone($record->shopeeStatusTone())),
+
+                        TextEntry::make('shopee_item_status')
+                            ->label('Trạng thái sản phẩm')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->itemStatusLabel() ?? '—')
+                            ->placeholder('—')
+                            ->color(fn (?string $state): string => filled($state) ? CashbackOrdersTable::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray'),
 
                         TextEntry::make('payout_status')
                             ->label('Trạng thái hoàn tiền')
@@ -73,14 +95,29 @@ class CashbackOrderInfolist
                             ->boolean()
                             ->trueColor('danger')
                             ->falseColor('success'),
+
+                        TextEntry::make('invalid_reason')
+                            ->label('Lý do hủy / không hợp lệ')
+                            ->color('danger')
+                            ->visible(fn (CashbackOrder $record): bool => filled($record->invalid_reason))
+                            ->columnSpanFull(),
                     ]),
 
-                Section::make('Kế toán hoàn tiền')
+                Section::make('Kế toán hoa hồng & Hoàn tiền')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('order_amount_vnd')
                             ->label('Giá trị đơn hàng')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+
+                        TextEntry::make('gross_commission_vnd')
+                            ->label('Hoa hồng gộp (trước MCN)')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? number_format($state, 0, ',', '.').'đ' : '—')
+                            ->placeholder('—'),
+
+                        TextEntry::make('mcn_fee_vnd')
+                            ->label('Phí quản lý MCN')
+                            ->formatStateUsing(fn (?int $state): string => number_format((int) ($state ?? 0), 0, ',', '.').'đ'),
 
                         TextEntry::make('net_commission_vnd')
                             ->label('Hoa hồng ròng Shopee')
@@ -99,14 +136,87 @@ class CashbackOrderInfolist
                             ->color('success')
                             ->weight('bold'),
 
+                        TextEntry::make('boost_amount_vnd')
+                            ->label('Thưởng tăng hoàn tiền (Boost)')
+                            ->formatStateUsing(fn (?int $state): string => number_format((int) ($state ?? 0), 0, ',', '.').'đ')
+                            ->color(fn (?int $state): ?string => ((int) ($state ?? 0)) > 0 ? 'info' : null),
+
+                        TextEntry::make('boost_source')
+                            ->label('Nguồn thưởng Boost')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->boostSourceLabel() ?? 'Không áp dụng')
+                            ->placeholder('Không áp dụng')
+                            ->color(fn (?string $state, CashbackOrder $record): string => $record->boostSourceLabel() !== null ? 'info' : 'gray'),
+
+                        IconEntry::make('margin_guardrail_applied')
+                            ->label('Áp dụng trần biên LN (Guardrail)')
+                            ->boolean()
+                            ->trueColor('warning')
+                            ->falseColor('gray'),
+
                         TextEntry::make('unlocked_amount_vnd')
                             ->label('Đã mở khóa sang ví Khả dụng')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->weight('bold'),
+
+                        TextEntry::make('referralCommission.status')
+                            ->label('Trạng thái hoa hồng giới thiệu (CTV)')
+                            ->badge()
+                            ->visible(fn (CashbackOrder $record): bool => self::resolveReferralCommission($record) !== null)
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => self::resolveReferralCommission($record)?->statusLabel() ?? '—')
+                            ->color(fn (?string $state): string => match ($state) {
+                                ReferralCommission::STATUS_PENDING => 'warning',
+                                ReferralCommission::STATUS_HOLDING => 'info',
+                                ReferralCommission::STATUS_AVAILABLE => 'success',
+                                ReferralCommission::STATUS_REVERSED => 'danger',
+                                default => 'gray',
+                            }),
+
+                        TextEntry::make('referralCommission.commission_vnd')
+                            ->label('Hoa hồng giới thiệu (CTV)')
+                            ->visible(fn (CashbackOrder $record): bool => self::resolveReferralCommission($record) !== null)
+                            ->formatStateUsing(fn (?int $state, CashbackOrder $record): string => self::formatReferralCommissionDetail(self::resolveReferralCommission($record))),
+                    ]),
+
+                Section::make('Mốc thời gian đơn hàng & đồng bộ')
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
+                        TextEntry::make('clicked_at')
+                            ->label('Thời điểm bấm link')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('—'),
+
+                        TextEntry::make('ordered_at')
+                            ->label('Thời điểm đặt hàng')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('—'),
+
+                        TextEntry::make('completed_at')
+                            ->label('Thời điểm Shopee hoàn thành')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('Chưa hoàn thành'),
 
                         TextEntry::make('unlocked_at')
-                            ->label('Thời điểm mở khóa')
-                            ->dateTime('d/m/Y H:i:s')
+                            ->label('Thời điểm mở khóa ví')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
                             ->placeholder('Chưa mở khóa'),
+
+                        TextEntry::make('last_synced_at')
+                            ->label('Đồng bộ gần nhất')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('—'),
+                    ]),
+
+                Section::make('Lịch sử trạng thái & biến động hoa hồng')
+                    ->description('Nhật ký tự động ghi nhận từng lần đồng bộ, đổi trạng thái đơn/sản phẩm, biến động hoa hồng (gộp/MCN/ròng), thưởng Boost và mở khóa ví.')
+                    ->schema([
+                        ViewEntry::make('events_timeline')
+                            ->hiddenLabel()
+                            ->view('filament.partials.cashback-order-timeline')
+                            ->viewData(fn (CashbackOrder $record): array => [
+                                'events' => self::loadTimelineEvents($record),
+                            ])
+                            ->columnSpanFull(),
                     ]),
 
                 Section::make('Gán thành viên & Tracking Sub ID')
@@ -141,9 +251,62 @@ class CashbackOrderInfolist
                         TextEntry::make('sub3')->label('sub3')->placeholder('—'),
                         TextEntry::make('sub4')->label('sub4')->placeholder('—'),
                         TextEntry::make('sub5')->label('sub5')->placeholder('—'),
-                        TextEntry::make('ordered_at')->label('Ngày đặt hàng')->dateTime('d/m/Y H:i:s')->placeholder('—'),
                     ]),
             ]);
+    }
+
+    private static function formatBuyerType(?string $buyerType): string
+    {
+        $norm = strtoupper(trim((string) ($buyerType ?? '')));
+
+        return match ($norm) {
+            '' => '—',
+            'NEW', 'NEW_BUYER' => 'Khách mới (NEW)',
+            'EXISTING', 'EXISTING_BUYER', 'OLD' => 'Khách cũ (EXISTING)',
+            default => trim((string) $buyerType),
+        };
+    }
+
+    private static function resolveReferralCommission(CashbackOrder $record): ?ReferralCommission
+    {
+        if (! $record->relationLoaded('referralCommission')) {
+            $record->load('referralCommission.referrer:id,name');
+        }
+
+        return $record->referralCommission;
+    }
+
+    private static function formatReferralCommissionDetail(?ReferralCommission $commission): string
+    {
+        if ($commission === null) {
+            return '—';
+        }
+
+        $parts = [
+            number_format((int) $commission->commission_vnd, 0, ',', '.').'đ',
+            "Hạng {$commission->tierLabel()} ({$commission->rate_percent}%)",
+        ];
+
+        if ($commission->referrer !== null) {
+            $parts[] = "CTV: {$commission->referrer->name} (u{$commission->referrer_id})";
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    /**
+     * @return Collection<int, CashbackOrderEvent>
+     */
+    private static function loadTimelineEvents(CashbackOrder $record): Collection
+    {
+        if (! $record->relationLoaded('events')) {
+            $record->load([
+                'events.actor:id,name',
+                'events.importBatch:id,filename',
+            ]);
+        }
+
+        return $record->events;
     }
 
     private static function resolveUserUrl(CashbackOrder $record): ?string

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\SendTelegramMessageJob;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Models\Withdrawal;
@@ -397,10 +398,11 @@ class WalletService
         ?User $admin = null,
         bool $notifyTelegram = true,
         bool $runMonetizationHooks = true,
+        ?string $unlockSource = null,
     ): bool {
         $telegramNotification = null;
 
-        $unlocked = DB::transaction(function () use ($order, $admin, &$telegramNotification): bool {
+        $unlocked = DB::transaction(function () use ($order, $admin, $unlockSource, &$telegramNotification): bool {
             /** @var CashbackOrder|null $lockedOrder */
             $lockedOrder = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->first();
             if ($lockedOrder === null || $lockedOrder->user_id === null) {
@@ -445,10 +447,31 @@ class WalletService
                 $operationId,
             );
 
+            $previousPayoutStatus = (string) $lockedOrder->payout_status;
+
             $lockedOrder->payout_status = CashbackOrder::PAYOUT_UNLOCKED;
             $lockedOrder->unlocked_amount_vnd = (int) $lockedOrder->cashback_amount_vnd;
             $lockedOrder->unlocked_at = now();
             $lockedOrder->save();
+
+            $resolvedSource = $unlockSource
+                ?? ($admin !== null ? CashbackOrderEvent::SOURCE_ADMIN_UNLOCK : CashbackOrderEvent::SOURCE_AUTO_UNLOCK);
+
+            CashbackOrderEvent::record($lockedOrder, CashbackOrderEvent::TYPE_UNLOCKED, [
+                'actor_id' => $admin?->id,
+                'source' => $resolvedSource,
+                'from_shopee_status' => $lockedOrder->shopee_status,
+                'to_shopee_status' => $lockedOrder->shopee_status,
+                'from_item_status' => $lockedOrder->shopee_item_status,
+                'to_item_status' => $lockedOrder->shopee_item_status,
+                'from_payout_status' => $previousPayoutStatus,
+                'to_payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+                'cashback_amount_vnd' => (int) $lockedOrder->cashback_amount_vnd,
+                'cashback_delta_vnd' => 0,
+                'unlocked_amount_vnd' => (int) $lockedOrder->unlocked_amount_vnd,
+                'boost_amount_vnd' => (int) $lockedOrder->boost_amount_vnd,
+                'note' => 'Đã mở khóa '.number_format($remaining, 0, ',', '.').'đ hoàn tiền sang ví khả dụng',
+            ]);
 
             $lockedUser->refresh();
 

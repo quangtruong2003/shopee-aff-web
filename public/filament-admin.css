@@ -3273,3 +3273,374 @@ html.dark .admin-livewire-error-toast {
         transform: none;
     }
 }
+
+/* Auto-Sync Telemetry Panel (ImportShopeeReport) */
+.admin-sync-telemetry {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.875rem;
+    background-color: var(--shopee-surface);
+}
+
+.admin-sync-telemetry__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+.admin-sync-telemetry__title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+.admin-sync-telemetry__title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--shopee-ink);
+}
+
+.admin-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.6rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 999px;
+    background-color: var(--shopee-nav);
+    color: var(--shopee-muted);
+    font-size: 0.72rem;
+    font-weight: 650;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.admin-sync-pill--success {
+    border-color: var(--shopee-success-line);
+    background-color: var(--shopee-success-surface);
+    color: var(--shopee-success-ink);
+}
+
+.admin-sync-pill--warning {
+    border-color: var(--shopee-warning-line);
+    background-color: var(--shopee-warning-surface);
+    color: var(--shopee-warning-ink);
+}
+
+.admin-sync-pill--info {
+    border-color: var(--shopee-info-line);
+    background-color: var(--shopee-info-surface);
+    color: var(--shopee-info-ink);
+}
+
+.admin-sync-pill--danger {
+    border-color: var(--shopee-error-line);
+    background-color: var(--shopee-error-surface);
+    color: var(--shopee-error-ink);
+}
+
+.admin-sync-pill--neutral {
+    border-color: var(--shopee-neutral-line);
+    background-color: var(--shopee-neutral-surface);
+    color: var(--shopee-muted);
+}
+
+.admin-sync-telemetry__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.admin-sync-telemetry__cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.65rem;
+    background-color: var(--shopee-paper);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-sync-telemetry__label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--shopee-muted);
+}
+
+.admin-sync-telemetry__value {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--shopee-ink);
+    overflow-wrap: anywhere;
+}
+
+.admin-sync-telemetry__status-line {
+    display: flex;
+    align-items: center;
+    min-height: 1.4rem;
+}
+
+.admin-sync-telemetry__sub {
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--shopee-muted);
+    overflow-wrap: anywhere;
+}
+
+.admin-sync-telemetry__sub code {
+    font-size: 0.72rem;
+}
+
+.admin-sync-telemetry__error {
+    padding: 0.7rem 0.9rem;
+    border: 1px solid var(--shopee-error-line);
+    border-radius: 0.65rem;
+    background-color: var(--shopee-error-surface);
+    color: var(--shopee-error-ink);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.admin-sync-telemetry__runs summary {
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 650;
+    color: var(--shopee-ink);
+}
+
+.admin-sync-telemetry__table-wrap {
+    margin-top: 0.65rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.65rem;
+}
+
+.admin-sync-telemetry__table {
+    width: 100%;
+    min-width: 40rem;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-sync-telemetry__table th,
+.admin-sync-telemetry__table td {
+    padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--shopee-line);
+    vertical-align: middle;
+}
+
+.admin-sync-telemetry__table th {
+    background-color: var(--shopee-nav);
+    color: var(--shopee-muted);
+    font-size: 0.73rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.admin-sync-telemetry__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+/* Cashback Order Event Timeline (ViewCashbackOrder) */
+.admin-order-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.admin-order-timeline__item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+}
+
+.admin-order-timeline__item::before {
+    content: "";
+    position: absolute;
+    left: 0.45rem;
+    top: 1.25rem;
+    bottom: -1rem;
+    width: 2px;
+    background-color: var(--shopee-line);
+}
+
+.admin-order-timeline__item:last-child::before {
+    display: none;
+}
+
+.admin-order-timeline__dot {
+    position: relative;
+    z-index: 1;
+    width: 0.65rem;
+    height: 0.65rem;
+    margin-top: 0.85rem;
+    margin-left: 0.175rem;
+    border-radius: 999px;
+    border: 2px solid var(--shopee-surface);
+    background-color: var(--shopee-muted);
+    box-shadow: 0 0 0 1px var(--shopee-line);
+}
+
+.admin-order-timeline__item--success .admin-order-timeline__dot {
+    background-color: var(--shopee-success-ink);
+    box-shadow: 0 0 0 2px var(--shopee-success-surface);
+}
+
+.admin-order-timeline__item--info .admin-order-timeline__dot {
+    background-color: var(--shopee-info-ink);
+    box-shadow: 0 0 0 2px var(--shopee-info-surface);
+}
+
+.admin-order-timeline__item--warning .admin-order-timeline__dot {
+    background-color: var(--shopee-warning-ink);
+    box-shadow: 0 0 0 2px var(--shopee-warning-surface);
+}
+
+.admin-order-timeline__item--danger .admin-order-timeline__dot {
+    background-color: var(--shopee-error-ink);
+    box-shadow: 0 0 0 2px var(--shopee-error-surface);
+}
+
+.admin-order-timeline__card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.75rem;
+    background-color: var(--shopee-paper);
+}
+
+.admin-order-timeline__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem 0.75rem;
+}
+
+.admin-order-timeline__title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.admin-order-timeline__title {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--shopee-ink);
+}
+
+.admin-order-timeline__time {
+    font-size: 0.76rem;
+    color: var(--shopee-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.admin-order-timeline__transitions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.admin-order-timeline__chip {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--shopee-line);
+    border-radius: 0.45rem;
+    background-color: var(--shopee-surface);
+    color: var(--shopee-muted);
+    font-size: 0.76rem;
+}
+
+.admin-order-timeline__chip strong {
+    color: var(--shopee-ink);
+}
+
+.admin-order-timeline__metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    font-size: 0.8rem;
+    color: var(--shopee-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-order-timeline__metrics strong {
+    color: var(--shopee-ink);
+}
+
+.admin-order-timeline__delta {
+    font-style: normal;
+    font-weight: 700;
+}
+
+.admin-order-timeline__delta.is-pos {
+    color: var(--shopee-success-ink);
+}
+
+.admin-order-timeline__delta.is-neg {
+    color: var(--shopee-error-ink);
+}
+
+.admin-order-timeline__footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--shopee-line);
+    font-size: 0.78rem;
+    color: var(--shopee-muted);
+}
+
+.admin-order-timeline__note {
+    margin: 0;
+    color: var(--shopee-ink);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.admin-order-timeline__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.9rem;
+}
+
+@media (max-width: 640px) {
+    .admin-sync-telemetry {
+        padding: 0.875rem;
+    }
+
+    .admin-order-timeline__card {
+        padding: 0.7rem 0.8rem;
+    }
+}

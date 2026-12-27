@@ -10,12 +10,14 @@ use App\Filament\Pages\Settings\Schemas\MonetizationSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\SecuritySettingsSchema;
 use App\Filament\Pages\Settings\Schemas\WebsiteSettingsSchema;
 use App\Models\AppSetting;
+use App\Models\CashbackOrderEvent;
 use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\AdminAuditLogService;
 use App\Services\OpenRouterSeo;
 use App\Services\TelegramBotService;
 use BackedEnum;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationGroup;
@@ -88,8 +90,8 @@ class ManageSettings extends Page
             'label' => 'API Shopee',
             'group' => 'Tích hợp & API',
             'icon' => Heroicon::OutlinedShoppingBag,
-            'subheading' => 'Khóa API AddLiveTag (chia tải), link rút gọn s.shopee.vn, Shopee Open API và thời gian chờ.',
-            'keywords' => 'shopee api addlivetag key shortlink open api cache timeout affiliate',
+            'subheading' => 'Khóa API AddLiveTag (chia tải), lịch đồng bộ đơn hàng tự động, link rút gọn s.shopee.vn và Shopee Open API.',
+            'keywords' => 'shopee api addlivetag key shortlink open api cache timeout affiliate dong bo don tu dong sync',
         ],
         'telegram' => [
             'label' => 'Telegram',
@@ -297,22 +299,12 @@ class ManageSettings extends Page
     }
 
     /**
-     * @return array{tone: string, title: string, detail?: string, meta?: string}|null
+     * @return array{tone: string, title: string, detail?: string, meta?: string, error?: string}|null
      */
     private function buildSectionStatusBanner(AppSetting $setting): ?array
     {
         return match ($this->section) {
-            'shopee' => [
-                'tone' => ($setting->isShopeeDataApiConfigured() || $setting->isShopeeOpenApiConfigured()) ? 'success' : 'neutral',
-                'title' => $setting->isShopeeOpenApiConfigured()
-                    ? 'Đang kết nối Shopee Open API + AddLiveTag'
-                    : ($setting->isShopeeDataApiConfigured()
-                        ? 'Đang kết nối AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' API key hoạt động)'
-                        : 'Chưa cấu hình khóa API dữ liệu Shopee'),
-                'detail' => $setting->isShopeeDataApiConfigured()
-                    ? 'Endpoint: '.$setting->effectiveShopeeDataApiUrl()
-                    : 'Dán ít nhất 1 X-API-Key bên dưới để bật tra cứu giá, lịch sử giá và đồng bộ đơn.',
-            ],
+            'shopee' => $this->buildShopeeStatusBanner($setting),
             'telegram' => [
                 'tone' => $setting->isTelegramConfigured() ? 'success' : 'neutral',
                 'title' => $setting->isTelegramConfigured()
@@ -389,6 +381,106 @@ class ManageSettings extends Page
                     .' · Quỹ nhiệm vụ/ngày: '.number_format($setting->effectiveMissionsDailyBudgetVnd(), 0, ',', '.').'đ.',
             ],
             default => null,
+        };
+    }
+
+    /**
+     * @return array{tone: string, title: string, detail: string, meta: string, error?: string}
+     */
+    private function buildShopeeStatusBanner(AppSetting $setting): array
+    {
+        $telemetry = $setting->orderSyncTelemetry();
+        $hasDataApi = $setting->isShopeeDataApiConfigured();
+        $hasOpenApi = $setting->isShopeeOpenApiConfigured();
+        $canAutoSync = $setting->canAutoSyncShopeeOrders();
+        $syncEnabled = $setting->isShopeeOrderSyncEnabled();
+        $intervalLabel = $setting->shopeeOrderSyncIntervalLabel();
+        $provider = $setting->effectiveShopeeOrderSyncProvider();
+        $providerLabel = $setting->shopeeOrderSyncProviderLabel($provider);
+
+        $connectionTitle = match (true) {
+            $hasOpenApi && $hasDataApi => 'Đang kết nối Shopee Open API + AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' key)',
+            $hasDataApi => 'Đang kết nối AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' API key hoạt động)',
+            $hasOpenApi => 'Đang kết nối Shopee Affiliate Open API',
+            default => 'Chưa cấu hình khóa API dữ liệu Shopee',
+        };
+
+        $autoSyncState = ! $syncEnabled
+            ? 'Tự động đồng bộ: Đang tạm dừng'
+            : ($canAutoSync
+                ? "Tự động đồng bộ: Đang bật ({$intervalLabel})"
+                : 'Tự động đồng bộ: Thiếu khóa API cho nguồn đã chọn');
+
+        $lastRunAt = $this->formatTelemetryTimestamp($telemetry['last_run_at'] ?? $telemetry['last_conversion_sync_at']);
+        $meta = $lastRunAt !== null
+            ? "Đồng bộ gần nhất: {$lastRunAt}"
+            : 'Chưa chạy đồng bộ tự động';
+
+        $providerReadyText = $canAutoSync ? 'Sẵn sàng' : 'Chưa đủ khóa API';
+        $detailParts = [
+            "Nguồn đồng bộ: {$providerLabel} ({$providerReadyText})",
+            "Quét định kỳ {$setting->effectiveShopeeOrderSyncLookbackDays()} ngày · Đối soát sâu {$setting->effectiveShopeeOrderSyncReconcileDays()} ngày",
+        ];
+
+        $lastStatus = $telemetry['last_status'];
+        $lastSummary = $telemetry['last_summary'];
+        if ($lastStatus === 'ok') {
+            $total = (int) ($lastSummary['total_rows'] ?? 0);
+            $inserted = (int) ($lastSummary['inserted_rows'] ?? 0);
+            $updated = (int) ($lastSummary['updated_rows'] ?? 0);
+            $sourceName = $this->formatSyncSourceLabel($telemetry['last_source']);
+            $detailParts[] = "Lần chạy gần nhất thành công ({$sourceName}): {$total} dòng · Mới {$inserted} · Cập nhật {$updated}";
+        } elseif ($lastStatus === 'empty') {
+            $sourceName = $this->formatSyncSourceLabel($telemetry['last_source']);
+            $detailParts[] = "Lần chạy gần nhất thành công ({$sourceName}): 0 đơn mới trong cửa sổ quét";
+        } elseif (! $hasDataApi && ! $hasOpenApi) {
+            $detailParts[] = 'Dán ít nhất 1 X-API-Key AddLiveTag hoặc App ID/Secret Shopee Open API bên dưới để bật đồng bộ tự động.';
+        }
+
+        $tone = match (true) {
+            $lastStatus === 'error' => 'error',
+            $syncEnabled && $canAutoSync => 'success',
+            $hasDataApi || $hasOpenApi => 'neutral',
+            default => 'neutral',
+        };
+
+        $banner = [
+            'tone' => $tone,
+            'title' => "{$connectionTitle} · {$autoSyncState}",
+            'meta' => $meta,
+            'detail' => implode(' · ', $detailParts).'.',
+        ];
+
+        if ($lastStatus === 'error') {
+            $errorCode = filled($telemetry['last_error_code']) ? "[{$telemetry['last_error_code']}] " : '';
+            $errorText = filled($telemetry['last_error'])
+                ? (string) $telemetry['last_error']
+                : 'Không thể đồng bộ đơn hàng từ API.';
+            $banner['error'] = "Lỗi đồng bộ gần nhất: {$errorCode}{$errorText}";
+        }
+
+        return $banner;
+    }
+
+    private function formatTelemetryTimestamp(?string $iso): ?string
+    {
+        if (! is_string($iso) || trim($iso) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($iso)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function formatSyncSourceLabel(?string $source): string
+    {
+        return match ($source) {
+            CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
+            CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
+            default => filled($source) ? (string) $source : 'API Shopee',
         };
     }
 

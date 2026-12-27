@@ -11,6 +11,9 @@
                 @if (! empty($sectionStatusBanner['detail']))
                     <div>{{ $sectionStatusBanner['detail'] }}</div>
                 @endif
+                @if (! empty($sectionStatusBanner['error']))
+                    <div class="shopee-admin-settings__error">{{ $sectionStatusBanner['error'] }}</div>
+                @endif
             </div>
         @endif
 
