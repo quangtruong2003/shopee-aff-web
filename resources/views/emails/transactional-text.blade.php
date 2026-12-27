@@ -17,4 +17,4 @@
 
 @endif
 --
-Email thông báo tự động từ {!! $siteName !!}.
+Email được gửi tự động từ {!! $siteName !!}. Vui lòng không trả lời trực tiếp email này.

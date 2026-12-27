@@ -60,9 +60,14 @@ class GmailSmtp
             $config['local_domain'] = $localDomain;
         }
 
-        $senderName = $this->senderName();
+        $settings = Schema::hasTable('app_settings') ? AppSetting::current() : null;
+        $senderName = $this->senderName($settings);
+        $siteUrl = rtrim((string) config('app.url'), '/');
         $data = [
             'siteName' => $senderName,
+            'brandColor' => $settings?->effectiveBrandPrimaryColor() ?: AppSetting::DEFAULT_BRAND_PRIMARY_COLOR,
+            'brandSlogan' => trim((string) ($settings?->brand_slogan ?? '')),
+            'brandLogoUrl' => $siteUrl !== '' ? $siteUrl.'/brand/favicon-192.png' : '',
             'heading' => $template['heading'],
             'greeting' => $template['greeting'] ?? null,
             'lines' => $template['lines'],
@@ -131,20 +136,19 @@ class GmailSmtp
         return is_string($host) && $host !== '' ? $host : null;
     }
 
-    private function senderName(): string
+    private function senderName(?AppSetting $settings = null): string
     {
+        $settings ??= Schema::hasTable('app_settings') ? AppSetting::current() : null;
+        $brand = trim((string) ($settings?->brand_name ?? ''));
+        if ($brand !== '') {
+            return $brand;
+        }
+
         $host = $this->localDomain();
         if ($host !== null && ! in_array($host, ['localhost', '127.0.0.1'], true) && ! str_ends_with($host, '.test')) {
             return $host;
         }
 
-        if (Schema::hasTable('app_settings')) {
-            $brand = trim((string) AppSetting::current()->brand_name);
-            if ($brand !== '') {
-                return $brand;
-            }
-        }
-
-        return trim((string) config('app.name', 'Support')) ?: 'Support';
+        return trim((string) config('app.name', 'Shopee Cashback')) ?: 'Shopee Cashback';
     }
 }
