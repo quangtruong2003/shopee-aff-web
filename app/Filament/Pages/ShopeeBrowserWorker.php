@@ -477,6 +477,20 @@ class ShopeeBrowserWorker extends Page
             ->send();
     }
 
+    /**
+     * @return array{0: string, 1: string, 2: string, 3: string, 4: string}
+     */
+    private function diagnosticSubIds(): array
+    {
+        return [
+            'guest',
+            'diagnostic',
+            app(ShopeeAffiliateService::class)->resolveTrackingChannel(),
+            'test'.bin2hex(random_bytes(5)),
+            '',
+        ];
+    }
+
     private function fillDefaultSubIds(): void
     {
         $account = AffiliateAccount::active();
@@ -530,7 +544,7 @@ class ShopeeBrowserWorker extends Page
             $link = null;
             if ($account && (string) $account->affiliate_id === $pending['affiliate_id']) {
                 $link = $client->create((string) config('shopee.browser_shortlink.diagnostic_product_url'), $pending['affiliate_id'],
-                    ['guest', 'diagnostic', 'web', 'test'.bin2hex(random_bytes(5)), ''], diagnostic: true, provider: $provider);
+                    $this->diagnosticSubIds(), diagnostic: true, provider: $provider);
             }
             // Re-pairing or account changes invalidate this result even during a slow network request.
             if (Cache::get($client::DIAGNOSTIC_KEY) !== $pending || (string) AffiliateAccount::active()?->affiliate_id !== $pending['affiliate_id']) {
@@ -657,7 +671,7 @@ class ShopeeBrowserWorker extends Page
                     try {
                         $product = app(ShopeeAffiliateService::class)->parseCleanProductUrl((string) $data['product']);
                         $link = $account && ($product['country'] ?? null) === 'vn'
-                            ? $client->create($product['clean_landing_url'], (string) $account->affiliate_id, ['guest', 'diagnostic', 'web', 'test'.bin2hex(random_bytes(5)), ''], diagnostic: true)
+                            ? $client->create($product['clean_landing_url'], (string) $account->affiliate_id, $this->diagnosticSubIds(), diagnostic: true)
                             : null;
                     } catch (\Throwable) {
                         $link = null;

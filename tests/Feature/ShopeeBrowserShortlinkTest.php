@@ -250,6 +250,8 @@ class ShopeeBrowserShortlinkTest extends TestCase
             $page->call('refreshConnection')->assertSet('connectionStatus', 'login_required');
             $this->assertSame('windows', $client->provider());
             $page->call('refreshConnection')->assertSet('connectionStatus', 'ready')->assertSet('diagnosticLink', self::SHORT);
+            $this->assertNotSame('web', $slots[2] ?? null);
+            $this->assertContains($slots[2] ?? null, ShopeeAffiliateService::TRACKING_CHANNELS);
             $this->assertSame('lg', $client->provider());
             $this->assertTrue($client->enabled());
             $this->assertSame(self::SHORT, $client->create(self::PRODUCT, self::ACCOUNT, self::SLOTS));
