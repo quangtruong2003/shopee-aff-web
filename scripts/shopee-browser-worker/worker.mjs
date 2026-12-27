@@ -206,6 +206,12 @@ export async function openChrome(profileDir, { attach = true, initialUrl = 'abou
                 try { child.kill(); } catch {}
                 fail('automation_detected');
             }
+            for (const extra of pages) {
+                if (extra !== page) await extra.close().catch(() => {});
+            }
+            context.on('page', extra => {
+                if (extra !== page) extra.close().catch(() => {});
+            });
             browser.once('disconnected', notifyClose);
             launched.browser = browser;
             launched.page = page;

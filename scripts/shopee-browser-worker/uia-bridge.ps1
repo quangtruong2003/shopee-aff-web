@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('status','generate')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('status','generate','prune','reload')][string]$Action,
     [Parameter(Mandatory=$true)][int]$ProcessId,
     [string]$ProductUrl = '',
     [string]$SubIdsJson = '[]',
@@ -123,6 +123,71 @@ function Invoke-BrowserReload([int]$procId) {
     return $false
 }
 
+function Get-TabElements($root) {
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+    return @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
+}
+
+function Get-TabRuntimeKey($tab) {
+    return ($tab.GetRuntimeId() -join '.')
+}
+
+function Test-BlankTab($tab) {
+    $name = ([string]$tab.Current.Name).Trim()
+    return ($name -match '^(about:blank|new tab|chrome)(\s|$)')
+}
+
+function Close-ExtraTabs([int]$procId) {
+    $top = Get-ChromeRoot $procId
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$top)
+    $tabs = @(Get-TabElements $root)
+    if ($tabs.Count -le 1) { return @{ ok = $true; closed = 0; remaining = $tabs.Count } }
+    $selected = $null
+    $anyTarget = $null
+    foreach ($tab in $tabs) {
+        $isSelected = $false
+        try { $isSelected = [bool]$tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected } catch {}
+        if ($isSelected) { $selected = $tab }
+        if (-not (Test-BlankTab $tab) -and $null -eq $anyTarget) { $anyTarget = $tab }
+    }
+    $target = $selected
+    if ($null -eq $target) { $target = $anyTarget }
+    if ($null -eq $target) { $target = $tabs[0] }
+    try { $target.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() } catch {}
+    $targetKey = Get-TabRuntimeKey $target
+    $closed = 0
+    for ($pass = 0; $pass -lt 16; $pass++) {
+        $current = @(Get-TabElements $root)
+        if ($current.Count -le 1) { break }
+        $extra = $current | Where-Object { (Get-TabRuntimeKey $_) -ne $targetKey } | Select-Object -First 1
+        if ($null -eq $extra) { break }
+        $close = $null
+        try {
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+            $buttons = @($extra.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
+            $close = $buttons | Where-Object { $_.Current.Name -eq 'Close' } | Select-Object -First 1
+        } catch {}
+        if ($null -eq $close) {
+            Start-Sleep -Milliseconds 200
+            continue
+        }
+        try {
+            $close.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $closed++
+        } catch {
+            Start-Sleep -Milliseconds 200
+            continue
+        }
+        $deadline = (Get-Date).AddMilliseconds(1500)
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 100
+            if (@(Get-TabElements $root).Count -lt $current.Count) { break }
+        }
+    }
+    $remaining = @(Get-TabElements $root).Count
+    return @{ ok = ($remaining -le 1); closed = $closed; remaining = $remaining }
+}
+
 function Set-ElementValue($el, [string]$value) {
     $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($value)
 }
@@ -141,7 +206,18 @@ function Find-ShortLinks($root) {
 }
 
 try {
+    if ($Action -eq 'prune') {
+        Close-ExtraTabs $ProcessId | ConvertTo-Json -Compress
+        exit 0
+    }
+
+    if ($Action -eq 'reload') {
+        @{ ok = [bool](Invoke-BrowserReload $ProcessId) } | ConvertTo-Json -Compress
+        exit 0
+    }
+
     if ($Action -eq 'status') {
+        try { Close-ExtraTabs $ProcessId | Out-Null } catch {}
         $url = Get-AddressUrl $ProcessId
         if ($url -and $url -notmatch '^[a-z]+://') { $url = 'https://' + $url }
         $renderer = Get-RendererRoot $ProcessId
@@ -165,6 +241,7 @@ try {
         $subIds = @()
         foreach ($item in $parsedSubIds) { $subIds += [string]$item }
         if ($subIds.Count -ne 5) { throw 'sub_ids_required' }
+        try { Close-ExtraTabs $ProcessId | Out-Null } catch {}
         $renderer = Get-RendererRoot $ProcessId
         $textarea = Find-Element $renderer 'Edit' '^If you wish to convert'
         if (-not $textarea) {

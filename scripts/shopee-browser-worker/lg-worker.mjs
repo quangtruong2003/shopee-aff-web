@@ -26,7 +26,7 @@ const accountFile = join(root,'account-id');
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 let accountId = (await readFile(accountFile,'utf8').catch(()=> '')).trim();
 if (!/^[0-9]{5,20}$/.test(accountId)) accountId = '';
-let status='idle', busy=false, connecting=false, stopping=false, browser, page, x11, timer;
+let status='idle', busy=false, connecting=false, stopping=false, browser, page, rawPage, x11, timer;
 const validAccount = v => typeof v==='string' && /^[0-9]{5,20}$/.test(v);
 const validJob = job => job && validAccount(job.affiliate_id) && job.affiliate_id===accountId
     && typeof job.product_url==='string' && /^https:\/\/shopee\.vn\/product\/[0-9]+\/[0-9]+$/.test(job.product_url) && job.product_url.trim()===job.product_url
@@ -65,9 +65,17 @@ async function ensureBrowser() {
         args:['--disable-gpu','--disable-dev-shm-usage','--window-size=1100,800','--window-position=0,0','--kiosk','--no-first-run'],
         timeout:25000,
     });
-    browser.once('disconnected',()=>{browser=undefined;page=undefined;if(!stopping&&status!=='display_required')status='connecting';});
-    const raw=(await browser.pages())[0]||await browser.newPage();
+    browser.once('disconnected',()=>{browser=undefined;page=undefined;rawPage=undefined;if(!stopping&&status!=='display_required')status='connecting';});
+    const pages=await browser.pages();
+    const raw=pages.find(p=>{try{return new URL(p.url()).origin==='https://affiliate.shopee.vn';}catch{return false;}})
+        ||pages.find(p=>/^https?:/.test(p.url()))||pages[0]||await browser.newPage();
+    for(const extra of pages){if(extra!==raw)await extra.close().catch(()=>{});}
+    rawPage=raw;
     page=adaptPage(raw);
+    browser.on('targetcreated',target=>{
+        if(target.type()!=='page')return;
+        void (async()=>{const created=await target.page().catch(()=>null);if(created&&created!==rawPage)await created.close().catch(()=>{});})();
+    });
     await page.goto(ACCOUNT,{waitUntil:'domcontentloaded',timeout:12000}).catch(()=>{});
 }
 async function checkLogin() {
