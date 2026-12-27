@@ -15,6 +15,8 @@ class AddLiveTagClient
 
     public const SHORTLINK_COOLDOWN_CACHE_KEY = 'addlivetag.shortlink_cooldown_until';
 
+    public const CONVERSION_COOLDOWN_CACHE_KEY = 'addlivetag.conversion_cooldown_until';
+
     public function dataBaseUrl(?AppSetting $settings = null): string
     {
         return ($settings ?? AppSetting::current())->effectiveAddLiveTagDataBaseUrl();
@@ -35,6 +37,13 @@ class AddLiveTagClient
     public function shortlinkCooldownRemainingSeconds(): int
     {
         $until = (int) Cache::get(self::SHORTLINK_COOLDOWN_CACHE_KEY, 0);
+
+        return max(0, $until - time());
+    }
+
+    public function conversionCooldownRemainingSeconds(): int
+    {
+        $until = (int) Cache::get(self::CONVERSION_COOLDOWN_CACHE_KEY, 0);
 
         return max(0, $until - time());
     }
@@ -844,6 +853,7 @@ class AddLiveTagClient
 
     /**
      * Fetches Shopee affiliate conversions (`addlivetag.com/api/v1/conversions.php`).
+     * Always uses ONLY the primary AddLiveTag API key (never rotates across extra keys).
      *
      * @param  array<string, mixed>  $params
      * @return array{
@@ -852,6 +862,7 @@ class AddLiveTagClient
      *   summary: array<string, mixed>,
      *   data: array<int, array<string, mixed>>,
      *   error: ?string,
+     *   error_code: ?string,
      *   http_status: ?int
      * }
      */
@@ -860,12 +871,33 @@ class AddLiveTagClient
         $settings ??= AppSetting::current();
         $apiKey = $settings->effectiveShopeeDataApiKey();
         if ($apiKey === '') {
-            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Chưa cấu hình AddLiveTag API Key chính.', 'http_status' => null];
+            return [
+                'ok' => false,
+                'meta' => [],
+                'summary' => [],
+                'data' => [],
+                'error' => 'Chưa cấu hình AddLiveTag API Key chính.',
+                'error_code' => 'unconfigured',
+                'http_status' => null,
+            ];
         }
 
+        if ($this->conversionCooldownRemainingSeconds() > 0) {
+            return [
+                'ok' => false,
+                'meta' => [],
+                'summary' => [],
+                'data' => [],
+                'error' => 'Conversion API đang tạm giãn nhịp do giới hạn 429. Vui lòng thử lại sau.',
+                'error_code' => 'rate_limited',
+                'http_status' => 429,
+            ];
+        }
+
+        $rawType = (string) ($params['type'] ?? 'items');
         $query = [
             'source' => 'shopee',
-            'type' => in_array($params['type'] ?? 'items', ['items', 'orders', 'clicks'], true) ? (string) $params['type'] : 'items',
+            'type' => in_array($rawType, ['items', 'orders', 'clicks'], true) ? $rawType : 'items',
             'page' => max(1, (int) ($params['page'] ?? 1)),
             'page_size' => max(1, min(200, (int) ($params['page_size'] ?? 200))),
         ];
@@ -876,23 +908,66 @@ class AddLiveTagClient
             }
         }
 
-        $endpoint = $this->apiBaseUrl().'/conversions.php';
+        $endpoint = $this->apiBaseUrl($settings).'/conversions.php';
 
         try {
             $response = $this->httpClient($apiKey, timeout: 15)->get($endpoint, $query);
         } catch (Throwable $e) {
-            return ['ok' => false, 'meta' => [], 'summary' => [], 'data' => [], 'error' => 'Không kết nối được Conversion API: '.$e->getMessage(), 'http_status' => null];
+            return [
+                'ok' => false,
+                'meta' => [],
+                'summary' => [],
+                'data' => [],
+                'error' => 'Không kết nối được Conversion API: '.$e->getMessage(),
+                'error_code' => 'network_error',
+                'http_status' => null,
+            ];
         }
 
         $status = $response->status();
+        if ($status === 429) {
+            $retryAfter = max(15, min(300, $this->retryAfterSeconds($response)));
+            Cache::put(self::CONVERSION_COOLDOWN_CACHE_KEY, time() + $retryAfter, $retryAfter + 5);
+        }
+
         $json = $response->json();
 
         if ($response->failed() || ! is_array($json) || empty($json['ok'])) {
-            $msg = is_array($json) ? (string) ($json['message'] ?? $json['error'] ?? '') : '';
-            $fallback = match ($status) {
-                401, 403 => 'API Key không hợp lệ hoặc không có quyền đọc đơn hàng (HTTP '.$status.').',
-                429 => 'Đã vượt giới hạn 60 request/phút của Conversion API (HTTP 429).',
-                default => "Conversion API trả về lỗi HTTP {$status}.",
+            $rawError = is_array($json) ? trim((string) ($json['error'] ?? '')) : '';
+            $rawMsg = is_array($json) ? trim((string) ($json['message'] ?? '')) : '';
+            $rawCode = is_array($json) ? trim((string) ($json['code'] ?? '')) : '';
+            $haystack = strtolower(trim($rawError.' '.$rawCode.' '.$rawMsg));
+
+            [$errorCode, $friendly] = match (true) {
+                $rawError === 'cookie_expired'
+                    || str_contains($haystack, 'cookie_expired')
+                    || (str_contains($haystack, 'cookie') && (str_contains($haystack, 'expir') || str_contains($haystack, 'het han') || str_contains($haystack, 'hết hạn'))) => [
+                        'cookie_expired',
+                        'Cookie affiliate trên addlivetag.com đã hết hạn, vui lòng cập nhật cookie mới.',
+                    ],
+                $rawError === 'no_cookie_account'
+                    || str_contains($haystack, 'no_cookie_account')
+                    || str_contains($haystack, 'no cookie account') => [
+                        'no_cookie_account',
+                        'Chưa có tài khoản còn cookie trên addlivetag.com (hoặc sai Aff ID).',
+                    ],
+                $status === 429
+                    || $rawError === 'rate_limited'
+                    || str_contains($haystack, 'rate_limit')
+                    || str_contains($haystack, 'too many request') => [
+                        'rate_limited',
+                        'Đã vượt giới hạn 60 request/phút của Conversion API (HTTP 429).',
+                    ],
+                $status === 401
+                    || $status === 403
+                    || in_array(strtolower($rawError), ['invalid_api_key', 'unauthorized', 'forbidden'], true) => [
+                        'auth_failed',
+                        $rawMsg !== '' ? $rawMsg : 'API Key không hợp lệ hoặc không có quyền đọc đơn hàng (HTTP '.$status.').',
+                    ],
+                default => [
+                    'api_error',
+                    $rawMsg !== '' ? $rawMsg : ($rawError !== '' ? $rawError : "Conversion API trả về lỗi HTTP {$status}."),
+                ],
             };
 
             return [
@@ -900,7 +975,8 @@ class AddLiveTagClient
                 'meta' => [],
                 'summary' => [],
                 'data' => [],
-                'error' => $msg !== '' ? $msg : $fallback,
+                'error' => $friendly,
+                'error_code' => $errorCode,
                 'http_status' => $status,
             ];
         }
@@ -911,6 +987,7 @@ class AddLiveTagClient
             'summary' => is_array($json['summary'] ?? null) ? $json['summary'] : [],
             'data' => is_array($json['data'] ?? null) ? $json['data'] : [],
             'error' => null,
+            'error_code' => null,
             'http_status' => $status,
         ];
     }

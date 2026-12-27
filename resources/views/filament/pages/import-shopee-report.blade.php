@@ -1,13 +1,25 @@
 @php
     $columnLabels = [
+        'source' => 'Nguồn dữ liệu',
         'order_id' => 'Mã đơn hàng',
         'item_id' => 'Mã sản phẩm',
         'model_id' => 'Mã phân loại',
         'item_name' => 'Tên sản phẩm',
+        'quantity' => 'Số lượng',
         'shopee_status' => 'Trạng thái Shopee',
+        'item_status' => 'Trạng thái sản phẩm',
+        'fraud_status' => 'Trạng thái gian lận',
+        'invalid_reason' => 'Lý do không hợp lệ',
+        'buyer_type' => 'Loại người mua',
         'order_amount' => 'Giá trị đơn',
+        'gross_commission' => 'Hoa hồng gộp',
+        'mcn_fee' => 'Phí MCN',
         'net_commission' => 'Hoa hồng ròng',
+        'net_commission_vnd' => 'Hoa hồng ròng',
+        'clicked_at' => 'Thời điểm click',
         'ordered_at' => 'Thời điểm đặt',
+        'completed_at' => 'Thời điểm hoàn thành',
+        'sub_id' => 'Sub ID',
         'sub1' => 'Sub ID 1',
         'sub2' => 'Sub ID 2',
         'sub3' => 'Sub ID 3',
@@ -21,6 +33,122 @@
 @endphp
 <x-filament-panels::page>
     <div class="shopee-admin-import">
+        @if (! empty($syncTelemetry))
+            <section class="admin-sync-telemetry" aria-label="Trạng thái đồng bộ đơn hàng tự động">
+                <div class="admin-sync-telemetry__header">
+                    <div class="admin-sync-telemetry__title-group">
+                        <h2 class="admin-sync-telemetry__title">Đồng bộ đơn hàng Shopee tự động</h2>
+                        <span class="admin-sync-pill admin-sync-pill--{{ $syncTelemetry['status_tone'] }}">
+                            {{ $syncTelemetry['status_label'] }}
+                        </span>
+                    </div>
+                    <x-filament::button
+                        tag="a"
+                        :href="$syncTelemetry['settings_url']"
+                        :spa-mode="true"
+                        color="gray"
+                        size="xs"
+                        outlined
+                        icon="heroicon-o-cog-6-tooth"
+                    >
+                        Điều chỉnh chu kỳ
+                    </x-filament::button>
+                </div>
+
+                <div class="admin-sync-telemetry__grid">
+                    <div class="admin-sync-telemetry__cell">
+                        <span class="admin-sync-telemetry__label">Chu kỳ định kỳ</span>
+                        <strong class="admin-sync-telemetry__value">{{ $syncTelemetry['interval_label'] }}</strong>
+                        <small class="admin-sync-telemetry__sub">
+                            Quét {{ $syncTelemetry['lookback_days'] }} ngày · Đối soát sâu {{ $syncTelemetry['reconcile_days'] }} ngày (03:45 VN)
+                        </small>
+                    </div>
+                    <div class="admin-sync-telemetry__cell">
+                        <span class="admin-sync-telemetry__label">Nguồn API</span>
+                        <strong class="admin-sync-telemetry__value">{{ $syncTelemetry['provider_label'] }}</strong>
+                        <small class="admin-sync-telemetry__sub">
+                            {{ $syncTelemetry['can_auto_sync'] ? 'Khóa API đã sẵn sàng' : 'Chưa đủ khóa API cho nguồn đã chọn' }}
+                        </small>
+                    </div>
+                    <div class="admin-sync-telemetry__cell">
+                        <span class="admin-sync-telemetry__label">Đồng bộ gần nhất</span>
+                        <strong class="admin-sync-telemetry__value">{{ $syncTelemetry['last_run_at'] ?? 'Chưa chạy' }}</strong>
+                        <small class="admin-sync-telemetry__sub">
+                            @if ($syncTelemetry['last_status'] !== null)
+                                Nguồn: {{ $syncTelemetry['last_source_label'] }}
+                            @else
+                                Lịch nền chạy theo cron <code>{{ $syncTelemetry['cron'] }}</code>
+                            @endif
+                        </small>
+                    </div>
+                    <div class="admin-sync-telemetry__cell">
+                        <span class="admin-sync-telemetry__label">Kết quả gần nhất</span>
+                        <div class="admin-sync-telemetry__status-line">
+                            <span class="admin-sync-pill admin-sync-pill--{{ $syncTelemetry['last_status_tone'] }}">
+                                {{ $syncTelemetry['last_status_label'] }}
+                            </span>
+                        </div>
+                        <small class="admin-sync-telemetry__sub">
+                            @if ($syncTelemetry['last_status'] === 'ok')
+                                Tổng {{ number_format((int) ($syncTelemetry['last_summary']['total_rows'] ?? 0)) }} ·
+                                Mới {{ number_format((int) ($syncTelemetry['last_summary']['inserted_rows'] ?? 0)) }} ·
+                                Cập nhật {{ number_format((int) ($syncTelemetry['last_summary']['updated_rows'] ?? 0)) }}
+                            @elseif ($syncTelemetry['last_status'] === 'empty')
+                                0 đơn mới trong cửa sổ quét
+                            @elseif ($syncTelemetry['last_status'] === 'error')
+                                {{ $syncTelemetry['last_error_code'] ? 'Mã lỗi: '.$syncTelemetry['last_error_code'] : 'Cần kiểm tra cấu hình API' }}
+                            @else
+                                Chưa ghi nhận lượt đồng bộ nào
+                            @endif
+                        </small>
+                    </div>
+                </div>
+
+                @if ($syncTelemetry['last_status'] === 'error' && filled($syncTelemetry['last_error']))
+                    <div class="admin-sync-telemetry__error" role="alert">
+                        <strong>
+                            Lỗi đồng bộ gần nhất{{ filled($syncTelemetry['last_error_code']) ? ' ('.$syncTelemetry['last_error_code'].')' : '' }}:
+                        </strong>
+                        <span>{{ $syncTelemetry['last_error'] }}</span>
+                    </div>
+                @endif
+
+                @if (! empty($syncTelemetry['recent_runs']))
+                    <details class="admin-sync-telemetry__runs">
+                        <summary>Lịch sử {{ count($syncTelemetry['recent_runs']) }} lượt đồng bộ gần nhất</summary>
+                        <div class="admin-sync-telemetry__table-wrap">
+                            <table class="admin-sync-telemetry__table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Thời điểm (VN)</th>
+                                        <th scope="col">Nguồn</th>
+                                        <th scope="col">Trạng thái</th>
+                                        <th scope="col">Khoảng ngày</th>
+                                        <th scope="col">Kết quả</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($syncTelemetry['recent_runs'] as $run)
+                                        <tr>
+                                            <td>{{ $run['run_at'] }}</td>
+                                            <td>{{ $run['source_label'] }}</td>
+                                            <td>
+                                                <span class="admin-sync-pill admin-sync-pill--{{ $run['status_tone'] }}">
+                                                    {{ $run['status_label'] }}
+                                                </span>
+                                            </td>
+                                            <td>{{ $run['range'] }}</td>
+                                            <td>{{ $run['detail'] }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                @endif
+            </section>
+        @endif
+
         @if ($lastBatchSummary)
             <div class="shopee-admin-import__batch-summary" role="status" aria-live="polite">
                 <div class="shopee-admin-import__batch-header">
@@ -142,11 +270,11 @@
                     </form>
                 @else
                     <x-filament::section
-                        heading="Đồng bộ đơn hàng tự động từ AddLiveTag API"
-                        description="Lấy trực tiếp đơn hàng affiliate Shopee đã trừ phí MCN bằng API Key đã lưu trong Cài đặt. Bạn cũng có thể hẹn lịch tự động chạy lệnh đồng bộ trên máy chủ."
+                        heading="Đồng bộ đơn hàng thủ công từ API Shopee"
+                        description="Chạy kéo đơn ngay theo khoảng ngày tùy chọn qua AddLiveTag Conversion API hoặc Shopee Affiliate Open API (tự động trừ phí MCN). Dữ liệu luôn xem trước (Dry-run) trước khi ghi vào sổ cái ví."
                     >
                         @if ($lastApiSyncAt)
-                            <p class="alt-muted-note">Lần đồng bộ gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
+                            <p class="alt-muted-note">Lần đồng bộ thành công gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
                         @endif
 
                         @if (! $addLiveTagConfigured)
@@ -154,8 +282,8 @@
                                 <div class="admin-empty-state__icon" aria-hidden="true">
                                     <x-filament::icon icon="heroicon-o-key" class="h-6 w-6" />
                                 </div>
-                                <div class="admin-empty-state__title">Chưa cấu hình AddLiveTag API Key chính</div>
-                                <p class="admin-empty-state__desc">Vào Cài đặt hệ thống để thêm khóa API trước khi đồng bộ đơn hàng tự động từ AddLiveTag.</p>
+                                <div class="admin-empty-state__title">Chưa cấu hình khóa API đồng bộ đơn Shopee</div>
+                                <p class="admin-empty-state__desc">Vào Cài đặt hệ thống để thêm AddLiveTag API Key chính hoặc Shopee Open API App ID & Secret trước khi đồng bộ đơn hàng.</p>
                                 <div class="admin-empty-state__actions">
                                     <x-filament::button tag="a" :href="\App\Filament\Pages\ManageSettings::getUrl(['section' => 'shopee'])" :spa-mode="true" color="primary" size="sm">
                                         Cấu hình API Shopee
@@ -183,10 +311,12 @@
                                         <span>Trạng thái đơn</span>
                                         <select wire:model="syncStatus" class="alt-input">
                                             <option value="all">Tất cả trạng thái</option>
-                                            <option value="pending">Đang xử lý</option>
+                                            <option value="unpaid">Chưa thanh toán</option>
+                                            <option value="pending">Đang xử lý / Chờ xác nhận</option>
                                             <option value="paid">Đã thanh toán</option>
                                             <option value="completed">Hoàn thành</option>
                                             <option value="cancelled">Đã hủy</option>
+                                            <option value="invalid">Không hợp lệ</option>
                                         </select>
                                     </label>
                                     <label class="alt-field">
@@ -494,7 +624,7 @@
                                                         @endif
                                                     </td>
                                                     <td>{{ $item['user_label'] ?? '-' }}</td>
-                                                    <td>{{ $item['shopee_status'] ?? '-' }}</td>
+                                                    <td>{{ filled($item['shopee_status'] ?? null) ? \App\Models\CashbackOrder::labelForShopeeStatus((string) $item['shopee_status']) : '-' }}</td>
                                                     <td class="num">{{ number_format((int) ($item['net_commission_vnd'] ?? 0), 0, ',', '.') }}đ</td>
                                                     <td class="num">{{ (int) ($item['cashback_rate_percent'] ?? 0) }}%</td>
                                                     <td class="num">

@@ -121,6 +121,32 @@ class AppSetting extends Model
      */
     public const DEFAULT_CHECKIN_STREAK_REWARDS = [100, 150, 200, 250, 300, 400, 1000];
 
+    public const DEFAULT_ORDER_SYNC_INTERVAL_MINUTES = 360;
+
+    /**
+     * @var array<int, string>
+     */
+    public const ORDER_SYNC_INTERVAL_OPTIONS = [
+        5 => '5 phút (Gần thời gian thực)',
+        15 => '15 phút',
+        30 => '30 phút',
+        60 => '1 giờ',
+        120 => '2 giờ',
+        180 => '3 giờ',
+        360 => '6 giờ (Mặc định)',
+        720 => '12 giờ',
+        1440 => '24 giờ (1 lần/ngày)',
+    ];
+
+    /**
+     * @var array<string, string>
+     */
+    public const ORDER_SYNC_PROVIDER_OPTIONS = [
+        'auto' => 'Tự động (Ưu tiên AddLiveTag, dự phòng Shopee Open API)',
+        'addlivetag' => 'AddLiveTag Conversion API',
+        'shopee_open_api' => 'Shopee Affiliate Open API (GraphQL)',
+    ];
+
     /**
      * @var array<string, list<string>>
      */
@@ -193,6 +219,11 @@ class AppSetting extends Model
             'shopee_open_api_cache_ttl_seconds',
             'shopee_offers_cache_ttl_seconds',
             'shopee_probe_item_id',
+            'shopee_order_sync_enabled',
+            'shopee_order_sync_interval_minutes',
+            'shopee_order_sync_provider',
+            'shopee_order_sync_lookback_days',
+            'shopee_order_sync_reconcile_days',
         ],
         'telegram' => [
             'telegram_bot_username',
@@ -389,7 +420,6 @@ class AppSetting extends Model
     private bool $skipAddLiveTagOverrideSync = false;
 
     protected $hidden = [
-        'shopee_browser_worker_token',
         'seo_openrouter_key',
         'telegram_bot_token',
         'telegram_webhook_secret',
@@ -398,6 +428,7 @@ class AppSetting extends Model
         'shopee_data_api_key',
         'shopee_data_api_extra_keys',
         'accesstrade_api_token',
+        'shopee_browser_worker_token',
     ];
 
     protected function casts(): array
@@ -411,11 +442,11 @@ class AppSetting extends Model
             'shopee_data_api_key' => 'encrypted',
             'shopee_data_api_extra_keys' => 'encrypted:array',
             'accesstrade_api_token' => 'encrypted',
+            'shopee_browser_worker_token' => 'encrypted',
             'addlivetag_vouchers_enabled' => 'boolean',
             'shopee_data_api_base_rate' => 'float',
             'shopee_data_api_cap_vnd' => 'integer',
             'shopee_shortlink_enabled' => 'boolean',
-            'shopee_browser_worker_token' => 'encrypted',
             'default_cashback_rate' => 'integer',
             'auto_unlock_completed' => 'boolean',
             'first_withdrawal_min_vnd' => 'integer',
@@ -773,6 +804,11 @@ class AppSetting extends Model
                 'shopee_open_api_cache_ttl_seconds' => $this->effectiveShopeeOpenApiCacheTtlSeconds(),
                 'shopee_offers_cache_ttl_seconds' => $this->effectiveShopeeOffersCacheTtlSeconds(),
                 'shopee_probe_item_id' => $this->effectiveShopeeProbeItemId(),
+                'shopee_order_sync_enabled' => $this->isShopeeOrderSyncEnabled(),
+                'shopee_order_sync_interval_minutes' => $this->effectiveShopeeOrderSyncIntervalMinutes(),
+                'shopee_order_sync_provider' => $this->effectiveShopeeOrderSyncProvider(),
+                'shopee_order_sync_lookback_days' => $this->effectiveShopeeOrderSyncLookbackDays(),
+                'shopee_order_sync_reconcile_days' => $this->effectiveShopeeOrderSyncReconcileDays(),
                 'telegram_link_token_ttl_minutes' => $this->effectiveTelegramLinkTokenTtlMinutes(),
                 'telegram_notify_admin_withdrawal' => $this->shouldTelegramNotifyAdminWithdrawal(),
                 'telegram_notify_user_unlock' => $this->shouldTelegramNotifyUserUnlock(),
@@ -1422,6 +1458,184 @@ class AppSetting extends Model
         $digits = preg_replace('/\D+/', '', (string) ($this->extra('shopee_probe_item_id') ?? '')) ?? '';
 
         return $digits !== '' ? substr($digits, 0, 32) : self::DEFAULT_PROBE_ITEM_ID;
+    }
+
+    public function isShopeeOrderSyncEnabled(): bool
+    {
+        return (bool) $this->extra('shopee_order_sync_enabled', (bool) config('shopee.order_sync.enabled', true));
+    }
+
+    public function effectiveShopeeOrderSyncIntervalMinutes(): int
+    {
+        $raw = $this->extra(
+            'shopee_order_sync_interval_minutes',
+            config('shopee.order_sync.interval_minutes', self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES),
+        );
+        $minutes = is_numeric($raw) ? (int) $raw : self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES;
+
+        return array_key_exists($minutes, self::ORDER_SYNC_INTERVAL_OPTIONS)
+            ? $minutes
+            : self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES;
+    }
+
+    public function effectiveShopeeOrderSyncProvider(): string
+    {
+        $provider = trim((string) ($this->extra(
+            'shopee_order_sync_provider',
+            config('shopee.order_sync.provider', 'auto'),
+        ) ?? 'auto'));
+
+        return array_key_exists($provider, self::ORDER_SYNC_PROVIDER_OPTIONS) ? $provider : 'auto';
+    }
+
+    public function effectiveShopeeOrderSyncLookbackDays(): int
+    {
+        return $this->extraInt('shopee_order_sync_lookback_days', (int) config('shopee.order_sync.lookback_days', 7), 1, 90);
+    }
+
+    public function effectiveShopeeOrderSyncReconcileDays(): int
+    {
+        return $this->extraInt('shopee_order_sync_reconcile_days', (int) config('shopee.order_sync.reconcile_days', 30), 7, 90);
+    }
+
+    public function shopeeOrderSyncCronExpression(): string
+    {
+        return match ($this->effectiveShopeeOrderSyncIntervalMinutes()) {
+            5 => '*/5 * * * *',
+            15 => '*/15 * * * *',
+            30 => '*/30 * * * *',
+            60 => '0 * * * *',
+            120 => '0 */2 * * *',
+            180 => '0 */3 * * *',
+            360 => '0 */6 * * *',
+            720 => '0 */12 * * *',
+            1440 => '0 0 * * *',
+            default => '0 */6 * * *',
+        };
+    }
+
+    public function shopeeOrderSyncIntervalLabel(): string
+    {
+        return self::ORDER_SYNC_INTERVAL_OPTIONS[$this->effectiveShopeeOrderSyncIntervalMinutes()]
+            ?? self::ORDER_SYNC_INTERVAL_OPTIONS[self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES];
+    }
+
+    public function shopeeOrderSyncProviderLabel(?string $provider = null): string
+    {
+        $key = $provider ?? $this->effectiveShopeeOrderSyncProvider();
+
+        return self::ORDER_SYNC_PROVIDER_OPTIONS[$key] ?? self::ORDER_SYNC_PROVIDER_OPTIONS['auto'];
+    }
+
+    public function canAutoSyncShopeeOrders(?string $providerOverride = null): bool
+    {
+        $provider = $providerOverride ?? $this->effectiveShopeeOrderSyncProvider();
+        $hasAddLiveTag = $this->effectiveShopeeDataApiKey() !== '';
+        $hasOpenApi = $this->isShopeeOpenApiConfigured();
+
+        return match ($provider) {
+            'addlivetag' => $hasAddLiveTag,
+            'shopee_open_api' => $hasOpenApi,
+            default => $hasAddLiveTag || $hasOpenApi,
+        };
+    }
+
+    public function shouldRunScheduledOrderSync(): bool
+    {
+        return $this->isShopeeOrderSyncEnabled() && $this->canAutoSyncShopeeOrders();
+    }
+
+    /**
+     * Records runtime telemetry for an order sync run under internal extra_settings keys
+     * outside SECTION_FIELD_MAP so settings form saves and resets never wipe telemetry.
+     *
+     * @param  array<string, mixed>  $summary
+     */
+    public function recordOrderSyncTelemetry(
+        string $status,
+        string $source,
+        ?string $error = null,
+        ?string $errorCode = null,
+        array $summary = [],
+        bool $markReconciled = false,
+    ): self {
+        $safeStatus = in_array($status, ['ok', 'empty', 'error'], true) ? $status : 'error';
+        $now = now();
+        $runAt = $now->toIso8601String();
+        $cleanError = $error !== null && trim($error) !== '' ? mb_substr(trim($error), 0, 500) : null;
+        $cleanErrorCode = $errorCode !== null && trim($errorCode) !== '' ? mb_substr(trim($errorCode), 0, 64) : null;
+
+        $fresh = static::current(fresh: true);
+        $extra = $fresh->extraSettings();
+
+        $runEntry = [
+            'run_at' => $runAt,
+            'status' => $safeStatus,
+            'source' => $source,
+            'error' => $cleanError,
+            'error_code' => $cleanErrorCode,
+            'summary' => $summary,
+        ];
+
+        $recent = is_array($extra['_order_sync_recent_runs'] ?? null)
+            ? array_values(array_filter($extra['_order_sync_recent_runs'], 'is_array'))
+            : [];
+        array_unshift($recent, $runEntry);
+        $recent = array_slice($recent, 0, 10);
+
+        $extra['_order_sync_last_run_at'] = $runAt;
+        $extra['_order_sync_last_status'] = $safeStatus;
+        $extra['_order_sync_last_source'] = $source;
+        $extra['_order_sync_last_error'] = $cleanError;
+        $extra['_order_sync_last_error_code'] = $cleanErrorCode;
+        $extra['_order_sync_last_summary'] = $summary;
+        $extra['_order_sync_recent_runs'] = $recent;
+
+        $updates = [
+            'extra_settings' => $extra,
+        ];
+
+        if ($markReconciled) {
+            $updates['last_reconciled_at'] = $now;
+            $updates['addlivetag_last_conversion_sync_at'] = $now;
+        }
+
+        $fresh->forceFill($updates)->save();
+
+        return $fresh->fresh() ?? $fresh;
+    }
+
+    /**
+     * @return array{
+     *   last_run_at: ?string,
+     *   last_status: ?string,
+     *   last_source: ?string,
+     *   last_error: ?string,
+     *   last_error_code: ?string,
+     *   last_summary: array<string, mixed>,
+     *   recent_runs: list<array<string, mixed>>,
+     *   last_reconciled_at: ?string,
+     *   last_conversion_sync_at: ?string
+     * }
+     */
+    public function orderSyncTelemetry(): array
+    {
+        $extra = $this->extraSettings();
+        $recent = is_array($extra['_order_sync_recent_runs'] ?? null)
+            ? array_values(array_filter($extra['_order_sync_recent_runs'], 'is_array'))
+            : [];
+
+        return [
+            'last_run_at' => is_string($extra['_order_sync_last_run_at'] ?? null) ? $extra['_order_sync_last_run_at'] : null,
+            'last_status' => is_string($extra['_order_sync_last_status'] ?? null) ? $extra['_order_sync_last_status'] : null,
+            'last_source' => is_string($extra['_order_sync_last_source'] ?? null) ? $extra['_order_sync_last_source'] : null,
+            'last_error' => is_string($extra['_order_sync_last_error'] ?? null) ? $extra['_order_sync_last_error'] : null,
+            'last_error_code' => is_string($extra['_order_sync_last_error_code'] ?? null) ? $extra['_order_sync_last_error_code'] : null,
+            'last_summary' => is_array($extra['_order_sync_last_summary'] ?? null) ? $extra['_order_sync_last_summary'] : [],
+            'recent_runs' => array_slice($recent, 0, 10),
+            'last_reconciled_at' => $this->last_reconciled_at?->toIso8601String(),
+            'last_conversion_sync_at' => $this->addlivetag_last_conversion_sync_at?->toIso8601String(),
+        ];
     }
 
     // -------------------------------------------------------------------------
@@ -2153,6 +2367,14 @@ class AppSetting extends Model
             'shopee_max_redirect_hops' => max(1, min(15, (int) ($raw ?? 8))),
             'shopee_open_api_cache_ttl_seconds' => max(60, min(86400, (int) ($raw ?? 1800))),
             'shopee_offers_cache_ttl_seconds' => max(60, min(86400, (int) ($raw ?? 900))),
+            'shopee_order_sync_interval_minutes' => array_key_exists((int) ($raw ?? self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES), self::ORDER_SYNC_INTERVAL_OPTIONS)
+                ? (int) ($raw ?? self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES)
+                : self::DEFAULT_ORDER_SYNC_INTERVAL_MINUTES,
+            'shopee_order_sync_provider' => array_key_exists(trim((string) ($raw ?? 'auto')), self::ORDER_SYNC_PROVIDER_OPTIONS)
+                ? trim((string) ($raw ?? 'auto'))
+                : 'auto',
+            'shopee_order_sync_lookback_days' => max(1, min(90, (int) ($raw ?? 7))),
+            'shopee_order_sync_reconcile_days' => max(7, min(90, (int) ($raw ?? 30))),
             'telegram_link_token_ttl_minutes' => max(5, min(120, (int) ($raw ?? 10))),
             'voucher_fresh_minutes' => max(5, min(1440, (int) ($raw ?? 30))),
             'voucher_retention_hours' => max(1, min(168, (int) ($raw ?? 24))),
@@ -2198,6 +2420,7 @@ class AppSetting extends Model
             'checkin_day7_boost_percent' => max(0, min(25, (int) ($raw ?? 8))),
             'auto_unlock_completed',
             'shopee_shortlink_enabled',
+            'shopee_order_sync_enabled',
             'addlivetag_vouchers_enabled',
             'profile_reauth_required',
             'google_step_up_enabled',

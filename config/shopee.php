@@ -27,6 +27,15 @@ return [
     'resolve_timeout_seconds' => 8,
     'max_redirect_hops' => 8,
 
+    // Cấu hình mặc định cho đồng bộ đơn hàng Shopee tự động (ưu tiên cấu hình trong Filament Admin).
+    'order_sync' => [
+        'enabled' => (bool) env('SHOPEE_ORDER_SYNC_ENABLED', true),
+        'interval_minutes' => (int) env('SHOPEE_ORDER_SYNC_INTERVAL_MINUTES', 360),
+        'provider' => (string) env('SHOPEE_ORDER_SYNC_PROVIDER', 'auto'),
+        'lookback_days' => (int) env('SHOPEE_ORDER_SYNC_LOOKBACK_DAYS', 7),
+        'reconcile_days' => (int) env('SHOPEE_ORDER_SYNC_RECONCILE_DAYS', 30),
+    ],
+
     // Domain an_redir chuẩn 2026 theo quốc gia.
     'countries' => [
         'vn' => ['storefront' => 'shopee.vn', 'redir' => 'https://s.shopee.vn/an_redir', 'label' => 'Việt Nam'],

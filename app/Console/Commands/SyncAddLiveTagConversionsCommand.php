@@ -2,24 +2,51 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AppSetting;
 use App\Services\AddLiveTagConversionSyncService;
 use App\Services\AdminNotificationService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Route;
 
 class SyncAddLiveTagConversionsCommand extends Command
 {
     protected $signature = 'addlivetag:sync-conversions
-        {--days=7 : Số ngày gần nhất cần đồng bộ (bỏ qua nếu truyền --from)}
+        {--days= : Số ngày gần nhất cần đồng bộ (bỏ qua nếu truyền --from; mặc định lấy từ Cài đặt hệ thống)}
         {--from= : Ngày bắt đầu YYYY-MM-DD (giờ VN)}
         {--to= : Ngày kết thúc YYYY-MM-DD (giờ VN)}
-        {--status= : Lọc trạng thái (pending|paid|completed|cancelled|unpaid)}
+        {--status= : Lọc trạng thái (unpaid|pending|paid|completed|cancelled|invalid)}
+        {--provider= : Nguồn đồng bộ (auto|addlivetag|shopee_open_api)}
+        {--deep : Dùng cửa sổ đối soát sâu (reconcile_days) từ Cài đặt hệ thống}
+        {--scheduled : Chạy theo lịch tự động (tôn trọng công tắc bật/tắt và cấu hình API)}
         {--dry-run : Chỉ xem trước đối soát, không ghi vào cơ sở dữ liệu}';
 
-    protected $description = 'Đồng bộ đơn hàng affiliate Shopee từ AddLiveTag Conversion API vào hệ thống hoàn tiền';
+    /**
+     * @var array<int, string>
+     */
+    protected $aliases = ['shopee:sync-orders'];
+
+    protected $description = 'Đồng bộ đơn hàng affiliate Shopee từ AddLiveTag API hoặc Shopee Open API vào hệ thống hoàn tiền';
 
     public function handle(AddLiveTagConversionSyncService $syncService): int
     {
-        $days = max(1, min(90, (int) $this->option('days')));
+        $settings = AppSetting::current(fresh: true);
+        $providerOpt = trim((string) ($this->option('provider') ?? ''));
+
+        if ($this->option('scheduled') && ! $settings->shouldRunScheduledOrderSync()) {
+            $this->info('Tự động đồng bộ đơn hàng Shopee đang tắt hoặc chưa cấu hình API. Bỏ qua lượt chạy.');
+
+            return self::SUCCESS;
+        }
+
+        $rawDays = $this->option('days');
+        if ($rawDays !== null && trim((string) $rawDays) !== '') {
+            $days = max(1, min(90, (int) $rawDays));
+        } elseif ($this->option('deep')) {
+            $days = $settings->effectiveShopeeOrderSyncReconcileDays();
+        } else {
+            $days = $settings->effectiveShopeeOrderSyncLookbackDays();
+        }
+
         $from = trim((string) ($this->option('from') ?: now('Asia/Ho_Chi_Minh')->subDays($days)->format('Y-m-d')));
         $to = trim((string) ($this->option('to') ?: now('Asia/Ho_Chi_Minh')->format('Y-m-d')));
         $status = trim((string) ($this->option('status') ?? ''));
@@ -28,10 +55,11 @@ class SyncAddLiveTagConversionsCommand extends Command
             'from' => $from,
             'to' => $to,
             ...($status !== '' ? ['status' => $status] : []),
+            ...($providerOpt !== '' ? ['provider' => $providerOpt] : []),
         ];
 
         if ($this->option('dry-run')) {
-            $res = $syncService->dryRun($filters);
+            $res = $syncService->dryRun($filters, $settings);
             if (! $res['ok'] || ! is_array($res['preview'])) {
                 $this->error($res['error'] ?? 'Đồng bộ thử thất bại.');
 
@@ -39,26 +67,41 @@ class SyncAddLiveTagConversionsCommand extends Command
             }
 
             $p = $res['preview'];
-            $this->info("Dry-run AddLiveTag ({$from} → {$to}): Tổng {$p['total_rows']} dòng · Mới {$p['inserted_rows']} · Cập nhật {$p['updated_rows']} · Hủy {$p['cancelled_rows']} · Clawback {$p['clawback_rows']} · Delta ".number_format((int) $p['total_delta_vnd'], 0, ',', '.').'đ');
+            $this->info("Dry-run {$res['provider']} ({$from} → {$to}): Tổng {$p['total_rows']} dòng · Mới {$p['inserted_rows']} · Cập nhật {$p['updated_rows']} · Hủy {$p['cancelled_rows']} · Clawback {$p['clawback_rows']} · Delta ".number_format((int) $p['total_delta_vnd'], 0, ',', '.').'đ');
 
             return self::SUCCESS;
         }
 
-        $res = $syncService->commit($filters);
+        $res = $syncService->commit($filters, null, $settings);
+
+        if ($res['ok'] && ! empty($res['empty'])) {
+            $this->info("Đồng bộ thành công ({$res['provider']}, {$from} → {$to}): Không có đơn hàng mới trong khoảng thời gian này.");
+
+            return self::SUCCESS;
+        }
+
         if (! $res['ok'] || $res['batch'] === null) {
-            $this->error($res['error'] ?? 'Đồng bộ đơn hàng thất bại.');
+            $errorCode = (string) ($res['error_code'] ?? 'api_error');
+            $errorMsg = (string) ($res['error'] ?? 'Đồng bộ đơn hàng thất bại.');
+            $this->error("[{$errorCode}] {$errorMsg}");
+
+            $url = Route::has('filament.admin.pages.import-shopee-report')
+                ? route('filament.admin.pages.import-shopee-report')
+                : null;
+
             app(AdminNotificationService::class)->send(
                 'Đồng bộ đơn hàng Shopee chưa thành công',
-                'Kiểm tra kết nối, cấu hình API và nhật ký đồng bộ.',
+                "[{$res['provider']} · {$errorCode}] {$errorMsg}",
                 'warning',
-                deduplicationKey: 'shopee-conversion-sync',
+                $url,
+                deduplicationKey: 'shopee-conversion-sync:'.$errorCode,
             );
 
             return self::FAILURE;
         }
 
         $batch = $res['batch'];
-        $this->info("Đã đồng bộ Đợt #{$batch->id} ({$from} → {$to}): Tổng {$batch->total_rows} · Mới {$batch->inserted_rows} · Cập nhật {$batch->updated_rows} · Hủy {$batch->cancelled_rows} · Clawback {$batch->clawback_rows} · Biến động ".number_format((int) $batch->total_delta_vnd, 0, ',', '.').'đ');
+        $this->info("Đã đồng bộ Đợt #{$batch->id} ({$res['provider']}, {$from} → {$to}): Tổng {$batch->total_rows} · Mới {$batch->inserted_rows} · Cập nhật {$batch->updated_rows} · Hủy {$batch->cancelled_rows} · Clawback {$batch->clawback_rows} · Biến động ".number_format((int) $batch->total_delta_vnd, 0, ',', '.').'đ');
 
         return self::SUCCESS;
     }

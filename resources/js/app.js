@@ -1408,9 +1408,89 @@ function initOrderWorkspace() {
     let request = null;
     let trigger = null;
     let supportTrigger = null;
+    let autoRefreshTimer = null;
+    let autoRefreshController = null;
+    const autoRefreshMs = Math.max(60_000, Number(root.dataset.orderAutoRefresh) || 90_000);
     function cancelDetail() {
         request?.abort();
         request = null;
+    }
+    function cancelAutoRefresh() {
+        clearTimeout(autoRefreshTimer);
+        autoRefreshTimer = null;
+        autoRefreshController?.abort();
+        autoRefreshController = null;
+    }
+    function isOrderFilterFocused() {
+        const active = document.activeElement;
+        if (!active || !root.contains(active)) return false;
+        if (root.querySelector('[data-order-filter-form]')?.contains(active)) return true;
+        return active.matches('input, select, textarea');
+    }
+    function canAutoRefreshOrders() {
+        if (!root.isConnected || pageLifecycle.signal.aborted || document.hidden) return false;
+        if (document.querySelector('dialog[open]')) return false;
+        if (ajaxControllers.has('orders') || request || pageRequest) return false;
+        if (root.querySelector('[data-ajax-feedback]')) return false;
+        if (isOrderFilterFocused()) return false;
+        return Boolean(container?.querySelector('[data-ajax-content]'));
+    }
+    function scheduleAutoRefresh() {
+        clearTimeout(autoRefreshTimer);
+        autoRefreshTimer = null;
+        if (!root.isConnected || pageLifecycle.signal.aborted || document.hidden) return;
+        autoRefreshTimer = setTimeout(() => {
+            autoRefreshTimer = null;
+            void runSilentOrderRefresh();
+        }, autoRefreshMs);
+    }
+    async function runSilentOrderRefresh() {
+        if (!canAutoRefreshOrders()) {
+            scheduleAutoRefresh();
+            return;
+        }
+        const content = container.querySelector('[data-ajax-content]');
+        const baseUrl = orderViewUrl || location.href;
+        let fetchUrl;
+        try {
+            fetchUrl = new URL(baseUrl, window.location.origin);
+            if (fetchUrl.origin !== window.location.origin) {
+                scheduleAutoRefresh();
+                return;
+            }
+            fetchUrl.searchParams.set('partial', '1');
+        } catch {
+            scheduleAutoRefresh();
+            return;
+        }
+        autoRefreshController?.abort();
+        const controller = new AbortController();
+        autoRefreshController = controller;
+        try {
+            const response = await fetch(fetchUrl, {
+                signal: controller.signal,
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' },
+            });
+            if (!response.ok || response.redirected) return;
+            const markup = await response.text();
+            if (autoRefreshController !== controller || controller.signal.aborted) return;
+            if (!canAutoRefreshOrders() || (orderViewUrl || location.href) !== baseUrl) return;
+            const template = document.createElement('template');
+            template.innerHTML = markup;
+            if (!template.content.querySelector('.order-history-content')) return;
+            const awaitingWasOpen = content.querySelector('[data-order-awaiting]')?.open;
+            content.innerHTML = markup;
+            const nextAwaiting = content.querySelector('[data-order-awaiting]');
+            if (nextAwaiting && typeof awaitingWasOpen === 'boolean') nextAwaiting.open = awaitingWasOpen;
+            revealOrderTab(container);
+        } catch {
+            // Silent background refresh ignores transient errors until next tick.
+        } finally {
+            if (autoRefreshController === controller) autoRefreshController = null;
+            scheduleAutoRefresh();
+        }
     }
     dialog.addEventListener('click', event => {
         if (event.target === dialog) dialog.close();
@@ -1433,8 +1513,19 @@ function initOrderWorkspace() {
         if (dialog.open) dialog.close();
         if (support.open) support.close();
     }
-    root.addEventListener('orders:changing', closePanels);
-    pageLifecycle.signal.addEventListener('abort', closePanels, { once:true });
+    root.addEventListener('orders:changing', () => {
+        cancelAutoRefresh();
+        closePanels();
+        scheduleAutoRefresh();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) cancelAutoRefresh();
+        else scheduleAutoRefresh();
+    }, { signal: pageLifecycle.signal });
+    pageLifecycle.signal.addEventListener('abort', () => {
+        cancelAutoRefresh();
+        closePanels();
+    }, { once: true });
     function submit(form) {
         const url = new URL(form.action);
         for (const [key, value] of new FormData(form)) {
@@ -1524,6 +1615,8 @@ function initOrderWorkspace() {
         }
         const supportBtn = event.target.closest('[data-order-support]');
         if (supportBtn) {
+            autoRefreshController?.abort();
+            autoRefreshController = null;
             supportTrigger = supportBtn;
             if (!support.open) support.showModal();
             return;
@@ -1532,10 +1625,13 @@ function initOrderWorkspace() {
         const link = event.target.closest('[data-order-detail]');
         if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
+            autoRefreshController?.abort();
+            autoRefreshController = null;
             openDetail(link);
         }
     });
     revealOrderTab(container);
+    scheduleAutoRefresh();
 }
 
 

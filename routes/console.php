@@ -31,3 +31,21 @@ Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('i
 
 Schedule::command('referrals:release-matured')->hourly()->withoutOverlapping();
 Schedule::command('vip:expire-stale')->hourly()->withoutOverlapping();
+
+try {
+    $orderSyncCron = AppSetting::current()->shopeeOrderSyncCronExpression();
+} catch (Throwable) {
+    $orderSyncCron = '0 */6 * * *';
+}
+Schedule::command('addlivetag:sync-conversions --scheduled')
+    ->cron($orderSyncCron)
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->withoutOverlapping(30)
+    ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync());
+
+Schedule::command('addlivetag:sync-conversions --scheduled --deep')
+    ->dailyAt('03:45')
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->withoutOverlapping(45)
+    ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync()
+        && AppSetting::current()->effectiveShopeeOrderSyncReconcileDays() > AppSetting::current()->effectiveShopeeOrderSyncLookbackDays());
