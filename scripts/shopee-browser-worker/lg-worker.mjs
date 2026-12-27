@@ -60,9 +60,24 @@ async function ensureBrowser() {
     if (browser?.connected && page) return;
     browser=await puppeteer.launch({
         executablePath:join(prefix,'bin','chromium-browser'),
-        pipe:true,headless:false,userDataDir:join(root,'profile'),defaultViewport:null,
+        pipe:true,headless:false,defaultViewport:null,
+        // Match the normal Chrome launch used on Windows: drop Puppeteer's automation
+        // defaults and mask the pipe-driven webdriver flag so Shopee login/verification
+        // does not hit the anti-bot "Verification can't be completed" block.
+        ignoreDefaultArgs:true,
         env:{...process.env,DISPLAY:display,XAUTHORITY:authority},
-        args:['--disable-gpu','--disable-dev-shm-usage','--window-size=1100,800','--window-position=0,0','--kiosk','--no-first-run'],
+        args:[
+            `--user-data-dir=${join(root,'profile')}`,
+            '--no-sandbox',
+            '--disable-gpu',
+            '--disable-dev-shm-usage',
+            '--window-size=1100,800',
+            '--window-position=0,0',
+            '--kiosk',
+            '--no-first-run',
+            '--password-store=basic',
+            '--disable-blink-features=AutomationControlled',
+        ],
         timeout:25000,
     });
     browser.once('disconnected',()=>{browser=undefined;page=undefined;rawPage=undefined;if(!stopping&&status!=='display_required')status='connecting';});
