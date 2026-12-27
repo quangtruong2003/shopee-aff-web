@@ -9,22 +9,23 @@ App Secret, exported cookies, password, OTP bypass, or CAPTCHA bypass.
 1. On the Windows machine with the installed launcher, open
    /admin/shopee-browser-worker and click **Kết nối**, then **Mở Shopee**.
 2. Allow the browser to open the companion app if prompted. Sign in directly
-   on Shopee in the opened Chrome window (QR/phone is most reliable); the
-   worker attaches automation only after the Affiliate page loads, so sign-in
-   is a normal Chrome session and not marked by `navigator.webdriver`.
-3. Keep the Admin tab open. The worker detects the visible Affiliate ID and
-   five Sub ID controls, then the server performs a diagnostic conversion.
-   It activates automatically only if the official short-link redirect proves
-   the exact product, affiliate ID and positional tracking.
+   on Shopee in the opened Chrome window (QR/phone is most reliable); login is
+   a normal Chrome session with no debugging port or CDP client attached.
+3. Keep the Admin tab open. The worker detects the rendered Affiliate/Custom
+   Link UI through Windows UI Automation, fills the product URL and five Sub ID
+   fields, then the server verifies the official short-link redirect. It
+   activates automatically only if the redirect proves the exact product,
+   affiliate ID and positional tracking.
 4. The dedicated Chrome window may be minimized. Closing it stops the worker;
    use the same connection flow to reconnect.
 
-The worker launches installed Google Chrome directly with a fixed loopback
-remote-debugging port and connects over CDP. Do not replace this with
-`chromium.launchPersistentContext`: Playwright adds `--remote-debugging-pipe`,
-which sets `navigator.webdriver=true` and causes Shopee to redirect the
-logged-in session to `/verify/traffic/error` (and Google to reject sign-in).
-The worker profile stays dedicated; no cookies or credentials are exported.
+The Windows worker launches installed Google Chrome without
+`--remote-debugging-port` or `--remote-debugging-pipe` and drives the normal
+Custom Link page through Windows UI Automation (`uia-bridge.ps1`). Do not
+reintroduce Playwright/CDP into the Shopee page flow: remote debugging makes
+Shopee's anti-bot layer return `/verify/traffic/error`, captcha or `90309999`
+for short-link generation. The worker profile stays dedicated; no cookies or
+credentials are exported.
 
 The launcher uses a fixed Windows Script Host entrypoint and hidden PowerShell
 process; the operator never pastes pairing secrets or selects DOM elements.

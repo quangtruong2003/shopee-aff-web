@@ -25,7 +25,7 @@ try {
     $tunnel = Start-Process ssh.exe -ArgumentList @('-N','-T','-o','BatchMode=yes','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=20','-o','ServerAliveCountMax=3','-R','127.0.0.1:8766:127.0.0.1:8766','lg-termux') -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 1
     if ($tunnel.HasExited) { throw 'Tunnel failed' }
-    & node scripts/shopee-browser-worker/worker.mjs --auto *>> (Join-Path $root 'worker.log')
+    & node scripts/shopee-browser-worker/uia-worker.mjs --auto *>> (Join-Path $root 'worker.log')
     if ($LASTEXITCODE -ne 0) { throw 'Worker startup failed' }
 } catch {
     Add-Content (Join-Path $root 'worker.log') 'Worker startup failed; check connection or previous session.'
