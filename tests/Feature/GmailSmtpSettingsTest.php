@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\GmailSmtpSettings;
 use App\Http\Middleware\AdminSessionSecurity;
+use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\GmailSmtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -183,9 +184,13 @@ class GmailSmtpSettingsTest extends TestCase
         $this->assertDatabaseCount('gmail_smtp_settings', 0);
     }
 
-    public function test_gmail_smtp_renders_multipart_html_and_text_with_domain_sender_name_and_reply_to(): void
+    public function test_gmail_smtp_renders_branded_multipart_html_and_text_with_reply_to(): void
     {
         config(['app.url' => 'https://hoantienshopee.online']);
+        AppSetting::current()->update([
+            'brand_name' => 'Shopee Cashback',
+            'brand_slogan' => 'Hoàn tiền Shopee minh bạch — rút tiền nhanh về ngân hàng',
+        ]);
 
         $arrayMailer = Mail::mailer('array');
         $arrayMailer->getSymfonyTransport()->flush();
@@ -219,14 +224,19 @@ class GmailSmtpSettingsTest extends TestCase
         $this->assertCount(1, $messages);
 
         $email = $messages[0]->getOriginalMessage();
-        $this->assertSame('hoantienshopee.online', $email->getFrom()[0]->getName());
+        $this->assertSame('Shopee Cashback', $email->getFrom()[0]->getName());
         $this->assertSame('hoantienshopee.online@gmail.com', $email->getFrom()[0]->getAddress());
+        $this->assertSame('Shopee Cashback', $email->getReplyTo()[0]->getName());
         $this->assertSame('hoantienshopee.online@gmail.com', $email->getReplyTo()[0]->getAddress());
         $this->assertSame('Yêu cầu đặt lại mật khẩu tài khoản', $email->getSubject());
-        $this->assertStringContainsString('O&#039;Brien &amp; Co', (string) $email->getHtmlBody());
-        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&amp;ref=test', (string) $email->getHtmlBody());
+        $html = (string) $email->getHtmlBody();
+        $this->assertStringContainsString('Shopee Cashback', $html);
+        $this->assertStringContainsString('#e85a1c', $html);
+        $this->assertStringContainsString('https://hoantienshopee.online/brand/favicon-192.png', $html);
+        $this->assertStringContainsString('O&#039;Brien &amp; Co', $html);
+        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&amp;ref=test', $html);
         $this->assertStringContainsString("Xin chào O'Brien & Co,", (string) $email->getTextBody());
         $this->assertStringContainsString('Đặt lại mật khẩu: https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&ref=test', (string) $email->getTextBody());
-        $this->assertStringNotContainsString('Hoàn tiền Shopee', (string) $email->getHtmlBody());
+        $this->assertStringContainsString('Email được gửi tự động từ Shopee Cashback.', (string) $email->getTextBody());
     }
 }
