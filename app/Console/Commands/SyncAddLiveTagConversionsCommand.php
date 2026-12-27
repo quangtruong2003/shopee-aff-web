@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AppSetting;
 use App\Services\AddLiveTagConversionSyncService;
 use App\Services\AdminNotificationService;
+use App\Services\ShopeeBrowserConversionClient;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Route;
 
@@ -15,9 +16,10 @@ class SyncAddLiveTagConversionsCommand extends Command
         {--from= : Ngày bắt đầu YYYY-MM-DD (giờ VN)}
         {--to= : Ngày kết thúc YYYY-MM-DD (giờ VN)}
         {--status= : Lọc trạng thái (unpaid|pending|paid|completed|cancelled|invalid)}
-        {--provider= : Nguồn đồng bộ (auto|addlivetag|shopee_open_api)}
+        {--provider= : Nguồn đồng bộ (auto|lg_worker|addlivetag|shopee_open_api)}
+        {--all : Đồng bộ toàn bộ lịch sử đơn hàng (tối đa 365 ngày)}
         {--deep : Dùng cửa sổ đối soát sâu (reconcile_days) từ Cài đặt hệ thống}
-        {--scheduled : Chạy theo lịch tự động (tôn trọng công tắc bật/tắt và cấu hình API)}
+        {--scheduled : Chạy theo lịch tự động (tôn trọng công tắc bật/tắt và cấu hình API; lần đầu tự quét toàn bộ lịch sử)}
         {--dry-run : Chỉ xem trước đối soát, không ghi vào cơ sở dữ liệu}';
 
     /**
@@ -25,7 +27,7 @@ class SyncAddLiveTagConversionsCommand extends Command
      */
     protected $aliases = ['shopee:sync-orders'];
 
-    protected $description = 'Đồng bộ đơn hàng affiliate Shopee từ AddLiveTag API hoặc Shopee Open API vào hệ thống hoàn tiền';
+    protected $description = 'Đồng bộ đơn hàng affiliate Shopee từ LG Worker, AddLiveTag API hoặc Shopee Open API vào hệ thống hoàn tiền';
 
     public function handle(AddLiveTagConversionSyncService $syncService): int
     {
@@ -38,9 +40,14 @@ class SyncAddLiveTagConversionsCommand extends Command
             return self::SUCCESS;
         }
 
+        $allTime = (bool) $this->option('all')
+            || ($this->option('scheduled') && ! $settings->hasCompletedInitialOrderSync());
+
         $rawDays = $this->option('days');
-        if ($rawDays !== null && trim((string) $rawDays) !== '') {
-            $days = max(1, min(90, (int) $rawDays));
+        if ($allTime && ($rawDays === null || trim((string) $rawDays) === '') && trim((string) ($this->option('from') ?? '')) === '') {
+            $days = ShopeeBrowserConversionClient::FULL_HISTORY_DAYS;
+        } elseif ($rawDays !== null && trim((string) $rawDays) !== '') {
+            $days = max(1, min(365, (int) $rawDays));
         } elseif ($this->option('deep')) {
             $days = $settings->effectiveShopeeOrderSyncReconcileDays();
         } else {
@@ -54,6 +61,7 @@ class SyncAddLiveTagConversionsCommand extends Command
         $filters = [
             'from' => $from,
             'to' => $to,
+            ...($allTime ? ['all_time' => true] : []),
             ...($status !== '' ? ['status' => $status] : []),
             ...($providerOpt !== '' ? ['provider' => $providerOpt] : []),
         ];

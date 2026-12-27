@@ -16,7 +16,7 @@ if [[ ! -s "$root/token" ]]; then
 fi
 changed=0
 command -v Xvnc >/dev/null
-for file in lg-worker.mjs lg-page.mjs auto-ui.mjs lg-console.mjs; do
+for file in lg-worker.mjs lg-page.mjs auto-ui.mjs lg-console.mjs lg-conversions.mjs; do
     if ! cmp -s "$source_dir/$file" "$root/runtime/$file"; then
         install -m 600 "$source_dir/$file" "$root/runtime/$file.new"
         mv "$root/runtime/$file.new" "$root/runtime/$file"

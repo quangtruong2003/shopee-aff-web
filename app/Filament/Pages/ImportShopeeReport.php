@@ -9,6 +9,7 @@ use App\Models\CashbackOrderEvent;
 use App\Models\ImportBatch;
 use App\Models\User;
 use App\Services\AddLiveTagConversionSyncService;
+use App\Services\ShopeeBrowserConversionClient;
 use App\Services\ShopeeReportImportService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -102,6 +103,8 @@ class ImportShopeeReport extends Page
     public string $syncSubId = '';
 
     public string $syncOrderId = '';
+
+    public bool $syncAllTime = false;
 
     public bool $addLiveTagConfigured = false;
 
@@ -310,14 +313,14 @@ class ImportShopeeReport extends Page
         $fromInput = trim($this->syncFrom);
         $toInput = trim($this->syncTo);
 
-        if ($fromInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromInput)) {
+        if (! $this->syncAllTime && $fromInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromInput)) {
             $this->addError('syncFrom', 'Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).');
             $this->failApiSyncDryRun('Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
 
             return;
         }
 
-        if ($toInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $toInput)) {
+        if (! $this->syncAllTime && $toInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $toInput)) {
             $this->addError('syncTo', 'Ngày kết thúc không đúng định dạng (YYYY-MM-DD).');
             $this->failApiSyncDryRun('Ngày kết thúc không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
 
@@ -326,7 +329,7 @@ class ImportShopeeReport extends Page
 
         $filters = $this->buildApiSyncFilters();
 
-        if ($filters['from'] > $filters['to']) {
+        if (! $this->syncAllTime && $filters['from'] > $filters['to']) {
             $this->addError('syncFrom', 'Ngày bắt đầu không được lớn hơn ngày kết thúc.');
             $this->failApiSyncDryRun(
                 'Ngày bắt đầu không được lớn hơn ngày kết thúc. Vui lòng chọn lại khoảng thời gian hợp lệ.',
@@ -644,21 +647,31 @@ class ImportShopeeReport extends Page
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     private function buildApiSyncFilters(): array
     {
-        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncFrom))
-            ? trim($this->syncFrom)
-            : now('Asia/Ho_Chi_Minh')->subDays(7)->format('Y-m-d');
-        $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncTo))
-            ? trim($this->syncTo)
-            : now('Asia/Ho_Chi_Minh')->format('Y-m-d');
+        $tz = 'Asia/Ho_Chi_Minh';
+        if ($this->syncAllTime) {
+            $from = now($tz)->subDays(ShopeeBrowserConversionClient::FULL_HISTORY_DAYS)->format('Y-m-d');
+            $to = now($tz)->format('Y-m-d');
+        } else {
+            $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncFrom))
+                ? trim($this->syncFrom)
+                : now($tz)->subDays(7)->format('Y-m-d');
+            $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncTo))
+                ? trim($this->syncTo)
+                : now($tz)->format('Y-m-d');
+        }
 
         $filters = [
             'from' => $from,
             'to' => $to,
         ];
+
+        if ($this->syncAllTime) {
+            $filters['all_time'] = true;
+        }
 
         if ($this->syncStatus !== '' && $this->syncStatus !== 'all') {
             $filters['status'] = $this->syncStatus;
@@ -885,6 +898,7 @@ class ImportShopeeReport extends Page
     private function formatSyncSourceLabel(?string $source): string
     {
         return match ($source) {
+            CashbackOrderEvent::SOURCE_LG_WORKER => 'LG Shopee Worker',
             CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
             CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
             CashbackOrderEvent::SOURCE_CSV => 'File CSV',

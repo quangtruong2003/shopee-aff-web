@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\AddLiveTagClient;
 use App\Services\AdminAuditLogService;
 use App\Services\OpenRouterSeo;
+use App\Services\ShopeeBrowserConversionClient;
 use App\Services\TelegramBotService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -390,6 +391,7 @@ class ManageSettings extends Page
     private function buildShopeeStatusBanner(AppSetting $setting): array
     {
         $telemetry = $setting->orderSyncTelemetry();
+        $hasLgWorker = app(ShopeeBrowserConversionClient::class)->isAvailable();
         $hasDataApi = $setting->isShopeeDataApiConfigured();
         $hasOpenApi = $setting->isShopeeOpenApiConfigured();
         $canAutoSync = $setting->canAutoSyncShopeeOrders();
@@ -402,6 +404,7 @@ class ManageSettings extends Page
             $hasOpenApi && $hasDataApi => 'Đang kết nối Shopee Open API + AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' key)',
             $hasDataApi => 'Đang kết nối AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' API key hoạt động)',
             $hasOpenApi => 'Đang kết nối Shopee Affiliate Open API',
+            $hasLgWorker => 'Đang kết nối LG Shopee Worker cục bộ',
             default => 'Chưa cấu hình khóa API dữ liệu Shopee',
         };
 
@@ -478,6 +481,7 @@ class ManageSettings extends Page
     private function formatSyncSourceLabel(?string $source): string
     {
         return match ($source) {
+            CashbackOrderEvent::SOURCE_LG_WORKER => 'LG Shopee Worker',
             CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
             CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
             default => filled($source) ? (string) $source : 'API Shopee',

@@ -193,6 +193,7 @@ class CashbackOrdersTable
                 SelectFilter::make('sync_source')
                     ->label('Nguồn đồng bộ')
                     ->options([
+                        CashbackOrderEvent::SOURCE_LG_WORKER => 'LG Shopee Worker',
                         CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
                         CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
                         CashbackOrderEvent::SOURCE_CSV => 'File CSV',

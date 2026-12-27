@@ -53,6 +53,8 @@ class CashbackOrderEvent extends Model
 
     public const TYPE_BOOST_UPDATED = 'boost_updated';
 
+    public const SOURCE_LG_WORKER = 'lg_worker';
+
     public const SOURCE_ADDLIVETAG_API = 'addlivetag_api';
 
     public const SOURCE_SHOPEE_OPEN_API = 'shopee_open_api';
@@ -131,6 +133,7 @@ class CashbackOrderEvent extends Model
     public function sourceLabel(): string
     {
         return match ($this->source) {
+            self::SOURCE_LG_WORKER => 'LG Shopee Worker',
             self::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
             self::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
             self::SOURCE_CSV => 'Báo cáo CSV',

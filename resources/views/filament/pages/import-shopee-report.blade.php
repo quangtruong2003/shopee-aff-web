@@ -271,7 +271,7 @@
                 @else
                     <x-filament::section
                         heading="Đồng bộ đơn hàng thủ công từ API Shopee"
-                        description="Chạy kéo đơn ngay theo khoảng ngày tùy chọn qua AddLiveTag Conversion API hoặc Shopee Affiliate Open API (tự động trừ phí MCN). Dữ liệu luôn xem trước (Dry-run) trước khi ghi vào sổ cái ví."
+                        description="Kéo đơn hàng affiliate trực tiếp từ phiên LG Shopee Worker (cookie sẵn trên LG), AddLiveTag Conversion API hoặc Shopee Affiliate Open API. Dữ liệu luôn xem trước (Dry-run) trước khi ghi vào sổ cái ví."
                     >
                         @if ($lastApiSyncAt)
                             <p class="alt-muted-note">Lần đồng bộ thành công gần nhất: <strong>{{ $lastApiSyncAt }}</strong></p>
@@ -293,16 +293,20 @@
                         @else
                             <form wire:submit="runApiSyncDryRun" class="shopee-admin-import__form" style="margin-top: 0.75rem;">
                                 <div class="alt-filter-grid">
+                                    <label class="alt-field" style="grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 0.5rem;">
+                                        <input type="checkbox" wire:model.live="syncAllTime">
+                                        <span>Đồng bộ toàn bộ lịch sử đơn hàng (lấy tất cả đơn trong 365 ngày qua)</span>
+                                    </label>
                                     <label class="alt-field">
                                         <span>Từ ngày (giờ VN)</span>
-                                        <input type="date" wire:model="syncFrom" class="alt-input" @error('syncFrom') aria-invalid="true" @enderror>
+                                        <input type="date" wire:model="syncFrom" class="alt-input" @disabled($syncAllTime) @error('syncFrom') aria-invalid="true" @enderror>
                                         @error('syncFrom')
                                             <span class="shopee-admin-settings__error" role="alert">{{ $message }}</span>
                                         @enderror
                                     </label>
                                     <label class="alt-field">
                                         <span>Đến ngày (giờ VN)</span>
-                                        <input type="date" wire:model="syncTo" class="alt-input" @error('syncTo') aria-invalid="true" @enderror>
+                                        <input type="date" wire:model="syncTo" class="alt-input" @disabled($syncAllTime) @error('syncTo') aria-invalid="true" @enderror>
                                         @error('syncTo')
                                             <span class="shopee-admin-settings__error" role="alert">{{ $message }}</span>
                                         @enderror

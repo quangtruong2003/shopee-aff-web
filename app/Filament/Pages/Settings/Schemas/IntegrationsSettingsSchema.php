@@ -82,7 +82,7 @@ class IntegrationsSettingsSchema
                         ->default('auto')
                         ->selectablePlaceholder(false)
                         ->required()
-                        ->helperText('Mặc định ưu tiên AddLiveTag API Key chính và tự dự phòng sang Shopee Affiliate Open API khi chưa nhập khóa AddLiveTag.'),
+                        ->helperText('Chế độ Tự động ưu tiên phiên LG Shopee Worker (cookie sẵn trên LG), sau đó AddLiveTag API Key chính và Shopee Open API. Lần đồng bộ đầu tiên tự động kéo toàn bộ lịch sử đơn (365 ngày).'),
 
                     SettingsFieldFactory::count('shopee_order_sync_lookback_days', 'Cửa sổ quét mỗi lượt định kỳ', 'ngày', 1, 90)
                         ->default(7)

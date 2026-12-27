@@ -27,6 +27,7 @@ class AddLiveTagConversionSyncService
         private readonly AddLiveTagClient $client,
         private readonly ShopeeReportImportService $importService,
         private readonly ?ShopeeOpenApiConversionClient $openApiClient = null,
+        private readonly ?ShopeeBrowserConversionClient $lgConversionClient = null,
     ) {}
 
     /**
@@ -103,9 +104,11 @@ class AddLiveTagConversionSyncService
     {
         $settings ??= AppSetting::current();
         $resolvedProvider = $this->resolveProvider($filters, $settings);
-        $providerSource = $resolvedProvider === 'shopee_open_api'
-            ? CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API
-            : CashbackOrderEvent::SOURCE_ADDLIVETAG_API;
+        $providerSource = match ($resolvedProvider) {
+            'lg_worker' => CashbackOrderEvent::SOURCE_LG_WORKER,
+            'shopee_open_api' => CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API,
+            default => CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
+        };
 
         $lock = Cache::lock(self::LOCK_KEY, self::LOCK_SECONDS);
         if (! $lock->get()) {
@@ -125,8 +128,17 @@ class AddLiveTagConversionSyncService
 
         $startedAt = hrtime(true);
         $tz = 'Asia/Ho_Chi_Minh';
-        $from = trim((string) ($filters['from'] ?? now($tz)->subDays($settings->effectiveShopeeOrderSyncLookbackDays())->format('Y-m-d')));
+        $allTime = ! empty($filters['all_time']);
+        $defaultFrom = $allTime
+            ? now($tz)->subDays(ShopeeBrowserConversionClient::FULL_HISTORY_DAYS)->format('Y-m-d')
+            : now($tz)->subDays($settings->effectiveShopeeOrderSyncLookbackDays())->format('Y-m-d');
+        $from = trim((string) ($filters['from'] ?? $defaultFrom));
         $to = trim((string) ($filters['to'] ?? now($tz)->format('Y-m-d')));
+
+        if ($allTime) {
+            $filters['from'] = $from;
+            $filters['to'] = $to;
+        }
 
         try {
             $fetched = $this->fetchAndNormalize($filters, $settings);
@@ -169,6 +181,7 @@ class AddLiveTagConversionSyncService
                     summary: [
                         'from' => $from,
                         'to' => $to,
+                        'all_time' => $allTime,
                         'total_rows' => 0,
                         'inserted_rows' => 0,
                         'updated_rows' => 0,
@@ -181,6 +194,7 @@ class AddLiveTagConversionSyncService
                         'duration_ms' => $durationMs,
                     ],
                     markReconciled: true,
+                    markInitialBackfill: $allTime,
                 );
 
                 return [
@@ -208,6 +222,7 @@ class AddLiveTagConversionSyncService
                 summary: [
                     'from' => $from,
                     'to' => $to,
+                    'all_time' => $allTime,
                     'batch_id' => $batch->id,
                     'total_rows' => $batch->total_rows,
                     'inserted_rows' => $batch->inserted_rows,
@@ -221,6 +236,7 @@ class AddLiveTagConversionSyncService
                     'duration_ms' => $durationMs,
                 ],
                 markReconciled: true,
+                markInitialBackfill: $allTime,
             );
 
             return [
@@ -242,8 +258,8 @@ class AddLiveTagConversionSyncService
 
     /**
      * Resolves active sync provider:
-     * In `auto` mode, ALWAYS prefers AddLiveTag primary key first, falling back to Shopee Open API
-     * only when AddLiveTag primary key is unconfigured.
+     * In `auto` mode, prefers local LG Shopee Worker when provisioned on the host (with active affiliate account),
+     * otherwise AddLiveTag primary key first, falling back to Shopee Open API when AddLiveTag is unconfigured.
      *
      * @param  array<string, mixed>  $filters
      */
@@ -251,12 +267,17 @@ class AddLiveTagConversionSyncService
     {
         $settings ??= AppSetting::current();
         $requested = trim((string) ($filters['provider'] ?? ''));
-        $mode = in_array($requested, ['auto', 'addlivetag', 'shopee_open_api'], true)
+        $mode = in_array($requested, ['auto', 'lg_worker', 'addlivetag', 'shopee_open_api'], true)
             ? $requested
             : $settings->effectiveShopeeOrderSyncProvider();
 
-        if ($mode === 'addlivetag' || $mode === 'shopee_open_api') {
+        if (in_array($mode, ['lg_worker', 'addlivetag', 'shopee_open_api'], true)) {
             return $mode;
+        }
+
+        $lgClient = $this->lgConversionClient ?? app(ShopeeBrowserConversionClient::class);
+        if ($lgClient->isAvailable()) {
+            return 'lg_worker';
         }
 
         if ($settings->effectiveShopeeDataApiKey() !== '') {
@@ -289,7 +310,18 @@ class AddLiveTagConversionSyncService
     private function fetchAndNormalize(array $filters, ?AppSetting $settings = null): array
     {
         $settings ??= AppSetting::current();
+        if (! empty($filters['all_time'])) {
+            $tz = 'Asia/Ho_Chi_Minh';
+            $filters['from'] = trim((string) ($filters['from'] ?? now($tz)->subDays(ShopeeBrowserConversionClient::FULL_HISTORY_DAYS)->format('Y-m-d')));
+            $filters['to'] = trim((string) ($filters['to'] ?? now($tz)->format('Y-m-d')));
+        }
+
         $provider = $this->resolveProvider($filters, $settings);
+
+        if ($provider === 'lg_worker') {
+            return ($this->lgConversionClient ?? app(ShopeeBrowserConversionClient::class))
+                ->fetchNormalizedConversions($filters, $settings);
+        }
 
         if ($provider === 'shopee_open_api') {
             return ($this->openApiClient ?? app(ShopeeOpenApiConversionClient::class))
@@ -425,7 +457,7 @@ class AddLiveTagConversionSyncService
                 continue;
             }
 
-            $orderId = trim((string) ($item['order_sn'] ?? $item['checkout_id'] ?? ''));
+            $orderId = trim((string) ($item['order_sn'] ?? $item['order_id'] ?? $item['checkout_id'] ?? ''));
             $itemId = trim((string) ($item['item_id'] ?? ''));
             $modelId = trim((string) ($item['model_id'] ?? ''));
             $itemName = trim((string) ($item['item_name'] ?? ''));

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\PromoFlashService;
+use App\Services\ShopeeBrowserConversionClient;
 use App\Services\VipService;
 use App\Support\VietnamBanks;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -142,7 +143,8 @@ class AppSetting extends Model
      * @var array<string, string>
      */
     public const ORDER_SYNC_PROVIDER_OPTIONS = [
-        'auto' => 'Tự động (Ưu tiên AddLiveTag, dự phòng Shopee Open API)',
+        'auto' => 'Tự động (Ưu tiên LG Worker → AddLiveTag → Shopee Open API)',
+        'lg_worker' => 'LG Shopee Worker (Cookie trực tiếp trên LG)',
         'addlivetag' => 'AddLiveTag Conversion API',
         'shopee_open_api' => 'Shopee Affiliate Open API (GraphQL)',
     ];
@@ -1530,14 +1532,23 @@ class AppSetting extends Model
     public function canAutoSyncShopeeOrders(?string $providerOverride = null): bool
     {
         $provider = $providerOverride ?? $this->effectiveShopeeOrderSyncProvider();
+        $hasLgWorker = app(ShopeeBrowserConversionClient::class)->isAvailable();
         $hasAddLiveTag = $this->effectiveShopeeDataApiKey() !== '';
         $hasOpenApi = $this->isShopeeOpenApiConfigured();
 
         return match ($provider) {
+            'lg_worker' => $hasLgWorker,
             'addlivetag' => $hasAddLiveTag,
             'shopee_open_api' => $hasOpenApi,
-            default => $hasAddLiveTag || $hasOpenApi,
+            default => $hasLgWorker || $hasAddLiveTag || $hasOpenApi,
         };
+    }
+
+    public function hasCompletedInitialOrderSync(): bool
+    {
+        $val = $this->extra('_order_sync_initial_backfill_at');
+
+        return is_string($val) && trim($val) !== '';
     }
 
     public function shouldRunScheduledOrderSync(): bool
@@ -1558,6 +1569,7 @@ class AppSetting extends Model
         ?string $errorCode = null,
         array $summary = [],
         bool $markReconciled = false,
+        bool $markInitialBackfill = false,
     ): self {
         $safeStatus = in_array($status, ['ok', 'empty', 'error'], true) ? $status : 'error';
         $now = now();
@@ -1590,6 +1602,10 @@ class AppSetting extends Model
         $extra['_order_sync_last_error_code'] = $cleanErrorCode;
         $extra['_order_sync_last_summary'] = $summary;
         $extra['_order_sync_recent_runs'] = $recent;
+
+        if ($markInitialBackfill) {
+            $extra['_order_sync_initial_backfill_at'] = $runAt;
+        }
 
         $updates = [
             'extra_settings' => $extra,
@@ -1635,6 +1651,7 @@ class AppSetting extends Model
             'recent_runs' => array_slice($recent, 0, 10),
             'last_reconciled_at' => $this->last_reconciled_at?->toIso8601String(),
             'last_conversion_sync_at' => $this->addlivetag_last_conversion_sync_at?->toIso8601String(),
+            'initial_backfill_at' => is_string($extra['_order_sync_initial_backfill_at'] ?? null) ? $extra['_order_sync_initial_backfill_at'] : null,
         ];
     }
 
