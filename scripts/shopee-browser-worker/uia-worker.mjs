@@ -101,6 +101,7 @@ async function main() {
         try {
             const info = await runBridge(child.pid, 'status');
             if (stopped) return;
+            if (info?.error) throw new Error(info.error);
             status = info?.state === 'ready' ? 'ready' : info?.state === 'loading' ? 'connecting' : 'login_required';
         } catch (e) {
             if (!stopped) { status = 'connecting'; openFreshTab(); }
