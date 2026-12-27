@@ -3,17 +3,20 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\AdminSessionSecurity;
+use App\Jobs\SendPasswordResetEmailJob;
 use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
 use App\Services\GmailSmtp;
 use App\Services\WalletService;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Mockery;
 use RuntimeException;
@@ -217,7 +220,8 @@ class AuthJourneyTest extends TestCase
             'email' => 'capped@example.test',
             'password' => self::SECRET,
         ]);
-        RateLimiter::clear('password-reset:email:'.hash('sha256', $member->email));
+        RateLimiter::clear('password-reset:email:'.hash('sha256', $member->email.'|127.0.0.1'));
+        RateLimiter::clear('password-reset:email-global:'.hash('sha256', $member->email));
 
         $smtp = Mockery::mock(GmailSmtp::class)->makePartial();
         $smtp->shouldReceive('sendTemplate')->times(3);
@@ -230,6 +234,53 @@ class AuthJourneyTest extends TestCase
                 ->assertSessionHas('reset_sent', true);
             $this->travel(65)->seconds();
         }
+    }
+
+    public function test_forgot_password_queues_an_encrypted_email_job(): void
+    {
+        $this->seedGmailSmtp('hoantienshopee.online@gmail.com');
+        $member = User::factory()->create([
+            'email' => 'queued-reset@example.test',
+            'password' => self::SECRET,
+        ]);
+        Queue::fake();
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => $member->email])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHas('reset_sent', true);
+
+        Queue::assertPushed(SendPasswordResetEmailJob::class, function (SendPasswordResetEmailJob $job) use ($member): bool {
+            $this->assertInstanceOf(ShouldBeEncrypted::class, $job);
+            $this->assertSame($member->email, $job->recipient);
+            $this->assertStringContainsString('/reset-password/', (string) ($job->template['actionUrl'] ?? ''));
+
+            return true;
+        });
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => $member->email]);
+    }
+
+    public function test_forgot_password_cap_does_not_destroy_existing_reset_token(): void
+    {
+        $this->seedGmailSmtp('hoantienshopee.online@gmail.com');
+        $member = User::factory()->create([
+            'email' => 'keep-token@example.test',
+            'password' => self::SECRET,
+        ]);
+        $token = Password::createToken($member);
+        $pairKey = 'password-reset:email:'.hash('sha256', $member->email.'|127.0.0.1');
+        for ($i = 0; $i < 3; $i++) {
+            RateLimiter::hit($pairKey, 3600);
+        }
+        Queue::fake();
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => $member->email])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHas('reset_sent', true);
+
+        Queue::assertNothingPushed();
+        $this->assertTrue(Password::tokenExists($member, $token));
     }
 
     public function test_customer_can_reset_password_once_and_existing_sessions_are_revoked(): void

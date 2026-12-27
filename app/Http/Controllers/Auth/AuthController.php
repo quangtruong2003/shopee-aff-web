@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendPasswordResetEmailJob;
 use App\Models\AppSetting;
 use App\Models\LegalDocument;
 use App\Models\User;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
@@ -123,50 +125,52 @@ class AuthController extends Controller
         }
 
         $email = $data['email'];
-        $rateKey = 'password-reset:email:'.hash('sha256', $email);
+        $rateKey = 'password-reset:email:'.hash('sha256', $email.'|'.$request->ip());
+        $globalRateKey = 'password-reset:email-global:'.hash('sha256', $email);
 
-        try {
-            Password::sendResetLink([
-                'email' => $email,
-                static fn ($query) => $query->where('is_admin', false)->whereNotNull('password'),
-            ], function (User $user, string $token) use ($smtp, $rateKey): void {
-                if (RateLimiter::tooManyAttempts($rateKey, 3)) {
-                    Password::deleteToken($user);
+        (new Timebox)->call(function () use ($email, $rateKey, $globalRateKey): void {
+            if (RateLimiter::tooManyAttempts($rateKey, 3) || RateLimiter::tooManyAttempts($globalRateKey, 10)) {
+                return;
+            }
 
-                    return;
-                }
+            try {
+                Password::sendResetLink([
+                    'email' => $email,
+                    static fn ($query) => $query->where('is_admin', false)->whereNotNull('password'),
+                ], function (User $user, string $token) use ($rateKey, $globalRateKey): void {
+                    RateLimiter::hit($rateKey, 3600);
+                    RateLimiter::hit($globalRateKey, 3600);
 
-                RateLimiter::hit($rateKey, 3600);
+                    $url = AuthPolicy::emailUrl(route('password.reset', [
+                        'token' => $token,
+                        'email' => $user->email,
+                    ], false));
 
-                $url = AuthPolicy::emailUrl(route('password.reset', [
-                    'token' => $token,
-                    'email' => $user->email,
-                ], false));
-
-                try {
-                    $smtp->sendTemplate($user->email, 'Yêu cầu đặt lại mật khẩu tài khoản', [
-                        'heading' => 'Đặt lại mật khẩu',
-                        'greeting' => 'Xin chào '.$user->name.',',
-                        'lines' => [
-                            'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản gắn với địa chỉ email này.',
-                            'Nhấn vào nút bên dưới để tạo mật khẩu mới. Liên kết chỉ có hiệu lực trong 30 phút.',
-                        ],
-                        'actionLabel' => 'Đặt lại mật khẩu',
-                        'actionUrl' => $url,
-                        'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn sẽ không bị thay đổi.',
-                    ]);
-                } catch (Throwable $e) {
-                    Password::deleteToken($user);
-                    Log::warning('auth.password_reset.send_failed', [
-                        'exception_class' => $e::class,
-                    ]);
-                }
-            });
-        } catch (Throwable $e) {
-            Log::warning('auth.password_reset.send_failed', [
-                'exception_class' => $e::class,
-            ]);
-        }
+                    try {
+                        SendPasswordResetEmailJob::dispatch($user->email, 'Yêu cầu đặt lại mật khẩu tài khoản', [
+                            'heading' => 'Đặt lại mật khẩu',
+                            'greeting' => 'Xin chào '.$user->name.',',
+                            'lines' => [
+                                'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản gắn với địa chỉ email này.',
+                                'Nhấn vào nút bên dưới để tạo mật khẩu mới. Liên kết chỉ có hiệu lực trong 30 phút.',
+                            ],
+                            'actionLabel' => 'Đặt lại mật khẩu',
+                            'actionUrl' => $url,
+                            'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn sẽ không bị thay đổi.',
+                        ]);
+                    } catch (Throwable $e) {
+                        Password::deleteToken($user);
+                        Log::warning('auth.password_reset.send_failed', [
+                            'exception_class' => $e::class,
+                        ]);
+                    }
+                });
+            } catch (Throwable $e) {
+                Log::warning('auth.password_reset.send_failed', [
+                    'exception_class' => $e::class,
+                ]);
+            }
+        }, 200000);
 
         // Return the same response for known, unknown, ineligible, or throttled addresses.
         return back()
@@ -214,7 +218,7 @@ class AuthController extends Controller
             'password.confirmed' => 'Mật khẩu xác nhận không khớp.',
         ]);
 
-        $status = DB::transaction(function () use ($data): string {
+        $status = (new Timebox)->call(fn (): string => DB::transaction(function () use ($data): string {
             $user = User::query()
                 ->where('email', $data['email'])
                 ->where('is_admin', false)
@@ -244,7 +248,7 @@ class AuthController extends Controller
 
                 event(new PasswordReset($user));
             });
-        });
+        }), 200000);
 
         if ($status !== Password::PASSWORD_RESET) {
             return back()
