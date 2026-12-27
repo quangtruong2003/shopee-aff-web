@@ -43,11 +43,24 @@ async function readJson(req) {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-async function runBridge(processId, action, args = []) {
+async function runBridge(processId, action, args = [], timeout = 30000) {
     const cliArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', bridgePath, '-Action', action, '-ProcessId', String(processId), ...args];
-    const { stdout } = await execFileAsync('powershell.exe', cliArgs, { timeout: 30000, windowsHide: true, maxBuffer: 64 * 1024 });
+    const { stdout } = await execFileAsync('powershell.exe', cliArgs, { timeout, windowsHide: true, maxBuffer: 64 * 1024 });
     const line = String(stdout).trim().split(/\r?\n/).filter(Boolean).pop() || '';
     return JSON.parse(line);
+}
+
+async function closeStaleChrome(env) {
+    const script = [
+        '$p = $env:SHOPEE_WORKER_CLEAN_PROFILE',
+        "$plain = '--user-data-dir=' + $p",
+        "$quoted = '--user-data-dir=\"' + $p + '\"'",
+        "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -and ($_.CommandLine.Contains($plain) -or $_.CommandLine.Contains($quoted)) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+    ].join('; ');
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+        timeout: 15000, windowsHide: true, env: { ...env, SHOPEE_WORKER_CLEAN_PROFILE: profile },
+    }).catch(() => {});
+    await new Promise(resolveWait => setTimeout(resolveWait, 500));
 }
 
 async function main() {
@@ -76,35 +89,68 @@ async function main() {
     await mkdir(dirname(profile), { recursive: true, mode: 0o700 });
     const env = { ...process.env };
     for (const key of ['SHOPEE_WORKER_TOKEN', 'SHOPEE_WORKER_PAIR_TICKET', 'SHOPEE_WORKER_AUTHORIZED', 'SHOPEE_WORKER_AFFILIATE_ID']) delete env[key];
+    await closeStaleChrome(env);
     const initialUrl = ORIGIN + '/offer/custom_link';
     const baseArgs = [`--user-data-dir=${profile}`, '--force-renderer-accessibility', '--no-first-run', '--no-default-browser-check'];
     const child = spawn(chromePath, [...baseArgs, 'about:blank'], { stdio: 'ignore', env });
     await new Promise(resolveWait => setTimeout(resolveWait, 4000));
-    if (child.exitCode === null) {
-        // First paint from a neutral tab; Shopee's SPA reliably renders when opened as a second tab.
-        spawn(chromePath, [`--user-data-dir=${profile}`, initialUrl], { stdio: 'ignore', env, detached: true }).unref();
-    }
+    if (child.exitCode !== null) fail('chrome_launch_failed');
+    // First paint from a neutral tab; Shopee's SPA reliably renders when opened as a second tab.
+    // The bridge prunes every non-selected tab on each status/generate call, leaving one tab.
+    spawn(chromePath, [`--user-data-dir=${profile}`, initialUrl], { stdio: 'ignore', env, detached: true }).unref();
 
-    let busy = false, paused = false, stopped = false, status = 'connecting', refreshing = false, healCooldown = false;
+    let busy = false, paused = false, stopped = false, status = 'connecting', refreshing = false, healing = false;
+    let reloadAttempted = false, healBackoff = 10000, nextHealAt = 0;
     let lastError = '';
     const sleep = ms => new Promise(resolveWait => setTimeout(resolveWait, ms));
     const openFreshTab = () => {
-        if (stopped || child.exitCode !== null || healCooldown) return;
-        healCooldown = true;
+        if (stopped || paused || healing || child.exitCode !== null) return false;
+        healing = true;
         spawn(chromePath, [`--user-data-dir=${profile}`, initialUrl], { stdio: 'ignore', env, detached: true }).unref();
-        setTimeout(() => { healCooldown = false; }, 10000);
+        setTimeout(() => { healing = false; }, 4000);
+        return true;
+    };
+    const resetHeal = () => { reloadAttempted = false; healBackoff = 10000; nextHealAt = 0; };
+    const heal = async () => {
+        if (stopped || paused || healing || child.exitCode !== null) return;
+        const now = Date.now();
+        if (now < nextHealAt) return;
+        if (!reloadAttempted) {
+            reloadAttempted = true;
+            healing = true;
+            try {
+                const info = await runBridge(child.pid, 'reload', [], 8000).catch(() => ({ ok: false }));
+                nextHealAt = Date.now() + 4000;
+                if (info?.ok === true) return;
+            } finally { healing = false; }
+        }
+        if (!openFreshTab()) return;
+        nextHealAt = Date.now() + healBackoff;
+        healBackoff = Math.min(healBackoff * 2, 60000);
+    };
+    const waitForReady = async timeoutMs => {
+        const deadline = Date.now() + timeoutMs;
+        while (!stopped && child.exitCode === null && Date.now() < deadline) {
+            await sleep(1000);
+            try {
+                const info = await runBridge(child.pid, 'status', [], 4000);
+                if (info?.ok === true) return true;
+            } catch {}
+        }
+        return false;
     };
     const refreshStatus = async () => {
-        if (stopped || refreshing) return;
+        if (stopped || refreshing || busy || paused) return;
         if (child.exitCode !== null) { status = 'operator_required'; return; }
         refreshing = true;
         try {
-            const info = await runBridge(child.pid, 'status');
+            const info = await runBridge(child.pid, 'status', [], 10000);
             if (stopped) return;
             if (info?.error) throw new Error(info.error);
             status = info?.state === 'ready' ? 'ready' : info?.state === 'loading' ? 'connecting' : 'login_required';
+            if (status === 'ready') resetHeal();
         } catch (e) {
-            if (!stopped) { status = 'connecting'; openFreshTab(); }
+            if (!stopped) { status = 'connecting'; await heal(); }
         } finally {
             refreshing = false;
         }
@@ -124,21 +170,21 @@ async function main() {
             try { job = validateJob(await readJson(req), accountId); }
             catch { return reply(res, 400, { ok: false, error: 'invalid_job' }); }
             try {
+                const budgetMs = 22000;
+                const startedAt = Date.now();
                 const generate = () => runBridge(child.pid, 'generate', [
                     '-ProductUrl', job.product_url,
                     '-SubIdsBase64', Buffer.from(JSON.stringify(job.sub_ids), 'utf8').toString('base64'),
-                ]);
+                ], Math.max(2000, budgetMs - (Date.now() - startedAt)));
                 let info;
                 try {
                     info = await generate();
                     if (info?.ok !== true) throw new Error(info?.error || 'bridge_failed');
                 } catch (firstError) {
                     lastError = String(firstError?.message || firstError).slice(0, 120);
-                    if (child.exitCode === null) {
-                        openFreshTab();
-                        await sleep(6000);
-                        info = await generate();
-                    }
+                    if (paused || stopped || child.exitCode !== null || Date.now() - startedAt > 8000) throw firstError;
+                    if (openFreshTab()) await waitForReady(Math.min(6000, budgetMs - (Date.now() - startedAt) - 3000));
+                    info = await generate();
                 }
                 if (info?.ok !== true || typeof info.short_link !== 'string' || !SHORT_LINK.test(info.short_link)) {
                     throw new Error('bridge_failed:' + (info?.error || 'invalid_result'));
