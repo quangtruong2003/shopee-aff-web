@@ -234,7 +234,8 @@ class GmailSmtpSettingsTest extends TestCase
         $this->assertStringContainsString('#e85a1c', $html);
         $this->assertStringContainsString('https://hoantienshopee.online/brand/favicon-192.png', $html);
         $this->assertStringContainsString('O&#039;Brien &amp; Co', $html);
-        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&amp;ref=test', $html);
+        $this->assertStringContainsString('href="https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&amp;ref=test"', $html);
+        $this->assertStringNotContainsString('Sao chép và dán đường dẫn', $html);
         $this->assertStringContainsString("Xin chào O'Brien & Co,", (string) $email->getTextBody());
         $this->assertStringContainsString('Đặt lại mật khẩu: https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&ref=test', (string) $email->getTextBody());
         $this->assertStringContainsString('Email được gửi tự động từ Shopee Cashback.', (string) $email->getTextBody());
