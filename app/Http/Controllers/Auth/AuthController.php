@@ -31,6 +31,12 @@ use Throwable;
 
 class AuthController extends Controller
 {
+    /**
+     * Covers the worst-case bcrypt work on the production LG Termux host so password reset
+     * endpoints do not reveal whether an eligible account exists through response timing.
+     */
+    private const PASSWORD_RESET_TIMEBOX_US = 800000;
+
     public function showLogin(): View
     {
         return view('auth.login', $this->providerFlags());
@@ -129,7 +135,7 @@ class AuthController extends Controller
         $globalRateKey = 'password-reset:email-global:'.hash('sha256', $email);
 
         (new Timebox)->call(function () use ($email, $rateKey, $globalRateKey): void {
-            if (RateLimiter::tooManyAttempts($rateKey, 3) || RateLimiter::tooManyAttempts($globalRateKey, 10)) {
+            if (RateLimiter::tooManyAttempts($rateKey, 3) || RateLimiter::tooManyAttempts($globalRateKey, 5)) {
                 return;
             }
 
@@ -138,28 +144,36 @@ class AuthController extends Controller
                     'email' => $email,
                     static fn ($query) => $query->where('is_admin', false)->whereNotNull('password'),
                 ], function (User $user, string $token) use ($rateKey, $globalRateKey): void {
-                    RateLimiter::hit($rateKey, 3600);
-                    RateLimiter::hit($globalRateKey, 3600);
-
                     $url = AuthPolicy::emailUrl(route('password.reset', [
                         'token' => $token,
                         'email' => $user->email,
                     ], false));
 
+                    RateLimiter::hit($rateKey, 3600);
+                    RateLimiter::hit($globalRateKey, 3600);
+
                     try {
-                        SendPasswordResetEmailJob::dispatch($user->email, 'Yêu cầu đặt lại mật khẩu tài khoản', [
-                            'heading' => 'Đặt lại mật khẩu',
-                            'greeting' => 'Xin chào '.$user->name.',',
-                            'lines' => [
-                                'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản gắn với địa chỉ email này.',
-                                'Nhấn vào nút bên dưới để tạo mật khẩu mới. Liên kết chỉ có hiệu lực trong 30 phút.',
+                        SendPasswordResetEmailJob::dispatch(
+                            $user->email,
+                            $token,
+                            'Yêu cầu đặt lại mật khẩu tài khoản',
+                            [
+                                'heading' => 'Đặt lại mật khẩu',
+                                'greeting' => 'Xin chào '.$user->name.',',
+                                'lines' => [
+                                    'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản gắn với địa chỉ email này.',
+                                    'Nhấn vào nút bên dưới để tạo mật khẩu mới. Liên kết chỉ có hiệu lực trong 30 phút.',
+                                ],
+                                'actionLabel' => 'Đặt lại mật khẩu',
+                                'actionUrl' => $url,
+                                'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn sẽ không bị thay đổi.',
                             ],
-                            'actionLabel' => 'Đặt lại mật khẩu',
-                            'actionUrl' => $url,
-                            'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn sẽ không bị thay đổi.',
-                        ]);
+                            $rateKey,
+                            $globalRateKey,
+                        );
                     } catch (Throwable $e) {
                         Password::deleteToken($user);
+                        $this->releaseResetLimiter($rateKey, $globalRateKey);
                         Log::warning('auth.password_reset.send_failed', [
                             'exception_class' => $e::class,
                         ]);
@@ -170,7 +184,7 @@ class AuthController extends Controller
                     'exception_class' => $e::class,
                 ]);
             }
-        }, 200000);
+        }, self::PASSWORD_RESET_TIMEBOX_US);
 
         // Return the same response for known, unknown, ineligible, or throttled addresses.
         return back()
@@ -181,20 +195,26 @@ class AuthController extends Controller
     public function showResetPassword(Request $request, string $token): Response
     {
         $email = is_string($request->query('email')) ? mb_strtolower(trim($request->query('email'))) : '';
-        $user = $email !== ''
-            ? User::query()
-                ->where('email', $email)
-                ->where('is_admin', false)
-                ->whereNotNull('password')
-                ->first()
-            : null;
-        $valid = $user !== null && strlen($token) <= 256 && Password::tokenExists($user, $token);
+        $state = (new Timebox)->call(function () use ($email, $token): array {
+            $user = $email !== ''
+                ? User::query()
+                    ->where('email', $email)
+                    ->where('is_admin', false)
+                    ->whereNotNull('password')
+                    ->first()
+                : null;
+            $valid = $user !== null && strlen($token) <= 256 && Password::tokenExists($user, $token);
+
+            return [
+                'token' => $valid ? $token : '',
+                'email' => $valid ? $email : '',
+                'valid' => $valid,
+            ];
+        }, self::PASSWORD_RESET_TIMEBOX_US);
 
         return response()->view('auth.reset', [
             'appSetting' => AppSetting::current(),
-            'token' => $valid ? $token : '',
-            'email' => $valid ? $email : '',
-            'valid' => $valid,
+            ...$state,
         ])
             ->header('Cache-Control', 'private, no-store')
             ->header('Referrer-Policy', 'no-referrer')
@@ -248,7 +268,7 @@ class AuthController extends Controller
 
                 event(new PasswordReset($user));
             });
-        }), 200000);
+        }), self::PASSWORD_RESET_TIMEBOX_US);
 
         if ($status !== Password::PASSWORD_RESET) {
             return back()
@@ -261,6 +281,15 @@ class AuthController extends Controller
         return redirect()
             ->route('login')
             ->with('success', 'Đã đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.');
+    }
+
+    private function releaseResetLimiter(string $rateKey, string $globalRateKey): void
+    {
+        foreach ([$rateKey, $globalRateKey] as $key) {
+            if (RateLimiter::attempts($key) > 0) {
+                RateLimiter::decrement($key, 3600);
+            }
+        }
     }
 
     public function showRegister(Request $request, ReferralService $referralService): View

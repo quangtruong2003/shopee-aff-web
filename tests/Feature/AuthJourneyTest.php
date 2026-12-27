@@ -283,6 +283,58 @@ class AuthJourneyTest extends TestCase
         $this->assertTrue(Password::tokenExists($member, $token));
     }
 
+    public function test_failed_reset_job_cleans_matching_token_and_releases_quota(): void
+    {
+        $member = User::factory()->create([
+            'email' => 'failed-job@example.test',
+            'password' => self::SECRET,
+        ]);
+        $token = Password::createToken($member);
+        $rateKey = 'password-reset:email:'.hash('sha256', $member->email.'|127.0.0.1');
+        $globalRateKey = 'password-reset:email-global:'.hash('sha256', $member->email);
+        RateLimiter::hit($rateKey, 3600);
+        RateLimiter::hit($globalRateKey, 3600);
+
+        $job = new SendPasswordResetEmailJob($member->email, $token, 'subject', [], $rateKey, $globalRateKey);
+        $job->failed(new RuntimeException('SMTP failed'));
+
+        $this->assertFalse(Password::tokenExists($member, $token));
+        $this->assertSame(0, RateLimiter::attempts($rateKey));
+        $this->assertSame(0, RateLimiter::attempts($globalRateKey));
+
+        $newToken = Password::createToken($member);
+        $job = new SendPasswordResetEmailJob($member->email, $token, 'subject', [], $rateKey, $globalRateKey);
+        $job->failed(new RuntimeException('SMTP failed'));
+
+        $this->assertTrue(Password::tokenExists($member, $newToken));
+    }
+
+    public function test_authenticated_customer_can_use_emailed_reset_link(): void
+    {
+        $member = User::factory()->create([
+            'email' => 'logged-in-reset@example.test',
+            'password' => self::SECRET,
+        ]);
+        $token = Password::createToken($member);
+
+        $this->actingAs($member)
+            ->get(route('password.reset', ['token' => $token, 'email' => $member->email]))
+            ->assertOk()
+            ->assertSee('id="reset_password"', false);
+
+        $this->actingAs($member)
+            ->post(route('password.update'), [
+                'email' => $member->email,
+                'token' => $token,
+                'password' => 'Fresh mountain breeze 94',
+                'password_confirmation' => 'Fresh mountain breeze 94',
+            ])
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('success');
+
+        $this->assertTrue(Hash::check('Fresh mountain breeze 94', (string) $member->fresh()->password));
+    }
+
     public function test_customer_can_reset_password_once_and_existing_sessions_are_revoked(): void
     {
         $member = User::factory()->unverified()->create([

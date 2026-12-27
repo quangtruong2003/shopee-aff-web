@@ -207,10 +207,10 @@ class GmailSmtpSettingsTest extends TestCase
             'Yêu cầu đặt lại mật khẩu tài khoản',
             [
                 'heading' => 'Đặt lại mật khẩu',
-                'greeting' => 'Xin chào Minh,',
+                'greeting' => "Xin chào O'Brien & Co,",
                 'lines' => ['Nhấn vào nút bên dưới để tạo mật khẩu mới.'],
                 'actionLabel' => 'Đặt lại mật khẩu',
-                'actionUrl' => 'https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test',
+                'actionUrl' => 'https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&ref=test',
                 'outro' => 'Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
             ],
         );
@@ -223,9 +223,10 @@ class GmailSmtpSettingsTest extends TestCase
         $this->assertSame('hoantienshopee.online@gmail.com', $email->getFrom()[0]->getAddress());
         $this->assertSame('hoantienshopee.online@gmail.com', $email->getReplyTo()[0]->getAddress());
         $this->assertSame('Yêu cầu đặt lại mật khẩu tài khoản', $email->getSubject());
-        $this->assertStringContainsString('Xin chào Minh,', (string) $email->getHtmlBody());
-        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test', (string) $email->getHtmlBody());
-        $this->assertStringContainsString('Đặt lại mật khẩu: https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test', (string) $email->getTextBody());
+        $this->assertStringContainsString('O&#039;Brien &amp; Co', (string) $email->getHtmlBody());
+        $this->assertStringContainsString('https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&amp;ref=test', (string) $email->getHtmlBody());
+        $this->assertStringContainsString("Xin chào O'Brien & Co,", (string) $email->getTextBody());
+        $this->assertStringContainsString('Đặt lại mật khẩu: https://hoantienshopee.online/reset-password/sample-token?email=member%40example.test&ref=test', (string) $email->getTextBody());
         $this->assertStringNotContainsString('Hoàn tiền Shopee', (string) $email->getHtmlBody());
     }
 }

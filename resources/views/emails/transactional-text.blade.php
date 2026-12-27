@@ -1,20 +1,20 @@
-{{ $heading }}
+{!! $heading !!}
 
 @if (! empty($greeting))
-{{ $greeting }}
+{!! $greeting !!}
 
 @endif
 @foreach ($lines as $line)
-{{ $line }}
+{!! $line !!}
 
 @endforeach
 @if (! empty($actionLabel) && ! empty($actionUrl))
-{{ $actionLabel }}: {{ $actionUrl }}
+{!! $actionLabel !!}: {!! $actionUrl !!}
 
 @endif
 @if (! empty($outro))
-{{ $outro }}
+{!! $outro !!}
 
 @endif
 --
-Email thông báo tự động từ {{ $siteName }}.
+Email thông báo tự động từ {!! $siteName !!}.
