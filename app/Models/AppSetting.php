@@ -77,7 +77,7 @@ class AppSetting extends Model
 
     public const DEFAULT_PROBE_ITEM_ID = '1589295236';
 
-    public const DEFAULT_HOME_HERO_TITLE = 'Tạo link Hoàn Tiền Mua Sắm';
+    public const DEFAULT_HOME_HERO_TITLE = 'Tạo link Hoàn Tiền';
 
     public const DEFAULT_HOME_HERO_SUBTITLE = 'Dán link sản phẩm, mua sắm và nhận hoàn tiền.';
 
@@ -571,7 +571,7 @@ class AppSetting extends Model
         return [
             'seo_openrouter_key' => null,
             'seo_openrouter_model' => null,
-            'brand_name' => (string) config('seo.site_name', 'Hoàn Tiền Mua Sắm'),
+            'brand_name' => (string) config('seo.site_name', 'Mua Sắm Hoàn Tiền'),
             'brand_slogan' => 'Hoàn tiền minh bạch khi mua sắm online — rút tiền nhanh về ngân hàng',
             'support_url' => null,
             'telegram_bot_username' => config('services.telegram.bot_username') ?: null,
@@ -1175,7 +1175,7 @@ class AppSetting extends Model
             return $custom;
         }
 
-        return trim((string) config('seo.site_name', 'Hoàn Tiền Mua Sắm'));
+        return trim((string) config('seo.site_name', 'Mua Sắm Hoàn Tiền'));
     }
 
     public function effectiveContactOperatorName(): string

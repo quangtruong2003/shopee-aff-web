@@ -23,7 +23,7 @@ class WebsiteSettingsSchema
                 ->schema([
                     TextInput::make('brand_name')
                         ->label('Tên thương hiệu')
-                        ->placeholder('Hoàn Tiền Mua Sắm')
+                        ->placeholder('Mua Sắm Hoàn Tiền')
                         ->helperText('Hiển thị trên thanh tiêu đề, trang đăng nhập và thông báo gửi tới thành viên.')
                         ->required()
                         ->maxLength(120),
@@ -43,7 +43,7 @@ class WebsiteSettingsSchema
 
                     TextInput::make('seo_site_name')
                         ->label('Tên website cho SEO & Chia sẻ mạng xã hội')
-                        ->placeholder('Hoàn Tiền Mua Sắm')
+                        ->placeholder('Mua Sắm Hoàn Tiền')
                         ->helperText('Dùng cho thẻ og:site_name, dữ liệu có cấu trúc Schema.org và tiêu đề RSS.')
                         ->maxLength(160),
 

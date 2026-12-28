@@ -1,6 +1,6 @@
 @php
     $setting = $appSetting ?? \App\Models\AppSetting::current();
-    $brandName = $setting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm');
+    $brandName = $setting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền');
     $brandSlogan = $setting->brand_slogan ?: 'Đổi link mua sắm, theo dõi đơn và rút tiền về ngân hàng.';
     $supportUrl = $setting->support_url;
     $customPrimaryColor = $setting->effectiveBrandPrimaryColor();

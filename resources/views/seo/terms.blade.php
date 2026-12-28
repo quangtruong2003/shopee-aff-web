@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Điều khoản sử dụng Hoàn Tiền Mua Sắm')
+@section('title', 'Điều khoản sử dụng Mua Sắm Hoàn Tiền')
 @section('description', 'Thông tin dưới đây giải thích phạm vi dịch vụ hiện tại; điều khoản đầy đủ cần được đơn vị vận hành xác nhận.')
 @section('content')
 <article class="mx-auto max-w-3xl space-y-6">

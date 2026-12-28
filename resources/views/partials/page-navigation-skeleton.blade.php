@@ -203,7 +203,7 @@
         @foreach([
             'legal-privacy' => ['Chính sách bảo mật và dữ liệu cá nhân', null],
             'legal-terms' => ['Điều khoản sử dụng', null],
-            'about' => ['Giới thiệu nền tảng Hoàn Tiền Mua Sắm', '1. Nền tảng hoạt động như thế nào?'],
+            'about' => ['Giới thiệu nền tảng Mua Sắm Hoàn Tiền', '1. Nền tảng hoạt động như thế nào?'],
             'cashback-policy' => ['Điều kiện nhận hoàn tiền mua sắm', '1. Ghi nhận đơn hàng'],
             'contact' => ['Liên hệ hỗ trợ', '1. Thông tin liên hệ'],
             'guides' => ['Hướng dẫn hoàn tiền mua sắm', '1. Bắt đầu mua sắm'],

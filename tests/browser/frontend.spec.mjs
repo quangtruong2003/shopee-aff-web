@@ -707,7 +707,7 @@ test('converter page skeleton aligns with the utility form and recent links', as
     await chooseNavigation(page, 'Đổi link');
     await started;
     const shell = page.locator('[data-page-skeleton]');
-    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền Mua Sắm');
+    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền');
     const before = await shell.locator('.sp-conv-card').boundingBox();
     const recentBefore = await shell.locator('.member-links').boundingBox();
     release();
@@ -748,7 +748,7 @@ test('keeps the destination selected on navigation failure and supports retry', 
 test('converts a verified Shopee URL and prompts guests before leaving', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền Mua Sắm');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền');
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toHaveCSS('background-color', 'rgb(209, 61, 34)');
     await expect(page.locator('#errorBox')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));

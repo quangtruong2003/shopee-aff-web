@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Bạn thao tác quá nhanh | ' . config('seo.site_name', 'Hoàn Tiền Mua Sắm'))
+@section('title', 'Bạn thao tác quá nhanh | ' . config('seo.site_name', 'Mua Sắm Hoàn Tiền'))
 @section('description', 'Hệ thống tạm thời giới hạn yêu cầu vì bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.')
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">

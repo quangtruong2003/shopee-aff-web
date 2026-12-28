@@ -1,6 +1,6 @@
 @php
     $shareSetting = $setting ?? $appSetting ?? \App\Models\AppSetting::current();
-    $shareBrandName = $shareSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm');
+    $shareBrandName = $shareSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền');
     $sharePrimaryColor = $shareSetting->effectiveBrandPrimaryColor();
     $shareUser = auth()->user();
     $shareReferralCode = ($shareUser !== null && $shareSetting->isReferralEnabled()) ? (string) $shareUser->referral_code : '';

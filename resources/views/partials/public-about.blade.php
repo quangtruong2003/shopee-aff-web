@@ -7,7 +7,7 @@
         'noi-dung' => '4. Nguyên tắc nội dung',
     ];
 @endphp
-<x-document-layout title="Giới thiệu nền tảng Hoàn Tiền Mua Sắm" :variant="($shell ?? false) ? 'about' : null" :sections="$sections">
+<x-document-layout title="Giới thiệu nền tảng Mua Sắm Hoàn Tiền" :variant="($shell ?? false) ? 'about' : null" :sections="$sections">
     <x-slot:description>Công cụ hỗ trợ mua sắm và theo dõi tiền hoàn từ đơn hàng đủ điều kiện.</x-slot:description>
     <section id="hoat-dong" class="space-y-4">
         <h2 class="section-title">{{ $sections['hoat-dong'] }}</h2>

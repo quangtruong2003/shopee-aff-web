@@ -131,7 +131,7 @@
             </div>
             <p class="text-sm text-[var(--muted-foreground)]"><a class="text-link" href="{{ route('seo.price.index') }}">Tra cứu lịch sử giá</a>, <a class="text-link" href="{{ route('vouchers.index') }}">tìm voucher</a> hoặc <a class="text-link" href="{{ route('seo.check-cashback') }}">check tiền hoàn dự kiến</a>.</p>
         @endif
-        <p class="field-hint">Hoàn Tiền Mua Sắm là nền tảng độc lập, không phải website chính thức của sàn đối tác.</p>
+        <p class="field-hint">Mua Sắm Hoàn Tiền là nền tảng độc lập, không phải website chính thức của sàn đối tác.</p>
     </section>
 </div>
 @endsection

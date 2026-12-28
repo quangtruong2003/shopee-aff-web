@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Rút tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Rút tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('content')
 @php
     $available = max(0, $eligibility['available_balance']);

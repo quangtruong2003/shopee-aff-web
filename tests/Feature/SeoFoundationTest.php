@@ -310,7 +310,7 @@ class SeoFoundationTest extends TestCase
         $this->assertStringContainsString('Accept-Encoding', (string) $response->headers->get('Vary'));
         $decoded = gzdecode($response->getContent());
         $this->assertIsString($decoded);
-        $this->assertStringContainsString('Hoàn Tiền Mua Sắm', $decoded);
+        $this->assertStringContainsString('Mua Sắm Hoàn Tiền', $decoded);
 
         // Authenticated responses skip origin gzip compression (BREACH protection).
         $user = User::factory()->create();

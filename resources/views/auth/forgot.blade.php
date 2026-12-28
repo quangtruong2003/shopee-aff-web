@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Quên mật khẩu | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Quên mật khẩu | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Quên mật khẩu?" description="{{ $mailAvailable ? 'Nhập email đăng nhập để nhận liên kết đặt lại mật khẩu.' : 'Khôi phục quyền truy cập tài khoản.' }}" />
