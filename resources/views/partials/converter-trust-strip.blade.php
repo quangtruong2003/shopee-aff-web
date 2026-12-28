@@ -1,3 +1,7 @@
+@php
+    $withdrawalFee = (int) \App\Models\AppSetting::current()->withdrawal_fee_vnd;
+    $withdrawalFeeLabel = $withdrawalFee === 0 ? '0đ phí' : 'phí '.number_format($withdrawalFee, 0, ',', '.').'đ';
+@endphp
 <section class="sp-trust-strip" aria-label="Cam kết minh bạch">
     <h2 class="sr-only">Cam kết minh bạch</h2>
     <ul class="sp-trust-grid">
@@ -11,7 +15,7 @@
         <li class="sp-trust-item">
             <span class="sp-trust-icon" aria-hidden="true"><x-ui-icon name="bank" /></span>
             <div class="sp-trust-body">
-                <h3>Rút về ngân hàng 0đ phí</h3>
+                <h3>Rút về ngân hàng {{ $withdrawalFeeLabel }}</h3>
                 <p>Chuyển khoản trực tiếp qua VietQR tới mọi ngân hàng Việt Nam, lịch sử đối soát minh bạch từng đồng.</p>
             </div>
         </li>

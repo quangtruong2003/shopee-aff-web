@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AppSetting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ShopeeProductMetadataService
@@ -133,12 +134,14 @@ class ShopeeProductMetadataService
         ];
 
         $settings = AppSetting::current();
+        $apiFailure = null;
 
         if ($settings->isShopeeOpenApiConfigured()) {
             $openApiData = $this->fetchFromOpenApi($country, $itemId, $settings);
             if ($openApiData !== null) {
                 return $this->buildResolvedPayload($openApiData + $base, $fallbackName, $userCashbackRate, 'open_api');
             }
+            $apiFailure = ['provider' => 'open_api', 'http_status' => null];
         }
 
         if ($settings->isShopeeDataApiConfigured() && $this->supportsDataApiForCountry($country, $settings)) {
@@ -151,6 +154,20 @@ class ShopeeProductMetadataService
                     'data_api',
                 );
             }
+            $apiFailure = [
+                'provider' => 'data_api',
+                'http_status' => $dataApiResult['http_status'] ?? null,
+                'error' => $dataApiResult['error'] ?? null,
+            ];
+        }
+
+        if ($apiFailure !== null) {
+            Log::warning('Shopee product metadata API unavailable.', [
+                'country' => $country,
+                'item_id' => $itemId,
+                ...$apiFailure,
+            ]);
+            $base['data_warning'] = 'Tạm thời chưa lấy được dữ liệu giá, vui lòng thử lại sau ít phút.';
         }
 
         return $this->buildResolvedPayload($base, $fallbackName, $userCashbackRate, $base['metadata_source']);

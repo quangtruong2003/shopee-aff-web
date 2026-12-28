@@ -2,18 +2,22 @@
 
 namespace App\Filament\Resources\AffiliateAccounts\Tables;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\AffiliateAccounts\AffiliateAccountResource;
 use App\Filament\Support\AdminTable;
 use App\Models\AffiliateAccount;
+use App\Models\User;
+use App\Services\AdminAuditLogService;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Throwable;
 
 class AffiliateAccountsTable
@@ -74,10 +78,27 @@ class AffiliateAccountsTable
                     ->visible(fn (AffiliateAccount $record): bool => ! $record->is_active && AffiliateAccountResource::canEdit($record))
                     ->requiresConfirmation()
                     ->modalHeading('Kích hoạt tài khoản Affiliate này?')
-                    ->modalDescription(fn (AffiliateAccount $record): string => "Hệ thống sẽ chuyển tài khoản Shopee Affiliate đang hoạt động sang \"{$record->name}\" ({$record->affiliate_id}) và tự động tắt tài khoản đang kích hoạt trước đó.")
+                    ->modalDescription(function (AffiliateAccount $record): string {
+                        $description = "Hệ thống sẽ chuyển tài khoản Shopee Affiliate đang hoạt động sang \"{$record->name}\" ({$record->affiliate_id}) và tự động tắt tài khoản đang kích hoạt trước đó.";
+
+                        return $description.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
+                    })
                     ->modalSubmitActionLabel('Xác nhận kích hoạt')
-                    ->action(function (AffiliateAccount $record, Action $action): void {
+                    ->schema([
+                        AdminStepUp::operationalPasswordField(),
+                    ])
+                    ->action(function (AffiliateAccount $record, array $data, Action $action): void {
                         abort_unless(AffiliateAccountResource::canEdit($record), 403);
+
+                        /** @var User|null $admin */
+                        $admin = auth('admin')->user() ?? auth()->user();
+                        abort_unless($admin instanceof User && $admin->is_admin, 403);
+                        AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+
+                        $previousActive = AffiliateAccount::query()
+                            ->where('is_active', true)
+                            ->whereKeyNot($record->getKey())
+                            ->first();
 
                         try {
                             $record->update(['is_active' => true]);
@@ -90,6 +111,26 @@ class AffiliateAccountsTable
                             $action->halt();
                         }
 
+                        app(AdminAuditLogService::class)->record(
+                            action: 'affiliate_account.activated',
+                            admin: $admin,
+                            subject: $record,
+                            oldValues: ['is_active' => false],
+                            newValues: ['is_active' => true],
+                            reason: "Kích hoạt tài khoản Affiliate {$record->name}",
+                        );
+
+                        if ($previousActive instanceof AffiliateAccount && ! $previousActive->fresh()?->is_active) {
+                            app(AdminAuditLogService::class)->record(
+                                action: 'affiliate_account.deactivated',
+                                admin: $admin,
+                                subject: $previousActive,
+                                oldValues: ['is_active' => true],
+                                newValues: ['is_active' => false],
+                                reason: "Tự động tắt khi kích hoạt tài khoản Affiliate {$record->name}",
+                            );
+                        }
+
                         Notification::make()
                             ->title("Đã kích hoạt tài khoản \"{$record->name}\"")
                             ->success()
@@ -99,7 +140,61 @@ class AffiliateAccountsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    BulkAction::make('delete')
+                        ->label('Xóa')
+                        ->icon(Heroicon::OutlinedTrash)
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Xóa các tài khoản Affiliate đã chọn?')
+                        ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+                        ->schema([
+                            AdminStepUp::operationalPasswordField(),
+                        ])
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records, array $data, Action $action): void {
+                            /** @var User|null $admin */
+                            $admin = auth('admin')->user() ?? auth()->user();
+                            abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                            $active = $records->first(static fn (AffiliateAccount $record): bool => (bool) $record->is_active);
+                            if ($active instanceof AffiliateAccount) {
+                                Notification::make()
+                                    ->title('Không thể xóa tài khoản Affiliate đang kích hoạt')
+                                    ->body("Tài khoản \"{$active->name}\" đang kích hoạt. Hãy tắt trạng thái kích hoạt thay vì xóa.")
+                                    ->danger()
+                                    ->send();
+                                $action->halt();
+
+                                return;
+                            }
+
+                            AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+
+                            $deleted = 0;
+                            foreach ($records as $record) {
+                                if (! $record instanceof AffiliateAccount) {
+                                    continue;
+                                }
+
+                                $snapshot = $record->only(AffiliateAccountResource::AUDITED_ATTRIBUTES);
+                                $record->delete();
+                                $deleted++;
+
+                                app(AdminAuditLogService::class)->record(
+                                    action: 'affiliate_account.deleted',
+                                    admin: $admin,
+                                    subject: $record,
+                                    oldValues: $snapshot,
+                                    newValues: null,
+                                    reason: "Xóa tài khoản Affiliate {$record->name} ({$record->affiliate_id})",
+                                );
+                            }
+
+                            Notification::make()
+                                ->title("Đã xóa {$deleted} tài khoản Affiliate")
+                                ->success()
+                                ->send();
+                        }),
                 ]),
             ]);
 

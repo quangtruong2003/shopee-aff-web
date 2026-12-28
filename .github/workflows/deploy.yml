@@ -65,19 +65,24 @@ jobs:
 
       - name: Configure GA4 and SEO runtime settings
         env:
-          GA4_ENABLED: ${{ vars.GA4_ENABLED }}
+          GA4_ENABLED: ${{ vars.GA4_ENABLED || 'false' }}
           GA4_MEASUREMENT_ID: ${{ vars.GA4_MEASUREMENT_ID }}
-          GA4_DNS_OVER_HTTPS: ${{ vars.GA4_DNS_OVER_HTTPS }}
+          GA4_DNS_OVER_HTTPS: ${{ vars.GA4_DNS_OVER_HTTPS || 'false' }}
           SEO_PRODUCT_SYNC_ENABLED: ${{ vars.SEO_PRODUCT_SYNC_ENABLED || 'false' }}
         run: |
           set -euo pipefail
-          [[ "$GA4_ENABLED" == true ]]
-          [[ "$GA4_MEASUREMENT_ID" =~ ^G-[A-Z0-9]{4,20}$ ]]
+          [[ "$GA4_ENABLED" =~ ^(true|false)$ ]]
           [[ "$GA4_DNS_OVER_HTTPS" =~ ^(true|false)$ ]]
           [[ "$SEO_PRODUCT_SYNC_ENABLED" =~ ^(true|false)$ ]]
+          if [[ "$GA4_ENABLED" == true ]]; then
+            [[ "$GA4_MEASUREMENT_ID" =~ ^G-[A-Z0-9]{4,20}$ ]]
+          else
+            GA4_MEASUREMENT_ID=""
+          fi
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps "bash -s -- '$GA4_ENABLED' '$GA4_MEASUREMENT_ID' '$GA4_DNS_OVER_HTTPS' '$SEO_PRODUCT_SYNC_ENABLED'" < .github/scripts/configure-ga4-runtime.sh
 
       - name: Provision GA4 server credential
+        if: vars.GA4_ENABLED == 'true'
         env:
           GA4_API_SECRET: ${{ secrets.GA4_API_SECRET }}
         run: |
@@ -109,17 +114,14 @@ jobs:
         run: |
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'set -eu; app="$HOME/apps/shopee-aff-web"; if [ -s "$app/storage/app/private/lg-browser-worker/token" ]; then bash "$app/current/ops/install-lg-console-proxy.sh"; sv status "$PREFIX/var/service/shopee-browser-lg" | grep "^run:"; test "$(curl -sS --max-time 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:8767/health)" = 401; fi'
       - name: Validate GA4 Measurement Protocol
+        if: vars.GA4_ENABLED == 'true'
         run: |
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'cd "$HOME/apps/shopee-aff-web/current" && php artisan seo:send-conversions --validate --no-interaction'
 
       - name: Verify public site from GitHub runner
         run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online
-      - name: Verify production admin passkey login page
+      - name: Verify production admin passkeys
         run: |
-          set -euo pipefail
-          page="$(ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'curl --fail --silent --show-error --max-time 15 -H "Host: hoantienshopee.online" http://127.0.0.1:8080/admin/login')"
-          [[ "$page" == *'Tiếp tục'* ]]
-          [[ "$page" != *'data-admin-passkey="login"'* ]]
-          [[ "$page" != *'type="password"'* ]]
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'php "$HOME/apps/shopee-aff-web/current/ops/verify-admin-passkeys.php" "$HOME/apps/shopee-aff-web/current"'
       - name: Verify production SEO contracts
         run: python3 .github/scripts/seo-smoke-test.py https://hoantienshopee.online

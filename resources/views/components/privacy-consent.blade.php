@@ -12,7 +12,7 @@
 <dialog data-analytics-settings class="privacy-dialog" aria-labelledby="privacy-settings-title">
     <header class="privacy-card-heading"><span class="privacy-shield"><x-ui-icon name="shield" /></span><h2 id="privacy-settings-title">Cài đặt quyền riêng tư</h2><button type="button" class="btn btn-ghost privacy-close" data-analytics-close aria-label="Đóng"><x-ui-icon name="close" /></button></header>
     <div class="privacy-setting"><div><strong>Cookie thiết yếu</strong><p>Duy trì đăng nhập và vận hành dịch vụ.</p></div><span>Luôn bật</span></div>
-    <div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span>{{ config('internal-analytics.enabled') ? 'Đang bật' : 'Đã tắt' }}</span></div>
+    <div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span>{{ \App\Models\AppSetting::current()->isInternalAnalyticsEnabled() ? 'Đang bật' : 'Đã tắt' }}</span></div>
     <label class="privacy-setting"><div><strong>Google Analytics</strong><p>Đo lường lượt truy cập và hiệu quả dịch vụ.</p></div><input type="checkbox" data-analytics-toggle aria-label="Cho phép Google Analytics"></label>
     <p class="privacy-secondary" data-analytics-status role="status"></p>
     <button type="button" class="btn btn-primary" data-analytics-save>Lưu lựa chọn</button>

@@ -2,6 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Auth\AdminStepUp;
+use App\Models\AppSetting;
+use App\Models\User;
+use App\Services\AdminAuditLogService;
 use App\Services\GmailSmtp;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -10,6 +14,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
 
@@ -33,6 +38,8 @@ class GmailSmtpSettings extends Page
 
     public string $password = '';
 
+    public string $confirmation_password = '';
+
     public ?string $statusSuccess = null;
 
     public ?string $statusError = null;
@@ -54,7 +61,10 @@ class GmailSmtpSettings extends Page
         try {
             abort_unless(static::canAccess(), 403);
 
-            $rateLimitKey = 'admin-gmail-smtp:'.(auth('admin')->id() ?? request()->ip());
+            $admin = auth('admin')->user() ?? auth()->user();
+            abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+            $rateLimitKey = 'admin-gmail-smtp:'.($admin->getKey() ?? request()->ip());
 
             if (RateLimiter::tooManyAttempts($rateLimitKey, 3)) {
                 $seconds = RateLimiter::availableIn($rateLimitKey);
@@ -96,6 +106,22 @@ class GmailSmtpSettings extends Page
             }
 
             try {
+                AdminStepUp::confirmOperation($admin, $this->confirmation_password);
+            } catch (ValidationException $e) {
+                $this->statusError = (string) (collect($e->errors())->flatten()->first() ?? 'Mật khẩu quản trị không đúng.');
+
+                Notification::make()
+                    ->title('Không thể xác thực quản trị viên')
+                    ->body($this->statusError)
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+
+            $previousEmail = $smtp->status()['email'] ?? null;
+
+            try {
                 $smtp->verifyAndSave($normalizedEmail, $normalizedPassword);
             } catch (Throwable $e) {
                 Log::warning('admin.gmail_smtp.test_failed', [
@@ -114,7 +140,16 @@ class GmailSmtpSettings extends Page
                 return;
             }
 
-            Log::notice('admin.gmail_smtp.saved', ['admin_id' => auth('admin')->id()]);
+            Log::notice('admin.gmail_smtp.saved', ['admin_id' => $admin->id]);
+
+            app(AdminAuditLogService::class)->record(
+                action: 'settings.updated',
+                admin: $admin,
+                subject: AppSetting::current(fresh: true),
+                oldValues: ['section' => 'gmail_smtp', 'email' => $previousEmail],
+                newValues: ['section' => 'gmail_smtp', 'email' => $normalizedEmail, 'replaced' => true],
+                reason: 'Cập nhật cấu hình Gmail SMTP',
+            );
 
             $this->email = $normalizedEmail;
             $this->statusSuccess = 'Gmail đã chấp nhận email kiểm tra. Kiểm tra hộp thư đến hoặc Spam. Cấu hình được lưu mã hóa.';
@@ -126,7 +161,16 @@ class GmailSmtpSettings extends Page
                 ->send();
         } finally {
             $this->password = '';
+            $this->confirmation_password = '';
         }
+    }
+
+    public function requiresStepUp(): bool
+    {
+        $admin = auth('admin')->user() ?? auth()->user();
+
+        return AppSetting::current()->operationalReauthRequired()
+            && ! ($admin instanceof User && AdminStepUp::hasFreshProof($admin));
     }
 
     public function getBreadcrumbs(): array
@@ -146,6 +190,10 @@ class GmailSmtpSettings extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        return ['smtp' => app(GmailSmtp::class)->status()];
+        return [
+            'smtp' => app(GmailSmtp::class)->status(),
+            'requiresStepUp' => $this->requiresStepUp(),
+            'stepUpGraceNotice' => AdminStepUp::operationalGraceNotice(),
+        ];
     }
 }

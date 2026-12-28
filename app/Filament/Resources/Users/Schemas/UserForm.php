@@ -97,6 +97,7 @@ class UserForm
                             ->inline(false),
 
                         AdminStepUp::passwordField()
+                            ->dehydrated(true)
                             ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
                             ->required(fn (): bool => AppSetting::current()->operationalReauthRequired())
                             ->columnSpanFull(),

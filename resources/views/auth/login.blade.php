@@ -4,6 +4,9 @@
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Đăng nhập" description="Đăng nhập để theo dõi đơn và quản lý tiền hoàn." />
     <x-auth-notice />
+    @if($googleEnabled || $telegramBotUsername)
+        <p class="field-hint text-center">Bằng cách tiếp tục với Google hoặc Telegram, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
+    @endif
     <x-auth-providers :google-enabled="$googleEnabled" :telegram-widget-enabled="$telegramWidgetEnabled" :telegram-bot-username="$telegramBotUsername" :telegram-bot-id="$telegramBotId" />
     <form method="POST" action="{{ route('login.store') }}" class="commerce-form" data-auth-form data-auth-async data-loading-label="Đang đăng nhập…">
         @csrf

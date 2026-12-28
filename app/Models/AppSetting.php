@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -599,13 +600,13 @@ class AppSetting extends Model
             'subsequent_withdrawal_min_vnd' => 10000,
             'withdrawal_fee_vnd' => 0,
             'bank_transfer_prefix' => self::DEFAULT_TRANSFER_PREFIX,
-            'profile_reauth_required' => false,
+            'profile_reauth_required' => true,
             'google_step_up_enabled' => true,
             'telegram_step_up_enabled' => true,
-            'bank_cooldown_hours' => 0,
+            'bank_cooldown_hours' => 24,
             'withdrawal_otp_required' => true,
             'session_lifetime_minutes' => 43200,
-            'admin_operational_reauth_required' => false,
+            'admin_operational_reauth_required' => true,
             'last_reconciled_at' => null,
             'addlivetag_last_conversion_sync_at' => null,
             'extra_settings' => null,
@@ -752,7 +753,8 @@ class AppSetting extends Model
             }
 
             if ($field === 'shopee_data_api_extra_keys') {
-                $state[$field] = $this->safeDecryptedArray('shopee_data_api_extra_keys');
+                // Secrets never enter Livewire/form state; a blank list keeps stored keys.
+                $state[$field] = [];
 
                 continue;
             }
@@ -905,6 +907,19 @@ class AppSetting extends Model
      */
     public function applySectionPayload(string $section, array $payload): array
     {
+        return DB::transaction(function () use ($section, $payload): array {
+            $this->lockFreshRow();
+
+            return $this->applySectionPayloadLocked($section, $payload);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{saved_secrets: list<string>}
+     */
+    private function applySectionPayloadLocked(string $section, array $payload): array
+    {
         $allowedFields = self::sectionFields($section);
         if ($allowedFields === []) {
             throw ValidationException::withMessages(['section' => 'Mục cài đặt không hợp lệ.']);
@@ -1003,12 +1018,17 @@ class AppSetting extends Model
 
             if ($field === 'shopee_data_api_extra_keys') {
                 $normalizedExtraKeys = $this->normalizeExtraApiKeys($raw);
+                if ($normalizedExtraKeys === []) {
+                    // Blank-keep on the replace field; use clearSecretAction to remove stored keys.
+                    continue;
+                }
+
                 $currentExtraKeys = $this->safeDecryptedArray('shopee_data_api_extra_keys');
                 if ($normalizedExtraKeys !== $currentExtraKeys) {
                     $changedSecretFields[] = 'shopee_data_api_extra_keys';
                 }
 
-                $columnUpdates[$field] = $normalizedExtraKeys !== [] ? $normalizedExtraKeys : null;
+                $columnUpdates[$field] = $normalizedExtraKeys;
 
                 continue;
             }
@@ -1046,44 +1066,102 @@ class AppSetting extends Model
             return;
         }
 
-        $defaults = static::defaults();
-        $secretSet = array_flip(self::secretAttributes());
-        $columnUpdates = [];
-        $extra = $this->extraSettings();
+        DB::transaction(function () use ($section, $allowedFields): void {
+            $this->lockFreshRow();
 
-        foreach ($allowedFields as $field) {
-            if (isset($secretSet[$field]) || $field === 'vip_receiving_bank_account') {
-                continue;
-            }
+            $defaults = static::defaults();
+            $secretSet = array_flip(self::secretAttributes());
+            $columnUpdates = [];
+            $extra = $this->extraSettings();
 
-            if (in_array($field, self::COLUMN_FIELDS, true)) {
-                if (array_key_exists($field, $defaults)) {
-                    $columnUpdates[$field] = $defaults[$field];
+            foreach ($allowedFields as $field) {
+                if (isset($secretSet[$field]) || $field === 'vip_receiving_bank_account') {
+                    continue;
                 }
 
-                if ($field === 'addlivetag_vouchers_enabled') {
-                    unset($extra['addlivetag_vouchers_enabled']);
-                }
-            } else {
-                unset($extra[$field]);
-            }
-        }
+                if (in_array($field, self::COLUMN_FIELDS, true)) {
+                    if (array_key_exists($field, $defaults)) {
+                        $columnUpdates[$field] = $defaults[$field];
+                    }
 
+                    if ($field === 'addlivetag_vouchers_enabled') {
+                        unset($extra['addlivetag_vouchers_enabled']);
+                    }
+                } else {
+                    unset($extra[$field]);
+                }
+            }
+
+            $this->validateResetToDefaults($section, $columnUpdates, $extra);
+
+            if ($columnUpdates !== []) {
+                $this->fill($columnUpdates);
+            }
+
+            $this->extra_settings = $extra !== [] ? $extra : null;
+
+            if ($section === 'vouchers') {
+                $this->skipAddLiveTagOverrideSync = true;
+            }
+
+            try {
+                $this->save();
+            } finally {
+                $this->skipAddLiveTagOverrideSync = false;
+            }
+        });
+    }
+
+    /**
+     * Validates the post-reset section state with the same cross-field rules used on save.
+     *
+     * @param  array<string, mixed>  $columnUpdates
+     * @param  array<string, mixed>  $extra
+     */
+    private function validateResetToDefaults(string $section, array $columnUpdates, array $extra): void
+    {
+        $probe = clone $this;
         if ($columnUpdates !== []) {
-            $this->fill($columnUpdates);
+            $probe->fill($columnUpdates);
+        }
+        $probe->extra_settings = $extra !== [] ? $extra : null;
+
+        if (in_array($section, self::MONETIZATION_SECTION_KEYS, true)) {
+            $state = array_diff_key(
+                $probe->formStateForSection($section),
+                array_flip([...self::secretAttributes(), 'vip_receiving_bank_account']),
+            );
+            $probe->validateMonetizationSectionPayload($section, $state);
         }
 
-        $this->extra_settings = $extra !== [] ? $extra : null;
+        if ($section === 'cashback' || $section === 'margin_guardrails') {
+            $nextCashbackRate = max(0, min(100, (int) ($probe->default_cashback_rate ?? 0)));
+            $nextMinMargin = $probe->effectiveMinPlatformMarginPercent();
+            $maxAllowedCashback = 100 - $nextMinMargin;
 
-        if ($section === 'vouchers') {
-            $this->skipAddLiveTagOverrideSync = true;
+            if ($nextCashbackRate > $maxAllowedCashback) {
+                $errorKey = $section === 'cashback'
+                    ? 'data.default_cashback_rate'
+                    : 'data.min_platform_margin_percent';
+
+                throw ValidationException::withMessages([
+                    $errorKey => "Tỷ lệ hoàn tiền mặc định ({$nextCashbackRate}%) vượt quá trần chi trả cho phép ({$maxAllowedCashback}%) khi biên lợi nhuận tối thiểu là {$nextMinMargin}%.",
+                ]);
+            }
+        }
+    }
+
+    private function lockFreshRow(): void
+    {
+        $locked = static::query()->orderBy('id')->lockForUpdate()->first();
+
+        if ($locked === null) {
+            static::query()->firstOrCreate(['id' => 1], static::defaults());
+            $locked = static::query()->orderBy('id')->lockForUpdate()->firstOrFail();
         }
 
-        try {
-            $this->save();
-        } finally {
-            $this->skipAddLiveTagOverrideSync = false;
-        }
+        $this->setRawAttributes($locked->getAttributes(), true);
+        $this->exists = true;
     }
 
     // -------------------------------------------------------------------------
@@ -1272,7 +1350,12 @@ class AppSetting extends Model
 
     public function bankCooldownHours(): int
     {
-        return max(0, min(168, (int) ($this->bank_cooldown_hours ?? 0)));
+        return max(0, min(168, (int) ($this->bank_cooldown_hours ?? 24)));
+    }
+
+    public function configuredExtraApiKeyCount(): int
+    {
+        return count($this->safeDecryptedArray('shopee_data_api_extra_keys'));
     }
 
     public function sanitizedTransferPrefix(): string
@@ -1577,48 +1660,60 @@ class AppSetting extends Model
         $cleanError = $error !== null && trim($error) !== '' ? mb_substr(trim($error), 0, 500) : null;
         $cleanErrorCode = $errorCode !== null && trim($errorCode) !== '' ? mb_substr(trim($errorCode), 0, 64) : null;
 
-        $fresh = static::current(fresh: true);
-        $extra = $fresh->extraSettings();
+        return DB::transaction(function () use (
+            $safeStatus,
+            $source,
+            $runAt,
+            $now,
+            $cleanError,
+            $cleanErrorCode,
+            $summary,
+            $markReconciled,
+            $markInitialBackfill,
+        ): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
 
-        $runEntry = [
-            'run_at' => $runAt,
-            'status' => $safeStatus,
-            'source' => $source,
-            'error' => $cleanError,
-            'error_code' => $cleanErrorCode,
-            'summary' => $summary,
-        ];
+            $runEntry = [
+                'run_at' => $runAt,
+                'status' => $safeStatus,
+                'source' => $source,
+                'error' => $cleanError,
+                'error_code' => $cleanErrorCode,
+                'summary' => $summary,
+            ];
 
-        $recent = is_array($extra['_order_sync_recent_runs'] ?? null)
-            ? array_values(array_filter($extra['_order_sync_recent_runs'], 'is_array'))
-            : [];
-        array_unshift($recent, $runEntry);
-        $recent = array_slice($recent, 0, 10);
+            $recent = is_array($extra['_order_sync_recent_runs'] ?? null)
+                ? array_values(array_filter($extra['_order_sync_recent_runs'], 'is_array'))
+                : [];
+            array_unshift($recent, $runEntry);
+            $recent = array_slice($recent, 0, 10);
 
-        $extra['_order_sync_last_run_at'] = $runAt;
-        $extra['_order_sync_last_status'] = $safeStatus;
-        $extra['_order_sync_last_source'] = $source;
-        $extra['_order_sync_last_error'] = $cleanError;
-        $extra['_order_sync_last_error_code'] = $cleanErrorCode;
-        $extra['_order_sync_last_summary'] = $summary;
-        $extra['_order_sync_recent_runs'] = $recent;
+            $extra['_order_sync_last_run_at'] = $runAt;
+            $extra['_order_sync_last_status'] = $safeStatus;
+            $extra['_order_sync_last_source'] = $source;
+            $extra['_order_sync_last_error'] = $cleanError;
+            $extra['_order_sync_last_error_code'] = $cleanErrorCode;
+            $extra['_order_sync_last_summary'] = $summary;
+            $extra['_order_sync_recent_runs'] = $recent;
 
-        if ($markInitialBackfill) {
-            $extra['_order_sync_initial_backfill_at'] = $runAt;
-        }
+            if ($markInitialBackfill) {
+                $extra['_order_sync_initial_backfill_at'] = $runAt;
+            }
 
-        $updates = [
-            'extra_settings' => $extra,
-        ];
+            $updates = [
+                'extra_settings' => $extra,
+            ];
 
-        if ($markReconciled) {
-            $updates['last_reconciled_at'] = $now;
-            $updates['addlivetag_last_conversion_sync_at'] = $now;
-        }
+            if ($markReconciled) {
+                $updates['last_reconciled_at'] = $now;
+                $updates['addlivetag_last_conversion_sync_at'] = $now;
+            }
 
-        $fresh->forceFill($updates)->save();
+            $this->forceFill($updates)->save();
 
-        return $fresh->fresh() ?? $fresh;
+            return $this->fresh() ?? $this;
+        });
     }
 
     /**
@@ -1983,12 +2078,12 @@ class AppSetting extends Model
 
     public function operationalReauthRequired(): bool
     {
-        return $this->admin_operational_reauth_required ?? false;
+        return (bool) ($this->admin_operational_reauth_required ?? true);
     }
 
     public function profileReauthRequired(): bool
     {
-        return (bool) ($this->profile_reauth_required ?? false);
+        return (bool) ($this->profile_reauth_required ?? true);
     }
 
     public function sessionLifetimeMinutes(): int
@@ -2227,10 +2322,13 @@ class AppSetting extends Model
 
     public function clearVipReceivingBankAccount(): void
     {
-        $extra = $this->extraSettings();
-        unset($extra[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY], $extra['vip_receiving_bank_account']);
-        $this->extra_settings = $extra !== [] ? $extra : null;
-        $this->save();
+        DB::transaction(function (): void {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            unset($extra[self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY], $extra['vip_receiving_bank_account']);
+            $this->extra_settings = $extra !== [] ? $extra : null;
+            $this->save();
+        });
     }
 
     public function effectiveVipReceivingBankName(): string

@@ -16,6 +16,7 @@ class SyncAddLiveTagConversionsCommand extends Command
         {--from= : Ngày bắt đầu YYYY-MM-DD (giờ VN)}
         {--to= : Ngày kết thúc YYYY-MM-DD (giờ VN)}
         {--status= : Lọc trạng thái (unpaid|pending|paid|completed|cancelled|invalid)}
+        {--account-id= : Lọc theo account_id của AddLiveTag (khoảng lịch sử bị thu hẹp)}
         {--provider= : Nguồn đồng bộ (auto|lg_worker|addlivetag|shopee_open_api)}
         {--all : Đồng bộ toàn bộ lịch sử đơn hàng (tối đa 365 ngày)}
         {--deep : Dùng cửa sổ đối soát sâu (reconcile_days) từ Cài đặt hệ thống}
@@ -57,12 +58,14 @@ class SyncAddLiveTagConversionsCommand extends Command
         $from = trim((string) ($this->option('from') ?: now('Asia/Ho_Chi_Minh')->subDays($days)->format('Y-m-d')));
         $to = trim((string) ($this->option('to') ?: now('Asia/Ho_Chi_Minh')->format('Y-m-d')));
         $status = trim((string) ($this->option('status') ?? ''));
+        $accountId = trim((string) ($this->option('account-id') ?? ''));
 
         $filters = [
             'from' => $from,
             'to' => $to,
             ...($allTime ? ['all_time' => true] : []),
             ...($status !== '' ? ['status' => $status] : []),
+            ...($accountId !== '' ? ['account_id' => $accountId] : []),
             ...($providerOpt !== '' ? ['provider' => $providerOpt] : []),
         ];
 
@@ -80,7 +83,27 @@ class SyncAddLiveTagConversionsCommand extends Command
             return self::SUCCESS;
         }
 
-        $res = $syncService->commit($filters, null, $settings);
+        try {
+            $res = $syncService->commit($filters, null, $settings);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->error('Đồng bộ đơn hàng thất bại: '.$e->getMessage());
+            app(AdminNotificationService::class)->send(
+                'Đồng bộ đơn hàng Shopee chưa thành công',
+                'Tiến trình đồng bộ đơn hàng gặp lỗi ngoài dự kiến. Kiểm tra nhật ký hệ thống.',
+                'warning',
+                Route::has('filament.admin.pages.import-shopee-report') ? route('filament.admin.pages.import-shopee-report') : null,
+                deduplicationKey: 'scheduled-failed:addlivetag:sync-conversions',
+            );
+
+            return self::FAILURE;
+        }
+
+        if (! $res['ok'] && ($res['error_code'] ?? null) === 'locked') {
+            $this->info('Đang có tiến trình đồng bộ đơn hàng Shopee khác chạy song song. Bỏ qua lượt chạy này.');
+
+            return self::SUCCESS;
+        }
 
         if ($res['ok'] && ! empty($res['empty'])) {
             $this->info("Đồng bộ thành công ({$res['provider']}, {$from} → {$to}): Không có đơn hàng mới trong khoảng thời gian này.");
@@ -102,7 +125,7 @@ class SyncAddLiveTagConversionsCommand extends Command
                 "[{$res['provider']} · {$errorCode}] {$errorMsg}",
                 'warning',
                 $url,
-                deduplicationKey: 'shopee-conversion-sync:'.$errorCode,
+                deduplicationKey: 'scheduled-failed:addlivetag:sync-conversions',
             );
 
             return self::FAILURE;

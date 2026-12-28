@@ -13,6 +13,8 @@ use App\Support\VietnamBanks;
 use Carbon\Carbon;
 use DateTimeInterface;
 use DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use League\Csv\Reader as CsvReader;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
@@ -196,33 +198,54 @@ class ShopeeReportImportService
         $errors = [];
         $previewRows = [];
 
-        /** @var array<string, array{cashback_amount_vnd: int, unlocked_amount_vnd: int, cashback_rate_percent: int, shopee_status: string, shopee_item_status: ?string, payout_status: string, net_commission_vnd: int, gross_commission_vnd: ?int, mcn_fee_vnd: int, invalid_reason: ?string, completed_at: ?Carbon, user_id: ?int}> $stateCache */
+        /** @var array<string, array{cashback_amount_vnd: int, unlocked_amount_vnd: int, cashback_rate_percent: int, shopee_status: string, shopee_item_status: ?string, payout_status: string, net_commission_vnd: int, gross_commission_vnd: ?int, mcn_fee_vnd: int, invalid_reason: ?string, completed_at: ?Carbon, user_id: ?int, model_id: ?string, unique_item_key: string}> $stateCache */
         $stateCache = [];
 
         foreach ($parsed['rows'] as $row) {
-            if ($row['order_id'] === '') {
+            $rowError = $this->rowValidationError($row);
+            if ($rowError !== null) {
                 $skippedRows++;
                 if (count($errors) < 50) {
-                    $errors[] = ['row' => $row['line_number'], 'reason' => 'Thiếu Mã đơn hàng (order_id).'];
+                    $errors[] = ['row' => (int) ($row['line_number'] ?? 0), 'reason' => $rowError];
                 }
 
                 continue;
             }
 
             $extras = $this->normalizeRowExtras($row);
-            $key = $row['unique_item_key'];
+            $key = (string) $row['unique_item_key'];
             $cacheKey = $key;
             $existing = null;
 
             if (isset($stateCache[$key])) {
                 $existing = $stateCache[$key];
             } else {
-                $dbOrder = $this->findExistingOrderForRow($row, lockForUpdate: false);
+                $found = $this->findExistingOrderForRow($row, lockForUpdate: false);
+                if ($found['ambiguous']) {
+                    $skippedRows++;
+                    if (count($errors) < 50) {
+                        $errors[] = ['row' => (int) ($row['line_number'] ?? 0), 'reason' => 'Không xác định được biến thể cho đơn đã có nhiều phân loại; cần đồng bộ lại kèm Model ID.'];
+                    }
+
+                    continue;
+                }
+
+                $dbOrder = $found['order'];
                 if ($dbOrder !== null) {
-                    $cacheKey = (string) $dbOrder->unique_item_key;
-                    if (isset($stateCache[$cacheKey])) {
-                        $existing = $stateCache[$cacheKey];
+                    $dbKey = (string) $dbOrder->unique_item_key;
+                    $cached = $stateCache[$dbKey] ?? null;
+                    $effectiveModel = $cached !== null
+                        ? trim((string) ($cached['model_id'] ?? ''))
+                        : trim((string) ($dbOrder->model_id ?? ''));
+                    $rowModel = trim((string) ($row['model_id'] ?? ''));
+                    if ($rowModel !== '' && $effectiveModel !== '' && $rowModel !== $effectiveModel) {
+                        // Another simulated row in this dry-run already claimed the legacy blank-model record.
+                        $dbOrder = null;
+                    } elseif ($cached !== null) {
+                        $cacheKey = $dbKey;
+                        $existing = $cached;
                     } else {
+                        $cacheKey = $dbKey;
                         $existing = [
                             'cashback_amount_vnd' => (int) $dbOrder->cashback_amount_vnd,
                             'unlocked_amount_vnd' => (int) $dbOrder->unlocked_amount_vnd,
@@ -236,6 +259,8 @@ class ShopeeReportImportService
                             'invalid_reason' => $dbOrder->invalid_reason,
                             'completed_at' => $dbOrder->completed_at,
                             'user_id' => $dbOrder->user_id,
+                            'model_id' => $dbOrder->model_id,
+                            'unique_item_key' => $dbKey,
                         ];
                     }
                 }
@@ -299,8 +324,15 @@ class ShopeeReportImportService
                     'invalid_reason' => $extras['invalid_reason'],
                     'completed_at' => $extras['completed_at'],
                     'user_id' => $user?->id,
+                    'model_id' => trim((string) ($row['model_id'] ?? '')) !== '' ? trim((string) $row['model_id']) : null,
+                    'unique_item_key' => $cacheKey,
                 ];
             } else {
+                $existingModelId = trim((string) ($existing['model_id'] ?? ''));
+                $rowModelId = trim((string) ($row['model_id'] ?? ''));
+                $upgradeModel = $rowModelId !== '' && $existingModelId === '';
+                $nextModelId = $upgradeModel ? $rowModelId : ($existing['model_id'] ?? null);
+                $nextUniqueKey = $upgradeModel ? (string) $row['unique_item_key'] : (string) ($existing['unique_item_key'] ?? $cacheKey);
                 $oldUnlocked = $existing['unlocked_amount_vnd'];
                 $delta = $targetCashback - $oldCashback;
                 $nextItemStatus = $extras['shopee_item_status'] ?? $existing['shopee_item_status'];
@@ -316,7 +348,7 @@ class ShopeeReportImportService
                         $cancelledRows++;
                     }
                     $action = 'clawback';
-                    $stateCache[$cacheKey] = [
+                    $updatedState = [
                         ...$existing,
                         'cashback_amount_vnd' => $targetCashback,
                         'unlocked_amount_vnd' => $targetCashback,
@@ -328,7 +360,11 @@ class ShopeeReportImportService
                         'mcn_fee_vnd' => $nextMcnFee,
                         'invalid_reason' => $nextInvalidReason,
                         'completed_at' => $nextCompletedAt,
+                        'model_id' => $nextModelId,
+                        'unique_item_key' => $nextUniqueKey,
                     ];
+                    $stateCache[$cacheKey] = $updatedState;
+                    $stateCache[$nextUniqueKey] = $updatedState;
                 } else {
                     $targetPayoutStatus = $this->determineNonClawbackPayoutStatus(
                         $existing['payout_status'],
@@ -343,6 +379,7 @@ class ShopeeReportImportService
                         || ($existing['completed_at'] instanceof Carbon && $existing['completed_at']->equalTo($extras['completed_at']));
 
                     $unchanged = $delta === 0
+                        && ! $upgradeModel
                         && $existing['payout_status'] === $targetPayoutStatus
                         && $existing['shopee_status'] === $row['shopee_status']
                         && $existing['shopee_item_status'] === $nextItemStatus
@@ -368,7 +405,7 @@ class ShopeeReportImportService
                             ? $targetCashback
                             : $oldUnlocked;
 
-                        $stateCache[$cacheKey] = [
+                        $updatedState = [
                             ...$existing,
                             'cashback_amount_vnd' => $targetCashback,
                             'unlocked_amount_vnd' => $nextUnlocked,
@@ -380,7 +417,11 @@ class ShopeeReportImportService
                             'mcn_fee_vnd' => $nextMcnFee,
                             'invalid_reason' => $nextInvalidReason,
                             'completed_at' => $nextCompletedAt,
+                            'model_id' => $nextModelId,
+                            'unique_item_key' => $nextUniqueKey,
                         ];
+                        $stateCache[$cacheKey] = $updatedState;
+                        $stateCache[$nextUniqueKey] = $updatedState;
                     }
                 }
             }
@@ -435,18 +476,29 @@ class ShopeeReportImportService
      */
     public function commit(string $filePath, ?User $admin = null, ?string $originalFilename = null): ImportBatch
     {
-        $parsed = $this->parseReportFile($filePath, $originalFilename);
+        $lock = Cache::lock(AddLiveTagConversionSyncService::LOCK_KEY, AddLiveTagConversionSyncService::LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw new DomainException('Đang có một tiến trình đồng bộ hoặc nhập báo cáo đơn hàng Shopee khác chạy song song. Vui lòng thử lại sau ít phút.');
+        }
 
-        return $this->commitParsed($parsed, $admin);
+        try {
+            $parsed = $this->parseReportFile($filePath, $originalFilename);
+
+            return $this->commitParsed($parsed, $admin);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
      * Commits already-normalized report rows (from CSV/XLSX or AddLiveTag Conversion API)
      * into the database with double-entry ledger, snapshot rate locking, clawback, and Telegram notifications.
      *
+     * Callers from the API sync pipeline must already hold the shared conversion-sync lock.
+     *
      * @param  array{filename: string, detected_columns: array<string, string>, rows: array<int, array<string, mixed>>}  $parsed
      */
-    public function commitParsed(array $parsed, ?User $admin = null): ImportBatch
+    public function commitParsed(array $parsed, ?User $admin = null, bool $markReconciled = true): ImportBatch
     {
         $settings = AppSetting::current();
 
@@ -472,442 +524,116 @@ class ShopeeReportImportService
         $skippedRows = 0;
         $totalDeltaVnd = 0;
         $errors = [];
+        $completed = false;
+        $failedRows = 0;
 
-        foreach ($parsed['rows'] as $row) {
-            if ($row['order_id'] === '') {
-                $skippedRows++;
-                if (count($errors) < 50) {
-                    $errors[] = ['row' => $row['line_number'], 'reason' => 'Thiếu Mã đơn hàng (order_id).'];
+        try {
+            foreach ($parsed['rows'] as $row) {
+                $rowLine = (int) ($row['line_number'] ?? 0);
+                $rowError = $this->rowValidationError($row);
+                if ($rowError !== null) {
+                    $skippedRows++;
+                    $failedRows++;
+                    if (count($errors) < 50) {
+                        $errors[] = ['row' => $rowLine, 'reason' => $rowError];
+                    }
+
+                    continue;
                 }
 
-                continue;
+                /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, error: ?string}|null $rowResult */
+                $rowResult = null;
+                $attempt = 0;
+                while ($rowResult === null) {
+                    try {
+                        $rowResult = DB::transaction(fn (): array => $this->commitRow($row, $batch, $settings, $admin));
+                    } catch (UniqueConstraintViolationException $exception) {
+                        $attempt++;
+                        if ($attempt < 2) {
+                            continue;
+                        }
+
+                        report($exception);
+                        $rowResult = $this->skippedRowResult('Xung đột ghi đồng thời với tiến trình khác cho dòng này.');
+                    } catch (Throwable $exception) {
+                        report($exception);
+                        $rowResult = $this->skippedRowResult('Lỗi xử lý dòng dữ liệu, đã bỏ qua để tránh ghi dở dang.');
+                    }
+                }
+
+                match ($rowResult['outcome']) {
+                    'insert' => $insertedRows++,
+                    'update' => $updatedRows++,
+                    default => $skippedRows++,
+                };
+
+                if ($rowResult['error'] !== null) {
+                    $failedRows++;
+                }
+
+                if ($rowResult['cancelled']) {
+                    $cancelledRows++;
+                }
+                if ($rowResult['clawback']) {
+                    $clawbackRows++;
+                }
+                if ($rowResult['error'] !== null && count($errors) < 50) {
+                    $errors[] = ['row' => $rowLine, 'reason' => $rowResult['error']];
+                }
+                $totalDeltaVnd += $rowResult['delta_vnd'];
+
+                if ($rowResult['notify'] !== null) {
+                    SendTelegramMessageJob::dispatch(
+                        $rowResult['notify']['chat_id'],
+                        $rowResult['notify']['message'],
+                    );
+                }
             }
 
-            /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, auto_unlock_order_id: ?int, synced_order_id: ?int, previous_payout_status: string} $rowResult */
-            $rowResult = DB::transaction(function () use ($row, $batch, $settings, $admin): array {
-                $extras = $this->normalizeRowExtras($row);
-                $syncedAt = now();
-                $existing = $this->findExistingOrderForRow($row, lockForUpdate: true);
+            $completed = true;
+        } finally {
+            $batch->update([
+                'inserted_rows' => $insertedRows,
+                'updated_rows' => $updatedRows,
+                'cancelled_rows' => $cancelledRows,
+                'clawback_rows' => $clawbackRows,
+                'skipped_rows' => $skippedRows,
+                'total_delta_vnd' => $totalDeltaVnd,
+                'summary_json' => [
+                    'detected_columns' => $parsed['detected_columns'],
+                    'errors' => $errors,
+                ],
+            ]);
 
-                $attribution = $this->resolveAttribution($row, $existing?->user_id);
-                $user = $attribution['user'];
-                $convertedLink = $attribution['converted_link'];
-                $canonicalStatus = $this->normalizeStatus(
-                    (string) $row['shopee_status'],
-                    $extras['shopee_item_status'],
-                    $extras['fraud_status'],
-                );
+            $totalRows = count($parsed['rows']);
+            $allRowsFailed = $totalRows > 0 && $failedRows >= $totalRows;
 
-                // CASE 1: Insert brand new order item
-                if ($existing === null) {
-                    $rate = $this->resolveInitialRate($user, $convertedLink, $settings);
-                    $targetCashback = ($user !== null && $canonicalStatus !== 'cancelled')
-                        ? $this->calculateCashbackVnd($row['net_commission_float'], $rate)
-                        : 0;
-
-                    $initialPayoutStatus = match ($canonicalStatus) {
-                        'cancelled' => CashbackOrder::PAYOUT_CANCELLED,
-                        'completed' => CashbackOrder::PAYOUT_READY,
-                        default => CashbackOrder::PAYOUT_PENDING,
-                    };
-
-                    $order = CashbackOrder::create([
-                        'unique_item_key' => $row['unique_item_key'],
-                        'user_id' => $user?->id,
-                        'converted_link_id' => $convertedLink?->id,
-                        'attribution_review' => $attribution['review'],
-                        'import_batch_id' => $batch->id,
-                        'sync_source' => $extras['sync_source'],
-                        'order_id' => $row['order_id'],
-                        'item_id' => $row['item_id'] !== '' ? $row['item_id'] : null,
-                        'model_id' => $row['model_id'] !== '' ? $row['model_id'] : null,
-                        'item_name' => $row['item_name'] !== '' ? mb_substr($row['item_name'], 0, 500) : null,
-                        'quantity' => $extras['quantity'],
-                        'buyer_type' => $extras['buyer_type'],
-                        'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
-                        'shopee_item_status' => $extras['shopee_item_status'],
-                        'payout_status' => $initialPayoutStatus,
-                        'order_amount_vnd' => $row['order_amount_vnd'],
-                        'gross_commission_vnd' => $extras['gross_commission_vnd'],
-                        'mcn_fee_vnd' => $extras['mcn_fee_vnd'],
-                        'net_commission_vnd' => $row['net_commission_vnd'],
-                        'cashback_rate_percent' => $rate,
-                        'cashback_amount_vnd' => $targetCashback,
-                        'unlocked_amount_vnd' => 0,
-                        'has_clawback' => false,
-                        'invalid_reason' => $extras['invalid_reason'],
-                        'sub1' => $row['sub1'],
-                        'sub2' => $row['sub2'],
-                        'sub3' => $row['sub3'],
-                        'sub4' => $row['sub4'],
-                        'sub5' => $row['sub5'],
-                        'clicked_at' => $extras['clicked_at'],
-                        'ordered_at' => $extras['ordered_at'],
-                        'completed_at' => $extras['completed_at'],
-                        'last_synced_at' => $syncedAt,
-                        'raw_row_json' => $row['raw_row'] ?? null,
-                    ]);
-
-                    CashbackOrderEvent::record(
-                        $order,
-                        $canonicalStatus === 'cancelled'
-                            ? CashbackOrderEvent::TYPE_CANCELLED
-                            : CashbackOrderEvent::TYPE_SYNCED,
-                        [
-                            'import_batch_id' => $batch->id,
-                            'actor_id' => $admin?->id,
-                            'source' => $extras['sync_source'] ?? CashbackOrderEvent::SOURCE_CSV,
-                            'cashback_delta_vnd' => $targetCashback,
-                            'note' => $canonicalStatus === 'cancelled'
-                                ? ($order->invalid_reason ?: 'Đơn hàng được ghi nhận ở trạng thái hủy / không hợp lệ')
-                                : 'Đơn hàng được ghi nhận từ hệ thống đối soát Shopee',
-                            'occurred_at' => $syncedAt,
-                        ],
-                    );
-
-                    if ($user !== null && $targetCashback > 0) {
-                        $this->walletService->addPending(
-                            $user,
-                            $targetCashback,
-                            $order,
-                            "Hoàn tiền đơn #{$order->order_id} ({$rate}%)",
-                            $admin,
-                        );
-                    }
-
-                    $shouldAutoUnlock = $canonicalStatus === 'completed'
-                        && (bool) $settings->auto_unlock_completed
-                        && $user !== null
-                        && $targetCashback > 0;
-
-                    $notify = null;
-                    if (! $shouldAutoUnlock && $user !== null && $user->telegram_id && $targetCashback > 0) {
-                        $amtFmt = number_format($targetCashback, 0, ',', '.');
-                        $orderIdEsc = htmlspecialchars($order->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                        $itemEsc = htmlspecialchars($order->item_name ?: 'Sản phẩm Shopee', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-                        $notify = [
-                            'chat_id' => $user->telegram_id,
-                            'message' => "🛍 <b>Đơn Shopee mới đã được ghi nhận!</b>\n\n"
-                                ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
-                                ."• Sản phẩm: {$itemEsc}\n"
-                                ."• Hoàn tiền dự kiến ({$rate}%): <b>+{$amtFmt}đ</b> (Chờ duyệt)\n\n"
-                                .'Gõ /don hoặc /vi để theo dõi chi tiết.',
-                        ];
-                    }
-
-                    return [
-                        'outcome' => 'insert',
-                        'cancelled' => $canonicalStatus === 'cancelled',
-                        'clawback' => false,
-                        'delta_vnd' => $targetCashback,
-                        'notify' => $notify,
-                        'auto_unlock_order_id' => $shouldAutoUnlock ? $order->id : null,
-                        'synced_order_id' => $order->id,
-                        'previous_payout_status' => '',
-                    ];
-                }
-
-                // CASE 2: Re-import existing order item (snapshot rate is permanently locked!)
-                $lockedRate = (int) $existing->cashback_rate_percent;
-                $orderUser = $existing->user_id !== null ? User::query()->find($existing->user_id) : null;
-                $needsReview = $orderUser === null && ($existing->attribution_review || $attribution['review'] || $user !== null);
-                $targetCashback = ($orderUser !== null && $canonicalStatus !== 'cancelled')
-                    ? $this->calculateCashbackVnd($row['net_commission_float'], $lockedRate)
-                    : 0;
-
-                $oldCashback = (int) $existing->cashback_amount_vnd;
-                $oldUnlocked = (int) $existing->unlocked_amount_vnd;
-                $oldPendingPortion = max(0, $oldCashback - $oldUnlocked);
-                $delta = $targetCashback - $oldCashback;
-
-                $prevShopeeStatus = (string) $existing->shopee_status;
-                $prevItemStatus = $existing->shopee_item_status;
-                $previousPayoutStatus = (string) $existing->payout_status;
-
-                $nextItemStatus = $extras['shopee_item_status'] ?? $existing->shopee_item_status;
-                $nextGrossCommission = $extras['gross_commission_vnd'] ?? $existing->gross_commission_vnd;
-                $nextMcnFee = $extras['has_mcn_fee'] ? $extras['mcn_fee_vnd'] : (int) ($existing->mcn_fee_vnd ?? 0);
-                $nextQuantity = $extras['has_quantity'] ? $extras['quantity'] : max(1, (int) ($existing->quantity ?? 1));
-                $nextBuyerType = $extras['buyer_type'] ?? $existing->buyer_type;
-                $nextInvalidReason = $extras['invalid_reason'] ?? $existing->invalid_reason;
-                $nextSyncSource = $extras['sync_source'] ?? $existing->sync_source;
-                $nextClickedAt = $extras['clicked_at'] ?? $existing->clicked_at;
-                $nextCompletedAt = $extras['completed_at'] ?? $existing->completed_at;
-
-                // Sub-case 2A: Post-unlock Clawback (target cashback dropped below already-unlocked amount)
-                if ($oldUnlocked > 0 && $targetCashback < $oldUnlocked) {
-                    $clawbackAmount = $oldUnlocked - $targetCashback;
-
-                    if ($orderUser !== null && $oldPendingPortion > 0) {
-                        $this->walletService->adjustPending(
-                            $orderUser,
-                            -$oldPendingPortion,
-                            $existing,
-                            "Điều chỉnh chờ duyệt do clawback đơn #{$existing->order_id}",
-                            $admin,
-                        );
-                    }
-
-                    if ($orderUser !== null && $clawbackAmount > 0) {
-                        $this->walletService->deductClawback(
-                            $orderUser,
-                            $clawbackAmount,
-                            $existing,
-                            "Truy thu (Clawback) đơn #{$existing->order_id} sau khi Shopee điều chỉnh/hủy",
-                            $admin,
-                        );
-                    }
-
-                    $existing->fill([
-                        'import_batch_id' => $batch->id,
-                        'sync_source' => $nextSyncSource,
-                        'quantity' => $nextQuantity,
-                        'buyer_type' => $nextBuyerType,
-                        'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
-                        'shopee_item_status' => $nextItemStatus,
-                        'payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
-                        'order_amount_vnd' => $row['order_amount_vnd'],
-                        'gross_commission_vnd' => $nextGrossCommission,
-                        'mcn_fee_vnd' => $nextMcnFee,
-                        'net_commission_vnd' => $row['net_commission_vnd'],
-                        'cashback_amount_vnd' => $targetCashback,
-                        'unlocked_amount_vnd' => $targetCashback,
-                        'has_clawback' => true,
-                        'invalid_reason' => $nextInvalidReason,
-                        'clicked_at' => $nextClickedAt,
-                        'completed_at' => $nextCompletedAt,
-                        'last_synced_at' => $syncedAt,
-                        'raw_row_json' => $row['raw_row'] ?? $existing->raw_row_json,
-                    ])->save();
-
-                    CashbackOrderEvent::record($existing, CashbackOrderEvent::TYPE_CLAWBACK, [
-                        'import_batch_id' => $batch->id,
-                        'actor_id' => $admin?->id,
-                        'source' => $nextSyncSource ?? CashbackOrderEvent::SOURCE_CSV,
-                        'from_shopee_status' => $prevShopeeStatus,
-                        'to_shopee_status' => $existing->shopee_status,
-                        'from_item_status' => $prevItemStatus,
-                        'to_item_status' => $existing->shopee_item_status,
-                        'from_payout_status' => $previousPayoutStatus,
-                        'to_payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
-                        'cashback_delta_vnd' => $delta,
-                        'note' => $existing->invalid_reason ?: 'Shopee điều chỉnh hoặc hủy đơn sau kỳ đối soát, thu hồi phần hoàn tiền chênh lệch',
-                        'occurred_at' => $syncedAt,
-                    ]);
-
-                    $notify = null;
-                    if ($orderUser !== null && $orderUser->telegram_id && $clawbackAmount > 0) {
-                        $cbFmt = number_format($clawbackAmount, 0, ',', '.');
-                        $orderIdEsc = htmlspecialchars($existing->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                        $notify = [
-                            'chat_id' => $orderUser->telegram_id,
-                            'message' => "⚠️ <b>Thông báo điều chỉnh (Clawback) đơn hàng</b>\n\n"
-                                ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
-                                ."• Shopee đã hủy/giảm hoa hồng sau kỳ đối soát.\n"
-                                ."• Khấu trừ ví Khả dụng: <b>-{$cbFmt}đ</b>.",
-                        ];
-                    }
-
-                    return [
-                        'outcome' => 'update',
-                        'cancelled' => $canonicalStatus === 'cancelled',
-                        'clawback' => true,
-                        'delta_vnd' => $delta,
-                        'notify' => $notify,
-                        'auto_unlock_order_id' => null,
-                        'synced_order_id' => $existing->id,
-                        'previous_payout_status' => $previousPayoutStatus,
-                    ];
-                }
-
-                // Sub-case 2B: Non-clawback update (pending adjust, cancellation before unlock, completion, or post-unlock increase)
-                $nextPayoutStatus = $this->determineNonClawbackPayoutStatus(
-                    $existing->payout_status,
-                    $oldUnlocked,
-                    $canonicalStatus,
-                    $targetCashback,
-                    $orderUser !== null,
-                    false // unlock runs via WalletService::unlockOrder below so ledger is always double-entry
-                );
-
-                $shouldAutoUnlock = $canonicalStatus === 'completed'
-                    && (bool) $settings->auto_unlock_completed
-                    && $orderUser !== null
-                    && $targetCashback > $oldUnlocked;
-
-                $completedAtSame = $extras['completed_at'] === null
-                    || ($existing->completed_at !== null && $existing->completed_at->equalTo($extras['completed_at']));
-
-                $unchanged = $delta === 0
-                    && $existing->payout_status === $nextPayoutStatus
-                    && $existing->shopee_status === $row['shopee_status']
-                    && $existing->shopee_item_status === $nextItemStatus
-                    && (int) $existing->net_commission_vnd === $row['net_commission_vnd']
-                    && ($extras['gross_commission_vnd'] === null || $existing->gross_commission_vnd === $extras['gross_commission_vnd'])
-                    && (! $extras['has_mcn_fee'] || (int) $existing->mcn_fee_vnd === $extras['mcn_fee_vnd'])
-                    && ($extras['invalid_reason'] === null || $existing->invalid_reason === $extras['invalid_reason'])
-                    && $completedAtSame
-                    && ! $shouldAutoUnlock
-                    && (bool) $existing->attribution_review === $needsReview;
-
-                if ($unchanged) {
-                    CashbackOrder::query()->whereKey($existing->id)->update(['last_synced_at' => $syncedAt]);
-
-                    return [
-                        'outcome' => 'skip',
-                        'cancelled' => false,
-                        'clawback' => false,
-                        'delta_vnd' => 0,
-                        'notify' => null,
-                        'auto_unlock_order_id' => null,
-                        'synced_order_id' => null,
-                        'previous_payout_status' => '',
-                    ];
-                }
-
-                if ($orderUser !== null && $delta !== 0) {
-                    $note = $canonicalStatus === 'cancelled'
-                        ? "Hủy hoàn tiền chờ duyệt đơn #{$existing->order_id}"
-                        : "Cập nhật hoa hồng đơn #{$existing->order_id} (chênh lệch)";
-
-                    $this->walletService->adjustPending(
-                        $orderUser,
-                        $delta,
-                        $existing,
-                        $note,
-                        $admin,
-                    );
-                }
-
-                $wasAlreadyCancelled = $previousPayoutStatus === CashbackOrder::PAYOUT_CANCELLED;
-
-                $existing->fill([
-                    'import_batch_id' => $batch->id,
-                    'sync_source' => $nextSyncSource,
-                    'user_id' => $orderUser?->id,
-                    'attribution_review' => $needsReview,
-                    'quantity' => $nextQuantity,
-                    'buyer_type' => $nextBuyerType,
-                    'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
-                    'shopee_item_status' => $nextItemStatus,
-                    'payout_status' => $nextPayoutStatus,
-                    'order_amount_vnd' => $row['order_amount_vnd'],
-                    'gross_commission_vnd' => $nextGrossCommission,
-                    'mcn_fee_vnd' => $nextMcnFee,
-                    'net_commission_vnd' => $row['net_commission_vnd'],
-                    'cashback_amount_vnd' => $targetCashback,
-                    'invalid_reason' => $nextInvalidReason,
-                    'clicked_at' => $nextClickedAt,
-                    'completed_at' => $nextCompletedAt,
-                    'last_synced_at' => $syncedAt,
-                    'raw_row_json' => $row['raw_row'] ?? $existing->raw_row_json,
-                ])->save();
-
-                $statusChanged = $prevShopeeStatus !== $existing->shopee_status
-                    || $prevItemStatus !== $existing->shopee_item_status
-                    || $previousPayoutStatus !== $nextPayoutStatus;
-
-                if ($canonicalStatus === 'cancelled' && ! $wasAlreadyCancelled) {
-                    $eventType = CashbackOrderEvent::TYPE_CANCELLED;
-                    $eventNote = $existing->invalid_reason ?: 'Đơn hàng chuyển sang trạng thái hủy / không hợp lệ';
-                } elseif ($statusChanged) {
-                    $eventType = CashbackOrderEvent::TYPE_STATUS_CHANGED;
-                    $eventNote = 'Trạng thái đơn chuyển từ '
-                        .CashbackOrder::labelForShopeeStatus($prevShopeeStatus)
-                        .' sang '
-                        .CashbackOrder::labelForShopeeStatus($existing->shopee_status);
-                } else {
-                    $eventType = CashbackOrderEvent::TYPE_COMMISSION_CHANGED;
-                    $eventNote = 'Cập nhật giá trị hoàn tiền theo báo cáo đối soát mới nhất';
-                }
-
-                CashbackOrderEvent::record($existing, $eventType, [
-                    'import_batch_id' => $batch->id,
-                    'actor_id' => $admin?->id,
-                    'source' => $nextSyncSource ?? CashbackOrderEvent::SOURCE_CSV,
-                    'from_shopee_status' => $prevShopeeStatus,
-                    'to_shopee_status' => $existing->shopee_status,
-                    'from_item_status' => $prevItemStatus,
-                    'to_item_status' => $existing->shopee_item_status,
-                    'from_payout_status' => $previousPayoutStatus,
-                    'to_payout_status' => $nextPayoutStatus,
-                    'cashback_delta_vnd' => $delta,
-                    'note' => $eventNote,
-                    'occurred_at' => $syncedAt,
+            if ($completed && $markReconciled && ! $allRowsFailed) {
+                AppSetting::current()->update([
+                    'last_reconciled_at' => now(),
                 ]);
-
-                return [
-                    'outcome' => 'update',
-                    'cancelled' => $canonicalStatus === 'cancelled' && ! $wasAlreadyCancelled,
-                    'clawback' => false,
-                    'delta_vnd' => $delta,
-                    'notify' => null,
-                    'auto_unlock_order_id' => $shouldAutoUnlock ? $existing->id : null,
-                    'synced_order_id' => $existing->id,
-                    'previous_payout_status' => $previousPayoutStatus,
-                ];
-            });
-
-            match ($rowResult['outcome']) {
-                'insert' => $insertedRows++,
-                'update' => $updatedRows++,
-                default => $skippedRows++,
-            };
-
-            if ($rowResult['cancelled']) {
-                $cancelledRows++;
-            }
-            if ($rowResult['clawback']) {
-                $clawbackRows++;
-            }
-            $totalDeltaVnd += $rowResult['delta_vnd'];
-
-            if ($rowResult['auto_unlock_order_id'] !== null) {
-                $orderToUnlock = CashbackOrder::query()->find($rowResult['auto_unlock_order_id']);
-                if ($orderToUnlock !== null) {
-                    $this->walletService->unlockOrder(
-                        $orderToUnlock,
-                        $admin,
-                        notifyTelegram: true,
-                        runMonetizationHooks: false,
-                        unlockSource: CashbackOrderEvent::SOURCE_AUTO_UNLOCK,
-                    );
-                }
             }
 
-            if ($rowResult['synced_order_id'] !== null) {
-                $syncedOrder = CashbackOrder::query()->find($rowResult['synced_order_id']);
-                if ($syncedOrder !== null) {
-                    ($this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class))
-                        ->onOrderSynced($syncedOrder, $rowResult['previous_payout_status']);
-                }
-            }
-
-            if ($rowResult['notify'] !== null) {
-                SendTelegramMessageJob::dispatch(
-                    $rowResult['notify']['chat_id'],
-                    $rowResult['notify']['message'],
+            if ($completed) {
+                app(AdminAuditLogService::class)->record(
+                    action: 'cashback_orders.report_imported',
+                    admin: $admin,
+                    subject: $batch,
+                    newValues: [
+                        'filename' => $batch->filename,
+                        'total_rows' => (int) $batch->total_rows,
+                        'inserted_rows' => $insertedRows,
+                        'updated_rows' => $updatedRows,
+                        'cancelled_rows' => $cancelledRows,
+                        'clawback_rows' => $clawbackRows,
+                        'skipped_rows' => $skippedRows,
+                        'total_delta_vnd' => $totalDeltaVnd,
+                        'error_count' => count($errors),
+                    ],
+                    reason: 'Nhập báo cáo đối soát Shopee: '.$batch->filename,
                 );
             }
         }
-
-        $batch->update([
-            'inserted_rows' => $insertedRows,
-            'updated_rows' => $updatedRows,
-            'cancelled_rows' => $cancelledRows,
-            'clawback_rows' => $clawbackRows,
-            'skipped_rows' => $skippedRows,
-            'total_delta_vnd' => $totalDeltaVnd,
-            'summary_json' => [
-                'detected_columns' => $parsed['detected_columns'],
-                'errors' => $errors,
-            ],
-        ]);
-
-        AppSetting::current()->update([
-            'last_reconciled_at' => now(),
-        ]);
 
         if ($insertedRows > 0 || $clawbackRows > 0 || $errors !== []) {
             app(AdminNotificationService::class)->send(
@@ -919,6 +645,471 @@ class ShopeeReportImportService
         }
 
         return $batch->fresh();
+    }
+
+    /**
+     * Applies one parsed report row atomically, including auto-unlock and monetization hooks.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, error: ?string}
+     */
+    private function commitRow(array $row, ImportBatch $batch, AppSetting $settings, ?User $admin): array
+    {
+        $extras = $this->normalizeRowExtras($row);
+        $syncedAt = now();
+        $found = $this->findExistingOrderForRow($row, lockForUpdate: true);
+        if ($found['ambiguous']) {
+            return $this->skippedRowResult('Không xác định được biến thể cho đơn đã có nhiều phân loại; cần đồng bộ lại kèm Model ID.');
+        }
+
+        $existing = $found['order'];
+        $hook = $this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class);
+
+        $attribution = $this->resolveAttribution($row, $existing?->user_id);
+        $user = $attribution['user'];
+        $convertedLink = $attribution['converted_link'];
+        $canonicalStatus = $this->normalizeStatus(
+            (string) $row['shopee_status'],
+            $extras['shopee_item_status'],
+            $extras['fraud_status'],
+        );
+
+        // CASE 1: Insert brand new order item
+        if ($existing === null) {
+            $rate = $this->resolveInitialRate($user, $convertedLink, $settings);
+            $targetCashback = ($user !== null && $canonicalStatus !== 'cancelled')
+                ? $this->calculateCashbackVnd($row['net_commission_float'], $rate)
+                : 0;
+
+            $initialPayoutStatus = match ($canonicalStatus) {
+                'cancelled' => CashbackOrder::PAYOUT_CANCELLED,
+                'completed' => CashbackOrder::PAYOUT_READY,
+                default => CashbackOrder::PAYOUT_PENDING,
+            };
+
+            $order = CashbackOrder::create([
+                'unique_item_key' => $row['unique_item_key'],
+                'user_id' => $user?->id,
+                'converted_link_id' => $convertedLink?->id,
+                'attribution_review' => $attribution['review'],
+                'import_batch_id' => $batch->id,
+                'sync_source' => $extras['sync_source'],
+                'order_id' => $row['order_id'],
+                'item_id' => $row['item_id'] !== '' ? $row['item_id'] : null,
+                'model_id' => $row['model_id'] !== '' ? $row['model_id'] : null,
+                'item_name' => $row['item_name'] !== '' ? mb_substr($row['item_name'], 0, 500) : null,
+                'quantity' => $extras['quantity'],
+                'buyer_type' => $extras['buyer_type'],
+                'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
+                'shopee_item_status' => $extras['shopee_item_status'],
+                'payout_status' => $initialPayoutStatus,
+                'order_amount_vnd' => $extras['has_order_amount'] ? $extras['order_amount_vnd'] : 0,
+                'gross_commission_vnd' => $extras['gross_commission_vnd'],
+                'mcn_fee_vnd' => $extras['mcn_fee_vnd'],
+                'net_commission_vnd' => $row['net_commission_vnd'],
+                'cashback_rate_percent' => $rate,
+                'cashback_amount_vnd' => $targetCashback,
+                'unlocked_amount_vnd' => 0,
+                'has_clawback' => false,
+                'invalid_reason' => $extras['invalid_reason'],
+                'sub1' => $row['sub1'],
+                'sub2' => $row['sub2'],
+                'sub3' => $row['sub3'],
+                'sub4' => $row['sub4'],
+                'sub5' => $row['sub5'],
+                'clicked_at' => $extras['clicked_at'],
+                'ordered_at' => $extras['ordered_at'],
+                'completed_at' => $extras['completed_at'],
+                'last_synced_at' => $syncedAt,
+                'raw_row_json' => $row['raw_row'] ?? null,
+            ]);
+
+            CashbackOrderEvent::record(
+                $order,
+                $canonicalStatus === 'cancelled'
+                    ? CashbackOrderEvent::TYPE_CANCELLED
+                    : CashbackOrderEvent::TYPE_SYNCED,
+                [
+                    'import_batch_id' => $batch->id,
+                    'actor_id' => $admin?->id,
+                    'source' => $extras['sync_source'] ?? CashbackOrderEvent::SOURCE_CSV,
+                    'cashback_delta_vnd' => $targetCashback,
+                    'note' => $canonicalStatus === 'cancelled'
+                        ? ($order->invalid_reason ?: 'Đơn hàng được ghi nhận ở trạng thái hủy / không hợp lệ')
+                        : 'Đơn hàng được ghi nhận từ hệ thống đối soát Shopee',
+                    'occurred_at' => $syncedAt,
+                ],
+            );
+
+            if ($user !== null && $targetCashback > 0) {
+                $this->walletService->addPending(
+                    $user,
+                    $targetCashback,
+                    $order,
+                    "Hoàn tiền đơn #{$order->order_id} ({$rate}%)",
+                    $admin,
+                );
+            }
+
+            $shouldAutoUnlock = $canonicalStatus === 'completed'
+                && (bool) $settings->auto_unlock_completed
+                && $user !== null
+                && $targetCashback > 0;
+
+            $notify = null;
+            if (! $shouldAutoUnlock && $user !== null && $user->telegram_id && $targetCashback > 0) {
+                $amtFmt = number_format($targetCashback, 0, ',', '.');
+                $orderIdEsc = htmlspecialchars($order->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $itemEsc = htmlspecialchars($order->item_name ?: 'Sản phẩm Shopee', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+                $notify = [
+                    'chat_id' => $user->telegram_id,
+                    'message' => "🛍 <b>Đơn Shopee mới đã được ghi nhận!</b>\n\n"
+                        ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
+                        ."• Sản phẩm: {$itemEsc}\n"
+                        ."• Hoàn tiền dự kiến ({$rate}%): <b>+{$amtFmt}đ</b> (Chờ duyệt)\n\n"
+                        .'Gõ /don hoặc /vi để theo dõi chi tiết.',
+                ];
+            }
+
+            if ($shouldAutoUnlock) {
+                $this->walletService->unlockOrder(
+                    $order,
+                    $admin,
+                    notifyTelegram: true,
+                    runMonetizationHooks: false,
+                    unlockSource: CashbackOrderEvent::SOURCE_AUTO_UNLOCK,
+                );
+            }
+
+            $hook->onOrderSynced($order->fresh() ?? $order, '');
+
+            return [
+                'outcome' => 'insert',
+                'cancelled' => $canonicalStatus === 'cancelled',
+                'clawback' => false,
+                'delta_vnd' => $targetCashback,
+                'notify' => $notify,
+                'error' => null,
+            ];
+        }
+
+        // CASE 2: Re-import existing order item (snapshot rate is permanently locked!)
+        $lockedRate = (int) $existing->cashback_rate_percent;
+        $orderUser = $existing->user_id !== null ? User::query()->find($existing->user_id) : null;
+        $needsReview = $orderUser === null && ($existing->attribution_review || $attribution['review'] || $user !== null);
+        $targetCashback = ($orderUser !== null && $canonicalStatus !== 'cancelled')
+            ? $this->calculateCashbackVnd($row['net_commission_float'], $lockedRate)
+            : 0;
+
+        $oldCashback = (int) $existing->cashback_amount_vnd;
+        $oldUnlocked = (int) $existing->unlocked_amount_vnd;
+        $oldPendingPortion = max(0, $oldCashback - $oldUnlocked);
+        $delta = $targetCashback - $oldCashback;
+
+        $prevShopeeStatus = (string) $existing->shopee_status;
+        $prevItemStatus = $existing->shopee_item_status;
+        $previousPayoutStatus = (string) $existing->payout_status;
+
+        $rowModelId = trim((string) ($row['model_id'] ?? ''));
+        $existingModelId = trim((string) ($existing->model_id ?? ''));
+        $upgradeModel = $rowModelId !== '' && $existingModelId === '';
+        $nextModelId = $upgradeModel ? $rowModelId : $existing->model_id;
+        $nextUniqueKey = $upgradeModel ? (string) $row['unique_item_key'] : (string) $existing->unique_item_key;
+        $nextOrderAmount = $extras['has_order_amount'] ? $extras['order_amount_vnd'] : (int) ($existing->order_amount_vnd ?? 0);
+
+        $nextItemStatus = $extras['shopee_item_status'] ?? $existing->shopee_item_status;
+        $nextGrossCommission = $extras['gross_commission_vnd'] ?? $existing->gross_commission_vnd;
+        $nextMcnFee = $extras['has_mcn_fee'] ? $extras['mcn_fee_vnd'] : (int) ($existing->mcn_fee_vnd ?? 0);
+        $nextQuantity = $extras['has_quantity'] ? $extras['quantity'] : max(1, (int) ($existing->quantity ?? 1));
+        $nextBuyerType = $extras['buyer_type'] ?? $existing->buyer_type;
+        $nextInvalidReason = $extras['invalid_reason'] ?? $existing->invalid_reason;
+        $nextSyncSource = $extras['sync_source'] ?? $existing->sync_source;
+        $nextClickedAt = $extras['clicked_at'] ?? $existing->clicked_at;
+        $nextCompletedAt = $extras['completed_at'] ?? $existing->completed_at;
+
+        // Sub-case 2A: Post-unlock Clawback (target cashback dropped below already-unlocked amount)
+        if ($oldUnlocked > 0 && $targetCashback < $oldUnlocked) {
+            $clawbackAmount = $oldUnlocked - $targetCashback;
+
+            if ($orderUser !== null && $oldPendingPortion > 0) {
+                $this->walletService->adjustPending(
+                    $orderUser,
+                    -$oldPendingPortion,
+                    $existing,
+                    "Điều chỉnh chờ duyệt do clawback đơn #{$existing->order_id}",
+                    $admin,
+                );
+            }
+
+            if ($orderUser !== null && $clawbackAmount > 0) {
+                $this->walletService->deductClawback(
+                    $orderUser,
+                    $clawbackAmount,
+                    $existing,
+                    "Truy thu (Clawback) đơn #{$existing->order_id} sau khi Shopee điều chỉnh/hủy",
+                    $admin,
+                );
+            }
+
+            $existing->fill([
+                'import_batch_id' => $batch->id,
+                'unique_item_key' => $nextUniqueKey,
+                'model_id' => $nextModelId,
+                'sync_source' => $nextSyncSource,
+                'quantity' => $nextQuantity,
+                'buyer_type' => $nextBuyerType,
+                'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
+                'shopee_item_status' => $nextItemStatus,
+                'payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
+                'order_amount_vnd' => $nextOrderAmount,
+                'gross_commission_vnd' => $nextGrossCommission,
+                'mcn_fee_vnd' => $nextMcnFee,
+                'net_commission_vnd' => $row['net_commission_vnd'],
+                'cashback_amount_vnd' => $targetCashback,
+                'unlocked_amount_vnd' => $targetCashback,
+                'has_clawback' => true,
+                'invalid_reason' => $nextInvalidReason,
+                'clicked_at' => $nextClickedAt,
+                'completed_at' => $nextCompletedAt,
+                'last_synced_at' => $syncedAt,
+                'raw_row_json' => $row['raw_row'] ?? $existing->raw_row_json,
+            ])->save();
+
+            CashbackOrderEvent::record($existing, CashbackOrderEvent::TYPE_CLAWBACK, [
+                'import_batch_id' => $batch->id,
+                'actor_id' => $admin?->id,
+                'source' => $nextSyncSource ?? CashbackOrderEvent::SOURCE_CSV,
+                'from_shopee_status' => $prevShopeeStatus,
+                'to_shopee_status' => $existing->shopee_status,
+                'from_item_status' => $prevItemStatus,
+                'to_item_status' => $existing->shopee_item_status,
+                'from_payout_status' => $previousPayoutStatus,
+                'to_payout_status' => CashbackOrder::PAYOUT_CLAWBACK,
+                'cashback_delta_vnd' => $delta,
+                'note' => $existing->invalid_reason ?: 'Shopee điều chỉnh hoặc hủy đơn sau kỳ đối soát, thu hồi phần hoàn tiền chênh lệch',
+                'occurred_at' => $syncedAt,
+            ]);
+
+            $notify = null;
+            if ($orderUser !== null && $orderUser->telegram_id && $clawbackAmount > 0) {
+                $cbFmt = number_format($clawbackAmount, 0, ',', '.');
+                $orderIdEsc = htmlspecialchars($existing->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $notify = [
+                    'chat_id' => $orderUser->telegram_id,
+                    'message' => "⚠️ <b>Thông báo điều chỉnh (Clawback) đơn hàng</b>\n\n"
+                        ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
+                        ."• Shopee đã hủy/giảm hoa hồng sau kỳ đối soát.\n"
+                        ."• Khấu trừ ví Khả dụng: <b>-{$cbFmt}đ</b>.",
+                ];
+            }
+
+            $hook->onOrderSynced($existing->fresh() ?? $existing, $previousPayoutStatus);
+
+            return [
+                'outcome' => 'update',
+                'cancelled' => $canonicalStatus === 'cancelled',
+                'clawback' => true,
+                'delta_vnd' => $delta,
+                'notify' => $notify,
+                'error' => null,
+            ];
+        }
+
+        // Sub-case 2B: Non-clawback update (pending adjust, cancellation before unlock, completion, or post-unlock increase)
+        $nextPayoutStatus = $this->determineNonClawbackPayoutStatus(
+            $existing->payout_status,
+            $oldUnlocked,
+            $canonicalStatus,
+            $targetCashback,
+            $orderUser !== null,
+            false // unlock runs via WalletService::unlockOrder below so ledger is always double-entry
+        );
+
+        $shouldAutoUnlock = $canonicalStatus === 'completed'
+            && (bool) $settings->auto_unlock_completed
+            && $orderUser !== null
+            && $targetCashback > $oldUnlocked;
+
+        $completedAtSame = $extras['completed_at'] === null
+            || ($existing->completed_at !== null && $existing->completed_at->equalTo($extras['completed_at']));
+
+        $unchanged = $delta === 0
+            && ! $upgradeModel
+            && $existing->payout_status === $nextPayoutStatus
+            && $existing->shopee_status === $row['shopee_status']
+            && $existing->shopee_item_status === $nextItemStatus
+            && (int) $existing->net_commission_vnd === $row['net_commission_vnd']
+            && ($extras['gross_commission_vnd'] === null || $existing->gross_commission_vnd === $extras['gross_commission_vnd'])
+            && (! $extras['has_mcn_fee'] || (int) $existing->mcn_fee_vnd === $extras['mcn_fee_vnd'])
+            && ($extras['invalid_reason'] === null || $existing->invalid_reason === $extras['invalid_reason'])
+            && $completedAtSame
+            && ! $shouldAutoUnlock
+            && (bool) $existing->attribution_review === $needsReview;
+
+        if ($unchanged) {
+            CashbackOrder::query()->whereKey($existing->id)->update(['last_synced_at' => $syncedAt]);
+
+            if ($previousPayoutStatus === CashbackOrder::PAYOUT_UNLOCKED) {
+                // Heal any previously interrupted boost/referral hook for unlocked orders.
+                $hook->onOrderSynced($existing->fresh() ?? $existing, CashbackOrder::PAYOUT_UNLOCKED);
+            }
+
+            return $this->skippedRowResult(null);
+        }
+
+        if ($orderUser !== null && $delta !== 0) {
+            $note = $canonicalStatus === 'cancelled'
+                ? "Hủy hoàn tiền chờ duyệt đơn #{$existing->order_id}"
+                : "Cập nhật hoa hồng đơn #{$existing->order_id} (chênh lệch)";
+
+            $this->walletService->adjustPending(
+                $orderUser,
+                $delta,
+                $existing,
+                $note,
+                $admin,
+            );
+        }
+
+        $wasAlreadyCancelled = $previousPayoutStatus === CashbackOrder::PAYOUT_CANCELLED;
+
+        $existing->fill([
+            'import_batch_id' => $batch->id,
+            'unique_item_key' => $nextUniqueKey,
+            'model_id' => $nextModelId,
+            'sync_source' => $nextSyncSource,
+            'user_id' => $orderUser?->id,
+            'attribution_review' => $needsReview,
+            'quantity' => $nextQuantity,
+            'buyer_type' => $nextBuyerType,
+            'shopee_status' => mb_substr($row['shopee_status'], 0, 64),
+            'shopee_item_status' => $nextItemStatus,
+            'payout_status' => $nextPayoutStatus,
+            'order_amount_vnd' => $nextOrderAmount,
+            'gross_commission_vnd' => $nextGrossCommission,
+            'mcn_fee_vnd' => $nextMcnFee,
+            'net_commission_vnd' => $row['net_commission_vnd'],
+            'cashback_amount_vnd' => $targetCashback,
+            'invalid_reason' => $nextInvalidReason,
+            'clicked_at' => $nextClickedAt,
+            'completed_at' => $nextCompletedAt,
+            'last_synced_at' => $syncedAt,
+            'raw_row_json' => $row['raw_row'] ?? $existing->raw_row_json,
+        ])->save();
+
+        $statusChanged = $prevShopeeStatus !== $existing->shopee_status
+            || $prevItemStatus !== $existing->shopee_item_status
+            || $previousPayoutStatus !== $nextPayoutStatus;
+
+        if ($canonicalStatus === 'cancelled' && ! $wasAlreadyCancelled) {
+            $eventType = CashbackOrderEvent::TYPE_CANCELLED;
+            $eventNote = $existing->invalid_reason ?: 'Đơn hàng chuyển sang trạng thái hủy / không hợp lệ';
+        } elseif ($statusChanged) {
+            $eventType = CashbackOrderEvent::TYPE_STATUS_CHANGED;
+            $eventNote = 'Trạng thái đơn chuyển từ '
+                .CashbackOrder::labelForShopeeStatus($prevShopeeStatus)
+                .' sang '
+                .CashbackOrder::labelForShopeeStatus($existing->shopee_status);
+        } else {
+            $eventType = CashbackOrderEvent::TYPE_COMMISSION_CHANGED;
+            $eventNote = 'Cập nhật giá trị hoàn tiền theo báo cáo đối soát mới nhất';
+        }
+
+        CashbackOrderEvent::record($existing, $eventType, [
+            'import_batch_id' => $batch->id,
+            'actor_id' => $admin?->id,
+            'source' => $nextSyncSource ?? CashbackOrderEvent::SOURCE_CSV,
+            'from_shopee_status' => $prevShopeeStatus,
+            'to_shopee_status' => $existing->shopee_status,
+            'from_item_status' => $prevItemStatus,
+            'to_item_status' => $existing->shopee_item_status,
+            'from_payout_status' => $previousPayoutStatus,
+            'to_payout_status' => $nextPayoutStatus,
+            'cashback_delta_vnd' => $delta,
+            'note' => $eventNote,
+            'occurred_at' => $syncedAt,
+        ]);
+
+        if ($shouldAutoUnlock) {
+            $this->walletService->unlockOrder(
+                $existing,
+                $admin,
+                notifyTelegram: true,
+                runMonetizationHooks: false,
+                unlockSource: CashbackOrderEvent::SOURCE_AUTO_UNLOCK,
+            );
+        }
+
+        $hook->onOrderSynced($existing->fresh() ?? $existing, $previousPayoutStatus);
+
+        return [
+            'outcome' => 'update',
+            'cancelled' => $canonicalStatus === 'cancelled' && ! $wasAlreadyCancelled,
+            'clawback' => false,
+            'delta_vnd' => $delta,
+            'notify' => null,
+            'error' => null,
+        ];
+    }
+
+    /**
+     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: null, error: ?string}
+     */
+    private function skippedRowResult(?string $error): array
+    {
+        return [
+            'outcome' => 'skip',
+            'cancelled' => false,
+            'clawback' => false,
+            'delta_vnd' => 0,
+            'notify' => null,
+            'error' => $error,
+        ];
+    }
+
+    /**
+     * Validates required identifiers and Shopee status before a row is allowed to touch data.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function rowValidationError(array $row): ?string
+    {
+        if (trim((string) ($row['order_id'] ?? '')) === '') {
+            return 'Thiếu Mã đơn hàng (order_id).';
+        }
+
+        foreach (['order_id' => 'Mã đơn hàng (order_id)', 'item_id' => 'Mã sản phẩm (item_id)', 'model_id' => 'Mã phân loại (model_id)'] as $field => $label) {
+            if (mb_strlen(trim((string) ($row[$field] ?? ''))) > 64) {
+                return "{$label} vượt quá 64 ký tự.";
+            }
+        }
+
+        $rawStatus = trim((string) ($row['shopee_status'] ?? ''));
+        if ($rawStatus === '') {
+            return 'Thiếu Trạng thái đơn hàng (Order Status).';
+        }
+
+        $hasNetCommission = array_key_exists('has_net_commission', $row)
+            ? (bool) $row['has_net_commission']
+            : (array_key_exists('net_commission_vnd', $row)
+                && $row['net_commission_vnd'] !== null
+                && ! in_array(trim((string) $row['net_commission_vnd']), ['', '-', '--'], true));
+
+        if (! $hasNetCommission) {
+            $itemStatusRaw = $row['shopee_item_status'] ?? $row['item_status'] ?? null;
+            $fraudRaw = $row['fraud_status'] ?? null;
+            $canonical = $this->normalizeStatus(
+                $rawStatus,
+                is_string($itemStatusRaw) && trim($itemStatusRaw) !== '' ? trim($itemStatusRaw) : null,
+                is_string($fraudRaw) && trim($fraudRaw) !== '' ? trim($fraudRaw) : null,
+            );
+            if ($canonical !== 'cancelled') {
+                return 'Thiếu giá trị Hoa hồng ròng hoặc Tổng hoa hồng (Net/Total Commission) cho đơn chưa hủy.';
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1012,11 +1203,12 @@ class ShopeeReportImportService
             $safeFraudValues = [
                 'unverified', 'verified', 'normal', 'clean', 'none', 'no',
                 'non_fraud', 'non fraud', 'not_fraud', 'not fraud', 'no_fraud', 'no fraud',
+                'khong gian lan', 'chua gian lan', 'khong co gian lan',
                 '0', 'false',
             ];
             if (! in_array($fraudNorm, $safeFraudValues, true)) {
                 foreach (['fraud', 'gian lan', 'invalid', 'khong hop le', 'reject', 'tu choi'] as $kw) {
-                    if ($fraudNorm === $kw || str_contains($fraudNorm, $kw)) {
+                    if ($this->matchesStatusKeyword($fraudNorm, $kw)) {
                         return 'cancelled';
                     }
                 }
@@ -1044,7 +1236,7 @@ class ShopeeReportImportService
             'hoan tien', 'failed', 'that bai', 'void', 'fraud', 'gian lan',
         ];
         foreach ($cancelledKeywords as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if ($this->matchesStatusKeyword($norm, $kw)) {
                 return 'cancelled';
             }
         }
@@ -1054,11 +1246,11 @@ class ShopeeReportImportService
         $pendingKeywords = [
             'unpaid', 'chua thanh toan', 'cho thanh toan',
             'paid', 'da thanh toan',
-            'chua hoan thanh', 'incomplete', 'unverified',
+            'chua hoan thanh', 'khong hoan thanh', 'incomplete', 'unverified',
             'pending', 'processing', 'dang cho', 'dang xu ly', 'cho xac nhan', 'cho duyet',
         ];
         foreach ($pendingKeywords as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if ($this->matchesStatusKeyword($norm, $kw)) {
                 return 'pending';
             }
         }
@@ -1069,12 +1261,33 @@ class ShopeeReportImportService
             'verif', 'da xac nhan', 'hop le', 'approved',
         ];
         foreach ($completedKeywords as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if ($this->matchesStatusKeyword($norm, $kw)) {
                 return 'completed';
             }
         }
 
         return 'pending';
+    }
+
+    /**
+     * Matches a status keyword unless the occurrence is negated ("Chưa hủy", "Không gian lận", "Không hoàn tiền").
+     */
+    private function matchesStatusKeyword(string $norm, string $keyword): bool
+    {
+        $offset = 0;
+        while (($position = strpos($norm, $keyword, $offset)) !== false) {
+            if (! $this->isNegatedOccurrence($norm, $position)) {
+                return true;
+            }
+            $offset = $position + strlen($keyword);
+        }
+
+        return false;
+    }
+
+    private function isNegatedOccurrence(string $norm, int $position): bool
+    {
+        return CashbackOrder::isStatusKeywordNegated($norm, $position);
     }
 
     private function determineNonClawbackPayoutStatus(
@@ -1167,7 +1380,7 @@ class ShopeeReportImportService
             throw new DomainException('Cần quản trị viên và lý do đối soát từ 10 đến 500 ký tự.');
         }
 
-        $approved = DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
+        return DB::transaction(function () use ($order, $member, $admin, $reason): CashbackOrder {
             $locked = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $member = User::query()->whereKey($member->id)->lockForUpdate()->firstOrFail();
             if (! $locked->attribution_review || $locked->user_id !== null || $locked->cashback_amount_vnd !== 0 || $locked->unlocked_amount_vnd !== 0) {
@@ -1209,13 +1422,35 @@ class ShopeeReportImportService
                 'note' => 'Quản trị viên đã xác nhận đối soát đơn hàng cho tài khoản',
             ]);
 
-            return $locked;
+            app(AdminAuditLogService::class)->record(
+                action: 'cashback_orders.attribution_approved',
+                admin: $admin,
+                subject: $locked,
+                oldValues: [
+                    'user_id' => null,
+                    'payout_status' => $previousPayoutStatus,
+                    'cashback_amount_vnd' => 0,
+                    'attribution_review' => true,
+                    'net_commission_vnd' => (int) $locked->net_commission_vnd,
+                ],
+                newValues: [
+                    'user_id' => $member->id,
+                    'payout_status' => $nextPayoutStatus,
+                    'cashback_amount_vnd' => $amount,
+                    'cashback_rate_percent' => $rate,
+                    'attribution_review' => false,
+                    'attribution_reviewed_by' => $admin->id,
+                    'attribution_reviewed_at' => $locked->attribution_reviewed_at?->toIso8601String(),
+                ],
+                reason: $reason,
+            );
+
+            $fresh = $locked->fresh() ?? $locked;
+            ($this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class))
+                ->onOrderSynced($fresh, '');
+
+            return $fresh;
         });
-
-        ($this->orderMonetizationHookService ?? app(OrderMonetizationHookService::class))
-            ->onOrderSynced($approved->fresh() ?? $approved, '');
-
-        return $approved->fresh() ?? $approved;
     }
 
     private function resolveInitialRate(?User $user, ?ConvertedLink $convertedLink, AppSetting $settings): int
@@ -1273,6 +1508,17 @@ class ShopeeReportImportService
         $columnIndexes = $headerInfo['indexes'];
         $detectedColumns = $headerInfo['labels'];
         $rawHeaders = $headerInfo['raw_headers'];
+        $netIsFallback = (bool) ($headerInfo['net_commission_is_fallback'] ?? false);
+
+        if (! isset($columnIndexes['shopee_status'])) {
+            throw new DomainException('Thiếu cột Trạng thái đơn hàng (Order Status) trong file báo cáo Shopee.');
+        }
+        if (! isset($columnIndexes['net_commission_vnd'])) {
+            throw new DomainException('Thiếu cột Hoa hồng ròng hoặc Tổng hoa hồng (Net Commission / Total Commission) trong file báo cáo Shopee.');
+        }
+
+        $hasQuantityColumn = isset($columnIndexes['quantity']);
+        $hasOrderAmountColumn = isset($columnIndexes['order_amount_vnd']);
 
         $parsedRows = [];
         $seenBaseKeys = [];
@@ -1295,30 +1541,47 @@ class ShopeeReportImportService
             $itemId = trim((string) ($getCell('item_id') ?? ''));
             $modelId = trim((string) ($getCell('model_id') ?? ''));
             $itemName = trim((string) ($getCell('item_name') ?? ''));
-            $shopeeStatus = trim((string) ($getCell('shopee_status') ?? 'Pending'));
+            $shopeeStatus = trim((string) ($getCell('shopee_status') ?? ''));
             $itemStatus = $getCell('item_status') !== null ? trim((string) $getCell('item_status')) : null;
 
-            $orderAmountFloat = $this->parseNumericAmount($getCell('order_amount_vnd'));
-            $netCommissionFloat = $this->parseNumericAmount($getCell('net_commission_vnd'));
-            $netCommissionVnd = (int) floor($netCommissionFloat);
+            $orderAmountRaw = $getCell('order_amount_vnd');
+            $hasOrderAmount = $hasOrderAmountColumn
+                && $orderAmountRaw !== null
+                && trim((string) $orderAmountRaw) !== ''
+                && trim((string) $orderAmountRaw) !== '-';
+            $orderAmountFloat = $hasOrderAmount ? $this->parseNumericAmount($orderAmountRaw) : 0.0;
 
             $mcnFeeRaw = $getCell('mcn_fee_vnd');
             $hasMcnFee = $mcnFeeRaw !== null && trim((string) $mcnFeeRaw) !== '' && trim((string) $mcnFeeRaw) !== '-';
             $mcnFeeVnd = $hasMcnFee ? (int) round(abs($this->parseNumericAmount($mcnFeeRaw))) : 0;
 
             $grossRaw = $getCell('gross_commission_vnd');
-            if ($grossRaw !== null && trim((string) $grossRaw) !== '' && trim((string) $grossRaw) !== '-') {
-                $grossCommissionVnd = (int) floor(max(0.0, $this->parseNumericAmount($grossRaw)));
-            } elseif ($mcnFeeVnd > 0) {
-                $grossCommissionVnd = max(0, $netCommissionVnd) + $mcnFeeVnd;
+            $grossCommissionVnd = ($grossRaw !== null && trim((string) $grossRaw) !== '' && trim((string) $grossRaw) !== '-')
+                ? (int) floor(max(0.0, $this->parseNumericAmount($grossRaw)))
+                : null;
+
+            $netCommissionRawCell = $getCell('net_commission_vnd');
+            $hasNetCommission = $netCommissionRawCell !== null
+                && ! in_array(trim((string) $netCommissionRawCell), ['', '-', '--'], true);
+            $commissionRawFloat = $this->parseNumericAmount($netCommissionRawCell);
+            if ($netIsFallback) {
+                // Fallback "Total Commission" is gross: subtract MCN fee before computing cashback.
+                $grossCommissionVnd ??= (int) floor(max(0.0, $commissionRawFloat));
+                $netCommissionFloat = $hasMcnFee ? max(0.0, $commissionRawFloat - $mcnFeeVnd) : $commissionRawFloat;
             } else {
-                $grossCommissionVnd = null;
+                $netCommissionFloat = $commissionRawFloat;
+                if ($grossCommissionVnd === null && $mcnFeeVnd > 0) {
+                    $grossCommissionVnd = max(0, (int) floor(max(0.0, $netCommissionFloat))) + $mcnFeeVnd;
+                }
             }
+            $netCommissionVnd = (int) floor($netCommissionFloat);
 
             $qtyRaw = $getCell('quantity');
-            $quantity = ($qtyRaw !== null && is_numeric(trim((string) $qtyRaw)) && (int) $qtyRaw > 0)
-                ? (int) $qtyRaw
-                : 1;
+            $hasQuantity = $hasQuantityColumn
+                && $qtyRaw !== null
+                && is_numeric(trim((string) $qtyRaw))
+                && (int) $qtyRaw > 0;
+            $quantity = $hasQuantity ? (int) $qtyRaw : null;
 
             $buyerTypeRaw = trim((string) ($getCell('buyer_type') ?? ''));
             $buyerType = $buyerTypeRaw !== '' && $buyerTypeRaw !== '-' ? mb_substr($buyerTypeRaw, 0, 32) : null;
@@ -1387,15 +1650,16 @@ class ShopeeReportImportService
                 'item_name' => $itemName,
                 'quantity' => $quantity,
                 'buyer_type' => $buyerType,
-                'shopee_status' => $shopeeStatus !== '' ? $shopeeStatus : 'Pending',
-                'item_status' => $itemStatus !== '' ? $itemStatus : null,
-                'shopee_item_status' => $itemStatus !== '' ? $itemStatus : null,
+                'shopee_status' => $shopeeStatus,
+                'item_status' => $itemStatus !== null && $itemStatus !== '' ? $itemStatus : null,
+                'shopee_item_status' => $itemStatus !== null && $itemStatus !== '' ? $itemStatus : null,
                 'fraud_status' => $fraudStatus,
                 'invalid_reason' => $invalidReason,
                 'affiliate_id' => $affiliateId,
-                'order_amount_vnd' => (int) round($orderAmountFloat),
+                'order_amount_vnd' => $hasOrderAmount ? (int) round($orderAmountFloat) : null,
                 'gross_commission_vnd' => $grossCommissionVnd,
-                'mcn_fee_vnd' => $mcnFeeVnd,
+                'mcn_fee_vnd' => $hasMcnFee ? $mcnFeeVnd : null,
+                'has_net_commission' => $hasNetCommission,
                 'net_commission_float' => $netCommissionFloat,
                 'net_commission_vnd' => $netCommissionVnd,
                 'sub1' => $sub1,
@@ -1523,7 +1787,7 @@ class ShopeeReportImportService
      * Scans up to first 10 rows to find the Shopee header row and maps VN/EN columns.
      *
      * @param  array<int, array<int, mixed>>  $rawRows
-     * @return array{row_index: int, indexes: array<string, int>, labels: array<string, string>, raw_headers: array<int, string>}|null
+     * @return array{row_index: int, indexes: array<string, int>, labels: array<string, string>, raw_headers: array<int, string>, net_commission_is_fallback: bool}|null
      */
     private function locateAndMapHeaders(array $rawRows): ?array
     {
@@ -1591,6 +1855,7 @@ class ShopeeReportImportService
                     'indexes' => $indexes,
                     'labels' => $labels,
                     'raw_headers' => $rawHeaders,
+                    'net_commission_is_fallback' => $netPrimaryIdx === null && $netFallbackIdx !== null,
                 ];
             }
         }
@@ -1654,41 +1919,64 @@ class ShopeeReportImportService
     }
 
     /**
-     * Locates an existing CashbackOrder matching a row, including cross-source dedupe
-     * (CSV keys carry model_id while API sync rows may omit model_id).
+     * Locates an existing CashbackOrder matching a row. Cross-source dedupe only matches an
+     * unambiguous order_id+item_id+model_id key; a legacy blank-model record may be upgraded
+     * once when a single variant arrives, while a blank-model row against multiple variants is ambiguous.
      *
      * @param  array<string, mixed>  $row
+     * @return array{order: ?CashbackOrder, ambiguous: bool}
      */
-    private function findExistingOrderForRow(array $row, bool $lockForUpdate): ?CashbackOrder
+    private function findExistingOrderForRow(array $row, bool $lockForUpdate): array
     {
-        $query = CashbackOrder::query()->where('unique_item_key', $row['unique_item_key']);
+        $query = CashbackOrder::query()->where('unique_item_key', (string) ($row['unique_item_key'] ?? ''));
         if ($lockForUpdate) {
             $query->lockForUpdate();
         }
         $existing = $query->first();
 
-        if ($existing !== null || ($row['order_id'] ?? '') === '' || ($row['item_id'] ?? '') === '') {
-            return $existing;
+        if ($existing !== null) {
+            return ['order' => $existing, 'ambiguous' => false];
+        }
+
+        $orderId = trim((string) ($row['order_id'] ?? ''));
+        $itemId = trim((string) ($row['item_id'] ?? ''));
+        if ($orderId === '' || $itemId === '') {
+            return ['order' => null, 'ambiguous' => false];
         }
 
         $matchQuery = CashbackOrder::query()
-            ->where('order_id', $row['order_id'])
-            ->where('item_id', $row['item_id']);
+            ->where('order_id', $orderId)
+            ->where('item_id', $itemId);
         if ($lockForUpdate) {
             $matchQuery->lockForUpdate();
         }
         $matches = $matchQuery->get();
 
-        if ($matches->count() === 1) {
-            $match = $matches->first();
-            $matchModel = trim((string) ($match->model_id ?? ''));
-            $rowModel = trim((string) ($row['model_id'] ?? ''));
-            if ($matchModel === '' || $rowModel === '' || $matchModel === $rowModel) {
-                return $match;
-            }
+        if ($matches->isEmpty()) {
+            return ['order' => null, 'ambiguous' => false];
         }
 
-        return null;
+        $rowModel = trim((string) ($row['model_id'] ?? ''));
+        if ($rowModel === '') {
+            if ($matches->count() === 1) {
+                return ['order' => $matches->first(), 'ambiguous' => false];
+            }
+
+            return ['order' => null, 'ambiguous' => true];
+        }
+
+        $exactModel = $matches->first(
+            static fn (CashbackOrder $match): bool => trim((string) ($match->model_id ?? '')) === $rowModel
+        );
+        if ($exactModel !== null) {
+            return ['order' => $exactModel, 'ambiguous' => false];
+        }
+
+        if ($matches->count() === 1 && trim((string) ($matches->first()->model_id ?? '')) === '') {
+            return ['order' => $matches->first(), 'ambiguous' => false];
+        }
+
+        return ['order' => null, 'ambiguous' => false];
     }
 
     /**
@@ -1703,6 +1991,8 @@ class ShopeeReportImportService
      *   has_mcn_fee: bool,
      *   quantity: int,
      *   has_quantity: bool,
+     *   order_amount_vnd: int,
+     *   has_order_amount: bool,
      *   buyer_type: ?string,
      *   invalid_reason: ?string,
      *   sync_source: ?string,
@@ -1733,6 +2023,11 @@ class ShopeeReportImportService
         $hasQuantity = array_key_exists('quantity', $row) && is_numeric($row['quantity']) && (int) $row['quantity'] > 0;
         $quantity = $hasQuantity ? (int) $row['quantity'] : 1;
 
+        $hasOrderAmount = array_key_exists('order_amount_vnd', $row)
+            && $row['order_amount_vnd'] !== null
+            && is_numeric($row['order_amount_vnd']);
+        $orderAmountVnd = $hasOrderAmount ? max(0, (int) round((float) $row['order_amount_vnd'])) : 0;
+
         $rawBuyerType = $row['buyer_type'] ?? null;
         $buyerType = is_string($rawBuyerType) && trim($rawBuyerType) !== ''
             ? mb_substr(trim($rawBuyerType), 0, 32)
@@ -1756,6 +2051,8 @@ class ShopeeReportImportService
             'has_mcn_fee' => $hasMcnFee,
             'quantity' => $quantity,
             'has_quantity' => $hasQuantity,
+            'order_amount_vnd' => $orderAmountVnd,
+            'has_order_amount' => $hasOrderAmount,
             'buyer_type' => $buyerType,
             'invalid_reason' => $invalidReason,
             'sync_source' => $syncSource,

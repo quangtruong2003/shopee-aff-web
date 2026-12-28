@@ -36,7 +36,7 @@ class SyncVouchersCommand extends Command
                 'Đồng bộ voucher chưa thành công',
                 'Không thể cập nhật nguồn: '.implode(', ', $failedSources).'. Kiểm tra cấu hình và nhật ký đồng bộ.',
                 'warning',
-                deduplicationKey: 'voucher-sync',
+                deduplicationKey: 'scheduled-failed:vouchers:sync',
             );
         }
 

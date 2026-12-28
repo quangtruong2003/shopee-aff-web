@@ -49,7 +49,11 @@ php artisan migrate --force --no-interaction
 php artisan db:seed --class=ArticleSeeder --force --no-interaction
 php artisan db:seed --class=MonetizationDefaultsSeeder --force --no-interaction
 php artisan optimize --no-interaction
-php artisan seo:send-conversions --validate --no-interaction
+if grep -Eq '^GA4_ENABLED=true$' "$app/.env"; then
+    php artisan seo:send-conversions --validate --no-interaction
+else
+    printf 'GA4 disabled; skipping Measurement Protocol validation.\n'
+fi
 bash "$release/ops/activate-release.sh" "$release_id"
 touch "$release/.deployed"
 

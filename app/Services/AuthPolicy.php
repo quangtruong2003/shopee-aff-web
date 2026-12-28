@@ -70,9 +70,18 @@ class AuthPolicy
             $base = parse_url($request->root());
             if (is_array($parts) && ! isset($parts['user']) && ! isset($parts['pass']) && ! str_contains($url, '\\') && ! preg_match('/[\x00-\x20]/', $url)) {
                 $path = $parts['path'] ?? '';
-                $allowed = in_array($path, ['/', '/orders', '/wallet', '/wallet/withdraw', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/cai-dat-quyen-rieng-tu', '/moi-ban', '/vip', '/nhiem-vu'], true);
-                if ($allowed && ((! isset($parts['host']) && str_starts_with($url, '/') && ! str_starts_with($url, '//')) || (($parts['host'] ?? null) === ($base['host'] ?? null) && ($parts['scheme'] ?? null) === ($base['scheme'] ?? null) && ($parts['port'] ?? null) === ($base['port'] ?? null)))) {
-                    return $url;
+                $allowed = in_array($path, ['/', '/orders', '/orders/detail', '/wallet', '/wallet/withdraw', '/profile', '/san-deal-shopee', '/ma-giam-gia-shopee', '/cai-dat-quyen-rieng-tu', '/moi-ban', '/vip', '/nhiem-vu'], true)
+                    || preg_match('#^/wallet/(?:withdrawals|transactions)/[0-9]+$#', $path) === 1;
+                $sameOrigin = (! isset($parts['host']) && str_starts_with($url, '/') && ! str_starts_with($url, '//'))
+                    || (($parts['host'] ?? null) === ($base['host'] ?? null) && ($parts['scheme'] ?? null) === ($base['scheme'] ?? null) && ($parts['port'] ?? null) === ($base['port'] ?? null));
+                if ($allowed && $sameOrigin) {
+                    $query = [];
+                    if (isset($parts['query'])) {
+                        parse_str($parts['query'], $query);
+                    }
+                    unset($query['partial'], $query['shell']);
+
+                    return $path.($query !== [] ? '?'.http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '');
                 }
             }
         }

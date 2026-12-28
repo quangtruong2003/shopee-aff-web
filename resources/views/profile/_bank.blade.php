@@ -12,6 +12,18 @@
         @php($methods = app(\App\Services\ProfileSecurity::class)->verificationMethods($user))
         <h4>Xác minh danh tính</h4>
         <p class="field-hint">Quyền quản lý tài khoản nhận tiền có hiệu lực 5 phút.</p>
+        @if($user->getAuthPassword())
+            <form action="{{ route('profile.reauth') }}" method="POST" data-profile-form class="commerce-form">
+                @csrf
+                <input type="hidden" name="scope" value="bank">
+                <div class="form-field">
+                    <label for="bank-current-password">Mật khẩu hiện tại</label>
+                    <input id="bank-current-password" name="current_password" type="password" autocomplete="current-password" class="field-input" aria-describedby="bank-current-password-error" required>
+                    <p id="bank-current-password-error" data-profile-error="current_password" class="account-form-error" role="alert" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-secondary">Xác minh bằng mật khẩu</button>
+            </form>
+        @endif
         <div class="withdrawal-methods">
             @foreach(['telegram' => 'Gửi mã qua Telegram', 'google' => 'Xác minh Google trong tab mới'] as $method => $label)
                 @continue(!in_array($method, $methods, true))
@@ -36,7 +48,7 @@
                 </div>
                 <button type="submit" class="btn btn-primary">Xác minh</button>
             </form>
-        @elseif($methods === [])
+        @elseif($methods === [] && !$user->getAuthPassword())
             <p class="field-hint">Thêm phương thức xác minh trong mục <a class="text-link" data-profile-nav href="{{ route('profile.edit', ['section' => 'connections']) }}">Kết nối</a>.</p>
         @endif
     @endif

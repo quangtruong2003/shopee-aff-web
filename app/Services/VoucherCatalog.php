@@ -7,6 +7,8 @@ use App\Models\VoucherFeed;
 
 class VoucherCatalog
 {
+    private const STATUS_RANK = ['expired' => 0, 'unknown' => 1, 'upcoming' => 2, 'active' => 3];
+
     public function snapshot(VoucherSyncService $sync): array
     {
         $now = now();
@@ -55,9 +57,6 @@ class VoucherCatalog
                     'source' => $source,
                 ];
                 $code = mb_strtoupper($item['code'] ?? '');
-                if ($source === 'addlivetag' && $code !== '' && isset($knownCodes[$code])) {
-                    continue;
-                }
                 $endDateOnly = $item['end_date_only'] ?? false;
                 $startDateOnly = $item['start_date_only'] ?? false;
                 $state = match (true) {
@@ -71,17 +70,33 @@ class VoucherCatalog
                 if (! $stale && in_array($state, ['active', 'unknown'], true) && ($item['percentage_used'] ?? 0) >= 100) {
                     $state = 'expired';
                 }
-                if ($source === 'accesstrade' && $code !== '' && in_array($state, ['active', 'upcoming'], true)) {
-                    $knownCodes[$code] = true;
-                }
                 $item['status'] = $state;
                 $item['expired_reason'] = $state === 'expired' ? (($item['ends_at'] !== null && ($endDateOnly ? $item['ends_at'] < $dayStart : $item['ends_at'] <= $timestamp)) ? 'time' : 'usage') : null;
                 $item['fresh_until'] = $freshUntil;
                 $item['retain_until'] = $retainUntil;
                 $item['stale'] = $stale;
                 $item['category'] = $this->category($item);
+
+                // Cross-source voucher codes are deduplicated by status priority:
+                // active > upcoming > unknown > expired (ties keep Accesstrade).
+                if ($source === 'addlivetag' && $code !== '' && isset($knownCodes[$code])) {
+                    $existing = $knownCodes[$code];
+                    if ((self::STATUS_RANK[$state] ?? 0) > $existing['rank']) {
+                        $items->put($existing['index'], $item);
+                        $knownCodes[$code]['rank'] = self::STATUS_RANK[$state] ?? 0;
+                        $knownIds[$item['id']] = true;
+                    }
+
+                    continue;
+                }
                 if (! isset($knownIds[$item['id']])) {
                     $knownIds[$item['id']] = true;
+                    if ($source === 'accesstrade' && $code !== '') {
+                        $knownCodes[$code] = [
+                            'index' => $items->count(),
+                            'rank' => self::STATUS_RANK[$state] ?? 0,
+                        ];
+                    }
                     $items->push($item);
                 }
             }

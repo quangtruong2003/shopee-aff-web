@@ -389,7 +389,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
         $this->actingAs($member);
 
         $indexHtml = $this->get(route('orders.index'))->assertOk()->getContent();
-        $partialHtml = $this->get(route('orders.index', ['partial' => 1]))->assertOk()->getContent();
+        $partialHtml = $this->get(route('orders.index', ['partial' => 1]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->getContent();
         $detailHtml = $this->get(route('orders.show', ['order_id' => $order->order_id]))->assertOk()->getContent();
         $ajaxDetailHtml = $this->get(route('orders.show', ['order_id' => $order->order_id]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->getContent();
         $csvContent = $this->get(route('orders.export'))->assertOk()->streamedContent();

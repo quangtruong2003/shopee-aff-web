@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PromoCodes\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\PromoCodes\PromoCodeResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -18,6 +19,7 @@ class EditPromoCode extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $this->previousValues = $this->record->only(PromoCodeResource::AUDITED_ATTRIBUTES);
 
         return $data;

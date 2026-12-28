@@ -112,15 +112,34 @@ class VipSubscriptionResource extends Resource
         return VipSubscriptionsTable::configure($table);
     }
 
+    public static function isRecoverableExpiredVietQr(VipSubscription $record): bool
+    {
+        return $record->status === VipSubscription::STATUS_EXPIRED
+            && $record->payment_method === VipSubscription::METHOD_VIETQR
+            && $record->starts_at === null
+            && $record->ends_at === null;
+    }
+
     public static function makeApproveVietQrAction(): Action
     {
         return Action::make('approveVietQr')
-            ->label('Duyệt VietQR')
+            ->label(fn (VipSubscription $record): string => self::isRecoverableExpiredVietQr($record) ? 'Duyệt ngoại lệ' : 'Duyệt VietQR')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
-            ->visible(fn (VipSubscription $record): bool => $record->status === VipSubscription::STATUS_PENDING_PAYMENT)
-            ->modalHeading(fn (VipSubscription $record): string => 'Duyệt đơn VIP VietQR — '.($record->transfer_code ?: "#{$record->id}"))
-            ->modalDescription(fn (VipSubscription $record): string => 'Xác nhận đã nhận '.number_format((int) $record->paid_amount_vnd, 0, ',', '.').'đ cho gói '.($record->plan?->name ?? 'VIP').'. Hệ thống sẽ kích hoạt/cộng dồn thời hạn VIP, ghi nhận hoa hồng giới thiệu tiền mặt (nếu có) và lưu nhật ký kiểm toán.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
+            ->visible(fn (VipSubscription $record): bool => $record->status === VipSubscription::STATUS_PENDING_PAYMENT || self::isRecoverableExpiredVietQr($record))
+            ->modalHeading(fn (VipSubscription $record): string => (self::isRecoverableExpiredVietQr($record) ? 'Duyệt ngoại lệ đơn VIP hết hạn — ' : 'Duyệt đơn VIP VietQR — ').($record->transfer_code ?: "#{$record->id}"))
+            ->modalDescription(function (VipSubscription $record): string {
+                $amount = number_format((int) $record->paid_amount_vnd, 0, ',', '.').'đ';
+                $planName = $record->plan?->name ?? 'VIP';
+                $grace = AdminStepUp::operationalGraceNotice();
+                $suffix = $grace ? ' '.$grace : '';
+
+                if (self::isRecoverableExpiredVietQr($record)) {
+                    return "CẢNH BÁO: đơn VietQR này đã tự động hết hạn sau 24 giờ chưa nhận thanh toán (mã KM đã được trả lại nếu có). Chỉ duyệt ngoại lệ nếu đã đối chiếu sao kê và xác nhận khách đã chuyển đủ {$amount} cho gói {$planName}. Hệ thống sẽ kích hoạt/cộng dồn thời hạn VIP, áp dụng lại mã KM, ghi nhận hoa hồng giới thiệu tiền mặt (nếu có) và lưu nhật ký kiểm toán ngoại lệ.{$suffix}";
+                }
+
+                return "Xác nhận đã nhận {$amount} cho gói {$planName}. Hệ thống sẽ kích hoạt/cộng dồn thời hạn VIP, ghi nhận hoa hồng giới thiệu tiền mặt (nếu có) và lưu nhật ký kiểm toán.{$suffix}";
+            })
             ->modalSubmitActionLabel('Xác nhận đã nhận tiền & Kích hoạt VIP')
             ->schema([
                 AdminStepUp::operationalPasswordField(),

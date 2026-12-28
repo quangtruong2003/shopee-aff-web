@@ -22,7 +22,7 @@ class OpenRouterSeoTest extends TestCase
 
     public function test_admin_can_save_select_and_remove_key_without_generating_content(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
         Http::preventStrayRequests();
         Http::fake([
             'https://openrouter.ai/api/v1/models' => Http::response(['data' => [
@@ -32,7 +32,7 @@ class OpenRouterSeoTest extends TestCase
             'https://openrouter.ai/api/v1/key' => Http::response(['data' => ['is_management_key' => false]]),
         ]);
         $page = Livewire::test(SeoCenter::class)
-            ->callAction('configureOpenRouter', data: ['api_key' => 'sk-or-v1-test-secret', 'model' => 'vendor/text:free'])
+            ->callAction('configureOpenRouter', data: ['api_key' => 'sk-or-v1-test-secret', 'model' => 'vendor/text:free', 'confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
         $settings = AppSetting::current(fresh: true);
         $this->assertSame('vendor/text:free', $settings->seo_openrouter_model);
@@ -45,13 +45,13 @@ class OpenRouterSeoTest extends TestCase
         $page->unmountAction();
         Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/chat/completions'));
         $this->assertArrayNotHasKey('vendor/image', app(OpenRouterSeo::class)->models());
-        $page->callAction('disconnectOpenRouter')->assertHasNoActionErrors();
+        $page->callAction('disconnectOpenRouter', data: ['confirmation_password' => 'password'])->assertHasNoActionErrors();
         $this->assertNull(AppSetting::current(fresh: true)->seo_openrouter_key);
     }
 
     public function test_selected_model_generates_only_reviewable_drafts_and_deduplicates_before_calling(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
         AppSetting::current(fresh: true)->update(['seo_openrouter_key' => 'test-secret', 'seo_openrouter_model' => 'vendor/text:free']);
         ArticleCategory::query()->create(['slug' => 'lich-su-gia', 'name' => 'Lịch sử giá']);
         $body = "## Kiểm tra giá\n\n".str_repeat('Đối chiếu đúng sản phẩm và phân loại trước khi mua. ', 20);
@@ -78,7 +78,7 @@ class OpenRouterSeoTest extends TestCase
 
     public function test_failed_key_verification_preserves_existing_configuration(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
         AppSetting::current(fresh: true)->update(['seo_openrouter_key' => 'old-key', 'seo_openrouter_model' => 'vendor/text']);
         Http::fake([
             'https://openrouter.ai/api/v1/models' => Http::response(['data' => [
@@ -86,14 +86,14 @@ class OpenRouterSeoTest extends TestCase
             ]]),
             'https://openrouter.ai/api/v1/key' => Http::response([], 401),
         ]);
-        Livewire::test(SeoCenter::class)->callAction('configureOpenRouter', data: ['api_key' => 'bad-key', 'model' => 'vendor/text']);
+        Livewire::test(SeoCenter::class)->callAction('configureOpenRouter', data: ['api_key' => 'bad-key', 'model' => 'vendor/text', 'confirmation_password' => 'password']);
         $this->assertSame('old-key', AppSetting::current(fresh: true)->seo_openrouter_key);
         Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/chat/completions'));
     }
 
     public function test_invalid_ai_output_is_not_published_or_saved(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        $this->actingAsVerifiedAdmin(User::factory()->create(['is_admin' => true]));
         AppSetting::current(fresh: true)->update(['seo_openrouter_key' => 'test-secret', 'seo_openrouter_model' => 'vendor/text']);
         ArticleCategory::query()->create(['slug' => 'lich-su-gia', 'name' => 'Lịch sử giá']);
         Http::fake(['https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'not json']]]])]);

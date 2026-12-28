@@ -30,9 +30,12 @@ class VipController extends Controller
         $recentOrders = collect();
         $pendingVietQrOrder = null;
         $pendingVietQrDetails = null;
+        $monthlyBoostUsedVnd = 0;
 
         if ($user !== null) {
             $activeSubscription = $user->activeVipSubscription()->with('plan')->first();
+            $currentMonthKey = now('Asia/Ho_Chi_Minh')->format('Y-m');
+            $monthlyBoostUsedVnd = $vipService->monthlyBoostUsedVnd((int) $user->id, $currentMonthKey);
 
             $recentOrders = $user->vipSubscriptions()
                 ->with(['plan', 'promoCode'])
@@ -42,19 +45,18 @@ class VipController extends Controller
 
             $requestedOrderId = (int) ($request->session()->get('vip_vietqr_order_id') ?? $request->integer('vietqr'));
 
+            // Query pending VietQR orders independently of recent history limits.
+            $pendingVietQrQuery = $user->vipSubscriptions()
+                ->with(['plan', 'promoCode'])
+                ->where('payment_method', VipSubscription::METHOD_VIETQR)
+                ->where('status', VipSubscription::STATUS_PENDING_PAYMENT);
+
             if ($requestedOrderId > 0) {
-                $pendingVietQrOrder = $recentOrders->first(
-                    static fn (VipSubscription $sub): bool => (int) $sub->id === $requestedOrderId
-                        && $sub->payment_method === VipSubscription::METHOD_VIETQR
-                        && $sub->status === VipSubscription::STATUS_PENDING_PAYMENT,
-                );
+                $pendingVietQrOrder = (clone $pendingVietQrQuery)->whereKey($requestedOrderId)->first();
             }
 
             if ($pendingVietQrOrder === null) {
-                $pendingVietQrOrder = $recentOrders->first(
-                    static fn (VipSubscription $sub): bool => $sub->payment_method === VipSubscription::METHOD_VIETQR
-                        && $sub->status === VipSubscription::STATUS_PENDING_PAYMENT,
-                );
+                $pendingVietQrOrder = $pendingVietQrQuery->latest('id')->first();
             }
 
             if ($pendingVietQrOrder instanceof VipSubscription) {
@@ -78,6 +80,7 @@ class VipController extends Controller
             'vietQrConfigured' => $settings->isVipVietQrConfigured(),
             'promoCodesEnabled' => $settings->isPromoCodesEnabled(),
             'currentMonthKey' => now('Asia/Ho_Chi_Minh')->format('Y-m'),
+            'monthlyBoostUsedVnd' => $monthlyBoostUsedVnd,
         ]);
     }
 

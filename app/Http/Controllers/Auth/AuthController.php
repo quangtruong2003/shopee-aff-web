@@ -299,7 +299,8 @@ class AuthController extends Controller
 
         if ($settings->isReferralEnabled()) {
             $existingCode = $referralService->currentAttributionCode($request);
-            $queryRef = strtoupper(trim((string) $request->query('ref', '')));
+            $rawQueryRef = $request->query('ref');
+            $queryRef = is_string($rawQueryRef) ? strtoupper(trim($rawQueryRef)) : '';
             $validQueryRef = preg_match('/^[A-Z0-9]{4,16}$/', $queryRef) === 1 ? $queryRef : null;
 
             $candidateCode = ($existingCode !== null && $settings->effectiveReferralAttributionMode() === 'first_touch')

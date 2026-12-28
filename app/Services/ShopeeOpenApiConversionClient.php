@@ -44,7 +44,7 @@ class ShopeeOpenApiConversionClient
      *   truncated: bool
      * }
      */
-    public function fetchNormalizedConversions(array $filters = [], ?AppSetting $settings = null): array
+    public function fetchNormalizedConversions(array $filters = [], ?AppSetting $settings = null, ?callable $heartbeat = null): array
     {
         $settings ??= AppSetting::current();
         if (! $settings->isShopeeOpenApiConfigured()) {
@@ -66,11 +66,19 @@ class ShopeeOpenApiConversionClient
         $to = trim((string) ($filters['to'] ?? now($tz)->format('Y-m-d')));
 
         try {
-            $startDate = Carbon::createFromFormat('Y-m-d', $from, $tz)->startOfDay();
-            $endDate = Carbon::createFromFormat('Y-m-d', $to, $tz)->endOfDay();
+            $startDate = Carbon::createFromFormat('!Y-m-d', $from, $tz);
+            $endDate = Carbon::createFromFormat('!Y-m-d', $to, $tz);
         } catch (Throwable) {
             return $this->failed('Khoảng ngày đồng bộ không hợp lệ (cần định dạng YYYY-MM-DD).', 'invalid_range');
         }
+
+        if (! $startDate instanceof Carbon || ! $endDate instanceof Carbon
+            || $startDate->format('Y-m-d') !== $from || $endDate->format('Y-m-d') !== $to) {
+            return $this->failed('Khoảng ngày đồng bộ không hợp lệ (ngày không tồn tại).', 'invalid_range');
+        }
+
+        $startDate = $startDate->startOfDay();
+        $endDate = $endDate->endOfDay();
 
         if ($startDate->greaterThan($endDate)) {
             return $this->failed('Ngày bắt đầu không được lớn hơn ngày kết thúc.', 'invalid_range');
@@ -105,6 +113,10 @@ class ShopeeOpenApiConversionClient
             $scrollId = null;
 
             for ($page = 1; $page <= self::MAX_PAGES_PER_WINDOW; $page++) {
+                if ($heartbeat !== null && ! $heartbeat()) {
+                    return $this->failed('Mất quyền sở hữu khóa đồng bộ đơn hàng. Tiến trình đã dừng để tránh ghi chồng dữ liệu.', 'lock_lost');
+                }
+
                 $response = $this->executeGraphQlQuery(
                     endpoint: $endpoint,
                     appId: $settings->effectiveShopeeOpenApiAppId(),
@@ -251,7 +263,7 @@ class ShopeeOpenApiConversionClient
         }
 
         $argString = implode(', ', $args);
-        $query = "query { conversionReport({$argString}) { nodes { conversionId clickTime purchaseTime conversionStatus buyerType utmContent totalCommission sellerCommission shopeeCommissionCapped netCommission mcnManagementFee mcnManagementFeeRate orders { orderId orderStatus completeTime actualAmount items { itemId modelId itemName shopId shopName itemPrice qty itemStatus fraudStatus itemTotalCommission itemSellerCommission itemShopeeCommissionCapped itemNotes refundAmount } } } pageInfo { limit hasNextPage scrollId } } }";
+        $query = "query { conversionReport({$argString}) { nodes { conversionId clickTime purchaseTime conversionStatus buyerType utmContent totalCommission sellerCommission shopeeCommissionCapped netCommission mcnManagementFee mcnManagementFeeRate orders { orderId orderStatus completeTime actualAmount items { itemId modelId itemName shopId shopName itemPrice qty itemStatus fraudStatus itemTotalCommission itemSellerCommission itemShopeeCommissionCapped itemNetCommission itemNotes refundAmount } } } pageInfo { limit hasNextPage scrollId } } }";
 
         $payloadJson = json_encode(['query' => $query], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (! is_string($payloadJson)) {
@@ -360,12 +372,15 @@ class ShopeeOpenApiConversionClient
         $clickedAt = $this->fromUnixSeconds($node['clickTime'] ?? null, $tz);
         $orderedAt = $this->fromUnixSeconds($node['purchaseTime'] ?? null, $tz);
 
-        $nodeGross = $this->numericOrNull($node['totalCommission'] ?? null);
-        if ($nodeGross === null) {
+        $nodeTotal = $this->numericOrNull($node['totalCommission'] ?? null);
+        $nodeCapped = $this->numericOrNull($node['shopeeCommissionCapped'] ?? null);
+        $nodeGross = null;
+        if ($nodeTotal !== null) {
+            $nodeGross = max(0.0, $nodeCapped !== null ? min($nodeTotal, $nodeCapped) : $nodeTotal);
+        } else {
             $seller = $this->numericOrNull($node['sellerCommission'] ?? null);
-            $shopee = $this->numericOrNull($node['shopeeCommissionCapped'] ?? null);
-            if ($seller !== null || $shopee !== null) {
-                $nodeGross = max(0.0, ($seller ?? 0.0) + ($shopee ?? 0.0));
+            if ($seller !== null || $nodeCapped !== null) {
+                $nodeGross = max(0.0, ($seller ?? 0.0) + ($nodeCapped ?? 0.0));
             }
         }
         $nodeNet = $this->numericOrNull($node['netCommission'] ?? null);
@@ -399,6 +414,7 @@ class ShopeeOpenApiConversionClient
                     'item' => $itemArr,
                     'item_count_in_order' => count($items),
                     'item_gross' => $itemGross,
+                    'item_net' => $this->resolveItemNet($itemArr),
                 ];
                 if ($itemGross !== null) {
                     $itemsGrossSum += $itemGross;
@@ -407,6 +423,13 @@ class ShopeeOpenApiConversionClient
         }
 
         $totalEntries = count($entries);
+        $hasItemNet = false;
+        foreach ($entries as $entry) {
+            if ($entry['item_net'] !== null) {
+                $hasItemNet = true;
+                break;
+            }
+        }
         $rows = [];
 
         foreach ($entries as $entry) {
@@ -447,28 +470,31 @@ class ShopeeOpenApiConversionClient
             }
             $grossFloat = max(0.0, $grossFloat ?? 0.0);
 
-            $mcnFeeFloat = 0.0;
-            if ($nodeMcnRate !== null && $nodeMcnRate > 0 && $grossFloat > 0) {
-                $rateDecimal = $nodeMcnRate > 1 ? $nodeMcnRate / 100 : $nodeMcnRate;
-                $mcnFeeFloat = $grossFloat * $rateDecimal;
-            } elseif ($nodeMcnFee !== null && $nodeMcnFee > 0) {
-                if ($itemsGrossSum > 0 && $grossFloat > 0) {
-                    $mcnFeeFloat = $nodeMcnFee * ($grossFloat / $itemsGrossSum);
-                } elseif ($totalEntries === 1) {
-                    $mcnFeeFloat = $nodeMcnFee;
-                }
-            } elseif ($nodeNet !== null && $nodeGross !== null && $nodeGross > $nodeNet) {
-                $impliedMcn = $nodeGross - $nodeNet;
-                if ($itemsGrossSum > 0 && $grossFloat > 0) {
-                    $mcnFeeFloat = $impliedMcn * ($grossFloat / $itemsGrossSum);
-                } elseif ($totalEntries === 1) {
-                    $mcnFeeFloat = $impliedMcn;
+            $explicitNet = $entry['item_net'];
+            if ($explicitNet === null && ! $hasItemNet && $nodeNet !== null) {
+                if ($totalEntries === 1) {
+                    $explicitNet = max(0.0, $nodeNet);
+                } elseif ($itemsGrossSum > 0 && $grossFloat > 0) {
+                    $explicitNet = max(0.0, $nodeNet * ($grossFloat / $itemsGrossSum));
                 }
             }
 
-            $netFloat = max(0.0, $grossFloat - $mcnFeeFloat);
-            if ($grossFloat <= 0.0 && $totalEntries === 1 && $nodeNet !== null && $nodeNet > 0) {
-                $netFloat = $nodeNet;
+            if ($explicitNet !== null) {
+                $netFloat = max(0.0, $explicitNet);
+                $mcnFeeFloat = max(0.0, $grossFloat - $netFloat);
+            } else {
+                $mcnFeeFloat = 0.0;
+                if ($nodeMcnRate !== null && $nodeMcnRate > 0 && $grossFloat > 0) {
+                    $rateDecimal = $nodeMcnRate > 1 ? $nodeMcnRate / 100 : $nodeMcnRate;
+                    $mcnFeeFloat = $grossFloat * $rateDecimal;
+                } elseif ($nodeMcnFee !== null && $nodeMcnFee > 0) {
+                    if ($itemsGrossSum > 0 && $grossFloat > 0) {
+                        $mcnFeeFloat = $nodeMcnFee * ($grossFloat / $itemsGrossSum);
+                    } elseif ($totalEntries === 1) {
+                        $mcnFeeFloat = $nodeMcnFee;
+                    }
+                }
+                $netFloat = max(0.0, $grossFloat - $mcnFeeFloat);
             }
 
             $completedAt = $this->fromUnixSeconds($order['completeTime'] ?? null, $tz);
@@ -517,17 +543,27 @@ class ShopeeOpenApiConversionClient
     private function resolveItemGross(array $item): ?float
     {
         $total = $this->numericOrNull($item['itemTotalCommission'] ?? null);
+        $capped = $this->numericOrNull($item['itemShopeeCommissionCapped'] ?? null);
         if ($total !== null) {
-            return max(0.0, $total);
+            return max(0.0, $capped !== null ? min($total, $capped) : $total);
         }
 
         $seller = $this->numericOrNull($item['itemSellerCommission'] ?? null);
-        $shopee = $this->numericOrNull($item['itemShopeeCommissionCapped'] ?? null);
-        if ($seller !== null || $shopee !== null) {
-            return max(0.0, ($seller ?? 0.0) + ($shopee ?? 0.0));
+        if ($seller !== null || $capped !== null) {
+            return max(0.0, ($seller ?? 0.0) + ($capped ?? 0.0));
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function resolveItemNet(array $item): ?float
+    {
+        $net = $this->numericOrNull($item['itemNetCommission'] ?? null);
+
+        return $net === null ? null : max(0.0, $net);
     }
 
     private function formatGranularStatus(string $raw): string

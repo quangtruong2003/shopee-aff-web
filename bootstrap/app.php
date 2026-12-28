@@ -3,6 +3,7 @@
 use App\Http\Controllers\SeoController;
 use App\Http\Middleware\ApplySeoHeaders;
 use App\Http\Middleware\CaptureReferralAttribution;
+use App\Http\Middleware\EnforceSessionEpoch;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(ApplySeoHeaders::class);
         $middleware->web(append: [
             CaptureReferralAttribution::class,
+            EnforceSessionEpoch::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VipPlans\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
@@ -70,6 +71,7 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(100_000_000)
                             ->live(onBlur: true)
                             ->suffix('đ')
                             ->required(),
@@ -79,6 +81,7 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(100_000_000)
                             ->nullable()
                             ->gt('price_vnd')
                             ->validationMessages([
@@ -127,6 +130,7 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(10_000_000)
                             ->default(100000)
                             ->suffix('đ')
                             ->required(),
@@ -136,6 +140,7 @@ class VipPlanForm
                             ->numeric()
                             ->integer()
                             ->minValue(1000)
+                            ->maxValue(5_000_000)
                             ->suffix('đ')
                             ->helperText('Để trống để dùng mức mặc định hệ thống.'),
 
@@ -199,6 +204,8 @@ class VipPlanForm
                             ->reorderable()
                             ->columnSpanFull(),
                     ]),
+
+                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

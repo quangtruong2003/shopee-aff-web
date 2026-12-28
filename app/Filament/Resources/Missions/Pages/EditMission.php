@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Missions\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Missions\MissionResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -18,6 +19,7 @@ class EditMission extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $this->previousValues = $this->record->only(MissionResource::AUDITED_ATTRIBUTES);
 
         return $data;

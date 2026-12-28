@@ -14,12 +14,34 @@ class ProductSeoSnapshot extends Model
 
     protected function casts(): array
     {
-        return ['price_points' => 'array', 'observed_at' => 'datetime'];
+        return [
+            'price_points' => 'array',
+            'observed_at' => 'datetime',
+            'seo_eligible' => 'bool',
+            'seo_quality_score' => 'int',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $snapshot): void {
+            $snapshot->refreshSeoColumns();
+        });
     }
 
     public function scopePubliclyVisible(Builder $query): Builder
     {
         return $query->where('observed_at', '>=', now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()));
+    }
+
+    /**
+     * SQL-filtered eligibility used by public listings so callers never scan rows in PHP.
+     */
+    public function scopeEligibleForSeo(Builder $query): Builder
+    {
+        return $query->where('seo_eligible', true)
+            ->where('observed_at', '<=', now())
+            ->where('observed_at', '>=', now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()));
     }
 
     public static function hasValidHistory(array $points): bool
@@ -37,6 +59,23 @@ class ProductSeoSnapshot extends Model
         return true;
     }
 
+    /**
+     * Recomputes the stored SQL filter columns from the snapshot content.
+     */
+    public function refreshSeoColumns(): void
+    {
+        $this->setAttribute('seo_eligible', $this->seoProfileValid());
+        $this->setAttribute('seo_quality_score', $this->qualityScore());
+    }
+
+    private function seoProfileValid(): bool
+    {
+        return preg_match('/^[1-9][0-9]{4,19}$/D', (string) $this->item_id)
+            && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $this->shop_id)
+            && mb_strlen(trim((string) $this->name)) >= 5
+            && self::hasValidHistory($this->price_points ?? []);
+    }
+
     public function qualityScore(): int
     {
         $points = $this->price_points ?? [];
@@ -52,11 +91,8 @@ class ProductSeoSnapshot extends Model
 
     public function isEligibleForSeo(): bool
     {
-        return preg_match('/^[1-9][0-9]{4,19}$/D', (string) $this->item_id)
-            && preg_match('/^[1-9][0-9]{0,19}$/D', (string) $this->shop_id)
-            && mb_strlen(trim((string) $this->name)) >= 5
-            && self::hasValidHistory($this->price_points ?? [])
-            && $this->observed_at?->betweenIncluded(now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()), now())
+        return $this->seoProfileValid()
+            && $this->observed_at?->betweenIncluded(now()->subDays(AppSetting::current()->effectiveSeoProductFreshnessDays()), now()) === true
             && $this->qualityScore() >= 80;
     }
 

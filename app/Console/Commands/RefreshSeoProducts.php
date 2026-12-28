@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
 use App\Services\AddLiveTagClient;
+use App\Services\AdminNotificationService;
 use App\Services\SeoProductCandidates;
 use DateTimeImmutable;
 use Illuminate\Console\Command;
@@ -59,6 +60,12 @@ class RefreshSeoProducts extends Command
         $feed = $client->getOffers('product', ['page' => $page, 'limit' => 25, 'sortType' => 1], $settings);
         if (! $feed['ok'] || $feed['stale']) {
             $this->warn('Nguồn ưu đãi chưa xác minh được.');
+            app(AdminNotificationService::class)->send(
+                'Làm mới sản phẩm SEO thất bại',
+                'Tác vụ seo:refresh-products không lấy được nguồn ưu đãi đã xác minh. Kiểm tra cấu hình AddLiveTag và nhật ký.',
+                'warning',
+                deduplicationKey: 'scheduled-failed:seo:refresh-products',
+            );
 
             return self::FAILURE;
         }

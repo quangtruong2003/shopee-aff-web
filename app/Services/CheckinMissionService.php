@@ -34,8 +34,8 @@ class CheckinMissionService
 
     public function isAccountEligible(User $user): bool
     {
-        return $user->email_verified_at !== null
-            || $user->google_id !== null
+        // There is no standalone email-verification flow; only social-linked accounts are gated in.
+        return $user->google_id !== null
             || $user->telegram_id !== null;
     }
 
@@ -192,7 +192,7 @@ class CheckinMissionService
                 }
 
                 if (! $this->isAccountEligible($lockedUser)) {
-                    throw new RuntimeException('Vui lòng xác minh Email hoặc liên kết Google / Telegram trước khi điểm danh nhận thưởng.');
+                    throw new RuntimeException('Vui lòng liên kết Google hoặc Telegram trước khi điểm danh nhận thưởng.');
                 }
 
                 $now = now(self::TIMEZONE);
@@ -336,6 +336,7 @@ class CheckinMissionService
         $settings = AppSetting::current();
         $missionsEnabled = $settings->isMissionsEnabled();
         $isLocked = (bool) $user->withdrawal_locked || $user->isReferralFrozen();
+        $eligibleAccount = $this->isAccountEligible($user);
 
         /** @var Collection<int, Mission> $missions */
         $missions = Mission::query()->active()->get();
@@ -370,7 +371,7 @@ class CheckinMissionService
                 'progress_percent' => $progress['progress_percent'],
                 'is_completed' => $progress['is_completed'],
                 'is_claimed' => $isClaimed,
-                'can_claim' => $missionsEnabled && ! $isLocked && $progress['is_completed'] && ! $isClaimed,
+                'can_claim' => $missionsEnabled && $eligibleAccount && ! $isLocked && $progress['is_completed'] && ! $isClaimed,
                 'claim' => $claim,
             ];
         }
@@ -395,6 +396,10 @@ class CheckinMissionService
 
                 if ($lockedUser->withdrawal_locked || $lockedUser->isReferralFrozen()) {
                     throw new RuntimeException('Tài khoản đang bị tạm khóa nên chưa thể nhận thưởng nhiệm vụ.');
+                }
+
+                if (! $this->isAccountEligible($lockedUser)) {
+                    throw new RuntimeException('Vui lòng liên kết Google hoặc Telegram trước khi nhận thưởng nhiệm vụ.');
                 }
 
                 /** @var Mission|null $freshMission */
@@ -566,7 +571,7 @@ class CheckinMissionService
             ->where('user_id', $user->id)
             ->where('payout_status', CashbackOrder::PAYOUT_UNLOCKED)
             ->where('has_clawback', false)
-            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(net_commission_vnd), 0) as total_comm_vnd')
+            ->selectRaw('COUNT(DISTINCT order_id) as total_count, COALESCE(SUM(net_commission_vnd), 0) as total_comm_vnd')
             ->first();
 
         return [
@@ -590,7 +595,7 @@ class CheckinMissionService
             ->where('payout_status', CashbackOrder::PAYOUT_UNLOCKED)
             ->where('has_clawback', false)
             ->whereRaw('COALESCE(unlocked_at, ordered_at, created_at) >= ? AND COALESCE(unlocked_at, ordered_at, created_at) <= ?', [$monthStart, $monthEnd])
-            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(net_commission_vnd), 0) as total_comm_vnd')
+            ->selectRaw('COUNT(DISTINCT order_id) as total_count, COALESCE(SUM(net_commission_vnd), 0) as total_comm_vnd')
             ->first();
 
         return [

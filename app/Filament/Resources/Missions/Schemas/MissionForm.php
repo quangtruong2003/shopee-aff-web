@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Missions\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use App\Models\Mission;
 use Filament\Forms\Components\Select;
@@ -80,6 +81,7 @@ class MissionForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(1_000_000_000)
                             ->default(0)
                             ->suffix('đ')
                             ->required(),
@@ -183,6 +185,8 @@ class MissionForm
                             ->visible(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET)
                             ->required(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET),
                     ]),
+
+                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

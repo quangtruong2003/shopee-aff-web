@@ -51,6 +51,7 @@ class ReferralFraudService
         ?string $ipHash,
         ?string $deviceHash,
         ?AppSetting $settings = null,
+        ?string $source = null,
     ): array {
         $cfg = $settings ?? AppSetting::current();
 
@@ -134,6 +135,23 @@ class ReferralFraudService
             }
         }
 
+        // Bot/channel signups (e.g. Telegram) have no browser IP/device fingerprint: apply an
+        // equivalent per-referrer source velocity limit so one referrer cannot farm unlimited accounts.
+        if (($ipHash === null || $ipHash === '') && ($deviceHash === null || $deviceHash === '')) {
+            $velocityQuery = Referral::query()
+                ->where('referrer_id', $referrer->id)
+                ->where('created_at', '>=', now()->subDay());
+            $normalizedSource = mb_substr(trim((string) ($source ?? '')), 0, 24);
+            if ($normalizedSource !== '') {
+                $velocityQuery->where('source', $normalizedSource);
+            }
+
+            if ($velocityQuery->count() >= $cfg->effectiveReferralAutoFlagIpDailyLimit()) {
+                $riskFlags[] = 'source_velocity_exceeded';
+                $score += 35;
+            }
+        }
+
         if ($cfg->shouldReferralBlockSameBankAccount()) {
             $refereeBankHash = $referee->bank_account_hash;
             if (is_string($refereeBankHash) && $refereeBankHash !== '') {
@@ -165,6 +183,7 @@ class ReferralFraudService
             'ip_velocity',
             'same_signup_device',
             'device_reused_24h',
+            'source_velocity_exceeded',
         ];
         $isFlagged = array_intersect($riskFlags, $highConfidenceFlags) !== [] || $score >= 70;
         $fraudStatus = $isFlagged ? Referral::FRAUD_FLAGGED : Referral::FRAUD_CLEAN;

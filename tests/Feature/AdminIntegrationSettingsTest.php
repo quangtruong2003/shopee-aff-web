@@ -254,19 +254,27 @@ class AdminIntegrationSettingsTest extends TestCase
             || str_contains($request->url(), '/sendMessage'));
     }
 
-    public function test_default_settings_save_requires_no_repeated_password(): void
+    public function test_default_settings_save_requires_step_up_password(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $this->actingAsVerifiedAdmin($admin);
-        $this->assertFalse(AppSetting::current()->operationalReauthRequired());
+        $this->assertTrue(AppSetting::current()->operationalReauthRequired());
 
         Livewire::actingAs($admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'general'])
-            ->fillForm(['brand_name' => 'Dialog-only'])
-            ->callAction('confirmSettings', arguments: ['operation' => 'save'])
+            ->fillForm(['brand_name' => 'Blocked-by-default'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: [])
+            ->assertHasActionErrors(['confirmation_password' => 'required']);
+
+        $this->assertNotSame('Blocked-by-default', AppSetting::current(fresh: true)->brand_name);
+
+        Livewire::actingAs($admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'general'])
+            ->fillForm(['brand_name' => 'Dialog-with-password'])
+            ->callAction('confirmSettings', arguments: ['operation' => 'save'], data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors();
 
-        $this->assertSame('Dialog-only', AppSetting::current(fresh: true)->brand_name);
+        $this->assertSame('Dialog-with-password', AppSetting::current(fresh: true)->brand_name);
     }
 
     private function lastNotification(): ?Notification

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AdminNotificationService;
 use App\Services\SeoHealthMonitor;
 use Illuminate\Console\Command;
 
@@ -17,6 +18,17 @@ class AuditSeoHealth extends Command
         $this->table(['URL', 'HTTP', 'ms', 'Issues'], array_map(fn (array $row): array => [$row['url'], $row['status'] ?? '—', $row['ms'], implode(', ', $row['issues'])], $report['checks']));
         $this->info(count($report['checks']).' URL checked; '.$report['issues'].' with findings.');
 
-        return $report['issues'] === 0 ? self::SUCCESS : self::FAILURE;
+        if ($report['issues'] > 0) {
+            app(AdminNotificationService::class)->send(
+                'Kiểm toán SEO có phát hiện cần xử lý',
+                count($report['checks']).' URL đã kiểm tra, '.$report['issues'].' URL có phát hiện. Xem chi tiết trong SEO Center.',
+                'warning',
+                deduplicationKey: 'scheduled-failed:seo:audit-health',
+            );
+
+            return self::FAILURE;
+        }
+
+        return self::SUCCESS;
     }
 }

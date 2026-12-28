@@ -3,13 +3,17 @@ set -euo pipefail
 umask 077
 
 enabled="$1"
-measurement_id="$2"
-doh="$3"
+measurement_id="${2:-}"
+doh="${3:-false}"
 product_sync="${4:-false}"
-[[ "$enabled" == true ]]
-[[ "$measurement_id" =~ ^G-[A-Z0-9]{4,20}$ ]]
+[[ "$enabled" =~ ^(true|false)$ ]]
 [[ "$doh" =~ ^(true|false)$ ]]
 [[ "$product_sync" =~ ^(true|false)$ ]]
+if [[ "$enabled" == true ]]; then
+    [[ "$measurement_id" =~ ^G-[A-Z0-9]{4,20}$ ]]
+else
+    measurement_id=""
+fi
 
 app="$HOME/apps/shopee-aff-web"
 test -s "$app/.env"

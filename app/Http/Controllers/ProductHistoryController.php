@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Services\AddLiveTagClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class ProductHistoryController extends Controller
 {
@@ -32,17 +33,30 @@ class ProductHistoryController extends Controller
         }
 
         $isAdmin = (bool) $request->user()?->is_admin;
-        $requestedType = (string) $request->string('type', 'price');
+        $requestedType = (string) $request->string('type', 'price', strict: true);
         $type = ($isAdmin && in_array($requestedType, ['both', 'commission'], true))
             ? 'both'
             : 'price';
 
         $result = $client->getPriceCommissionHistory($cleanId, $type, $days, changesOnly: true);
         if (! $result['ok']) {
+            $httpStatus = (int) ($result['http_status'] ?? 0);
+            Log::warning('Price history lookup failed.', [
+                'item_id' => $cleanId,
+                'type' => $type,
+                'days' => $days,
+                'http_status' => $httpStatus,
+                'error' => $result['error'] ?? null,
+            ]);
+
+            $rateLimited = $httpStatus === 429;
+
             return response()->json([
                 'ok' => false,
-                'error' => $result['error'] ?? 'Không tải được lịch sử giá sản phẩm.',
-            ], $result['http_status'] === 429 ? 429 : 502);
+                'error' => $rateLimited
+                    ? 'Hệ thống đang giới hạn tra cứu lịch sử giá. Vui lòng thử lại sau ít phút.'
+                    : 'Không tải được lịch sử giá sản phẩm. Vui lòng thử lại sau.',
+            ], $rateLimited ? 429 : 502);
         }
 
         return response()->json([

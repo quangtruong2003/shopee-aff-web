@@ -2,14 +2,19 @@
 
 namespace App\Models;
 
+use App\Jobs\SendTelegramMessageJob;
 use App\Services\AdminNavigationBadgeService;
+use App\Services\AuthPolicy;
+use App\Services\GmailSmtp;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 #[Fillable(['reference', 'user_id', 'kind', 'status', 'message', 'response_due_at', 'completion_due_at', 'first_response_at', 'closed_at'])]
 class PrivacyRequest extends Model
@@ -95,5 +100,61 @@ class PrivacyRequest extends Model
             ]);
             $record->events()->create(['actor_id' => $actor->id, 'status' => $status, 'message' => $message, 'created_at' => now()]);
         });
+        $this->refresh();
+        $this->notifyRequester();
+    }
+
+    private function notifyRequester(): void
+    {
+        $user = $this->user()->first();
+        if ($user === null) {
+            return;
+        }
+
+        $statusLabel = self::STATUSES[$this->status] ?? $this->status;
+        $url = AuthPolicy::emailUrl(route('privacy.requests.show', $this->reference, false));
+
+        try {
+            $user->notifications()->create([
+                'id' => (string) Str::uuid(),
+                'type' => 'privacy_request_update',
+                'data' => [
+                    'reference' => $this->reference,
+                    'status' => $this->status,
+                    'status_label' => $statusLabel,
+                ],
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Privacy request in-app notification failed.', ['exception_class' => $e::class]);
+        }
+
+        if ($user->telegram_id && AppSetting::current()->effectiveTelegramBotToken() !== '') {
+            $message = e("Yêu cầu dữ liệu cá nhân {$this->reference} đã được cập nhật: {$statusLabel}.")."\n".e("Xem chi tiết: {$url}");
+            try {
+                SendTelegramMessageJob::dispatch($user->telegram_id, $message);
+            } catch (Throwable $e) {
+                Log::warning('Privacy request Telegram notification failed.', ['exception_class' => $e::class]);
+            }
+        }
+
+        if ($user->email) {
+            try {
+                $smtp = app(GmailSmtp::class);
+                if ($smtp->status() !== null) {
+                    $smtp->sendTemplate($user->email, 'Cập nhật yêu cầu dữ liệu cá nhân', [
+                        'heading' => 'Yêu cầu dữ liệu cá nhân đã được cập nhật',
+                        'greeting' => 'Xin chào '.$user->name.',',
+                        'lines' => [
+                            "Yêu cầu dữ liệu cá nhân {$this->reference} đã được cập nhật: {$statusLabel}.",
+                            'Mở trang theo dõi để xem phản hồi chi tiết.',
+                        ],
+                        'actionLabel' => 'Xem yêu cầu',
+                        'actionUrl' => $url,
+                    ]);
+                }
+            } catch (Throwable $e) {
+                Log::warning('Privacy request email notification failed.', ['exception_class' => $e::class]);
+            }
+        }
     }
 }

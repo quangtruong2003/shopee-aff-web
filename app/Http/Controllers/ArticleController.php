@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\ArticleCategory;
+use App\Services\SeoManager;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
@@ -108,7 +109,7 @@ class ArticleController extends Controller
             'next' => $articles->nextPageUrl(),
         ]);
 
-        $origin = rtrim((string) config('seo.origin'), '/');
+        $origin = app(SeoManager::class)->origin();
         $request->attributes->set('seo.items', $articles->getCollection()->take(12)->map(
             static fn (Article $item): array => [
                 'name' => $item->title,

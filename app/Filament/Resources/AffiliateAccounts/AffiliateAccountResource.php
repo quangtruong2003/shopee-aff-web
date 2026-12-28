@@ -2,13 +2,18 @@
 
 namespace App\Filament\Resources\AffiliateAccounts;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\AffiliateAccounts\Pages\CreateAffiliateAccount;
 use App\Filament\Resources\AffiliateAccounts\Pages\EditAffiliateAccount;
 use App\Filament\Resources\AffiliateAccounts\Pages\ListAffiliateAccounts;
 use App\Filament\Resources\AffiliateAccounts\Schemas\AffiliateAccountForm;
 use App\Filament\Resources\AffiliateAccounts\Tables\AffiliateAccountsTable;
 use App\Models\AffiliateAccount;
+use App\Models\User;
+use App\Services\AdminAuditLogService;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -17,6 +22,18 @@ use UnitEnum;
 
 class AffiliateAccountResource extends Resource
 {
+    /**
+     * @var list<string>
+     */
+    public const AUDITED_ATTRIBUTES = [
+        'name',
+        'affiliate_id',
+        'default_sub1',
+        'default_sub2',
+        'default_sub3',
+        'is_active',
+    ];
+
     protected static ?string $model = AffiliateAccount::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
@@ -39,6 +56,45 @@ class AffiliateAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return AffiliateAccountsTable::configure($table);
+    }
+
+    public static function makeDeleteAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->schema([
+                AdminStepUp::operationalPasswordField(),
+            ])
+            ->before(function (AffiliateAccount $record, array $data, DeleteAction $action): void {
+                if ($record->is_active) {
+                    Notification::make()
+                        ->title('Không thể xóa tài khoản Affiliate đang kích hoạt')
+                        ->body('Hãy tắt trạng thái "Kích hoạt" thay vì xóa để tránh gián đoạn tạo link cho toàn hệ thống và bảo toàn lịch sử liên kết.')
+                        ->danger()
+                        ->send();
+
+                    $action->halt();
+                }
+
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+            })
+            ->after(function (AffiliateAccount $record): void {
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+
+                app(AdminAuditLogService::class)->record(
+                    action: 'affiliate_account.deleted',
+                    admin: $admin instanceof User ? $admin : null,
+                    subject: $record,
+                    oldValues: $record->only(self::AUDITED_ATTRIBUTES),
+                    newValues: null,
+                    reason: "Xóa tài khoản Affiliate {$record->name} ({$record->affiliate_id})",
+                );
+            });
     }
 
     public static function getRelations(): array

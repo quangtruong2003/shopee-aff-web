@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class AddLiveTagClient
@@ -420,6 +422,13 @@ class AddLiveTagClient
         $endpoint = $this->dataBaseUrl().'/price-tracking/history.php';
         $raw = $this->sendDataRequest($endpoint, ['query' => $query], $settings, timeout: 8);
         if (! $raw['ok']) {
+            $status = $raw['http_status'] ?? null;
+            Log::warning('AddLiveTag price history request failed.', [
+                'item_id' => $cleanItemId,
+                'http_status' => $status,
+                'error' => $raw['error'] ?? null,
+            ]);
+
             return [
                 'ok' => false,
                 'item_id' => $cleanItemId,
@@ -429,8 +438,10 @@ class AddLiveTagClient
                 'notice' => null,
                 'price' => null,
                 'commission' => null,
-                'error' => $raw['error'],
-                'http_status' => $raw['http_status'],
+                'error' => $status === 429
+                    ? 'Hệ thống đang giới hạn tra cứu lịch sử giá. Vui lòng thử lại sau ít phút.'
+                    : 'Không tải được lịch sử giá sản phẩm. Vui lòng thử lại sau.',
+                'http_status' => $status,
             ];
         }
 
@@ -528,7 +539,13 @@ class AddLiveTagClient
 
         $raw = $this->sendDataRequest($this->dataBaseUrl().$path, ['query' => $query], $settings, timeout: 10);
         if (! $raw['ok']) {
-            return $this->emptyOffersResult($raw['error'] ?? 'Không tải được dữ liệu ưu đãi.', $raw['http_status']);
+            Log::warning('AddLiveTag offers request failed.', [
+                'kind' => $kind,
+                'http_status' => $raw['http_status'] ?? null,
+                'error' => $raw['error'] ?? null,
+            ]);
+
+            return $this->emptyOffersResult('Không tải được dữ liệu ưu đãi. Vui lòng thử lại sau.', $raw['http_status']);
         }
 
         $json = $raw['json'];
@@ -624,7 +641,12 @@ class AddLiveTagClient
 
         $raw = $this->sendDataRequest($this->dataBaseUrl().'/search/market.php', ['query' => $query], $settings, timeout: 12);
         if (! $raw['ok']) {
-            return ['ok' => false, 'error' => $raw['error'], 'http_status' => $raw['http_status']];
+            Log::warning('AddLiveTag market search failed.', [
+                'http_status' => $raw['http_status'] ?? null,
+                'error' => $raw['error'] ?? null,
+            ]);
+
+            return ['ok' => false, 'error' => 'Không tải được dữ liệu phân tích thị trường. Vui lòng thử lại sau.', 'http_status' => $raw['http_status']];
         }
 
         $json = $raw['json'];
@@ -696,7 +718,12 @@ class AddLiveTagClient
 
         $raw = $this->sendDataRequest($this->dataBaseUrl().'/live/cart-suggest.php', ['query' => $query], $settings, timeout: 12);
         if (! $raw['ok']) {
-            return ['ok' => false, 'error' => $raw['error'], 'http_status' => $raw['http_status']];
+            Log::warning('AddLiveTag live cart suggest failed.', [
+                'http_status' => $raw['http_status'] ?? null,
+                'error' => $raw['error'] ?? null,
+            ]);
+
+            return ['ok' => false, 'error' => 'Không tải được dữ liệu gợi ý giỏ Live. Vui lòng thử lại sau.', 'http_status' => $raw['http_status']];
         }
 
         $json = $raw['json'];
@@ -764,16 +791,30 @@ class AddLiveTagClient
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Affiliate ID rút gọn không khớp tài khoản đang hoạt động.', 'http_status' => null];
         }
 
-        $payload = ['urls' => $cleanUrls, 'aff_id' => $affiliateId];
+        if (count($subIds) > 5) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'sub_id chỉ hỗ trợ tối đa 5 vị trí (sub1 đến sub5).', 'http_status' => null];
+        }
 
-        foreach (array_values($subIds) as $index => $rawSub) {
-            if ($index >= 5) {
-                break;
+        $slots = array_pad(
+            array_map(static fn (mixed $slot): string => trim((string) ($slot ?? '')), array_values($subIds)),
+            5,
+            '',
+        );
+        $payload = ['urls' => $cleanUrls, 'aff_id' => $affiliateId];
+        foreach ($slots as $index => $slot) {
+            if ($slot === '') {
+                continue;
             }
-            $cleanSub = preg_replace('/[^A-Za-z0-9]/', '', (string) ($rawSub ?? '')) ?? '';
-            if ($cleanSub !== '') {
-                $payload['sub'.($index + 1)] = substr($cleanSub, 0, 50);
+            if (preg_match('/^[A-Za-z0-9_]{1,50}$/D', $slot) !== 1) {
+                return [
+                    'ok' => false,
+                    'account' => null,
+                    'data' => [],
+                    'error' => 'Sub ID vị trí '.($index + 1).' không hợp lệ (chỉ gồm chữ không dấu, số và dấu gạch dưới, tối đa 50 ký tự).',
+                    'http_status' => null,
+                ];
             }
+            $payload['sub'.($index + 1)] = $slot;
         }
 
         $endpoint = $this->apiBaseUrl().'/shopee-link.php';
@@ -781,7 +822,12 @@ class AddLiveTagClient
         try {
             $response = $this->httpClient($apiKey, timeout: 8)->post($endpoint, $payload);
         } catch (Throwable $e) {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không kết nối được API tạo link ngắn: '.$e->getMessage(), 'http_status' => null];
+            Log::warning('AddLiveTag shortlink request failed.', [
+                'http_status' => null,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không kết nối được API tạo link ngắn. Vui lòng thử lại sau.', 'http_status' => null];
         }
 
         $status = $response->status();
@@ -793,12 +839,16 @@ class AddLiveTagClient
         $json = $response->json();
         if ($response->failed() || ! is_array($json) || empty($json['ok'])) {
             $errCode = is_array($json) ? (string) ($json['error'] ?? $json['message'] ?? '') : '';
+            Log::warning('AddLiveTag shortlink request rejected.', [
+                'http_status' => $status,
+                'error' => $errCode,
+            ]);
             $friendly = match ($errCode) {
                 'no_cookie_account' => 'Chưa có tài khoản còn cookie trên addlivetag.com (hoặc sai Aff ID).',
                 'cookie_expired' => 'Cookie affiliate trên addlivetag.com đã hết hạn, vui lòng cập nhật cookie mới.',
                 'rate_limited' => 'Vượt giới hạn 30 request/phút của API tạo link ngắn.',
                 'invalid_api_key', 'unauthorized' => 'AddLiveTag API Key không hợp lệ hoặc đã hết hạn.',
-                default => $errCode !== '' ? $errCode : "API tạo link ngắn trả về lỗi HTTP {$status}.",
+                default => "API tạo link ngắn trả về lỗi HTTP {$status}.",
             };
 
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => $friendly, 'http_status' => $status];
@@ -809,35 +859,87 @@ class AddLiveTagClient
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Không xác minh được tài khoản Affiliate trả về từ AddLiveTag.', 'http_status' => $status];
         }
 
+        $affiliateService = app(ShopeeAffiliateService::class);
+        $expectedSubId = $affiliateService->formatSubId($slots);
+        $rawSubId = implode('-', $slots);
+        $requestedProducts = [];
+        foreach ($cleanUrls as $requestedUrl) {
+            try {
+                $parsedRequested = $affiliateService->parseCleanProductUrl($requestedUrl);
+                if ($parsedRequested !== null) {
+                    $requestedProducts[] = $parsedRequested['clean_landing_url'];
+                }
+            } catch (ShopeeLinkException) {
+                // Invalid requested URL cannot match any response row.
+            }
+        }
+
         $items = [];
         foreach (is_array($json['data'] ?? null) ? $json['data'] : [] as $row) {
             if (! is_array($row)) {
                 continue;
             }
+
+            $rowInput = trim((string) ($row['input'] ?? ''));
+            if ($rowInput === '' && count($cleanUrls) === 1) {
+                $rowInput = $cleanUrls[0];
+            }
+            $expectedProduct = null;
+            if ($rowInput !== '') {
+                try {
+                    $expectedProduct = $affiliateService->parseCleanProductUrl($affiliateService->extractUrl($rowInput));
+                } catch (ShopeeLinkException) {
+                    $expectedProduct = null;
+                }
+            }
+            $expectedCleanUrl = $expectedProduct['clean_landing_url'] ?? null;
+
             $short = is_string($row['short_link'] ?? null) && filter_var($row['short_link'], FILTER_VALIDATE_URL)
                 ? trim($row['short_link'])
                 : null;
-            $long = is_string($row['long_link'] ?? null) ? parse_url($row['long_link']) : false;
-            $query = [];
-            if (is_array($long)) {
-                parse_str($long['query'] ?? '', $query);
-            }
+            $longRaw = is_string($row['long_link'] ?? null) ? trim($row['long_link']) : '';
+            $long = $longRaw !== '' ? parse_url($longRaw) : false;
             $shortParts = $short !== null ? parse_url($short) : false;
+
+            $queryMeta = is_array($long) ? $this->inspectLongLinkQuery((string) ($long['query'] ?? '')) : ['tracking' => [], 'duplicate_tracking' => true, 'unsafe_redirect' => true];
+
+            $actualProduct = null;
+            if (is_array($long)
+                && ($long['scheme'] ?? '') === 'https'
+                && in_array(strtolower((string) ($long['host'] ?? '')), ['shopee.vn', 'www.shopee.vn', 'm.shopee.vn'], true)
+                && ! isset($long['user']) && ! isset($long['pass']) && ! isset($long['port'])) {
+                try {
+                    $actualProduct = $affiliateService->parseCleanProductUrl($longRaw);
+                } catch (ShopeeLinkException) {
+                    $actualProduct = null;
+                }
+            }
+
+            $actualSubId = $queryMeta['tracking']['utm_content'] ?? null;
+            $subMatches = $expectedSubId === ''
+                ? ($actualSubId === null || $actualSubId === '')
+                : (($actualSubId === $expectedSubId) || ($actualSubId === $rawSubId));
+
             $valid = is_array($shortParts)
                 && ($shortParts['scheme'] ?? '') === 'https'
                 && ($shortParts['host'] ?? '') === 's.shopee.vn'
                 && ! isset($shortParts['user']) && ! isset($shortParts['pass']) && ! isset($shortParts['port'])
                 && preg_match('~^/[A-Za-z0-9]+$~', $shortParts['path'] ?? '')
                 && ($shortParts['path'] ?? '') !== '/an_redir'
-                && is_array($long)
-                && ($long['scheme'] ?? '') === 'https'
-                && ($long['host'] ?? '') === 'shopee.vn'
-                && ($query['utm_source'] ?? null) === 'an_'.$affiliateId;
+                && $expectedCleanUrl !== null
+                && in_array($expectedCleanUrl, $requestedProducts, true)
+                && $actualProduct !== null
+                && $actualProduct['clean_landing_url'] === $expectedCleanUrl
+                && ! $queryMeta['duplicate_tracking']
+                && ! $queryMeta['unsafe_redirect']
+                && ($queryMeta['tracking']['utm_source'] ?? null) === 'an_'.$affiliateId
+                && $subMatches;
+
             $items[] = [
-                'input' => (string) ($row['input'] ?? ''),
+                'input' => $expectedCleanUrl ?? $rowInput,
                 'ok' => ! empty($row['ok']) && $valid,
                 'short_link' => $valid ? $short : null,
-                'long_link' => is_string($row['long_link'] ?? null) ? trim($row['long_link']) : null,
+                'long_link' => $longRaw !== '' ? $longRaw : null,
                 'error' => (string) ($row['error'] ?? ''),
             ];
         }
@@ -849,6 +951,38 @@ class AddLiveTagClient
             'error' => null,
             'http_status' => $status,
         ];
+    }
+
+    /**
+     * @return array{tracking: array<string, string>, duplicate_tracking: bool, unsafe_redirect: bool}
+     */
+    private function inspectLongLinkQuery(string $query): array
+    {
+        $tracking = [];
+        $duplicateTracking = false;
+        $unsafeRedirect = false;
+        foreach (explode('&', $query) as $pair) {
+            if ($pair === '') {
+                continue;
+            }
+            [$key, $value] = array_pad(explode('=', $pair, 2), 2, '');
+            $key = urldecode($key);
+            if (preg_match('/^(?:redir|url|origin_link)(?:\[|$)/i', $key) === 1) {
+                $unsafeRedirect = true;
+
+                continue;
+            }
+            if (in_array($key, ['utm_source', 'utm_content'], true)) {
+                if (array_key_exists($key, $tracking)) {
+                    $duplicateTracking = true;
+
+                    continue;
+                }
+                $tracking[$key] = urldecode($value);
+            }
+        }
+
+        return ['tracking' => $tracking, 'duplicate_tracking' => $duplicateTracking, 'unsafe_redirect' => $unsafeRedirect];
     }
 
     /**

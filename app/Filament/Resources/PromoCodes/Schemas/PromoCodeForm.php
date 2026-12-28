@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PromoCodes\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use App\Models\PromoCode;
 use Filament\Forms\Components\DateTimePicker;
@@ -112,6 +113,7 @@ class PromoCodeForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(10_000_000)
                             ->suffix('đ')
                             ->helperText('Áp dụng cho vé tăng hoàn hoặc mã giảm giá VIP. Để trống nếu dùng mặc định.'),
 
@@ -120,6 +122,7 @@ class PromoCodeForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(1_000_000_000)
                             ->default(0)
                             ->suffix('đ')
                             ->required(),
@@ -140,6 +143,7 @@ class PromoCodeForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(2_000_000_000)
                             ->suffix('đ')
                             ->helperText('Để trống nếu chỉ giới hạn theo ngân sách KM chung của hệ thống.'),
                     ]),
@@ -188,6 +192,8 @@ class PromoCodeForm
                             ->placeholder('Không giới hạn')
                             ->rules(fn (Get $get): array => filled($get('starts_at')) ? ['after:starts_at'] : []),
                     ]),
+
+                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

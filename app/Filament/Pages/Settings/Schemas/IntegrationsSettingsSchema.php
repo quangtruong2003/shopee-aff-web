@@ -19,7 +19,7 @@ class IntegrationsSettingsSchema
      * @param  Closure(string): string  $secretStatus
      * @param  Closure(string): list<Action>  $clearSecretActions
      * @param  Closure(): Action  $dataKeyTestAction
-     * @param  Closure(string, string): string  $dataKeyCheckText
+     * @param  Closure(string, string, bool=): string  $dataKeyCheckText
      * @return list<Section>
      */
     public static function shopee(
@@ -37,7 +37,7 @@ class IntegrationsSettingsSchema
                         ->maxLength(255)
                         ->placeholder('Nhập khóa X-API-Key chính')
                         ->hintActions([...$clearSecretActions('shopee_data_api_key'), $dataKeyTestAction()])
-                        ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Dùng cho tra cứu sản phẩm, lịch sử giá, rút gọn link và đồng bộ đơn.').' '.$secretStatus('shopee_data_api_key')),
+                        ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Dùng cho tra cứu sản phẩm, lịch sử giá, rút gọn link và đồng bộ đơn.', true).' '.$secretStatus('shopee_data_api_key')),
 
                     Repeater::make('shopee_data_api_extra_keys')
                         ->label('Key AddLiveTag bổ sung (chia tải)')
@@ -53,7 +53,15 @@ class IntegrationsSettingsSchema
                         ->maxItems(10)
                         ->reorderable(false)
                         ->addActionLabel('Thêm key bổ sung')
-                        ->helperText('Các key bổ sung tự động xoay vòng chia đều lưu lượng. Nếu 1 key chạm giới hạn (HTTP 429), hệ thống tạm nghỉ key đó và chuyển sang key còn lại. Nút Kiểm tra không lưu cấu hình.'),
+                        ->hintActions($clearSecretActions('shopee_data_api_extra_keys'))
+                        ->helperText(function (): string {
+                            $count = AppSetting::current()->configuredExtraApiKeyCount();
+                            $stored = $count > 0
+                                ? "Đã lưu {$count} key bổ sung (giá trị được ẩn để bảo mật)."
+                                : 'Chưa lưu key bổ sung nào.';
+
+                            return $stored.' Nhập danh sách mới để thay thế toàn bộ; để trống khi lưu để giữ nguyên key hiện tại. Các key bổ sung tự động xoay vòng chia đều lưu lượng; nếu 1 key chạm giới hạn (HTTP 429), hệ thống tạm nghỉ key đó và chuyển sang key còn lại.';
+                        }),
                 ]),
 
             Section::make('Đồng bộ đơn hàng Shopee tự động')

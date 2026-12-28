@@ -183,6 +183,106 @@ class LgWorkerOrderSyncTest extends TestCase
         $this->assertLessThanOrEqual(9, $spanDaysSecond);
     }
 
+    public function test_truncated_lg_worker_sync_resumes_from_stored_cursor_until_backfill_completes(): void
+    {
+        $this->provisionLgTokenAndAccount('17335480149');
+        AppSetting::current(fresh: true)->update([
+            'last_reconciled_at' => null,
+            'addlivetag_last_conversion_sync_at' => null,
+        ]);
+
+        $payloads = [];
+        Http::preventStrayRequests();
+        Http::fake([
+            'http://127.0.0.1:8767/v1/conversions' => function ($request) use (&$payloads) {
+                $data = $request->data();
+                $payloads[] = $data;
+                $hasCursor = is_array($data['cursor'] ?? null);
+
+                if (! $hasCursor) {
+                    return Http::response([
+                        'ok' => true,
+                        'affiliate_id' => '17335480149',
+                        'mode' => 'rest_v3',
+                        'fetched_pages' => 20,
+                        'total_available' => 1200,
+                        'truncated' => true,
+                        'cursor' => [
+                            'from_ts' => $data['from_ts'],
+                            'to_ts' => $data['to_ts'],
+                            'windows' => [[
+                                'start' => $data['from_ts'],
+                                'end' => $data['to_ts'],
+                                'page' => 21,
+                            ]],
+                        ],
+                        'summary' => ['orders' => 1, 'gmv' => 100000, 'estimated_total_commission' => 10000],
+                        'items' => [[
+                            'order_sn' => 'LG_CURSOR_1',
+                            'item_id' => '700',
+                            'item_name' => 'Trang đầu tiên',
+                            'qty' => 1,
+                            'order_value' => 100000,
+                            'commission' => 10000,
+                            'mcn_fee' => 0,
+                            'net_commission' => 10000,
+                            'status' => 'Completed',
+                            'purchase_time' => now()->subDays(60)->timestamp,
+                        ]],
+                    ], 200);
+                }
+
+                $this->assertSame(21, $data['cursor']['windows'][0]['page']);
+
+                return Http::response([
+                    'ok' => true,
+                    'affiliate_id' => '17335480149',
+                    'mode' => 'rest_v3',
+                    'fetched_pages' => 3,
+                    'total_available' => 1200,
+                    'truncated' => false,
+                    'cursor' => null,
+                    'summary' => ['orders' => 1, 'gmv' => 50000, 'estimated_total_commission' => 5000],
+                    'items' => [[
+                        'order_sn' => 'LG_CURSOR_2',
+                        'item_id' => '701',
+                        'item_name' => 'Trang tiếp theo',
+                        'qty' => 1,
+                        'order_value' => 50000,
+                        'commission' => 5000,
+                        'mcn_fee' => 0,
+                        'net_commission' => 5000,
+                        'status' => 'Completed',
+                        'purchase_time' => now()->subDays(90)->timestamp,
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $this->artisan('addlivetag:sync-conversions', ['--all' => true])->assertExitCode(0);
+
+        $this->assertCount(1, $payloads);
+        $this->assertArrayNotHasKey('cursor', $payloads[0]);
+        $first = AppSetting::current(fresh: true);
+        $this->assertFalse($first->hasCompletedInitialOrderSync());
+        $this->assertNull($first->last_reconciled_at);
+        $this->assertNull($first->addlivetag_last_conversion_sync_at);
+        $this->assertIsArray($first->extra('_order_sync_lg_conversion_cursor'));
+        $this->assertTrue(CashbackOrder::query()->where('order_id', 'LG_CURSOR_1')->exists());
+
+        $this->artisan('addlivetag:sync-conversions', ['--all' => true])->assertExitCode(0);
+
+        $this->assertCount(2, $payloads);
+        $this->assertIsArray($payloads[1]['cursor'] ?? null);
+        $this->assertSame(21, $payloads[1]['cursor']['windows'][0]['page']);
+        $second = AppSetting::current(fresh: true);
+        $this->assertTrue($second->hasCompletedInitialOrderSync());
+        $this->assertNotNull($second->last_reconciled_at);
+        $this->assertNotNull($second->addlivetag_last_conversion_sync_at);
+        $this->assertNull($second->extra('_order_sync_lg_conversion_cursor'));
+        $this->assertTrue(CashbackOrder::query()->where('order_id', 'LG_CURSOR_2')->exists());
+    }
+
     public function test_lg_worker_login_required_records_structured_error_telemetry(): void
     {
         $this->provisionLgTokenAndAccount('17335480149');

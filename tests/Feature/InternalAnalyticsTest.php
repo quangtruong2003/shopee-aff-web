@@ -10,6 +10,7 @@ use App\Models\WalletTransaction;
 use App\Services\InternalAnalyticsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -18,10 +19,17 @@ class InternalAnalyticsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function analyticsHeaders(): array
+    {
+        $service = app(InternalAnalyticsService::class);
+
+        return ['X-Internal-Analytics-Token' => $service->issueToken($service->requestBinding(Request::create('/', 'POST')))];
+    }
+
     public function test_counter_accepts_only_fixed_groups_and_is_independent_of_ga4(): void
     {
         config(['internal-analytics.enabled' => true, 'seo.ga4_enabled' => false]);
-        $this->withHeader('User-Agent', 'Mozilla/5.0 browser')->withHeader('Sec-Fetch-Site', 'same-origin');
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0 browser', ...$this->analyticsHeaders()]);
         $payload = ['metric' => 'page_view', 'dimension' => 'converter'];
         $this->postJson(route('analytics.internal'), $payload)->assertNoContent();
         $this->postJson(route('analytics.internal'), $payload)->assertNoContent();
@@ -40,7 +48,8 @@ class InternalAnalyticsTest extends TestCase
         config(['internal-analytics.enabled' => true]);
         $payload = ['metric' => 'page_view', 'dimension' => 'converter'];
         $this->withHeader('Sec-Fetch-Site', 'cross-site')->postJson(route('analytics.internal'), $payload)->assertForbidden();
-        $this->withHeader('Sec-Fetch-Site', 'same-origin')->withHeader('User-Agent', 'Googlebot')->postJson(route('analytics.internal'), $payload)->assertNoContent();
+        $this->withHeaders($this->analyticsHeaders());
+        $this->withHeader('Sec-Fetch-Site', 'cross-site')->withHeader('User-Agent', 'Googlebot')->postJson(route('analytics.internal'), $payload)->assertNoContent();
         $this->withHeader('User-Agent', 'Mozilla/5.0 browser')->withHeader('Sec-Purpose', 'prefetch')->postJson(route('analytics.internal'), $payload)->assertNoContent();
         $this->withHeader('Sec-Purpose', '')->actingAs(User::factory()->create(['is_admin' => true]))->postJson(route('analytics.internal'), $payload)->assertNoContent();
         $this->actingAs(User::factory()->create(['is_admin' => false]));

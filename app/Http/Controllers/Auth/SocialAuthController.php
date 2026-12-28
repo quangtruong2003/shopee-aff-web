@@ -4,12 +4,20 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
+use App\Models\Referral;
+use App\Models\ReferralCommission;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
+use App\Models\Withdrawal;
+use App\Services\AdminAuditLogService;
 use App\Services\AuthPolicy;
 use App\Services\ProfileSecurity;
 use App\Services\ReferralService;
 use App\Services\SeoConversionTracker;
+use App\Services\WalletService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +27,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class SocialAuthController extends Controller
@@ -136,6 +145,12 @@ class SocialAuthController extends Controller
                 if ($owner->google_id || User::query()->where('google_id', $googleId)->exists()) {
                     return false;
                 }
+                $ownsEmail = $owner->email === null
+                    || ($owner->email_verified_at !== null && $owner->email !== null)
+                    || ($verifiedEmail && $email !== null && strcasecmp((string) $owner->email, $email) === 0);
+                if (! $ownsEmail) {
+                    return false;
+                }
                 $updates = ['google_id' => $googleId, 'google_avatar_url' => $avatarUrl];
                 $shouldVerifyEmail = false;
                 if ($owner->email === null && $verifiedEmail && $email !== null && ! User::query()->where('email', $email)->exists()) {
@@ -151,7 +166,7 @@ class SocialAuthController extends Controller
             });
             $request->session()->forget('profile.reauth.connections');
 
-            return redirect()->route('profile.edit', ['section' => 'connections'])->with($linked ? 'success' : 'error', $linked ? 'Đã liên kết Google.' : 'Google đã thuộc tài khoản khác.');
+            return redirect()->route('profile.edit', ['section' => 'connections'])->with($linked ? 'success' : 'error', $linked ? 'Đã liên kết Google.' : 'Không thể liên kết Google với tài khoản này. Vui lòng xác minh email tài khoản trước.');
         }
         if ($flow) {
             return redirect()->route('login')->with('error', 'Phiên xác thực liên kết đã hết hạn.');
@@ -161,30 +176,64 @@ class SocialAuthController extends Controller
         $user = User::query()->where('google_id', $googleId)->first();
         $wasRecentlyCreated = false;
 
-        if ($user === null && $email !== null && User::query()->where('email', $email)->exists()) {
-            return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
+        if ($user === null && $email !== null) {
+            $existing = User::query()->where('email', $email)->first();
+            if ($existing !== null) {
+                // A verified Google email matching the account email proves ownership of an
+                // unverified local account created by someone else — even if that person linked
+                // their own Google ID first. Claim it and remove all unproven state.
+                $canClaim = $verifiedEmail
+                    && ! $existing->is_admin
+                    && $existing->email_verified_at === null
+                    && $existing->email !== null
+                    && strcasecmp((string) $existing->email, $email) === 0;
+                if (! $canClaim) {
+                    return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
+                }
+                $user = $this->claimUnverifiedGoogleAccount($existing, $googleId, $avatarUrl, $email, $verifiedEmail);
+                if ($user === null) {
+                    return redirect()->route('login')->with('error', 'Email đã có tài khoản. Hãy đăng nhập bằng phương thức hiện tại rồi liên kết Google.');
+                }
+            }
         }
 
         if ($user === null) {
             try {
-                $user = User::query()->firstOrCreate(['google_id' => $googleId], [
-                    'name' => $name,
-                    'email' => $verifiedEmail ? $email : null,
-                    'google_id' => $googleId,
-                    'password' => null,
-                ]);
-                $wasRecentlyCreated = $user->wasRecentlyCreated;
-                if ($wasRecentlyCreated && $verifiedEmail && $email !== null) {
-                    $user->forceFill(['email_verified_at' => now()])->save();
-                }
+                $user = DB::transaction(function () use ($googleId, $name, $email, $verifiedEmail, &$wasRecentlyCreated): User {
+                    $created = User::query()->firstOrCreate(['google_id' => $googleId], [
+                        'name' => $name,
+                        'email' => $verifiedEmail ? $email : null,
+                        'google_id' => $googleId,
+                        'password' => null,
+                    ]);
+                    $wasRecentlyCreated = $created->wasRecentlyCreated;
+                    if ($created->wasRecentlyCreated) {
+                        if ($verifiedEmail && $email !== null) {
+                            $created->forceFill(['email_verified_at' => now()])->save();
+                        }
+                        $this->recordLegalAcceptance($created);
+                    } elseif ($created->legal_registration_pending) {
+                        $this->recordLegalAcceptance($created);
+                    }
+
+                    return $created;
+                });
             } catch (UniqueConstraintViolationException) {
                 return redirect()->route('login')->with('error', 'Không thể tạo tài khoản Google. Hãy đăng nhập bằng phương thức hiện tại.');
+            } catch (HttpExceptionInterface|ModelNotFoundException) {
+                return redirect()->route('login')->with('error', 'Chưa thể ghi nhận chấp thuận điều khoản. Vui lòng tải lại trang và thử lại.');
             }
         }
 
+        try {
+            $user = $this->consumePendingAcceptance($user, $wasRecentlyCreated);
+        } catch (HttpExceptionInterface|ModelNotFoundException) {
+            return redirect()->route('login')->with('error', 'Chưa thể ghi nhận chấp thuận điều khoản. Vui lòng tải lại trang và thử lại.');
+        }
         $user->update(['google_avatar_url' => $avatarUrl]);
         Auth::login($user, false);
         $request->session()->regenerate(true);
+        $request->session()->put('auth_epoch', (int) $user->session_epoch);
 
         if ($wasRecentlyCreated) {
             app(ReferralService::class)->bindOnSignup($user, null, $request, 'google');
@@ -273,21 +322,40 @@ class SocialAuthController extends Controller
         $wasRecentlyCreated = false;
 
         if ($user === null) {
-            $user = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
-                'name' => $displayName,
-                'email' => null,
-                'password' => null,
-                'telegram_id' => $telegramId,
-                'telegram_username' => $telegramUsername,
-            ]);
-            $wasRecentlyCreated = $user->wasRecentlyCreated;
+            try {
+                $user = DB::transaction(function () use ($telegramId, $displayName, $telegramUsername, &$wasRecentlyCreated): User {
+                    $created = User::query()->firstOrCreate(['telegram_id' => $telegramId], [
+                        'name' => $displayName,
+                        'email' => null,
+                        'password' => null,
+                        'telegram_id' => $telegramId,
+                        'telegram_username' => $telegramUsername,
+                    ]);
+                    $wasRecentlyCreated = $created->wasRecentlyCreated;
+                    if ($created->wasRecentlyCreated || $created->legal_registration_pending) {
+                        $this->recordLegalAcceptance($created);
+                    }
+
+                    return $created;
+                });
+            } catch (UniqueConstraintViolationException) {
+                return redirect()->route('login')->with('error', 'Không thể tạo tài khoản Telegram. Hãy thử lại.');
+            } catch (HttpExceptionInterface|ModelNotFoundException) {
+                return redirect()->route('login')->with('error', 'Chưa thể ghi nhận chấp thuận điều khoản. Vui lòng tải lại trang và thử lại.');
+            }
         } elseif ($telegramUsername !== null && $user->telegram_username !== $telegramUsername) {
             $user->update(['telegram_username' => $telegramUsername]);
         }
 
+        try {
+            $user = $this->consumePendingAcceptance($user, $wasRecentlyCreated);
+        } catch (HttpExceptionInterface|ModelNotFoundException) {
+            return redirect()->route('login')->with('error', 'Chưa thể ghi nhận chấp thuận điều khoản. Vui lòng tải lại trang và thử lại.');
+        }
         $user->update(['telegram_avatar_url' => $avatarUrl]);
         Auth::login($user, false);
         $request->session()->regenerate(true);
+        $request->session()->put('auth_epoch', (int) $user->session_epoch);
 
         if ($wasRecentlyCreated) {
             app(ReferralService::class)->bindOnSignup($user, null, $request, 'telegram');
@@ -353,6 +421,7 @@ class SocialAuthController extends Controller
 
         Auth::login($user, false);
         $request->session()->regenerate(true);
+        $request->session()->put('auth_epoch', (int) $user->session_epoch);
 
         $destination = $request->query('to') === 'wallet'
             ? route('wallet.index')
@@ -407,6 +476,152 @@ class SocialAuthController extends Controller
         $expectedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
 
         return hash_equals($expectedHash, $hash);
+    }
+
+    private function claimUnverifiedGoogleAccount(User $existing, string $googleId, ?string $avatarUrl, string $email, bool $verifiedEmail): ?User
+    {
+        return DB::transaction(function () use ($existing, $googleId, $avatarUrl, $email, $verifiedEmail): ?User {
+            $user = User::query()->whereKey($existing->id)->lockForUpdate()->first();
+            if ($user === null
+                || $user->is_admin
+                || $user->email_verified_at !== null
+                || ! $verifiedEmail
+                || $user->email === null
+                || strcasecmp((string) $user->email, $email) !== 0) {
+                return null;
+            }
+            if (User::query()->where('google_id', $googleId)->where('id', '!=', $user->id)->exists()) {
+                return null;
+            }
+
+            $oldValues = [
+                'google_id' => $user->google_id,
+                'telegram_id' => $user->telegram_id,
+                'bank_code' => $user->bank_code,
+                'referred_by_user_id' => $user->referred_by_user_id,
+                'referral_tier' => $user->referral_tier,
+                'legal_registration_pending' => (bool) $user->legal_registration_pending,
+                'session_epoch' => (int) $user->session_epoch,
+            ];
+            $pendingWithdrawals = Withdrawal::query()
+                ->where('user_id', $user->id)
+                ->where('status', Withdrawal::STATUS_PENDING)
+                ->lockForUpdate()
+                ->get();
+            $commissions = ReferralCommission::query()
+                ->where(function ($query) use ($user): void {
+                    $query->where('referred_user_id', $user->id)->orWhere('referrer_id', $user->id);
+                })
+                ->where('status', '!=', ReferralCommission::STATUS_REVERSED)
+                ->lockForUpdate()
+                ->get();
+            $hadBank = $user->hasBankInfo();
+            $convertedLinkCount = ConvertedLink::query()->where('user_id', $user->id)->count();
+            $legalAcceptanceCount = DB::table('legal_acceptances')->where('user_id', $user->id)->count();
+
+            $newEpoch = (int) $user->session_epoch + 1;
+            $user->forceFill([
+                'google_id' => $googleId,
+                'google_avatar_url' => $avatarUrl,
+                'email_verified_at' => now(),
+                'telegram_id' => null,
+                'telegram_username' => null,
+                'telegram_avatar_url' => null,
+                'password' => null,
+                'remember_token' => Str::random(60),
+                'session_epoch' => $newEpoch,
+                'bank_code' => null,
+                'bank_account_number' => null,
+                'bank_account_name' => null,
+                'bank_account_hash' => null,
+                'referred_by_user_id' => null,
+                'referral_tier' => 'bronze',
+                'referral_frozen' => false,
+                'referral_frozen_reason' => null,
+                'referral_frozen_at' => null,
+                'attribution_code' => 'a'.bin2hex(random_bytes(16)),
+                'legal_registration_pending' => false,
+            ])->save();
+            $user->telegramLinkTokens()->whereNull('used_at')->update(['used_at' => now()]);
+
+            foreach ($pendingWithdrawals as $withdrawal) {
+                app(WalletService::class)->rejectWithdrawal(
+                    $withdrawal->fresh(),
+                    $user,
+                    'Hủy lệnh rút tiền chưa xác minh sau khi chủ email xác minh Google.',
+                );
+            }
+            foreach ($commissions as $commission) {
+                app(ReferralService::class)->reverseCommissionByAdmin(
+                    $commission->fresh(),
+                    $user,
+                    'Thu hồi hoa hồng sau khi chủ tài khoản xác minh email Google.',
+                );
+            }
+            Referral::query()->where(function ($query) use ($user): void {
+                $query->where('referred_user_id', $user->id)->orWhere('referrer_id', $user->id);
+            })->delete();
+            DB::table('referral_clicks')->where('referrer_id', $user->id)->delete();
+            ConvertedLink::query()->where('user_id', $user->id)->delete();
+            DB::table('legal_acceptances')->where('user_id', $user->id)->delete();
+            $this->recordLegalAcceptance($user);
+
+            if (config('session.driver') === 'database') {
+                DB::connection(config('session.connection'))
+                    ->table(config('session.table', 'sessions'))
+                    ->where('user_id', $user->id)
+                    ->delete();
+            }
+            if ($user->email !== null) {
+                DB::table(config('auth.passwords.users.table', 'password_reset_tokens'))
+                    ->where('email', $user->email)
+                    ->delete();
+            }
+
+            app(AdminAuditLogService::class)->record(
+                action: 'auth.google_claim',
+                admin: null,
+                subject: $user,
+                oldValues: $oldValues,
+                newValues: [
+                    'google_id' => $googleId,
+                    'session_epoch' => $newEpoch,
+                    'bank_cleared' => $hadBank,
+                    'pending_withdrawals_cancelled' => $pendingWithdrawals->count(),
+                    'referral_commissions_reversed' => $commissions->count(),
+                    'referrals_cleared' => true,
+                    'converted_links_deleted' => $convertedLinkCount,
+                    'legal_acceptances_cleared' => $legalAcceptanceCount,
+                ],
+                reason: 'Xác minh email Google và thu hồi các dữ liệu chưa được xác minh.',
+            );
+
+            return $user;
+        });
+    }
+
+    private function recordLegalAcceptance(User $user): void
+    {
+        LegalDocument::recordAcceptance($user, LegalDocument::current('terms')->id);
+        if ($user->legal_registration_pending) {
+            $user->forceFill(['legal_registration_pending' => false])->save();
+        }
+    }
+
+    private function consumePendingAcceptance(User $user, bool $wasRecentlyCreated): User
+    {
+        if ($wasRecentlyCreated || ! $user->legal_registration_pending) {
+            return $user;
+        }
+
+        DB::transaction(function () use ($user): void {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->first();
+            if ($locked !== null && $locked->legal_registration_pending) {
+                $this->recordLegalAcceptance($locked);
+            }
+        });
+
+        return $user->refresh();
     }
 
     private function googleResult(string $scope, bool $verified): Response

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\AppSetting;
 use App\Models\BudgetBucket;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -13,7 +12,9 @@ class BudgetGuardService
     private const TIMEZONE = 'Asia/Ho_Chi_Minh';
 
     /**
-     * Atomically reserves `$amountVnd` from a single budget bucket using row-level locking.
+     * Atomically reserves `$amountVnd` from a single budget bucket.
+     * Uses a conditional UPDATE (no SELECT FOR UPDATE after INSERT IGNORE) so two concurrent
+     * requests for an already-existing bucket never deadlock upgrading S -> X locks.
      * Returns false without modifying spent_vnd if the cap would be breached.
      */
     public function consume(string $bucketKey, string $periodKey, int $amountVnd, int $capVnd): bool
@@ -31,17 +32,9 @@ class BudgetGuardService
         }
 
         return DB::transaction(function () use ($bucketKey, $periodKey, $amountVnd, $capVnd): bool {
-            $bucket = $this->lockOrCreateBucket($bucketKey, $periodKey, $capVnd);
+            $this->ensureBucketExists($bucketKey, $periodKey, $capVnd);
 
-            if ((int) $bucket->spent_vnd + $amountVnd > $capVnd) {
-                return false;
-            }
-
-            $bucket->spent_vnd = (int) $bucket->spent_vnd + $amountVnd;
-            $bucket->cap_vnd = $capVnd;
-            $bucket->save();
-
-            return true;
+            return $this->consumeAtomic($bucketKey, $periodKey, $amountVnd, $capVnd);
         });
     }
 
@@ -97,26 +90,59 @@ class BudgetGuardService
         // Deterministic sort order prevents cross-transaction deadlocks.
         usort($requirements, static fn (array $a, array $b): int => [$a['bucket_key'], $a['period_key']] <=> [$b['bucket_key'], $b['period_key']]);
 
-        return DB::transaction(function () use ($requirements, $amountVnd): bool {
-            /** @var list<array{bucket: BudgetBucket, cap_vnd: int}> $locked */
-            $locked = [];
-
-            foreach ($requirements as $req) {
-                $bucket = $this->lockOrCreateBucket($req['bucket_key'], $req['period_key'], $req['cap_vnd']);
-                if ((int) $bucket->spent_vnd + $amountVnd > $req['cap_vnd']) {
-                    return false;
+        try {
+            DB::transaction(function () use ($requirements, $amountVnd): void {
+                foreach ($requirements as $req) {
+                    $this->ensureBucketExists($req['bucket_key'], $req['period_key'], $req['cap_vnd']);
+                    if (! $this->consumeAtomic($req['bucket_key'], $req['period_key'], $amountVnd, $req['cap_vnd'])) {
+                        throw new BudgetCapExceededException('Budget cap would be exceeded.');
+                    }
                 }
+            });
+        } catch (BudgetCapExceededException) {
+            return false;
+        }
 
-                $locked[] = ['bucket' => $bucket, 'cap_vnd' => $req['cap_vnd']];
+        return true;
+    }
+
+    /**
+     * Refunds a previously consumed promo budget reservation into the recorded daily/monthly buckets.
+     */
+    public function refundPromoBudget(int $amountVnd, ?string $dayKey = null, ?string $monthKey = null): void
+    {
+        if ($amountVnd <= 0) {
+            return;
+        }
+
+        /** @var list<array{bucket_key: string, period_key: string}> $targets */
+        $targets = [];
+        if ($dayKey !== null && trim($dayKey) !== '') {
+            $targets[] = ['bucket_key' => BudgetBucket::BUCKET_PROMO_DAILY, 'period_key' => trim($dayKey)];
+        }
+        if ($monthKey !== null && trim($monthKey) !== '') {
+            $targets[] = ['bucket_key' => BudgetBucket::BUCKET_PROMO_MONTHLY, 'period_key' => trim($monthKey)];
+        }
+
+        if ($targets === []) {
+            return;
+        }
+
+        usort($targets, static fn (array $a, array $b): int => [$a['bucket_key'], $a['period_key']] <=> [$b['bucket_key'], $b['period_key']]);
+
+        DB::transaction(function () use ($targets, $amountVnd): void {
+            foreach ($targets as $target) {
+                BudgetBucket::query()
+                    ->where('bucket_key', $target['bucket_key'])
+                    ->where('period_key', $target['period_key'])
+                    ->update([
+                        'spent_vnd' => DB::raw(
+                            'CASE WHEN spent_vnd >= '.(int) $amountVnd
+                            .' THEN spent_vnd - '.(int) $amountVnd.' ELSE 0 END'
+                        ),
+                        'updated_at' => now(),
+                    ]);
             }
-
-            foreach ($locked as $entry) {
-                $entry['bucket']->spent_vnd = (int) $entry['bucket']->spent_vnd + $amountVnd;
-                $entry['bucket']->cap_vnd = $entry['cap_vnd'];
-                $entry['bucket']->save();
-            }
-
-            return true;
         });
     }
 
@@ -139,35 +165,40 @@ class BudgetGuardService
         return max(0, $capVnd - $spent);
     }
 
-    private function lockOrCreateBucket(string $bucketKey, string $periodKey, int $capVnd): BudgetBucket
+    private function ensureBucketExists(string $bucketKey, string $periodKey, int $capVnd): void
     {
-        $bucket = BudgetBucket::query()
+        if (BudgetBucket::query()
             ->where('bucket_key', $bucketKey)
             ->where('period_key', $periodKey)
-            ->lockForUpdate()
-            ->first();
-
-        if ($bucket !== null) {
-            return $bucket;
+            ->exists()) {
+            return;
         }
 
-        try {
-            DB::transaction(static function () use ($bucketKey, $periodKey, $capVnd): void {
-                BudgetBucket::query()->create([
-                    'bucket_key' => $bucketKey,
-                    'period_key' => $periodKey,
-                    'spent_vnd' => 0,
-                    'cap_vnd' => max(0, $capVnd),
-                ]);
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Another concurrent transaction won the initial bucket insert; lock it below.
-        }
+        $now = now();
+        BudgetBucket::query()->insertOrIgnore([
+            'bucket_key' => $bucketKey,
+            'period_key' => $periodKey,
+            'spent_vnd' => 0,
+            'cap_vnd' => max(0, $capVnd),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
 
-        return BudgetBucket::query()
+    private function consumeAtomic(string $bucketKey, string $periodKey, int $amountVnd, int $capVnd): bool
+    {
+        $affected = BudgetBucket::query()
             ->where('bucket_key', $bucketKey)
             ->where('period_key', $periodKey)
-            ->lockForUpdate()
-            ->firstOrFail();
+            ->whereRaw('spent_vnd + ? <= ?', [$amountVnd, $capVnd])
+            ->update([
+                'spent_vnd' => DB::raw('spent_vnd + '.(int) $amountVnd),
+                'cap_vnd' => max(0, $capVnd),
+                'updated_at' => now(),
+            ]);
+
+        return $affected === 1;
     }
 }
+
+final class BudgetCapExceededException extends \RuntimeException {}

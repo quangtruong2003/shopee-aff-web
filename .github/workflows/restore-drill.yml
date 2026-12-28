@@ -1,0 +1,108 @@
+name: Restore drill
+
+on:
+  schedule:
+    - cron: '43 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shopee-restore-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: drill-only-root
+          MARIADB_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Configure deploy SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/shopee_key"
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$HOME/.ssh/shopee_known_hosts"
+          cat > "$HOME/.ssh/shopee_config" <<EOF
+          Host shopee-vps
+              HostName $VPS_HOST
+              User $VPS_USER
+              Port $VPS_PORT
+              IdentityFile ~/.ssh/shopee_key
+              IdentitiesOnly yes
+              UserKnownHostsFile ~/.ssh/shopee_known_hosts
+              StrictHostKeyChecking yes
+              BatchMode yes
+              ConnectTimeout 20
+          EOF
+      - name: Fetch latest encrypted backup
+        run: |
+          set -euo pipefail
+          base="$(ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'set -eu; for s in $(ls -1t "$HOME/apps/shopee-aff-web/backups"/*.gpg.sha256); do b=${s%.gpg.sha256}; if [ -s "$b.sql.gz.gpg" ] && [ -s "$b.secrets.tar.gz.gpg" ] && [ -s "$b.app-keys.gpg" ]; then n=${s##*/}; printf "%s\n" "${n%.gpg.sha256}"; break; fi; done')"
+          [[ "$base" =~ ^[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_-]+$ ]]
+          mkdir -p backup
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps "tar -C \"\$HOME/apps/shopee-aff-web/backups\" -cf - '${base}.sql.gz.gpg' '${base}.app-keys.gpg' '${base}.secrets.tar.gz.gpg' '${base}.gpg.sha256'" | tar -xf - -C backup
+          echo "BACKUP_BASE=$base" >> "$GITHUB_ENV"
+      - name: Verify and decrypt backup
+        id: verify
+        env:
+          BACKUP_GPG_PRIVATE_KEY: ${{ secrets.BACKUP_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BACKUP_GPG_PRIVATE_KEY" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "BACKUP_GPG_PRIVATE_KEY secret chưa cấu hình; bỏ qua restore drill (không làm fail pipeline)."
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/gnupg"
+          chmod 700 "$RUNNER_TEMP/gnupg"
+          printf '%s\n' "$BACKUP_GPG_PRIVATE_KEY" | gpg --batch --homedir "$RUNNER_TEMP/gnupg" --import
+          BACKUP_GPG_HOMEDIR="$RUNNER_TEMP/gnupg" bash .github/scripts/restore-backup.sh --verify-only "backup/$BACKUP_BASE"
+          gpg --batch --homedir "$RUNNER_TEMP/gnupg" --decrypt "backup/$BACKUP_BASE.sql.gz.gpg" | gzip -dc > "$RUNNER_TEMP/restore.sql"
+      - name: Restore database into disposable MariaDB
+        if: steps.verify.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          mariadb() {
+            docker run --rm --network host -i mariadb:11.8 mariadb --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -pdrill-only-root "$@"
+          }
+          mariadb < "$RUNNER_TEMP/restore.sql"
+          core="$(mariadb -N -B -e "SELECT COUNT(DISTINCT table_name) FROM information_schema.tables WHERE table_schema NOT IN ('mysql','information_schema','performance_schema','sys') AND table_name IN ('users','wallet_transactions','withdrawals','cashback_orders')")"
+          [[ "$core" == "4" ]]
+          total="$(mariadb -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('mysql','information_schema','performance_schema','sys')")"
+          [[ "$total" -gt 10 ]]
+          printf 'Restored database passed core-table checks (%s tables).\n' "$total"
+      - name: Record successful drill for deploy gate
+        if: steps.verify.outputs.skip != 'true'
+        run: |
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'cd "$HOME/apps/shopee-aff-web" && sha256sum backup-recipient.asc > backup-restore-recipient.sha256 && chmod 600 backup-restore-recipient.sha256'

@@ -34,7 +34,9 @@
                     <p class="page-description mt-2">Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.</p>
                 @endif
             </div>
-            <a class="voucher-official text-link" href="https://shopee.vn/m/ma-giam-gia" target="_blank" rel="noopener noreferrer nofollow">Kho mã trên Shopee <x-ui-icon name="external" /></a>
+            @if (($shopeeVoucherUrl ?? '') !== '')
+                <a class="voucher-official text-link" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee <x-ui-icon name="external" /></a>
+            @endif
         </header>
 
         <section class="voucher-board" data-voucher-board aria-label="Kho mã giảm giá">
@@ -104,10 +106,37 @@
                     <p class="voucher-source-warning" role="status">Một số nguồn chưa được cập nhật. Kiểm tra điều kiện và lượt sử dụng trên Shopee.</p>
                 @endif
                 @if ($vouchers->isEmpty())
+                    @php
+                        $viewerIsAdmin = (bool) auth()->user()?->is_admin;
+                        $voucherFallbackUrl = (string) ($shopeeVoucherUrl ?? '');
+                    @endphp
                     <div class="voucher-empty">
-                        <h2 class="section-title">{{ $sources === [] ? 'Kho voucher chưa có dữ liệu' : 'Không tìm thấy voucher phù hợp' }}</h2>
-                        <p class="page-description mx-auto mt-2">{{ $sources === [] ? 'Danh sách sẽ xuất hiện sau khi nguồn dữ liệu được cấu hình và đồng bộ thành công.' : 'Thử đổi từ khóa, loại ưu đãi hoặc trạng thái. Dữ liệu quá cũ không được hiển thị.' }}</p>
-                        <a data-voucher-nav class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Xem tất cả</a>
+                        @if ($sources === [])
+                            @if ($viewerIsAdmin)
+                                <h2 class="section-title">Kho voucher chưa có dữ liệu</h2>
+                                <p class="page-description mx-auto mt-2">Danh sách sẽ xuất hiện sau khi nguồn dữ liệu được cấu hình và đồng bộ thành công.</p>
+                                <a class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Tải lại</a>
+                            @else
+                                <h2 class="section-title">Mã giảm giá đang được cập nhật</h2>
+                                <p class="page-description mx-auto mt-2">Danh sách mã giảm giá Shopee sẽ sớm được cập nhật. Trong lúc chờ, bạn có thể xem mã trực tiếp trên Shopee hoặc quay lại tạo link hoàn tiền.</p>
+                                <div class="mt-4 flex flex-wrap justify-center gap-2">
+                                    @if ($voucherFallbackUrl !== '')
+                                        <a class="btn btn-primary" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee</a>
+                                    @endif
+                                    <a class="btn btn-secondary" href="{{ route('converter.index') }}">Về trang Đổi link</a>
+                                </div>
+                            @endif
+                        @else
+                            <h2 class="section-title">Không tìm thấy voucher phù hợp</h2>
+                            <p class="page-description mx-auto mt-2">Thử đổi từ khóa, loại ưu đãi hoặc trạng thái. Dữ liệu quá cũ không được hiển thị.</p>
+                            @if ($landing ?? null)
+                                <a class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Xem tất cả voucher</a>
+                            @elseif ($hasActiveFilters)
+                                <a data-voucher-nav class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}" rel="nofollow">Xóa bộ lọc</a>
+                            @elseif ($voucherFallbackUrl !== '')
+                                <a class="btn btn-secondary mt-4" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee</a>
+                            @endif
+                        @endif
                     </div>
                 @else
                     <div class="voucher-grid">

@@ -6,6 +6,7 @@ use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\PrivacyRequest;
 use App\Models\Referral;
 use App\Models\ReferralCommission;
@@ -559,9 +560,20 @@ class TelegramBotService
                     ];
                 }
 
-                // Safely transfer any harmless converted_links and remove the empty Telegram stub.
+                // Safely transfer harmless converted_links, legal acceptances, and remove the empty Telegram stub.
                 $existingTgUser->convertedLinks()->update(['user_id' => $webUser->id]);
                 $existingTgUser->telegramLinkTokens()->delete();
+                $acceptances = DB::table('legal_acceptances')
+                    ->where('user_id', $existingTgUser->id)
+                    ->get(['legal_document_id', 'accepted_at']);
+                foreach ($acceptances as $acceptance) {
+                    DB::table('legal_acceptances')->insertOrIgnore([
+                        'user_id' => $webUser->id,
+                        'legal_document_id' => $acceptance->legal_document_id,
+                        'accepted_at' => $acceptance->accepted_at,
+                    ]);
+                }
+                DB::table('legal_acceptances')->where('user_id', $existingTgUser->id)->delete();
                 $existingTgUser->delete();
             }
 
@@ -672,7 +684,8 @@ class TelegramBotService
             return false;
         }
 
-        if (PrivacyRequest::query()->where('user_id', $user->id)->exists() || DB::table('legal_acceptances')->where('user_id', $user->id)->exists()) {
+        // Legal acceptances alone are transferred safely during merge; other legal history still blocks.
+        if (PrivacyRequest::query()->where('user_id', $user->id)->exists()) {
             return false;
         }
 
@@ -707,6 +720,11 @@ class TelegramBotService
                 'telegram_id' => $telegramId,
                 'telegram_username' => $telegramUsername,
             ]);
+
+            if ($createdUser->wasRecentlyCreated) {
+                // Terms are only recorded after the customer explicitly consents in the bot or on the website.
+                $createdUser->forceFill(['legal_registration_pending' => true])->save();
+            }
 
             if ($referralCode !== null && $createdUser->wasRecentlyCreated && class_exists(ReferralService::class)) {
                 try {
@@ -773,14 +791,29 @@ class TelegramBotService
                 .$adminLines;
         }
 
-        $this->sendMessage($chatId, $text, [
+        $buttons = [
             [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
             [['text' => '🌐 Mở Website', 'url' => $this->appUrl()]],
             [
                 ['text' => '📱 Bật menu nhanh', 'callback_data' => 'menu:keyboard'],
                 ['text' => '💬 Hỗ trợ', 'callback_data' => 'nav:support'],
             ],
-        ]);
+        ];
+
+        if (! LegalDocument::hasAccepted($user)) {
+            $text .= "\n\n📜 <b>Điều khoản sử dụng &amp; Chính sách bảo mật</b>\n"
+                .'Trước khi sử dụng dịch vụ qua Bot, vui lòng đọc kỹ Điều khoản sử dụng và Chính sách bảo mật. '
+                .'Nhấn nút bên dưới để xác nhận bạn đã đọc và đồng ý.';
+            $buttons[] = [
+                ['text' => '📄 Điều khoản sử dụng', 'url' => $this->appUrl('/dieu-khoan-su-dung')],
+                ['text' => '🔐 Chính sách bảo mật', 'url' => $this->appUrl('/chinh-sach-bao-mat')],
+            ];
+            $buttons[] = [
+                ['text' => '✅ Tôi đã đọc và đồng ý', 'callback_data' => 'legal:accept'],
+            ];
+        }
+
+        $this->sendMessage($chatId, $text, $buttons);
     }
 
     private function handleMyId(int|string $chatId, User $user): void
@@ -1243,6 +1276,27 @@ class TelegramBotService
             return;
         }
 
+        if ($data === 'legal:accept') {
+            $accepted = DB::transaction(function () use ($user): bool {
+                $locked = User::query()->whereKey($user->id)->lockForUpdate()->first();
+                if ($locked === null) {
+                    return false;
+                }
+                LegalDocument::recordAcceptance($locked, LegalDocument::current('terms')->id);
+                if ($locked->legal_registration_pending) {
+                    $locked->forceFill(['legal_registration_pending' => false])->save();
+                }
+
+                return true;
+            });
+            $this->answerCallbackQuery($callbackId, $accepted ? 'Đã ghi nhận chấp thuận' : 'Không tìm thấy tài khoản');
+            if ($accepted) {
+                $this->sendMessage($chatId, "✅ <b>Cảm ơn bạn!</b>\nChúng tôi đã ghi nhận bạn đồng ý với Điều khoản sử dụng và đã đọc Chính sách bảo mật.");
+            }
+
+            return;
+        }
+
         if ($data === 'nav:wallet') {
             $this->answerCallbackQuery($callbackId, 'Đang tải ví...');
             $this->handleWallet($chatId, $user);
@@ -1511,7 +1565,8 @@ class TelegramBotService
         ], $settings);
 
         if (! $feed['ok']) {
-            $this->sendMessage($chatId, '⚠️ <b>Không tải được danh sách deal:</b> '.$this->escapeHtml((string) ($feed['error'] ?? 'Lỗi tạm thời.')));
+            Log::warning('Telegram deals lookup failed.', ['error' => (string) ($feed['error'] ?? '')]);
+            $this->sendMessage($chatId, '⚠️ <b>Không tải được danh sách deal.</b> Vui lòng thử lại sau ít phút.');
 
             return;
         }
@@ -1631,7 +1686,11 @@ class TelegramBotService
         $res = $this->addLiveTag->getPriceCommissionHistory($itemId, $type, 90, changesOnly: true, settings: $settings);
 
         if (! $res['ok']) {
-            $this->sendMessage($chatId, '⚠️ <b>Không tải được lịch sử giá:</b> '.$this->escapeHtml((string) ($res['error'] ?? 'Lỗi tạm thời.')));
+            Log::warning('Telegram price history lookup failed.', [
+                'item_id' => $itemId,
+                'error' => (string) ($res['error'] ?? ''),
+            ]);
+            $this->sendMessage($chatId, '⚠️ <b>Không tải được lịch sử giá.</b> Vui lòng thử lại sau ít phút.');
 
             return;
         }
@@ -2064,6 +2123,18 @@ class TelegramBotService
 
         if ($eligibility['has_pending_withdrawal']) {
             return '⏳ Bạn đang có <b>1 lệnh rút tiền chờ duyệt</b>. Vui lòng đợi Admin xử lý xong.';
+        }
+
+        if (! ($eligibility['has_bank_info'] ?? true)) {
+            return '🏦 Bạn chưa cập nhật tài khoản ngân hàng nhận tiền. Vào trang Hồ sơ để thêm trước khi rút.';
+        }
+
+        if ($eligibility['bank_in_cooldown'] ?? false) {
+            return '⏳ Tài khoản nhận tiền vừa thay đổi và đang tạm khóa rút tiền theo thời hạn bảo mật.';
+        }
+
+        if (! ($eligibility['has_verification_method'] ?? true)) {
+            return 'Vui lòng liên kết Google hoặc Telegram trong phần Tài khoản trên website trước khi rút tiền.';
         }
 
         if ($eligibility['can_withdraw']) {

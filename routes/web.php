@@ -26,13 +26,24 @@ Route::get('/analytics/consent/status', [SeoConversionController::class, 'status
 Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
 Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
 
-Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])
+    ->middleware('throttle:30,1,sitemap-index')
+    ->name('seo.sitemap');
 Route::get('/indexnow-key.txt', [SeoController::class, 'indexNowKey'])->name('seo.indexnow.key');
-Route::get('/sitemap-{group}.xml', [SeoController::class, 'sitemapGroup'])->where('group', 'pages|articles|products|vouchers|categories')->name('seo.sitemap.group');
+Route::get('/robots.txt', [SeoController::class, 'robots'])->middleware('throttle:60,1,robots')->name('seo.robots');
+Route::get('/sitemap-{group}.xml', [SeoController::class, 'sitemapGroup'])
+    ->where('group', 'pages|articles|products|vouchers|categories')
+    ->middleware('throttle:60,1,sitemap-group')
+    ->name('seo.sitemap.group');
 Route::get('/rss.xml', [SeoController::class, 'rss'])->name('seo.rss');
 Route::view('/gioi-thieu', 'seo.about')->name('seo.about');
-Route::get('/lich-su-gia-shopee', [PublicPriceController::class, 'index'])->name('seo.price.index');
-Route::get('/lich-su-gia-shopee/{slug}-{itemId}', [PublicPriceController::class, 'show'])->where(['slug' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'itemId' => '[0-9]{5,20}'])->name('seo.price.show');
+Route::get('/lich-su-gia-shopee', [PublicPriceController::class, 'index'])
+    ->middleware('throttle:60,1,price-history-index')
+    ->name('seo.price.index');
+Route::get('/lich-su-gia-shopee/{slug}-{itemId}', [PublicPriceController::class, 'show'])
+    ->where(['slug' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'itemId' => '[0-9]{5,20}'])
+    ->middleware('throttle:60,1,price-history-show')
+    ->name('seo.price.show');
 Route::view('/lien-he', 'seo.contact')->name('seo.contact');
 Route::get('/chinh-sach-bao-mat', [LegalCenterController::class, 'privacy'])->name('seo.privacy');
 Route::get('/dieu-khoan-su-dung', [LegalCenterController::class, 'terms'])->name('seo.terms');

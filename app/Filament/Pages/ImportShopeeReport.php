@@ -21,6 +21,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Url;
 use Throwable;
@@ -88,6 +89,8 @@ class ImportShopeeReport extends Page
     public ?string $stagedRelativePath = null;
 
     public ?string $stagedOriginalName = null;
+
+    public ?string $stagedApiDigest = null;
 
     /**
      * @var array<string, mixed>|null
@@ -170,7 +173,7 @@ class ImportShopeeReport extends Page
                             ])
                             ->maxSize(20480)
                             ->required()
-                            ->helperText('Tệp được lưu tạm trên ổ đĩa riêng tư và tự động xóa ngay sau khi xác nhận ghi vào hệ thống.'),
+                            ->helperText('Tệp được lưu tạm trên ổ đĩa riêng tư, tự động xóa ngay sau khi xác nhận ghi và tối đa 24 giờ nếu không ghi.'),
                     ]),
             ])
             ->statePath('data');
@@ -184,6 +187,7 @@ class ImportShopeeReport extends Page
         $this->lastBatchSummary = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
+        $this->stagedApiDigest = null;
         $this->lastError = null;
         $this->lastErrorSource = null;
 
@@ -259,6 +263,7 @@ class ImportShopeeReport extends Page
                     ->send();
             }
         } catch (DomainException $e) {
+            $this->discardFailedUpload($relativePath);
             $this->preview = null;
             $this->previewSource = null;
             $this->lastError = $e->getMessage();
@@ -271,6 +276,7 @@ class ImportShopeeReport extends Page
                 ->send();
         } catch (Throwable $e) {
             report($e);
+            $this->discardFailedUpload($relativePath);
             $this->preview = null;
             $this->previewSource = null;
             $this->lastError = 'Không thể phân tích tệp báo cáo. Vui lòng thử lại sau.';
@@ -313,16 +319,16 @@ class ImportShopeeReport extends Page
         $fromInput = trim($this->syncFrom);
         $toInput = trim($this->syncTo);
 
-        if (! $this->syncAllTime && $fromInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromInput)) {
-            $this->addError('syncFrom', 'Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).');
-            $this->failApiSyncDryRun('Ngày bắt đầu không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
+        if (! $this->syncAllTime && $fromInput !== '' && ! $this->isValidIsoDate($fromInput)) {
+            $this->addError('syncFrom', 'Ngày bắt đầu không hợp lệ (cần định dạng YYYY-MM-DD và ngày tồn tại).');
+            $this->failApiSyncDryRun('Ngày bắt đầu không hợp lệ (cần định dạng YYYY-MM-DD và ngày tồn tại).', 'Khoảng thời gian không hợp lệ', 'warning');
 
             return;
         }
 
-        if (! $this->syncAllTime && $toInput !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $toInput)) {
-            $this->addError('syncTo', 'Ngày kết thúc không đúng định dạng (YYYY-MM-DD).');
-            $this->failApiSyncDryRun('Ngày kết thúc không đúng định dạng (YYYY-MM-DD).', 'Khoảng thời gian không hợp lệ', 'warning');
+        if (! $this->syncAllTime && $toInput !== '' && ! $this->isValidIsoDate($toInput)) {
+            $this->addError('syncTo', 'Ngày kết thúc không hợp lệ (cần định dạng YYYY-MM-DD và ngày tồn tại).');
+            $this->failApiSyncDryRun('Ngày kết thúc không hợp lệ (cần định dạng YYYY-MM-DD và ngày tồn tại).', 'Khoảng thời gian không hợp lệ', 'warning');
 
             return;
         }
@@ -372,6 +378,7 @@ class ImportShopeeReport extends Page
         $this->preview = $result['preview'];
         $this->previewSource = 'api';
         $this->stagedApiFilters = $filters;
+        $this->stagedApiDigest = is_string($result['digest'] ?? null) ? $result['digest'] : null;
         $this->apiSyncSummary = [
             ...$result['summary'],
             'fetched_pages' => $result['fetched_pages'],
@@ -482,7 +489,7 @@ class ImportShopeeReport extends Page
         if ($this->previewSource === 'api') {
             try {
                 $filters = $this->stagedApiFilters ?? $this->buildApiSyncFilters();
-                $res = app(AddLiveTagConversionSyncService::class)->commit($filters, $admin);
+                $res = app(AddLiveTagConversionSyncService::class)->commit($filters, $admin, expectedDigest: $this->stagedApiDigest);
             } catch (Throwable $e) {
                 report($e);
 
@@ -497,6 +504,17 @@ class ImportShopeeReport extends Page
 
             if (! $res['ok']) {
                 $this->refreshSyncTelemetry();
+
+                if (($res['error_code'] ?? null) === 'preview_mismatch') {
+                    $this->resetStagedState();
+                    Notification::make()
+                        ->title('Bản xem trước đã lỗi thời')
+                        ->body((string) ($res['error'] ?? 'Dữ liệu nguồn đã thay đổi so với bản xem trước. Vui lòng chạy lại xem trước.'))
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
 
                 $errorCode = filled($res['error_code'] ?? null) ? "[{$res['error_code']}] " : '';
                 Notification::make()
@@ -543,6 +561,19 @@ class ImportShopeeReport extends Page
         $originalName = $this->stagedOriginalName ?? basename($relativePath);
         $absolutePath = Storage::disk('local')->path($relativePath);
 
+        // Serialize UI submissions; ShopeeReportImportService::commit() additionally acquires the
+        // shared conversion-sync lock so CSV imports cannot overlap with API sync.
+        $lock = Cache::lock('shopee.import_commit.ui', 600);
+        if (! $lock->get()) {
+            Notification::make()
+                ->title('Đang có tiến trình nhập báo cáo Shopee khác chạy song song')
+                ->body('Vui lòng thử lại sau khi tiến trình nhập hiện tại hoàn tất.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         try {
             /** @var ShopeeReportImportService $importService */
             $importService = app(ShopeeReportImportService::class);
@@ -551,6 +582,21 @@ class ImportShopeeReport extends Page
             Storage::disk('local')->delete($relativePath);
             $this->resetStagedState();
             $this->recordLastBatchSummary($batch);
+        } catch (DomainException $e) {
+            if (str_contains($e->getMessage(), 'tiến trình đồng bộ') || str_contains($e->getMessage(), 'tiến trình nhập')) {
+                Notification::make()
+                    ->title('Đang có tiến trình đồng bộ đơn hàng Shopee khác chạy song song')
+                    ->body($e->getMessage())
+                    ->warning()
+                    ->send();
+            } else {
+                report($e);
+                Notification::make()
+                    ->title('Lỗi khi ghi báo cáo vào hệ thống')
+                    ->body('Không thể ghi báo cáo vào hệ thống. Vui lòng thử lại sau.')
+                    ->danger()
+                    ->send();
+            }
         } catch (Throwable $e) {
             report($e);
 
@@ -559,6 +605,8 @@ class ImportShopeeReport extends Page
                 ->body('Không thể ghi báo cáo vào hệ thống. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
+        } finally {
+            $lock->release();
         }
     }
 
@@ -588,6 +636,25 @@ class ImportShopeeReport extends Page
             && ! str_contains($path, "\0");
     }
 
+    private function discardFailedUpload(string $relativePath): void
+    {
+        if ($this->isValidImportPath($relativePath)) {
+            Storage::disk('local')->delete($relativePath);
+        }
+
+        $this->stagedRelativePath = null;
+        $this->stagedOriginalName = null;
+        $this->stagedApiDigest = null;
+        session()->forget('admin.import_snapshot');
+    }
+
+    private function isValidIsoDate(string $value): bool
+    {
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $parsed !== false && $parsed->format('Y-m-d') === $value;
+    }
+
     private function writeStagedSnapshot(): void
     {
         $hash = $this->stagedSnapshotHash();
@@ -603,6 +670,7 @@ class ImportShopeeReport extends Page
             'filters' => $this->stagedApiFilters,
             'original_name' => $this->stagedOriginalName,
             'source' => $this->previewSource,
+            'api_digest' => $this->stagedApiDigest,
             'hash' => $hash,
         ]]);
     }
@@ -618,7 +686,8 @@ class ImportShopeeReport extends Page
         if (($snapshot['path'] ?? null) !== $this->stagedRelativePath
             || ($snapshot['filters'] ?? null) !== $this->stagedApiFilters
             || ($snapshot['original_name'] ?? null) !== $this->stagedOriginalName
-            || ($snapshot['source'] ?? null) !== $this->previewSource) {
+            || ($snapshot['source'] ?? null) !== $this->previewSource
+            || ($snapshot['api_digest'] ?? null) !== $this->stagedApiDigest) {
             return false;
         }
 
@@ -656,10 +725,10 @@ class ImportShopeeReport extends Page
             $from = now($tz)->subDays(ShopeeBrowserConversionClient::FULL_HISTORY_DAYS)->format('Y-m-d');
             $to = now($tz)->format('Y-m-d');
         } else {
-            $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncFrom))
+            $from = $this->isValidIsoDate(trim($this->syncFrom))
                 ? trim($this->syncFrom)
                 : now($tz)->subDays(7)->format('Y-m-d');
-            $to = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->syncTo))
+            $to = $this->isValidIsoDate(trim($this->syncTo))
                 ? trim($this->syncTo)
                 : now($tz)->format('Y-m-d');
         }
@@ -717,6 +786,7 @@ class ImportShopeeReport extends Page
         $this->previewSource = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
+        $this->stagedApiDigest = null;
         $this->lastError = $message;
         $this->lastErrorSource = 'api';
 
@@ -734,6 +804,7 @@ class ImportShopeeReport extends Page
         $this->previewSource = null;
         $this->stagedRelativePath = null;
         $this->stagedOriginalName = null;
+        $this->stagedApiDigest = null;
         $this->apiSyncSummary = null;
         $this->stagedApiFilters = null;
         $this->lastError = null;

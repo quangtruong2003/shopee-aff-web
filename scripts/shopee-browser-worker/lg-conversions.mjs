@@ -4,11 +4,38 @@ const REPORT_LIST_PATH = '/api/v3/report/list';
 const DAY_SECONDS = 86400;
 const MICRO_SCALE = 100000;
 const MAX_SPAN_DAYS = 400;
+const MIN_SPLIT_SECONDS = 60;
 
 function makeError(code, message) {
     const err = new Error(message || code);
     err.code = code;
     return err;
+}
+
+function normalizeCursor(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return null;
+    }
+    const fromTs = raw.from_ts;
+    const toTs = raw.to_ts;
+    if (!Number.isInteger(fromTs) || !Number.isInteger(toTs) || fromTs <= 0 || toTs < fromTs
+        || (toTs - fromTs) > MAX_SPAN_DAYS * DAY_SECONDS) {
+        return null;
+    }
+    if (!Array.isArray(raw.windows) || raw.windows.length === 0 || raw.windows.length > 500) {
+        return null;
+    }
+    const windows = [];
+    for (const win of raw.windows) {
+        if (!win || typeof win !== 'object'
+            || !Number.isInteger(win.start) || !Number.isInteger(win.end)
+            || !Number.isInteger(win.page) || win.page < 1
+            || win.start < fromTs || win.end > toTs || win.start > win.end) {
+            return null;
+        }
+        windows.push({ start: win.start, end: win.end, page: win.page });
+    }
+    return { from_ts: fromTs, to_ts: toTs, windows };
 }
 
 export function validateConversionJob(job, expectedAccountId) {
@@ -22,15 +49,27 @@ export function validateConversionJob(job, expectedAccountId) {
 
     const nowSec = Math.floor(Date.now() / 1000);
     const allTime = Boolean(job.all_time);
-    const defaultFrom = nowSec - (allTime ? 365 : 7) * DAY_SECONDS;
-    const fromTs = Number.isInteger(job.from_ts) && job.from_ts > 0 ? job.from_ts : defaultFrom;
-    const toTs = Number.isInteger(job.to_ts) && job.to_ts > 0 ? job.to_ts : nowSec;
+    let cursor = null;
+    let fromTs;
+    let toTs;
+    if (job.cursor !== undefined && job.cursor !== null) {
+        cursor = normalizeCursor(job.cursor);
+        if (!cursor) {
+            throw makeError('invalid_job', 'Invalid conversion resume cursor.');
+        }
+        fromTs = cursor.from_ts;
+        toTs = cursor.to_ts;
+    } else {
+        const defaultFrom = nowSec - (allTime ? 365 : 7) * DAY_SECONDS;
+        fromTs = Number.isInteger(job.from_ts) && job.from_ts > 0 ? job.from_ts : defaultFrom;
+        toTs = Number.isInteger(job.to_ts) && job.to_ts > 0 ? job.to_ts : nowSec;
 
-    if (fromTs > toTs) {
-        throw makeError('invalid_job', 'from_ts must be <= to_ts.');
-    }
-    if ((toTs - fromTs) > MAX_SPAN_DAYS * DAY_SECONDS) {
-        throw makeError('invalid_job', 'Requested range exceeds maximum allowed history span.');
+        if (fromTs > toTs) {
+            throw makeError('invalid_job', 'from_ts must be <= to_ts.');
+        }
+        if ((toTs - fromTs) > MAX_SPAN_DAYS * DAY_SECONDS) {
+            throw makeError('invalid_job', 'Requested range exceeds maximum allowed history span.');
+        }
     }
 
     const pageSize = Number.isInteger(job.page_size)
@@ -39,6 +78,9 @@ export function validateConversionJob(job, expectedAccountId) {
     const maxPages = Number.isInteger(job.max_pages)
         ? Math.max(1, Math.min(25, job.max_pages))
         : 20;
+    const maxTotalPages = Number.isInteger(job.max_total_pages)
+        ? Math.max(1, Math.min(1000, job.max_total_pages))
+        : 200;
 
     return {
         affiliate_id: affiliateId,
@@ -47,6 +89,8 @@ export function validateConversionJob(job, expectedAccountId) {
         to_ts: toTs,
         page_size: pageSize,
         max_pages: maxPages,
+        max_total_pages: maxTotalPages,
+        cursor,
     };
 }
 
@@ -144,31 +188,55 @@ export function normalizePortalStatus(raw, fallback = 'Pending') {
     if (/^\d+$/.test(str)) {
         return normalizePortalStatus(Number(str), fallback);
     }
-    const norm = str
+    // Keep punctuation as clause boundaries so a negation in one clause cannot
+    // swallow a terminal status keyword in a separate clause.
+    const clauses = str
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/đ/g, 'd')
-        .replace(/[_-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+        .split(/[,.;:!?|/\n\r]+/)
+        .map(part => part
+            .replace(/[_-]+/g, ' ')
+            .replace(/[^a-z0-9]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim())
+        .filter(Boolean);
+    const norm = clauses.join(' | ');
+    const negationTokens = new Set(['khong', 'chua', 'ko', 'k', 'not', 'no', 'non']);
+    const negationWindow = 4;
 
-    if (['invalid', 'khong hop le', 'fraud', 'gian lan'].some(k => norm === k || norm.includes(k))) {
+    const matchesKeyword = (keyword) => {
+        let index = norm.indexOf(keyword);
+        while (index !== -1) {
+            const clauseStart = norm.lastIndexOf('|', index) + 1;
+            const prefix = norm.slice(clauseStart, index).trim();
+            const tokens = prefix === '' ? [] : prefix.split(/\s+/);
+            const negated = tokens.slice(-negationWindow).some(token => negationTokens.has(token));
+            if (!negated) {
+                return true;
+            }
+            index = norm.indexOf(keyword, index + 1);
+        }
+        return false;
+    };
+
+    if (['invalid', 'khong hop le', 'fraud', 'gian lan'].some(matchesKeyword)) {
         return 'Invalid';
     }
-    if (['cancel', 'da huy', 'huy', 'reject', 'tu choi', 'return', 'tra hang', 'refund', 'hoan tien', 'void'].some(k => norm === k || norm.includes(k))) {
+    if (['cancel', 'da huy', 'huy', 'reject', 'tu choi', 'return', 'tra hang', 'refund', 'hoan tien', 'void'].some(matchesKeyword)) {
         return 'Cancelled';
     }
-    if (['unpaid', 'chua thanh toan', 'waiting for payment', 'awaiting payment'].some(k => norm === k || norm.includes(k))) {
+    if (['unpaid', 'chua thanh toan', 'waiting for payment', 'awaiting payment'].some(matchesKeyword)) {
         return 'Unpaid';
     }
-    if (['paid', 'da thanh toan'].some(k => norm === k || norm.includes(k))) {
+    if (['paid', 'da thanh toan'].some(matchesKeyword)) {
         return 'Paid';
     }
-    if (['pending', 'processing', 'dang xu ly', 'cho xac nhan', 'chua hoan thanh', 'incomplete', 'unverified'].some(k => norm === k || norm.includes(k))) {
+    if (['pending', 'processing', 'dang xu ly', 'cho xac nhan', 'chua hoan thanh', 'khong hoan thanh', 'incomplete', 'unverified'].some(matchesKeyword)) {
         return 'Pending';
     }
-    if (['complet', 'hoan thanh', 'da hoan thanh', 'validat', 'verif', 'approved'].some(k => norm === k || norm.includes(k))) {
+    if (['complet', 'hoan thanh', 'da hoan thanh', 'validat', 'verif', 'approved'].some(matchesKeyword)) {
         return 'Completed';
     }
     return str || fallback;
@@ -723,7 +791,9 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
         }
     }
 
-    const slices = sliceUnixRange(job.from_ts, job.to_ts, 30);
+    const queue = job.cursor
+        ? job.cursor.windows.map(win => ({ ...win }))
+        : sliceUnixRange(job.from_ts, job.to_ts, 30).map(([start, end]) => ({ start, end, page: 1 }));
     let template = {
         kind: 'rest',
         url: ORIGIN + REPORT_LIST_PATH,
@@ -738,10 +808,19 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
     let totalAvailable = 0;
     let truncated = false;
     let detectedMode = 'rest_v3';
+    let cursorOut = null;
+    let partialError = null;
 
-    // Probe newest slice first so we fail fast or auto-discover the live SPA endpoint once.
-    const [firstStart, firstEnd] = slices[0];
-    const probeUrl = buildRestUrl(template, firstStart, firstEnd, 1, job.page_size);
+    const makeCursor = (pendingWindows) => ({
+        from_ts: job.from_ts,
+        to_ts: job.to_ts,
+        windows: pendingWindows.map(win => ({ start: win.start, end: win.end, page: win.page })),
+    });
+
+    // Probe the first pending window so we fail fast or auto-discover the live SPA endpoint once.
+    const firstWindow = queue[0];
+    const probeStartPage = Math.max(1, firstWindow.page);
+    const probeUrl = buildRestUrl(template, firstWindow.start, firstWindow.end, probeStartPage, job.page_size);
     let probeResp = await fetchJsonInPage(rawPage, probeUrl);
     let probeExtracted = probeResp.ok && probeResp.status === 200
         ? extractConversionPayload(probeResp.json)
@@ -764,20 +843,59 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
     }
 
     let succeededSlices = 0;
+    let stop = false;
+    let windowOrdinal = 0;
+    let probeConsumed = false;
 
-    for (let sIdx = 0; sIdx < slices.length; sIdx++) {
-        const [sliceStart, sliceEnd] = slices[sIdx];
+    while (queue.length > 0 && !stop) {
+        const win = queue.shift();
+        const isFirstWindow = windowOrdinal === 0;
+        windowOrdinal++;
+        const startPage = template.kind === 'graphql' ? 1 : Math.max(1, win.page);
+        const pageLimit = startPage + job.max_pages - 1;
+        const itemsBeforeWindow = allItems.length;
         let scrollId = '';
         let sliceTotal = null;
+        let windowComplete = false;
+        let windowSplit = false;
 
-        for (let pageNum = 1; pageNum <= job.max_pages; pageNum++) {
+        const failWindow = (message, pageNum) => {
+            if (succeededSlices > 0 && job.all_time) {
+                if (template.kind !== 'rest' && pageNum > startPage) {
+                    // GraphQL cursors rely on an ephemeral scrollId, so retry the whole sub-window next run.
+                    allItems.length = itemsBeforeWindow;
+                }
+                const retryPage = template.kind === 'rest' ? pageNum : 1;
+                cursorOut = makeCursor([{ start: win.start, end: win.end, page: retryPage }, ...queue]);
+                partialError = partialError || message;
+                stop = true;
+                return true;
+            }
+            return false;
+        };
+
+        for (let pageNum = startPage; pageNum <= pageLimit; pageNum++) {
+            if (fetchedPages >= job.max_total_pages) {
+                if (template.kind !== 'rest' && pageNum > startPage) {
+                    allItems.length = itemsBeforeWindow;
+                }
+                cursorOut = makeCursor([
+                    { start: win.start, end: win.end, page: template.kind === 'rest' ? pageNum : 1 },
+                    ...queue,
+                ]);
+                partialError = partialError || 'Chạm giới hạn tổng số trang mỗi lượt; lịch sử sẽ tiếp tục ở lượt sau.';
+                truncated = true;
+                stop = true;
+                break;
+            }
+
             let extracted;
 
-            if (sIdx === 0 && pageNum === 1 && probeExtracted) {
+            if (isFirstWindow && pageNum === startPage && probeExtracted && !probeConsumed) {
                 extracted = probeExtracted;
-                probeExtracted = null;
+                probeConsumed = true;
             } else if (template.kind === 'graphql') {
-                const body = buildGqlPayload(template, sliceStart, sliceEnd, pageNum, job.page_size, scrollId);
+                const body = buildGqlPayload(template, win.start, win.end, pageNum, job.page_size, scrollId);
                 const resp = await fetchJsonInPage(rawPage, template.url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -787,20 +905,20 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
                     if (resp.status === 401 || resp.status === 403 || isLoginUrl(resp.url || '')) {
                         throw makeError('login_required', 'Phiên đăng nhập Shopee Affiliate trên LG đã hết hạn.');
                     }
-                    if (succeededSlices > 0 && job.all_time) {
+                    if (failWindow(`Lỗi gọi báo cáo Shopee (HTTP ${resp.status || 0}) tại cửa sổ cũ; dữ liệu lịch sử chưa đầy đủ.`, pageNum)) {
                         break;
                     }
                     throw makeError('api_error', `Lỗi gọi báo cáo Shopee (HTTP ${resp.status || 0}).`);
                 }
                 extracted = extractConversionPayload(resp.json);
             } else {
-                const reqUrl = buildRestUrl(template, sliceStart, sliceEnd, pageNum, job.page_size);
+                const reqUrl = buildRestUrl(template, win.start, win.end, pageNum, job.page_size);
                 const resp = await fetchJsonInPage(rawPage, reqUrl);
                 if (!resp.ok || resp.status === 401 || resp.status === 403 || isLoginUrl(resp.url || '')) {
                     if (resp.status === 401 || resp.status === 403 || isLoginUrl(resp.url || '')) {
                         throw makeError('login_required', 'Phiên đăng nhập Shopee Affiliate trên LG đã hết hạn.');
                     }
-                    if (succeededSlices > 0 && job.all_time) {
+                    if (failWindow(`Lỗi gọi báo cáo Shopee (HTTP ${resp.status || 0}) tại cửa sổ cũ; dữ liệu lịch sử chưa đầy đủ.`, pageNum)) {
                         break;
                     }
                     throw makeError('api_error', `Lỗi gọi báo cáo Shopee (HTTP ${resp.status || 0}).`);
@@ -810,16 +928,17 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
 
             if (!extracted) {
                 // During full-history backfill, Shopee may reject very old retention windows after recent slices succeed.
-                if (succeededSlices > 0 && job.all_time && pageNum === 1) {
-                    break;
+                if (succeededSlices > 0 && job.all_time && pageNum === startPage) {
+                    if (failWindow('Phản hồi cửa sổ lịch sử cũ không đúng định dạng; dữ liệu lịch sử chưa đầy đủ.', pageNum)) {
+                        break;
+                    }
                 }
                 throw makeError('api_error', 'Phản hồi báo cáo chuyển đổi từ affiliate.shopee.vn không đúng định dạng.');
             }
 
             fetchedPages++;
             detectedMode = extracted.mode;
-            if (pageNum === 1) {
-                succeededSlices++;
+            if (extracted.total !== null && extracted.total !== undefined) {
                 sliceTotal = extracted.total;
             }
 
@@ -829,29 +948,62 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
             }
 
             const nodeCount = extracted.nodes.length;
-            if (nodeCount === 0) {
+            let hasMore = false;
+            if (nodeCount > 0) {
+                if (template.kind === 'graphql') {
+                    if (extracted.hasNextPage && extracted.scrollId) {
+                        hasMore = true;
+                        scrollId = extracted.scrollId;
+                    }
+                } else if (sliceTotal !== null) {
+                    hasMore = (pageNum * job.page_size) < sliceTotal;
+                } else {
+                    hasMore = extracted.hasNextPage || nodeCount >= job.page_size;
+                }
+            }
+
+            if (!hasMore) {
+                windowComplete = true;
                 break;
             }
 
-            if (template.kind === 'graphql') {
-                if (!extracted.hasNextPage || !extracted.scrollId) {
+            if (pageNum >= pageLimit) {
+                if (template.kind === 'rest') {
+                    truncated = true;
+                    partialError = partialError || 'Chạm giới hạn số trang mỗi cửa sổ; dữ liệu lịch sử chưa đầy đủ.';
+                    cursorOut = makeCursor([{ start: win.start, end: win.end, page: pageNum + 1 }, ...queue]);
+                    stop = true;
                     break;
                 }
-                scrollId = extracted.scrollId;
-            } else if (sliceTotal !== null) {
-                if ((pageNum * job.page_size) >= sliceTotal) {
-                    break;
-                }
-            } else if (!extracted.hasNextPage && nodeCount < job.page_size) {
-                break;
-            }
 
-            if (pageNum === job.max_pages) {
+                if ((win.end - win.start) >= MIN_SPLIT_SECONDS) {
+                    // GraphQL scrollIds expire between runs: discard the partial window and split it by time.
+                    allItems.length = itemsBeforeWindow;
+                    const mid = Math.floor((win.start + win.end) / 2);
+                    queue.unshift({ start: win.start, end: mid, page: 1 });
+                    queue.unshift({ start: mid + 1, end: win.end, page: 1 });
+                    windowSplit = true;
+                    break;
+                }
+
                 truncated = true;
+                partialError = partialError || 'Chạm giới hạn số trang mỗi cửa sổ; dữ liệu lịch sử chưa đầy đủ.';
+                cursorOut = makeCursor([{ start: win.start, end: win.end, page: pageNum + 1 }, ...queue]);
+                stop = true;
+                break;
             }
         }
 
-        totalAvailable += sliceTotal ?? 0;
+        if (stop) {
+            break;
+        }
+        if (windowSplit) {
+            continue;
+        }
+        if (windowComplete) {
+            succeededSlices++;
+            totalAvailable += sliceTotal ?? 0;
+        }
     }
 
     const uniqueOrderIds = new Set();
@@ -871,7 +1023,9 @@ export async function fetchConversionsFromPage(rawPage, rawJob, expectedAccountI
         navigated,
         fetched_pages: fetchedPages,
         total_available: Math.max(totalAvailable, allItems.length),
-        truncated,
+        truncated: truncated || cursorOut !== null,
+        partial_error: partialError,
+        cursor: cursorOut,
         summary: {
             orders: uniqueOrderIds.size,
             gmv: Math.round(totalGmv),

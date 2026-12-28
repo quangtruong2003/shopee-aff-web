@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AffiliateAccount;
 use App\Models\VoucherFeed;
 use App\Services\VoucherCatalog;
 use App\Services\VoucherSyncService;
@@ -203,7 +204,12 @@ class VoucherIntegrationTest extends TestCase
         Http::preventStrayRequests();
         Http::fake();
         $this->artisan('vouchers:sync')->assertSuccessful();
-        $this->get(route('vouchers.index'))->assertOk()->assertSee('Kho voucher chưa có dữ liệu');
+        $this->get(route('vouchers.index'))->assertOk()
+            ->assertSee('Mã giảm giá đang được cập nhật')
+            ->assertSee('Về trang Đổi link')
+            ->assertDontSee('Kho mã trên Shopee')
+            ->assertDontSee('https://shopee.vn/m/ma-giam-gia', false)
+            ->assertDontSee('nguồn dữ liệu được cấu hình');
         Http::assertNothingSent();
     }
 
@@ -276,6 +282,11 @@ class VoucherIntegrationTest extends TestCase
     {
         $this->freezeTime();
         config(['vouchers.accesstrade_token' => 'fixture', 'vouchers.addlivetag_enabled' => false]);
+        AffiliateAccount::query()->create([
+            'name' => 'Voucher Affiliate',
+            'affiliate_id' => '17399988877',
+            'is_active' => true,
+        ]);
 
         VoucherFeed::create([
             'source' => 'accesstrade',

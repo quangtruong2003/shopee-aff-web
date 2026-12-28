@@ -33,7 +33,7 @@ class OrderController extends Controller
             'awaitingLinks' => $history->awaitingLinks($user),
         ];
 
-        return response()->view($request->boolean('partial') || $request->ajax() ? 'orders._content' : 'orders.index', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        return response()->view($request->ajax() ? 'orders._content' : 'orders.index', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     public function show(Request $request, OrderHistoryService $history): Response

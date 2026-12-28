@@ -3,7 +3,7 @@ function meta(name){return document.querySelector('meta[name="'+name+'"]')?.cont
 function record(metric,dimension){
     const token=meta('csrf-token');
     if(!token||!meta('internal-analytics-enabled')||!dimension)return;
-    void fetch('/analytics/internal',{method:'POST',credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({metric,dimension})}).catch(()=>{});
+    void fetch('/analytics/internal',{method:'POST',credentials:'same-origin',cache:'no-store',referrerPolicy:'no-referrer',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':token,'X-Internal-Analytics-Token':meta('internal-analytics-token')},body:JSON.stringify({metric,dimension})}).catch(()=>{});
 }
 export function syncInternalAnalytics(force=false){
     if(document.prerendering||document.hidden)return;

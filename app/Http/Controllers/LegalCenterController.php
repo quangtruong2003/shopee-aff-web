@@ -71,8 +71,14 @@ class LegalCenterController extends Controller
         $history = LegalDocument::query()->whereIn('id', $accepted->keys())->get();
         $exportAuthorized = $user && app(ProfileSecurity::class)->authorized($request, 'privacy');
         $appSetting = AppSetting::current();
+        $privacyNotifications = $user
+            ? $user->unreadNotifications()->where('type', 'privacy_request_update')->latest()->limit(5)->get()
+            : collect();
+        if ($privacyNotifications->isNotEmpty()) {
+            $user->unreadNotifications()->whereIn('id', $privacyNotifications->pluck('id'))->update(['read_at' => now()]);
+        }
 
-        return view('seo.privacy-center', compact('terms', 'accepted', 'requests', 'history', 'exportAuthorized', 'appSetting'));
+        return view('seo.privacy-center', compact('terms', 'accepted', 'requests', 'history', 'exportAuthorized', 'appSetting', 'privacyNotifications'));
     }
 
     public function accept(Request $request): RedirectResponse
@@ -136,12 +142,23 @@ class LegalCenterController extends Controller
         if ($format !== 'json') {
             abort_unless(in_array($format, ['orders', 'wallet', 'withdrawals'], true), 404);
             $dataset = $datasets[$format];
+            $numericColumns = match ($format) {
+                'orders' => ['order_amount_vnd', 'cashback_amount_vnd'],
+                'wallet' => ['amount_vnd', 'balance_before', 'balance_after'],
+                'withdrawals' => ['amount_vnd', 'fee_vnd', 'net_amount_vnd'],
+            };
 
-            return response()->streamDownload(function () use ($dataset, $csv): void {
+            return response()->streamDownload(function () use ($dataset, $csv, $numericColumns): void {
                 $output = fopen('php://output', 'wb');
+                fwrite($output, "\xEF\xBB\xBF");
                 fputcsv($output, $dataset['columns'], ',', '"', '');
                 foreach ($dataset['query']->select($dataset['columns'])->lazyById(100) as $row) {
-                    fputcsv($output, array_map(fn ($column) => $csv->csvCell((string) $row->getAttribute($column)), $dataset['columns']), ',', '"', '');
+                    fputcsv($output, array_map(
+                        fn ($column) => in_array($column, $numericColumns, true)
+                            ? $row->getAttribute($column)
+                            : $csv->csvCell((string) $row->getAttribute($column)),
+                        $dataset['columns'],
+                    ), ',', '"', '');
                 }
                 fclose($output);
             }, 'personal-'.$format.'.csv', $headers + ['Content-Type' => 'text/csv; charset=UTF-8']);

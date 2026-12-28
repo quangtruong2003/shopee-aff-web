@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FlashCampaigns\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\FlashCampaigns\FlashCampaignResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -14,6 +15,7 @@ class CreateFlashCampaign extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $data['created_by'] = auth()->id();
 
         return $data;

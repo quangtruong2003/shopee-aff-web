@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FlashCampaigns\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\FlashCampaigns\FlashCampaignResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -19,6 +20,7 @@ class EditFlashCampaign extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $this->previousValues = $this->record->only(FlashCampaignResource::AUDITED_ATTRIBUTES);
 
         return $data;

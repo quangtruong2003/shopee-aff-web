@@ -62,7 +62,7 @@ class SecuritySettingsSchema
                     SettingsFieldFactory::featureToggle(
                         'admin_operational_reauth_required',
                         'Bắt buộc nhập lại mật khẩu khi thao tác nhạy cảm',
-                        'Mặc định tắt: chỉ hiện hộp thoại xác nhận. Khi bật: yêu cầu nhập mật khẩu Admin khi lưu cài đặt, duyệt rút tiền, chốt kỳ hoặc điều chỉnh ví.',
+                        'Mặc định bật: yêu cầu nhập mật khẩu Admin khi lưu cấu hình, duyệt rút tiền, chốt kỳ hoặc điều chỉnh ví. Tắt chỉ nên dùng tạm thời khi vận hành khẩn cấp.',
                     )->columnSpanFull(),
 
                     SettingsFieldFactory::duration('admin_step_up_proof_minutes', 'Thời gian ghi nhớ xác thực (Grace window)', 'phút', 1, 60)

@@ -62,25 +62,25 @@ class CommerceSettingsSchema
                 ->description('Cấu hình hạn mức rút 2 tầng (lần đầu và các lần sau), phí rút, thời gian chờ đổi ngân hàng và tiền tố mã nội dung chuyển khoản.')
                 ->columns(2)
                 ->schema([
-                    SettingsFieldFactory::moneyVnd('first_withdrawal_min_vnd', 'Hạn mức rút lần đầu', 1000)
+                    SettingsFieldFactory::moneyVnd('first_withdrawal_min_vnd', 'Hạn mức rút lần đầu', 1000, 100_000_000)
                         ->required()
                         ->default(50000)
                         ->helperText('Số tiền tối thiểu cho thành viên chưa từng có lệnh rút được thanh toán.'),
 
-                    SettingsFieldFactory::moneyVnd('subsequent_withdrawal_min_vnd', 'Hạn mức rút các lần sau', 1000)
+                    SettingsFieldFactory::moneyVnd('subsequent_withdrawal_min_vnd', 'Hạn mức rút các lần sau', 1000, 100_000_000)
                         ->required()
                         ->default(10000)
                         ->helperText('Số tiền tối thiểu sau khi thành viên đã có ít nhất 1 lệnh rút thành công.'),
 
-                    SettingsFieldFactory::moneyVnd('withdrawal_fee_vnd', 'Phí rút tiền', 0)
+                    SettingsFieldFactory::moneyVnd('withdrawal_fee_vnd', 'Phí rút tiền', 0, 10_000_000)
                         ->required()
                         ->default(0)
                         ->helperText('Nhập 0 để miễn phí hoàn toàn cho thành viên.'),
 
                     SettingsFieldFactory::duration('bank_cooldown_hours', 'Giờ chờ sau khi đổi ngân hàng', 'giờ', 0, 168)
                         ->required()
-                        ->default(0)
-                        ->helperText('Đặt 0 để thành viên rút ngay sau khi đổi STK. Đặt 24 nếu muốn khóa tạm 24 giờ chống chiếm đoạt.'),
+                        ->default(24)
+                        ->helperText('Mặc định 24 giờ để khóa tạm chống chiếm đoạt sau khi đổi STK. Đặt 0 để thành viên rút ngay sau khi đổi STK.'),
 
                     TextInput::make('bank_transfer_prefix')
                         ->label('Tiền tố mã nội dung chuyển khoản')

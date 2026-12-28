@@ -503,6 +503,10 @@ class ManageSettings extends Page
 
     private function clearConsequence(string $field): string
     {
+        if ($field === 'shopee_data_api_extra_keys') {
+            return 'Sau khi xoá, hệ thống chỉ dùng key chính và key trong .env (nếu có).';
+        }
+
         $source = AppSetting::current()->secretSource($field);
 
         return ($source !== null && $source['env'] !== '')
@@ -827,14 +831,26 @@ class ManageSettings extends Page
             ->action(function (Action $action): void {
                 $component = $action->getSchemaComponent();
 
-                if ($component instanceof TextInput) {
-                    $this->checkDataKey((string) $component->getState());
+                if (! $component instanceof TextInput) {
+                    return;
                 }
+
+                $key = trim((string) $component->getState());
+                if ($key === '' && $component->getName() === 'shopee_data_api_key') {
+                    // Stored secrets never enter form state; fall back to the effective saved key server-side.
+                    $key = AppSetting::current(fresh: true)->effectiveShopeeDataApiKey();
+                }
+
+                $this->checkDataKey($key);
             });
     }
 
-    private function dataKeyCheckText(string $key, string $fallback): string
+    private function dataKeyCheckText(string $key, string $fallback, bool $useSavedKeyWhenBlank = false): string
     {
+        if ($useSavedKeyWhenBlank && trim($key) === '') {
+            $key = AppSetting::current()->effectiveShopeeDataApiKey();
+        }
+
         return $this->dataApiKeyChecks[$this->dataKeyCheckId($key)] ?? $fallback;
     }
 
@@ -1329,16 +1345,8 @@ class ManageSettings extends Page
 
     private function fillFormFromSetting(AppSetting $setting): void
     {
+        // Stored secrets never enter Livewire state; blank submission preserves stored ciphertext.
         $data = $setting->formStateForSection($this->section);
-
-        // Reload stored singleton secrets into masked type="password" inputs so reveal/copy works on demand.
-        // Blank submission still preserves stored ciphertext via AppSetting::applySectionPayload().
-        // Note: vip_receiving_bank_account is intentionally NOT in singletonSecretAttributes() so plaintext never renders.
-        foreach (AppSetting::singletonSecretAttributes() as $secretField) {
-            if (array_key_exists($secretField, $data)) {
-                $data[$secretField] = $setting->safeDecrypted($secretField);
-            }
-        }
 
         if ($this->section === 'promotions_missions' && is_array($data['checkin_streak_rewards'] ?? null)) {
             $rewards = array_values($data['checkin_streak_rewards']);

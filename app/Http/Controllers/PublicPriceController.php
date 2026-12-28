@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
+use App\Services\SeoManager;
 use App\Services\SeoProductCandidates;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
@@ -21,8 +21,7 @@ class PublicPriceController extends Controller
         $isCashback = $request->routeIs('seo.check-cashback', 'seo.check-cashback.submit');
         $result = null;
         $lookupError = null;
-        $prefill = $request->query('product');
-        $input = is_string($prefill) && preg_match('~^https://shopee\\.vn/product/[0-9]{1,20}/[0-9]{1,20}$~D', $prefill) ? $prefill : '';
+        $input = $this->normalizePrefill($request->query('product'), $affiliate);
 
         if ($request->isMethod('POST')) {
             $validated = $request->validate(
@@ -71,20 +70,16 @@ class PublicPriceController extends Controller
         $pageNumber = (int) $page;
         $perPage = AppSetting::current()->effectivePriceHistoryPerPage();
 
-        $eligible = ProductSeoSnapshot::query()
-            ->publiclyVisible()
+        $products = ProductSeoSnapshot::query()
+            ->eligibleForSeo()
             ->orderBy('id')
-            ->get()
-            ->filter(fn (ProductSeoSnapshot $product): bool => $product->isEligibleForSeo())
-            ->values();
-
-        $products = new LengthAwarePaginator(
-            $eligible->forPage($pageNumber, $perPage)->values(),
-            $eligible->count(),
-            $perPage,
-            $pageNumber,
-            ['path' => $request->url()],
-        );
+            ->paginate(
+                $perPage,
+                ['id', 'item_id', 'shop_id', 'slug', 'name', 'price_points', 'observed_at'],
+                'page',
+                $pageNumber,
+            )
+            ->withPath($request->url());
 
         abort_if($pageNumber > $products->lastPage(), 404);
 
@@ -93,7 +88,7 @@ class PublicPriceController extends Controller
             'next' => $products->nextPageUrl(),
         ]);
 
-        $origin = rtrim((string) config('seo.origin'), '/');
+        $origin = app(SeoManager::class)->origin();
         $request->attributes->set('seo.items', $products->getCollection()->take(12)->map(
             static fn (ProductSeoSnapshot $item): array => [
                 'name' => $item->name,
@@ -203,16 +198,28 @@ class PublicPriceController extends Controller
         ];
 
         $relatedProducts = ProductSeoSnapshot::query()
-            ->publiclyVisible()
+            ->eligibleForSeo()
             ->whereKeyNot($product->getKey())
             ->latest('observed_at')
-            ->limit(24)
-            ->get()
-            ->filter(fn (ProductSeoSnapshot $item): bool => $item->isEligibleForSeo())
-            ->take(6)
-            ->values();
+            ->limit(6)
+            ->get();
 
         return view('seo.price-show', compact('product', 'points', 'summary', 'relatedProducts'));
+    }
+
+    private function normalizePrefill(mixed $prefill, ShopeeAffiliateService $affiliate): string
+    {
+        if (! is_string($prefill) || trim($prefill) === '') {
+            return '';
+        }
+
+        try {
+            $parsed = $affiliate->parseCleanProductUrl($affiliate->extractUrl($prefill));
+        } catch (ShopeeLinkException) {
+            return '';
+        }
+
+        return $parsed['clean_landing_url'] ?? '';
     }
 
     private function formatDateLabel(string $isoDate): string

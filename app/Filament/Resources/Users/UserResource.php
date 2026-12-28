@@ -93,6 +93,8 @@ class UserResource extends Resource
                     ->helperText('Nhập số dương (+) để cộng tiền, số âm (-) để trừ tiền. Ví dụ: 50000 hoặc -20000.')
                     ->numeric()
                     ->integer()
+                    ->minValue(-WalletService::MAX_LEDGER_AMOUNT_VND)
+                    ->maxValue(WalletService::MAX_LEDGER_AMOUNT_VND)
                     ->notIn([0])
                     ->required(),
 
