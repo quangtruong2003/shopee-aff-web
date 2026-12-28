@@ -142,7 +142,14 @@ class AddLiveTagConversionSyncService
                 return true;
             }
 
-            return (bool) $lock->refresh(self::LOCK_SECONDS);
+            if ($lock->refresh(self::LOCK_SECONDS)) {
+                return true;
+            }
+
+            // MySQL reports 0 affected rows when the new expiry equals the current one
+            // (e.g. refresh within the same second), even though the lock is still ours.
+            return method_exists($lock, 'isOwnedByCurrentProcess')
+                && $lock->isOwnedByCurrentProcess();
         };
 
         $startedAt = hrtime(true);
