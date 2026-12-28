@@ -238,7 +238,7 @@
 @if (! empty($product['public_price_url']))
 <div class="sp-card-price-row"><a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm' }}" class="sp-card-price-link"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-chart"/></svg> Lịch sử giá</a></div>
 @endif
-<div class="sp-card-foot">@if ($product['go_url'])<a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở trang mua hàng</span><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-ext"/></svg></a><button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-copy"/></svg></button>@else<span class="sp-open-btn text-muted-foreground">Chưa có link</span>@endif</div>
+<div class="sp-card-foot">@if ($product['go_url'])<a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-ext"/></svg></a><button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-copy"/></svg></button>@else<span class="sp-open-btn text-muted-foreground">Chưa có link</span>@endif</div>
 </article>
 @endforeach
 </div>
@@ -339,7 +339,7 @@
                                     @if (is_string($targetUrl) && str_starts_with($targetUrl, 'https://'))
                                         <div class="sp-ticket-actions">
                                             <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-ticket-open">
-                                                Mở trang mua hàng <x-ui-icon name="external" />
+                                                Mở Shopee <x-ui-icon name="external" />
                                             </a>
                                             <button type="button"
                                                 class="sp-ticket-copy"
@@ -397,7 +397,7 @@
                                 @endif
                                 @if (is_string($shopOpenUrl) && str_starts_with($shopOpenUrl, 'https://'))
                                     <a href="{{ $shopOpenUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn sp-open-btn--standalone">
-                                        Mở trang mua hàng <x-ui-icon name="external" />
+                                        Mở Shopee <x-ui-icon name="external" />
                                     </a>
                                 @endif
                             </div>

@@ -759,7 +759,7 @@ test('converts a verified Shopee URL and prompts guests before leaving', async (
     expect((await response).ok()).toBeTruthy();
     await expect(page.locator('#resultProductName')).toContainText(/Binh giu nhiet/i);
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
-    const openShopee = page.getByRole('link', { name: 'Mở trang mua hàng', exact: true });
+    const openShopee = page.getByRole('link', { name: 'Mở Shopee', exact: true });
     await expect(openShopee).toHaveAttribute('href', /\/go\/[a-z0-9]{10}$/);
     const shortHref = await openShopee.getAttribute('href');
     const shortRedirect = await page.request.get(shortHref, { maxRedirects: 0 });
@@ -1757,7 +1757,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
             </a>
             <div class="sp-card-foot">
                 <a href="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" target="_blank" rel="noopener noreferrer nofollow" class="sp-open-btn" data-deal-go>
-                    <span data-deal-go-label>Mở trang mua hàng</span>
+                    <span data-deal-go-label>Mở Shopee</span>
                 </a>
                 <button type="button" class="sp-copy-btn" data-deal-copy-go="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" aria-label="Sao chép link hoàn tiền">C</button>
             </div>
@@ -1796,7 +1796,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.locator('[data-ajax-content] .sp-search-input')).toBeEnabled();
     releaseDeals();
     await expect(page.locator('[data-ajax-content] .sp-card[data-deal-card]')).toHaveCount(5);
-    await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở trang mua hàng');
+    await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở Shopee');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1280) {
         const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);

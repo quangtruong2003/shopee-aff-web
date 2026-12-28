@@ -202,7 +202,7 @@
             <div class="voucher-faq-list">
                 <details class="voucher-faq-item">
                     <summary><span>Làm sao dùng mã giảm giá cùng hoàn tiền?</span><x-ui-icon name="chevron" /></summary>
-                    <p>Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở trang mua hàng đặt đơn trong cùng phiên và áp dụng voucher mua sắm đủ điều kiện tại bước thanh toán.</p>
+                    <p>Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở Shopee đặt đơn trong cùng phiên và áp dụng voucher mua sắm đủ điều kiện tại bước thanh toán.</p>
                 </details>
                 <details class="voucher-faq-item">
                     <summary><span>Vì sao mã giảm giá không áp dụng được?</span><x-ui-icon name="chevron" /></summary>

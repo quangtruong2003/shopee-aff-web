@@ -870,7 +870,7 @@ class SeoManager
                     ['name' => 'Mã giảm giá', 'url' => $canonical],
                 ]),
                 $this->faqPage([
-                    ['Làm sao dùng mã giảm giá cùng hoàn tiền?', 'Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở trang mua hàng đặt đơn trong cùng phiên và áp dụng voucher đủ điều kiện tại bước thanh toán.'],
+                    ['Làm sao dùng mã giảm giá cùng hoàn tiền?', 'Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở Shopee đặt đơn trong cùng phiên và áp dụng voucher đủ điều kiện tại bước thanh toán.'],
                     ['Vì sao mã giảm giá không áp dụng được?', 'Mã có thể đã hết lượt sử dụng, chưa đến khung giờ hiệu lực, chưa đạt giá trị đơn tối thiểu hoặc giới hạn theo ngành hàng, tài khoản và phương thức thanh toán.'],
                     ['Sao chép voucher trên web có tự ghi nhận hoàn tiền không?', 'Không. Sao chép mã chỉ hỗ trợ áp dụng giảm giá; bạn cần mở sản phẩm qua link hoàn tiền được tạo sau khi đăng nhập để đơn đủ điều kiện được ghi nhận.'],
                 ]),

@@ -58,7 +58,7 @@
                                 </p>
                             </div>
                             @if($safeHref)
-                                <a href="{{ $safeHref }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm order-awaiting-open">Mở trang mua hàng <x-ui-icon name="external" /></a>
+                                <a href="{{ $safeHref }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm order-awaiting-open">Mở Shopee <x-ui-icon name="external" /></a>
                             @endif
                         </li>
                     @endforeach

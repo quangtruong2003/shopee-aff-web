@@ -289,7 +289,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
             ->assertSee('Chuột không dây chờ ghi nhận')
             ->assertSee('450.000đ')
             ->assertSee('mỗi 3 giờ')
-            ->assertSee('Mở trang mua hàng')
+            ->assertSee('Mở Shopee')
             ->assertDontSee('Link đã có đơn không hiện')
             ->assertDontSee('Link cũ quá 7 ngày')
             ->assertDontSee('Link riêng tư người khác')

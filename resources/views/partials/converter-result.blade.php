@@ -128,7 +128,7 @@
             </div>
             <div class="result-actions">
                 <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-primary">
-                    Mở trang mua hàng <x-ui-icon name="external" />
+                    Mở Shopee <x-ui-icon name="external" />
                 </a>
                 <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
                     class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
