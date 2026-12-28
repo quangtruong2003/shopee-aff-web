@@ -1,7 +1,7 @@
 @php
     $link = $serverResult['share_link'] ?? $serverResult['short_link'] ?? $serverResult['affiliate_link'] ?? '';
     $itemId = $serverResult['item_id'] ?? '';
-    $name = $serverResult['product_name'] ?? (! empty($itemId) ? 'Sản phẩm Shopee #'.$itemId : 'Sản phẩm Shopee');
+    $name = $serverResult['product_name'] ?? (! empty($itemId) ? 'Sản phẩm #'.$itemId : 'Sản phẩm');
     $image = $serverResult['product_image'] ?? null;
     $price = (int) ($serverResult['product_price_vnd'] ?? 0);
     $estimate = isset($serverResult['estimated_cashback_vnd']) ? (int) $serverResult['estimated_cashback_vnd'] : null;
@@ -62,7 +62,7 @@
             <span id="resultCashbackRate">{{ auth()->check() ? 'Hoàn tiền cho đơn đủ điều kiện' : 'Đăng nhập để nhận hoàn tiền' }}</span>
         @endif
     </div>
-    <p id="resultLinkPending" class="result-estimate-note hidden">Đang tạo link rút gọn s.shopee.vn...</p>
+    <p id="resultLinkPending" class="result-estimate-note hidden">Đang tạo link rút gọn...</p>
 
     <div class="result-split">
         {{-- Product and cashback: left on desktop, first on mobile (DOM matches visual order). --}}
@@ -79,7 +79,7 @@
                 </a>
                 <div class="result-details">
                     <p class="result-market">
-                        <span class="result-market-tag">Shopee @if($isAdmin)<span id="resultCountryBadge">{{ $country }}</span>@endif</span>
+                        <span class="result-market-tag">Sàn @if($isAdmin)<span id="resultCountryBadge">{{ $country }}</span>@endif</span>
                         <span id="resultShopName" class="{{ $shop ? '' : 'hidden' }}">{{ $shop }}</span>
                     </p>
                     <h3 id="resultProductName">{{ $name }}</h3>
@@ -91,7 +91,7 @@
                         @if ($isAdmin)
                             <span id="resultCappedBadge" class="result-pill result-pill--warn {{ $isCapped ? '' : 'hidden' }}">Chạm trần HH Sàn</span>
                         @endif
-                        @if ($isAdmin)<span id="resultShortLinkBadge" class="result-pill result-pill--success {{ $isShortLink ? '' : 'hidden' }}">Link ngắn s.shopee.vn</span>@endif
+                        @if ($isAdmin)<span id="resultShortLinkBadge" class="result-pill result-pill--success {{ $isShortLink ? '' : 'hidden' }}">Link rút gọn</span>@endif
                     </div>
                     <p id="resultRatingSales" class="{{ ($rating || $sales) ? '' : 'hidden' }}">{{ implode(' · ', array_filter([$rating, $sales])) }}</p>
                 </div>
@@ -109,7 +109,7 @@
                 </div>
             </div>
 
-            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Số tiền thực nhận phụ thuộc vào kết quả đối soát của Shopee.</p>
+            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Số tiền thực nhận phụ thuộc vào kết quả đối soát của sàn đối tác.</p>
 
             @if ($isAdmin)
                 <p id="resultCommissionBreakdown" class="result-breakdown num-tabular {{ $breakdownText !== '' ? '' : 'hidden' }}">{{ $breakdownText }}</p>
@@ -123,12 +123,12 @@
             @endif
 
             <div class="converter-voucher-link">
-                <div><h3>Voucher Shopee</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div>
+                <div><h3>Voucher mua sắm</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div>
                 <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
             </div>
             <div class="result-actions">
                 <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-primary">
-                    Mở Shopee <x-ui-icon name="external" />
+                    Mở trang mua hàng <x-ui-icon name="external" />
                 </a>
                 <button type="button" id="copyBtn" data-copy-target="#outputUrl" data-copy-toast="Đã sao chép link hoàn tiền."
                     class="btn btn-secondary"><x-ui-icon name="copy" /><span data-copy-label>Sao chép</span></button>
@@ -186,7 +186,7 @@
             <div class="converter-dialog-estimate"><span>Hoàn tiền dự kiến</span><strong id="converterDialogEstimate" class="num-tabular">{{ $estimate !== null ? number_format($estimate, 0, ',', '.').'đ' : 'Chưa xác định' }}</strong></div>
             <a class="btn btn-primary" href="{{ route('login') }}" data-converter-login autofocus>Đăng nhập ngay <x-ui-icon name="arrow" /></a>
             <form method="dialog" data-no-progress class="converter-dialog-actions"><button type="submit" class="btn btn-secondary">Để sau</button><button id="converterContinueGuest" type="button" class="btn btn-ghost">Tiếp tục không hoàn tiền</button></form>
-            <p class="field-hint">Số tiền thực nhận phụ thuộc kết quả đối soát Shopee.</p>
+            <p class="field-hint">Số tiền thực nhận phụ thuộc kết quả đối soát từ sàn đối tác.</p>
         </dialog>
     @endguest
 </section>

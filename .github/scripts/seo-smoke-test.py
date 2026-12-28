@@ -77,9 +77,18 @@ def check_public(path):
     return head
 
 def check():
-    for path in ["/", "/ma-giam-gia-shopee", "/san-deal-shopee", "/huong-dan", "/lich-su-gia-shopee"]:
+    for path in ["/", "/ma-giam-gia", "/san-deal", "/huong-dan", "/lich-su-gia-san-pham"]:
         check_public(path)
-    for old, new in [("/deals", "/san-deal-shopee"), ("/vouchers", "/ma-giam-gia-shopee")]:
+    legacy_routes = [
+        ("/deals", "/san-deal"),
+        ("/vouchers", "/ma-giam-gia"),
+        ("/lich-su-gia-shopee", "/lich-su-gia-san-pham"),
+        ("/ma-giam-gia-shopee", "/ma-giam-gia"),
+        ("/san-deal-shopee", "/san-deal"),
+        ("/check-gia-shopee", "/check-gia"),
+        ("/check-hoan-tien-shopee", "/check-hoan-tien"),
+    ]
+    for old, new in legacy_routes:
         status, headers, _ = fetch(old)
         assert status == 301 and headers["Location"] == BASE + new, (old, status)
     status, headers, _ = fetch("/login")
@@ -102,6 +111,7 @@ def check():
             assert location not in all_locations, (location, "duplicate across sitemaps")
             all_locations.add(location)
             assert location.startswith(BASE + "/"), location
+            assert "shopee" not in urlsplit(location).path.lower(), location
             assert not urlsplit(location).query and not urlsplit(location).fragment, location
             assert not urlsplit(location).path.startswith(("/admin", "/auth", "/api", "/wallet", "/orders", "/profile", "/login", "/register")), location
     if "--crawl" in sys.argv[2:]:
@@ -149,7 +159,7 @@ def audit(locations):
     for links in graph.values():
         for url in sorted(links - checked):
             path = urlsplit(url).path
-            if not path.startswith(("/huong-dan/", "/lich-su-gia-shopee/", "/ma-giam-gia-shopee/")):
+            if not path.startswith(("/huong-dan/", "/lich-su-gia-san-pham/", "/ma-giam-gia/")):
                 continue
             if len(checked - locations) >= limit:
                 break

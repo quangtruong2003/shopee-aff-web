@@ -7,7 +7,7 @@
                 <div class="sp-order-card sp-order-card--skel">
                     <div class="sp-order-head">
                         <div class="sp-order-id-wrap">
-                            <span class="sp-order-brand">Shopee</span>
+                            <span class="sp-order-brand">Sàn</span>
                             <div class="shimmer-soft" style="height: 14px; width: 108px;"></div>
                             <div class="shimmer-soft" style="height: 12px; width: 86px;"></div>
                         </div>

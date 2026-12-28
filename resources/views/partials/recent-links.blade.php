@@ -12,7 +12,7 @@
                     <span data-image-placeholder @if($link->product_image) hidden @endif><x-ui-icon name="link" /></span>
                 </div>
                 <div class="recent-link-details">
-                    <a class="recent-link-title" data-analytics-link-id="{{ $link->id }}" href="{{ $shareUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">{{ $link->product_name ?: 'Sản phẩm Shopee' }}</a>
+                    <a class="recent-link-title" data-analytics-link-id="{{ $link->id }}" href="{{ $shareUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">{{ $link->product_name ?: 'Sản phẩm' }}</a>
                     <p>
                         SP #{{ $link->item_id }} · {{ $link->created_at?->diffForHumans() }}
                         @if ($link->is_xtra)
@@ -23,7 +23,7 @@
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm recent-link-copy" data-copy-text="{{ $shareUrl }}"
                     data-copy-toast="Đã sao chép link hoàn tiền." aria-label="Sao chép link {{ $link->product_name ?: $link->item_id }}"><x-ui-icon name="copy" /></button>
-                <a href="{{ $shareUrl }}" data-analytics-link-id="{{ $link->id }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm recent-link-open" aria-label="Mở {{ $link->product_name ?: 'sản phẩm #'.$link->item_id }} trên Shopee"><x-ui-icon name="external" /></a>
+                <a href="{{ $shareUrl }}" data-analytics-link-id="{{ $link->id }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm recent-link-open" aria-label="Mở {{ $link->product_name ?: 'sản phẩm #'.$link->item_id }} trên sàn đối tác"><x-ui-icon name="external" /></a>
             </li>
         @endforeach
     </ul>

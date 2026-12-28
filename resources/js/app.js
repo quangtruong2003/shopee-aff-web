@@ -948,11 +948,11 @@ function initSiteMenu() {
 
 /* Page navigation: the destination shell is available before the network response. */
 const pageRoutes = {
-    '/': { title: 'Đổi link Hoàn Tiền Shopee', type: 'converter' },
-    '/san-deal-shopee': { title: 'Săn deal Shopee hoàn tiền', type: 'deals' },
-    '/ma-giam-gia-shopee': { title: 'Mã giảm giá & Voucher Shopee', type: 'vouchers' },
-    '/check-gia-shopee': { title: 'Check giá Shopee', type: 'check-price' },
-    '/check-hoan-tien-shopee': { title: 'Check hoàn tiền Shopee', type: 'check-cashback' },
+    '/': { title: 'Đổi link Hoàn Tiền Mua Sắm', type: 'converter' },
+    '/san-deal': { title: 'Săn deal hoàn tiền', type: 'deals' },
+    '/ma-giam-gia': { title: 'Mã giảm giá & Voucher mua sắm', type: 'vouchers' },
+    '/check-gia': { title: 'Check giá sản phẩm', type: 'check-price' },
+    '/check-hoan-tien': { title: 'Check hoàn tiền mua sắm', type: 'check-cashback' },
     '/orders': { title: 'Đơn hàng', type: 'orders' },
     '/orders/detail': { title: 'Chi tiết đơn hàng', type: 'order-detail' },
     '/wallet': { title: 'Ví tiền', type: 'wallet' },
@@ -967,11 +967,11 @@ const pageRoutes = {
     '/chinh-sach-bao-mat': { title: 'Chính sách bảo mật và dữ liệu cá nhân', type: 'legal-privacy' },
     '/dieu-khoan-su-dung': { title: 'Điều khoản sử dụng', type: 'legal-terms' },
     '/cai-dat-quyen-rieng-tu': { title: 'Trung tâm quyền riêng tư', type: 'privacy-center' },
-    '/chinh-sach-hoan-tien': { title: 'Điều kiện nhận hoàn tiền Shopee', type: 'cashback-policy' },
-    '/gioi-thieu': { title: 'Giới thiệu nền tảng Hoàn Tiền Shopee', type: 'about' },
+    '/chinh-sach-hoan-tien': { title: 'Điều kiện nhận hoàn tiền mua sắm', type: 'cashback-policy' },
+    '/gioi-thieu': { title: 'Giới thiệu nền tảng Hoàn Tiền Mua Sắm', type: 'about' },
     '/lien-he': { title: 'Liên hệ hỗ trợ', type: 'contact' },
-    '/huong-dan': { title: 'Hướng dẫn hoàn tiền Shopee', type: 'guides' },
-    '/lich-su-gia-shopee': { title: 'Lịch sử giá Shopee', type: 'price-index' },
+    '/huong-dan': { title: 'Hướng dẫn hoàn tiền mua sắm', type: 'guides' },
+    '/lich-su-gia-san-pham': { title: 'Lịch sử giá sản phẩm', type: 'price-index' },
 };
 let pageLifecycle = new AbortController();
 let pageRequest = null;
@@ -987,8 +987,8 @@ function pageRoute(path) {
     if (/^\/phap-ly\/(privacy|terms)\/[^/]+$/.test(path)) return pageRoutes[path.startsWith('/phap-ly/privacy/') ? '/chinh-sach-bao-mat' : '/dieu-khoan-su-dung'];
     if (/^\/huong-dan\/danh-muc\/[a-z0-9-]+$/.test(path)) return { title: 'Chủ đề hướng dẫn', type: 'guide-category' };
     if (/^\/huong-dan\/[a-z0-9-]+$/.test(path)) return { title: 'Hướng dẫn mua sắm', type: 'guide-article' };
-    if (/^\/lich-su-gia-shopee\/[a-z0-9-]+-[0-9]{5,20}$/.test(path)) return { title: 'Lịch sử giá sản phẩm', type: 'price-detail' };
-    if (/^\/ma-giam-gia-shopee\/[a-z0-9-]+$/.test(path)) return { title: 'Voucher Shopee', type: 'voucher-category' };
+    if (/^\/lich-su-gia-san-pham\/[a-z0-9-]+-[0-9]{5,20}$/.test(path)) return { title: 'Lịch sử giá sản phẩm', type: 'price-detail' };
+    if (/^\/ma-giam-gia\/[a-z0-9-]+$/.test(path)) return { title: 'Voucher mua sắm', type: 'voucher-category' };
     if (/^\/quyen-rieng-tu\/yeu-cau\/[0-9a-f-]{36}$/i.test(path)) return { title: 'Theo dõi yêu cầu dữ liệu cá nhân', type: 'privacy-request' };
     if (/^\/wallet\/withdrawals\/[0-9]+$/.test(path)) return { title: 'Chi tiết lệnh rút tiền', type: 'wallet-withdrawal-detail' };
     if (/^\/wallet\/transactions\/[0-9]+$/.test(path)) return { title: 'Chi tiết giao dịch ví', type: 'wallet-transaction-detail' };
@@ -1003,7 +1003,7 @@ function updatePageNavigation(url) {
     for (const link of document.querySelectorAll('.desktop-nav a, #site-menu a[href]:not(.site-menu-balance)')) {
         const destination = new URL(link.href);
         const path = destination.pathname;
-        const prefixPaths = ['/ma-giam-gia-shopee', '/huong-dan', '/lich-su-gia-shopee', '/orders', '/wallet'];
+        const prefixPaths = ['/ma-giam-gia', '/huong-dan', '/lich-su-gia-san-pham', '/orders', '/wallet'];
         const active = destination.origin === url.origin && (
             path === url.pathname
             || (prefixPaths.includes(path) && url.pathname.startsWith(path + '/'))
@@ -2598,7 +2598,7 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
 
     try {
         const response = await fetch(target.href, {
-            headers: { Accept: 'text/html', ...(target.pathname === '/san-deal-shopee' ? { 'X-Deals-Shell': '1' } : {}) },
+            headers: { Accept: 'text/html', ...(target.pathname === '/san-deal' ? { 'X-Deals-Shell': '1' } : {}) },
             signal: request.signal,
             credentials: 'same-origin',
             cache: 'no-store',
@@ -2737,9 +2737,9 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         renderedSearch = destination.search;
         syncAnalytics();
         syncInternalAnalytics();
-        if (historyMode === 'none' && destination.pathname === '/san-deal-shopee' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
+        if (historyMode === 'none' && destination.pathname === '/san-deal' && restoreDeals(destination)) scroll = dealsSnapshots.get(destination.href)?.scroll ?? scroll;
         initPageContent();
-        if (historyMode === 'none' && destination.pathname === '/ma-giam-gia-shopee' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
+        if (historyMode === 'none' && destination.pathname === '/ma-giam-gia' && voucherWorkspace?.restore(destination)) scroll = voucherSnapshots.get(destination.href)?.scroll ?? scroll;
         if (guideOpen) main.querySelector('[data-cashback-guide-dialog]')?.showModal();
         else if (focusedFaq >= 0) main.querySelectorAll('.faq-item summary')[focusedFaq]?.focus({ preventScroll: true });
         else main.focus({ preventScroll: true });
@@ -2804,7 +2804,7 @@ function handlePagePopstate(event) {
         loadAjaxContainer('orders', target.href, { restore:true, scroll:event.state?.pageScroll });
         return true;
     }
-    if (!pageRequest && voucherWorkspace && renderedPath === target.pathname && target.pathname.startsWith('/ma-giam-gia-shopee')) {
+    if (!pageRequest && voucherWorkspace && renderedPath === target.pathname && target.pathname.startsWith('/ma-giam-gia')) {
         voucherWorkspace.pop(target);
         return true;
     }
@@ -3218,7 +3218,7 @@ function initConverter() {
 
     function render(data, { preview = false } = {}) {
         const isAdmin = result.dataset.canViewCommission === '1';
-        const title = data.product_name || (data.item_id ? 'Sản phẩm Shopee #' + data.item_id : 'Sản phẩm Shopee');
+        const title = data.product_name || (data.item_id ? 'Sản phẩm #' + data.item_id : 'Sản phẩm');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
         const displayLink = preview ? '' : (data.share_link || data.short_link || data.affiliate_link || '');
         const openLink = field('openLink');
@@ -3330,13 +3330,13 @@ function initConverter() {
         if (!form.reportValidity()) return;
         const links = shopeeInputLinks(input.value.trim(), hosts);
         if (!links.length) {
-            showError('Vui lòng nhập đường dẫn Shopee hợp lệ.', true);
+            showError('Vui lòng nhập đường dẫn sản phẩm hợp lệ.', true);
             return;
         }
         if (links.length > 1) {
             picker.replaceChildren();
             const label = document.createElement('p');
-            label.textContent = 'Chọn link Shopee cần chuyển đổi:';
+            label.textContent = 'Chọn link mua sắm cần chuyển đổi:';
             picker.append(label);
             for (const link of links) {
                 const button = document.createElement('button');
@@ -4728,7 +4728,7 @@ function initDealsWorkspace() {
         if (copyStatus) { copyStatus.hidden = true; copyStatus.textContent = ''; }
         for (const range of preview.querySelectorAll('[data-preview-days]')) range.setAttribute('aria-pressed', String(range.dataset.previewDays === '90'));
         panel('name').textContent = activePreview.name;
-        panel('shop').textContent = activePreview.shop || 'Shopee';
+        panel('shop').textContent = activePreview.shop || 'Sàn';
         panel('price').textContent = Number(activePreview.price) > 0 ? formatVnd(activePreview.price) : 'Chưa có thông tin giá';
         panel('cashback').textContent = activePreview.cashback != null && activePreview.cashback !== '' ? 'Hoàn ~' + formatVnd(activePreview.cashback) : 'Hoàn tiền chưa xác định';
         if (activePreview.cashbackRate != null && activePreview.cashbackRate !== '') panel('cashback').textContent += ' (' + Number(activePreview.cashbackRate).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + '%)';
@@ -4750,7 +4750,7 @@ function initDealsWorkspace() {
                 });
                 media.prepend(image);
             }
-            image.alt = activePreview.name || 'Ảnh sản phẩm Shopee';
+            image.alt = activePreview.name || 'Ảnh sản phẩm';
             image.src = activePreview.image;
             image.hidden = false;
             panel('placeholder').hidden = true;
@@ -4917,7 +4917,7 @@ function initDealsWorkspace() {
             loadMore(more);
         }
     });
-    // Direct "Mở Shopee": let native target="_blank" open /deals/go without popup-blocker issues,
+    // Direct "Mở trang mua hàng": let native target="_blank" open /deals/go without popup-blocker issues,
     // while giving instant tactile feedback that cashback conversion runs seamlessly in the background.
     container.addEventListener('click', (event) => {
         const goLink = event.target.closest('[data-deal-go]');
@@ -4929,7 +4929,7 @@ function initDealsWorkspace() {
             card.classList.add('is-opening');
             clearTimeout(card._openTimer);
             if (label) {
-                const orig = label.dataset.origLabel || label.textContent || 'Mở Shopee';
+                const orig = label.dataset.origLabel || label.textContent || 'Mở trang mua hàng';
                 label.dataset.origLabel = orig;
                 label.textContent = 'Đang mở…';
             }
@@ -4940,10 +4940,10 @@ function initDealsWorkspace() {
                 }
             }, 950);
         }
-        showToast('Đang tạo link hoàn tiền và mở Shopee…', 'info', 2200);
+        showToast('Đang tạo link hoàn tiền và mở trang mua hàng…', 'info', 2200);
     });
 
-    // Quick 1-tap copy of the generated affiliate link directly from any Shopee product card.
+    // Quick 1-tap copy of the generated affiliate link directly from any product card.
     container.addEventListener('click', async (event) => {
         const copyBtn = event.target.closest('[data-deal-copy-go]');
         if (!copyBtn || copyBtn.disabled) return;
@@ -4968,7 +4968,7 @@ function initDealsWorkspace() {
 
             const copied = await copyToClipboard(shareUrl);
             if (!copied) {
-                showToast('Không thể sao chép tự động, vui lòng thử mở Shopee trực tiếp.', 'warning');
+                showToast('Không thể sao chép tự động, vui lòng thử mở trang mua hàng trực tiếp.', 'warning');
                 return;
             }
 
@@ -4982,7 +4982,7 @@ function initDealsWorkspace() {
             }
             const copyStatus = copyBtn.closest('[data-deals-preview-dialog]') ? panel('copy-status') : null;
             if (copyStatus) {
-                copyStatus.textContent = 'Đã sao chép link hoàn tiền Shopee!';
+                copyStatus.textContent = 'Đã sao chép link hoàn tiền mua sắm!';
                 copyStatus.hidden = false;
             }
             copyBtn._copiedTimer = setTimeout(() => {
@@ -4995,7 +4995,7 @@ function initDealsWorkspace() {
                     copyStatus.textContent = '';
                 }
             }, 2000);
-            showToast('Đã sao chép link hoàn tiền Shopee!', 'success', 2400);
+            showToast('Đã sao chép link hoàn tiền mua sắm!', 'success', 2400);
         } catch {
             showToast('Kết nối bị gián đoạn, vui lòng thử lại.', 'error');
         } finally {

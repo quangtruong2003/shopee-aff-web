@@ -36,11 +36,23 @@ Route::get('/sitemap-{group}.xml', [SeoController::class, 'sitemapGroup'])
     ->middleware('throttle:60,1,sitemap-group')
     ->name('seo.sitemap.group');
 Route::get('/rss.xml', [SeoController::class, 'rss'])->name('seo.rss');
+
+// Legacy brand-bearing paths: single-hop 301 to the renamed public URLs.
+Route::get('/lich-su-gia-shopee', fn () => redirect()->route('seo.price.index', [], 301));
+Route::get('/lich-su-gia-shopee/{slug}-{itemId}', fn (string $slug, string $itemId) => redirect()->route('seo.price.show', ['slug' => $slug, 'itemId' => $itemId], 301))
+    ->where(['slug' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'itemId' => '[0-9]{5,20}']);
+Route::get('/ma-giam-gia-shopee', fn () => redirect()->route('vouchers.index', [], 301));
+Route::get('/ma-giam-gia-shopee/{slug}', fn (string $slug) => redirect()->route('vouchers.category', ['slug' => $slug], 301))
+    ->where('slug', '[a-z0-9-]+');
+Route::get('/san-deal-shopee', fn () => redirect()->route('deals.index', request()->query(), 301));
+Route::get('/check-gia-shopee', fn () => redirect()->route('seo.check-price', request()->query(), 301));
+Route::get('/check-hoan-tien-shopee', fn () => redirect()->route('seo.check-cashback', request()->query(), 301));
+
 Route::view('/gioi-thieu', 'seo.about')->name('seo.about');
-Route::get('/lich-su-gia-shopee', [PublicPriceController::class, 'index'])
+Route::get('/lich-su-gia-san-pham', [PublicPriceController::class, 'index'])
     ->middleware('throttle:60,1,price-history-index')
     ->name('seo.price.index');
-Route::get('/lich-su-gia-shopee/{slug}-{itemId}', [PublicPriceController::class, 'show'])
+Route::get('/lich-su-gia-san-pham/{slug}-{itemId}', [PublicPriceController::class, 'show'])
     ->where(['slug' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'itemId' => '[0-9]{5,20}'])
     ->middleware('throttle:60,1,price-history-show')
     ->name('seo.price.show');
@@ -62,10 +74,10 @@ Route::get('/huong-dan/{slug}', [ArticleController::class, 'show'])->where('slug
 
 // Public Link Converter (Home) & Product History
 Route::get('/', [LinkConverterController::class, 'index'])->name('converter.index');
-Route::get('/check-gia-shopee', [PublicPriceController::class, 'lookup'])->name('seo.check-price');
-Route::get('/check-hoan-tien-shopee', [PublicPriceController::class, 'lookup'])->name('seo.check-cashback');
-Route::post('/check-gia-shopee', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-price.submit');
-Route::post('/check-hoan-tien-shopee', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-cashback.submit');
+Route::get('/check-gia', [PublicPriceController::class, 'lookup'])->name('seo.check-price');
+Route::get('/check-hoan-tien', [PublicPriceController::class, 'lookup'])->name('seo.check-cashback');
+Route::post('/check-gia', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-price.submit');
+Route::post('/check-hoan-tien', [PublicPriceController::class, 'lookup'])->middleware('throttle:20,1,shopping-lookup')->name('seo.check-cashback.submit');
 Route::post('/convert', [LinkConverterController::class, 'convert'])
     ->middleware('throttle:60,1,converter-convert')
     ->name('converter.convert');
@@ -79,7 +91,7 @@ Route::get('/product-history/{itemId}', [ProductHistoryController::class, 'show'
 
 // Public Cashback Deals Discovery (AddLiveTag Offers API)
 Route::get('/deals', [SeoController::class, 'legacyDeals'])->name('seo.legacy.deals');
-Route::get('/san-deal-shopee', [DealsController::class, 'index'])
+Route::get('/san-deal', [DealsController::class, 'index'])
     ->middleware('throttle:45,1,deals-index')
     ->name('deals.index');
 Route::get('/deals/go', [DealsController::class, 'go'])
@@ -91,8 +103,8 @@ Route::get('/go/{code}', [ShortLinkController::class, 'redirect'])
     ->name('shortlink.redirect');
 
 Route::get('/vouchers', [SeoController::class, 'legacyVouchers'])->name('seo.legacy.vouchers');
-Route::get('/ma-giam-gia-shopee', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');
-Route::get('/ma-giam-gia-shopee/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,vouchers-category')->name('vouchers.category');
+Route::get('/ma-giam-gia', [VoucherController::class, 'index'])->middleware('throttle:60,1,vouchers-index')->name('vouchers.index');
+Route::get('/ma-giam-gia/{slug}', [VoucherController::class, 'index'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1,vouchers-category')->name('vouchers.category');
 
 // Public Referral Short Link, Referral Overview & VIP Membership Pricing
 Route::get('/r/{code}', [ReferralController::class, 'redirect'])

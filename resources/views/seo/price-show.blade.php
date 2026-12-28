@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Lịch sử giá '.$product->name)
-@section('description', 'Các mốc giá đã ghi nhận cho '.$product->name.'. Dữ liệu AddLiveTag, không phải giá trực tiếp tại thời điểm thanh toán.')
+@section('title', 'Lịch sử giá '.$product->publicName())
+@section('description', 'Các mốc giá đã ghi nhận cho '.$product->publicName().'. Dữ liệu AddLiveTag, không phải giá trực tiếp tại thời điểm thanh toán.')
 @section('content')
 @php
     $chronologicalDates = array_keys($points);
@@ -24,12 +24,12 @@
             <li aria-hidden="true">/</li>
             <li><a class="text-link inline-flex min-h-11 items-center" href="{{ route('seo.price.index') }}">Lịch sử giá</a></li>
             <li aria-hidden="true">/</li>
-            <li class="min-w-0 truncate text-[var(--foreground)]"><span class="inline-flex min-h-11 items-center" aria-current="page">{{ \Illuminate\Support\Str::limit($product->name, 60) }}</span></li>
+            <li class="min-w-0 truncate text-[var(--foreground)]"><span class="inline-flex min-h-11 items-center" aria-current="page">{{ \Illuminate\Support\Str::limit($product->publicName(), 60) }}</span></li>
         </ol>
     </nav>
 
     <header class="space-y-3 border-b border-[var(--border)] pb-5">
-        <h1 class="page-title">Lịch sử giá {{ $product->name }}</h1>
+        <h1 class="page-title">Lịch sử giá {{ $product->publicName() }}</h1>
         <div class="flex flex-wrap items-center gap-3">
             <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ app(\App\Services\SeoManager::class)->origin().route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id], false) }}" data-copy-toast="Đã sao chép đường dẫn lịch sử giá."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ lịch sử giá</span></button>
             <p class="text-sm text-[var(--muted-foreground)]">Nguồn: AddLiveTag · Đồng bộ <time datetime="{{ $product->observed_at->toIso8601String() }}">{{ $product->observed_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</time></p>
@@ -146,7 +146,7 @@
 
     <div class="flex flex-wrap gap-2">
         <a class="btn btn-primary" href="{{ route('converter.index', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Tạo link hoàn tiền</a>
-        <a class="btn btn-secondary" href="https://shopee.vn/product/{{ $product->shop_id }}/{{ $product->item_id }}" target="_blank" rel="noopener noreferrer nofollow">Xem sản phẩm trên Shopee</a>
+        <a class="btn btn-secondary" href="https://shopee.vn/product/{{ $product->shop_id }}/{{ $product->item_id }}" target="_blank" rel="noopener noreferrer nofollow">Xem sản phẩm trên sàn đối tác</a>
         <a class="btn btn-secondary" href="{{ route('seo.check-cashback', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Check hoàn tiền</a>
         <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tìm voucher</a>
     </div>

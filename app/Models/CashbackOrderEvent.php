@@ -133,9 +133,9 @@ class CashbackOrderEvent extends Model
     public function sourceLabel(): string
     {
         return match ($this->source) {
-            self::SOURCE_LG_WORKER => 'LG Shopee Worker',
+            self::SOURCE_LG_WORKER => 'LG Worker',
             self::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
-            self::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
+            self::SOURCE_SHOPEE_OPEN_API => 'Open API',
             self::SOURCE_CSV => 'Báo cáo CSV',
             self::SOURCE_XLSX => 'Báo cáo XLSX',
             self::SOURCE_ADMIN_UNLOCK => 'Mở khóa thủ công',

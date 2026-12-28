@@ -697,7 +697,7 @@ class MonetizationVipPromoMissionsTest extends TestCase
 
         $member = User::factory()->create();
 
-        $response = $this->actingAs($member)->get('/ma-giam-gia-shopee');
+        $response = $this->actingAs($member)->get('/ma-giam-gia');
         $response->assertOk();
 
         $html = $response->getContent();

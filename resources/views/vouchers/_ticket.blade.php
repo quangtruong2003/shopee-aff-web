@@ -94,7 +94,7 @@
         @else
             <span class="voucher-ticket-sub">{{ $noCodeRequired ? 'Không cần mã (theo nguồn)' : 'Chưa có thông tin mã' }}</span>
             @if (($shopeeVoucherUrl ?? '') !== '')
-                <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
+                <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" aria-label="Kiểm tra {{ $ticketTitle }} trên sàn đối tác">Kiểm tra <x-ui-icon name="external" /></a>
             @endif
         @endif
     </div>

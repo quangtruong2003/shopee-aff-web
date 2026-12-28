@@ -404,7 +404,7 @@ class TelegramBotTest extends TestCase
         // Must have exact 2-row inline buttons
         $keyboard = $sent[0]['reply_markup']['inline_keyboard'] ?? [];
         $this->assertCount(2, $keyboard);
-        $this->assertSame('🛒 Mở Shopee mua ngay', $keyboard[0][0]['text']);
+        $this->assertSame('🛒 Mở trang mua hàng', $keyboard[0][0]['text']);
         $this->assertSame($converted->affiliate_link, $keyboard[0][0]['url']);
         $this->assertSame('💰 Xem ví & đơn hàng', $keyboard[1][0]['text']);
         $this->assertSame(self::APP_URL.'/wallet', $keyboard[1][0]['url']);

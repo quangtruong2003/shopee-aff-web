@@ -77,17 +77,17 @@ class AppSetting extends Model
 
     public const DEFAULT_PROBE_ITEM_ID = '1589295236';
 
-    public const DEFAULT_HOME_HERO_TITLE = 'Đổi link Hoàn Tiền Shopee';
+    public const DEFAULT_HOME_HERO_TITLE = 'Tạo link Hoàn Tiền Mua Sắm';
 
     public const DEFAULT_HOME_HERO_SUBTITLE = 'Dán link sản phẩm, mua sắm và nhận hoàn tiền.';
 
-    public const DEFAULT_FOOTER_DESCRIPTION = 'Mua sắm thông minh, tiết kiệm hơn với hoàn tiền, voucher và công cụ theo dõi giá Shopee.';
+    public const DEFAULT_FOOTER_DESCRIPTION = 'Mua sắm thông minh, tiết kiệm hơn với hoàn tiền, voucher và công cụ theo dõi giá sản phẩm.';
 
-    public const DEFAULT_FOOTER_DISCLOSURE = 'Nền tảng độc lập, không phải website chính thức của Shopee. Website có sử dụng liên kết tiếp thị và có thể nhận hoa hồng từ giao dịch đủ điều kiện.';
+    public const DEFAULT_FOOTER_DISCLOSURE = 'Nền tảng độc lập, không phải website chính thức của sàn thương mại điện tử đối tác. Website có sử dụng liên kết tiếp thị và có thể nhận hoa hồng từ giao dịch đủ điều kiện.';
 
-    public const DEFAULT_RSS_TITLE = 'Hướng dẫn hoàn tiền Shopee';
+    public const DEFAULT_RSS_TITLE = 'Hướng dẫn hoàn tiền mua sắm';
 
-    public const DEFAULT_RSS_DESCRIPTION = 'Bài hướng dẫn mua sắm, săn voucher và theo dõi hoàn tiền Shopee đã được duyệt.';
+    public const DEFAULT_RSS_DESCRIPTION = 'Bài hướng dẫn mua sắm, săn voucher và theo dõi hoàn tiền mua sắm đã được duyệt.';
 
     public const DEFAULT_VIP_TRANSFER_PREFIX = 'VIP';
 
@@ -571,8 +571,8 @@ class AppSetting extends Model
         return [
             'seo_openrouter_key' => null,
             'seo_openrouter_model' => null,
-            'brand_name' => (string) config('app.name', 'Shopee Cashback'),
-            'brand_slogan' => 'Hoàn tiền Shopee minh bạch — rút tiền nhanh về ngân hàng',
+            'brand_name' => (string) config('seo.site_name', 'Hoàn Tiền Mua Sắm'),
+            'brand_slogan' => 'Hoàn tiền minh bạch khi mua sắm online — rút tiền nhanh về ngân hàng',
             'support_url' => null,
             'telegram_bot_username' => config('services.telegram.bot_username') ?: null,
             'telegram_bot_token' => null,
@@ -1175,7 +1175,7 @@ class AppSetting extends Model
             return $custom;
         }
 
-        return trim((string) config('seo.site_name', 'Hoàn Tiền Shopee Online'));
+        return trim((string) config('seo.site_name', 'Hoàn Tiền Mua Sắm'));
     }
 
     public function effectiveContactOperatorName(): string
@@ -2060,7 +2060,7 @@ class AppSetting extends Model
             return str_replace('{brand}', $siteName, $custom);
         }
 
-        return "Soạn bản nháp hướng dẫn mua sắm tiếng Việt cho {$siteName}, nền tảng độc lập với Shopee. Chỉ dùng thông tin được cung cấp và kiến thức phổ thông; không bịa giá, voucher, thống kê, quy định, nguồn hoặc cam kết hoàn tiền. Không giả vờ đã nghiên cứu web. Ví dụ giả định phải ghi rõ minh họa. Chỉ dùng Markdown, không HTML, không link ngoài. Link nội bộ nếu phù hợp: /check-gia-shopee, /check-hoan-tien-shopee, /lich-su-gia-shopee, /ma-giam-gia-shopee, /chinh-sach-hoan-tien. Trả duy nhất JSON với title, summary, body, seo_title, seo_description; body là Markdown tiếng Việt có H2 và các bước hữu ích, tối thiểu 600 ký tự. Không tự nhận đã xác minh bài.";
+        return "Soạn bản nháp hướng dẫn mua sắm tiếng Việt cho {$siteName}, nền tảng độc lập với sàn thương mại điện tử đối tác. Tuyệt đối không nhắc tên thương hiệu của bất kỳ sàn nào; dùng cách gọi chung như \"sàn đối tác\", \"trang mua hàng\". Chỉ dùng thông tin được cung cấp và kiến thức phổ thông; không bịa giá, voucher, thống kê, quy định, nguồn hoặc cam kết hoàn tiền. Không giả vờ đã nghiên cứu web. Ví dụ giả định phải ghi rõ minh họa. Chỉ dùng Markdown, không HTML, không link ngoài. Link nội bộ nếu phù hợp: /check-gia, /check-hoan-tien, /lich-su-gia-san-pham, /ma-giam-gia, /chinh-sach-hoan-tien. Trả duy nhất JSON với title, summary, body, seo_title, seo_description; body là Markdown tiếng Việt có H2 và các bước hữu ích, tối thiểu 600 ký tự. Không tự nhận đã xác minh bài.";
     }
 
     // -------------------------------------------------------------------------

@@ -48,7 +48,7 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     });
     // The local test environment intentionally has analytics disabled. Inject the
     // production metadata contract, without connecting to a real GA4 property.
-    await page.route(/http:\/\/127\.0\.0\.1:8098\/(?:ma-giam-gia-shopee|login)?(?:\?.*)?$/, async (route) => {
+    await page.route(/http:\/\/127\.0\.0\.1:8098\/(?:ma-giam-gia|login)?(?:\?.*)?$/, async (route) => {
         const response = await route.fetch();
         const url = new URL(route.request().url());
         const privatePage = url.pathname === '/login' || url.search !== '';
@@ -80,8 +80,8 @@ test('analytics requires consent, deduplicates page views, and stops on private 
     await expect.poll(() => clicks).toEqual([{ link_id: 123 }]);
     await page.evaluate(() => window.dispatchEvent(new window.PageTransitionEvent('pageshow')));
     expect(views.length).toBe(1);
-    await page.evaluate(() => document.querySelector('a[href$="/ma-giam-gia-shopee"]').click());
-    await expect(page.locator('meta[name="analytics-page"]')).toHaveAttribute('content', /\/ma-giam-gia-shopee$/);
+    await page.evaluate(() => document.querySelector('a[href$="/ma-giam-gia"]').click());
+    await expect(page.locator('meta[name="analytics-page"]')).toHaveAttribute('content', /\/ma-giam-gia$/);
     await expect.poll(() => views.length).toBe(2);
     await expect.poll(() => consentCalls.filter(call => call.granted).length).toBe(2);
     await page.evaluate(() => document.querySelector('a[href$="/login"]').click());
@@ -160,8 +160,8 @@ test('internal page and click counters are independent of consent and use fixed 
     await page.goto('/');
     await expect.poll(()=>events.length).toBe(1);
     expect(events[0]).toEqual({metric:'page_view',dimension:'converter'});
-    await page.evaluate(()=>document.querySelector('a[href$="/ma-giam-gia-shopee"]').click());
-    await expect(page).toHaveURL(/\/ma-giam-gia-shopee$/);
+    await page.evaluate(()=>document.querySelector('a[href$="/ma-giam-gia"]').click());
+    await expect(page).toHaveURL(/\/ma-giam-gia$/);
     await expect.poll(()=>events.length).toBe(2);
     expect(events[1]).toEqual({metric:'page_view',dimension:'vouchers'});
     await page.goBack();

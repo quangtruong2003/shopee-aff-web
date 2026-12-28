@@ -14,7 +14,7 @@ class MonetizationDefaultsSeeder extends Seeder
             [
                 'slug' => 'vip-thang',
                 'name' => 'VIP Tháng',
-                'tagline' => 'Khởi đầu linh hoạt cho người mua sắm Shopee thường xuyên',
+                'tagline' => 'Khởi đầu linh hoạt cho người mua sắm online thường xuyên',
                 'badge_text' => 'Trải nghiệm',
                 'duration_days' => 30,
                 'price_vnd' => 49_000,
@@ -92,7 +92,7 @@ class MonetizationDefaultsSeeder extends Seeder
             [
                 'key' => 'first-unlocked-order',
                 'title' => 'Đơn hàng hoàn tiền đầu tiên',
-                'description' => 'Hoàn tất đơn hàng Shopee đầu tiên đủ điều kiện và đã được cộng tiền hoàn vào ví để nhận thêm thưởng 3.000đ.',
+                'description' => 'Hoàn tất đơn hàng mua sắm đầu tiên đủ điều kiện và đã được cộng tiền hoàn vào ví để nhận thêm thưởng 3.000đ.',
                 'mission_type' => Mission::TYPE_FIRST_UNLOCKED_ORDER,
                 'target_count' => 1,
                 'min_net_commission_vnd' => 15_000,
@@ -120,7 +120,7 @@ class MonetizationDefaultsSeeder extends Seeder
             [
                 'key' => 'monthly-power-shopper',
                 'title' => 'Thành viên mua sắm tích cực hàng tháng',
-                'description' => 'Hoàn tất tối thiểu 3 đơn hàng Shopee đã được cộng tiền hoàn vào ví trong tháng (đạt mức hoàn tiền tích lũy tối thiểu) để nhận thưởng 10.000đ.',
+                'description' => 'Hoàn tất tối thiểu 3 đơn hàng mua sắm đã được cộng tiền hoàn vào ví trong tháng (đạt mức hoàn tiền tích lũy tối thiểu) để nhận thưởng 10.000đ.',
                 'mission_type' => Mission::TYPE_MONTHLY_ORDERS,
                 'target_count' => 3,
                 'min_net_commission_vnd' => 150_000,

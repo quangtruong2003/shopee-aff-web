@@ -27,7 +27,7 @@ class PublicPriceController extends Controller
             $validated = $request->validate(
                 ['input' => ['required', 'string', 'max:2048']],
                 [
-                    'input.required' => 'Vui lòng dán liên kết sản phẩm Shopee trước khi tra cứu.',
+                    'input.required' => 'Vui lòng dán liên kết sản phẩm trước khi tra cứu.',
                     'input.string' => 'Liên kết sản phẩm không hợp lệ.',
                     'input.max' => 'Liên kết sản phẩm quá dài (tối đa 2.048 ký tự).',
                 ],
@@ -91,8 +91,8 @@ class PublicPriceController extends Controller
         $origin = app(SeoManager::class)->origin();
         $request->attributes->set('seo.items', $products->getCollection()->take(12)->map(
             static fn (ProductSeoSnapshot $item): array => [
-                'name' => $item->name,
-                'url' => $origin.'/lich-su-gia-shopee/'.$item->publicSlug(),
+                'name' => $item->publicName(),
+                'url' => $origin.'/lich-su-gia-san-pham/'.$item->publicSlug(),
             ],
         )->values()->all());
 

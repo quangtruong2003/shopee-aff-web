@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Phiên làm việc đã hết hạn | ' . config('app.name', 'Shopee Hoàn Tiền'))
+@section('title', 'Phiên làm việc đã hết hạn | ' . config('seo.site_name', 'Hoàn Tiền Mua Sắm'))
 @section('description', 'Phiên làm việc hoặc mã bảo mật của trang đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.')
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">

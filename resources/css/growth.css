@@ -6,7 +6,7 @@
 .growth-page { gap: 20px; min-width: 0; }
 .growth-page > * { min-width: 0; }
 
-/* Quiet Editorial Flash Strip (/san-deal-shopee, /nhiem-vu) */
+/* Quiet Editorial Flash Strip (/san-deal, /nhiem-vu) */
 .growth-flash-banner {
     display: flex;
     flex-wrap: wrap;

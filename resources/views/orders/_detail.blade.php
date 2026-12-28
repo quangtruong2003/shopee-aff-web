@@ -24,17 +24,17 @@
             <div class="order-detail-badges">
                 <span class="order-status" data-status="{{ $item->payout_status }}">{{ $tabs[$item->payout_status] ?? 'Chưa xác định' }}</span>
                 @if($shopeeStatusLabel)
-                    <span class="order-shopee-tag" data-shopee-status="{{ $item->shopeeStatusCode() }}" data-shopee-tone="{{ $item->shopeeStatusTone() }}">Shopee: {{ $shopeeStatusLabel }}</span>
+                    <span class="order-shopee-tag" data-shopee-status="{{ $item->shopeeStatusCode() }}" data-shopee-tone="{{ $item->shopeeStatusTone() }}">Sàn: {{ $shopeeStatusLabel }}</span>
                 @endif
                 @if($showDistinctItemStatus)
                     <span class="order-item-status-tag">Sản phẩm: {{ $itemStatusLabel }}</span>
                 @endif
             </div>
-            <h3>{{ $item->item_name ?: 'Sản phẩm Shopee #'.$item->item_id }}</h3>
+            <h3>{{ $item->item_name ?: 'Sản phẩm #'.$item->item_id }}</h3>
             @if($showInvalidReason)
                 <div class="order-invalid-reason" role="note">
                     <x-ui-icon name="alert" />
-                    <div><strong>Lý do từ Shopee</strong><p>{{ $item->invalid_reason }}</p></div>
+                    <div><strong>Lý do từ sàn đối tác</strong><p>{{ $item->invalid_reason }}</p></div>
                 </div>
             @endif
             <dl class="order-detail-values">
@@ -60,7 +60,7 @@
             <dl class="order-detail-values order-detail-times">
                 @if($item->clicked_at)<div><dt>Nhấn link lúc</dt><dd><time datetime="{{ $item->clicked_at->toIso8601String() }}">{{ $item->clicked_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></dd></div>@endif
                 <div><dt>Ngày đặt</dt><dd>@if($item->ordered_at)<time datetime="{{ $item->ordered_at->toIso8601String() }}">{{ $item->ordered_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time>@else Chưa rõ @endif</dd></div>
-                @if($item->completed_at)<div><dt>Hoàn thành trên Shopee</dt><dd><time datetime="{{ $item->completed_at->toIso8601String() }}">{{ $item->completed_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></dd></div>@endif
+                @if($item->completed_at)<div><dt>Hoàn thành trên sàn đối tác</dt><dd><time datetime="{{ $item->completed_at->toIso8601String() }}">{{ $item->completed_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></dd></div>@endif
                 @if($item->unlocked_at)<div><dt>Cộng vào ví lúc</dt><dd><time datetime="{{ $item->unlocked_at->toIso8601String() }}">{{ $item->unlocked_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></dd></div>@endif
                 @if($item->last_synced_at)<div><dt>Đồng bộ gần nhất</dt><dd><time datetime="{{ $item->last_synced_at->toIso8601String() }}">{{ $item->last_synced_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time></dd></div>@endif
             </dl>
@@ -76,8 +76,8 @@
                 @php
                     $step = array_search($item->payout_status, ['pending', 'ready', 'unlocked'], true);
                 @endphp
-                <h4>Tiến độ hoàn tiền</h4><ol class="order-timeline">@foreach(['Đã ghi nhận đơn hàng','Shopee xác nhận','Đã cộng tiền vào ví'] as $index=>$label)<li data-stage="{{ $index <= $step ? 'done' : ($index === $step+1 ? 'current' : 'waiting') }}" @if($index === $step+1) aria-current="step" @endif><span class="order-timeline-dot"><x-ui-icon :name="$index <= $step ? 'check' : 'clock'" /></span><div><strong>{{ $label }}</strong><p class="field-hint">{{ $index <= $step ? 'Hoàn thành' : ($index === $step+1 ? 'Đang chờ xử lý' : 'Chưa hoàn thành') }}@if($index === 2 && $step === 2 && $item->unlocked_at) · {{ $item->unlocked_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}@endif</p></div></li>@endforeach</ol>
-            @elseif($item->payout_status === 'cancelled')<p class="field-hint">Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.</p>@elseif($item->payout_status === 'clawback')<p class="field-hint">Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.</p>@endif
+                <h4>Tiến độ hoàn tiền</h4><ol class="order-timeline">@foreach(['Đã ghi nhận đơn hàng','Sàn xác nhận','Đã cộng tiền vào ví'] as $index=>$label)<li data-stage="{{ $index <= $step ? 'done' : ($index === $step+1 ? 'current' : 'waiting') }}" @if($index === $step+1) aria-current="step" @endif><span class="order-timeline-dot"><x-ui-icon :name="$index <= $step ? 'check' : 'clock'" /></span><div><strong>{{ $label }}</strong><p class="field-hint">{{ $index <= $step ? 'Hoàn thành' : ($index === $step+1 ? 'Đang chờ xử lý' : 'Chưa hoàn thành') }}@if($index === 2 && $step === 2 && $item->unlocked_at) · {{ $item->unlocked_at->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}@endif</p></div></li>@endforeach</ol>
+            @elseif($item->payout_status === 'cancelled')<p class="field-hint">Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.</p>@elseif($item->payout_status === 'clawback')<p class="field-hint">Sàn đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.</p>@endif
             @if(! empty($buyerEvents))
                 <div class="order-event-history" data-order-events>
                     <h4>Lịch sử cập nhật đơn &amp; tiền hoàn</h4>
@@ -122,7 +122,7 @@
                                     </div>
                                     @if($shopeeTransition || $itemTransition || $payoutTransition)
                                         <p class="order-event-meta">
-                                            @if($shopeeTransition)<span>Shopee: {{ $shopeeTransition }}</span>@endif
+                                            @if($shopeeTransition)<span>Sàn: {{ $shopeeTransition }}</span>@endif
                                             @if($itemTransition)<span>Sản phẩm: {{ $itemTransition }}</span>@endif
                                             @if($payoutTransition)<span>Hoàn tiền: {{ $payoutTransition }}</span>@endif
                                         </p>

@@ -14,20 +14,20 @@ class PublishSeededSeoGuides extends Command
     protected $description = 'Preview or publish a curated set of unchanged, verified built-in guides';
 
     private const GUIDE_SLUGS = [
-        'hoan-tien-shopee-la-gi',
-        'cach-mua-hang-shopee-duoc-hoan-tien',
+        'hoan-tien-mua-sam-la-gi',
+        'cach-mua-hang-duoc-hoan-tien',
         'vi-sao-don-hang-khong-duoc-hoan-tien',
-        'bao-lau-nhan-tien-hoan-shopee',
-        'cach-rut-tien-hoan-shopee',
-        'cach-kiem-tra-lich-su-gia-shopee',
+        'bao-lau-nhan-tien-hoan',
+        'cach-rut-tien-hoan',
+        'cach-kiem-tra-lich-su-gia',
         'cach-nhan-biet-giam-gia-ao',
         'phan-biet-tien-hoan-va-voucher',
         'bao-mat-khi-dung-dich-vu-hoan-tien',
-        'voucher-shopee-khong-ap-dung-duoc',
+        'voucher-khong-ap-dung-duoc',
         'cach-tinh-giam-toi-da-voucher',
         'voucher-freeship-va-phi-van-chuyen',
-        'so-sanh-gia-shopee-giua-cac-shop',
-        'lap-ngan-sach-san-sale-shopee',
+        'so-sanh-gia-giua-cac-shop',
+        'lap-ngan-sach-san-sale',
     ];
 
     public function handle(): int

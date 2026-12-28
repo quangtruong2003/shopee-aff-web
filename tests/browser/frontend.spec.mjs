@@ -52,7 +52,7 @@ test('final quality audit captures customer pages and checks document integrity'
     const failures = [];
     const runtimeErrors = [];
     page.on('pageerror', error => runtimeErrors.push(error.message));
-    const paths = ['/', '/san-deal-shopee', '/ma-giam-gia-shopee', '/login', '/register', '/forgot-password', '/orders', '/wallet', '/profile'];
+    const paths = ['/', '/san-deal', '/ma-giam-gia', '/login', '/register', '/forgot-password', '/orders', '/wallet', '/profile'];
     for (const [index, path] of paths.entries()) {
         if (path === '/orders') await signIn(page, testInfo.project.name);
         const response = await page.goto(path);
@@ -266,9 +266,9 @@ test('synchronizes SEO metadata on soft navigation and removes private canonical
     await page.goto('/');
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/');
     await chooseNavigation(page, 'Voucher');
-    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/ma-giam-gia-shopee');
-    await expect(page.locator('head meta[property="og:url"]')).toHaveAttribute('content', 'https://hoantienshopee.online/ma-giam-gia-shopee');
-    await expect(page.locator('head meta[name="description"]')).toHaveAttribute('content', /Tổng hợp mã giảm giá Shopee/);
+    await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/ma-giam-gia');
+    await expect(page.locator('head meta[property="og:url"]')).toHaveAttribute('content', 'https://hoantienshopee.online/ma-giam-gia');
+    await expect(page.locator('head meta[name="description"]')).toHaveAttribute('content', /Tổng hợp mã giảm giá/);
     await page.goBack();
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', 'https://hoantienshopee.online/');
     await page.goto('/login');
@@ -436,20 +436,20 @@ test('switches pages and shows destination skeleton immediately while the server
     await expect(page.locator('[data-account-open] .ui-icon')).toHaveCount(0);
     let release;
     const pending = new Promise((resolve) => { release = resolve; });
-    await page.route('**/san-deal-shopee', async (route) => {
+    await page.route('**/san-deal', async (route) => {
         await pending;
         await route.continue().catch(() => {});
     });
 
-    const started = page.waitForRequest('**/san-deal-shopee');
+    const started = page.waitForRequest('**/san-deal');
     await chooseNavigation(page, 'Săn deal');
     await expect(page.locator('#site-menu')).toBeHidden();
     await started;
-    await expect(page).toHaveURL(/\/san-deal-shopee$/);
+    await expect(page).toHaveURL(/\/san-deal$/);
     await expect(nav().getByRole('link', { name: 'Săn deal', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
     await expect(main.locator('[data-page-skeleton="deals"]')).toBeVisible();
     await expect(main).toHaveAttribute('aria-busy', 'true');
-    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal Shopee hoàn tiền');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Săn deal hoàn tiền');
     await expect(main.getByText('Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.')).toBeVisible();
     await expect(main.locator('.sp-sort-bar:visible')).toContainText('Sắp xếp');
     await expect(main.locator('[data-shell-deals-kind="products"] .sp-card--skel')).toHaveCount(10);
@@ -467,7 +467,7 @@ test('switches pages and shows destination skeleton immediately while the server
     await expect(nav().getByRole('link', { name: 'Ví tiền', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
 
     await page.goBack();
-    await expect(page).toHaveURL(/\/san-deal-shopee$/);
+    await expect(page).toHaveURL(/\/san-deal$/);
     await expect(main.locator('[data-deals-root]')).toBeVisible();
     await page.goBack();
     await expect(main.locator('#convertForm')).toBeVisible();
@@ -482,7 +482,7 @@ test('shows known text and correctly positioned section skeletons on every custo
     await signIn(page, testInfo.project.name);
     const main = page.locator('#main-content');
     const cases = [
-        ['/ma-giam-gia-shopee', 'Voucher', 'vouchers', 'Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.', '.voucher-board', '.voucher-board'],
+        ['/ma-giam-gia', 'Voucher', 'vouchers', 'Tra cứu mã giảm giá, freeship và hoàn xu kèm điều kiện áp dụng trước khi đặt hàng.', '.voucher-board', '.voucher-board'],
         ['/orders', 'Đơn hàng', 'orders', 'Chờ đối soát', '.sp-orders-board', '.sp-orders-board'],
         ['/wallet', 'Ví tiền', 'wallet', 'Số dư khả dụng', '.wallet-workspace', '.wallet-workspace'],
         ['/profile', 'Tài khoản', 'profile', 'Hồ sơ cá nhân', '.profile-workspace', '.profile-workspace'],
@@ -526,7 +526,7 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
         contentType: 'image/png',
         body: 'invalid artwork',
     }));
-    await page.goto('/ma-giam-gia-shopee');
+    await page.goto('/ma-giam-gia');
     const root = page.locator('[data-voucher-root]');
     const cards = root.locator('[data-voucher-id]');
     await expect(cards).toHaveCount(24);
@@ -557,11 +557,11 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     await first.locator('[data-voucher-copy]').click();
     await expect(first.locator('[data-copy-label]')).toHaveText('Đã sao chép');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('BROWSER01');
-    await page.route(/ma-giam-gia-shopee\?page=2$/, route => route.fulfill({ status: 503 }));
+    await page.route(/ma-giam-gia\?page=2$/, route => route.fulfill({ status: 503 }));
     await root.locator('[data-voucher-more]').click();
     await expect(root.locator('.voucher-error')).toContainText('Thử lại');
     await expect(cards).toHaveCount(24);
-    await page.unroute(/ma-giam-gia-shopee\?page=2$/);
+    await page.unroute(/ma-giam-gia\?page=2$/);
     await root.locator('[data-voucher-more]').click();
     await expect(cards).toHaveCount(30);
     const appended = cards.filter({ hasText: 'BROWSER25' });
@@ -601,11 +601,11 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
 });
 
 test('voucher requests ignore stale responses and keep the last valid list on failure', async ({ page }) => {
-    await page.goto('/ma-giam-gia-shopee');
+    await page.goto('/ma-giam-gia');
     const root = page.locator('[data-voucher-root]');
     const cards = root.locator('[data-voucher-id]');
-    const shippingUrl = /ma-giam-gia-shopee\\?.*category=shipping/;
-    const shopUrl = /ma-giam-gia-shopee\\?.*category=shop/;
+    const shippingUrl = /ma-giam-gia\\?.*category=shipping/;
+    const shopUrl = /ma-giam-gia\\?.*category=shop/;
     let release;
     const pending = new Promise(resolve => { release = resolve; });
     await page.route(shippingUrl, async route => { await pending; await route.continue().catch(() => {}); });
@@ -707,7 +707,7 @@ test('converter page skeleton aligns with the utility form and recent links', as
     await chooseNavigation(page, 'Đổi link');
     await started;
     const shell = page.locator('[data-page-skeleton]');
-    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Đổi link Hoàn Tiền Shopee');
+    await expect(shell.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền Mua Sắm');
     const before = await shell.locator('.sp-conv-card').boundingBox();
     const recentBefore = await shell.locator('.member-links').boundingBox();
     release();
@@ -732,12 +732,12 @@ test('keeps the destination selected on navigation failure and supports retry', 
     const nav = navigation(page);
     const main = page.locator('#main-content');
     const fail = (route) => route.fulfill({ status: 503, body: 'Unavailable' });
-    await page.route('**/ma-giam-gia-shopee', fail);
+    await page.route('**/ma-giam-gia', fail);
     await chooseNavigation(page, 'Voucher');
-    await expect(page).toHaveURL(/\/ma-giam-gia-shopee$/);
+    await expect(page).toHaveURL(/\/ma-giam-gia$/);
     await expect(main.getByRole('alert')).toContainText('Chưa tải được trang');
     await expect(nav.getByRole('link', { name: 'Voucher', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
-    await page.unroute('**/ma-giam-gia-shopee', fail);
+    await page.unroute('**/ma-giam-gia', fail);
     await main.getByRole('button', { name: 'Thử lại' }).click();
     await expect(main.locator('.voucher-board')).toBeVisible();
     await expect(main.locator('[data-page-skeleton]')).toHaveCount(0);
@@ -748,7 +748,7 @@ test('keeps the destination selected on navigation failure and supports retry', 
 test('converts a verified Shopee URL and prompts guests before leaving', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đổi link Hoàn Tiền Shopee');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tạo link Hoàn Tiền Mua Sắm');
     await expect(page.getByRole('button', { name: 'Tạo link hoàn tiền' })).toHaveCSS('background-color', 'rgb(209, 61, 34)');
     await expect(page.locator('#errorBox')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
@@ -759,7 +759,7 @@ test('converts a verified Shopee URL and prompts guests before leaving', async (
     expect((await response).ok()).toBeTruthy();
     await expect(page.locator('#resultProductName')).toContainText(/Binh giu nhiet/i);
     await expect(page.locator('#resultMetadataNotice')).toHaveText('Chưa có giá và ảnh của sản phẩm.');
-    const openShopee = page.getByRole('link', { name: 'Mở Shopee', exact: true });
+    const openShopee = page.getByRole('link', { name: 'Mở trang mua hàng', exact: true });
     await expect(openShopee).toHaveAttribute('href', /\/go\/[a-z0-9]{10}$/);
     const shortHref = await openShopee.getAttribute('href');
     const shortRedirect = await page.request.get(shortHref, { maxRedirects: 0 });
@@ -1441,14 +1441,14 @@ test('account settings responsive navigation, dirty forms and protected bank det
 });
 
 test('catalog keeps search and filter controls accessible while browsing a long result list', async ({ page }, testInfo) => {
-    await page.goto('/san-deal-shopee');
+    await page.goto('/san-deal');
     const root = page.locator('[data-deals-root]');
     const cards = Array.from({ length: 50 }, (_, i) => `<article class="sp-card" data-deal-card><div class="sp-card-media"></div><div class="sp-card-body"><h3>Sản phẩm ${i + 1}</h3><p>200.000đ</p></div></article>`).join('');
     const filters = Array.from({ length: 14 }, (_, i) => `<label class="sp-filter-radio"><input type="radio" name="rating_min" value="${i}"> Mức ${i + 1}</label>`).join('');
-    await page.route(/\/san-deal-shopee\?.*partial=1/, route => route.fulfill({
+    await page.route(/\/san-deal\?.*partial=1/, route => route.fulfill({
         contentType: 'text/html; charset=utf-8',
-        body: `<form class="sp-search-bar" action="/san-deal-shopee" role="search"><input class="sp-search-input" name="q" aria-label="Tìm kiếm ưu đãi Shopee"><button class="sp-search-btn">Tìm</button></form>
-            <div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form sp-deals-filter-form" action="/san-deal-shopee"><fieldset>${filters}</fieldset><div class="sp-filter-actions"><button class="btn btn-primary" type="submit">Áp dụng</button></div></form></div></details></aside>
+        body: `<form class="sp-search-bar" action="/san-deal" role="search"><input class="sp-search-input" name="q" aria-label="Tìm kiếm ưu đãi mua sắm"><button class="sp-search-btn">Tìm</button></form>
+            <div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form sp-deals-filter-form" action="/san-deal"><fieldset>${filters}</fieldset><div class="sp-filter-actions"><button class="btn btn-primary" type="submit">Áp dụng</button></div></form></div></details></aside>
             <div class="sp-main"><div class="sp-sort-bar"><label for="sticky-sort">Sắp xếp</label><select id="sticky-sort" class="sp-sort-select"><option>Phổ biến</option></select><button type="button" class="sp-filter-trigger btn btn-secondary" data-deals-filter-open hidden>Bộ lọc</button></div>
             <div class="deals-result-region" data-deals-results><div class="sp-grid">${cards}</div></div></div></div>`,
     }));
@@ -1518,17 +1518,17 @@ test('catalog keeps search and filter controls accessible while browsing a long 
 });
 
 test('product catalog automatically loads subsequent pages near the end and retries failures', async ({ page }) => {
-    await page.goto('/san-deal-shopee');
+    await page.goto('/san-deal');
     const root = page.locator('[data-deals-root]');
     const makeCards = (start, count) => Array.from({ length: count }, (_, i) => `<article class="sp-card" data-deal-card data-deal-key="1:${start+i}"><div class="sp-card-media"></div><div class="sp-card-body"><h3>Sản phẩm ${start+i}</h3></div></article>`).join('');
     let page2Requests = 0;
     let page3Requests = 0;
     let fail = true;
-    await page.route(/\/san-deal-shopee\?.*partial=1/, route => {
+    await page.route(/\/san-deal\?.*partial=1/, route => {
         const p = Number(new URL(route.request().url()).searchParams.get('page') || 1);
         if (p === 2) { page2Requests++; if (fail) return route.fulfill({ status: 503 }); }
         if (p === 3) page3Requests++;
-        const next = p < 3 ? `<a class="btn btn-secondary" data-deals-more data-deals-auto href="/san-deal-shopee?tab=products&amp;page=${p+1}">Xem thêm sản phẩm</a>` : '<span>Đã đến cuối danh sách</span>';
+        const next = p < 3 ? `<a class="btn btn-secondary" data-deals-more data-deals-auto href="/san-deal?tab=products&amp;page=${p+1}">Xem thêm sản phẩm</a>` : '<span>Đã đến cuối danh sách</span>';
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<form class="sp-search-bar"><input class="sp-search-input"><button class="sp-search-btn">Tìm</button></form><div class="sp-storefront"><aside class="sp-sidebar">Bộ lọc</aside><div class="sp-main"><div class="sp-sort-bar">Sắp xếp</div><div class="deals-result-region" data-deals-results><div class="sp-grid">${makeCards(p === 1 ? 1 : p === 2 ? 50 : 99, 50)}</div><nav class="deals-pagination" data-ajax-pagination>${next}</nav></div></div></div>` });
     });
     await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
@@ -1616,7 +1616,7 @@ test('page entrance shows instant 0ms skeleton on click, holds >=180ms with 150m
     }
 
     // 2. Slow (>250ms) navigation: displays destination skeleton immediately at 0ms and swaps cleanly on response.
-    const slowUrl = new URL('/san-deal-shopee', page.url()).href;
+    const slowUrl = new URL('/san-deal', page.url()).href;
     let releaseSlow;
     const slowGate = new Promise((resolve) => { releaseSlow = resolve; });
     const slowHandler = async (route) => {
@@ -1645,7 +1645,7 @@ test('page entrance shows instant 0ms skeleton on click, holds >=180ms with 150m
             window.__reducedAnimations = Math.max(window.__reducedAnimations, main.getAnimations().length);
         });
         window.__reducedObserver.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
-        document.querySelector('.desktop-nav a[href*="ma-giam-gia-shopee"], #site-menu a[href*="ma-giam-gia-shopee"]').click();
+        document.querySelector('.desktop-nav a[href*="ma-giam-gia"], #site-menu a[href*="ma-giam-gia"]').click();
         return {
             busy: main.getAttribute('aria-busy'),
             variant: main.querySelector('[data-page-skeleton]')?.dataset.pageSkeleton ?? null,
@@ -1662,7 +1662,7 @@ test('page entrance shows instant 0ms skeleton on click, holds >=180ms with 150m
 });
 
 test('deal preview, load more and restoration preserve product state', async ({ page }) => {
-    await page.goto('/san-deal-shopee');
+    await page.goto('/san-deal');
     const root = page.locator('[data-deals-root]');
     const card = (id) => '<article class="sp-card" data-deal-card data-deal-key="123:' + id + '"><button type="button" data-deal-preview data-item-id="' + id + '" data-name="Sản phẩm ' + id + '" data-price="200000" data-cashback="21000" data-cashback-rate="10.5" data-image="" data-go="">Sản phẩm ' + id + '</button></article>';
     let fail = true;
@@ -1671,12 +1671,12 @@ test('deal preview, load more and restoration preserve product state', async ({ 
         historyRequests++;
         return route.fulfill({ json: { ok: true, price: { chart: { labels: ['2026-12-01','2026-12-10'], price: [210000,200000] } } } });
     });
-    await page.route(/\/san-deal-shopee\?.*partial=1/, (route) => {
+    await page.route(/\/san-deal\?.*partial=1/, (route) => {
         const next = new URL(route.request().url()).searchParams.get('page') === '2';
         if (next && fail) return route.fulfill({ status: 503 });
         const items = (next ? [123457,123458] : [123456,123457]).map(card).join('');
-        const pager = next ? '<span>Đã đến cuối danh sách</span>' : '<a data-deals-more href="/san-deal-shopee?tab=products&amp;page=2">Xem thêm sản phẩm</a>';
-        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form" action="/san-deal-shopee"><input type="hidden" name="tab" value="products"><label>Giá tối thiểu<input name="price_min" type="number"></label><button type="submit">Áp dụng</button></form></div></details></aside><div class="sp-main"><div class="sp-sort-bar"><button data-deals-filter-open hidden>Bộ lọc</button></div><div data-deals-results><div class="sp-grid">' + items + '</div><nav data-ajax-pagination>' + pager + '</nav></div></div></div>' });
+        const pager = next ? '<span>Đã đến cuối danh sách</span>' : '<a data-deals-more href="/san-deal?tab=products&amp;page=2">Xem thêm sản phẩm</a>';
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<div class="sp-storefront"><aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary>Bộ lọc</summary><div data-deals-filter-home><form class="sp-price-form" action="/san-deal"><input type="hidden" name="tab" value="products"><label>Giá tối thiểu<input name="price_min" type="number"></label><button type="submit">Áp dụng</button></form></div></details></aside><div class="sp-main"><div class="sp-sort-bar"><button data-deals-filter-open hidden>Bộ lọc</button></div><div data-deals-results><div class="sp-grid">' + items + '</div><nav data-ajax-pagination>' + pager + '</nav></div></div></div>' });
     });
     await root.locator('[data-ajax-tabs] a[data-deals-tab="products"]').click();
     const cards = root.locator('[data-deal-card]');
@@ -1723,7 +1723,7 @@ test('deal preview, load more and restoration preserve product state', async ({ 
 });
 
 test('renders rich AddLiveTag badges, breakdown, interactive price history chart, and Deals page without overflow', async ({ page, isMobile }) => {
-    await page.goto('/san-deal-shopee');
+    await page.goto('/san-deal');
     if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/Săn deal/i);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
@@ -1757,7 +1757,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
             </a>
             <div class="sp-card-foot">
                 <a href="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" target="_blank" rel="noopener noreferrer nofollow" class="sp-open-btn" data-deal-go>
-                    <span data-deal-go-label>Mở Shopee</span>
+                    <span data-deal-go-label>Mở trang mua hàng</span>
                 </a>
                 <button type="button" class="sp-copy-btn" data-deal-copy-go="/deals/go?shop_id=1806348695&amp;item_id=${45364504020 + idx}" aria-label="Sao chép link hoàn tiền">C</button>
             </div>
@@ -1765,11 +1765,11 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
 
     let releaseDeals;
     const pendingDeals = new Promise((resolve) => { releaseDeals = resolve; });
-    await page.route(/\/san-deal-shopee\?.*tab=campaigns.*partial=1/, async (route) => {
+    await page.route(/\/san-deal\?.*tab=campaigns.*partial=1/, async (route) => {
         if (new URL(route.request().url()).searchParams.has('shell')) {
             return route.fulfill({
                 contentType: 'text/html; charset=utf-8',
-                body: `<form class="sp-search-bar"><input class="sp-search-input" aria-label="Tìm kiếm ưu đãi Shopee"><button class="sp-search-btn">Tìm</button></form>
+                body: `<form class="sp-search-bar"><input class="sp-search-input" aria-label="Tìm kiếm ưu đãi mua sắm"><button class="sp-search-btn">Tìm</button></form>
                     <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><span>Phổ Biến</span></div>
                     <div class="deals-result-region" data-deals-results><div data-deals-pending data-skeleton-variant="campaigns"><div class="sp-campaign-grid"><div class="sp-ticket"><div class="shimmer" style="height:100px"></div></div></div></div></div>`,
             });
@@ -1781,7 +1781,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
                 <div class="sp-storefront">
                     <aside class="sp-sidebar"><div class="sp-side-block"><h2 class="sp-side-heading">BỘ LỌC TÌM KIẾM</h2></div></aside>
                     <div class="sp-main">
-                        <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><div class="sp-sort-buttons"><a href="/san-deal-shopee" class="sp-sort-btn" data-active="true">Phổ Biến</a><a href="/san-deal-shopee?sort=2" class="sp-sort-btn">Hoa Hồng Cao</a></div></div>
+                        <div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp theo</span><div class="sp-sort-buttons"><a href="/san-deal" class="sp-sort-btn" data-active="true">Phổ Biến</a><a href="/san-deal?sort=2" class="sp-sort-btn">Hoa Hồng Cao</a></div></div>
                         <div class="sp-grid">${sampleCards}</div>
                     </div>
                 </div>`,
@@ -1796,7 +1796,7 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.locator('[data-ajax-content] .sp-search-input')).toBeEnabled();
     releaseDeals();
     await expect(page.locator('[data-ajax-content] .sp-card[data-deal-card]')).toHaveCount(5);
-    await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở Shopee');
+    await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở trang mua hàng');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1280) {
         const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
@@ -1982,13 +1982,13 @@ test('customer navigation audit follows actual links and captures stable destina
     }
     await page.goto('/');
     await verify('/', '#convertForm');
-    for (const [label,path,selector] of [['Săn deal','/san-deal-shopee','[data-deals-root]'],['Voucher','/ma-giam-gia-shopee','[data-voucher-root]']]) {
+    for (const [label,path,selector] of [['Săn deal','/san-deal','[data-deals-root]'],['Voucher','/ma-giam-gia','[data-voucher-root]']]) {
         await chooseNavigation(page,label);
         await verify(path,selector);
     }
     for (const [label,path,selector] of [
         ['Hướng dẫn sử dụng','/huong-dan','main h1'],
-        ['Lịch sử giá','/lich-su-gia-shopee','main h1'],
+        ['Lịch sử giá','/lich-su-gia-san-pham','main h1'],
         ['Giới thiệu','/gioi-thieu','main h1'],
         ['Điều kiện hoàn tiền','/chinh-sach-hoan-tien','main h1'],
         ['Liên hệ hỗ trợ','/lien-he','main h1'],

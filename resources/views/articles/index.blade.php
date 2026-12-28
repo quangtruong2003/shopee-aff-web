@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', ($category->name ?? null) ? 'Hướng dẫn '.$category->name.' | Hoàn Tiền Shopee' : 'Hướng dẫn mua sắm và hoàn tiền Shopee')
+@section('title', ($category->name ?? null) ? 'Hướng dẫn '.$category->name.' | Hoàn Tiền Mua Sắm' : 'Hướng dẫn mua sắm và hoàn tiền mua sắm')
 @section('description', ($category->description ?? null) ?: 'Tìm hiểu cách mua sắm, kiểm tra ưu đãi và theo dõi tiền hoàn.')
 @section('content')
 @php
@@ -12,18 +12,18 @@
         : [];
     $isAllActive = request()->routeIs('articles.index');
 @endphp
-<x-document-layout :title="($category->name ?? null) ?: 'Hướng dẫn hoàn tiền Shopee'" :sections="$sections" :breadcrumbs="$breadcrumbs">
+<x-document-layout :title="($category->name ?? null) ?: 'Hướng dẫn hoàn tiền mua sắm'" :sections="$sections" :breadcrumbs="$breadcrumbs">
     <x-slot:description>{{ ($category->description ?? null) ?: 'Tìm hiểu cách mua sắm, kiểm tra ưu đãi và theo dõi tiền hoàn.' }}</x-slot:description>
     <section id="quick-start" class="legal-panel space-y-4 bg-[var(--muted)]">
         <div class="space-y-3">
             <h2 class="section-title">{{ $sections['quick-start'] }}</h2>
-            <p class="legal-paragraph">Đăng nhập, dán liên kết sản phẩm Shopee vào công cụ tạo link và mở link vừa tạo. Đơn hàng đủ điều kiện sẽ được ghi nhận sau khi hệ thống nhận dữ liệu đối soát.</p>
-            <p class="legal-paragraph">Tiền hoàn không phải là khoản giảm trực tiếp khi thanh toán. Mã giảm giá và điều kiện áp dụng cần được xác nhận trên Shopee.</p>
+            <p class="legal-paragraph">Đăng nhập, dán liên kết sản phẩm vào công cụ tạo link và mở link vừa tạo. Đơn hàng đủ điều kiện sẽ được ghi nhận sau khi hệ thống nhận dữ liệu đối soát.</p>
+            <p class="legal-paragraph">Tiền hoàn không phải là khoản giảm trực tiếp khi thanh toán. Mã giảm giá và điều kiện áp dụng cần được xác nhận trên sàn đối tác.</p>
         </div>
         <div class="flex flex-wrap gap-2">
             <a class="btn btn-primary" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
             <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tra cứu voucher</a>
-            <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal Shopee</a>
+            <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal</a>
         </div>
     </section>
     <nav class="flex flex-wrap gap-2" aria-label="Chủ đề hướng dẫn">

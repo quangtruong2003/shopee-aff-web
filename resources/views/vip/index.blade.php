@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Gói thành viên VIP | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Gói thành viên VIP | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('description', 'So sánh các gói thành viên VIP với bảng minh họa số tiền hoàn thực tế và điều kiện áp dụng minh bạch.')
 
 @section('content')
@@ -35,7 +35,7 @@
             <div>
                 <h1 class="page-title">Gói thành viên VIP</h1>
                 <p class="page-description mt-2">
-                    Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn Shopee đặt trong thời gian gói còn hạn. Tài khoản miễn phí vẫn đổi link và rút tiền bình thường.{{ $paymentSummaryText }}
+                    Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn mua sắm đặt trong thời gian gói còn hạn. Tài khoản miễn phí vẫn đổi link và rút tiền bình thường.{{ $paymentSummaryText }}
                 </p>
             </div>
             @auth
@@ -325,7 +325,7 @@
                 </details>
                 <details class="faq-item">
                     <summary>Đơn đặt trong thời gian VIP nhưng mở khóa sau khi hết hạn có được tính thưởng không? <x-ui-icon name="chevron" class="faq-chevron" /></summary>
-                    <p>Có. Hệ thống kiểm tra trạng thái gói VIP theo thời điểm bạn đặt đơn hàng trên Shopee, nên đơn đặt lúc gói đang hoạt động vẫn được cộng thưởng khi Shopee hoàn tất đối soát.</p>
+                    <p>Có. Hệ thống kiểm tra trạng thái gói VIP theo thời điểm bạn đặt đơn hàng trên sàn đối tác, nên đơn đặt lúc gói đang hoạt động vẫn được cộng thưởng khi sàn hoàn tất đối soát.</p>
                 </details>
                 @if($vietQrActive)
                     <details class="faq-item">

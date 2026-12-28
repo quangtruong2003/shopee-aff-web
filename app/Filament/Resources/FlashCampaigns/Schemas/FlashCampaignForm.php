@@ -57,12 +57,12 @@ class FlashCampaignForm
 
                         TextInput::make('target_category')
                             ->label('Ngành hàng mục tiêu (tùy chọn)')
-                            ->placeholder('Để trống để áp dụng toàn sàn Shopee')
+                            ->placeholder('Để trống để áp dụng toàn sàn')
                             ->maxLength(80),
 
                         TextInput::make('cta_url')
                             ->label('Đường dẫn nút hành động (CTA URL)')
-                            ->placeholder('/san-deal-shopee')
+                            ->placeholder('/san-deal')
                             ->maxLength(255)
                             ->columnSpanFull(),
                     ]),

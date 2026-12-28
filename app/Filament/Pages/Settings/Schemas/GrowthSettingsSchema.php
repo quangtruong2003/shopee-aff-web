@@ -27,7 +27,7 @@ class GrowthSettingsSchema
                 ->schema([
                     TextInput::make('seo_origin')
                         ->label('Tên miền gốc công khai (Canonical Origin)')
-                        ->placeholder('https://hoantienshopee.online')
+                        ->placeholder('https://hoantienshopee.online') // vẫn dùng domain hiện tại theo quyết định giữ domain
                         ->url()
                         ->maxLength(255)
                         ->helperText('Dùng để tạo URL chuẩn trong sitemap.xml, canonical và thẻ chia sẻ. Không thêm dấu / ở cuối.')

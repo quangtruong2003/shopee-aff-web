@@ -353,9 +353,9 @@ class CashbackOrder extends Model
     public function syncSourceLabel(): ?string
     {
         return match ($this->sync_source) {
-            CashbackOrderEvent::SOURCE_LG_WORKER => 'LG Shopee Worker',
+            CashbackOrderEvent::SOURCE_LG_WORKER => 'LG Worker',
             CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'AddLiveTag API',
-            CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
+            CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Open API',
             CashbackOrderEvent::SOURCE_CSV => 'File CSV',
             CashbackOrderEvent::SOURCE_XLSX => 'File XLSX',
             default => filled($this->sync_source) ? (string) $this->sync_source : null,

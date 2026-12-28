@@ -20,7 +20,7 @@
                                             <div class="sp-card-meta"><div class="shimmer-soft" style="height: 11px; width: 76px; max-width:100%;"></div></div>
                                         </div>
                                         <div class="sp-card-foot sp-skel-card-foot">
-                                            <button type="button" class="sp-open-btn" disabled>Mở Shopee <x-ui-icon name="external" /></button>
+                                            <button type="button" class="sp-open-btn" disabled>Mở trang mua hàng <x-ui-icon name="external" /></button>
                                             <button type="button" class="sp-copy-btn" disabled><x-ui-icon name="copy" /></button>
                                         </div>
                                     </div>
@@ -50,7 +50,7 @@
                                     <div class="sp-ticket-foot">
                                         <div class="shimmer-soft" style="height: 12px; width: 66px;"></div>
                                         <div class="sp-ticket-actions">
-                                            <button type="button" class="sp-ticket-open" disabled>Mở Shopee <x-ui-icon name="external" /></button>
+                                            <button type="button" class="sp-ticket-open" disabled>Mở trang mua hàng <x-ui-icon name="external" /></button>
                                             <button type="button" class="sp-ticket-copy" disabled><x-ui-icon name="copy" /></button>
                                         </div>
                                     </div>
@@ -74,7 +74,7 @@
                                 </div>
                                 <div class="sp-shop-foot">
                                     <button type="button" class="sp-open-btn sp-open-btn--solid" disabled>Xem sản phẩm shop <x-ui-icon name="arrow" /></button>
-                                    <button type="button" class="sp-open-btn sp-open-btn--standalone" disabled>Mở Shopee <x-ui-icon name="external" /></button>
+                                    <button type="button" class="sp-open-btn sp-open-btn--standalone" disabled>Mở trang mua hàng <x-ui-icon name="external" /></button>
                                 </div>
                             </div>
                         @endfor

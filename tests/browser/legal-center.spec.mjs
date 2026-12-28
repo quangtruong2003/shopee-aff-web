@@ -66,7 +66,7 @@ test('public and legal page shells appear while network is deliberately blocked'
         ['/gioi-thieu','Giới thiệu','about','1. Nền tảng hoạt động như thế nào?',documentGrid],
         ['/lien-he','Liên hệ hỗ trợ','contact','1. Thông tin liên hệ',documentGrid],
         ['/huong-dan','Hướng dẫn sử dụng','guides','1. Bắt đầu mua sắm',documentGrid],
-        ['/lich-su-gia-shopee','Lịch sử giá','price-index','Lịch sử giá Shopee','main > section'],
+        ['/lich-su-gia-san-pham','Lịch sử giá','price-index','Lịch sử giá sản phẩm','main > section'],
     ];
     for (const [path,label,type,known,actual] of cases) {
         const url = new URL(path,page.url()).href;
@@ -101,8 +101,8 @@ test('detail routes and cross-page anchors use the destination shell without a h
         ['/dieu-khoan-su-dung','/phap-ly/terms/1.0','legal-terms','.legal-document'],
         ['/huong-dan','/huong-dan/danh-muc/browser-topic','guide-category','main h1'],
         ['/huong-dan/danh-muc/browser-topic','/huong-dan/browser-guide','guide-article','.article-copy'],
-        ['/lich-su-gia-shopee','/lich-su-gia-shopee/browser-product-45364504028','price-detail','main figure'],
-        ['/ma-giam-gia-shopee','/ma-giam-gia-shopee/freeship','voucher-category','[data-voucher-root]'],
+        ['/lich-su-gia-san-pham','/lich-su-gia-san-pham/browser-product-45364504028','price-detail','main figure'],
+        ['/ma-giam-gia','/ma-giam-gia/freeship','voucher-category','[data-voucher-root]'],
         ['/lien-he','/gioi-thieu#nguoi-phu-trach','about','#nguoi-phu-trach'],
     ];
     for (const [from,to,type,actual] of cases) {

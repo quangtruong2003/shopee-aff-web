@@ -249,7 +249,7 @@ async function enableMonetizationAndSeedViaAdmin(page, origin) {
         {
             name: 'VIP Tháng',
             slug: 'vip-thang',
-            tagline: 'Khởi đầu linh hoạt cho người mua sắm Shopee thường xuyên',
+            tagline: 'Khởi đầu linh hoạt cho người mua sắm online thường xuyên',
             badge: 'Trải nghiệm',
             days: '30',
             price: '49000',
@@ -275,7 +275,7 @@ async function enableMonetizationAndSeedViaAdmin(page, origin) {
         {
             name: 'VIP Năm',
             slug: 'vip-nam',
-            tagline: 'Mức thưởng cao nhất cả năm cho người mua sắm Shopee thường xuyên',
+            tagline: 'Mức thưởng cao nhất cả năm cho người mua sắm online thường xuyên',
             badge: 'Tiết kiệm nhất',
             days: '365',
             price: '299000',
@@ -339,7 +339,7 @@ async function enableMonetizationAndSeedViaAdmin(page, origin) {
         {
             title: 'Đơn hàng hoàn tiền đầu tiên',
             key: 'first-unlocked-order',
-            description: 'Hoàn thành đơn hàng Shopee đầu tiên được cộng ví để nhận thưởng 3.000đ.',
+            description: 'Hoàn thành đơn hàng mua sắm đầu tiên được cộng ví để nhận thưởng 3.000đ.',
             type: 'first_unlocked_order',
             rewardType: 'wallet_bonus',
             rewardValue: '3000',
@@ -389,7 +389,7 @@ function formatDatetimeLocal(date) {
 }
 
 test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, desktop & mobile)', () => {
-    test('default OFF state: clean nav, 3-pillar trust strip, full-flow /san-deal-shopee (CLS < 0.05), slim cookie bar, pure /wallet, and 404 on disabled routes', async ({ page }, testInfo) => {
+    test('default OFF state: clean nav, 3-pillar trust strip, full-flow /san-deal (CLS < 0.05), slim cookie bar, pure /wallet, and 404 on disabled routes', async ({ page }, testInfo) => {
         test.skip(testInfo.project.name === 'tablet', 'Covered by desktop 1440x960 and mobile 390x844/320px');
         test.setTimeout(90_000);
 
@@ -419,7 +419,7 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         await expect(page.locator('.sp-trust-strip .sp-trust-item')).toHaveCount(3);
         await expect(page.locator('.sp-trust-strip')).toContainText('Miễn phí 100%, không thu phí ẩn');
         await expect(page.locator('.sp-trust-strip')).toContainText('Rút về ngân hàng 0đ phí');
-        await expect(page.locator('.sp-trust-strip')).toContainText('Giữ nguyên giá & voucher Shopee');
+        await expect(page.locator('.sp-trust-strip')).toContainText('Giữ nguyên giá & voucher mua sắm');
         await expect(page.locator('.growth-flash-banner')).toHaveCount(0);
 
         await captureShot(page, testInfo, isMobile ? 'mobile-home.png' : 'desktop-home.png');
@@ -446,7 +446,7 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         expect(Math.min(...consentBtnHeights)).toBeGreaterThanOrEqual(44);
         await page.unroute(consentRoutePattern);
 
-        // 2. /san-deal-shopee: full-flow layout with NO 598px nested clipping and CLS < 0.05
+        // 2. /san-deal: full-flow layout with NO 598px nested clipping and CLS < 0.05
         await page.addInitScript(() => {
             window.__qaCls = 0;
             if (typeof window.PerformanceObserver === 'function') {
@@ -459,11 +459,11 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
                 }).observe({ type: 'layout-shift', buffered: true });
             }
         });
-        const dealsResp = await page.goto('/san-deal-shopee');
+        const dealsResp = await page.goto('/san-deal');
         expect(dealsResp.status()).toBe(200);
-        await auditCustomerPage(page, `${testInfo.project.name} /san-deal-shopee`, { check320: isMobile });
+        await auditCustomerPage(page, `${testInfo.project.name} /san-deal`, { check320: isMobile });
         const dealsCls = await page.evaluate(() => window.__qaCls ?? 0);
-        expect(dealsCls, `${testInfo.project.name} /san-deal-shopee CLS`).toBeLessThan(0.05);
+        expect(dealsCls, `${testInfo.project.name} /san-deal CLS`).toBeLessThan(0.05);
 
         // Verify populated full-flow product catalog: NO 598px nested scroll clipping, natural grid expansion, CLS < 0.05
         const sampleProducts = [
@@ -498,11 +498,11 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
                 </div>
             </article>`;
         }).join('');
-        const dealsPartialPattern = /\/san-deal-shopee\?.*partial=1/;
+        const dealsPartialPattern = /\/san-deal\?.*partial=1/;
         await page.route(dealsPartialPattern, (route) => route.fulfill({
             contentType: 'text/html; charset=utf-8',
-            body: `<form class="sp-search-bar" action="/san-deal-shopee" role="search">
-                    <div class="sp-search-field"><input type="search" class="sp-search-input" name="q" placeholder="Tìm deal Shopee..." aria-label="Tìm kiếm ưu đãi Shopee"></div>
+            body: `<form class="sp-search-bar" action="/san-deal" role="search">
+                    <div class="sp-search-field"><input type="search" class="sp-search-input" name="q" placeholder="Tìm deal..." aria-label="Tìm kiếm ưu đãi mua sắm"></div>
                     <button class="sp-search-btn" type="submit"><span>Tìm</span></button>
                 </form>
                 <div class="sp-storefront">
@@ -510,10 +510,10 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
                         <details class="sp-filter-disclosure" open>
                             <summary>Bộ lọc</summary>
                             <div data-deals-filter-home>
-                                <form class="sp-price-form sp-deals-filter-form" action="/san-deal-shopee">
+                                <form class="sp-price-form sp-deals-filter-form" action="/san-deal">
                                     <div class="sp-filter-group"><label class="sp-filter-title" for="qa-deal-cat">Danh mục</label><select id="qa-deal-cat" class="field-input"><option>Tất cả danh mục</option><option>Điện tử &amp; Phụ kiện</option><option>Nhà cửa &amp; Đời sống</option></select></div>
                                     <fieldset class="sp-filter-group"><legend class="sp-filter-title">Đánh giá</legend><label class="sp-filter-radio"><input type="radio" name="rating_min" checked> Tất cả</label><label class="sp-filter-radio"><input type="radio" name="rating_min" value="4.8"> Từ 4.8 ★</label></fieldset>
-                                    <div class="sp-filter-actions"><a href="/san-deal-shopee" class="btn btn-secondary">Đặt lại</a><button class="btn btn-primary" type="submit">Áp dụng</button></div>
+                                    <div class="sp-filter-actions"><a href="/san-deal" class="btn btn-secondary">Đặt lại</a><button class="btn btn-primary" type="submit">Áp dụng</button></div>
                                 </form>
                             </div>
                         </details>
@@ -526,7 +526,7 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         }));
         await page.locator('[data-deals-root] [data-ajax-tabs] a[data-deals-tab="products"]').click();
         await expect(page.locator('[data-deal-card]')).toHaveCount(10);
-        await auditCustomerPage(page, `${testInfo.project.name} /san-deal-shopee (populated grid)`, { check320: isMobile });
+        await auditCustomerPage(page, `${testInfo.project.name} /san-deal (populated grid)`, { check320: isMobile });
         const dealsLayout = await page.evaluate(() => {
             const region = document.querySelector('[data-deals-results]');
             const style = region ? window.getComputedStyle(region) : null;
@@ -542,7 +542,7 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         await captureShot(page, testInfo, isMobile ? 'mobile-deals.png' : 'desktop-deals.png');
         await page.unroute(dealsPartialPattern);
 
-        // 3. /ma-giam-gia-shopee clean rendering (stub fixture example.test artwork so CI never hits external DNS)
+        // 3. /ma-giam-gia clean rendering (stub fixture example.test artwork so CI never hits external DNS)
         const voucherArtworkPattern = 'https://example.test/voucher-artwork-*.png';
         const transparentPng = Buffer.from(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -552,9 +552,9 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             contentType: 'image/png',
             body: transparentPng,
         }));
-        const vouchersResp = await page.goto('/ma-giam-gia-shopee');
+        const vouchersResp = await page.goto('/ma-giam-gia');
         expect(vouchersResp.status()).toBe(200);
-        await auditCustomerPage(page, `${testInfo.project.name} /ma-giam-gia-shopee`, { check320: isMobile });
+        await auditCustomerPage(page, `${testInfo.project.name} /ma-giam-gia`, { check320: isMobile });
         if (!isMobile) {
             await captureShot(page, testInfo, 'desktop-vouchers.png');
         }
@@ -847,7 +847,7 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             await expect(page.locator('.growth-wallet-strip')).toHaveCount(0);
             await expect(page.locator('#viral-share-card-dialog')).toHaveCount(0);
 
-            // 9. Active Flash Campaign renders quiet strip on /san-deal-shopee ONLY (never on /)
+            // 9. Active Flash Campaign renders quiet strip on /san-deal ONLY (never on /)
             await adminPage.goto(adminUrl('/flash-campaigns/create'));
             const slugSuffix = `${testInfo.project.name}-${Date.now().toString().slice(-5)}`;
             const now = new Date();
@@ -857,9 +857,9 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             const flashForm = adminPage.locator('main');
             await flashForm.getByRole('textbox', { name: 'Tiêu đề chiến dịch', exact: true }).fill('Giờ Vàng Flash QA +5%');
             await flashForm.getByRole('textbox', { name: 'Mã định danh (slug)', exact: true }).fill(`flash-qa-${slugSuffix}`);
-            await flashForm.getByRole('textbox', { name: 'Mô tả ngắn hiển thị dưới tiêu đề', exact: true }).fill('Áp dụng cho mọi đơn Shopee đặt trong khung giờ vàng.');
+            await flashForm.getByRole('textbox', { name: 'Mô tả ngắn hiển thị dưới tiêu đề', exact: true }).fill('Áp dụng cho mọi đơn mua sắm đặt trong khung giờ vàng.');
             await flashForm.getByRole('textbox', { name: 'Nhãn nổi bật', exact: true }).fill('GIỜ VÀNG');
-            await flashForm.getByRole('textbox', { name: 'Đường dẫn nút hành động (CTA URL)', exact: true }).fill('/san-deal-shopee');
+            await flashForm.getByRole('textbox', { name: 'Đường dẫn nút hành động (CTA URL)', exact: true }).fill('/san-deal');
             await flashForm.getByRole('spinbutton', { name: 'Tăng tỷ lệ hoàn tiền', exact: true }).fill('5');
             await flashForm.getByRole('spinbutton', { name: 'Giới hạn số suất áp dụng', exact: true }).fill('50');
             await flashForm.locator('[id="form.starts_at"]').fill(formatDatetimeLocal(starts));
@@ -872,8 +872,8 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             await page.goto('/');
             await expect(page.locator('.growth-flash-banner')).toHaveCount(0);
 
-            // `/san-deal-shopee` renders quiet bordered Stone flash strip (no FOMO countdown spam)
-            await page.goto('/san-deal-shopee');
+            // `/san-deal` renders quiet bordered Stone flash strip (no FOMO countdown spam)
+            await page.goto('/san-deal');
             const banner = page.locator('.growth-flash-banner');
             await expect(banner).toBeVisible();
             await expect(banner).toContainText('+5% thưởng thêm');

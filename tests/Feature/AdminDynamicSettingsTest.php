@@ -174,7 +174,7 @@ class AdminDynamicSettingsTest extends TestCase
         $setting->applySectionPayload('storefront', [
             'announcement_enabled' => true,
             'announcement_text' => 'Siêu sale 12.12 hoàn thêm 2%',
-            'announcement_url' => '/san-deal-shopee',
+            'announcement_url' => '/san-deal',
             'home_hero_title' => 'Tạo link ShopeeGold ngay',
             'home_hero_subtitle' => 'Dán link nhận hoàn tiền tức thì.',
             'footer_description' => 'Mô tả chân trang tùy chỉnh ShopeeGold.',
@@ -186,7 +186,7 @@ class AdminDynamicSettingsTest extends TestCase
             ->assertSee('Tạo link ShopeeGold ngay')
             ->assertSee('Dán link nhận hoàn tiền tức thì.')
             ->assertSee('Siêu sale 12.12 hoàn thêm 2%')
-            ->assertSee('href="/san-deal-shopee"', false)
+            ->assertSee('href="/san-deal"', false)
             ->assertSee('Mô tả chân trang tùy chỉnh ShopeeGold.')
             ->assertSee('Tuyên bố miễn trừ tùy chỉnh ShopeeGold.')
             ->assertSee('--primary:#12ab34', false)
@@ -452,7 +452,7 @@ class AdminDynamicSettingsTest extends TestCase
         // OpenRouterSeo uses custom max_tokens & system prompt with {brand} substitution.
         $this->actingAs(User::factory()->create(['is_admin' => true]));
         ArticleCategory::query()->create(['slug' => 'lich-su-gia', 'name' => 'Lịch sử giá']);
-        $body = "## Hướng dẫn\n\n".str_repeat('Nội dung hướng dẫn kiểm tra giá Shopee minh bạch. ', 20);
+        $body = "## Hướng dẫn\n\n".str_repeat('Nội dung hướng dẫn kiểm tra giá sản phẩm minh bạch. ', 20);
         Http::preventStrayRequests();
         Http::fake(['https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => json_encode([
             'title' => 'Bài viết AI kiểm thử',
@@ -462,7 +462,7 @@ class AdminDynamicSettingsTest extends TestCase
             'seo_description' => 'Mô tả SEO AI.',
         ], JSON_THROW_ON_ERROR)]]]])]);
 
-        app(OpenRouterSeo::class)->generate('check giá Shopee');
+        app(OpenRouterSeo::class)->generate('check giá sản phẩm');
         Http::assertSent(static fn ($req): bool => $req['max_tokens'] === 2200
             && ($req['messages'][0]['content'] ?? '') === 'Custom system prompt cho BrandAI.');
 

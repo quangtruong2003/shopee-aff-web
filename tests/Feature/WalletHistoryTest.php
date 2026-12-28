@@ -285,7 +285,7 @@ class WalletHistoryTest extends TestCase
             ->assertSee('Đơn đã hủy hoặc không đủ điều kiện hoàn tiền.');
         $this->get(route('wallet.transaction', $recordedClawback->id))
             ->assertOk()
-            ->assertSee('Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.');
+            ->assertSee('Sàn đối tác đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.');
     }
 
     public function test_transaction_detail_does_not_render_unclassified_internal_notes(): void

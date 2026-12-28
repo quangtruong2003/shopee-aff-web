@@ -66,7 +66,7 @@ class LinkConverterController extends Controller
             'sub_ids' => ['nullable', 'array', 'max:5'],
             'sub_ids.*' => ['nullable', 'string', 'max:50'],
         ], [
-            'input.required' => 'Vui lòng dán link sản phẩm Shopee.',
+            'input.required' => 'Vui lòng dán link sản phẩm.',
             'input.max' => 'Nội dung dán quá dài (tối đa 2048 ký tự).',
         ]);
 
@@ -206,7 +206,7 @@ class LinkConverterController extends Controller
             'input' => ['required', 'string', 'max:2048'],
             'affiliate_id' => ['nullable', 'string', 'max:32'],
         ], [
-            'input.required' => 'Vui lòng dán link sản phẩm Shopee.',
+            'input.required' => 'Vui lòng dán link sản phẩm.',
             'input.max' => 'Nội dung dán quá dài (tối đa 2048 ký tự).',
         ]);
 

@@ -149,6 +149,6 @@ class GmailSmtp
             return $host;
         }
 
-        return trim((string) config('app.name', 'Shopee Cashback')) ?: 'Shopee Cashback';
+        return trim((string) config('seo.site_name', 'Hoàn Tiền Mua Sắm')) ?: 'Hoàn Tiền Mua Sắm';
     }
 }

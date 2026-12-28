@@ -31,7 +31,7 @@
             <section class="sp-conv-card"><div class="converter-surface">
                 <div class="commerce-form sp-conv-form"><div class="sp-input-block">
                     <span class="sr-only">Link sản phẩm</span>
-                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link sản phẩm Shopee..."><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
+                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán sản phẩm hoặc link sản phẩm..."><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                 </div>@if($authUser?->is_admin || ! $shellAffiliateLocked)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
                 @guest<p class="converter-account-note"><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</p>@endguest</div>
             </div></section>
@@ -42,14 +42,14 @@
                 @include('partials.converter-guide-sections', ['converterSettings' => $setting])
             @endauth
         </div>
-        @foreach(['check-price' => ['Check giá Shopee', 'Dán link sản phẩm để tra cứu giá ghi nhận mới nhất trước khi mua.', 'Check giá'], 'check-cashback' => ['Check hoàn tiền Shopee', 'Dán link sản phẩm để xem số tiền hoàn dự kiến trước khi mua.', 'Check hoàn tiền']] as $lookupKind => [$lookupTitle, $lookupSub, $lookupBtn])
+        @foreach(['check-price' => ['Check giá sản phẩm', 'Dán link sản phẩm để tra cứu giá ghi nhận mới nhất trước khi mua.', 'Check giá'], 'check-cashback' => ['Check hoàn tiền mua sắm', 'Dán link sản phẩm để xem số tiền hoàn dự kiến trước khi mua.', 'Check hoàn tiền']] as $lookupKind => [$lookupTitle, $lookupSub, $lookupBtn])
             <div data-page-variant="{{ $lookupKind }}" class="sp-converter-page">
                 <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">{{ $lookupTitle }}</span></li></ol></nav>
                 <header class="sp-conv-hero"><div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $lookupTitle }}</p><p class="sp-conv-subtitle">{{ $lookupSub }}</p></div></header>
                 <section class="sp-conv-card space-y-5">
                     <div class="commerce-form sp-conv-form">
-                        <span class="sp-input-label">Link sản phẩm Shopee</span>
-                        <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-url-input" disabled placeholder="Dán link sản phẩm Shopee (shopee.vn, s.shopee.vn…)"></div><button class="btn btn-primary sp-conv-submit" disabled>{{ $lookupBtn }}</button></div>
+                        <span class="sp-input-label">Link sản phẩm</span>
+                        <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-url-input" disabled placeholder="Dán link sản phẩm hoặc link rút gọn…"></div><button class="btn btn-primary sp-conv-submit" disabled>{{ $lookupBtn }}</button></div>
                         <p class="field-hint">Miễn phí, không cần đăng nhập để tra cứu. Thao tác này không tạo link tiếp thị.</p>
                     </div>
                 </section>
@@ -57,13 +57,13 @@
             </div>
         @endforeach
         <div data-page-variant="deals" class="deals-page sp-deals-enhanced">
-            <nav aria-label="Đường dẫn" class="deals-breadcrumb"><ol><li><a class="text-link inline-flex items-center" href="{{ route('converter.index') }}">Trang chủ</a></li><li aria-hidden="true">/</li><li aria-current="page">Săn deal Shopee</li></ol></nav>
-            <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><p class="page-title" data-shell-h1>Săn deal Shopee hoàn tiền</p><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
-                @guest<p class="deals-guest-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi mở Shopee để tiền hoàn được ghi nhận vào ví của bạn.</span></p>@endguest
+            <nav aria-label="Đường dẫn" class="deals-breadcrumb"><ol><li><a class="text-link inline-flex items-center" href="{{ route('converter.index') }}">Trang chủ</a></li><li aria-hidden="true">/</li><li aria-current="page">Săn deal</li></ol></nav>
+            <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><p class="page-title" data-shell-h1>Săn deal hoàn tiền</p><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
+                @guest<p class="deals-guest-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi mở trang mua hàng để tiền hoàn được ghi nhận vào ví của bạn.</span></p>@endguest
             </header>
             <section class="deals-workspace">
                 <div class="deals-header-bar"><nav class="stone-tabs"><a data-shell-deal-tab="products" data-active="true">Sản phẩm</a><a data-shell-deal-tab="campaigns">Chiến dịch</a><a data-shell-deal-tab="shops">Thương hiệu</a></nav></div>
-                <div><div class="sp-search-bar"><div class="sp-search-field"><x-ui-icon name="search" class="sp-search-icon" /><input class="sp-search-input" data-shell-deals-query disabled placeholder="Tìm deal Shopee..."></div><button class="sp-search-btn" disabled><x-ui-icon name="search" /> Tìm</button></div>
+                <div><div class="sp-search-bar"><div class="sp-search-field"><x-ui-icon name="search" class="sp-search-icon" /><input class="sp-search-input" data-shell-deals-query disabled placeholder="Tìm deal..."></div><button class="sp-search-btn" disabled><x-ui-icon name="search" /> Tìm</button></div>
                 <div class="sp-storefront" data-shell-deals-kind="products">
                     <aside class="sp-sidebar"><details class="sp-filter-disclosure" open><summary><x-ui-icon name="filter" /> Bộ lọc</summary><div class="sp-deals-filter-form sp-price-form"><div class="sp-filter-group"><p class="sp-filter-title">Danh mục</p><select class="field-input" disabled><option>Tất cả danh mục</option></select><p class="sp-filter-hint">Từ khóa tìm kiếm được ưu tiên khi có cả hai.</p></div><div class="sp-filter-group"><p class="sp-filter-title">Khoảng giá (đ)</p><div class="sp-price-inputs"><input disabled placeholder="Từ"><span>–</span><input disabled placeholder="Đến"></div></div>@if(auth()->user()?->is_admin)<div class="sp-filter-group"><p class="sp-filter-title">Tỷ lệ hoàn dự kiến</p>@foreach(['Tất cả','Từ 2%','Từ 5%','Từ 10%'] as $label)<label class="sp-filter-radio"><input type="radio" disabled> {{ $label }}</label>@endforeach</div>@endif<div class="sp-filter-group"><p class="sp-filter-title">Đánh giá</p>@foreach(['Tất cả','Từ 4.5 ★','Từ 4.8 ★'] as $label)<label class="sp-filter-radio"><input type="radio" disabled> {{ $label }}</label>@endforeach</div><div class="sp-filter-actions"><button class="btn btn-secondary" disabled>Đặt lại</button><button class="btn btn-primary" disabled>Áp dụng</button></div></div></details></aside>
                     <div class="sp-main"><div class="sp-sort-bar"><span class="sp-sort-label">Sắp xếp</span><select data-shell-deals-sort class="sp-sort-select" disabled>@foreach(['1'=>'Phổ biến','2'=>'Tỷ lệ hoàn cao','5'=>'Bán chạy','price_asc'=>'Giá thấp đến cao (trang hiện tại)','price_desc'=>'Giá cao đến thấp (trang hiện tại)'] as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button class="btn btn-secondary sp-filter-trigger" disabled><x-ui-icon name="filter" /> Bộ lọc</button></div><div class="deals-result-region" data-deals-results><x-deals-loading variant="products" :compact="true" /></div></div>
@@ -73,10 +73,10 @@
             </section>
         </div>
         <div data-page-variant="vouchers" class="voucher-page">
-            <nav class="voucher-breadcrumb" aria-label="Đường dẫn"><a href="{{ route('converter.index') }}">Trang chủ</a><span aria-hidden="true">/</span><span aria-current="page">Mã giảm giá Shopee</span></nav>
-            <header class="voucher-page-head"><div><p class="page-title" data-shell-h1 data-shell-voucher-title>Mã giảm giá &amp; Voucher Shopee</p><p class="page-description mt-2" data-shell-voucher-guide>Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.</p></div><span class="voucher-official text-link" aria-hidden="true">Kho mã&nbsp;trên Shopee <x-ui-icon name="external" /></span></header>
+            <nav class="voucher-breadcrumb" aria-label="Đường dẫn"><a href="{{ route('converter.index') }}">Trang chủ</a><span aria-hidden="true">/</span><span aria-current="page">Mã giảm giá</span></nav>
+            <header class="voucher-page-head"><div><p class="page-title" data-shell-h1 data-shell-voucher-title>Mã giảm giá &amp; Voucher mua sắm</p><p class="page-description mt-2" data-shell-voucher-guide>Tra cứu mã giảm giá, freeship và hoàn xu kèm điều kiện áp dụng trước khi đặt hàng.</p></div><span class="voucher-official text-link" aria-hidden="true">Kho mã&nbsp;trên sàn đối tác <x-ui-icon name="external" /></span></header>
             <section class="voucher-board">
-                <nav class="voucher-category-nav">@foreach(['all'=>'Tất cả','platform'=>'Shopee','vip'=>'ShopeeVIP','shop'=>'Shop','shipping'=>'Freeship','service'=>'Dịch vụ','scan'=>'Scan & Pay','other'=>'Khác'] as $key=>$label)<a data-shell-category="{{ $key }}" @if($loop->first) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>
+                <nav class="voucher-category-nav">@foreach(['all'=>'Tất cả','platform'=>'Toàn sàn','vip'=>'VIP','shop'=>'Shop','shipping'=>'Freeship','service'=>'Dịch vụ','scan'=>'Scan & Pay','other'=>'Khác'] as $key=>$label)<a data-shell-category="{{ $key }}" @if($loop->first) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>
                 <nav hidden data-shell-voucher-topic-row class="flex flex-wrap gap-3 py-2 text-sm" aria-label="Chủ đề voucher"><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span><span class="shimmer-soft page-skel-count"></span></nav>
                 <div class="voucher-toolbar"><div class="voucher-search"><div class="voucher-search-field"><x-ui-icon name="search" /><input data-shell-query class="field-input" disabled placeholder="Tìm mã, tên shop hoặc ưu đãi…"></div><select data-shell-type class="field-input" disabled><option value="all">Mọi ưu đãi</option><option value="discount">Giảm giá</option><option value="coin">Hoàn xu</option></select><select data-shell-voucher-status class="field-input" disabled>@foreach(['all'=>'Tất cả chưa hết hạn','active'=>'Trong thời hạn','upcoming'=>'Sắp diễn ra','unknown'=>'Chưa xác minh','expired'=>'Hết hạn / hết lượt'] as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select><button class="btn btn-primary" disabled>Tìm mã</button></div></div>
                 <div class="voucher-result-meta"><span><span class="shimmer-soft page-skel-count"></span> ưu đãi phù hợp</span><span>Thông tin cập nhật</span></div>
@@ -85,7 +85,7 @@
         </div>
         @auth
         <div data-page-variant="orders" class="account-screen sp-account-page order-history">
-            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Đơn hàng</p><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn Shopee.</p></div><button type="button" class="btn btn-secondary" disabled><x-ui-icon name="help" /> Báo thiếu đơn</button></header>
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Đơn hàng</p><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn mua sắm.</p></div><button type="button" class="btn btn-secondary" disabled><x-ui-icon name="help" /> Báo thiếu đơn</button></header>
             <section class="sp-orders-board"><div class="order-history-content">
                 <div class="order-reconcile"><p class="sp-reconcile-time"><x-ui-icon name="clock" /> Cập nhật đối soát lúc <span class="shimmer-soft page-skel-time"></span></p><button class="btn btn-ghost" disabled><x-ui-icon name="refresh" /> Làm mới</button></div>
                 <x-order-summary />
@@ -107,7 +107,7 @@
             <div class="order-detail-card"><div class="order-detail-content" aria-hidden="true">
                 <div class="order-detail-id"><div><p class="field-hint">Mã đơn hàng</p><div class="shimmer order-skel-line w-36 mt-1"></div></div><button type="button" class="btn btn-secondary btn-icon" disabled><x-ui-icon name="copy" /></button></div>
                 <div class="shimmer-soft order-skel-line w-48"></div>
-                <section class="order-detail-item"><div class="shimmer-soft order-skel-line w-24"></div><div class="shimmer page-skel-line w-4/5"></div><dl class="order-detail-values">@foreach(['Ngày đặt','Giá trị sản phẩm','Tiền hoàn hiện tại','Đã cộng vào ví'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl><h4>Tiến độ hoàn tiền</h4><ol class="order-timeline">@foreach(['Đã ghi nhận đơn hàng','Shopee xác nhận','Đã cộng tiền vào ví'] as $stepLabel)<li data-stage="waiting"><span class="order-timeline-dot"><x-ui-icon name="clock" /></span><div class="min-w-0 flex-1 space-y-1.5"><strong>{{ $stepLabel }}</strong><div class="shimmer-soft order-skel-line w-28"></div></div></li>@endforeach</ol></section>
+                <section class="order-detail-item"><div class="shimmer-soft order-skel-line w-24"></div><div class="shimmer page-skel-line w-4/5"></div><dl class="order-detail-values">@foreach(['Ngày đặt','Giá trị sản phẩm','Tiền hoàn hiện tại','Đã cộng vào ví'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl><h4>Tiến độ hoàn tiền</h4><ol class="order-timeline">@foreach(['Đã ghi nhận đơn hàng','Sàn xác nhận','Đã cộng tiền vào ví'] as $stepLabel)<li data-stage="waiting"><span class="order-timeline-dot"><x-ui-icon name="clock" /></span><div class="min-w-0 flex-1 space-y-1.5"><strong>{{ $stepLabel }}</strong><div class="shimmer-soft order-skel-line w-28"></div></div></li>@endforeach</ol></section>
             </div></div>
         </div>
         <div data-page-variant="wallet-withdraw" class="account-screen sp-account-page withdrawal-page">
@@ -157,7 +157,7 @@
         </div>
         @endauth
         <div data-page-variant="referrals" class="account-screen sp-account-page growth-page">
-            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Mời bạn bè</p><p class="page-description mt-2">Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng với cơ chế 1 cấp minh bạch.</p></div></header>
+            <header class="order-page-heading"><div><p class="page-title" data-shell-h1>Mời bạn bè</p><p class="page-description mt-2">Chia sẻ link mời để bạn bè mua sắm online nhận hoàn tiền về ngân hàng với cơ chế 1 cấp minh bạch.</p></div></header>
             <section class="sp-panel-card space-y-4" aria-hidden="true">
                 <div class="shimmer page-skel-line w-56"></div>
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">@for($i=0;$i<3;$i++)<div class="legal-panel space-y-2"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount"></div></div>@endfor</div>
@@ -165,12 +165,12 @@
             </section>
         </div>
         <section data-page-variant="vip" class="mx-auto max-w-5xl space-y-6 w-full growth-page">
-            <header class="space-y-2 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Gói thành viên VIP</p><p class="page-description max-w-2xl">Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn Shopee đặt trong thời gian gói còn hạn.</p></header>
+            <header class="space-y-2 border-b border-[var(--border)] pb-5"><p class="page-title" data-shell-h1>Gói thành viên VIP</p><p class="page-description max-w-2xl">Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn mua sắm đặt trong thời gian gói còn hạn.</p></header>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">@for($i=0;$i<3;$i++)<article class="legal-panel space-y-3"><div class="shimmer page-skel-line w-1/2"></div><div class="shimmer page-skel-amount"></div><div class="space-y-2">@for($j=0;$j<4;$j++)<div class="shimmer-soft page-skel-line"></div>@endfor</div></article>@endfor</div>
         </section>
         @foreach(['login','register'] as $kind)
             <section data-page-variant="{{ $kind }}" class="auth-layout stone-auth">
-                <header class="auth-heading"><p class="page-title" data-shell-h1>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</p><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví.' }}</p></header>
+                <header class="auth-heading"><p class="page-title" data-shell-h1>{{ $kind === 'login' ? 'Đăng nhập' : 'Tạo tài khoản' }}</p><p class="page-description">{{ $kind === 'login' ? 'Đăng nhập để theo dõi đơn và quản lý tiền hoàn.' : 'Tạo tài khoản để theo dõi đơn mua sắm và nhận tiền hoàn vào ví.' }}</p></header>
                 @if($shellSocial)
                     <div class="auth-providers">
                         @if($setting->isGoogleConfigured())<button type="button" class="btn btn-secondary auth-google w-full" disabled><x-provider-logo provider="google" /><span>Tiếp tục với Google</span></button>@endif
@@ -203,10 +203,10 @@
         @foreach([
             'legal-privacy' => ['Chính sách bảo mật và dữ liệu cá nhân', null],
             'legal-terms' => ['Điều khoản sử dụng', null],
-            'about' => ['Giới thiệu nền tảng Hoàn Tiền Shopee', '1. Nền tảng hoạt động như thế nào?'],
-            'cashback-policy' => ['Điều kiện nhận hoàn tiền Shopee', '1. Ghi nhận đơn hàng'],
+            'about' => ['Giới thiệu nền tảng Hoàn Tiền Mua Sắm', '1. Nền tảng hoạt động như thế nào?'],
+            'cashback-policy' => ['Điều kiện nhận hoàn tiền mua sắm', '1. Ghi nhận đơn hàng'],
             'contact' => ['Liên hệ hỗ trợ', '1. Thông tin liên hệ'],
-            'guides' => ['Hướng dẫn hoàn tiền Shopee', '1. Bắt đầu mua sắm'],
+            'guides' => ['Hướng dẫn hoàn tiền mua sắm', '1. Bắt đầu mua sắm'],
             'guide-category' => ['Chủ đề hướng dẫn', '1. Bắt đầu mua sắm'],
         ] as $docKind => [$docTitle, $firstHeading])
             <article data-page-variant="{{ $docKind }}" class="legal-document w-full mx-auto max-w-6xl space-y-7">
@@ -258,8 +258,8 @@
             <div class="space-y-4" aria-hidden="true">@for($i=0;$i<4;$i++)<div class="shimmer-soft page-skel-line page-skel-short"></div><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line"></div>@endfor</div>
         </article>
         <section data-page-variant="price-index" class="mx-auto max-w-5xl space-y-6 w-full">
-            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">Lịch sử giá Shopee</span></li></ol></nav>
-            <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5"><div class="space-y-2"><p class="page-title" data-shell-h1>Lịch sử giá Shopee</p><p class="page-description max-w-2xl">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p></div><button type="button" class="btn btn-primary" disabled>Kiểm tra giá bằng link sản phẩm</button></header>
+            <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]"><ol class="flex flex-wrap items-center gap-x-2 gap-y-1"><li><span class="inline-flex min-h-11 items-center">Trang chủ</span></li><li aria-hidden="true">/</li><li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]">Lịch sử giá sản phẩm</span></li></ol></nav>
+            <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5"><div class="space-y-2"><p class="page-title" data-shell-h1>Lịch sử giá sản phẩm</p><p class="page-description max-w-2xl">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p></div><button type="button" class="btn btn-primary" disabled>Kiểm tra giá bằng link sản phẩm</button></header>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-hidden="true">@for($i=0;$i<4;$i++)<article class="legal-panel flex flex-col justify-between gap-3"><div class="space-y-2"><div class="shimmer page-skel-line w-4/5"></div><div class="shimmer page-skel-amount"></div><div class="shimmer-soft order-skel-line w-44"></div></div><footer class="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5"><span class="shimmer-soft order-skel-line w-20"></span><span class="shimmer-soft order-skel-line w-28"></span></footer></article>@endfor</div>
         </section>
         <article data-page-variant="price-detail" class="mx-auto max-w-4xl space-y-6 w-full">

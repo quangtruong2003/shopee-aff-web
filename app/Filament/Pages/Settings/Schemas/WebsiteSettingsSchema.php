@@ -23,7 +23,7 @@ class WebsiteSettingsSchema
                 ->schema([
                     TextInput::make('brand_name')
                         ->label('Tên thương hiệu')
-                        ->placeholder('Shopee Cashback')
+                        ->placeholder('Hoàn Tiền Mua Sắm')
                         ->helperText('Hiển thị trên thanh tiêu đề, trang đăng nhập và thông báo gửi tới thành viên.')
                         ->required()
                         ->maxLength(120),
@@ -36,14 +36,14 @@ class WebsiteSettingsSchema
 
                     TextInput::make('brand_slogan')
                         ->label('Khẩu hiệu (Slogan)')
-                        ->placeholder('Hoàn tiền Shopee minh bạch — rút tiền nhanh về ngân hàng')
+                        ->placeholder('Hoàn tiền minh bạch khi mua sắm online — rút tiền nhanh về ngân hàng')
                         ->helperText('Mô tả ngắn đi kèm tên thương hiệu trên trang công khai.')
                         ->maxLength(255)
                         ->columnSpanFull(),
 
                     TextInput::make('seo_site_name')
                         ->label('Tên website cho SEO & Chia sẻ mạng xã hội')
-                        ->placeholder('Hoàn Tiền Shopee Online')
+                        ->placeholder('Hoàn Tiền Mua Sắm')
                         ->helperText('Dùng cho thẻ og:site_name, dữ liệu có cấu trúc Schema.org và tiêu đề RSS.')
                         ->maxLength(160),
 
@@ -143,7 +143,7 @@ class WebsiteSettingsSchema
                     TextInput::make('home_hero_title')
                         ->label('Tiêu đề chính trang chủ')
                         ->placeholder(AppSetting::DEFAULT_HOME_HERO_TITLE)
-                        ->helperText('Dòng tiêu đề lớn hiển thị ngay trên ô dán link Shopee ở trang chủ.')
+                        ->helperText('Dòng tiêu đề lớn hiển thị ngay trên ô dán link sản phẩm ở trang chủ.')
                         ->maxLength(180),
 
                     Textarea::make('home_hero_subtitle')
@@ -163,7 +163,7 @@ class WebsiteSettingsSchema
                         ->label('Tuyên bố tiếp thị liên kết ở chân trang')
                         ->rows(2)
                         ->placeholder(AppSetting::DEFAULT_FOOTER_DISCLOSURE)
-                        ->helperText('Nội dung minh bạch khẳng định nền tảng độc lập với Shopee.')
+                        ->helperText('Nội dung minh bạch khẳng định nền tảng độc lập với sàn thương mại điện tử đối tác.')
                         ->maxLength(500),
                 ]),
 

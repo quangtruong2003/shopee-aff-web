@@ -447,7 +447,7 @@ class SeoCenter extends Page
      */
     private function countProductUrls(array $urls, SeoManager $seo): int
     {
-        $prefix = $seo->origin().'/lich-su-gia-shopee/';
+        $prefix = $seo->origin().'/lich-su-gia-san-pham/';
 
         return count(array_filter($urls, fn (string $url): bool => str_starts_with($url, $prefix)));
     }

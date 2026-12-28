@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title') | {{ config('app.name', 'Shopee Hoàn Tiền') }}</title>
+    <title>@yield('title') | {{ config('seo.site_name', 'Hoàn Tiền Mua Sắm') }}</title>
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
@@ -19,7 +19,7 @@
 </head>
 <body>
     <main>
-        <p class="brand">{{ config('app.name', 'Shopee Hoàn Tiền') }}</p>
+        <p class="brand">{{ config('seo.site_name', 'Hoàn Tiền Mua Sắm') }}</p>
         <h1>@yield('heading')</h1>
         <p>@yield('message')</p>
         <div class="actions">

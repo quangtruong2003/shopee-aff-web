@@ -3,10 +3,10 @@ module.exports = {
         collect: {
             url: [
                 'https://hoantienshopee.online/',
-                'https://hoantienshopee.online/ma-giam-gia-shopee',
-                'https://hoantienshopee.online/san-deal-shopee',
-                'https://hoantienshopee.online/lich-su-gia-shopee',
-                'https://hoantienshopee.online/check-gia-shopee',
+                'https://hoantienshopee.online/ma-giam-gia',
+                'https://hoantienshopee.online/san-deal',
+                'https://hoantienshopee.online/lich-su-gia-san-pham',
+                'https://hoantienshopee.online/check-gia',
                 'https://hoantienshopee.online/huong-dan',
             ],
             numberOfRuns: 3,

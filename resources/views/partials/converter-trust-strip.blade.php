@@ -9,7 +9,7 @@
             <span class="sp-trust-icon" aria-hidden="true"><x-ui-icon name="shield" /></span>
             <div class="sp-trust-body">
                 <h3>Miễn phí 100%, không thu phí ẩn</h3>
-                <p>Không bao giờ yêu cầu nạp tiền, mua gói hay làm nhiệm vụ. Tiền hoàn được chia trực tiếp từ hoa hồng đối tác Shopee.</p>
+                <p>Không bao giờ yêu cầu nạp tiền, mua gói hay làm nhiệm vụ. Tiền hoàn được chia trực tiếp từ hoa hồng đối tác.</p>
             </div>
         </li>
         <li class="sp-trust-item">
@@ -22,8 +22,8 @@
         <li class="sp-trust-item">
             <span class="sp-trust-icon" aria-hidden="true"><x-ui-icon name="tag" /></span>
             <div class="sp-trust-body">
-                <h3>Giữ nguyên giá &amp; voucher Shopee</h3>
-                <p>Mua trực tiếp trên ứng dụng Shopee chính chủ, không tăng giá và vẫn dùng đủ mã giảm giá, Freeship.</p>
+                <h3>Giữ nguyên giá &amp; voucher mua sắm</h3>
+                <p>Mua trực tiếp trên ứng dụng mua sắm chính chủ, không tăng giá và vẫn dùng đủ mã giảm giá, Freeship.</p>
             </div>
         </li>
     </ul>

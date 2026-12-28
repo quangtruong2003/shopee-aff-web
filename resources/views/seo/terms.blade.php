@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Điều khoản sử dụng Hoàn Tiền Shopee')
+@section('title', 'Điều khoản sử dụng Hoàn Tiền Mua Sắm')
 @section('description', 'Thông tin dưới đây giải thích phạm vi dịch vụ hiện tại; điều khoản đầy đủ cần được đơn vị vận hành xác nhận.')
 @section('content')
 <article class="mx-auto max-w-3xl space-y-6">
@@ -9,7 +9,7 @@
     </header>
     <section class="space-y-3">
         <h2 class="section-title">Phạm vi dịch vụ</h2>
-        <p class="legal-paragraph">Nền tảng cung cấp công cụ hỗ trợ mua sắm và theo dõi hoàn tiền, không trực tiếp bán hàng. Giá, vận chuyển, đổi trả và giao dịch mua hàng thuộc quy trình của Shopee và nhà bán hàng.</p>
+        <p class="legal-paragraph">Nền tảng cung cấp công cụ hỗ trợ mua sắm và theo dõi hoàn tiền, không trực tiếp bán hàng. Giá, vận chuyển, đổi trả và giao dịch mua hàng thuộc quy trình của sàn đối tác và nhà bán hàng.</p>
     </section>
     <section class="space-y-3">
         <h2 class="section-title">Hoàn tiền</h2>

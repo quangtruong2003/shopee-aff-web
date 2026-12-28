@@ -499,7 +499,7 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->assertSee('ORD-FULL-DETAIL-99')
             ->assertSee('3 sản phẩm')
             ->assertSee('Khách mới (NEW)')
-            ->assertSee('Shopee Open API')
+            ->assertSee('Open API')
             ->assertSee('Không hợp lệ')
             ->assertSee('Hoàn / trả hàng')
             ->assertSee('Người mua hoàn trả toàn bộ sản phẩm')

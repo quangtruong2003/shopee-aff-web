@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\Article;
 use App\Models\ArticleCategory;
 use App\Services\SeoManager;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
@@ -55,9 +56,20 @@ class ArticleController extends Controller
         return view('articles.index', compact('articles', 'categories', 'category'));
     }
 
-    public function show(Request $request, string $slug): View
+    public function show(Request $request, string $slug): View|RedirectResponse
     {
-        $article = Article::query()->publiclyVisible()->with('category')->where('slug', $slug)->firstOrFail();
+        $article = Article::query()->publiclyVisible()->with('category')->where('slug', $slug)->first();
+        if (! $article) {
+            $legacySlug = config('seo.legacy_article_slugs.'.$slug);
+            if (! is_string($legacySlug) || $legacySlug === '') {
+                $extraMap = AppSetting::current()->extra('seo_legacy_article_slugs', []);
+                $legacySlug = is_array($extraMap) ? ($extraMap[$slug] ?? null) : null;
+            }
+            if (is_string($legacySlug) && Article::query()->publiclyVisible()->where('slug', $legacySlug)->exists()) {
+                return redirect()->route('articles.show', ['slug' => $legacySlug], 301);
+            }
+            abort(404);
+        }
 
         $sameCategory = Article::query()
             ->publiclyVisible()
