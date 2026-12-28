@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Jobs\SendTelegramMessageJob;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\CashbackOrderEvent;
@@ -135,6 +134,7 @@ class ShopeeReportImportService
     public function __construct(
         private readonly WalletService $walletService,
         private readonly ?OrderMonetizationHookService $orderMonetizationHookService = null,
+        private readonly ?OrderTelegramNotifier $orderTelegramNotifier = null,
     ) {}
 
     /**
@@ -541,7 +541,7 @@ class ShopeeReportImportService
                     continue;
                 }
 
-                /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, error: ?string}|null $rowResult */
+                /** @var array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, error: ?string}|null $rowResult */
                 $rowResult = null;
                 $attempt = 0;
                 while ($rowResult === null) {
@@ -581,13 +581,6 @@ class ShopeeReportImportService
                     $errors[] = ['row' => $rowLine, 'reason' => $rowResult['error']];
                 }
                 $totalDeltaVnd += $rowResult['delta_vnd'];
-
-                if ($rowResult['notify'] !== null) {
-                    SendTelegramMessageJob::dispatch(
-                        $rowResult['notify']['chat_id'],
-                        $rowResult['notify']['message'],
-                    );
-                }
             }
 
             $completed = true;
@@ -635,6 +628,10 @@ class ShopeeReportImportService
             }
         }
 
+        if ($completed) {
+            ($this->orderTelegramNotifier ?? app(OrderTelegramNotifier::class))->notifyBatch($batch);
+        }
+
         if ($insertedRows > 0 || $clawbackRows > 0 || $errors !== []) {
             app(AdminNotificationService::class)->send(
                 'Đã đối soát đơn hàng Shopee',
@@ -651,7 +648,7 @@ class ShopeeReportImportService
      * Applies one parsed report row atomically, including auto-unlock and monetization hooks.
      *
      * @param  array<string, mixed>  $row
-     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: ?array{chat_id: int|string, message: string}, error: ?string}
+     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, error: ?string}
      */
     private function commitRow(array $row, ImportBatch $batch, AppSetting $settings, ?User $admin): array
     {
@@ -756,27 +753,11 @@ class ShopeeReportImportService
                 && $user !== null
                 && $targetCashback > 0;
 
-            $notify = null;
-            if (! $shouldAutoUnlock && $user !== null && $user->telegram_id && $targetCashback > 0) {
-                $amtFmt = number_format($targetCashback, 0, ',', '.');
-                $orderIdEsc = htmlspecialchars($order->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $itemEsc = htmlspecialchars($order->item_name ?: 'Sản phẩm Shopee', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-
-                $notify = [
-                    'chat_id' => $user->telegram_id,
-                    'message' => "🛍 <b>Đơn Shopee mới đã được ghi nhận!</b>\n\n"
-                        ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
-                        ."• Sản phẩm: {$itemEsc}\n"
-                        ."• Hoàn tiền dự kiến ({$rate}%): <b>+{$amtFmt}đ</b> (Chờ duyệt)\n\n"
-                        .'Gõ /don hoặc /vi để theo dõi chi tiết.',
-                ];
-            }
-
             if ($shouldAutoUnlock) {
                 $this->walletService->unlockOrder(
                     $order,
                     $admin,
-                    notifyTelegram: true,
+                    notifyTelegram: false,
                     runMonetizationHooks: false,
                     unlockSource: CashbackOrderEvent::SOURCE_AUTO_UNLOCK,
                 );
@@ -789,7 +770,6 @@ class ShopeeReportImportService
                 'cancelled' => $canonicalStatus === 'cancelled',
                 'clawback' => false,
                 'delta_vnd' => $targetCashback,
-                'notify' => $notify,
                 'error' => null,
             ];
         }
@@ -891,19 +871,6 @@ class ShopeeReportImportService
                 'occurred_at' => $syncedAt,
             ]);
 
-            $notify = null;
-            if ($orderUser !== null && $orderUser->telegram_id && $clawbackAmount > 0) {
-                $cbFmt = number_format($clawbackAmount, 0, ',', '.');
-                $orderIdEsc = htmlspecialchars($existing->order_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $notify = [
-                    'chat_id' => $orderUser->telegram_id,
-                    'message' => "⚠️ <b>Thông báo điều chỉnh (Clawback) đơn hàng</b>\n\n"
-                        ."• Mã đơn: <code>{$orderIdEsc}</code>\n"
-                        ."• Shopee đã hủy/giảm hoa hồng sau kỳ đối soát.\n"
-                        ."• Khấu trừ ví Khả dụng: <b>-{$cbFmt}đ</b>.",
-                ];
-            }
-
             $hook->onOrderSynced($existing->fresh() ?? $existing, $previousPayoutStatus);
 
             return [
@@ -911,7 +878,6 @@ class ShopeeReportImportService
                 'cancelled' => $canonicalStatus === 'cancelled',
                 'clawback' => true,
                 'delta_vnd' => $delta,
-                'notify' => $notify,
                 'error' => null,
             ];
         }
@@ -1035,7 +1001,7 @@ class ShopeeReportImportService
             $this->walletService->unlockOrder(
                 $existing,
                 $admin,
-                notifyTelegram: true,
+                notifyTelegram: false,
                 runMonetizationHooks: false,
                 unlockSource: CashbackOrderEvent::SOURCE_AUTO_UNLOCK,
             );
@@ -1048,13 +1014,12 @@ class ShopeeReportImportService
             'cancelled' => $canonicalStatus === 'cancelled' && ! $wasAlreadyCancelled,
             'clawback' => false,
             'delta_vnd' => $delta,
-            'notify' => null,
             'error' => null,
         ];
     }
 
     /**
-     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, notify: null, error: ?string}
+     * @return array{outcome: string, cancelled: bool, clawback: bool, delta_vnd: int, error: ?string}
      */
     private function skippedRowResult(?string $error): array
     {
@@ -1063,7 +1028,6 @@ class ShopeeReportImportService
             'cancelled' => false,
             'clawback' => false,
             'delta_vnd' => 0,
-            'notify' => null,
             'error' => $error,
         ];
     }

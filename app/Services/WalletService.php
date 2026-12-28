@@ -593,7 +593,7 @@ class WalletService
             'to_payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
             'cashback_amount_vnd' => (int) $lockedOrder->cashback_amount_vnd,
             'cashback_delta_vnd' => 0,
-            'unlocked_amount_vnd' => (int) $lockedOrder->unlocked_amount_vnd,
+            'unlocked_amount_vnd' => $remaining,
             'boost_amount_vnd' => (int) $lockedOrder->boost_amount_vnd,
             'note' => 'Đã mở khóa '.number_format($remaining, 0, ',', '.').'đ hoàn tiền sang ví khả dụng',
         ]);

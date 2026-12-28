@@ -15,6 +15,8 @@ use App\Models\User;
 use App\Models\Withdrawal;
 use App\Support\VietnamBanks;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +34,7 @@ class TelegramBotService
         private readonly WalletService $walletService,
         private readonly AddLiveTagClient $addLiveTag,
         private readonly AddLiveTagConversionSyncService $conversionSync,
+        private readonly OrderHistoryService $orderHistory,
     ) {}
 
     /**
@@ -101,7 +104,7 @@ class TelegramBotService
                 'help' => $this->handleHelp($chatId, $user),
                 'menu' => $this->handleReplyMenu($chatId, $user),
                 'vi' => $this->handleWallet($chatId, $user),
-                'don' => $this->handleOrders($chatId, $user),
+                'don' => $this->handleOrders($chatId, $user, $parsedCommand['args']),
                 'rut' => $this->handleWithdraw($chatId, $user, $parsedCommand['args']),
                 'lichsu' => $this->handleRecentLinks($chatId, $user),
                 'deal' => $this->handleDeals($chatId, $user, $parsedCommand['args']),
@@ -395,7 +398,7 @@ class TelegramBotService
             ['command' => 'gia', 'description' => 'Xem lịch sử biến động giá 90 ngày'],
             ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
             ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
-            ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
+            ['command' => 'don', 'description' => 'Xem 5 đơn gần nhất hoặc chi tiết 1 đơn (/don mã đơn)'],
             ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
             ['command' => 'lichsu', 'description' => 'Xem 5 link mua sắm vừa đổi gần đây'],
         ];
@@ -782,7 +785,7 @@ class TelegramBotService
                 ."• <code>/gia &lt;link/ID&gt;</code> — Xem lịch sử biến động giá 90 ngày\n"
                 ."• <code>/menu</code> — Bật bàn phím nút bấm 1 chạm\n"
                 ."• <code>/vi</code> — Xem số dư Chờ duyệt & Khả dụng\n"
-                ."• <code>/don</code> — Xem 5 đơn hoàn tiền gần nhất\n"
+                ."• <code>/don [mã đơn]</code> — Xem 5 đơn gần nhất hoặc chi tiết 1 đơn\n"
                 ."• <code>/rut</code> — Kiểm tra điều kiện & rút tiền (hoặc <code>/rut 50000</code>)\n"
                 ."• <code>/lichsu</code> — 5 link vừa đổi gần đây\n"
                 .($settings->isReferralEnabled() ? "• <code>/moi</code> — Mời bạn bè cùng nhận hoàn tiền\n" : '')
@@ -1030,8 +1033,15 @@ class TelegramBotService
         ]);
     }
 
-    private function handleOrders(int|string $chatId, User $user): void
+    private function handleOrders(int|string $chatId, User $user, string $args = ''): void
     {
+        $orderId = trim($args);
+        if ($orderId !== '') {
+            $this->handleOrderDetail($chatId, $user, $orderId);
+
+            return;
+        }
+
         $settings = AppSetting::current();
         $orders = CashbackOrder::query()
             ->where('user_id', $user->id)
@@ -1084,10 +1094,220 @@ class TelegramBotService
         }
 
         $lines[] = "\n🕒 Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>";
+        $lines[] = '💡 Gõ <code>/don &lt;mã đơn&gt;</code> để xem chi tiết một đơn.';
 
         $this->sendMessage($chatId, implode("\n", $lines), [
             [['text' => '📦 Xem tất cả đơn hàng', 'url' => $this->appUrl('/orders')]],
         ]);
+    }
+
+    private function handleOrderDetail(int|string $chatId, User $user, string $orderId): void
+    {
+        $orderId = trim($orderId);
+        if ($orderId === '' || mb_strlen($orderId) > 64) {
+            $this->sendOrderNotFound($chatId, $orderId);
+
+            return;
+        }
+
+        /** @var Collection<int, CashbackOrder>|null $group */
+        $group = $this->orderHistory->items($user, [$orderId], true)->get($orderId);
+        if (! $group instanceof Collection || $group->isEmpty()) {
+            $this->sendOrderNotFound($chatId, $orderId);
+
+            return;
+        }
+
+        $orderIdEsc = $this->escapeHtml($orderId);
+        $lines = [
+            "📦 <b>Chi tiết đơn hàng</b> <code>#{$orderIdEsc}</code>",
+            $group->count().' sản phẩm',
+        ];
+        $eventEntries = [];
+        $lastSyncedAt = null;
+
+        foreach ($group->take(10) as $item) {
+            array_push($lines, ...$this->orderDetailItemLines($item));
+            foreach (is_array($item->buyer_events ?? null) ? $item->buyer_events : [] as $event) {
+                if (is_array($event)) {
+                    $eventEntries[] = ['item' => $this->orderDetailItemLabel($item), 'event' => $event];
+                }
+            }
+            if ($item->last_synced_at !== null && ($lastSyncedAt === null || $item->last_synced_at->greaterThan($lastSyncedAt))) {
+                $lastSyncedAt = $item->last_synced_at;
+            }
+        }
+
+        if ($group->count() > 10) {
+            $lines[] = '… và '.($group->count() - 10).' sản phẩm khác (xem đầy đủ trên web).';
+        }
+
+        if ($eventEntries !== []) {
+            usort($eventEntries, static fn (array $a, array $b): int => strcmp(
+                (string) ($a['event']['occurred_at'] ?? ''),
+                (string) ($b['event']['occurred_at'] ?? ''),
+            ));
+            $lines[] = '';
+            $lines[] = '🕒 <b>Lịch sử cập nhật gần nhất</b>';
+            foreach (array_slice($eventEntries, -5) as $entry) {
+                $line = $this->orderDetailEventLine($entry['event'], $entry['item']);
+                if ($line !== null) {
+                    $lines[] = $line;
+                }
+            }
+            if (count($eventEntries) > 5) {
+                $lines[] = '… và '.(count($eventEntries) - 5).' cập nhật khác (xem đầy đủ trên web).';
+            }
+        }
+
+        if ($lastSyncedAt !== null) {
+            $lines[] = '';
+            $lines[] = '🔄 Đồng bộ gần nhất: <i>'.$this->escapeHtml($lastSyncedAt->copy()->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y')).'</i>';
+        }
+
+        $this->sendMessage($chatId, implode("\n", $lines), [
+            [['text' => '🌐 Mở chi tiết trên Web', 'url' => $this->appUrl('/orders/detail?order_id='.rawurlencode($orderId))]],
+            [['text' => '📦 Xem tất cả đơn hàng', 'url' => $this->appUrl('/orders')]],
+        ]);
+    }
+
+    private function sendOrderNotFound(int|string $chatId, string $orderId): void
+    {
+        $id = mb_substr(trim($orderId), 0, 64);
+        $text = "❌ <b>Không tìm thấy đơn hàng</b>\n\n";
+        $text .= $id !== ''
+            ? 'Mã đơn <code>'.$this->escapeHtml($id).'</code> không thuộc tài khoản của bạn hoặc chưa được đồng bộ.'
+            : 'Vui lòng nhập mã đơn hàng cần xem.';
+
+        $this->sendMessage($chatId, $text, [
+            [['text' => '📦 Xem đơn hàng của tôi', 'url' => $this->appUrl('/orders')]],
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function orderDetailItemLines(CashbackOrder $item): array
+    {
+        $lines = ['', '• <b>'.$this->escapeHtml($this->orderDetailItemLabel($item)).'</b>'];
+
+        $shopeeLabel = filled($item->shopee_status) ? $item->shopeeStatusLabel() : null;
+        $itemStatus = $item->itemStatusLabel();
+        $statusParts = ['Hoàn tiền: '.$this->escapeHtml($item->payoutStatusLabel())];
+        if ($shopeeLabel !== null) {
+            $statusParts[] = 'Sàn: '.$this->escapeHtml($shopeeLabel);
+        }
+        if ($itemStatus !== null && ($shopeeLabel === null || mb_strtolower($itemStatus) !== mb_strtolower($shopeeLabel))) {
+            $statusParts[] = 'Sản phẩm: '.$this->escapeHtml($itemStatus);
+        }
+        $lines[] = '  '.implode(' · ', $statusParts);
+
+        $qty = max(1, (int) ($item->quantity ?? 1));
+        $lines[] = '  SL: '.$qty
+            .' · Giá trị: '.$this->formatVnd((int) $item->order_amount_vnd)
+            .' · Hoàn tiền: <b>'.$this->formatVnd((int) $item->cashback_amount_vnd).'</b>';
+
+        $boost = max(0, (int) ($item->boost_amount_vnd ?? 0));
+        if ($boost > 0) {
+            $source = $item->boostSourceLabel();
+            $lines[] = '  Thưởng thêm: <b>+'.$this->formatVnd($boost).'</b>'
+                .($source !== null ? ' ('.$this->escapeHtml($source).')' : '');
+        }
+
+        $remaining = (int) ($item->remaining ?? 0);
+        if ($remaining > 0 && in_array($item->payout_status, ['pending', 'ready'], true)) {
+            $lines[] = '  Còn chờ: '.$this->formatVnd($remaining);
+        }
+
+        $unlocked = (int) $item->unlocked_amount_vnd;
+        if ($unlocked > 0) {
+            $lines[] = '  Đã cộng ví: '.$this->formatVnd($unlocked);
+        }
+
+        $showInvalidReason = filled($item->invalid_reason)
+            && (in_array($item->payout_status, ['cancelled', 'clawback'], true) || in_array($item->shopeeStatusCode(), ['cancelled', 'invalid'], true));
+        if ($showInvalidReason) {
+            $lines[] = '  Lý do: '.$this->escapeHtml((string) $item->invalid_reason);
+        }
+
+        $timeParts = [];
+        if ($item->ordered_at !== null) {
+            $timeParts[] = 'Đặt: '.$item->ordered_at->copy()->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
+        }
+        if ($item->completed_at !== null) {
+            $timeParts[] = 'Hoàn thành: '.$item->completed_at->copy()->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
+        }
+        if ($item->unlocked_at !== null) {
+            $timeParts[] = 'Cộng ví: '.$item->unlocked_at->copy()->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y');
+        }
+        if ($timeParts !== []) {
+            $lines[] = '  '.implode(' · ', $timeParts);
+        }
+
+        return $lines;
+    }
+
+    private function orderDetailItemLabel(CashbackOrder $item): string
+    {
+        $name = trim((string) ($item->item_name ?? ''));
+        if ($name === '') {
+            $name = $item->item_id ? 'Sản phẩm #'.$item->item_id : 'Sản phẩm';
+        }
+        if (mb_strlen($name) > 80) {
+            $name = mb_substr($name, 0, 77).'...';
+        }
+
+        return $name;
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function orderDetailEventLine(array $event, string $itemLabel): ?string
+    {
+        $label = trim((string) ($event['label'] ?? ''));
+        if ($label === '') {
+            $label = 'Cập nhật đơn hàng';
+        }
+
+        $parts = [];
+        $fromShopee = (string) ($event['from_shopee_status_label'] ?? '');
+        $toShopee = (string) ($event['to_shopee_status_label'] ?? '');
+        if ($toShopee !== '') {
+            $transition = $fromShopee !== '' && $fromShopee !== $toShopee
+                ? $fromShopee.' → '.$toShopee
+                : $toShopee;
+            $parts[] = 'Sàn: '.$this->escapeHtml($transition);
+        }
+
+        $fromItem = (string) ($event['from_item_status_label'] ?? '');
+        $toItem = (string) ($event['to_item_status_label'] ?? '');
+        if ($toItem !== '' && $toItem !== $toShopee) {
+            $transition = $fromItem !== '' && $fromItem !== $toItem
+                ? $fromItem.' → '.$toItem
+                : $toItem;
+            $parts[] = 'Sản phẩm: '.$this->escapeHtml($transition);
+        }
+
+        $fromPayout = (string) ($event['from_payout_status_label'] ?? '');
+        $toPayout = (string) ($event['to_payout_status_label'] ?? '');
+        if ($toPayout !== '' && $fromPayout !== '' && $fromPayout !== $toPayout) {
+            $parts[] = 'Hoàn tiền: '.$this->escapeHtml($fromPayout).' → '.$this->escapeHtml($toPayout);
+        }
+
+        $delta = (int) ($event['cashback_delta_vnd'] ?? 0);
+        if ($delta !== 0) {
+            $parts[] = ($delta > 0 ? '+' : '−').$this->formatVnd(abs($delta));
+        }
+
+        $time = ! empty($event['occurred_at'])
+            ? Carbon::parse((string) $event['occurred_at'])->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y')
+            : null;
+
+        $line = '• '.($time !== null ? '<i>'.$this->escapeHtml($time).'</i> · ' : '')
+            .'<b>'.$this->escapeHtml($label).'</b> · '.$this->escapeHtml($itemLabel);
+
+        return $parts !== [] ? $line.' · '.implode(' · ', $parts) : $line;
     }
 
     private function handleWithdraw(int|string $chatId, User $user, string $args = ''): void

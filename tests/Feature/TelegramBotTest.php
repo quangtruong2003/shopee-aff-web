@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
+use App\Models\CashbackOrderEvent;
 use App\Models\ConvertedLink;
 use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
@@ -522,6 +523,103 @@ class TelegramBotTest extends TestCase
         $this->assertSame('🔐 Mở Web (tự đăng nhập 10 phút)', $webButton['text']);
         $this->assertStringStartsWith(self::APP_URL.'/auth/telegram/magic/', $webButton['url']);
         $this->assertSame($magicToken->id, TelegramLinkToken::findValid(basename($webButton['url']), TelegramLinkToken::PURPOSE_MAGIC_LOGIN)?->id);
+    }
+
+    public function test_bot_don_order_id_shows_only_owner_buyer_safe_detail(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]], 200),
+        ]);
+
+        $owner = User::factory()->create(['telegram_id' => 755700001]);
+        $other = User::factory()->create(['telegram_id' => 755700002]);
+
+        $order = CashbackOrder::create([
+            'unique_item_key' => 'SP-OWN-001:ITEM-1:nomodel',
+            'user_id' => $owner->id,
+            'order_id' => 'SP-OWN-001',
+            'item_id' => 'ITEM-1',
+            'item_name' => 'Tai nghe kiểm tra',
+            'quantity' => 2,
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+            'order_amount_vnd' => 500000,
+            'gross_commission_vnd' => 91827,
+            'mcn_fee_vnd' => 11223,
+            'net_commission_vnd' => 80604,
+            'cashback_rate_percent' => 77,
+            'cashback_amount_vnd' => 62065,
+            'unlocked_amount_vnd' => 0,
+            'sub1' => 'SUB_FIXTURE_1',
+            'sub2' => 'SUB_FIXTURE_2',
+            'sub3' => 'SUB_FIXTURE_3',
+            'sub4' => 'SUB_FIXTURE_4',
+            'sub5' => 'SUB_FIXTURE_5',
+            'raw_row_json' => ['secret_raw_key' => 'RAW_FIXTURE_999'],
+            'attribution_review_note' => 'ADMIN_NOTE_FIXTURE',
+            'ordered_at' => now()->subDay(),
+            'last_synced_at' => now(),
+        ]);
+
+        CashbackOrderEvent::record($order, CashbackOrderEvent::TYPE_SYNCED, [
+            'cashback_amount_vnd' => 62065,
+            'cashback_delta_vnd' => 62065,
+            'note' => 'Đơn hàng được ghi nhận từ hệ thống đối soát Shopee',
+        ]);
+        CashbackOrderEvent::record($order, CashbackOrderEvent::TYPE_ATTRIBUTION_APPROVED, [
+            'note' => 'ADMIN_NOTE_FIXTURE',
+        ]);
+
+        CashbackOrder::create([
+            'unique_item_key' => 'SP-OTHER-001:ITEM-9:nomodel',
+            'user_id' => $other->id,
+            'order_id' => 'SP-OTHER-001',
+            'item_id' => 'ITEM-9',
+            'item_name' => 'Đơn riêng người khác',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+            'order_amount_vnd' => 999000,
+            'net_commission_vnd' => 50000,
+            'cashback_rate_percent' => 70,
+            'cashback_amount_vnd' => 35000,
+            'unlocked_amount_vnd' => 35000,
+            'ordered_at' => now()->subDay(),
+        ]);
+
+        $this->postWebhook($this->privateMessageUpdate(755700001, '/don SP-OWN-001'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate(755700001, '/don SP-OTHER-001'))->assertOk();
+        $this->postWebhook($this->privateMessageUpdate(755700001, '/don SP-NOT-FOUND'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertCount(3, $sent);
+
+        $detail = $sent[0]['text'];
+        $this->assertStringContainsString('Chi tiết đơn hàng', $detail);
+        $this->assertStringContainsString('SP-OWN-001', $detail);
+        $this->assertStringContainsString('Tai nghe kiểm tra', $detail);
+        $this->assertStringContainsString('Hoàn tiền: Chờ duyệt', $detail);
+        $this->assertStringContainsString('Sàn: Hoàn thành', $detail);
+        $this->assertStringContainsString('SL: 2', $detail);
+        $this->assertStringContainsString('Giá trị: 500.000đ', $detail);
+        $this->assertStringContainsString('Hoàn tiền: <b>62.065đ</b>', $detail);
+        $this->assertStringContainsString('Lịch sử cập nhật gần nhất', $detail);
+        $this->assertStringContainsString('Ghi nhận đơn hàng', $detail);
+        $this->assertSame(
+            self::APP_URL.'/orders/detail?order_id=SP-OWN-001',
+            $sent[0]['reply_markup']['inline_keyboard'][0][0]['url'],
+        );
+
+        foreach ([
+            '91827', '91.827', '11223', '11.223', '80604', '80.604', '77%',
+            'SUB_FIXTURE_1', 'SUB_FIXTURE_2', 'SUB_FIXTURE_3', 'SUB_FIXTURE_4', 'SUB_FIXTURE_5',
+            'RAW_FIXTURE_999', 'ADMIN_NOTE_FIXTURE',
+        ] as $secret) {
+            $this->assertStringNotContainsString($secret, $detail);
+        }
+
+        $this->assertStringContainsString('Không tìm thấy đơn hàng', $sent[1]['text']);
+        $this->assertStringNotContainsString('Đơn riêng người khác', $sent[1]['text']);
+        $this->assertStringContainsString('Không tìm thấy đơn hàng', $sent[2]['text']);
     }
 
     public function test_mobile_telegram_start_web_issues_a_login_token_for_the_sender(): void
