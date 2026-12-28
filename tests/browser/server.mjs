@@ -64,6 +64,8 @@ artisan(['tinker', '--execute', [
     "App\\Models\\AppSetting::current()->update(['google_step_up_enabled' => true, 'telegram_step_up_enabled' => true]);",
     "foreach (['desktop', 'tablet', 'mobile'] as $device) {",
     "$admin = App\\Models\\User::factory()->create(['email' => \"browser-admin-{$device}@example.test\", 'password' => 'browser-fixture-123', 'is_admin' => true]);",
+    "$passkeyAdmin = App\\Models\\User::factory()->create(['email' => \"browser-passkey-{$device}@example.test\", 'password' => 'browser-fixture-123', 'is_admin' => true]);",
+    "if ($device === 'tablet') { $passkeyAdmin->forceFill(['admin_passkey_disabled_at' => now()])->save(); }",
     "if ($device === 'tablet') { $admin->forceFill(['admin_passkey_disabled_at' => now()])->save(); }",
     "$user = App\\Models\\User::factory()->acceptedTerms()->create(['email' => \"browser-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",
     "App\\Models\\User::factory()->acceptedTerms()->create(['google_id' => 'browser-google-member-'.$device, 'email' => \"browser-google-{$device}@example.test\", 'password' => 'browser-fixture-123', 'available_balance' => 90000, 'bank_code' => 'VCB', 'bank_account_number' => '123400001234', 'bank_account_name' => 'NGUYEN VAN AN']);",

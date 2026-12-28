@@ -5,7 +5,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
     const adminPage = (path = '') => new URL('/admin' + path, origin).href;
-    const email = `browser-admin-${testInfo.project.name}@example.test`;
+    const email = `browser-passkey-${testInfo.project.name}@example.test`;
     const fixturePassword = 'browser-fixture-123';
     const cdp = await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable');
