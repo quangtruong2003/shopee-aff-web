@@ -502,7 +502,7 @@ class PublicHardeningTest extends TestCase
             ->assertNoContent();
 
         $limited = false;
-        for ($i = 0; $i < 70; $i++) {
+        for ($i = 0; $i < 650; $i++) {
             $response = $this->withHeaders([
                 'User-Agent' => 'Mozilla/5.0 browser',
                 'X-Internal-Analytics-Token' => $token,

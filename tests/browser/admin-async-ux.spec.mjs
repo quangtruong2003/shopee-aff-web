@@ -416,9 +416,12 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(saveBtn.locator('.admin-btn-inline')).not.toHaveAttribute('aria-busy', 'true');
     releaseReset();
     await page.unroute('**/livewire*/update', resetHandler);
-    const resetModal = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
-    if (await resetModal.isVisible().catch(() => false)) {
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    if (await page.locator('.fi-modal-window-ctn:visible').count()) {
         await page.keyboard.press('Escape');
+        await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
     }
 
     // 5. Failed Livewire Request Recovery: intercept /livewire*/update with 500 -> toast renders -> stuck loading clears -> Thử lại recovers.

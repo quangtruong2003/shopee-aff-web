@@ -13,7 +13,7 @@ class InternalAnalyticsController extends Controller
 {
     private const PER_SESSION_LIMIT = 30;
 
-    private const PER_IP_LIMIT = 60;
+    private const PER_IP_LIMIT = 600;
 
     public function store(Request $request, InternalAnalyticsService $analytics): Response
     {

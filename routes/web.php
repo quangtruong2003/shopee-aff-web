@@ -21,10 +21,10 @@ use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\WalletController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/analytics/internal', [InternalAnalyticsController::class, 'store'])->middleware('throttle:120,1,internal-analytics')->name('analytics.internal');
-Route::get('/analytics/consent/status', [SeoConversionController::class, 'status'])->middleware('throttle:30,1,analytics-status')->name('analytics.status');
-Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:30,1,analytics-consent')->name('analytics.consent');
-Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:60,1,analytics-click')->name('analytics.click');
+Route::post('/analytics/internal', [InternalAnalyticsController::class, 'store'])->middleware('throttle:600,1,internal-analytics')->name('analytics.internal');
+Route::get('/analytics/consent/status', [SeoConversionController::class, 'status'])->middleware('throttle:300,1,analytics-status')->name('analytics.status');
+Route::post('/analytics/consent', [SeoConversionController::class, 'consent'])->middleware('throttle:120,1,analytics-consent')->name('analytics.consent');
+Route::post('/analytics/click', [SeoConversionController::class, 'click'])->middleware('throttle:120,1,analytics-click')->name('analytics.click');
 
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])
     ->middleware('throttle:30,1,sitemap-index')
