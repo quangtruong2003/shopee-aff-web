@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test';
+
+const FIXTURE_PASSWORD = 'browser-fixture-123';
+
+async function signInAdmin(page, origin, email) {
+    const adminUrl = (path = '') => new URL('/admin' + path, origin).href;
+    await page.goto(adminUrl('/login'));
+    await page.getByLabel('Email quản trị').fill(email);
+    await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    const passwordInput = page.locator('input[autocomplete=current-password]');
+    await expect(passwordInput).toBeVisible();
+    await passwordInput.fill(FIXTURE_PASSWORD);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/?$/);
+
+    const nudge = page.locator('.fi-no-notification', { hasText: 'Đăng nhập an toàn hơn với passkey' });
+    if (await nudge.isVisible().catch(() => false)) {
+        await nudge.getByRole('button', { name: 'Đóng thông báo' }).click();
+        await expect(nudge).toHaveCount(0);
+    }
+}
+
+test('admin forms validate before opening confirmation and format VND inputs', async ({ page, baseURL }, testInfo) => {
+    test.setTimeout(60_000);
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    const adminUrl = (path = '') => new URL('/admin' + path, origin).href;
+
+    await signInAdmin(page, origin, `browser-admin-${testInfo.project.name}@example.test`);
+
+    // Invalid settings field must show validation error, not the confirmation modal.
+    const cashbackUrl = adminUrl('/manage-settings/cashback');
+    await page.goto(cashbackUrl);
+    const rateInput = page.getByRole('spinbutton', { name: /Tỷ lệ hoàn tiền mặc định/ });
+    await expect(rateInput).toBeVisible();
+    await rateInput.fill('');
+    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    await expect(page.locator('[data-validation-error]').first()).toBeVisible();
+    await expect(page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toHaveCount(0);
+
+    // Money inputs show thousands dots as the user types and save the raw integer.
+    await page.goto(adminUrl('/manage-settings/shopee'));
+    const capInput = page.getByLabel('Trần Hoa hồng Sàn mỗi đơn (tùy chọn)', { exact: true });
+    await expect(capInput).toBeVisible();
+    await capInput.fill('40000');
+    await expect(capInput).toHaveValue('40.000');
+
+    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
+    await expect(dialog.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
+    await dialog.getByLabel('Mật khẩu quản trị hiện tại').fill(FIXTURE_PASSWORD);
+    await dialog.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+    await expect(page.getByText('Đã lưu API Shopee', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByLabel('Trần Hoa hồng Sàn mỗi đơn (tùy chọn)', { exact: true })).toHaveValue('40.000');
+
+    // Edit-member form must also validate before opening its confirmation dialog.
+    await page.goto(adminUrl('/users'));
+    const memberEmail = `browser-${testInfo.project.name}@example.test`;
+    await page.getByRole('searchbox', { name: 'Tìm kiếm' }).fill(memberEmail);
+    const memberRow = page.locator('tr', { hasText: memberEmail }).first();
+    await expect(memberRow).toBeVisible();
+    await memberRow.locator('a[href*="/edit"]').first().click();
+    await expect(page).toHaveURL(/\/admin\/users\/\d+\/edit$/);
+    const nameInput = page.getByLabel('Họ tên');
+    const originalName = await nameInput.inputValue();
+    await nameInput.fill('');
+    await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    await expect(page.locator('[data-validation-error]').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Lưu thay đổi thành viên?' })).toHaveCount(0);
+    await nameInput.fill(originalName);
+    await page.getByLabel('Mật khẩu quản trị hiện tại').fill(FIXTURE_PASSWORD);
+    await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    const userDialog = page.getByRole('alertdialog', { name: 'Lưu thay đổi thành viên?' });
+    await expect(userDialog.getByRole('heading', { name: 'Lưu thay đổi thành viên?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+});

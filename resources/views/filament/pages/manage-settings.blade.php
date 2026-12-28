@@ -55,7 +55,7 @@
         </div>
 
         <form
-            wire:submit="mountAction('confirmSettings', { operation: 'save' })"
+            wire:submit="requestSave"
             class="shopee-admin-settings__form"
             x-data="{ dirty: false }"
             x-on:input.capture="dirty = true"
@@ -92,11 +92,11 @@
                         size="lg"
                         icon="heroicon-o-check-circle"
                         :loading-indicator="false"
-                        wire:click="mountAction('confirmSettings', { operation: 'save' })"
+                        wire:click="requestSave"
                         wire:loading.attr="disabled"
-                        wire:target="mountAction('confirmSettings', { operation: 'save' })"
+                        wire:target="requestSave"
                     >
-                        <span class="admin-btn-inline" wire:loading.attr="aria-busy" wire:target="mountAction('confirmSettings', { operation: 'save' })">
+                        <span class="admin-btn-inline" wire:loading.attr="aria-busy" wire:target="requestSave">
                             <span class="admin-btn-inline__label">Lưu cài đặt</span>
                             <span class="admin-btn-inline__spinner" aria-hidden="true"></span>
                         </span>

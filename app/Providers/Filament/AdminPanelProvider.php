@@ -116,6 +116,10 @@ class AdminPanelProvider extends PanelProvider
                 fn () => app(Vite::class)('resources/js/admin-passkeys.js'),
                 scopes: [AdminPasskeys::class, AdminLogin::class],
             )
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => app(Vite::class)('resources/js/admin-money-input.js'),
+            )
             ->navigationGroups([
                 NavigationGroup::make('Đơn hàng & Hoàn tiền')
                     ->icon(Heroicon::OutlinedShoppingBag)

@@ -20,7 +20,7 @@ class SettingsFieldFactory
 
     public static function moneyVnd(string $name, string $label, int $min = 0, ?int $max = null): TextInput
     {
-        $field = TextInput::make($name)
+        $field = MoneyInput::make($name)
             ->label($label)
             ->numeric()
             ->integer()

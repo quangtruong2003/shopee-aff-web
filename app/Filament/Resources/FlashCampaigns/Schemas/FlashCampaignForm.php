@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\FlashCampaigns\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Support\MoneyInput;
 use App\Models\AppSetting;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\TextInput;
@@ -100,7 +101,7 @@ class FlashCampaignForm
                                 return "Tối đa 30%. Trần cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa an toàn sau hoàn gốc {$baseRate}% và biên lợi nhuận tối thiểu {$minMargin}% là +{$remainingRoom}%).";
                             }),
 
-                        TextInput::make('max_bonus_per_order_vnd')
+                        MoneyInput::make('max_bonus_per_order_vnd')
                             ->label('Thưởng tối đa / đơn hàng')
                             ->numeric()
                             ->integer()
@@ -110,7 +111,7 @@ class FlashCampaignForm
                             ->suffix('đ')
                             ->required(),
 
-                        TextInput::make('min_order_amount_vnd')
+                        MoneyInput::make('min_order_amount_vnd')
                             ->label('Giá trị đơn tối thiểu')
                             ->numeric()
                             ->integer()
@@ -128,7 +129,7 @@ class FlashCampaignForm
                             ->maxValue(10_000_000)
                             ->helperText('Để trống nếu không giới hạn số suất.'),
 
-                        TextInput::make('budget_cap_vnd')
+                        MoneyInput::make('budget_cap_vnd')
                             ->label('Ngân sách tối đa chiến dịch')
                             ->numeric()
                             ->integer()

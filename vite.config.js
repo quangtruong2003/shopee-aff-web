@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/filament/admin/theme.css',
                 'resources/js/app.js',
                 'resources/js/admin-passkeys.js',
+                'resources/js/admin-money-input.js',
                 'resources/js/lg-console.js',
             ],
             refresh: true,

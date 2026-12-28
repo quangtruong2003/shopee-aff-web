@@ -244,15 +244,33 @@ class EditUser extends EditRecord
         }
     }
 
-    protected function getSaveFormAction(): Action
+    public function requestSave(): void
     {
-        return parent::getSaveFormAction()
-            ->submit(null)
+        $this->authorizeAccess();
+        $this->form->validate();
+        $this->mountAction('confirmSaveUser');
+    }
+
+    public function confirmSaveUserAction(): Action
+    {
+        return Action::make('confirmSaveUser')
             ->requiresConfirmation()
             ->modalHeading('Lưu thay đổi thành viên?')
             ->modalDescription('Kiểm tra thông tin và quyền truy cập trước khi xác nhận.')
             ->modalSubmitActionLabel('Lưu thay đổi')
             ->action(fn () => $this->save());
+    }
+
+    protected function getSubmitFormLivewireMethodName(): string
+    {
+        return 'requestSave';
+    }
+
+    protected function getSaveFormAction(): Action
+    {
+        return parent::getSaveFormAction()
+            ->submit(null)
+            ->action('requestSave');
     }
 
     protected function getHeaderActions(): array
