@@ -4917,7 +4917,7 @@ function initDealsWorkspace() {
             loadMore(more);
         }
     });
-    // Direct "Mở trang mua hàng": let native target="_blank" open /deals/go without popup-blocker issues,
+    // Direct "Mở Shopee": let native target="_blank" open /deals/go without popup-blocker issues,
     // while giving instant tactile feedback that cashback conversion runs seamlessly in the background.
     container.addEventListener('click', (event) => {
         const goLink = event.target.closest('[data-deal-go]');
@@ -4929,7 +4929,7 @@ function initDealsWorkspace() {
             card.classList.add('is-opening');
             clearTimeout(card._openTimer);
             if (label) {
-                const orig = label.dataset.origLabel || label.textContent || 'Mở trang mua hàng';
+                const orig = label.dataset.origLabel || label.textContent || 'Mở Shopee';
                 label.dataset.origLabel = orig;
                 label.textContent = 'Đang mở…';
             }
@@ -4940,7 +4940,7 @@ function initDealsWorkspace() {
                 }
             }, 950);
         }
-        showToast('Đang tạo link hoàn tiền và mở trang mua hàng…', 'info', 2200);
+        showToast('Đang tạo link hoàn tiền và mở Shopee…', 'info', 2200);
     });
 
     // Quick 1-tap copy of the generated affiliate link directly from any product card.
@@ -4968,7 +4968,7 @@ function initDealsWorkspace() {
 
             const copied = await copyToClipboard(shareUrl);
             if (!copied) {
-                showToast('Không thể sao chép tự động, vui lòng thử mở trang mua hàng trực tiếp.', 'warning');
+                showToast('Không thể sao chép tự động, vui lòng thử mở Shopee trực tiếp.', 'warning');
                 return;
             }
 

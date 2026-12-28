@@ -775,7 +775,7 @@ class TelegramBotService
                 ."📌 <b>Hướng dẫn nhận hoàn tiền:</b>\n"
                 ."1. Mở ứng dụng mua sắm → chọn sản phẩm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b>.\n"
                 ."2. Dán link trực tiếp vào khung chat này.\n"
-                ."3. Nhấn nút <b>🛒 Mở trang mua hàng</b> và thanh toán trong cùng phiên.\n\n"
+                ."3. Nhấn nút <b>🛒 Mở Shopee</b> và thanh toán trong cùng phiên.\n\n"
                 ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n\n"
                 ."⚡ <b>Lệnh nhanh:</b>\n"
                 ."• <code>/deal [từ khóa]</code> — Săn sản phẩm hoàn tiền cao\n"
@@ -1051,7 +1051,7 @@ class TelegramBotService
                 ."Bạn chưa có đơn hàng hoàn tiền nào được ghi nhận.\n"
                 ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n"
                 ."• Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
-                .'Hãy dán link sản phẩm vào đây và đặt hàng qua nút <b>🛒 Mở trang mua hàng</b> nhé!',
+                .'Hãy dán link sản phẩm vào đây và đặt hàng qua nút <b>🛒 Mở Shopee</b> nhé!',
                 [
                     [['text' => '📦 Xem trang Đơn hàng', 'url' => $this->appUrl('/orders')]],
                 ]
@@ -1513,10 +1513,10 @@ class TelegramBotService
         // Clean customer-facing Shopee product card — never exposes raw an_redir URL or robotic Shop/Item IDs.
         $text = "✅ <b>Link hoàn tiền mua sắm đã sẵn sàng!</b>\n\n"
             .implode("\n", $detailLines)."\n\n"
-            .'💡 <i>Lưu ý: Bấm nút bên dưới để mở trang mua hàng và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
+            .'💡 <i>Lưu ý: Bấm nút bên dưới để mở Shopee và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
 
         $buttons = [
-            [['text' => '🛒 Mở trang mua hàng', 'url' => $result['affiliate_link']]],
+            [['text' => '🛒 Mở Shopee', 'url' => $result['affiliate_link']]],
             [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
         ];
 

@@ -59,7 +59,7 @@
         <div data-page-variant="deals" class="deals-page sp-deals-enhanced">
             <nav aria-label="Đường dẫn" class="deals-breadcrumb"><ol><li><a class="text-link inline-flex items-center" href="{{ route('converter.index') }}">Trang chủ</a></li><li aria-hidden="true">/</li><li aria-current="page">Săn deal</li></ol></nav>
             <header class="deals-intro"><div class="deals-intro-main"><div class="deals-intro-copy"><p class="page-title" data-shell-h1>Săn deal hoàn tiền</p><p class="page-description">Khám phá sản phẩm ưu đãi và nhận hoàn tiền khi mua sắm.</p></div></div>
-                @guest<p class="deals-guest-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi mở trang mua hàng để tiền hoàn được ghi nhận vào ví của bạn.</span></p>@endguest
+                @guest<p class="deals-guest-note"><x-ui-icon name="info" /><span>Đăng nhập trước khi mở Shopee để tiền hoàn được ghi nhận vào ví của bạn.</span></p>@endguest
             </header>
             <section class="deals-workspace">
                 <div class="deals-header-bar"><nav class="stone-tabs"><a data-shell-deal-tab="products" data-active="true">Sản phẩm</a><a data-shell-deal-tab="campaigns">Chiến dịch</a><a data-shell-deal-tab="shops">Thương hiệu</a></nav></div>

@@ -39,7 +39,7 @@
             @guest
                 <p class="deals-guest-note">
                     <x-ui-icon name="info" />
-                    <span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> trước khi mở trang mua hàng để tiền hoàn được ghi nhận vào ví của bạn.</span>
+                    <span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> trước khi mở Shopee để tiền hoàn được ghi nhận vào ví của bạn.</span>
                 </p>
             @endguest
         </header>
@@ -83,13 +83,13 @@
             <p class="sp-filter-hint">Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn đối tác.</p><a href="{{ route('seo.price.index') }}" data-preview-public-price class="text-link text-sm" hidden>Xem trang lịch sử giá sản phẩm</a>
             <section class="sp-preview-history"><h3>Lịch sử giá</h3><div class="history-ranges" role="group" aria-label="Khoảng thời gian">@foreach([30 => '30 ngày', 90 => '90 ngày', 180 => '180 ngày', 365 => '1 năm'] as $days => $dayLabel)<button type="button" class="history-chip" data-preview-days="{{ $days }}" aria-pressed="{{ $days === 90 ? 'true' : 'false' }}">{{ $dayLabel }}</button>@endforeach</div><div data-preview-loading hidden><x-history-loading /></div><p data-preview-feedback role="status" class="sp-filter-hint" hidden></p><div data-preview-history hidden><div class="history-kpis" data-preview-kpis></div><div class="history-readout num-tabular" data-preview-readout aria-live="polite"></div><div class="history-chart-host" data-preview-chart tabindex="0" role="img" aria-label="Biểu đồ lịch sử giá"></div><p class="history-footnote" data-preview-footnote></p></div></section>
             <p data-preview-copy-status role="status" class="sp-filter-hint" hidden></p>
-            <div class="sp-preview-actions" data-preview-actions><a href="{{ route('deals.index') }}" class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở trang mua hàng <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> <span data-copy-label>Sao chép</span></button></div>
+            <div class="sp-preview-actions" data-preview-actions><a href="{{ route('deals.index') }}" class="btn btn-primary" data-deal-go target="_blank" rel="noopener noreferrer nofollow sponsored">Mở Shopee <x-ui-icon name="external" /></a><button type="button" class="btn btn-secondary" data-deal-copy-go><x-ui-icon name="copy" /> <span data-copy-label>Sao chép</span></button></div>
         </dialog>
         <template data-deals-more-template>@foreach(['products','campaigns','shops'] as $kind)<x-deals-loading :variant="$kind" :compact="true" />@endforeach</template>
 
         <section class="deals-seo-guide" aria-labelledby="deals-guide-heading">
             <h2 class="section-title" id="deals-guide-heading">Mẹo săn deal và tối ưu hoàn tiền</h2>
-            <p class="page-description">Đăng nhập trước khi bấm Mở trang mua hàng để hệ thống gắn mã theo dõi giao dịch. Bạn vẫn có thể áp dụng mã giảm giá và freeship đủ điều kiện ở bước thanh toán, đồng thời so sánh lịch sử giá trước khi đặt mua.</p>
+            <p class="page-description">Đăng nhập trước khi bấm Mở Shopee để hệ thống gắn mã theo dõi giao dịch. Bạn vẫn có thể áp dụng mã giảm giá và freeship đủ điều kiện ở bước thanh toán, đồng thời so sánh lịch sử giá trước khi đặt mua.</p>
             <nav class="flex flex-wrap gap-2.5" aria-label="Công cụ liên quan">
                 <a class="btn btn-secondary" href="{{ route('converter.index') }}">Đổi link mua sắm</a>
                 <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Mã giảm giá</a>

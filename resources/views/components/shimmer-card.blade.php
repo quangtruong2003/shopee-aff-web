@@ -40,7 +40,7 @@
             <p class="result-estimate-note">Số tiền thực nhận phụ thuộc vào kết quả đối soát của sàn đối tác.</p>
             <div class="converter-voucher-link"><div><h3>Voucher mua sắm</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div><span class="shimmer-soft" style="width: 80px; height: 16px;"></span></div>
             <div class="result-actions">
-                <button type="button" class="btn btn-primary" disabled>Mở trang mua hàng <x-ui-icon name="external" /></button>
+                <button type="button" class="btn btn-primary" disabled>Mở Shopee <x-ui-icon name="external" /></button>
                 <button type="button" class="btn btn-secondary" disabled><x-ui-icon name="copy" /> Sao chép</button>
             </div>
             <div class="result-url"><span>Link hoàn tiền của bạn</span><div class="field-input shimmer-soft" style="height:46px;"></div></div>

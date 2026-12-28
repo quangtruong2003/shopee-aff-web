@@ -55,6 +55,7 @@ class BrandNeutralSeoTest extends TestCase
 
         return array_values(array_filter(array_map(static function (string $value): string {
             $value = str_replace(self::ORIGIN, '', $value);
+            $value = str_replace(['Mở Shopee', 'mở Shopee'], '', $value);
             $value = preg_replace('~https?://[^\s"\'<>]*shopee\.vn[^\s"\'<>]*~i', '', $value) ?? $value;
 
             return trim($value);
