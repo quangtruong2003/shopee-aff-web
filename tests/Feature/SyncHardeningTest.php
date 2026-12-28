@@ -15,6 +15,9 @@ use App\Services\SeoHealthMonitor;
 use App\Services\ShopeeBrowserConversionClient;
 use App\Services\ShopeeOpenApiConversionClient;
 use App\Services\ShopeeReportImportService;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Cache\Lock;
+use Illuminate\Cache\Repository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -459,6 +462,98 @@ class SyncHardeningTest extends TestCase
         $this->assertNull($res['batch']);
         $this->assertSame(0, CashbackOrder::query()->count());
         Http::assertSentCount(1);
+    }
+
+    public function test_lock_refresh_noop_does_not_abort_lg_worker_sync(): void
+    {
+        $this->provisionLgTokenAndAccount();
+
+        $lock = new class extends Lock
+        {
+            public function __construct()
+            {
+                parent::__construct('shopee.conversion_sync', 3600, 'owner');
+            }
+
+            public function acquire()
+            {
+                return true;
+            }
+
+            public function release()
+            {
+                return true;
+            }
+
+            protected function getCurrentOwner()
+            {
+                return $this->owner;
+            }
+
+            public function forceRelease()
+            {
+                return true;
+            }
+
+            public function refresh($seconds = null)
+            {
+                // Mirrors MySQL returning 0 affected rows for a same-second expiry refresh.
+                return false;
+            }
+        };
+
+        $store = new class(app('db')->connection(), 'cache', (string) config('cache.prefix'), 'cache_locks') extends DatabaseStore
+        {
+            public Lock $testLock;
+
+            public function lock($name, $seconds = 0, $owner = null)
+            {
+                return $this->testLock;
+            }
+        };
+        $store->testLock = $lock;
+
+        $originalCache = app('cache');
+        Cache::swap(new Repository($store));
+
+        try {
+            Http::preventStrayRequests();
+            Http::fake([
+                'http://127.0.0.1:8767/v1/conversions' => Http::response([
+                    'ok' => true,
+                    'affiliate_id' => '17335480149',
+                    'mode' => 'rest_v3',
+                    'fetched_pages' => 1,
+                    'total_available' => 1,
+                    'truncated' => false,
+                    'items' => [[
+                        'order_sn' => 'LG_REFRESH_NOOP_1',
+                        'item_id' => '1001',
+                        'item_name' => 'Sản phẩm test',
+                        'qty' => 1,
+                        'order_value' => 100000,
+                        'commission' => 10000,
+                        'mcn_fee' => 0,
+                        'net_commission' => 10000,
+                        'status' => 'Completed',
+                        'purchase_time' => now()->subDay()->timestamp,
+                    ]],
+                ], 200),
+            ]);
+
+            $res = app(AddLiveTagConversionSyncService::class)->commit([
+                'from' => now()->subDays(2)->format('Y-m-d'),
+                'to' => now()->format('Y-m-d'),
+                'provider' => 'lg_worker',
+            ]);
+        } finally {
+            Cache::swap($originalCache);
+        }
+
+        $this->assertTrue($res['ok']);
+        $this->assertNull($res['error_code']);
+        $this->assertNotNull($res['batch']);
+        $this->assertSame(1, CashbackOrder::query()->where('order_id', 'LG_REFRESH_NOOP_1')->count());
     }
 
     public function test_api_commit_refuses_when_source_rows_changed_since_dry_run(): void
