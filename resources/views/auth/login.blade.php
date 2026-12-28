@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Đăng nhập | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Đăng nhập | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Đăng nhập" description="Đăng nhập để theo dõi đơn và quản lý tiền hoàn." />

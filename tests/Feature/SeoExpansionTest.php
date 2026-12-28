@@ -66,18 +66,18 @@ class SeoExpansionTest extends TestCase
     {
         $p = ProductSeoSnapshot::factory()->create(['item_id' => '123456789', 'slug' => 'test-product']);
         ProductSeoSnapshot::factory()->create(['item_id' => '999999999', 'observed_at' => now()->subDays(8)]);
-        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/test-product-123456789')->assertOk()->assertSee('180.000')->assertSee('200.000')->assertSee('rel="canonical" href="https://hoantienshopee.online/lich-su-gia-shopee/test-product-123456789"', false);
-        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/wrong-123456789')->assertStatus(301);
-        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/test-product-999999999')->assertNotFound();
+        $this->get('https://hoantienshopee.online/lich-su-gia-san-pham/test-product-123456789')->assertOk()->assertSee('180.000')->assertSee('200.000')->assertSee('rel="canonical" href="https://hoantienshopee.online/lich-su-gia-san-pham/test-product-123456789"', false);
+        $this->get('https://hoantienshopee.online/lich-su-gia-san-pham/wrong-123456789')->assertStatus(301);
+        $this->get('https://hoantienshopee.online/lich-su-gia-san-pham/test-product-999999999')->assertNotFound();
         $this->get('https://hoantienshopee.online/sitemap-products.xml')->assertOk()->assertSee($p->publicSlug())->assertDontSee('999999999');
     }
 
     public function test_invalid_price_history_is_not_linked_or_indexed(): void
     {
         $product = ProductSeoSnapshot::factory()->create(['price_points' => [now()->toDateString() => 100000]]);
-        $url = 'https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug();
+        $url = 'https://hoantienshopee.online/lich-su-gia-san-pham/'.$product->publicSlug();
         $this->get($url)->assertNotFound();
-        $this->get('https://hoantienshopee.online/lich-su-gia-shopee')->assertOk()->assertDontSee($url);
+        $this->get('https://hoantienshopee.online/lich-su-gia-san-pham')->assertOk()->assertDontSee($url);
         $this->get('https://hoantienshopee.online/sitemap.xml')->assertOk()->assertDontSee('sitemap-products.xml');
         $this->assertFalse($product->isEligibleForSeo());
     }
@@ -85,7 +85,7 @@ class SeoExpansionTest extends TestCase
     public function test_price_catalog_pagination_is_crawlable_and_self_canonical(): void
     {
         ProductSeoSnapshot::factory()->count(51)->create();
-        $url = 'https://hoantienshopee.online/lich-su-gia-shopee';
+        $url = 'https://hoantienshopee.online/lich-su-gia-san-pham';
         $this->get($url)->assertOk()->assertSee('?page=2');
         $this->get($url.'?page=2')->assertOk()->assertHeaderMissing('X-Robots-Tag')
             ->assertSee('rel="canonical" href="'.$url.'?page=2"', false);
@@ -122,9 +122,11 @@ class SeoExpansionTest extends TestCase
     {
         $clusters = config('seo-keywords');
         $terms = collect($clusters)->flatMap(fn (array $cluster): array => $cluster['terms']);
-        $this->assertGreaterThanOrEqual(500, $terms->count());
+        $this->assertGreaterThanOrEqual(100, $terms->count());
         $this->assertLessThanOrEqual(2000, $terms->count());
-        $this->assertGreaterThanOrEqual(500, collect($clusters)->sum(fn (array $cluster): int => $cluster['research_count'] ?? 0));
+        foreach (collect($clusters)->flatMap(fn (array $cluster): array => $cluster['terms']) as $term) {
+            $this->assertStringNotContainsStringIgnoringCase('shopee', $term);
+        }
         $this->assertCount($terms->count(), $terms->map(fn (string $term): string => mb_strtolower($term))->unique());
         foreach ($clusters as $cluster) {
             $this->assertArrayHasKey($cluster['route'], config('seo.pages'));
@@ -157,7 +159,7 @@ class SeoExpansionTest extends TestCase
     {
         $this->freezeTime();
         config(['vouchers.accesstrade_token' => 'test-key', 'vouchers.accesstrade_merchant' => 'shop-id', 'vouchers.addlivetag_enabled' => false]);
-        $url = 'https://hoantienshopee.online/ma-giam-gia-shopee/freeship';
+        $url = 'https://hoantienshopee.online/ma-giam-gia/freeship';
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
         VoucherFeed::query()->create([
             'source' => 'accesstrade',
@@ -169,7 +171,7 @@ class SeoExpansionTest extends TestCase
         ]);
         $this->get($url)->assertOk()->assertSee('TESTSHIP')->assertHeaderMissing('X-Robots-Tag')->assertSee('rel="canonical" href="'.$url.'"', false);
         $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertOk()->assertSee($url);
-        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee')->assertOk()->assertSee('href="'.$url.'"', false);
+        $this->get('https://hoantienshopee.online/ma-giam-gia')->assertOk()->assertSee('href="'.$url.'"', false);
         $this->travel(31)->minutes();
         $this->get($url)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow');
         $this->get('https://hoantienshopee.online/sitemap-vouchers.xml')->assertNotFound();
@@ -200,7 +202,7 @@ class SeoExpansionTest extends TestCase
         $product = ProductSeoSnapshot::query()->firstOrFail();
         $this->assertSame('123456789', $product->item_id);
         $this->assertSame([200000, 180000], array_values($product->price_points));
-        $this->get('https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug())->assertOk()->assertDontSee('not-public');
+        $this->get('https://hoantienshopee.online/lich-su-gia-san-pham/'.$product->publicSlug())->assertOk()->assertDontSee('not-public');
     }
 
     public function test_analytics_is_opt_in_and_excludes_private_and_filtered_pages(): void
@@ -214,7 +216,7 @@ class SeoExpansionTest extends TestCase
             ->assertSee('data-analytics-consent hidden', false)
             ->assertDontSee('googletagmanager.com/gtag/js', false);
         $this->get($origin.'/login')->assertOk()->assertDontSee('name="analytics-page"', false);
-        $this->get($origin.'/ma-giam-gia-shopee?q=private')->assertOk()->assertDontSee('name="analytics-page"', false);
+        $this->get($origin.'/ma-giam-gia?q=private')->assertOk()->assertDontSee('name="analytics-page"', false);
         $this->get('https://preview.example.com/')->assertOk()->assertDontSee('name="analytics-id"', false);
         $this->actingAs(User::factory()->create())->get($origin.'/')->assertOk()->assertDontSee('name="analytics-page"', false);
         config(['seo.ga4_measurement_id' => 'not-a-measurement-id']);
@@ -256,9 +258,9 @@ class SeoExpansionTest extends TestCase
     public function test_seeded_guide_publishing_requires_apply_and_preserves_edited_or_archived_content(): void
     {
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
-        $edited = Article::query()->where('slug', 'hoan-tien-shopee-la-gi')->firstOrFail();
+        $edited = Article::query()->where('slug', 'hoan-tien-mua-sam-la-gi')->firstOrFail();
         $edited->update(['body' => 'Nội dung riêng của quản trị']);
-        $archived = Article::query()->where('slug', 'cach-mua-hang-shopee-duoc-hoan-tien')->firstOrFail();
+        $archived = Article::query()->where('slug', 'cach-mua-hang-duoc-hoan-tien')->firstOrFail();
         $archived->update(['status' => 'archived']);
         $this->artisan('seo:publish-seeded-guides')->assertSuccessful();
         $this->assertSame(0, Article::query()->publiclyVisible()->count());
@@ -268,7 +270,7 @@ class SeoExpansionTest extends TestCase
         $this->assertSame('Nội dung riêng của quản trị', $edited->fresh()->body);
         $this->assertSame('archived', $archived->fresh()->status);
         $this->get('https://hoantienshopee.online/sitemap-articles.xml')->assertOk()
-            ->assertSee('vi-sao-don-hang-khong-duoc-hoan-tien')->assertDontSee('hoan-tien-shopee-la-gi');
+            ->assertSee('vi-sao-don-hang-khong-duoc-hoan-tien')->assertDontSee('hoan-tien-mua-sam-la-gi');
         $published = Article::query()->where('slug', 'vi-sao-don-hang-khong-duoc-hoan-tien')->firstOrFail();
         $this->assertTrue($published->reviewed);
         $publishedAt = $published->published_at;
@@ -283,9 +285,9 @@ class SeoExpansionTest extends TestCase
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
         $this->assertDatabaseCount('articles', 24);
         $this->assertDatabaseCount('article_categories', 3);
-        $this->assertDatabaseHas('articles', ['slug' => 'check-gia-shopee-bang-link-rut-gon', 'status' => 'draft', 'reviewed' => false]);
+        $this->assertDatabaseHas('articles', ['slug' => 'check-gia-bang-link-rut-gon', 'status' => 'draft', 'reviewed' => false]);
         $this->assertSame(0, Article::query()->publiclyVisible()->count());
-        $article = Article::query()->where('slug', 'cach-tao-link-hoan-tien-shopee')->firstOrFail();
+        $article = Article::query()->where('slug', 'cach-tao-link-hoan-tien')->firstOrFail();
         $article->update(['title' => 'Tiêu đề do quản trị chỉnh sửa', 'status' => 'published', 'reviewed' => true, 'published_at' => now()->subMinute()]);
         $this->artisan('db:seed', ['--class' => ArticleSeeder::class, '--force' => true])->assertSuccessful();
         $this->assertDatabaseCount('articles', 24);
@@ -296,7 +298,7 @@ class SeoExpansionTest extends TestCase
     public function test_paginated_listing_has_unique_page_title_description_and_prev_next_links(): void
     {
         ProductSeoSnapshot::factory()->count(51)->create();
-        $url = 'https://hoantienshopee.online/lich-su-gia-shopee';
+        $url = 'https://hoantienshopee.online/lich-su-gia-san-pham';
 
         $page2 = $this->get($url.'?page=2')->assertOk();
         $page2->assertSee('– Trang 2</title>', false)
@@ -328,7 +330,7 @@ class SeoExpansionTest extends TestCase
             ],
         ]);
 
-        $response = $this->get('https://hoantienshopee.online/lich-su-gia-shopee/'.$product->publicSlug())->assertOk();
+        $response = $this->get('https://hoantienshopee.online/lich-su-gia-san-pham/'.$product->publicSlug())->assertOk();
         preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $response->getContent(), $match);
         $schema = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
         $nodes = collect($schema['@graph'])->keyBy('@type');

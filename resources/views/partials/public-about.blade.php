@@ -7,12 +7,12 @@
         'noi-dung' => '4. Nguyên tắc nội dung',
     ];
 @endphp
-<x-document-layout title="Giới thiệu nền tảng Hoàn Tiền Shopee" :variant="($shell ?? false) ? 'about' : null" :sections="$sections">
+<x-document-layout title="Giới thiệu nền tảng Hoàn Tiền Mua Sắm" :variant="($shell ?? false) ? 'about' : null" :sections="$sections">
     <x-slot:description>Công cụ hỗ trợ mua sắm và theo dõi tiền hoàn từ đơn hàng đủ điều kiện.</x-slot:description>
     <section id="hoat-dong" class="space-y-4">
         <h2 class="section-title">{{ $sections['hoat-dong'] }}</h2>
-        <p class="legal-paragraph">Chúng tôi cung cấp công cụ tạo liên kết tiếp thị, tra cứu ưu đãi, kiểm tra thông tin giá sản phẩm và theo dõi đơn hoàn tiền. Việc mua hàng, thanh toán và giao nhận diễn ra trên Shopee, không phải trên website này.</p>
-        <p class="legal-paragraph">Website là nền tảng độc lập, không phải website chính thức của Shopee. Các liên kết có thể là liên kết tiếp thị; khi đơn hàng được ghi nhận đủ điều kiện, nền tảng có thể nhận hoa hồng và chia lại một phần theo chính sách hoàn tiền.</p>
+        <p class="legal-paragraph">Chúng tôi cung cấp công cụ tạo liên kết tiếp thị, tra cứu ưu đãi, kiểm tra thông tin giá sản phẩm và theo dõi đơn hoàn tiền. Việc mua hàng, thanh toán và giao nhận diễn ra trên sàn đối tác, không phải trên website này.</p>
+        <p class="legal-paragraph">Website là nền tảng độc lập, không phải website chính thức của sàn đối tác. Các liên kết có thể là liên kết tiếp thị; khi đơn hàng được ghi nhận đủ điều kiện, nền tảng có thể nhận hoa hồng và chia lại một phần theo chính sách hoàn tiền.</p>
     </section>
     <section id="nguoi-phu-trach" class="space-y-4">
         <h2 class="section-title">{{ $sections['nguoi-phu-trach'] }}</h2>
@@ -26,8 +26,8 @@
     </section>
     <section id="uu-dai" class="space-y-4">
         <h2 class="section-title">{{ $sections['uu-dai'] }}</h2>
-        <p class="legal-paragraph">Thông tin giá, voucher và hoàn tiền dự kiến có thể thay đổi theo dữ liệu từ nguồn cung cấp. Hãy kiểm tra giá cuối cùng và điều kiện áp dụng trên Shopee trước khi thanh toán.</p>
-        <p class="legal-paragraph">Không cung cấp mật khẩu, OTP hoặc thông tin đăng nhập Shopee cho người khác để nhận hoàn tiền.</p>
+        <p class="legal-paragraph">Thông tin giá, voucher và hoàn tiền dự kiến có thể thay đổi theo dữ liệu từ nguồn cung cấp. Hãy kiểm tra giá cuối cùng và điều kiện áp dụng trên sàn đối tác trước khi thanh toán.</p>
+        <p class="legal-paragraph">Không cung cấp mật khẩu, OTP hoặc thông tin đăng nhập sàn đối tác cho người khác để nhận hoàn tiền.</p>
     </section>
     <section id="noi-dung" class="space-y-4">
         <h2 class="section-title">{{ $sections['noi-dung'] }}</h2>

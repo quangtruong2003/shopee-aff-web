@@ -1,8 +1,8 @@
 @extends('layouts.app')
-@section('title', 'Đăng ký tài khoản | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Đăng ký tài khoản | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
-    <x-auth-heading title="Tạo tài khoản" description="Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví." />
+    <x-auth-heading title="Tạo tài khoản" description="Tạo tài khoản để theo dõi đơn mua sắm và nhận tiền hoàn vào ví." />
     <x-auth-notice />
     @if($googleEnabled || $telegramBotUsername)
         <p class="field-hint text-center">Bằng cách tiếp tục với Google hoặc Telegram, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>

@@ -106,12 +106,12 @@ class OrderVisibilityAndPrivacyTest extends TestCase
         $response->assertOk()
             ->assertSee('Cập nhật đối soát lúc')
             ->assertSee('Tự động đồng bộ mỗi 6 giờ')
-            ->assertSee('Shopee: Chưa thanh toán')
-            ->assertSee('Shopee: Đã thanh toán (chờ hoàn tất)')
-            ->assertSee('Shopee: Đang xử lý')
-            ->assertSee('Shopee: Hoàn thành')
-            ->assertSee('Shopee: Đã hủy')
-            ->assertSee('Shopee: Không hợp lệ')
+            ->assertSee('Sàn: Chưa thanh toán')
+            ->assertSee('Sàn: Đã thanh toán (chờ hoàn tất)')
+            ->assertSee('Sàn: Đang xử lý')
+            ->assertSee('Sàn: Hoàn thành')
+            ->assertSee('Sàn: Đã hủy')
+            ->assertSee('Sàn: Không hợp lệ')
             ->assertSee('+4.500đ thưởng thêm');
 
         $this->assertSame(
@@ -179,7 +179,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
             'net_commission_vnd' => 86420,
             'cashback_amount_vnd' => 24000,
             'occurred_at' => $vnTime('2026-12-20 11:00:00'),
-            'note' => 'Ghi nhận đơn lần đầu từ Shopee',
+            'note' => 'Ghi nhận đơn lần đầu từ sàn đối tác',
         ]);
         CashbackOrderEvent::record($order, CashbackOrderEvent::TYPE_STATUS_CHANGED, [
             'from_shopee_status' => 'Paid',
@@ -209,7 +209,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
         $detailResponse = $this->actingAs($member)->get(route('orders.show', ['order_id' => $order->order_id]));
         $detailResponse->assertOk()
             ->assertSee('Tai nghe chống ồn Pro')
-            ->assertSee('Shopee: Hoàn thành')
+            ->assertSee('Sàn: Hoàn thành')
             ->assertSee('Sản phẩm: Hoàn / trả hàng')
             ->assertSee('Số lượng')
             ->assertSee('+7.500đ')
@@ -225,7 +225,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
                 'Cập nhật trạng thái',
                 'Đã cộng vào ví khả dụng',
             ])
-            ->assertSee('Ghi nhận đơn lần đầu từ Shopee')
+            ->assertSee('Ghi nhận đơn lần đầu từ sàn đối tác')
             ->assertDontSee('98765')
             ->assertDontSee('98.765')
             ->assertDontSee('12345')
@@ -236,7 +236,7 @@ class OrderVisibilityAndPrivacyTest extends TestCase
         $this->actingAs($member)
             ->get(route('orders.show', ['order_id' => $cancelled->order_id]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
-            ->assertSee('Lý do từ Shopee')
+            ->assertSee('Lý do từ sàn đối tác')
             ->assertSee('Đơn hàng vi phạm điều kiện chương trình');
     }
 
@@ -285,11 +285,11 @@ class OrderVisibilityAndPrivacyTest extends TestCase
         $response = $this->actingAs($member)->get(route('orders.index'));
 
         $response->assertOk()
-            ->assertSee('Link đã tạo gần đây · Đang chờ Shopee ghi nhận')
+            ->assertSee('Link đã tạo gần đây · Đang chờ sàn ghi nhận')
             ->assertSee('Chuột không dây chờ ghi nhận')
             ->assertSee('450.000đ')
             ->assertSee('mỗi 3 giờ')
-            ->assertSee('Mở Shopee')
+            ->assertSee('Mở trang mua hàng')
             ->assertDontSee('Link đã có đơn không hiện')
             ->assertDontSee('Link cũ quá 7 ngày')
             ->assertDontSee('Link riêng tư người khác')
@@ -455,6 +455,6 @@ class OrderVisibilityAndPrivacyTest extends TestCase
 
         $csv = $this->get(route('orders.export'))->assertOk()->streamedContent();
         $this->assertStringContainsString("'=HYPERLINK", $csv);
-        $this->assertStringContainsString('Trạng thái Shopee', $csv);
+        $this->assertStringContainsString('Trạng thái đơn trên sàn', $csv);
     }
 }

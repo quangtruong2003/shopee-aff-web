@@ -72,17 +72,17 @@
     @endif
 
     <aside class="legal-panel space-y-2 bg-[var(--muted)]" aria-label="Lưu ý về thông tin">
-        <p class="page-description">Nền tảng độc lập với Shopee. Tiền hoàn phụ thuộc vào điều kiện ghi nhận và xác nhận đơn hàng.</p>
+        <p class="page-description">Nền tảng độc lập với sàn đối tác. Tiền hoàn phụ thuộc vào điều kiện ghi nhận và xác nhận đơn hàng.</p>
         <p class="text-sm">Phát hiện thông tin chưa chính xác? <a class="text-link" href="{{ route('seo.contact') }}">Gửi góp ý và yêu cầu đính chính</a>.</p>
     </aside>
 
     <footer class="space-y-3 border-t border-[var(--border)] pt-5">
-        <p class="text-sm font-semibold text-[var(--foreground)]">Công cụ mua sắm hoàn tiền Shopee</p>
+        <p class="text-sm font-semibold text-[var(--foreground)]">Công cụ mua sắm hoàn tiền mua sắm</p>
         <nav class="flex flex-wrap gap-2" aria-label="Công cụ hoàn tiền">
             <a class="btn btn-primary w-full sm:w-auto" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
-            <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Mã giảm giá Shopee</a>
-            <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal Shopee</a>
-            <a class="btn btn-secondary" href="{{ route('seo.price.index') }}">Lịch sử giá Shopee</a>
+            <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Mã giảm giá</a>
+            <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal</a>
+            <a class="btn btn-secondary" href="{{ route('seo.price.index') }}">Lịch sử giá sản phẩm</a>
             <a class="btn btn-secondary" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
         </nav>
     </footer>

@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
 @php
-    $heading = $isCashback ? 'Check hoàn tiền Shopee' : 'Check giá Shopee';
+    $heading = $isCashback ? 'Check hoàn tiền mua sắm' : 'Check giá sản phẩm';
     $submitRoute = $isCashback ? 'seo.check-cashback.submit' : 'seo.check-price.submit';
     $hasError = (bool) ($lookupError || $errors->has('input'));
 @endphp
 @section('title', $heading)
-@section('description', $isCashback ? 'Kiểm tra tiền hoàn dự kiến của sản phẩm Shopee.' : 'Dán link để kiểm tra giá sản phẩm Shopee.')
+@section('description', $isCashback ? 'Kiểm tra tiền hoàn dự kiến của sản phẩm.' : 'Dán link để kiểm tra giá sản phẩm.')
 
 @section('content')
 <div class="sp-converter-page">
@@ -28,7 +28,7 @@
     <section class="sp-conv-card space-y-5" aria-label="{{ $heading }}">
         <form method="POST" action="{{ route($submitRoute) }}" class="commerce-form sp-conv-form" data-lookup-form>
             @csrf
-            <label for="lookup-input" class="sp-input-label">Link sản phẩm Shopee</label>
+            <label for="lookup-input" class="sp-input-label">Link sản phẩm</label>
             <div class="sp-input-action-row">
                 <div class="sp-input-shell">
                     <input
@@ -41,7 +41,7 @@
                         required
                         autocomplete="off"
                         value="{{ old('input', $input) }}"
-                        placeholder="Dán link sản phẩm Shopee (shopee.vn, s.shopee.vn…)"
+                        placeholder="Dán link sản phẩm hoặc link rút gọn…"
                         aria-describedby="lookup-hint{{ $hasError ? ' lookup-error' : '' }}"
                         @if($hasError) aria-invalid="true" aria-errormessage="lookup-error" @endif
                     >
@@ -109,29 +109,29 @@
         @if ($isCashback)
             <div class="faq-list">
                 <details class="faq-item" open>
-                    <summary><span>Cách kiểm tra tiền hoàn Shopee trước khi đặt hàng?</span><x-ui-icon name="chevron" /></summary>
-                    <p>Sao chép link của đúng sản phẩm Shopee và dán vào công cụ Check hoàn tiền. Hệ thống ước tính tiền hoàn dự kiến từ dữ liệu ưu đãi hiện có mà không cần đăng nhập.</p>
+                    <summary><span>Cách kiểm tra tiền hoàn trước khi đặt hàng?</span><x-ui-icon name="chevron" /></summary>
+                    <p>Sao chép link của đúng sản phẩm và dán vào công cụ Check hoàn tiền. Hệ thống ước tính tiền hoàn dự kiến từ dữ liệu ưu đãi hiện có mà không cần đăng nhập.</p>
                 </details>
                 <details class="faq-item">
                     <summary><span>Tiền hoàn dự kiến có được đảm bảo không?</span><x-ui-icon name="chevron" /></summary>
-                    <p>Không. Đơn hàng cần đáp ứng điều kiện của chương trình, được ghi nhận đúng nguồn giới thiệu sau khi bạn đăng nhập tạo link và hoàn tất đối soát từ Shopee.</p>
+                    <p>Không. Đơn hàng cần đáp ứng điều kiện của chương trình, được ghi nhận đúng nguồn giới thiệu sau khi bạn đăng nhập tạo link và hoàn tất đối soát từ sàn đối tác.</p>
                 </details>
             </div>
             <p class="text-sm text-[var(--muted-foreground)]"><a class="text-link" href="{{ route('seo.cashback-policy') }}">Xem điều kiện hoàn tiền</a> và <a class="text-link" href="{{ route('seo.check-price') }}">kiểm tra giá sản phẩm</a>.</p>
         @else
             <div class="faq-list">
                 <details class="faq-item" open>
-                    <summary><span>Cách check giá Shopee bằng link sản phẩm?</span><x-ui-icon name="chevron" /></summary>
-                    <p>Mở đúng sản phẩm trên Shopee, sao chép đường dẫn chia sẻ hoặc link rút gọn rồi dán vào công cụ Check giá để đối chiếu giá ghi nhận mới nhất trước khi đặt hàng.</p>
+                    <summary><span>Cách check giá sản phẩm bằng link sản phẩm?</span><x-ui-icon name="chevron" /></summary>
+                    <p>Mở đúng sản phẩm trên sàn đối tác, sao chép đường dẫn chia sẻ hoặc link rút gọn rồi dán vào công cụ Check giá để đối chiếu giá ghi nhận mới nhất trước khi đặt hàng.</p>
                 </details>
                 <details class="faq-item">
                     <summary><span>Giá hiện tại và lịch sử giá khác nhau thế nào?</span><x-ui-icon name="chevron" /></summary>
                     <p>Giá ghi nhận là mức giá từ nguồn dữ liệu gần nhất, còn lịch sử giá là tập hợp các mốc quan sát theo thời gian giúp so sánh mức giảm và tránh giảm giá ảo.</p>
                 </details>
             </div>
-            <p class="text-sm text-[var(--muted-foreground)]"><a class="text-link" href="{{ route('seo.price.index') }}">Xem lịch sử giá Shopee</a>, <a class="text-link" href="{{ route('vouchers.index') }}">tìm voucher</a> hoặc <a class="text-link" href="{{ route('seo.check-cashback') }}">check tiền hoàn dự kiến</a>.</p>
+            <p class="text-sm text-[var(--muted-foreground)]"><a class="text-link" href="{{ route('seo.price.index') }}">Tra cứu lịch sử giá</a>, <a class="text-link" href="{{ route('vouchers.index') }}">tìm voucher</a> hoặc <a class="text-link" href="{{ route('seo.check-cashback') }}">check tiền hoàn dự kiến</a>.</p>
         @endif
-        <p class="field-hint">Hoàn Tiền Shopee Online là nền tảng độc lập, không phải website chính thức của Shopee.</p>
+        <p class="field-hint">Hoàn Tiền Mua Sắm là nền tảng độc lập, không phải website chính thức của sàn đối tác.</p>
     </section>
 </div>
 @endsection

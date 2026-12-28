@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Xác nhận Telegram | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Xác nhận Telegram | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('content')
 @php
     $authenticated = (bool) ($isAuthenticated ?? auth()->check());

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Ưu đãi thành viên | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Ưu đãi thành viên | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('description', 'Nhập mã ưu đãi, quản lý vé tăng hoàn tiền và theo dõi các mốc thưởng đang mở trên tài khoản của bạn.')
 
 @section('content')
@@ -170,7 +170,7 @@
                         <x-ui-icon name="ticket" class="empty-icon" />
                         <div class="empty-copy">
                             <h3>Chưa có vé tăng hoàn tiền khả dụng</h3>
-                            <p>Điểm danh đạt mốc Ngày 3, Ngày 7, nhập mã khuyến mãi hoặc hoàn thành nhiệm vụ để nhận vé tự động cộng thêm hoàn tiền cho đơn Shopee tiếp theo.</p>
+                            <p>Điểm danh đạt mốc Ngày 3, Ngày 7, nhập mã khuyến mãi hoặc hoàn thành nhiệm vụ để nhận vé tự động cộng thêm hoàn tiền cho đơn mua sắm tiếp theo.</p>
                         </div>
                     </div>
                 @else

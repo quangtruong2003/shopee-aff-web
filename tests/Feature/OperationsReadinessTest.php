@@ -43,7 +43,7 @@ class OperationsReadinessTest extends TestCase
 
     public function test_price_history_and_sitemap_routes_are_rate_limited(): void
     {
-        $priceHistory = 'https://hoantienshopee.online/lich-su-gia-shopee';
+        $priceHistory = 'https://hoantienshopee.online/lich-su-gia-san-pham';
         for ($i = 0; $i < 60; $i++) {
             $this->get($priceHistory)->assertOk();
         }

@@ -415,10 +415,10 @@ class PublicHardeningTest extends TestCase
             ->assertSee('data-copy-text="https://new.example.test/huong-dan/share-origin"', false);
         $this->get('https://new.example.test/huong-dan')->assertOk()
             ->assertSee('https://new.example.test/huong-dan/share-origin', false);
-        $this->get('https://new.example.test/lich-su-gia-shopee/'.$product->publicSlug())->assertOk()
-            ->assertSee('data-copy-text="https://new.example.test/lich-su-gia-shopee/'.$product->publicSlug().'"', false);
-        $this->get('https://new.example.test/lich-su-gia-shopee')->assertOk()
-            ->assertSee('https://new.example.test/lich-su-gia-shopee/'.$product->publicSlug(), false);
+        $this->get('https://new.example.test/lich-su-gia-san-pham/'.$product->publicSlug())->assertOk()
+            ->assertSee('data-copy-text="https://new.example.test/lich-su-gia-san-pham/'.$product->publicSlug().'"', false);
+        $this->get('https://new.example.test/lich-su-gia-san-pham')->assertOk()
+            ->assertSee('https://new.example.test/lich-su-gia-san-pham/'.$product->publicSlug(), false);
 
         $robots = app(SeoController::class)->robots(app(SeoManager::class));
         $this->assertSame(200, $robots->getStatusCode());

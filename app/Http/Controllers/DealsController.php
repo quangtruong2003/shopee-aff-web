@@ -434,7 +434,7 @@ class DealsController extends Controller
         $rawItemId = trim((string) $request->string('item_id', '', strict: true));
 
         if (! preg_match('/^[1-9]\d{0,19}$/', $rawShopId) || ! preg_match('/^[1-9]\d{0,19}$/', $rawItemId)) {
-            $message = 'Mã sản phẩm Shopee không hợp lệ.';
+            $message = 'Mã sản phẩm không hợp lệ.';
             if ($request->expectsJson()) {
                 return response()->json(['ok' => false, 'error' => $message], 422);
             }
@@ -604,12 +604,24 @@ class DealsController extends Controller
      * @param  array<string, mixed>  $item
      * @return array<string, mixed>
      */
+    private function brandFreeName(string $name): string
+    {
+        $name = preg_replace('/\bShopeeVIP\b/iu', 'VIP', $name) ?? $name;
+        $name = preg_replace('/\bShopee\b/iu', '', $name) ?? $name;
+
+        return trim(preg_replace('/\s{2,}/u', ' ', $name) ?? $name);
+    }
+
     private function enrichOfferCashback(
         array $item,
         int $cashbackRate,
         ShopeeAffiliateService $affiliateService,
         ?User $user = null,
     ): array {
+        if (isset($item['name']) && is_string($item['name'])) {
+            $item['name'] = $this->brandFreeName($item['name']);
+        }
+
         $price = isset($item['price_vnd']) && is_numeric($item['price_vnd']) ? (int) $item['price_vnd'] : null;
         $rate = isset($item['commission_rate']) && is_numeric($item['commission_rate']) ? (float) $item['commission_rate'] : null;
 
@@ -699,7 +711,7 @@ class DealsController extends Controller
     {
         $trimmed = trim($rawName);
         if (preg_match('/^Social\s+media\s*-\s*Special\s+commission\s+rate\s+during\s+([\d.]+)\s*-\s*([\d.]+)\s*-\s*(.+)$/i', $trimmed, $m)) {
-            $category = $badge !== 'Chiến dịch Shopee' ? $badge : trim($m[3]);
+            $category = $badge !== 'Chiến dịch ưu đãi' ? $badge : trim($m[3]);
 
             return "Ưu đãi hoa hồng đặc biệt ngành {$category} ({$m[1]} – {$m[2]})";
         }
@@ -717,7 +729,7 @@ class DealsController extends Controller
             }
         }
 
-        return 'Chiến dịch Shopee';
+        return 'Chiến dịch ưu đãi';
     }
 
     private function formatCompactSales(?int $sales): ?string

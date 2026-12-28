@@ -1,7 +1,7 @@
 @php
     $setting = $appSetting ?? \App\Models\AppSetting::current();
-    $brandName = $setting->brand_name ?: config('app.name', 'Shopee Hoàn Tiền');
-    $brandSlogan = $setting->brand_slogan ?: 'Đổi link Shopee, theo dõi đơn và rút tiền về ngân hàng.';
+    $brandName = $setting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm');
+    $brandSlogan = $setting->brand_slogan ?: 'Đổi link mua sắm, theo dõi đơn và rút tiền về ngân hàng.';
     $supportUrl = $setting->support_url;
     $customPrimaryColor = $setting->effectiveBrandPrimaryColor();
     $customFaviconUrl = $setting->effectiveBrandFaviconUrl();
@@ -56,7 +56,7 @@
         <link rel="icon" type="image/png" sizes="192x192" href="{{ \App\Support\PublicAsset::url('brand/favicon-192.png') }}">
         <link rel="apple-touch-icon" sizes="180x180" href="{{ \App\Support\PublicAsset::url('brand/apple-touch-icon.png') }}">
     @endif
-    <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền Shopee')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
+    <x-seo.head :seo="app(\App\Services\SeoManager::class)->metadata(request(), $brandName, trim($__env->yieldContent('title', $brandName . ' | Hoàn tiền mua sắm')), trim($__env->yieldContent('description', $brandSlogan)))" :brand="$brandName" />
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @if($customPrimaryColor !== \App\Models\AppSetting::DEFAULT_BRAND_PRIMARY_COLOR)
@@ -235,9 +235,9 @@
         $footerTelegram = $setting->isTelegramConfigured() ? $setting->effectiveTelegramBotUsername() : null;
         $exploreLinks = [
             ['Đổi link hoàn tiền', route('converter.index')],
-            ['Check giá Shopee', route('seo.check-price')],
+            ['Check giá sản phẩm', route('seo.check-price')],
             ['Check hoàn tiền', route('seo.check-cashback')],
-            ['Săn deal Shopee', route('deals.index')],
+            ['Săn deal', route('deals.index')],
             ['Mã giảm giá', route('vouchers.index')],
             ['Lịch sử giá', route('seo.price.index')],
         ];

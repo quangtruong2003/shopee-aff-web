@@ -390,14 +390,14 @@ class TelegramBotService
         }
 
         $commands = [
-            ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền Shopee'],
-            ['command' => 'deal', 'description' => 'Săn deal Shopee hoàn tiền cao theo từ khóa'],
+            ['command' => 'start', 'description' => 'Hướng dẫn nhận hoàn tiền mua sắm'],
+            ['command' => 'deal', 'description' => 'Săn deal hoàn tiền cao theo từ khóa'],
             ['command' => 'gia', 'description' => 'Xem lịch sử biến động giá 90 ngày'],
             ['command' => 'menu', 'description' => 'Bật bàn phím nút bấm nhanh'],
             ['command' => 'vi', 'description' => 'Xem số dư Chờ duyệt & Khả dụng'],
             ['command' => 'don', 'description' => 'Xem 5 đơn hàng hoàn tiền gần nhất'],
             ['command' => 'rut', 'description' => 'Rút tiền về ngân hàng VietQR'],
-            ['command' => 'lichsu', 'description' => 'Xem 5 link Shopee vừa đổi gần đây'],
+            ['command' => 'lichsu', 'description' => 'Xem 5 link mua sắm vừa đổi gần đây'],
         ];
 
         if (AppSetting::current()->isReferralEnabled()) {
@@ -645,7 +645,7 @@ class TelegramBotService
             ."• Thành viên: <b>{$nameEsc}</b>\n"
             .$emailLine
             ."• Mã theo dõi: <code>{$linkedUser->trackingCode()}</code>\n\n"
-            .'Từ bây giờ bạn có thể dán trực tiếp link sản phẩm Shopee vào đây để nhận link hoàn tiền và nhận thông báo khi đơn về ví!',
+            .'Từ bây giờ bạn có thể dán trực tiếp link sản phẩm vào đây để nhận link hoàn tiền và nhận thông báo khi đơn về ví!',
             [
                 [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
                 [['text' => '🌐 Mở Website', 'url' => $this->appUrl()]],
@@ -756,8 +756,8 @@ class TelegramBotService
                 ."• <code>/thongke</code> — Thống kê nhanh hệ thống\n"
                 ."• <code>/duyet</code> — Xem lệnh rút đang chờ duyệt VietQR\n"
                 ."• <code>/dongbo [ngày]</code> — Đồng bộ đơn từ AddLiveTag API\n"
-                ."• <code>/thitruong &lt;từ khóa&gt;</code> — Phân tích thị trường Shopee\n"
-                ."• <code>/giolive [hot|rising|commission]</code> — Gợi ý giỏ Shopee Live\n"
+                ."• <code>/thitruong &lt;từ khóa&gt;</code> — Phân tích thị trường mua sắm\n"
+                ."• <code>/giolive [hot|rising|commission]</code> — Gợi ý giỏ mua sắm trực tiếp\n"
                 .'• <code>/bulk &lt;sub2&gt; &lt;nội dung&gt;</code> — Đổi hàng loạt link giữ nguyên bài đăng'
             : '';
 
@@ -773,12 +773,12 @@ class TelegramBotService
         } else {
             $text = "👋 <b>Chào mừng bạn đến với {$brandName}!</b>\n\n"
                 ."📌 <b>Hướng dẫn nhận hoàn tiền:</b>\n"
-                ."1. Mở ứng dụng Shopee → chọn sản phẩm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b>.\n"
+                ."1. Mở ứng dụng mua sắm → chọn sản phẩm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b>.\n"
                 ."2. Dán link trực tiếp vào khung chat này.\n"
-                ."3. Nhấn nút <b>🛒 Mở Shopee mua ngay</b> và thanh toán trong cùng phiên.\n\n"
+                ."3. Nhấn nút <b>🛒 Mở trang mua hàng</b> và thanh toán trong cùng phiên.\n\n"
                 ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n\n"
                 ."⚡ <b>Lệnh nhanh:</b>\n"
-                ."• <code>/deal [từ khóa]</code> — Săn sản phẩm Shopee hoàn tiền cao\n"
+                ."• <code>/deal [từ khóa]</code> — Săn sản phẩm hoàn tiền cao\n"
                 ."• <code>/gia &lt;link/ID&gt;</code> — Xem lịch sử biến động giá 90 ngày\n"
                 ."• <code>/menu</code> — Bật bàn phím nút bấm 1 chạm\n"
                 ."• <code>/vi</code> — Xem số dư Chờ duyệt & Khả dụng\n"
@@ -846,7 +846,7 @@ class TelegramBotService
             $chatId,
             "❓ Không nhận diện được lệnh này.\n\n"
             ."Các lệnh hỗ trợ: <code>/start</code>, <code>/vi</code>, <code>/don</code>, <code>/rut</code>{$referralHint}, <code>/web</code>{$adminHint}.\n"
-            .'Hoặc dán trực tiếp link sản phẩm Shopee vào đây để đổi link hoàn tiền!'
+            .'Hoặc dán trực tiếp link sản phẩm vào đây để đổi link hoàn tiền!'
         );
     }
 
@@ -856,7 +856,7 @@ class TelegramBotService
         if (! $settings->isReferralEnabled()) {
             $this->sendMessage(
                 $chatId,
-                "ℹ️ <b>Chương trình mời bạn bè hiện chưa mở.</b>\n\nBạn vẫn có thể dán trực tiếp link sản phẩm Shopee vào đây để đổi link nhận hoàn tiền miễn phí nhé!"
+                "ℹ️ <b>Chương trình mời bạn bè hiện chưa mở.</b>\n\nBạn vẫn có thể dán trực tiếp link sản phẩm vào đây để đổi link nhận hoàn tiền miễn phí nhé!"
             );
 
             return;
@@ -912,14 +912,14 @@ class TelegramBotService
         $lines[] = "• Bạn bè đã mời: <b>{$totalInvited}</b> (Đủ điều kiện: <b>{$qualifiedCount}</b>)";
         $lines[] = "• Hoa hồng đã cộng ví: <b>{$this->formatVnd($availableVnd)}</b>";
         $lines[] = "• Hoa hồng chờ duyệt / tạm giữ: <b>{$this->formatVnd($pendingHoldingVnd)}</b>";
-        $lines[] = "\n💡 <i>Gửi link trên cho bạn bè — khi bạn bè đăng ký và mua sắm Shopee hoàn tiền hợp lệ, hoa hồng sẽ tự động ghi nhận cho bạn!</i>";
+        $lines[] = "\n💡 <i>Gửi link trên cho bạn bè — khi bạn bè đăng ký và mua sắm online hoàn tiền hợp lệ, hoa hồng sẽ tự động ghi nhận cho bạn!</i>";
 
         $buttons = [
             [['text' => '🤝 Mở trang Mời bạn bè', 'url' => $this->appUrl('/moi-ban')]],
         ];
 
         if ($telegramDeepLink !== null) {
-            $shareText = "Mua sắm Shopee nhận hoàn tiền tự động cùng {$settings->brand_name}!";
+            $shareText = "Mua sắm online nhận hoàn tiền tự động cùng {$settings->brand_name}!";
             $buttons[] = [[
                 'text' => '📤 Chia sẻ ngay trên Telegram',
                 'url' => 'https://t.me/share/url?url='.rawurlencode($telegramDeepLink).'&text='.rawurlencode($shareText),
@@ -935,7 +935,7 @@ class TelegramBotService
         if (! $settings->isMissionsEnabled()) {
             $this->sendMessage(
                 $chatId,
-                "ℹ️ <b>Tính năng điểm danh hiện không còn áp dụng.</b>\n\nBạn hãy dán trực tiếp link sản phẩm Shopee vào đây để nhận hoàn tiền cho đơn hàng của mình nhé!"
+                "ℹ️ <b>Tính năng điểm danh hiện không còn áp dụng.</b>\n\nBạn hãy dán trực tiếp link sản phẩm vào đây để nhận hoàn tiền cho đơn hàng của mình nhé!"
             );
 
             return;
@@ -1051,7 +1051,7 @@ class TelegramBotService
                 ."Bạn chưa có đơn hàng hoàn tiền nào được ghi nhận.\n"
                 ."• Mã theo dõi của bạn: <code>{$user->trackingCode()}</code>\n"
                 ."• Cập nhật đối soát lúc: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
-                .'Hãy dán link sản phẩm Shopee vào đây và đặt hàng qua nút <b>🛒 Mở Shopee mua ngay</b> nhé!',
+                .'Hãy dán link sản phẩm vào đây và đặt hàng qua nút <b>🛒 Mở trang mua hàng</b> nhé!',
                 [
                     [['text' => '📦 Xem trang Đơn hàng', 'url' => $this->appUrl('/orders')]],
                 ]
@@ -1121,7 +1121,7 @@ class TelegramBotService
         $this->sendReplyKeyboardMessage(
             $chatId,
             "📱 <b>Đã bật bàn phím thao tác nhanh!</b>\n"
-            .'Bạn chỉ cần dán link sản phẩm Shopee vào khung chat hoặc chạm các nút menu bên dưới.',
+            .'Bạn chỉ cần dán link sản phẩm vào khung chat hoặc chạm các nút menu bên dưới.',
             $keyboard
         );
     }
@@ -1137,8 +1137,8 @@ class TelegramBotService
         if ($links->isEmpty()) {
             $this->sendMessage(
                 $chatId,
-                "🔗 <b>Link Shopee vừa đổi gần đây</b>\n\n"
-                .'Bạn chưa đổi link sản phẩm nào. Hãy dán 1 link Shopee vào đây để bắt đầu tích lũy hoàn tiền nhé!'
+                "🔗 <b>Link mua sắm vừa đổi gần đây</b>\n\n"
+                .'Bạn chưa đổi link sản phẩm nào. Hãy dán 1 link mua sắm vào đây để bắt đầu tích lũy hoàn tiền nhé!'
             );
 
             return;
@@ -1157,7 +1157,7 @@ class TelegramBotService
 
             $displayName = $hasRealName
                 ? (mb_strlen($rawName) > 65 ? mb_substr($rawName, 0, 62).'...' : $rawName)
-                : "Sản phẩm Shopee ({$countryLabel})";
+                : "Sản phẩm ({$countryLabel})";
 
             $priceChunk = $link->product_price_vnd
                 ? ' · ₫'.number_format((int) $link->product_price_vnd, 0, ',', '.')
@@ -1191,7 +1191,7 @@ class TelegramBotService
             ."• Mã thành viên của bạn: <code>{$user->trackingCode()}</code>\n"
             ."• Telegram ID: <code>{$user->telegram_id}</code>\n"
             ."• Kỳ đối soát gần nhất: <i>{$this->escapeHtml($reconciledAt)}</i>\n\n"
-            ."📌 Nếu đơn đã đặt qua link hoàn tiền nhưng sau kỳ đối soát vẫn chưa lên, hãy gửi kèm <b>Mã thành viên</b> <code>{$user->trackingCode()}</code> + <b>Mã đơn hàng Shopee</b> cho CSKH để kiểm tra ngay.\n"
+            ."📌 Nếu đơn đã đặt qua link hoàn tiền nhưng sau kỳ đối soát vẫn chưa lên, hãy gửi kèm <b>Mã thành viên</b> <code>{$user->trackingCode()}</code> + <b>Mã đơn hàng</b> cho CSKH để kiểm tra ngay.\n"
             .$this->buildSupportHint($settings);
 
         $this->sendMessage($chatId, $text, $this->supportOrWalletKeyboard($settings));
@@ -1459,9 +1459,9 @@ class TelegramBotService
         } catch (ShopeeLinkException $e) {
             $this->sendMessage(
                 $chatId,
-                "⚠️ <b>Không thể đổi link Shopee này</b>\n\n"
+                "⚠️ <b>Không thể đổi link mua sắm này</b>\n\n"
                 .$this->escapeHtml($e->getMessage())."\n\n"
-                .'Mẹo: Mở trang sản phẩm trên app Shopee → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b> rồi dán lại vào đây.'
+                .'Mẹo: Mở trang sản phẩm trên ứng dụng mua sắm → <b>Chia sẻ</b> → <b>Sao chép đường dẫn</b> rồi dán lại vào đây.'
             );
 
             return;
@@ -1472,7 +1472,7 @@ class TelegramBotService
         $productName = trim((string) ($result['product_name'] ?? ''));
         $displayTitle = $productName !== ''
             ? $productName
-            : "Sản phẩm Shopee ({$countryLabel})";
+            : "Sản phẩm ({$countryLabel})";
 
         $detailLines = ["🛍️ <b>{$this->escapeHtml($displayTitle)}</b>"];
 
@@ -1511,12 +1511,12 @@ class TelegramBotService
         }
 
         // Clean customer-facing Shopee product card — never exposes raw an_redir URL or robotic Shop/Item IDs.
-        $text = "✅ <b>Link hoàn tiền Shopee đã sẵn sàng!</b>\n\n"
+        $text = "✅ <b>Link hoàn tiền mua sắm đã sẵn sàng!</b>\n\n"
             .implode("\n", $detailLines)."\n\n"
-            .'💡 <i>Lưu ý: Bấm nút bên dưới để mở Shopee và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
+            .'💡 <i>Lưu ý: Bấm nút bên dưới để mở trang mua hàng và đặt hàng ngay trong cùng phiên mua sắm để đơn được ghi nhận hoàn tiền chính xác.</i>';
 
         $buttons = [
-            [['text' => '🛒 Mở Shopee mua ngay', 'url' => $result['affiliate_link']]],
+            [['text' => '🛒 Mở trang mua hàng', 'url' => $result['affiliate_link']]],
             [['text' => '💰 Xem ví & đơn hàng', 'url' => $this->appUrl('/wallet')]],
         ];
 
@@ -1584,14 +1584,14 @@ class TelegramBotService
 
         $header = $keyword !== ''
             ? "🔥 <b>Top deal hoàn cao cho \"{$this->escapeHtml($keyword)}\"</b>"
-            : '🔥 <b>Top sản phẩm Shopee hoàn tiền cao</b>';
+            : '🔥 <b>Top sản phẩm hoàn tiền cao</b>';
         $lines = [$header."\n"];
         $buttons = [];
         $buttonRow = [];
 
         foreach (array_slice($feed['items'], 0, 5) as $idx => $item) {
             $num = $idx + 1;
-            $name = trim((string) ($item['name'] ?? 'Sản phẩm Shopee'));
+            $name = trim((string) ($item['name'] ?? 'Sản phẩm'));
             if (mb_strlen($name) > 64) {
                 $name = mb_substr($name, 0, 61).'…';
             }
@@ -1631,8 +1631,8 @@ class TelegramBotService
         }
 
         $dealsUrl = $keyword !== ''
-            ? $this->appUrl('/san-deal-shopee?tab=products&q='.rawurlencode($keyword))
-            : $this->appUrl('/san-deal-shopee');
+            ? $this->appUrl('/san-deal?tab=products&q='.rawurlencode($keyword))
+            : $this->appUrl('/san-deal');
         $buttons[] = [['text' => '🌐 Xem thêm trên Săn deal Web', 'url' => $dealsUrl]];
 
         $lines[] = "\n💡 <i>Bấm nút <b>Tạo link #1–#5</b> bên dưới để nhận ảnh và link hoàn tiền ngay.</i>";
@@ -1646,7 +1646,7 @@ class TelegramBotService
             $this->sendMessage(
                 $chatId,
                 "📈 <b>Tra cứu lịch sử biến động giá 90 ngày</b>\n\n"
-                ."Cú pháp: <code>/gia &lt;link Shopee hoặc item_id&gt;</code>\n"
+                ."Cú pháp: <code>/gia &lt;link mua sắm hoặc item_id&gt;</code>\n"
                 .'Ví dụ: <code>/gia https://s.shopee.vn/5VXYfhicoc</code> hoặc <code>/gia 1589295236</code>'
             );
 
@@ -1795,7 +1795,7 @@ class TelegramBotService
 
         $q = trim($args);
         if ($q === '') {
-            $this->sendMessage($chatId, "🔍 <b>Phân tích thị trường Shopee (Admin)</b>\nCú pháp: <code>/thitruong &lt;từ khóa&gt;</code>\nVí dụ: <code>/thitruong kem chống nắng</code>");
+            $this->sendMessage($chatId, "🔍 <b>Phân tích thị trường mua sắm (Admin)</b>\nCú pháp: <code>/thitruong &lt;từ khóa&gt;</code>\nVí dụ: <code>/thitruong kem chống nắng</code>");
 
             return;
         }
@@ -1872,7 +1872,7 @@ class TelegramBotService
         };
 
         $lines = [
-            "🎥 <b>Gợi ý giỏ Shopee Live — {$modeLabel}</b>".($keyword !== '' ? " ({$this->escapeHtml($keyword)})" : ''),
+            "🎥 <b>Gợi ý giỏ mua sắm trực tiếp — {$modeLabel}</b>".($keyword !== '' ? " ({$this->escapeHtml($keyword)})" : ''),
             '• Kho mẫu: <b>'.number_format((int) ($res['poolSize'] ?? 0)).'</b> SP'.(! empty($res['dataAsOf']) ? ' · Mốc: '.$this->escapeHtml((string) $res['dataAsOf']) : ''),
         ];
 
@@ -1894,8 +1894,8 @@ class TelegramBotService
     {
         $this->sendMessage(
             $chatId,
-            "🛍️ <b>Hãy gửi link sản phẩm Shopee cho mình nhé!</b>\n\n"
-            ."Cách lấy link nhanh trên ứng dụng Shopee:\n"
+            "🛍️ <b>Hãy gửi link sản phẩm cho mình nhé!</b>\n\n"
+            ."Cách lấy link nhanh trên ứng dụng mua sắm:\n"
             ."1. Mở sản phẩm bạn muốn mua\n"
             ."2. Nhấn nút <b>Chia sẻ</b> → chọn <b>Sao chép đường dẫn</b>\n"
             ."3. Dán thẳng vào khung chat này\n\n"
@@ -1968,7 +1968,7 @@ class TelegramBotService
             ."• Hôm nay: <b>{$todayTotal}</b> (Web: {$todayWeb} · TG: {$todayTg})\n"
             ."• 7 ngày qua: <b>{$sevenDayTotal}</b> (Web: {$sevenDayWeb} · TG: {$sevenDayTg})\n\n"
             ."💵 <b>Tài chính tháng này:</b>\n"
-            ."• Hoa hồng ròng Shopee: <b>{$this->formatVnd($monthCommission)}</b>\n"
+            ."• Hoa hồng ròng đối tác: <b>{$this->formatVnd($monthCommission)}</b>\n"
             ."• Hoàn tiền cho khách: <b>{$this->formatVnd($monthCashback)}</b>\n"
             ."• Lãi ròng ước tính: <b>{$this->formatVnd($monthNetProfit)}</b>\n\n"
             ."🏦 <b>Lệnh rút chờ duyệt:</b> <b>{$pendingWithdrawCount}</b> lệnh · <b>{$this->formatVnd($pendingWithdrawAmount)}</b>\n"
@@ -1991,10 +1991,10 @@ class TelegramBotService
             $this->sendMessage(
                 $chatId,
                 "📝 <b>Hướng dẫn dùng /bulk (Admin)</b>\n\n"
-                ."Cú pháp: <code>/bulk &lt;sub2&gt; &lt;nội dung bài đăng chứa link Shopee&gt;</code>\n"
+                ."Cú pháp: <code>/bulk &lt;sub2&gt; &lt;nội dung bài đăng chứa link mua sắm&gt;</code>\n"
                 ."Ví dụ:\n"
                 ."<code>/bulk flashsale Deal hot hôm nay:\nhttps://shopee.vn/product/123/456</code>\n\n"
-                .'Hoặc bạn có thể dán thẳng bài đăng chứa từ 2 link Shopee trở lên, Bot sẽ tự đổi toàn bộ link và giữ nguyên nội dung.'
+                .'Hoặc bạn có thể dán thẳng bài đăng chứa từ 2 link mua sắm trở lên, Bot sẽ tự đổi toàn bộ link và giữ nguyên nội dung.'
             );
 
             return;
@@ -2041,7 +2041,7 @@ class TelegramBotService
 
             $this->sendMessage(
                 $chatId,
-                "⚠️ Không tìm thấy link sản phẩm Shopee hợp lệ nào để chuyển đổi.{$detail}"
+                "⚠️ Không tìm thấy link sản phẩm hợp lệ nào để chuyển đổi.{$detail}"
             );
 
             return;

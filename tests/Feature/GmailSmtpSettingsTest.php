@@ -203,7 +203,7 @@ class GmailSmtpSettingsTest extends TestCase
         config(['app.url' => 'https://hoantienshopee.online']);
         AppSetting::current()->update([
             'brand_name' => 'Shopee Cashback',
-            'brand_slogan' => 'Hoàn tiền Shopee minh bạch — rút tiền nhanh về ngân hàng',
+            'brand_slogan' => 'Hoàn tiền mua sắm minh bạch — rút tiền nhanh về ngân hàng',
         ]);
 
         $arrayMailer = Mail::mailer('array');

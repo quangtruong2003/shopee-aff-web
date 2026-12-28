@@ -502,7 +502,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertDontSee('data-commission=', false)
             ->assertDontSee('HH 15%')
             ->assertSee('Đã bán 1,2k')
-            ->assertSee('Mở Shopee')
+            ->assertSee('Mở trang mua hàng')
             ->assertDontSee('id="convertForm"', false)
             ->assertSee(route('deals.go', ['shop_id' => '1806348695', 'item_id' => '45364504028']))
             ->assertSee('Xem thêm sản phẩm');
@@ -544,7 +544,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertOk()
             ->assertSee('Siêu Sale 12.12 Hoàn Tiền Cực Sốc')
             ->assertSee('Ưu đãi hoa hồng đặc biệt ngành Sức khỏe')
-            ->assertSee('Mở Shopee')
+            ->assertSee('Mở trang mua hàng')
             ->assertSee('https://s.shopee.vn/an_redir?');
 
         // Shops tab
@@ -560,7 +560,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->assertOk()
             ->assertSee('Áo Thun Cotton Compact Coolmate')
             ->assertSee('Coolmate Official Store')
-            ->assertSee('Mở Shopee');
+            ->assertSee('Mở trang mua hàng');
     }
 
     public function test_deals_go_converts_and_redirects_directly_to_shopee_and_rejects_invalid_ids(): void

@@ -124,7 +124,7 @@ class AddLiveTagConversionSyncService
             return [
                 'ok' => false,
                 'empty' => false,
-                'error' => 'Đang có một tiến trình đồng bộ đơn hàng Shopee khác chạy song song. Vui lòng thử lại sau ít phút.',
+                'error' => 'Đang có một tiến trình đồng bộ đơn hàng khác chạy song song. Vui lòng thử lại sau ít phút.',
                 'error_code' => 'locked',
                 'provider' => $providerSource,
                 'batch' => null,

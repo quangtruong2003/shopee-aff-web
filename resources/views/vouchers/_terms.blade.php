@@ -45,5 +45,5 @@
             @endforeach
         </section>
     @endif
-    <p class="voucher-terms-note">Kiểm tra điều kiện áp dụng và lượt sử dụng trên Shopee trước khi đặt hàng.</p>
+    <p class="voucher-terms-note">Kiểm tra điều kiện áp dụng và lượt sử dụng trên sàn đối tác trước khi đặt hàng.</p>
 </div>

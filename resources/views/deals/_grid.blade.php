@@ -78,8 +78,8 @@
             <div class="sp-search-field">
                 <x-ui-icon name="search" class="sp-search-icon" />
                 <input type="search" name="q" value="{{ $keyword }}" maxlength="120"
-                    placeholder="{{ $tab === 'shops' ? 'Tìm thương hiệu Shopee...' : ($tab === 'campaigns' ? 'Tìm chiến dịch Shopee...' : 'Tìm deal Shopee...') }}"
-                    aria-label="Tìm kiếm ưu đãi Shopee"
+                    placeholder="{{ $tab === 'shops' ? 'Tìm thương hiệu...' : ($tab === 'campaigns' ? 'Tìm chiến dịch...' : 'Tìm deal...') }}"
+                    aria-label="Tìm kiếm ưu đãi mua sắm"
                     class="sp-search-input">
                 @if ($keyword !== '')
                     <a href="{{ $dealsUrl(['q' => null]) }}" data-ajax-link rel="nofollow" class="sp-search-clear" aria-label="Xóa từ khóa tìm kiếm">
@@ -160,7 +160,7 @@
                     <button type="button" class="btn btn-secondary sp-filter-trigger" data-deals-filter-open hidden><x-ui-icon name="filter" /> Bộ lọc @if($activeFilterCount)<span class="sp-filter-count">{{ $activeFilterCount }}</span>@endif</button>
                 </div>
                 @if ($priceMin !== null || $priceMax !== null || $commMin !== null || $cashbackMin !== null || $ratingMin !== null || in_array($sortKey, ['price_asc','price_desc'], true))
-                    <p class="sp-filter-hint">Lọc và sắp xếp giá trên từng trang dữ liệu từ Shopee; xem thêm để tìm các kết quả tiếp theo.</p>
+                    <p class="sp-filter-hint">Lọc và sắp xếp giá trên từng trang dữ liệu từ sàn đối tác; xem thêm để tìm các kết quả tiếp theo.</p>
                 @endif
                 @if ($hasAnyFilter)
                     <div class="sp-active-pills" aria-label="Bộ lọc đang áp dụng">
@@ -219,7 +219,7 @@
                         <x-empty-state
                             icon="search"
                             title="Không tìm thấy sản phẩm phù hợp"
-                            description="{{ $hasAnyFilter ? 'Trang dữ liệu này chưa có sản phẩm phù hợp. Hãy xem thêm hoặc điều chỉnh bộ lọc.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển danh mục hoặc dán trực tiếp link sản phẩm Shopee.' }}"
+                            description="{{ $hasAnyFilter ? 'Trang dữ liệu này chưa có sản phẩm phù hợp. Hãy xem thêm hoặc điều chỉnh bộ lọc.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển danh mục hoặc dán trực tiếp link sản phẩm.' }}"
                             :action-label="$hasAnyFilter ? 'Xóa bộ lọc' : 'Về trang Đổi link'"
                             :action-href="$hasAnyFilter ? route('deals.index', array_filter(['tab' => $tab !== 'products' ? $tab : null, 'shop_id' => $shopId > 0 ? $shopId : null])) : route('converter.index')"
                             :action-ajax="$hasAnyFilter"
@@ -231,14 +231,14 @@
 <div class="sp-grid">
 @foreach ($feed['items'] as $product)
 <article class="sp-card" data-deal-card data-deal-key="{{ ($product['shop_id'] && $product['item_id']) ? $product['shop_id'].':'.$product['item_id'] : sha1(($product['name'] ?? '').'|'.($product['image'] ?? '')) }}">
-<button type="button" class="sp-card-link" data-deal-preview disabled data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}" data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}" @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}" data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
-<span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index === 1) fetchpriority="low" decoding="async" @else loading="lazy" decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@else<span class="sp-card-fallback"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@endif</span>
-<span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm Shopee #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong><span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
+<button type="button" class="sp-card-link" data-deal-preview disabled data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm' }}" data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}" data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}" @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}" data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
+<span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="{{ $product['name'] ?: 'Sản phẩm #'.$product['item_id'] }}" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index === 1) fetchpriority="low" decoding="async" @else loading="lazy" decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@else<span class="sp-card-fallback"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@endif</span>
+<span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong><span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
 </button>
 @if (! empty($product['public_price_url']))
-<div class="sp-card-price-row"><a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm Shopee' }}" class="sp-card-price-link"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-chart"/></svg> Lịch sử giá</a></div>
+<div class="sp-card-price-row"><a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm' }}" class="sp-card-price-link"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-chart"/></svg> Lịch sử giá</a></div>
 @endif
-<div class="sp-card-foot">@if ($product['go_url'])<a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở Shopee</span><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-ext"/></svg></a><button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-copy"/></svg></button>@else<span class="sp-open-btn text-muted-foreground">Chưa có link</span>@endif</div>
+<div class="sp-card-foot">@if ($product['go_url'])<a href="{{ $product['go_url'] }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn" data-deal-go><span data-deal-go-label>Mở trang mua hàng</span><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-ext"/></svg></a><button type="button" class="sp-copy-btn" data-deal-copy-go="{{ $product['go_url'] }}" aria-label="Sao chép link {{ $product['name'] ?: 'sản phẩm #'.$product['item_id'] }}"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-copy"/></svg></button>@else<span class="sp-open-btn text-muted-foreground">Chưa có link</span>@endif</div>
 </article>
 @endforeach
 </div>
@@ -284,7 +284,7 @@
                 <x-empty-state
                     icon="search"
                     title="Không tìm thấy ưu đãi phù hợp"
-                    description="{{ $keyword !== '' ? 'Thử từ khóa khác ngắn gọn hơn hoặc xóa bộ lọc để xem toàn bộ ưu đãi nổi bật.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển tab khác hoặc dán trực tiếp link sản phẩm Shopee.' }}"
+                    description="{{ $keyword !== '' ? 'Thử từ khóa khác ngắn gọn hơn hoặc xóa bộ lọc để xem toàn bộ ưu đãi nổi bật.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển tab khác hoặc dán trực tiếp link sản phẩm.' }}"
                     :action-label="$keyword !== '' ? 'Xem tất cả' : 'Về trang Đổi link'"
                     :action-href="$keyword !== '' ? route('deals.index', ['tab' => $tab]) : route('converter.index')"
                     :action-ajax="$keyword !== ''"
@@ -293,7 +293,7 @@
                 <div class="sp-campaign-grid">
                     @foreach ($feed['items'] as $offer)
                         @php($targetUrl = $offer['open_url'] ?? null)
-                        @php($campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi Shopee'))
+                        @php($campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi'))
                         <article class="sp-ticket" data-deal-key="campaign:{{ sha1(($offer['link'] ?? '').'|'.($offer['name'] ?? '')) }}">
                             <div class="sp-ticket-stub">
                                 <div class="sp-ticket-icon-box">
@@ -311,7 +311,7 @@
 
                             <div class="sp-ticket-body">
                                 <div class="sp-ticket-top">
-                                    <span class="sp-ticket-cat">{{ $offer['campaign_badge'] ?? 'Chiến dịch Shopee' }}</span>
+                                    <span class="sp-ticket-cat">{{ $offer['campaign_badge'] ?? 'Chiến dịch ưu đãi' }}</span>
                                     @if ($offer['end_time'])
                                         <span class="sp-ticket-date num-tabular">
                                             HSD: {{ \Carbon\Carbon::createFromTimestamp($offer['end_time'], 'Asia/Ho_Chi_Minh')->format('d/m/Y') }}
@@ -332,14 +332,14 @@
                                         @elseif ($isAdmin)
                                             Hoàn {{ $cashbackRate }}% HH
                                         @else
-                                            Kiểm tra điều kiện trên Shopee
+                                            Kiểm tra điều kiện trên sàn đối tác
                                         @endif
                                     </span>
 
                                     @if (is_string($targetUrl) && str_starts_with($targetUrl, 'https://'))
                                         <div class="sp-ticket-actions">
                                             <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-ticket-open">
-                                                Mở Shopee <x-ui-icon name="external" />
+                                                Mở trang mua hàng <x-ui-icon name="external" />
                                             </a>
                                             <button type="button"
                                                 class="sp-ticket-copy"
@@ -397,7 +397,7 @@
                                 @endif
                                 @if (is_string($shopOpenUrl) && str_starts_with($shopOpenUrl, 'https://'))
                                     <a href="{{ $shopOpenUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn sp-open-btn--standalone">
-                                        Mở Shopee <x-ui-icon name="external" />
+                                        Mở trang mua hàng <x-ui-icon name="external" />
                                     </a>
                                 @endif
                             </div>

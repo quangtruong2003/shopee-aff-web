@@ -96,6 +96,14 @@ class ProductSeoSnapshot extends Model
             && $this->qualityScore() >= 80;
     }
 
+    public function publicName(): string
+    {
+        $name = preg_replace('/\bShopee\b/iu', '', (string) $this->name) ?? (string) $this->name;
+        $name = preg_replace('/\s{2,}/u', ' ', $name) ?? $name;
+
+        return trim($name, " \t\n\r\0\x0B-–—|");
+    }
+
     public function publicSlug(): string
     {
         return $this->slug.'-'.$this->item_id;

@@ -7,7 +7,7 @@
 <div class="order-history-content">
     <div class="order-reconcile">
         <div class="order-reconcile-meta">
-            <p class="sp-reconcile-time"><x-ui-icon name="clock" /><span>@if($syncFreshnessAt)Cập nhật đối soát lúc <time datetime="{{ $syncFreshnessAt->toIso8601String() }}">{{ $syncFreshnessAt->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time>@else Đang chờ báo cáo đối soát từ Shopee @endif</span></p>
+            <p class="sp-reconcile-time"><x-ui-icon name="clock" /><span>@if($syncFreshnessAt)Cập nhật đối soát lúc <time datetime="{{ $syncFreshnessAt->toIso8601String() }}">{{ $syncFreshnessAt->timezone('Asia/Ho_Chi_Minh')->format('H:i · d/m/Y') }}</time>@else Đang chờ báo cáo đối soát từ sàn đối tác @endif</span></p>
             @if(($syncMeta['enabled'] ?? false) && ($syncMeta['canAutoSync'] ?? false))
                 <span class="order-sync-cadence" data-order-sync-cadence><span class="order-sync-dot" aria-hidden="true"></span><span>{{ $syncMeta['cadenceText'] }}</span></span>
             @endif
@@ -20,7 +20,7 @@
             <summary class="order-awaiting-summary">
                 <span class="order-awaiting-title">
                     <x-ui-icon name="link" />
-                    <span>Link đã tạo gần đây · Đang chờ Shopee ghi nhận</span>
+                    <span>Link đã tạo gần đây · Đang chờ sàn ghi nhận</span>
                     <span class="order-awaiting-count num-tabular">{{ $awaiting->count() }}</span>
                 </span>
                 <x-ui-icon name="chevron" class="order-awaiting-chevron" />
@@ -28,9 +28,9 @@
             <div class="order-awaiting-body">
                 <p class="order-awaiting-hint">
                     @if(($syncMeta['enabled'] ?? false) && ($syncMeta['canAutoSync'] ?? false))
-                        Hệ thống tự động đồng bộ báo cáo đơn hàng Shopee mỗi {{ $syncMeta['shortInterval'] ?? '6 giờ' }}. Đơn vừa đặt qua các link dưới đây sẽ xuất hiện sau kỳ đồng bộ kế tiếp.
+                        Hệ thống tự động đồng bộ báo cáo đơn hàng mua sắm mỗi {{ $syncMeta['shortInterval'] ?? '6 giờ' }}. Đơn vừa đặt qua các link dưới đây sẽ xuất hiện sau kỳ đồng bộ kế tiếp.
                     @else
-                        Các link bạn tạo trong 7 ngày gần đây chưa có đơn được Shopee ghi nhận. Đơn hàng sẽ xuất hiện sau khi báo cáo đối soát được cập nhật.
+                        Các link bạn tạo trong 7 ngày gần đây chưa có đơn được sàn ghi nhận. Đơn hàng sẽ xuất hiện sau khi báo cáo đối soát được cập nhật.
                     @endif
                 </p>
                 <ul class="order-awaiting-list">
@@ -38,7 +38,7 @@
                         @php
                             $safeHref = is_string($link->affiliate_link) && preg_match('#^https?://#i', trim($link->affiliate_link)) === 1 ? trim($link->affiliate_link) : null;
                             $safeImage = is_string($link->product_image) && preg_match('#^https?://#i', trim($link->product_image)) === 1 ? trim($link->product_image) : null;
-                            $linkTitle = $link->product_name ?: ($link->item_id ? 'Sản phẩm Shopee #'.$link->item_id : 'Link Shopee đã tạo');
+                            $linkTitle = $link->product_name ?: ($link->item_id ? 'Sản phẩm #'.$link->item_id : 'Link mua sắm đã tạo');
                             $linkTime = $link->created_at?->timezone('Asia/Ho_Chi_Minh');
                             $linkSourceLabel = $link->source === \App\Models\ConvertedLink::SOURCE_TELEGRAM ? 'Telegram' : 'Web';
                         @endphp
@@ -58,7 +58,7 @@
                                 </p>
                             </div>
                             @if($safeHref)
-                                <a href="{{ $safeHref }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm order-awaiting-open">Mở Shopee <x-ui-icon name="external" /></a>
+                                <a href="{{ $safeHref }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-ghost btn-sm order-awaiting-open">Mở trang mua hàng <x-ui-icon name="external" /></a>
                             @endif
                         </li>
                     @endforeach

@@ -115,18 +115,18 @@ class ArticleSeoTest extends TestCase
     public function test_article_and_category_emit_rich_schema_4_level_breadcrumb_and_article_og_tags(): void
     {
         $this->app->instance('env', 'production');
-        $category = ArticleCategory::factory()->create(['slug' => 'hoan-tien', 'name' => 'Hoàn tiền Shopee']);
+        $category = ArticleCategory::factory()->create(['slug' => 'hoan-tien', 'name' => 'Hoàn tiền mua sắm']);
         $article = Article::factory()->published()->create([
             'slug' => 'chi-tiet-hoan-tien',
-            'title' => 'Hướng dẫn chi tiết hoàn tiền Shopee',
+            'title' => 'Hướng dẫn chi tiết hoàn tiền mua sắm',
             'article_category_id' => $category->id,
-            'body' => "## Các bước thực hiện\n\nDán link sản phẩm Shopee và kiểm tra hoàn tiền trước khi đặt đơn hàng.",
+            'body' => "## Các bước thực hiện\n\nDán link sản phẩm và kiểm tra hoàn tiền trước khi đặt đơn hàng.",
         ]);
 
         $response = $this->get('https://hoantienshopee.online/huong-dan/'.$article->slug)->assertOk();
         $response->assertSee('property="article:published_time"', false)
             ->assertSee('property="article:modified_time"', false)
-            ->assertSee('property="article:section" content="Hoàn tiền Shopee"', false);
+            ->assertSee('property="article:section" content="Hoàn tiền mua sắm"', false);
 
         preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $response->getContent(), $match);
         $schema = json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
@@ -134,11 +134,11 @@ class ArticleSeoTest extends TestCase
 
         $this->assertSame('ImageObject', $nodes['Article']['image']['@type']);
         $this->assertSame(1200, $nodes['Article']['image']['width']);
-        $this->assertSame('Hoàn tiền Shopee', $nodes['Article']['articleSection']);
+        $this->assertSame('Hoàn tiền mua sắm', $nodes['Article']['articleSection']);
         $this->assertGreaterThan(10, $nodes['Article']['wordCount']);
         $this->assertSame('ImageObject', $nodes['Article']['publisher']['logo']['@type']);
         $this->assertCount(4, $nodes['BreadcrumbList']['itemListElement']);
-        $this->assertSame('Hoàn tiền Shopee', $nodes['BreadcrumbList']['itemListElement'][2]['name']);
+        $this->assertSame('Hoàn tiền mua sắm', $nodes['BreadcrumbList']['itemListElement'][2]['name']);
 
         $catResponse = $this->get('https://hoantienshopee.online/huong-dan/danh-muc/'.$category->slug)->assertOk();
         preg_match('~<script data-seo type="application/ld\+json">(.*?)</script>~s', $catResponse->getContent(), $catMatch);

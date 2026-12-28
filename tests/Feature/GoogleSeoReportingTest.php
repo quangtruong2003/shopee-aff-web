@@ -50,9 +50,9 @@ class GoogleSeoReportingTest extends TestCase
             'https://oauth2.googleapis.com/token' => Http::sequence()->push(['access_token' => 'test-token'])->push(['access_token' => 'test-token'])->push(['error' => 'forbidden'], 403),
             'https://www.googleapis.com/webmasters/v3/sites/*' => fn ($request) => Http::response([
                 'rows' => match ($request['dimensions'] ?? []) {
-                    ['query'] => [['keys' => ['check giá Shopee'], 'clicks' => 2, 'impressions' => 10, 'ctr' => 0.2, 'position' => 7.2]],
+                    ['query'] => [['keys' => ['check giá sản phẩm'], 'clicks' => 2, 'impressions' => 10, 'ctr' => 0.2, 'position' => 7.2]],
                     ['date'] => [['keys' => [$request['endDate']], 'clicks' => 1, 'impressions' => 5, 'ctr' => 0.2, 'position' => 8]],
-                    ['query', 'page'] => [['keys' => ['check giá Shopee', 'https://hoantienshopee.online/check-gia-shopee'], 'clicks' => 2, 'impressions' => 10, 'ctr' => 0.2, 'position' => 7.2]],
+                    ['query', 'page'] => [['keys' => ['check giá sản phẩm', 'https://hoantienshopee.online/check-gia'], 'clicks' => 2, 'impressions' => 10, 'ctr' => 0.2, 'position' => 7.2]],
                     default => [['clicks' => 3, 'impressions' => 30, 'ctr' => 0.1, 'position' => 9.1]],
                 },
             ]),
@@ -70,13 +70,13 @@ class GoogleSeoReportingTest extends TestCase
         $gsc = $reporting->report('gsc');
         $this->assertSame('ok', $gsc['status']);
         $this->assertSame(3, $gsc['data']['totals']['clicks']);
-        $this->assertSame('check giá Shopee', $gsc['data']['queries'][0]['query']);
+        $this->assertSame('check giá sản phẩm', $gsc['data']['queries'][0]['query']);
         $this->assertSame('PASS', $gsc['data']['inspection']['verdict']);
         $this->assertSame($gsc['data']['to'], $gsc['data']['daily'][0]['date']);
-        $this->assertSame('https://hoantienshopee.online/check-gia-shopee', $gsc['data']['query_pages'][0]['page']);
+        $this->assertSame('https://hoantienshopee.online/check-gia', $gsc['data']['query_pages'][0]['page']);
         $this->assertCount(7, $gsc['data']['inspections']);
-        $this->assertSame('PASS', $gsc['data']['inspections']['/check-gia-shopee']['verdict']);
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/urlInspection/index:inspect') && $request['inspectionUrl'] === 'https://hoantienshopee.online/check-hoan-tien-shopee');
+        $this->assertSame('PASS', $gsc['data']['inspections']['/check-gia']['verdict']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/urlInspection/index:inspect') && $request['inspectionUrl'] === 'https://hoantienshopee.online/check-hoan-tien');
         $this->assertSame(6, $reporting->report('ga4')['data']['sessions']);
         Http::assertSent(fn ($request) => str_contains($request->url(), '/searchAnalytics/query') && $request->hasHeader('Authorization', 'Bearer test-token'));
         Http::assertSent(fn ($request) => str_contains($request->url(), ':runReport') && $request['dimensionFilter']['filter']['stringFilter']['value'] === 'Organic Search');

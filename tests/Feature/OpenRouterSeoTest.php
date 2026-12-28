@@ -41,7 +41,7 @@ class OpenRouterSeoTest extends TestCase
         $this->assertArrayNotHasKey('seo_openrouter_key', $settings->toArray());
         Livewire::test(SeoCenter::class)->assertDontSee('sk-or-v1-test-secret');
         $page->callAction('testOpenRouter')->assertHasNoActionErrors();
-        $page->callAction('generateSeoDraft', data: ['keyword' => 'check giá Shopee', 'confirm_cost' => false])->assertHasActionErrors(['confirm_cost']);
+        $page->callAction('generateSeoDraft', data: ['keyword' => 'check giá sản phẩm', 'confirm_cost' => false])->assertHasActionErrors(['confirm_cost']);
         $page->unmountAction();
         Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/chat/completions'));
         $this->assertArrayNotHasKey('vendor/image', app(OpenRouterSeo::class)->models());
@@ -58,18 +58,18 @@ class OpenRouterSeoTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => json_encode([
             'title' => 'Hướng dẫn check giá sản phẩm', 'summary' => 'Kiểm tra giá trước khi mua.', 'body' => $body,
-            'seo_title' => 'Check giá Shopee', 'seo_description' => 'Cách đối chiếu giá sản phẩm.',
+            'seo_title' => 'Check giá sản phẩm', 'seo_description' => 'Cách đối chiếu giá sản phẩm.',
             'reviewed' => true, 'status' => 'published',
         ], JSON_THROW_ON_ERROR)]]]])]);
         $client = app(OpenRouterSeo::class);
-        $article = $client->generate('check giá Shopee');
+        $article = $client->generate('check giá sản phẩm');
         $this->assertSame('draft', $article->status);
         $this->assertFalse($article->reviewed);
         $this->assertNull($article->published_at);
         $this->assertSame(0, Article::query()->publiclyVisible()->count());
         Http::assertSent(fn ($request) => $request['model'] === 'vendor/text:free' && $request['max_tokens'] === 3000 && $request->hasHeader('Authorization', 'Bearer test-secret'));
         try {
-            $client->generate('check giá Shopee');
+            $client->generate('check giá sản phẩm');
             $this->fail('Duplicate accepted.');
         } catch (DomainException) {
             Http::assertSentCount(1);
@@ -98,7 +98,7 @@ class OpenRouterSeoTest extends TestCase
         ArticleCategory::query()->create(['slug' => 'lich-su-gia', 'name' => 'Lịch sử giá']);
         Http::fake(['https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'not json']]]])]);
         try {
-            app(OpenRouterSeo::class)->generate('check giá Shopee');
+            app(OpenRouterSeo::class)->generate('check giá sản phẩm');
             $this->fail('Invalid output accepted.');
         } catch (DomainException) {
             $this->assertDatabaseCount('articles', 0);
@@ -111,7 +111,7 @@ class OpenRouterSeoTest extends TestCase
         Http::fake();
         $this->expectException(HttpException::class);
         try {
-            app(OpenRouterSeo::class)->generate('check giá Shopee');
+            app(OpenRouterSeo::class)->generate('check giá sản phẩm');
         } finally {
             Http::assertNothingSent();
         }

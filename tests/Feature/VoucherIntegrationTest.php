@@ -134,7 +134,7 @@ class VoucherIntegrationTest extends TestCase
         Http::fake([
             VoucherSyncService::AT_URL.'/coupon*' => Http::response(['data' => [
                 ['id' => '1', 'name' => '[Test Store]-Giảm 10.000đ cho đơn tối thiểu 50.000đ', 'coupons' => [['coupon_code' => 'SHOP10']]],
-                ['id' => '2', 'name' => 'ShopeeVIP Giảm 20%', 'coupons' => [['coupon_code' => 'VIP20']]],
+                ['id' => '2', 'name' => 'VIP Giảm 20%', 'coupons' => [['coupon_code' => 'VIP20']]],
                 ['id' => '3', 'name' => 'Freeship toàn sàn', 'coupons' => [['coupon_code' => 'SHIP10']]],
             ]]),
             VoucherSyncService::ALT_URL => Http::response(['vouchers' => [['voucher_promotion_id' => '99', 'voucher_code' => 'SVIPUNKNOWN']]]),

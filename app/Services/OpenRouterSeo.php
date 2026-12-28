@@ -117,7 +117,7 @@ class OpenRouterSeo
                     'max_tokens' => $settings->effectiveOpenRouterMaxTokens(),
                     'messages' => [
                         ['role' => 'system', 'content' => $settings->effectiveOpenRouterSystemPrompt()],
-                        ['role' => 'user', 'content' => 'Từ khóa mục tiêu: '.$keyword.'. Viết một hướng dẫn đúng nhu cầu, không nhồi từ khóa. Tiền hoàn chỉ được xác nhận khi đơn đáp ứng điều kiện đối soát. Giá cuối cùng kiểm tra trong Shopee.'],
+                        ['role' => 'user', 'content' => 'Từ khóa mục tiêu: '.$keyword.'. Viết một hướng dẫn đúng nhu cầu, không nhồi từ khóa. Không nhắc tên thương hiệu của bất kỳ sàn nào; dùng cách gọi chung như "sàn đối tác". Tiền hoàn chỉ được xác nhận khi đơn đáp ứng điều kiện đối soát. Giá cuối cùng kiểm tra tại bước thanh toán.'],
                     ],
                 ]);
                 $content = $response->json('choices.0.message.content');
@@ -144,6 +144,10 @@ class OpenRouterSeo
             }
             if (Article::query()->where('title', $draft['title'])->exists()) {
                 throw new DomainException('Tiêu đề trùng với bài đã có. Không lưu bản nháp.');
+            }
+            $draftText = implode(' ', [$draft['title'], $draft['summary'], $draft['body'], $draft['seo_title'], $draft['seo_description'], $slug]);
+            if (preg_match('/\bshopee\b/iu', $draftText) === 1) {
+                throw new DomainException('Bản nháp chứa từ khóa thương hiệu bị cấm. Không lưu bản nháp.');
             }
 
             return Article::query()->create($draft + ['slug' => $slug, 'article_category_id' => $category->id, 'status' => 'draft', 'reviewed' => false, 'published_at' => null]);

@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Chi tiết đơn hàng #' . $orderId . ' | ' . ($appSetting->brand_name ?: config('app.name')))
+@section('title', 'Chi tiết đơn hàng #' . $orderId . ' | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
 @section('content')
 <div class="account-screen sp-account-page order-history">
     <header class="order-page-heading">

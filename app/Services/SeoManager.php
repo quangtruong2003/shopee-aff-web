@@ -296,6 +296,18 @@ class SeoManager
         return $links;
     }
 
+    private function brandFree(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        $clean = preg_replace('/\bShopee\b/iu', '', $value) ?? $value;
+        $clean = preg_replace('/\s{2,}/u', ' ', $clean) ?? $clean;
+
+        return trim($clean, " \t\n\r\0\x0B-–—|");
+
+    }
+
     private function safeSettings(): ?AppSetting
     {
         try {
@@ -502,8 +514,8 @@ class SeoManager
                 ->take(10)
                 ->values()
                 ->map(fn (ProductSeoSnapshot $item): array => [
-                    'name' => $item->name,
-                    'url' => $this->origin().'/lich-su-gia-shopee/'.$item->publicSlug(),
+                    'name' => $this->brandFree($item->name),
+                    'url' => $this->origin().'/lich-su-gia-san-pham/'.$item->publicSlug(),
                 ])
                 ->all();
         }
@@ -513,7 +525,7 @@ class SeoManager
             foreach (config('seo.voucher_categories', []) as $slug => $topic) {
                 $items[] = [
                     'name' => $topic['title'],
-                    'url' => $this->origin().'/ma-giam-gia-shopee/'.rawurlencode($slug),
+                    'url' => $this->origin().'/ma-giam-gia/'.rawurlencode($slug),
                 ];
             }
 
@@ -550,11 +562,11 @@ class SeoManager
         $title = $article instanceof Article
             ? ($article->seo_title ?: $article->title)
             : ($product instanceof ProductSeoSnapshot
-                ? 'Lịch sử giá '.Str::limit($product->name, 100, '')
+                ? 'Lịch sử giá '.Str::limit($this->brandFree($product->name), 100, '')
                 : ($page['title'] ?? $fallbackTitle));
 
         if ($category instanceof ArticleCategory) {
-            $title = $category->name.' | Hướng dẫn hoàn tiền Shopee';
+            $title = $category->name.' | Hướng dẫn hoàn tiền mua sắm';
         }
         if (is_array($landing)) {
             $title = $landing['seo_title'] ?? $landing['title'];
@@ -563,14 +575,14 @@ class SeoManager
         $description = $article instanceof Article
             ? ($article->seo_description ?: Str::limit($article->summary, 160, ''))
             : ($product instanceof ProductSeoSnapshot
-                ? 'Xem các mốc lịch sử giá thực tế của '.Str::limit($product->name, 100, '').'. Giá tại Shopee có thể thay đổi.'
+                ? 'Xem các mốc lịch sử giá thực tế của '.Str::limit($this->brandFree($product->name), 100, '').'. Giá trên sàn đối tác có thể thay đổi.'
                 : ($page['description'] ?? $fallbackDescription));
 
         $finalTitle = $override?->title ?: $title;
         $finalDescription = $override?->description
             ?: ($landing['description']
                 ?? ($category instanceof ArticleCategory
-                    ? ($category->description ?: $category->name.' – Hướng dẫn mua sắm và hoàn tiền Shopee.')
+                    ? ($category->description ?: $category->name.' – Hướng dẫn mua sắm và hoàn tiền mua sắm.')
                     : $description));
 
         if ($pageNumber > 1 && in_array($route, self::PAGINATED_ROUTES, true)) {
@@ -653,7 +665,6 @@ class SeoManager
                     '@type' => 'WebSite',
                     '@id' => $this->origin().'/#website',
                     'name' => $siteName,
-                    'alternateName' => parse_url($this->origin(), PHP_URL_HOST),
                     'url' => $homeUrl,
                     'inLanguage' => 'vi-VN',
                     'publisher' => ['@id' => $this->origin().'/#organization'],
@@ -661,7 +672,7 @@ class SeoManager
                         '@type' => 'SearchAction',
                         'target' => [
                             '@type' => 'EntryPoint',
-                            'urlTemplate' => $this->origin().'/san-deal-shopee?q={search_term_string}',
+                            'urlTemplate' => $this->origin().'/san-deal?q={search_term_string}',
                         ],
                         'query-input' => 'required name=search_term_string',
                     ],
@@ -669,15 +680,15 @@ class SeoManager
                 $this->webApplication($siteName, $homeUrl, $description),
                 [
                     '@type' => 'HowTo',
-                    'name' => '3 bước nhận hoàn tiền Shopee',
-                    'description' => 'Dán link sản phẩm Shopee, mua qua link vừa tạo và nhận tiền hoàn về tài khoản ngân hàng.',
+                    'name' => '3 bước nhận hoàn tiền mua sắm',
+                    'description' => 'Dán link sản phẩm, mua qua link vừa tạo và nhận tiền hoàn về tài khoản ngân hàng.',
                     'inLanguage' => 'vi-VN',
                     'step' => [
                         [
                             '@type' => 'HowToStep',
                             'position' => 1,
                             'name' => 'Dán link sản phẩm',
-                            'text' => 'Sao chép link từ Shopee và dán vào ô trên.',
+                            'text' => 'Sao chép link sản phẩm từ sàn đối tác và dán vào ô trên.',
                         ],
                         [
                             '@type' => 'HowToStep',
@@ -695,8 +706,8 @@ class SeoManager
                 ],
                 $this->faqPage([
                     ['Khi nào cần đăng nhập?', 'Đăng nhập trước khi tạo link để gắn mã theo dõi của bạn. Link tạo khi chưa đăng nhập sẽ không ghi nhận tiền vào ví.'],
-                    ['Có dùng được voucher Shopee không?', 'Có. Bạn vẫn áp dụng bình thường mọi voucher giảm giá, freeship và Shopee Xu đủ điều kiện khi đặt hàng.'],
-                    ['Khi nào đơn xuất hiện?', 'Đơn hiển thị sau khi hệ thống nhận báo cáo đối soát từ Shopee. Mục Đơn hàng hiển thị mốc cập nhật gần nhất.'],
+                    ['Có dùng được voucher mua sắm không?', 'Có. Bạn vẫn áp dụng bình thường mọi voucher giảm giá, freeship và xu thưởng đủ điều kiện khi đặt hàng.'],
+                    ['Khi nào đơn xuất hiện?', 'Đơn hiển thị sau khi hệ thống nhận báo cáo đối soát từ sàn đối tác. Mục Đơn hàng hiển thị mốc cập nhật gần nhất.'],
                     ['Có thể rút từ bao nhiêu?', "Từ {$firstMin} cho lần rút đầu tiên và {$nextMin} cho các lần sau; phí và số tiền thực nhận hiển thị rõ trước khi xác nhận."],
                 ]),
             ];
@@ -783,10 +794,11 @@ class SeoManager
             ];
         } elseif ($product instanceof ProductSeoSnapshot) {
             $prices = array_values(array_map('intval', $product->price_points ?? []));
+            $productName = $this->brandFree($product->name);
             $productNode = [
                 '@type' => 'Product',
                 '@id' => $canonical.'#product',
-                'name' => $product->name,
+                'name' => $productName,
                 'sku' => (string) $product->item_id,
                 'url' => $canonical,
                 'image' => $ogImage,
@@ -805,7 +817,7 @@ class SeoManager
                 [
                     '@type' => 'WebPage',
                     '@id' => $canonical.'#webpage',
-                    'name' => 'Lịch sử giá '.$product->name,
+                    'name' => 'Lịch sử giá '.$productName,
                     'description' => $description,
                     'url' => $canonical,
                     'inLanguage' => 'vi-VN',
@@ -814,8 +826,8 @@ class SeoManager
                 $productNode,
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => 'Lịch sử giá Shopee', 'url' => $this->origin().'/lich-su-gia-shopee'],
-                    ['name' => $product->name, 'url' => $canonical],
+                    ['name' => 'Lịch sử giá sản phẩm', 'url' => $this->origin().'/lich-su-gia-san-pham'],
+                    ['name' => $productName, 'url' => $canonical],
                 ]),
             ];
         } elseif ($route === 'seo.price.index') {
@@ -823,10 +835,10 @@ class SeoManager
                 $this->collectionPage($canonical, $title, $description, $this->resolveCollectionItems($request, $route)),
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => 'Lịch sử giá Shopee', 'url' => $canonical],
+                    ['name' => 'Lịch sử giá sản phẩm', 'url' => $canonical],
                 ]),
                 $this->faqPage([
-                    ['Cách kiểm tra lịch sử giá Shopee trước khi mua?', 'Sao chép liên kết sản phẩm từ Shopee, mở công cụ tạo link hoặc check giá và dán liên kết để so sánh các mốc giá ghi nhận cùng shop và phân loại trước khi thanh toán.'],
+                    ['Cách kiểm tra lịch sử giá sản phẩm trước khi mua?', 'Sao chép liên kết sản phẩm, mở công cụ tạo link hoặc check giá và dán liên kết để so sánh các mốc giá ghi nhận cùng shop và phân loại trước khi thanh toán.'],
                     ['Lịch sử giá có phải giá bán hiện tại không?', 'Không. Lịch sử giá chỉ phản ánh các mốc dữ liệu đã ghi nhận; không thể suy ra giá cho những ngày thiếu dữ liệu và có thể khác theo phân loại, voucher hoặc phí vận chuyển.'],
                 ]),
             ];
@@ -834,19 +846,19 @@ class SeoManager
             $isCashback = $route === 'seo.check-cashback';
             $faqs = $isCashback
                 ? [
-                    ['Cách kiểm tra tiền hoàn Shopee trước khi đặt hàng?', 'Sao chép link của đúng sản phẩm Shopee và dán vào công cụ Check hoàn tiền. Hệ thống ước tính tiền hoàn dự kiến từ dữ liệu ưu đãi hiện có mà không cần đăng nhập.'],
-                    ['Tiền hoàn dự kiến có được đảm bảo không?', 'Không. Đơn hàng cần đáp ứng điều kiện của chương trình, được ghi nhận đúng nguồn giới thiệu sau khi bạn đăng nhập tạo link và hoàn tất đối soát từ Shopee.'],
+                    ['Cách kiểm tra tiền hoàn mua sắm trước khi đặt hàng?', 'Sao chép link của đúng sản phẩm và dán vào công cụ Check hoàn tiền. Hệ thống ước tính tiền hoàn dự kiến từ dữ liệu ưu đãi hiện có mà không cần đăng nhập.'],
+                    ['Tiền hoàn dự kiến có được đảm bảo không?', 'Không. Đơn hàng cần đáp ứng điều kiện của chương trình, được ghi nhận đúng nguồn giới thiệu sau khi bạn đăng nhập tạo link và hoàn tất đối soát từ sàn đối tác.'],
                 ]
                 : [
-                    ['Cách check giá Shopee bằng link sản phẩm?', 'Mở đúng sản phẩm trên Shopee, sao chép đường dẫn chia sẻ hoặc link rút gọn rồi dán vào công cụ Check giá để đối chiếu giá ghi nhận mới nhất trước khi đặt hàng.'],
+                    ['Cách check giá sản phẩm bằng link sản phẩm?', 'Mở đúng sản phẩm, sao chép đường dẫn chia sẻ hoặc link rút gọn rồi dán vào công cụ Check giá để đối chiếu giá ghi nhận mới nhất trước khi đặt hàng.'],
                     ['Giá hiện tại và lịch sử giá khác nhau thế nào?', 'Giá ghi nhận là mức giá từ nguồn dữ liệu gần nhất, còn lịch sử giá là tập hợp các mốc quan sát theo thời gian giúp so sánh mức giảm và tránh giảm giá ảo.'],
                 ];
 
             $graph = [
-                $this->webApplication($isCashback ? 'Check hoàn tiền Shopee' : 'Check giá Shopee', $canonical, $description),
+                $this->webApplication($isCashback ? 'Check hoàn tiền mua sắm' : 'Check giá sản phẩm', $canonical, $description),
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => $isCashback ? 'Check hoàn tiền Shopee' : 'Check giá Shopee', 'url' => $canonical],
+                    ['name' => $isCashback ? 'Check hoàn tiền mua sắm' : 'Check giá sản phẩm', 'url' => $canonical],
                 ]),
                 $this->faqPage($faqs),
             ];
@@ -855,11 +867,11 @@ class SeoManager
                 $this->collectionPage($canonical, $title, $description, $this->resolveCollectionItems($request, $route)),
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => 'Mã giảm giá Shopee', 'url' => $canonical],
+                    ['name' => 'Mã giảm giá', 'url' => $canonical],
                 ]),
                 $this->faqPage([
-                    ['Làm sao dùng mã giảm giá Shopee cùng hoàn tiền?', 'Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở Shopee đặt đơn trong cùng phiên và áp dụng voucher Shopee đủ điều kiện tại bước thanh toán.'],
-                    ['Vì sao mã giảm giá Shopee không áp dụng được?', 'Mã có thể đã hết lượt sử dụng, chưa đến khung giờ hiệu lực, chưa đạt giá trị đơn tối thiểu hoặc giới hạn theo ngành hàng, tài khoản và phương thức thanh toán.'],
+                    ['Làm sao dùng mã giảm giá cùng hoàn tiền?', 'Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở trang mua hàng đặt đơn trong cùng phiên và áp dụng voucher đủ điều kiện tại bước thanh toán.'],
+                    ['Vì sao mã giảm giá không áp dụng được?', 'Mã có thể đã hết lượt sử dụng, chưa đến khung giờ hiệu lực, chưa đạt giá trị đơn tối thiểu hoặc giới hạn theo ngành hàng, tài khoản và phương thức thanh toán.'],
                     ['Sao chép voucher trên web có tự ghi nhận hoàn tiền không?', 'Không. Sao chép mã chỉ hỗ trợ áp dụng giảm giá; bạn cần mở sản phẩm qua link hoàn tiền được tạo sau khi đăng nhập để đơn đủ điều kiện được ghi nhận.'],
                 ]),
             ];
@@ -868,7 +880,7 @@ class SeoManager
                 $this->collectionPage($canonical, $title, $description, $this->resolveCollectionItems($request, $route)),
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => 'Mã giảm giá Shopee', 'url' => $this->origin().'/ma-giam-gia-shopee'],
+                    ['name' => 'Mã giảm giá', 'url' => $this->origin().'/ma-giam-gia'],
                     ['name' => $landing['title'], 'url' => $canonical],
                 ]),
             ];
@@ -894,7 +906,7 @@ class SeoManager
                 $this->collectionPage($canonical, $title, $description, $this->resolveCollectionItems($request, $route)),
                 $this->breadcrumbList([
                     ['name' => 'Trang chủ', 'url' => $homeUrl],
-                    ['name' => 'Săn deal Shopee', 'url' => $canonical],
+                    ['name' => 'Săn deal', 'url' => $canonical],
                 ]),
             ];
         }
@@ -1001,7 +1013,7 @@ class SeoManager
                     continue;
                 }
                 $entries[] = [
-                    'url' => $this->origin().'/lich-su-gia-shopee/'.$product->publicSlug(),
+                    'url' => $this->origin().'/lich-su-gia-san-pham/'.$product->publicSlug(),
                     'lastmod' => $product->updated_at->toAtomString(),
                 ];
             }
@@ -1063,7 +1075,7 @@ class SeoManager
         foreach (config('seo.voucher_categories', []) as $slug => $landing) {
             if (in_array($landing['category'], $eligible, true)) {
                 $entries[] = [
-                    'url' => $this->origin().'/ma-giam-gia-shopee/'.$slug,
+                    'url' => $this->origin().'/ma-giam-gia/'.$slug,
                     'lastmod' => $lastmod,
                 ];
             }

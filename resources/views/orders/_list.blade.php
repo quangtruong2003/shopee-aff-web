@@ -1,5 +1,5 @@
 @if($orders->isEmpty())
-    <div class="sp-empty-card"><x-empty-state icon="box" :title="$counts['all'] === 0 ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng phù hợp'" :description="$counts['all'] === 0 ? 'Đơn hàng sẽ xuất hiện sau khi Shopee gửi báo cáo ghi nhận giao dịch.' : 'Hãy thử đổi từ khóa, trạng thái hoặc khoảng thời gian.'"><x-slot:actions>@if($counts['all'] === 0)<a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a><button type="button" data-order-support class="btn btn-ghost">Tại sao chưa thấy đơn hàng?</button>@else<a href="{{ route('orders.index') }}" data-ajax-link data-ajax-target="orders" class="btn btn-secondary">Xem tất cả</a>@endif</x-slot:actions></x-empty-state></div>
+    <div class="sp-empty-card"><x-empty-state icon="box" :title="$counts['all'] === 0 ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng phù hợp'" :description="$counts['all'] === 0 ? 'Đơn hàng sẽ xuất hiện sau khi sàn gửi báo cáo ghi nhận giao dịch.' : 'Hãy thử đổi từ khóa, trạng thái hoặc khoảng thời gian.'"><x-slot:actions>@if($counts['all'] === 0)<a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a><button type="button" data-order-support class="btn btn-ghost">Tại sao chưa thấy đơn hàng?</button>@else<a href="{{ route('orders.index') }}" data-ajax-link data-ajax-target="orders" class="btn btn-secondary">Xem tất cả</a>@endif</x-slot:actions></x-empty-state></div>
 @else
     <div class="order-table-wrap" role="table" aria-label="Danh sách đơn hàng">
         <div class="order-table-head" role="row"><span role="columnheader">Đơn hàng / Sản phẩm</span><span role="columnheader">Ngày đặt</span><span role="columnheader">Giá trị đơn</span><span role="columnheader">Trạng thái</span><span role="columnheader">Tiền hoàn</span><span role="columnheader"><span class="sr-only">Chi tiết</span></span></div>
@@ -33,14 +33,14 @@
                 $money = fn($value) => number_format($value,0,',','.').'đ';
             @endphp
             <div class="order-table-row" role="row" data-order-id="{{ $group->order_id }}">
-                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm Shopee' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@elseif($totalQty > 1)<span class="field-hint">Số lượng: {{ $totalQty }}</span>@endif</div>
+                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@elseif($totalQty > 1)<span class="field-hint">Số lượng: {{ $totalQty }}</span>@endif</div>
                 <div class="order-row-date" role="cell"><span class="sr-only mobile-table-label">Ngày đặt: </span>@if($date)<time datetime="{{ $date->toIso8601String() }}">{{ $date->format('d/m/Y') }}<span>{{ $date->format('H:i') }}</span></time>@else Chưa rõ @endif</div>
                 <div class="order-row-value num-tabular" role="cell"><span class="order-mobile-label">Giá trị đơn</span>{{ $money($products->sum('order_amount_vnd')) }}</div>
                 <div class="order-row-status" role="cell">
                     <span class="sr-only mobile-table-label">Trạng thái: </span>
                     <span class="order-status" data-status="{{ $status }}">{{ $tabs[$status] ?? 'Nhiều trạng thái' }}</span>
                     @if($shopeeTagLabel)
-                        <span class="order-shopee-tag" data-shopee-status="{{ $shopeeTagCode }}" data-shopee-tone="{{ $shopeeTagTone }}">Shopee: {{ $shopeeTagLabel }}</span>
+                        <span class="order-shopee-tag" data-shopee-status="{{ $shopeeTagCode }}" data-shopee-tone="{{ $shopeeTagTone }}">Sàn: {{ $shopeeTagLabel }}</span>
                     @endif
                 </div>
                 <div class="order-row-cashback num-tabular" role="cell"><span class="order-mobile-label">Tiền hoàn</span>

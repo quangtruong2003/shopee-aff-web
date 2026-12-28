@@ -7,7 +7,7 @@
 
 @php
     $setting = class_exists(\App\Models\AppSetting::class) ? \App\Models\AppSetting::current() : null;
-    $brandName = $name ?: ($setting?->brand_name ?: config('app.name', 'Shopee Cashback'));
+    $brandName = $name ?: ($setting?->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm'));
     $logoUrl = $setting?->effectiveBrandLogoUrl() ?: \App\Support\PublicAsset::url('brand/logo-mark.svg');
     $boxClass = match ($size) {
         'sm' => 'size-8',

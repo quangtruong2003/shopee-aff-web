@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', ($appSetting->brand_name ?: config('app.name')) . ' | Đổi link Shopee')
-@section('description', $appSetting->brand_slogan ?: 'Tạo link Shopee, theo dõi hoàn tiền và rút về tài khoản ngân hàng.')
+@section('title', ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')) . ' | Đổi link mua sắm')
+@section('description', $appSetting->brand_slogan ?: 'Tạo link mua sắm, theo dõi hoàn tiền và rút về tài khoản ngân hàng.')
 
 @section('content')
     @php
@@ -35,7 +35,7 @@
                                 <input id="shopeeInput" name="input" type="text" value="{{ old('input', $prefillProduct ?? '') }}" maxlength="2048" required
                                     spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url"
                                     @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
-                                    placeholder="Dán link sản phẩm Shopee..."
+                                    placeholder="Dán sản phẩm hoặc link sản phẩm..."
                                     class="sp-shopee-textarea">
                                 <button type="button" id="pasteBtn" class="sp-paste-btn" data-slot="button" hidden>
                                     <x-ui-icon name="clipboard" /> Dán
@@ -55,7 +55,7 @@
                         <details class="converter-admin">
                             <summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary>
                             @if (! $affiliateIdLocked)
-                                <div class="form-field"><label for="affiliateId">Shopee Affiliate ID</label><input id="affiliateId" name="affiliate_id" type="text" inputmode="numeric" maxlength="32" value="{{ old('affiliate_id') }}" placeholder="Ví dụ: 17312345678" class="field-input"></div>
+                                <div class="form-field"><label for="affiliateId">Affiliate ID</label><input id="affiliateId" name="affiliate_id" type="text" inputmode="numeric" maxlength="32" value="{{ old('affiliate_id') }}" placeholder="Ví dụ: 17312345678" class="field-input"></div>
                             @endif
                             <p id="subPreviewVal" class="field-hint">(mặc định hệ thống)</p>
                             <div class="converter-sub-fields">

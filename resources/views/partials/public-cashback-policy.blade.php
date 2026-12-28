@@ -6,7 +6,7 @@
         'ho-tro' => '3. Khi cần hỗ trợ',
     ];
 @endphp
-<x-document-layout title="Điều kiện nhận hoàn tiền Shopee" :variant="($shell ?? false) ? 'cashback-policy' : null" :sections="$sections">
+<x-document-layout title="Điều kiện nhận hoàn tiền mua sắm" :variant="($shell ?? false) ? 'cashback-policy' : null" :sections="$sections">
     <x-slot:description>Tìm hiểu cách đơn hàng được ghi nhận, xác nhận và chuyển vào số dư khả dụng.</x-slot:description>
     <section id="ghi-nhan" class="space-y-4">
         <h2 class="section-title">{{ $sections['ghi-nhan'] }}</h2>
@@ -50,7 +50,7 @@
     </section>
     <nav class="flex flex-wrap gap-2 border-t border-[var(--border)] pt-5" aria-label="Bắt đầu sử dụng">
         <a class="btn btn-primary" href="{{ route('converter.index') }}">Tạo link hoàn tiền</a>
-        <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal Shopee</a>
+        <a class="btn btn-secondary" href="{{ route('deals.index') }}">Săn deal</a>
         <a class="btn btn-secondary" href="{{ route('seo.contact') }}">Liên hệ hỗ trợ</a>
     </nav>
 </x-document-layout>

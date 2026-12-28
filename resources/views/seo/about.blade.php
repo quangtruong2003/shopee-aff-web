@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Giới thiệu nền tảng Hoàn Tiền Shopee')
+@section('title', 'Giới thiệu nền tảng Hoàn Tiền Mua Sắm')
 @section('description', 'Công cụ hỗ trợ mua sắm và theo dõi tiền hoàn từ đơn hàng đủ điều kiện.')
 @section('content')
     @include('partials.public-about', ['shell' => false])

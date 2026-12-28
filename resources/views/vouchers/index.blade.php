@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Mã giảm giá & Voucher Shopee')
-@section('description', 'Tra cứu mã giảm giá Shopee, voucher Freeship, toàn sàn và kiểm tra điều kiện áp dụng trước khi mua sắm.')
+@section('title', 'Mã giảm giá & Voucher mua sắm')
+@section('description', 'Tra cứu mã giảm giá, voucher Freeship, toàn sàn và kiểm tra điều kiện áp dụng trước khi mua sắm.')
 
 @section('content')
     @php
@@ -16,11 +16,11 @@
             <a href="{{ route('converter.index') }}">Trang chủ</a>
             <span aria-hidden="true">/</span>
             @if($landing ?? null)
-                <a href="{{ route('vouchers.index') }}">Mã giảm giá Shopee</a>
+                <a href="{{ route('vouchers.index') }}">Mã giảm giá</a>
                 <span aria-hidden="true">/</span>
                 <span aria-current="page">{{ $landing['title'] }}</span>
             @else
-                <span aria-current="page">Mã giảm giá Shopee</span>
+                <span aria-current="page">Mã giảm giá</span>
             @endif
         </nav>
 
@@ -30,12 +30,12 @@
                     <h1 class="page-title">{{ $landing['title'] }}</h1>
                     <p class="page-description mt-2">{{ $landing['guide'] }}</p>
                 @else
-                    <h1 class="page-title">Mã giảm giá &amp; Voucher Shopee</h1>
-                    <p class="page-description mt-2">Tra cứu mã giảm giá, freeship và hoàn xu Shopee kèm điều kiện áp dụng trước khi đặt hàng.</p>
+                    <h1 class="page-title">Mã giảm giá &amp; Voucher mua sắm</h1>
+                    <p class="page-description mt-2">Tra cứu mã giảm giá, freeship và hoàn xu kèm điều kiện áp dụng trước khi đặt hàng.</p>
                 @endif
             </div>
             @if (($shopeeVoucherUrl ?? '') !== '')
-                <a class="voucher-official text-link" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee <x-ui-icon name="external" /></a>
+                <a class="voucher-official text-link" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên sàn đối tác <x-ui-icon name="external" /></a>
             @endif
         </header>
 
@@ -103,7 +103,7 @@
                     @endif
                 </div>
                 @if (collect($sources)->contains(fn ($source) => $source['stale']) || array_diff($enabledSources, array_column($sources, 'name')))
-                    <p class="voucher-source-warning" role="status">Một số nguồn chưa được cập nhật. Kiểm tra điều kiện và lượt sử dụng trên Shopee.</p>
+                    <p class="voucher-source-warning" role="status">Một số nguồn chưa được cập nhật. Kiểm tra điều kiện và lượt sử dụng trên sàn đối tác.</p>
                 @endif
                 @if ($vouchers->isEmpty())
                     @php
@@ -118,10 +118,10 @@
                                 <a class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}">Tải lại</a>
                             @else
                                 <h2 class="section-title">Mã giảm giá đang được cập nhật</h2>
-                                <p class="page-description mx-auto mt-2">Danh sách mã giảm giá Shopee sẽ sớm được cập nhật. Trong lúc chờ, bạn có thể xem mã trực tiếp trên Shopee hoặc quay lại tạo link hoàn tiền.</p>
+                                <p class="page-description mx-auto mt-2">Danh sách mã giảm giá sẽ sớm được cập nhật. Trong lúc chờ, bạn có thể xem mã trực tiếp trên sàn đối tác hoặc quay lại tạo link hoàn tiền.</p>
                                 <div class="mt-4 flex flex-wrap justify-center gap-2">
                                     @if ($voucherFallbackUrl !== '')
-                                        <a class="btn btn-primary" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee</a>
+                                        <a class="btn btn-primary" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên sàn đối tác</a>
                                     @endif
                                     <a class="btn btn-secondary" href="{{ route('converter.index') }}">Về trang Đổi link</a>
                                 </div>
@@ -134,7 +134,7 @@
                             @elseif ($hasActiveFilters)
                                 <a data-voucher-nav class="btn btn-secondary mt-4" href="{{ route('vouchers.index') }}" rel="nofollow">Xóa bộ lọc</a>
                             @elseif ($voucherFallbackUrl !== '')
-                                <a class="btn btn-secondary mt-4" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên Shopee</a>
+                                <a class="btn btn-secondary mt-4" href="{{ $voucherFallbackUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên sàn đối tác</a>
                             @endif
                         @endif
                     </div>
@@ -170,8 +170,8 @@
                                 }
                                 $ticketTitle = ($hasCouponHeadline || $summary !== $headline) ? $summary : ($discount ?? $summary);
                                 $label = match($voucher['category']) {
-                                    'vip' => 'ShopeeVIP', 'shipping' => 'Freeship', 'shop' => 'Voucher Shop',
-                                    'scan' => 'Scan & Pay', 'service' => 'Dịch vụ', default => 'Shopee',
+                                    'vip' => 'VIP', 'shipping' => 'Freeship', 'shop' => 'Voucher Shop',
+                                    'scan' => 'Scan & Pay', 'service' => 'Dịch vụ', default => 'Toàn sàn',
                                 };
                             @endphp
                             @include('vouchers._ticket')
@@ -198,14 +198,14 @@
         <template data-voucher-loading><x-voucher-loading /></template>
 
         <section class="voucher-faq" aria-labelledby="voucher-faq-heading">
-            <h2 id="voucher-faq-heading" class="section-title">Câu hỏi thường gặp về mã giảm giá Shopee</h2>
+            <h2 id="voucher-faq-heading" class="section-title">Câu hỏi thường gặp về mã giảm giá</h2>
             <div class="voucher-faq-list">
                 <details class="voucher-faq-item">
-                    <summary><span>Làm sao dùng mã giảm giá Shopee cùng hoàn tiền?</span><x-ui-icon name="chevron" /></summary>
-                    <p>Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở Shopee đặt đơn trong cùng phiên và áp dụng voucher Shopee đủ điều kiện tại bước thanh toán.</p>
+                    <summary><span>Làm sao dùng mã giảm giá cùng hoàn tiền?</span><x-ui-icon name="chevron" /></summary>
+                    <p>Hãy tạo link hoàn tiền sau khi đăng nhập rồi mở trang mua hàng đặt đơn trong cùng phiên và áp dụng voucher mua sắm đủ điều kiện tại bước thanh toán.</p>
                 </details>
                 <details class="voucher-faq-item">
-                    <summary><span>Vì sao mã giảm giá Shopee không áp dụng được?</span><x-ui-icon name="chevron" /></summary>
+                    <summary><span>Vì sao mã giảm giá không áp dụng được?</span><x-ui-icon name="chevron" /></summary>
                     <p>Mã có thể đã hết lượt sử dụng, chưa đến khung giờ hiệu lực, chưa đạt giá trị đơn tối thiểu hoặc giới hạn theo ngành hàng, tài khoản và phương thức thanh toán.</p>
                 </details>
                 <details class="voucher-faq-item">
@@ -217,10 +217,10 @@
 
         <aside class="voucher-note">
             <h2 class="font-semibold text-foreground">Lưu ý khi sử dụng voucher</h2>
-            <p>Danh mục được phân loại từ tên ưu đãi của nguồn. Trạng thái không đảm bảo còn lượt hoặc áp dụng cho tài khoản của bạn. Sao chép mã không tự ghi nhận hoàn tiền. Khả năng kết hợp voucher và hoàn tiền phụ thuộc điều kiện Shopee; hãy <a class="text-link" href="{{ route('converter.index') }}">tạo link hoàn tiền</a> trước khi mua.</p>
+            <p>Danh mục được phân loại từ tên ưu đãi của nguồn. Trạng thái không đảm bảo còn lượt hoặc áp dụng cho tài khoản của bạn. Sao chép mã không tự ghi nhận hoàn tiền. Khả năng kết hợp voucher và hoàn tiền phụ thuộc điều kiện của sàn đối tác; hãy <a class="text-link" href="{{ route('converter.index') }}">tạo link hoàn tiền</a> trước khi mua.</p>
             <nav class="voucher-cross-links" aria-label="Công cụ liên quan">
-                <a class="text-link" href="{{ route('deals.index') }}">Săn deal Shopee</a>
-                <a class="text-link" href="{{ route('seo.price.index') }}">Lịch sử giá Shopee</a>
+                <a class="text-link" href="{{ route('deals.index') }}">Săn deal</a>
+                <a class="text-link" href="{{ route('seo.price.index') }}">Lịch sử giá sản phẩm</a>
                 <a class="text-link" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
                 <a class="text-link" href="{{ route('articles.index') }}">Hướng dẫn mua sắm</a>
             </nav>

@@ -20,8 +20,8 @@ class SeoSearchInsightsTest extends TestCase
                 ['date' => '2026-12-12', 'clicks' => 0, 'impressions' => 0, 'ctr' => null, 'position' => null],
             ],
             'query_pages' => [
-                ['query' => 'check gia', 'page' => 'https://hoantienshopee.online/check-gia-shopee', 'clicks' => 1, 'impressions' => 12, 'ctr' => 8.33, 'position' => 7],
-                ['query' => 'check gia', 'page' => 'https://hoantienshopee.online/lich-su-gia-shopee', 'clicks' => 0, 'impressions' => 6, 'ctr' => 0, 'position' => 15],
+                ['query' => 'check gia', 'page' => 'https://hoantienshopee.online/check-gia', 'clicks' => 1, 'impressions' => 12, 'ctr' => 8.33, 'position' => 7],
+                ['query' => 'check gia', 'page' => 'https://hoantienshopee.online/lich-su-gia-san-pham', 'clicks' => 0, 'impressions' => 6, 'ctr' => 0, 'position' => 15],
                 ['query' => 'check gia', 'page' => 'https://hoantienshopee.online/', 'clicks' => 0, 'impressions' => 1, 'ctr' => 0, 'position' => 20],
             ],
         ];

@@ -33,7 +33,7 @@ class VoucherController extends Controller
         $landing = $request->routeIs('vouchers.category') ? config('seo.voucher_categories')[$request->route('slug')] ?? null : null;
         abort_if($request->routeIs('vouchers.category') && ! $landing, 404);
         $category = $landing['category'] ?? $query['category'] ?? 'all';
-        $categories = ['all' => 'Tất cả', 'platform' => 'Shopee', 'vip' => 'ShopeeVIP', 'shop' => 'Shop', 'shipping' => 'Freeship', 'service' => 'Dịch vụ', 'scan' => 'Scan & Pay', 'other' => 'Khác'];
+        $categories = ['all' => 'Tất cả', 'platform' => 'Toàn sàn', 'vip' => 'VIP', 'shop' => 'Shop', 'shipping' => 'Freeship', 'service' => 'Dịch vụ', 'scan' => 'Scan & Pay', 'other' => 'Khác'];
         $snapshot = app(VoucherCatalog::class)->snapshot($sync);
         $items = $snapshot['items']->map(fn (array $item): array => $this->sanitizeVoucherItem($item));
         $sources = $snapshot['sources'];
@@ -117,7 +117,7 @@ class VoucherController extends Controller
             }
 
             $original = trim($item[$field]);
-            $cleaned = $this->stripZeroVoucherClauses($original);
+            $cleaned = $this->stripZeroVoucherClauses($this->removeBrandName($original));
 
             if ($field === 'title') {
                 $item[$field] = $cleaned !== '' ? $cleaned : $original;
@@ -127,6 +127,15 @@ class VoucherController extends Controller
         }
 
         return $item;
+    }
+
+    private function removeBrandName(string $text): string
+    {
+        $text = preg_replace('/\bShopeeVIP\b/iu', 'VIP', $text) ?? $text;
+        $text = preg_replace('/\bShopee\b/iu', '', $text) ?? $text;
+
+        return trim(preg_replace('/\s{2,}/u', ' ', $text) ?? $text);
+
     }
 
     private function stripZeroVoucherClauses(string $text): string

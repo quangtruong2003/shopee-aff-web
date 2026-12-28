@@ -339,7 +339,7 @@ class WalletHistoryService
         }
 
         if ($transaction->amount_vnd < 0 && $transaction->note === "Điều chỉnh chờ duyệt do clawback đơn #{$order->order_id}") {
-            return 'Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
+            return 'Sàn đối tác đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
         }
 
         if ($transaction->note === "Cập nhật hoa hồng đơn #{$order->order_id} (chênh lệch)") {
@@ -354,7 +354,7 @@ class WalletHistoryService
         $genericReason = 'Tiền hoàn được thu hồi theo kết quả đối soát đơn hàng.';
         $order = $this->referencedOrder($user, $transaction);
         if ($order !== null && $transaction->note === "Truy thu (Clawback) đơn #{$order->order_id} sau khi Shopee điều chỉnh/hủy") {
-            return 'Shopee đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
+            return 'Sàn đối tác đã điều chỉnh tiền hoàn sau khi cộng ví. Khoản thu hồi không nhất thiết bằng toàn bộ tiền hoàn.';
         }
 
         return $genericReason;

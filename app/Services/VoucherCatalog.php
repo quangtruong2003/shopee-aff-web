@@ -172,7 +172,7 @@ class VoucherCatalog
         $title = mb_strtolower($item['title']);
 
         return match (true) {
-            preg_match('/\b(?:shopee\s*vip|svip)\b/u', $title) === 1 => 'vip',
+            preg_match('/\b(?:shopee\s*vip|svip|vip)\b/u', $title) === 1 => 'vip',
             preg_match('/(?:scan\s*(?:&|and|và)\s*pay)/u', $title) === 1 => 'scan',
             preg_match('/(?:nạp điện thoại|nạp thẻ|thanh toán hóa đơn|thanh toán hoá đơn)/u', $title) === 1 => 'service',
             preg_match('/(?:freeship|miễn phí vận chuyển|giảm phí vận chuyển)/u', $title) === 1 => 'shipping',

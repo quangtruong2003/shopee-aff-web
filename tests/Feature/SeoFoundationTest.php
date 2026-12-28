@@ -47,7 +47,7 @@ class SeoFoundationTest extends TestCase
     public function test_shopping_tools_are_public_indexable_and_lookup_does_not_create_affiliate_links(): void
     {
         $this->production();
-        foreach (['check-gia-shopee', 'check-hoan-tien-shopee'] as $path) {
+        foreach (['check-gia', 'check-hoan-tien'] as $path) {
             $url = 'https://hoantienshopee.online/'.$path;
             $this->get($url)->assertOk()->assertHeaderMissing('X-Robots-Tag')
                 ->assertSee('rel="canonical" href="'.$url.'"', false);
@@ -72,9 +72,9 @@ class SeoFoundationTest extends TestCase
         });
 
         $input = ['input' => 'https://shopee.vn/product/123456/987654321'];
-        $this->post('/check-gia-shopee', $input)->assertOk()
+        $this->post('/check-gia', $input)->assertOk()
             ->assertSee('120.000 đ')->assertDontSee('6.000 đ');
-        $this->post('/check-hoan-tien-shopee', $input)->assertOk()
+        $this->post('/check-hoan-tien', $input)->assertOk()
             ->assertSee('120.000 đ')->assertSee('6.000 đ')->assertDontSee('estimated_commission_rate');
         $this->assertDatabaseCount('converted_links', 0);
     }
@@ -127,22 +127,22 @@ class SeoFoundationTest extends TestCase
             ], range(1, 30)),
         ]);
 
-        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee?q=abc&utm_source=test')
+        $this->get('https://hoantienshopee.online/ma-giam-gia?q=abc&utm_source=test')
             ->assertOk()->assertHeader('X-Robots-Tag', 'noindex, follow')
-            ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia-shopee"', false);
+            ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia"', false);
 
-        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee?page=2')
+        $this->get('https://hoantienshopee.online/ma-giam-gia?page=2')
             ->assertOk()
             ->assertHeader('X-Robots-Tag', 'noindex, follow')
             ->assertSee('name="robots" content="noindex, follow"', false)
-            ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia-shopee"', false);
+            ->assertSee('rel="canonical" href="https://hoantienshopee.online/ma-giam-gia"', false);
     }
 
     public function test_out_of_range_voucher_pagination_returns_404(): void
     {
         $this->production();
 
-        $this->get('https://hoantienshopee.online/ma-giam-gia-shopee?page=99')->assertNotFound();
+        $this->get('https://hoantienshopee.online/ma-giam-gia?page=99')->assertNotFound();
     }
 
     public function test_authenticated_and_guest_private_pages_are_noindex(): void
@@ -171,7 +171,7 @@ class SeoFoundationTest extends TestCase
         $response = $this->get('https://hoantienshopee.online/sitemap-pages.xml');
         $response->assertOk()->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
         $xml = simplexml_load_string($response->getContent());
-        $this->assertSame(['https://hoantienshopee.online/lich-su-gia-shopee', 'https://hoantienshopee.online/lien-he', 'https://hoantienshopee.online/gioi-thieu', 'https://hoantienshopee.online/chinh-sach-hoan-tien', 'https://hoantienshopee.online/huong-dan', 'https://hoantienshopee.online/', 'https://hoantienshopee.online/check-gia-shopee', 'https://hoantienshopee.online/check-hoan-tien-shopee', 'https://hoantienshopee.online/san-deal-shopee', 'https://hoantienshopee.online/ma-giam-gia-shopee'], array_map(fn ($node): string => (string) $node->loc, iterator_to_array($xml->url, false)));
+        $this->assertSame(['https://hoantienshopee.online/lich-su-gia-san-pham', 'https://hoantienshopee.online/lien-he', 'https://hoantienshopee.online/gioi-thieu', 'https://hoantienshopee.online/chinh-sach-hoan-tien', 'https://hoantienshopee.online/huong-dan', 'https://hoantienshopee.online/', 'https://hoantienshopee.online/check-gia', 'https://hoantienshopee.online/check-hoan-tien', 'https://hoantienshopee.online/san-deal', 'https://hoantienshopee.online/ma-giam-gia'], array_map(fn ($node): string => (string) $node->loc, iterator_to_array($xml->url, false)));
     }
 
     public function test_home_emits_rich_graph_schema_hreflang_and_large_og_card(): void
@@ -195,7 +195,7 @@ class SeoFoundationTest extends TestCase
         $this->assertSame('ImageObject', $nodes['Organization']['logo']['@type']);
         $this->assertContains('https://t.me/HoanTienShopeeBot', $nodes['Organization']['sameAs']);
         $this->assertSame('SearchAction', $nodes['WebSite']['potentialAction']['@type']);
-        $this->assertSame('https://hoantienshopee.online/san-deal-shopee?q={search_term_string}', $nodes['WebSite']['potentialAction']['target']['urlTemplate']);
+        $this->assertSame('https://hoantienshopee.online/san-deal?q={search_term_string}', $nodes['WebSite']['potentialAction']['target']['urlTemplate']);
         $this->assertSame('ShoppingApplication', $nodes['WebApplication']['applicationCategory']);
         $this->assertSame('VND', $nodes['WebApplication']['offers']['priceCurrency']);
         $this->assertCount(3, $nodes['HowTo']['step']);
@@ -210,19 +210,19 @@ class SeoFoundationTest extends TestCase
     {
         $this->production();
 
-        foreach (['/check-gia-shopee', '/check-hoan-tien-shopee'] as $path) {
+        foreach (['/check-gia', '/check-hoan-tien'] as $path) {
             $types = collect($this->extractSchema($this->get('https://hoantienshopee.online'.$path)->assertOk()->getContent())['@graph'])
                 ->pluck('@type')
                 ->all();
             $this->assertSame(['WebApplication', 'BreadcrumbList', 'FAQPage'], $types);
         }
 
-        $voucherTypes = collect($this->extractSchema($this->get('https://hoantienshopee.online/ma-giam-gia-shopee')->assertOk()->getContent())['@graph'])
+        $voucherTypes = collect($this->extractSchema($this->get('https://hoantienshopee.online/ma-giam-gia')->assertOk()->getContent())['@graph'])
             ->pluck('@type')
             ->all();
         $this->assertSame(['CollectionPage', 'BreadcrumbList', 'FAQPage'], $voucherTypes);
 
-        $dealGraph = collect($this->extractSchema($this->get('https://hoantienshopee.online/san-deal-shopee')->assertOk()->getContent())['@graph'])
+        $dealGraph = collect($this->extractSchema($this->get('https://hoantienshopee.online/san-deal')->assertOk()->getContent())['@graph'])
             ->keyBy('@type');
         $this->assertSame('ItemList', $dealGraph['CollectionPage']['mainEntity']['@type']);
         $this->assertCount(2, $dealGraph['BreadcrumbList']['itemListElement']);
@@ -240,11 +240,11 @@ class SeoFoundationTest extends TestCase
             ? (string) $robotsResponse->getContent()
             : (string) app(SeoController::class)->robots(app(SeoManager::class))->getContent();
         $this->assertNotSame('', $robots);
-        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/go/', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal-shopee?*', '/ma-giam-gia-shopee?*', '/ma-giam-gia-shopee/*?*'] as $disallowed) {
+        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/go/', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal?*', '/ma-giam-gia?*', '/ma-giam-gia/*?*'] as $disallowed) {
             $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
         }
-        $this->assertStringNotContainsString("Disallow: /san-deal-shopee\n", $robots);
-        $this->assertStringNotContainsString("Disallow: /ma-giam-gia-shopee\n", $robots);
+        $this->assertStringNotContainsString("Disallow: /san-deal\n", $robots);
+        $this->assertStringNotContainsString("Disallow: /ma-giam-gia\n", $robots);
         $this->assertStringNotContainsString('Disallow: /login', $robots);
         $this->assertStringContainsString('Sitemap: https://hoantienshopee.online/sitemap.xml', $robots);
 
@@ -291,7 +291,7 @@ class SeoFoundationTest extends TestCase
         $this->assertSame(1, preg_match('~<main\b[^>]*>(.*?)</main>~s', $html, $mainMatch));
 
         $this->assertDoesNotMatchRegularExpression('/<a\b(?![^>]*\bhref=)[^>]*>/i', $mainMatch[1]);
-        $this->assertStringNotContainsString('san-deal-shopee?tab=products', $mainMatch[1]);
+        $this->assertStringNotContainsString('san-deal?tab=products', $mainMatch[1]);
         $this->assertStringContainsString('data-deals-tab="campaigns"', $mainMatch[1]);
         $this->assertStringContainsString('<link rel="preconnect" href="https://down-vn.img.susercontent.com">', $html);
         $this->assertStringContainsString('<link rel="preload" as="image" fetchpriority="high" href="https://down-vn.img.susercontent.com/file/vn-img-one@resize_w240_nl.webp">', $html);
@@ -310,7 +310,7 @@ class SeoFoundationTest extends TestCase
         $this->assertStringContainsString('Accept-Encoding', (string) $response->headers->get('Vary'));
         $decoded = gzdecode($response->getContent());
         $this->assertIsString($decoded);
-        $this->assertStringContainsString('Đổi link Hoàn Tiền Shopee', $decoded);
+        $this->assertStringContainsString('Hoàn Tiền Mua Sắm', $decoded);
 
         // Authenticated responses skip origin gzip compression (BREACH protection).
         $user = User::factory()->create();

@@ -44,7 +44,7 @@ class FrontendAndAuthTest extends TestCase
         $response = $this->get(route('converter.index'));
 
         $response->assertOk()
-            ->assertSee('3 bước nhận hoàn tiền Shopee')
+            ->assertSee('3 bước nhận hoàn tiền mua sắm')
             ->assertSee('Câu hỏi thường gặp')
             ->assertSee('Mở Bot @ShopeeHoanTienBot')
             ->assertDontSee('Công cụ mua sắm Shopee')
@@ -70,7 +70,7 @@ class FrontendAndAuthTest extends TestCase
         $home = $this->actingAs($member)->get(route('converter.index'));
         $home->assertOk()
             ->assertDontSee('Tóm tắt ví hoàn tiền')
-            ->assertDontSee('3 bước nhận hoàn tiền Shopee')
+            ->assertDontSee('3 bước nhận hoàn tiền mua sắm')
             ->assertDontSee('Câu hỏi thường gặp')
             ->assertDontSee('Công cụ mua sắm Shopee')
             ->assertSee('Link gần đây')
@@ -825,7 +825,7 @@ class FrontendAndAuthTest extends TestCase
         $this->assertStringNotContainsString('Giới thiệu', $guestNav[1]);
         $this->assertStringContainsString('Miễn phí 100%, không thu phí ẩn', $guestHtml);
         $this->assertStringContainsString('Rút về ngân hàng 0đ phí', $guestHtml);
-        $this->assertStringContainsString('Giữ nguyên giá &amp; voucher Shopee', $guestHtml);
+        $this->assertStringContainsString('Giữ nguyên giá &amp; voucher mua sắm', $guestHtml);
         $this->assertStringNotContainsString('growth-flash-banner', $guestHtml);
         $this->assertStringNotContainsString('<img src=""', $guestHtml);
         $this->assertDoesNotMatchRegularExpression('/<img\b[^>]*\bsrc=""/i', $guestHtml);

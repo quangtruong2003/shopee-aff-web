@@ -9,7 +9,7 @@
     ];
 @endphp
 <x-document-layout title="Liên hệ hỗ trợ" :variant="($shell ?? false) ? 'contact' : null" :sections="$sections">
-    <x-slot:description>Kênh hỗ trợ của nền tảng Hoàn Tiền Shopee.</x-slot:description>
+    <x-slot:description>Kênh hỗ trợ của nền tảng Hoàn Tiền Mua Sắm.</x-slot:description>
     <section id="lien-he" class="space-y-4">
         <h2 class="section-title">{{ $sections['lien-he'] }}</h2>
         <p class="legal-paragraph">Người vận hành: <a class="text-link" href="{{ route('seo.about') }}#nguoi-phu-trach">{{ $setting->effectiveContactOperatorName() }}</a></p>

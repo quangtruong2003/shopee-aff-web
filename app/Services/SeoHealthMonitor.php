@@ -12,7 +12,7 @@ class SeoHealthMonitor
 {
     public const CACHE_KEY = 'seo.health.v1';
 
-    public const CORE_PATHS = ['/', '/check-gia-shopee', '/check-hoan-tien-shopee', '/lich-su-gia-shopee', '/ma-giam-gia-shopee', '/san-deal-shopee', '/huong-dan'];
+    public const CORE_PATHS = ['/', '/check-gia', '/check-hoan-tien', '/lich-su-gia-san-pham', '/ma-giam-gia', '/san-deal', '/huong-dan'];
 
     public function __construct(private SeoManager $seo) {}
 
@@ -108,7 +108,7 @@ class SeoHealthMonitor
             return $result;
         }
         try {
-            $response = Http::withUserAgent('HoanTienShopee-SEO-Audit/1.0')->withoutRedirecting()->connectTimeout(3)->timeout(6)->withOptions(['stream' => true, 'read_timeout' => 3])->get($url);
+            $response = Http::withUserAgent('HoanTienMuaSam-SEO-Audit/1.0')->withoutRedirecting()->connectTimeout(3)->timeout(6)->withOptions(['stream' => true, 'read_timeout' => 3])->get($url);
             $result['status'] = $response->status();
             $result['robots'] = $response->header('X-Robots-Tag') ?? '';
             $stream = $response->toPsrResponse()->getBody();

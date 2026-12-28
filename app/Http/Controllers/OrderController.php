@@ -78,7 +78,7 @@ class OrderController extends Controller
                 'Đã cộng ròng theo bản ghi (VND)',
                 'Đã cộng lũy kế theo sổ ví (VND)',
                 'Thu hồi lũy kế theo sổ ví (VND)',
-                'Trạng thái Shopee',
+                'Trạng thái đơn trên sàn',
                 'Số lượng',
                 'Thưởng thêm (VND)',
                 'Ngày hoàn thành (Việt Nam)',

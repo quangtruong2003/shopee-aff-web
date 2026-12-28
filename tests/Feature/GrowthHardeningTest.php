@@ -669,7 +669,7 @@ class GrowthHardeningTest extends TestCase
         $referralsResponse = $this->actingAs($user)->get('/moi-ban');
         $referralsResponse->assertOk();
         $referralsResponse->assertSee('Hạng cộng tác viên');
-        $referralsResponse->assertSee('Hoa hồng đơn Shopee');
+        $referralsResponse->assertSee('Hoa hồng đơn mua sắm');
         $referralsResponse->assertSee('365 ngày');
         $referralsResponse->assertSee('5%');
         $referralsResponse->assertSee('Đồng');

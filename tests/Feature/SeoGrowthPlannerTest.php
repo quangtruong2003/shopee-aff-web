@@ -18,14 +18,14 @@ class SeoGrowthPlannerTest extends TestCase
         $google->shouldReceive('report')->with('gsc')->once()->andReturn(['status' => 'ok', 'data' => [
             'from' => '2026-11-14', 'to' => '2026-12-11',
             'queries' => [
-                ['query' => 'check giá Shopee', 'impressions' => 30, 'position' => 12, 'ctr' => 1],
-                ['query' => 'voucher Shopee', 'impressions' => 2, 'position' => 2, 'ctr' => 0],
+                ['query' => 'check giá sản phẩm', 'impressions' => 30, 'position' => 12, 'ctr' => 1],
+                ['query' => 'voucher mua sắm', 'impressions' => 2, 'position' => 2, 'ctr' => 0],
                 ['query' => 'hoàn tiền', 'impressions' => 20, 'position' => null, 'ctr' => null],
             ],
         ]]);
         $rows = app(SeoGrowthPlanner::class)->opportunities()['rows'];
         $this->assertCount(1, $rows);
-        $this->assertSame('check giá Shopee', $rows[0]['query']);
+        $this->assertSame('check giá sản phẩm', $rows[0]['query']);
         $this->assertStringContainsString('liên kết nội bộ', $rows[0]['recommendation']);
     }
 

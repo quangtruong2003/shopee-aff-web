@@ -1,19 +1,19 @@
 @extends('layouts.app')
-@section('title', 'Lịch sử giá Shopee')
-@section('description', 'So sánh các mốc giá sản phẩm Shopee đã ghi nhận trong 90 ngày gần đây.')
+@section('title', 'Lịch sử giá sản phẩm')
+@section('description', 'So sánh các mốc giá sản phẩm đã ghi nhận trong 90 ngày gần đây.')
 @section('content')
 <section class="mx-auto max-w-5xl space-y-6">
     <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]">
         <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <li><a class="text-link inline-flex min-h-11 items-center" href="{{ route('converter.index') }}">Trang chủ</a></li>
             <li aria-hidden="true">/</li>
-            <li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]" aria-current="page">Lịch sử giá Shopee</span></li>
+            <li><span class="inline-flex min-h-11 items-center text-[var(--foreground)]" aria-current="page">Lịch sử giá sản phẩm</span></li>
         </ol>
     </nav>
 
     <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-5">
         <div class="space-y-2">
-            <h1 class="page-title">Lịch sử giá Shopee</h1>
+            <h1 class="page-title">Lịch sử giá sản phẩm</h1>
             <p class="page-description max-w-2xl">So sánh các mốc giá ghi nhận trong 90 ngày gần đây. Giá có thể khác theo phân loại, voucher và thời điểm thanh toán.</p>
         </div>
         <a class="btn btn-primary" href="{{ route('seo.check-price') }}">Kiểm tra giá bằng link sản phẩm</a>
@@ -46,7 +46,7 @@
                 <article class="legal-panel flex flex-col justify-between gap-3 transition-colors hover:border-[var(--input)]">
                     <div class="space-y-2">
                         <h2 class="text-base font-semibold leading-snug">
-                            <a class="text-link inline-block py-1" href="{{ $detailUrl }}" data-nav-label="{{ $product->name }}">{{ $product->name }}</a>
+                            <a class="text-link inline-block py-1" href="{{ $detailUrl }}" data-nav-label="{{ $product->publicName() }}">{{ $product->publicName() }}</a>
                         </h2>
                         @if($latestPrice !== null)
                             <div class="flex flex-wrap items-baseline gap-2">
@@ -75,18 +75,18 @@
     @endif
 
     <section class="space-y-4 border-t border-[var(--border)] pt-6" aria-labelledby="price-guide">
-        <h2 id="price-guide" class="section-title">Cách kiểm tra lịch sử giá Shopee trước khi mua?</h2>
+        <h2 id="price-guide" class="section-title">Cách kiểm tra lịch sử giá sản phẩm trước khi mua?</h2>
         <ol class="list-decimal space-y-2.5 pl-5 leading-relaxed marker:font-semibold marker:text-[var(--accent-foreground)]">
-            <li>Sao chép liên kết sản phẩm từ Shopee, mở công cụ tạo link hoặc check giá và dán liên kết để so sánh các mốc giá ghi nhận cùng shop và phân loại trước khi thanh toán.</li>
+            <li>Sao chép liên kết sản phẩm từ sàn đối tác, mở công cụ tạo link hoặc check giá và dán liên kết để so sánh các mốc giá ghi nhận cùng shop và phân loại trước khi thanh toán.</li>
             <li>Nếu có dữ liệu lịch sử, đối chiếu mức giá hiện tại với giá thấp nhất, cao nhất và trung bình trong giai đoạn quan sát.</li>
             <li>Đối chiếu tổng tiền tại bước thanh toán, bao gồm voucher và phí vận chuyển. Tiền hoàn dự kiến không phải khoản giảm chắc chắn.</li>
         </ol>
         <h2 class="section-title pt-2">Lịch sử giá có phải giá bán hiện tại không?</h2>
         <p class="leading-relaxed text-[var(--muted-foreground)]">Không. Lịch sử giá chỉ phản ánh các mốc dữ liệu đã ghi nhận; không thể suy ra giá cho những ngày thiếu dữ liệu và có thể khác theo phân loại, voucher hoặc phí vận chuyển.</p>
         <nav class="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-sm" aria-label="Công cụ liên quan">
-            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('seo.check-price') }}">Check giá Shopee</a>
-            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('vouchers.index') }}">Tra cứu voucher Shopee</a>
-            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('deals.index') }}">Săn deal Shopee</a>
+            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('seo.check-price') }}">Check giá sản phẩm</a>
+            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('vouchers.index') }}">Tra cứu voucher mua sắm</a>
+            <a class="text-link inline-flex min-h-11 items-center" href="{{ route('deals.index') }}">Săn deal</a>
             <a class="text-link inline-flex min-h-11 items-center" href="{{ route('seo.cashback-policy') }}">Điều kiện hoàn tiền</a>
         </nav>
     </section>

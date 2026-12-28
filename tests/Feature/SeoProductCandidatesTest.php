@@ -32,16 +32,16 @@ class SeoProductCandidatesTest extends TestCase
         ]);
         $headers = ['User-Agent' => 'Mozilla/5.0', 'Sec-Fetch-Site' => 'same-origin'];
         $input = ['input' => 'https://shopee.vn/product/123456/987654321'];
-        $this->withHeaders($headers)->post('/check-gia-shopee', $input)->assertOk();
-        $this->withHeaders($headers)->post('/check-hoan-tien-shopee', $input)->assertOk();
+        $this->withHeaders($headers)->post('/check-gia', $input)->assertOk();
+        $this->withHeaders($headers)->post('/check-hoan-tien', $input)->assertOk();
         $this->assertDatabaseCount('product_seo_candidates', 1);
         $this->assertDatabaseHas('product_seo_candidates', ['shop_id' => '123456', 'item_id' => '987654321', 'attempts' => 0]);
         $this->assertDatabaseCount('product_seo_snapshots', 0);
         $this->assertDatabaseCount('converted_links', 0);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/price-tracking/history.php'));
-        $this->withHeaders(['User-Agent' => 'Googlebot'])->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/123456/987654322'])->assertOk();
+        $this->withHeaders(['User-Agent' => 'Googlebot'])->post('/check-gia', ['input' => 'https://shopee.vn/product/123456/987654322'])->assertOk();
         $this->assertDatabaseCount('product_seo_candidates', 1);
-        $this->withHeaders($headers + ['Purpose' => 'prefetch'])->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/123456/987654323'])->assertOk();
+        $this->withHeaders($headers + ['Purpose' => 'prefetch'])->post('/check-gia', ['input' => 'https://shopee.vn/product/123456/987654323'])->assertOk();
         $this->assertDatabaseCount('product_seo_candidates', 1);
     }
 
@@ -58,7 +58,7 @@ class SeoProductCandidatesTest extends TestCase
                 ]],
             ]),
         ]);
-        $this->withHeaders(['User-Agent' => 'Mozilla/5.0', 'Sec-Fetch-Site' => 'same-origin'])->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/123456/987654321'])->assertOk();
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0', 'Sec-Fetch-Site' => 'same-origin'])->post('/check-gia', ['input' => 'https://shopee.vn/product/123456/987654321'])->assertOk();
         $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
         $this->assertDatabaseCount('product_seo_candidates', 0);
         $product = ProductSeoSnapshot::query()->firstOrFail();
@@ -66,7 +66,7 @@ class SeoProductCandidatesTest extends TestCase
         $this->assertSame('123456', $product->shop_id);
         $this->assertTrue($product->isEligibleForSeo());
 
-        $this->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/999999/987654322'])->assertOk();
+        $this->post('/check-gia', ['input' => 'https://shopee.vn/product/999999/987654322'])->assertOk();
         $this->artisan('seo:refresh-products', ['--limit' => 1])->assertSuccessful();
         $this->assertDatabaseCount('product_seo_snapshots', 1);
         $this->assertDatabaseHas('product_seo_candidates', ['item_id' => '987654322', 'attempts' => 1]);
@@ -99,7 +99,7 @@ class SeoProductCandidatesTest extends TestCase
             ]),
         ]);
         Cache::put('seo.candidate-admitted.'.now()->toDateString(), 500, now()->addDay());
-        $this->withHeaders(['User-Agent' => 'Mozilla/5.0'])->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/123456/987654321'])->assertOk();
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0'])->post('/check-gia', ['input' => 'https://shopee.vn/product/123456/987654321'])->assertOk();
         $this->assertDatabaseCount('product_seo_candidates', 0);
 
         DB::table('product_seo_candidates')->insert([
@@ -123,10 +123,10 @@ class SeoProductCandidatesTest extends TestCase
                 'productInfo' => ['productName' => 'Verified product', 'shopId' => 123456, 'price' => 200000],
             ]),
         ]);
-        $this->withHeaders(['User-Agent' => 'Mozilla/5.0'])->post('/check-gia-shopee', ['input' => $url])
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0'])->post('/check-gia', ['input' => $url])
             ->assertOk()->assertSee(route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id]));
-        $this->post('/check-gia-shopee', ['input' => 'https://shopee.vn/product/999999/987654321'])
-            ->assertOk()->assertDontSee('Xem lịch sử giá sản phẩm');
+        $this->post('/check-gia', ['input' => 'https://shopee.vn/product/999999/987654321'])
+            ->assertOk()->assertDontSee(route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id]));
         $this->assertDatabaseCount('converted_links', 0);
     }
 }

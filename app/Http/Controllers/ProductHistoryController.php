@@ -16,7 +16,7 @@ class ProductHistoryController extends Controller
         if ($cleanId === '' || strlen($cleanId) < 5 || strlen($cleanId) > 20) {
             return response()->json([
                 'ok' => false,
-                'error' => 'Mã sản phẩm Shopee không hợp lệ.',
+                'error' => 'Mã sản phẩm không hợp lệ.',
             ], 422);
         }
 

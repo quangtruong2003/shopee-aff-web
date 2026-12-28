@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Mời bạn bè | ' . ($appSetting->brand_name ?: config('app.name')))
-@section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền Shopee với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
+@section('title', 'Mời bạn bè | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền mua sắm với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
 
 @section('content')
     @push('head')
@@ -12,7 +12,7 @@
     @endpush
     @php
         $money = static fn (int $amount): string => number_format($amount, 0, ',', '.') . 'đ';
-        $brandName = $appSetting->brand_name ?: config('app.name', 'Hoàn Tiền Shopee');
+        $brandName = $appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm');
         $qualifyingMinVnd = (int) ($program['qualifying_comm_min_vnd'] ?? $appSetting->effectiveReferralQualifyingCommMinVnd());
         $holdDays = (int) ($program['hold_days'] ?? $appSetting->effectiveReferralHoldDays());
         $activationBonusEnabled = (bool) ($program['activation_bonus_enabled'] ?? false);
@@ -35,7 +35,7 @@
             <div>
                 <h1 class="page-title">Mời bạn bè</h1>
                 <p class="page-description mt-2">
-                    Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp; tỷ lệ hoa hồng theo hạng, điều kiện, thời hạn hưởng thưởng và số tiền thưởng đều hiển thị rõ.
+                    Chia sẻ link mời để bạn bè mua sắm online nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp; tỷ lệ hoa hồng theo hạng, điều kiện, thời hạn hưởng thưởng và số tiền thưởng đều hiển thị rõ.
                 </p>
             </div>
             @auth
@@ -48,7 +48,7 @@
         @guest
             <section class="finance-balance growth-ref-guest" aria-labelledby="ref-guest-heading">
                 <div class="growth-ref-guest-copy">
-                    <h2 id="ref-guest-heading" class="section-title">Chia sẻ công cụ hoàn tiền Shopee miễn phí</h2>
+                    <h2 id="ref-guest-heading" class="section-title">Chia sẻ công cụ hoàn tiền mua sắm miễn phí</h2>
                     <p class="page-description mt-1">
                         Đăng nhập để nhận đường dẫn mời cá nhân và mã QR. Không yêu cầu nạp tiền, không phân tầng nhiều cấp.
                     </p>
@@ -63,7 +63,7 @@
                 $availableVnd = (int) ($stats['available_vnd'] ?? 0);
                 $shortLink = (string) ($stats['short_link'] ?? url('/r/' . $user->referral_code));
                 $referralCode = (string) ($stats['referral_code'] ?? $user->referral_code);
-                $shareText = "Đổi link mua Shopee nhận hoàn tiền trực tiếp về ngân hàng tại {$brandName}. Đăng ký qua link mời của mình:";
+                $shareText = "Đổi link mua sắm online nhận hoàn tiền trực tiếp về ngân hàng tại {$brandName}. Đăng ký qua link mời của mình:";
                 $currentTier = $stats['current_tier'] ?? null;
                 $nextTier = $stats['next_tier'] ?? null;
                 $tiers = $stats['tiers'] ?? [];
@@ -79,7 +79,7 @@
                         @if(! empty($stats['frozen_reason']))
                             <p class="mt-1">Lý do: {{ $stats['frozen_reason'] }}</p>
                         @else
-                            <p class="mt-1">Tiền hoàn từ các đơn hàng Shopee bạn tự mua vẫn rút về ngân hàng bình thường. Liên hệ hỗ trợ nếu cần đối soát thêm.</p>
+                            <p class="mt-1">Tiền hoàn từ các đơn hàng mua sắm bạn tự mua vẫn rút về ngân hàng bình thường. Liên hệ hỗ trợ nếu cần đối soát thêm.</p>
                         @endif
                     </div>
                 </div>
@@ -114,7 +114,7 @@
                         </button>
                         <button type="button" class="btn btn-secondary"
                             data-web-share
-                            data-share-title="Hoàn tiền Shopee cùng {{ $brandName }}"
+                            data-share-title="Hoàn tiền mua sắm cùng {{ $brandName }}"
                             data-share-text="{{ $shareText }}"
                             data-share-url="{{ $shortLink }}">
                             <x-ui-icon name="share" /> Chia sẻ
@@ -154,9 +154,9 @@
                 @if($currentTier)
                     <dl class="growth-kpi-grid">
                         <div class="growth-kpi-card">
-                            <dt>Hoa hồng đơn Shopee</dt>
+                            <dt>Hoa hồng đơn mua sắm</dt>
                             <dd class="num-tabular">{{ $currentOrderRate }}%</dd>
-                            <p class="field-hint">Trên hoa hồng Shopee ròng của đơn bạn bè</p>
+                            <p class="field-hint">Trên hoa hồng đối tác ròng của đơn bạn bè</p>
                         </div>
                         <div class="growth-kpi-card">
                             <dt>Hoa hồng VIP tiền mặt</dt>
@@ -192,7 +192,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Hạng</th>
-                                        <th scope="col" class="text-right">Đơn Shopee</th>
+                                        <th scope="col" class="text-right">Đơn mua sắm</th>
                                         <th scope="col" class="text-right">VIP tiền mặt</th>
                                         <th scope="col" class="text-right">Bạn bè đạt điều kiện</th>
                                         <th scope="col" class="text-right">Hoa hồng ròng tối thiểu</th>
@@ -271,11 +271,11 @@
                 </li>
                 <li>
                     <x-ui-icon name="check" />
-                    <span><strong>Tỷ lệ theo hạng:</strong> Hoa hồng được chia theo % hoa hồng Shopee ròng của đơn bạn bè (và % giá trị gói VIP tiền mặt nếu có), tăng dần theo hạng thành viên. Thời hạn hưởng thưởng là <strong class="num-tabular">{{ $rewardDurationDays }} ngày</strong> kể từ ngày bạn bè đăng ký.</span>
+                    <span><strong>Tỷ lệ theo hạng:</strong> Hoa hồng được chia theo % hoa hồng đối tác ròng của đơn bạn bè (và % giá trị gói VIP tiền mặt nếu có), tăng dần theo hạng thành viên. Thời hạn hưởng thưởng là <strong class="num-tabular">{{ $rewardDurationDays }} ngày</strong> kể từ ngày bạn bè đăng ký.</span>
                 </li>
                 <li>
                     <x-ui-icon name="check" />
-                    <span><strong>Mốc đơn đạt điều kiện:</strong> Tài khoản bạn mới cần tích lũy tối thiểu <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong> giá trị đối soát từ các đơn Shopee hoàn tất hợp lệ.</span>
+                    <span><strong>Mốc đơn đạt điều kiện:</strong> Tài khoản bạn mới cần tích lũy tối thiểu <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong> giá trị đối soát từ các đơn mua sắm hoàn tất hợp lệ.</span>
                 </li>
                 <li>
                     <x-ui-icon name="check" />
@@ -304,15 +304,15 @@
             <div class="growth-worked-example">
                 <h3>Ví dụ minh họa thực tế</h3>
                 <p>
-                    Bạn gửi link mời cho Minh. Minh đăng ký tài khoản miễn phí, đổi link và mua sắm trên Shopee bình thường.
-                    Khi các đơn Shopee của Minh hoàn tất đối soát và tích lũy đủ mốc <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong>:
+                    Bạn gửi link mời cho Minh. Minh đăng ký tài khoản miễn phí, đổi link và mua sắm trên sàn đối tác bình thường.
+                    Khi các đơn mua sắm của Minh hoàn tất đối soát và tích lũy đủ mốc <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong>:
                 </p>
                 <ol class="growth-worked-steps">
-                    <li>Minh vẫn nhận đủ 100% tiền hoàn của các đơn Shopee mình đã mua vào ví cá nhân.</li>
+                    <li>Minh vẫn nhận đủ 100% tiền hoàn của các đơn mua sắm mình đã mua vào ví cá nhân.</li>
                     @if($currentTier)
                         <li>
-                            Với hạng hiện tại <strong>{{ $currentTier['label'] }}</strong> ({{ $currentOrderRate }}% hoa hồng đơn Shopee):
-                            đơn của Minh có hoa hồng Shopee ròng 100.000đ sẽ ghi nhận cho bạn
+                            Với hạng hiện tại <strong>{{ $currentTier['label'] }}</strong> ({{ $currentOrderRate }}% hoa hồng đơn mua sắm):
+                            đơn của Minh có hoa hồng đối tác ròng 100.000đ sẽ ghi nhận cho bạn
                             <strong class="num-tabular">{{ $money(intdiv(100_000 * $currentOrderRate, 100)) }}</strong>.
                         </li>
                     @endif
@@ -390,7 +390,7 @@
                             <x-ui-icon name="users" class="empty-icon" />
                             <div class="empty-copy">
                                 <h3>Chưa có bạn bè đăng ký qua link của bạn</h3>
-                                <p>Sao chép đường dẫn mời phía trên và gửi cho bạn bè khi họ cần mua sắm trên Shopee.</p>
+                                <p>Sao chép đường dẫn mời phía trên và gửi cho bạn bè khi họ cần mua sắm trên sàn đối tác.</p>
                             </div>
                         </div>
                     @else
@@ -434,7 +434,7 @@
                             <x-ui-icon name="coins" class="empty-icon" />
                             <div class="empty-copy">
                                 <h3>Chưa có khoản thưởng mời bạn nào</h3>
-                                <p>Khi bạn bè phát sinh đơn Shopee đạt điều kiện đối soát, các khoản thưởng sẽ hiển thị minh bạch tại đây.</p>
+                                <p>Khi bạn bè phát sinh đơn mua sắm đạt điều kiện đối soát, các khoản thưởng sẽ hiển thị minh bạch tại đây.</p>
                             </div>
                         </div>
                     @else
