@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Gói thành viên VIP | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Gói thành viên VIP | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('description', 'So sánh các gói thành viên VIP với bảng minh họa số tiền hoàn thực tế và điều kiện áp dụng minh bạch.')
 
 @section('content')

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Săn deal hoàn tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Săn deal hoàn tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('description', 'Tìm sản phẩm, chiến dịch và thương hiệu, xem mức hoàn tiền dự kiến trước khi mua sắm.')
 
 @push('head')

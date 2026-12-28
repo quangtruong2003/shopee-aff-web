@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Mời bạn bè | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Mời bạn bè | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền mua sắm với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
 
 @section('content')
@@ -12,7 +12,7 @@
     @endpush
     @php
         $money = static fn (int $amount): string => number_format($amount, 0, ',', '.') . 'đ';
-        $brandName = $appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm');
+        $brandName = $appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền');
         $qualifyingMinVnd = (int) ($program['qualifying_comm_min_vnd'] ?? $appSetting->effectiveReferralQualifyingCommMinVnd());
         $holdDays = (int) ($program['hold_days'] ?? $appSetting->effectiveReferralHoldDays());
         $activationBonusEnabled = (bool) ($program['activation_bonus_enabled'] ?? false);

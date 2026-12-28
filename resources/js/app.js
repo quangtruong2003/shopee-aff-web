@@ -948,7 +948,7 @@ function initSiteMenu() {
 
 /* Page navigation: the destination shell is available before the network response. */
 const pageRoutes = {
-    '/': { title: 'Đổi link Hoàn Tiền Mua Sắm', type: 'converter' },
+    '/': { title: 'Tạo link Hoàn Tiền', type: 'converter' },
     '/san-deal': { title: 'Săn deal hoàn tiền', type: 'deals' },
     '/ma-giam-gia': { title: 'Mã giảm giá & Voucher mua sắm', type: 'vouchers' },
     '/check-gia': { title: 'Check giá sản phẩm', type: 'check-price' },
@@ -968,7 +968,7 @@ const pageRoutes = {
     '/dieu-khoan-su-dung': { title: 'Điều khoản sử dụng', type: 'legal-terms' },
     '/cai-dat-quyen-rieng-tu': { title: 'Trung tâm quyền riêng tư', type: 'privacy-center' },
     '/chinh-sach-hoan-tien': { title: 'Điều kiện nhận hoàn tiền mua sắm', type: 'cashback-policy' },
-    '/gioi-thieu': { title: 'Giới thiệu nền tảng Hoàn Tiền Mua Sắm', type: 'about' },
+    '/gioi-thieu': { title: 'Giới thiệu nền tảng Mua Sắm Hoàn Tiền', type: 'about' },
     '/lien-he': { title: 'Liên hệ hỗ trợ', type: 'contact' },
     '/huong-dan': { title: 'Hướng dẫn hoàn tiền mua sắm', type: 'guides' },
     '/lich-su-gia-san-pham': { title: 'Lịch sử giá sản phẩm', type: 'price-index' },

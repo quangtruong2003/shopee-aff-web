@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')) . ' | Đổi link mua sắm')
+@section('title', ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')) . ' | Đổi link mua sắm')
 @section('description', $appSetting->brand_slogan ?: 'Tạo link mua sắm, theo dõi hoàn tiền và rút về tài khoản ngân hàng.')
 
 @section('content')

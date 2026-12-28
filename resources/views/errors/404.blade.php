@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Không tìm thấy trang | ' . config('seo.site_name', 'Hoàn Tiền Mua Sắm'))
+@section('title', 'Không tìm thấy trang | ' . config('seo.site_name', 'Mua Sắm Hoàn Tiền'))
 @section('description', 'Trang bạn yêu cầu không tồn tại hoặc đã được di chuyển.')
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">

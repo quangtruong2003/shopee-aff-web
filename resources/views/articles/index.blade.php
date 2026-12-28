@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', ($category->name ?? null) ? 'Hướng dẫn '.$category->name.' | Hoàn Tiền Mua Sắm' : 'Hướng dẫn mua sắm và hoàn tiền mua sắm')
+@section('title', ($category->name ?? null) ? 'Hướng dẫn '.$category->name.' | Mua Sắm Hoàn Tiền' : 'Hướng dẫn mua sắm và hoàn tiền mua sắm')
 @section('description', ($category->description ?? null) ?: 'Tìm hiểu cách mua sắm, kiểm tra ưu đãi và theo dõi tiền hoàn.')
 @section('content')
 @php

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Ưu đãi thành viên | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Ưu đãi thành viên | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('description', 'Nhập mã ưu đãi, quản lý vé tăng hoàn tiền và theo dõi các mốc thưởng đang mở trên tài khoản của bạn.')
 
 @section('content')

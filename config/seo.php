@@ -2,7 +2,7 @@
 
 return [
     'origin' => 'https://hoantienshopee.online',
-    'site_name' => 'Hoàn Tiền Mua Sắm',
+    'site_name' => 'Mua Sắm Hoàn Tiền',
     // Public contact and editorial information approved by the site operator.
     'identity' => [
         'operator' => 'Nguyễn Quang Trường',
@@ -59,13 +59,13 @@ return [
         'seo.price.show' => ['path' => '/lich-su-gia-san-pham'],
         'seo.contact' => [
             'path' => '/lien-he',
-            'title' => 'Liên Hệ Hỗ Trợ Hoàn Tiền Mua Sắm – Kênh Zalo & Email',
-            'description' => 'Kết nối với đội ngũ hỗ trợ Hoàn Tiền Mua Sắm qua Zalo và Email. Hướng dẫn chuẩn bị mã đơn hàng khi cần đối soát hoàn tiền hoặc góp ý nội dung.',
+            'title' => 'Liên Hệ Hỗ Trợ Mua Sắm Hoàn Tiền – Kênh Zalo & Email',
+            'description' => 'Kết nối với đội ngũ hỗ trợ Mua Sắm Hoàn Tiền qua Zalo và Email. Hướng dẫn chuẩn bị mã đơn hàng khi cần đối soát hoàn tiền hoặc góp ý nội dung.',
         ],
         'seo.privacy' => [
             'path' => '/chinh-sach-bao-mat',
             'title' => 'Thông tin bảo mật và dữ liệu cá nhân',
-            'description' => 'Tìm hiểu dữ liệu được dùng cho tài khoản, đối soát và rút tiền trên nền tảng Hoàn Tiền Mua Sắm.',
+            'description' => 'Tìm hiểu dữ liệu được dùng cho tài khoản, đối soát và rút tiền trên nền tảng Mua Sắm Hoàn Tiền.',
         ],
         'seo.terms' => [
             'path' => '/dieu-khoan-su-dung',
@@ -74,24 +74,24 @@ return [
         ],
         'seo.about' => [
             'path' => '/gioi-thieu',
-            'title' => 'Giới Thiệu Hoàn Tiền Mua Sắm – Nền Tảng Độc Lập',
-            'description' => 'Tìm hiểu về Hoàn Tiền Mua Sắm: mô hình tiếp thị liên kết minh bạch, người phụ trách nội dung và bộ công cụ check giá, voucher, hoàn tiền miễn phí.',
+            'title' => 'Giới Thiệu Mua Sắm Hoàn Tiền – Nền Tảng Độc Lập',
+            'description' => 'Tìm hiểu về Mua Sắm Hoàn Tiền: mô hình tiếp thị liên kết minh bạch, người phụ trách nội dung và bộ công cụ check giá, voucher, hoàn tiền miễn phí.',
         ],
         'seo.cashback-policy' => [
             'path' => '/chinh-sach-hoan-tien',
-            'title' => 'Điều Kiện Nhận Hoàn Tiền Mua Sắm & Quy Trình Rút Tiền',
+            'title' => 'Điều Kiện Nhận Mua Sắm Hoàn Tiền & Quy Trình Rút Tiền',
             'description' => 'Tìm hiểu đầy đủ điều kiện ghi nhận đơn mua sắm, trạng thái chờ đối soát, hạn mức rút tiền lần đầu, phí rút và cách nhận tiền hoàn về ngân hàng.',
         ],
         'articles.index' => [
             'path' => '/huong-dan',
-            'title' => 'Hướng Dẫn Hoàn Tiền Mua Sắm, Săn Deal & Dùng Voucher',
+            'title' => 'Hướng Dẫn Mua Sắm Hoàn Tiền, Săn Deal & Dùng Voucher',
             'description' => 'Cẩm nang hướng dẫn tạo link hoàn tiền, theo dõi đơn hàng, đọc biểu đồ lịch sử giá và áp dụng mã giảm giá hiệu quả khi mua sắm trực tuyến.',
         ],
         'articles.show' => ['path' => '/huong-dan'],
         'articles.category' => ['path' => '/huong-dan/danh-muc'],
         'converter.index' => [
             'path' => '/',
-            'title' => 'Hoàn Tiền Mua Sắm – Đổi Link, Check Giá & Voucher',
+            'title' => 'Mua Sắm Hoàn Tiền – Đổi Link, Check Giá & Voucher',
             'description' => 'Dán link sản phẩm miễn phí để kiểm tra giá, xem lịch sử giá 90 ngày, tra cứu mã giảm giá và tạo link nhận hoàn tiền minh bạch rút về tài khoản ngân hàng.',
         ],
         'seo.check-price' => [
@@ -101,7 +101,7 @@ return [
         ],
         'seo.check-cashback' => [
             'path' => '/check-hoan-tien',
-            'title' => 'Check Hoàn Tiền Mua Sắm – Ước Tính Tiền Hoàn Miễn Phí',
+            'title' => 'Check Mua Sắm Hoàn Tiền – Ước Tính Tiền Hoàn Miễn Phí',
             'description' => 'Dán link sản phẩm để ước tính tiền hoàn dự kiến trước khi mua. Tra cứu hoàn toàn miễn phí, không cần đăng nhập để kiểm tra mức hoàn tiền.',
         ],
         'deals.index' => [

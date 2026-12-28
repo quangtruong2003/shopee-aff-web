@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Đơn hàng hoàn tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Đơn hàng hoàn tiền | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 
 @section('content')
 <div class="account-screen sp-account-page order-history" data-order-root data-order-auto-refresh="90000">

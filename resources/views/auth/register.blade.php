@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Đăng ký tài khoản | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Đăng ký tài khoản | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Tạo tài khoản" description="Tạo tài khoản để theo dõi đơn mua sắm và nhận tiền hoàn vào ví." />

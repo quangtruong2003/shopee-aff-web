@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Đặt lại mật khẩu | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Hoàn Tiền Mua Sắm')))
+@section('title', 'Đặt lại mật khẩu | ' . ($appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền')))
 @section('content')
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Đặt lại mật khẩu" description="Tạo mật khẩu mới cho tài khoản của bạn." />
