@@ -203,9 +203,30 @@ class CashbackOrderEvent extends Model
             'cashback_delta_vnd' => (int) $this->cashback_delta_vnd,
             'unlocked_amount_vnd' => (int) $this->unlocked_amount_vnd,
             'boost_amount_vnd' => (int) $this->boost_amount_vnd,
-            'note' => $this->note,
+            'note' => $this->buyerSafeNote(),
             'occurred_at' => $this->occurred_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Only exposes notes on events that are generated for buyers; internal admin notes stay hidden.
+     */
+    private function buyerSafeNote(): ?string
+    {
+        if (! filled($this->note)) {
+            return null;
+        }
+
+        return match ($this->event_type) {
+            self::TYPE_SYNCED,
+            self::TYPE_STATUS_CHANGED,
+            self::TYPE_COMMISSION_CHANGED,
+            self::TYPE_UNLOCKED,
+            self::TYPE_CLAWBACK,
+            self::TYPE_CANCELLED,
+            self::TYPE_BOOST_UPDATED => (string) $this->note,
+            default => null,
+        };
     }
 
     /**
