@@ -48,7 +48,7 @@ class WalletController extends Controller
             'receipt' => $request->integer('receipt') > 0 ? $user->withdrawals()->find($request->integer('receipt')) : null,
         ];
 
-        $partial = $request->boolean('partial') || $request->ajax();
+        $partial = $request->ajax() || $request->expectsJson();
 
         return $this->privateView($partial ? 'wallet._content' : 'wallet.index', $data)
             ->header('X-Robots-Tag', $partial ? 'noindex, nofollow' : 'noindex, follow');
@@ -101,6 +101,10 @@ class WalletController extends Controller
         if ($methods === []) {
             return $this->json(['message' => 'Thêm một phương thức xác minh trong hồ sơ trước khi rút tiền.'], 422);
         }
+        if (! $eligibility['ready_to_withdraw']) {
+            return $this->json(['message' => 'Kiểm tra hạn mức, phí và số dư khả dụng hiện tại.', 'errors' => ['amount_vnd' => ['Kiểm tra hạn mức, phí và số dư khả dụng hiện tại.']]], 422);
+        }
+        $serverTime = now()->timestamp;
         $confirmation = [
             'user' => $user->id,
             'identity' => app(ProfileSecurity::class)->fingerprint($user),
@@ -120,6 +124,8 @@ class WalletController extends Controller
             'token' => Crypt::encryptString(json_encode($confirmation, JSON_THROW_ON_ERROR)),
             'key' => $confirmation['key'],
             'expires' => $confirmation['expires'],
+            'expires_in' => max(0, $confirmation['expires'] - $serverTime),
+            'server_time' => $serverTime,
             'amount' => $amount,
             'fee' => $fee,
             'net' => $amount - $fee,
@@ -131,7 +137,7 @@ class WalletController extends Controller
         ]);
     }
 
-    public function requestOtp(Request $request, WithdrawalOtpService $otpService): JsonResponse
+    public function requestOtp(Request $request, WithdrawalOtpService $otpService, WalletService $walletService): JsonResponse
     {
         $data = $request->validate([
             'method' => ['required', Rule::in(['telegram'])],
@@ -147,18 +153,30 @@ class WalletController extends Controller
         if (! $this->confirmationCurrent($confirmation, $user)) {
             return $this->json(['message' => 'Thông tin lệnh đã hết hiệu lực. Vui lòng kiểm tra lại lệnh rút.'], 409);
         }
+        $blocked = $this->withdrawalBlockedMessage($confirmation, $user, $walletService);
+        if ($blocked !== null) {
+            return $this->json(['message' => $blocked], 409);
+        }
         $info = $otpService->issue($request, $user, $confirmation, $data['method']);
 
         return $this->json(['sent' => true, ...$info]);
     }
 
-    public function startGoogle(Request $request, WithdrawalOtpService $otpService): Response|RedirectResponse|JsonResponse
+    public function startGoogle(Request $request, WithdrawalOtpService $otpService, WalletService $walletService): Response|RedirectResponse|JsonResponse
     {
         $confirmation = $this->decodeConfirmation($request);
         $user = $request->user()->fresh();
         if (! is_array($confirmation) || ! $this->confirmationCurrent($confirmation, $user) || ! in_array('google', $otpService->availableMethods($user), true)) {
             if ($request->expectsJson()) {
                 return $this->json(['message' => 'Phiên xác minh đã hết hiệu lực. Vui lòng kiểm tra lại lệnh rút.'], 422);
+            }
+
+            return $this->privateView('auth.google-verified', ['scope' => 'withdrawal', 'verified' => false]);
+        }
+        $blocked = $this->withdrawalBlockedMessage($confirmation, $user, $walletService);
+        if ($blocked !== null) {
+            if ($request->expectsJson()) {
+                return $this->json(['message' => $blocked], 409);
             }
 
             return $this->privateView('auth.google-verified', ['scope' => 'withdrawal', 'verified' => false]);
@@ -250,6 +268,45 @@ class WalletController extends Controller
             && ! $user->bankInCooldown();
     }
 
+    /**
+     * Re-checks live withdrawal eligibility before sending an OTP or starting Google verification.
+     *
+     * @param  array<string, mixed>  $confirmation
+     */
+    private function withdrawalBlockedMessage(array $confirmation, User $user, WalletService $walletService): ?string
+    {
+        $eligibility = $walletService->getWithdrawalEligibility($user);
+
+        if ($eligibility['is_locked']) {
+            return 'Tài khoản của bạn đang bị tạm khóa chức năng rút tiền. Vui lòng liên hệ CSKH.';
+        }
+        if ($eligibility['has_pending_withdrawal']) {
+            return 'Bạn đang có một lệnh rút tiền chờ duyệt. Vui lòng đợi xử lý xong trước khi tạo lệnh mới.';
+        }
+        if ($eligibility['needs_verification']) {
+            return 'Vui lòng liên kết Google hoặc Telegram trước khi rút tiền.';
+        }
+        if (! $eligibility['has_bank_info'] || $eligibility['bank_in_cooldown']) {
+            return 'Tài khoản nhận tiền không còn hợp lệ. Vui lòng kiểm tra lại lệnh rút.';
+        }
+        if (! $eligibility['has_verification_method']) {
+            return 'Phương thức xác minh không còn khả dụng. Vui lòng kiểm tra lại lệnh rút.';
+        }
+        if ($confirmation['fee'] !== $eligibility['fee_vnd']
+            || $confirmation['minimum'] !== $eligibility['min_amount_vnd']
+            || $confirmation['amount'] <= $eligibility['fee_vnd']
+            || $confirmation['amount'] < $eligibility['min_amount_vnd']
+            || $confirmation['amount'] > $eligibility['available_balance']
+            || (int) $eligibility['available_balance'] < (int) $confirmation['balance']) {
+            return 'Số dư, phí hoặc hạn mức đã thay đổi. Vui lòng kiểm tra lại lệnh rút.';
+        }
+        if (! $eligibility['ready_to_withdraw']) {
+            return 'Tài khoản chưa đủ điều kiện rút tiền. Vui lòng kiểm tra lại trạng thái ví.';
+        }
+
+        return null;
+    }
+
     public function status(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -267,13 +324,34 @@ class WalletController extends Controller
     {
         $withdrawal = $request->user()->withdrawals()->findOrFail($id);
         $refund = $request->user()->walletTransactions()->where('reference_type', $withdrawal->getMorphClass())->where('reference_id', $withdrawal->id)->where('type', WalletTransaction::TYPE_WITHDRAWAL_REFUND)->where('balance_bucket', 'available')->sum('amount_vnd');
+        $data = ['withdrawal' => $withdrawal, 'refund' => (int) $refund];
 
-        return $this->privateView('wallet._withdrawal_detail', ['withdrawal' => $withdrawal, 'refund' => (int) $refund]);
+        if ($request->ajax() || $request->expectsJson()) {
+            return $this->privateView('wallet._withdrawal_detail', $data);
+        }
+
+        return $this->privateView('wallet.show', [
+            'partialView' => 'wallet._withdrawal_detail',
+            'partialData' => $data,
+            'heading' => 'Chi tiết yêu cầu rút tiền',
+            'backUrl' => route('wallet.index', ['tab' => 'withdrawals']),
+        ]);
     }
 
     public function transaction(Request $request, int $id, WalletHistoryService $history): Response
     {
-        return $this->privateView('wallet._transaction_detail', $history->detail($request->user(), $id));
+        $data = $history->detail($request->user(), $id);
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return $this->privateView('wallet._transaction_detail', $data);
+        }
+
+        return $this->privateView('wallet.show', [
+            'partialView' => 'wallet._transaction_detail',
+            'partialData' => $data,
+            'heading' => 'Chi tiết giao dịch',
+            'backUrl' => route('wallet.index', ['tab' => 'ledger']),
+        ]);
     }
 
     public function export(Request $request, WalletHistoryService $history, OrderHistoryService $csv): StreamedResponse

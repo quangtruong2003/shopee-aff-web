@@ -49,8 +49,21 @@ jobs:
               ConnectTimeout 20
           EOF
 
-      - name: Backup MariaDB and verify integrity
+      - name: Backup MariaDB, keys and secrets, then verify integrity
         run: |
           ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'flock -w 60 "$HOME/apps/shopee-aff-web/.deploy.lock" bash "$HOME/apps/shopee-aff-web/ops/backup-database.sh" "$HOME/apps/shopee-aff-web/current" daily'
+      - name: Copy encrypted backup offsite
+        run: |
+          set -euo pipefail
+          base="$(ssh -F "$HOME/.ssh/shopee_config" shopee-vps 'set -eu; f=$(ls -1t "$HOME/apps/shopee-aff-web/backups"/*.gpg.sha256 | head -n 1); b=${f##*/}; printf "%s\n" "${b%.gpg.sha256}"')"
+          [[ "$base" =~ ^[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_-]+$ ]]
+          mkdir -p offsite
+          ssh -F "$HOME/.ssh/shopee_config" shopee-vps "tar -C \"\$HOME/apps/shopee-aff-web/backups\" -cf - '${base}.sql.gz.gpg' '${base}.app-keys.gpg' '${base}.secrets.tar.gz.gpg' '${base}.gpg.sha256'" | tar -xf - -C offsite
+          ( cd offsite && sha256sum -c "${base}.gpg.sha256" )
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: encrypted-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: offsite/
+          retention-days: 90
       - name: Public smoke test
         run: bash .github/scripts/smoke-test.sh https://hoantienshopee.online

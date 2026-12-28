@@ -87,6 +87,30 @@
                     </p>
                 </div>
 
+                @if ($requiresStepUp)
+                    <div class="space-y-1.5">
+                        <label for="smtp-confirmation-password" class="block text-sm font-medium text-gray-900 dark:text-gray-100">
+                            Mật khẩu quản trị hiện tại
+                        </label>
+                        <x-filament::input.wrapper>
+                            <x-filament::input
+                                id="smtp-confirmation-password"
+                                name="confirmation_password"
+                                type="password"
+                                wire:model="confirmation_password"
+                                autocomplete="current-password"
+                                maxlength="4096"
+                                required
+                            />
+                        </x-filament::input.wrapper>
+                        <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                            Cần xác thực lại mật khẩu quản trị trước khi thay đổi cấu hình gửi email.
+                        </p>
+                    </div>
+                @elseif ($stepUpGraceNotice)
+                    <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{{ $stepUpGraceNotice }}</p>
+                @endif
+
                 <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
                     <x-filament::button
                         type="submit"

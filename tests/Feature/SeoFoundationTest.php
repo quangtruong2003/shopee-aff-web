@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\SeoController;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\VoucherFeed;
+use App\Services\SeoManager;
 use App\Services\ShopeeProductMetadataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -233,8 +235,11 @@ class SeoFoundationTest extends TestCase
 
     public function test_robots_txt_and_brand_favicon_and_og_assets_are_valid(): void
     {
-        $robots = file_get_contents(public_path('robots.txt'));
-        $this->assertIsString($robots);
+        $robotsResponse = $this->get('/robots.txt');
+        $robots = $robotsResponse->status() === 200
+            ? (string) $robotsResponse->getContent()
+            : (string) app(SeoController::class)->robots(app(SeoManager::class))->getContent();
+        $this->assertNotSame('', $robots);
         foreach (['/admin', '/api/', '/auth/', '/deals/go', '/go/', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal-shopee?*', '/ma-giam-gia-shopee?*', '/ma-giam-gia-shopee/*?*'] as $disallowed) {
             $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
         }

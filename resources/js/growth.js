@@ -471,10 +471,16 @@ function initInlineQrNodes() {
     for (const host of document.querySelectorAll('[data-qr-value]')) {
         const value = (host.dataset.qrValue || '').trim();
         if (!value || host.dataset.qrRendered === value) continue;
-        const matrix = generateQrMatrix(value);
-        const svg = buildQrSvg(matrix, host.dataset.qrLabel || 'Mã QR giới thiệu');
-        host.replaceChildren(svg);
-        host.dataset.qrRendered = value;
+        const fallback = host.parentElement?.querySelector('[data-qr-fallback]');
+        try {
+            const matrix = generateQrMatrix(value);
+            const svg = buildQrSvg(matrix, host.dataset.qrLabel || 'Mã QR giới thiệu');
+            host.replaceChildren(svg);
+            host.dataset.qrRendered = value;
+            if (fallback) fallback.hidden = true;
+        } catch {
+            if (fallback) fallback.hidden = false;
+        }
     }
 
     for (const btn of document.querySelectorAll('[data-qr-download]')) {

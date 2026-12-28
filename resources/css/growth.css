@@ -114,6 +114,9 @@
     background: #ffffff;
 }
 .growth-qr-frame svg { display: block; width: 100%; height: 100%; }
+.growth-qr-fallback { margin: 0; text-align: center; font-size: .78rem; }
+.growth-load-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.growth-load-error p { margin: 0; }
 
 /* Shared Panels & KPI Grid */
 .growth-kpi-panel,

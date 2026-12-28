@@ -4,6 +4,9 @@
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Tạo tài khoản" description="Tạo tài khoản để theo dõi đơn Shopee và nhận tiền hoàn vào ví." />
     <x-auth-notice />
+    @if($googleEnabled || $telegramBotUsername)
+        <p class="field-hint text-center">Bằng cách tiếp tục với Google hoặc Telegram, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
+    @endif
     <x-auth-providers :google-enabled="$googleEnabled" :telegram-widget-enabled="$telegramWidgetEnabled" :telegram-bot-username="$telegramBotUsername" :telegram-bot-id="$telegramBotId" google-label="Tiếp tục với Google" />
     <form method="POST" action="{{ route('register.store') }}" class="commerce-form" data-auth-form data-auth-async data-loading-label="Đang tạo tài khoản…" data-password-policy='@json(\App\Services\AuthPolicy::COMMON)'>
         @csrf

@@ -57,6 +57,23 @@ class AdminStepUp
             ->dehydrated(true);
     }
 
+    /**
+     * Confirms a Filament form's step-up password and strips it before persistence.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function confirmFormOperation(array $data): array
+    {
+        $admin = auth('admin')->user() ?? auth()->user();
+        abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+        static::confirmOperation($admin, isset($data['confirmation_password']) ? (string) $data['confirmation_password'] : null);
+        unset($data['confirmation_password']);
+
+        return $data;
+    }
+
     public static function confirmOperation(User $admin, ?string $password): void
     {
         abort_unless($admin->is_admin, 403);

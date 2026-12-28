@@ -232,23 +232,23 @@ class DealsController extends Controller
             ? $user->effectiveCashbackRate($settings)
             : (int) $settings->default_cashback_rate;
 
-        $tab = (string) $request->string('tab', 'products');
+        $tab = (string) $request->string('tab', 'products', strict: true);
         if (! in_array($tab, ['products', 'campaigns', 'shops'], true)) {
             $tab = 'products';
         }
 
-        $categorySlug = trim((string) $request->string('category', ''));
+        $categorySlug = trim((string) $request->string('category', '', strict: true));
         $activeCategory = $tab === 'products' ? $this->findCategory($categorySlug) : null;
 
-        $keyword = trim((string) $request->string('q', ''));
-        $page = max(1, min(50, (int) $request->integer('page', 1)));
+        $keyword = trim((string) $request->string('q', '', strict: true));
+        $page = max(1, min(50, $request->integer('page', 1, strict: true)));
 
-        $rawSort = trim((string) $request->string('sort', '1'));
+        $rawSort = trim((string) $request->string('sort', '1', strict: true));
         $allowedSorts = ['1', '2', '5', 'price_asc', 'price_desc'];
         $sortKey = in_array($rawSort, $allowedSorts, true) ? $rawSort : '1';
         $upstreamSortType = in_array($sortKey, ['1', '2', '5'], true) ? (int) $sortKey : 1;
 
-        $shopId = max(0, (int) $request->integer('shop_id', 0));
+        $shopId = max(0, $request->integer('shop_id', 0, strict: true));
         $priceMin = $this->parseOptionalPositiveInt($request->query('price_min'));
         $priceMax = $this->parseOptionalPositiveInt($request->query('price_max'));
         if ($priceMin !== null && $priceMax !== null && $priceMin > $priceMax) {
@@ -430,8 +430,8 @@ class DealsController extends Controller
      */
     public function go(Request $request, ShopeeAffiliateService $affiliateService): RedirectResponse|JsonResponse
     {
-        $rawShopId = trim((string) $request->query('shop_id', ''));
-        $rawItemId = trim((string) $request->query('item_id', ''));
+        $rawShopId = trim((string) $request->string('shop_id', '', strict: true));
+        $rawItemId = trim((string) $request->string('item_id', '', strict: true));
 
         if (! preg_match('/^[1-9]\d{0,19}$/', $rawShopId) || ! preg_match('/^[1-9]\d{0,19}$/', $rawItemId)) {
             $message = 'Mã sản phẩm Shopee không hợp lệ.';
@@ -635,9 +635,15 @@ class DealsController extends Controller
 
         $kind = (string) ($item['kind'] ?? 'product');
         $rawLink = is_string($item['link'] ?? null) ? trim($item['link']) : '';
-        $openUrl = ($rawLink !== '' && in_array($kind, ['shopee', 'shop'], true))
-            ? $affiliateService->buildGeneralAffiliateUrl($rawLink, $user)
-            : ($rawLink !== '' ? $rawLink : null);
+        $openUrl = null;
+        if ($rawLink !== '' && in_array($kind, ['shopee', 'shop'], true)) {
+            $builtUrl = $affiliateService->buildGeneralAffiliateUrl(
+                $rawLink,
+                $user,
+                $kind === 'shopee' ? 'deals_campaign' : 'deals_shop',
+            );
+            $openUrl = $builtUrl !== '' ? $builtUrl : null;
+        }
 
         $campaignBadge = null;
         $campaignTitle = (string) ($item['name'] ?? '');

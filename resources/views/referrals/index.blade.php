@@ -4,6 +4,12 @@
 @section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền Shopee với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
 
 @section('content')
+    @push('head')
+        <style>
+            .growth-qr-fallback { display: block; opacity: 0; animation: growthQrFallbackReveal 0s linear 3s forwards; }
+            @keyframes growthQrFallbackReveal { to { opacity: 1; } }
+        </style>
+    @endpush
     @php
         $money = static fn (int $amount): string => number_format($amount, 0, ',', '.') . 'đ';
         $brandName = $appSetting->brand_name ?: config('app.name', 'Hoàn Tiền Shopee');
@@ -15,6 +21,13 @@
         $postSignupBindHours = (int) ($program['post_signup_bind_hours'] ?? 24);
         $withdrawalFeeVnd = (int) ($program['withdrawal_fee_vnd'] ?? $appSetting->withdrawal_fee_vnd);
         $feeLabel = $withdrawalFeeVnd === 0 ? '0đ phí' : 'phí ' . $money($withdrawalFeeVnd);
+        $rewardDurationDays = (int) ($program['reward_duration_days'] ?? $appSetting->effectiveReferralRewardDurationDays());
+        $statsData = is_array($stats ?? null) ? $stats : [];
+        $currentTier = $statsData['current_tier'] ?? null;
+        $nextTier = $statsData['next_tier'] ?? null;
+        $tiers = $statsData['tiers'] ?? [];
+        $currentOrderRate = (int) ($currentTier['order_rate'] ?? 0);
+        $currentVipRate = (int) ($currentTier['vip_rate'] ?? 0);
     @endphp
 
     <div class="account-screen sp-account-page growth-page" data-growth-page="referrals">
@@ -22,7 +35,7 @@
             <div>
                 <h1 class="page-title">Mời bạn bè</h1>
                 <p class="page-description mt-2">
-                    Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp, điều kiện và số tiền thưởng hiển thị rõ bằng VNĐ.
+                    Chia sẻ link mời để bạn bè mua Shopee nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp; tỷ lệ hoa hồng theo hạng, điều kiện, thời hạn hưởng thưởng và số tiền thưởng đều hiển thị rõ.
                 </p>
             </div>
             @auth
@@ -51,6 +64,11 @@
                 $shortLink = (string) ($stats['short_link'] ?? url('/r/' . $user->referral_code));
                 $referralCode = (string) ($stats['referral_code'] ?? $user->referral_code);
                 $shareText = "Đổi link mua Shopee nhận hoàn tiền trực tiếp về ngân hàng tại {$brandName}. Đăng ký qua link mời của mình:";
+                $currentTier = $stats['current_tier'] ?? null;
+                $nextTier = $stats['next_tier'] ?? null;
+                $tiers = $stats['tiers'] ?? [];
+                $currentOrderRate = (int) ($currentTier['order_rate'] ?? 0);
+                $currentVipRate = (int) ($currentTier['vip_rate'] ?? 0);
             @endphp
 
             @if(! empty($stats['is_frozen']))
@@ -114,7 +132,92 @@
                         <span class="field-hint">Đang tạo QR...</span>
                     </div>
                     <p class="field-hint text-center">Quét QR mở link <strong class="num-tabular">{{ $referralCode }}</strong></p>
+                    <a class="field-hint text-center growth-qr-fallback" data-qr-fallback href="{{ $shortLink }}">Không hiển thị được mã QR? Mở link mời</a>
                 </aside>
+            </section>
+
+            {{-- Tier & Reward Rates --}}
+            <section class="sp-panel-card growth-tier-panel" aria-labelledby="ref-tier-heading">
+                <div class="sp-panel-head">
+                    <div>
+                        <h2 id="ref-tier-heading" class="section-title">Hạng cộng tác viên &amp; tỷ lệ thưởng</h2>
+                        <p class="field-hint mt-1">
+                            Thưởng mời bạn được hưởng trong <strong class="num-tabular">{{ $rewardDurationDays }} ngày</strong> kể từ khi bạn bè đăng ký qua link.
+                            Hoa hồng tính theo hạng của bạn tại thời điểm đơn hàng / gói VIP hoàn tất đối soát.
+                        </p>
+                    </div>
+                    @if($currentTier)
+                        <span class="growth-streak-pill">Hạng hiện tại: {{ $currentTier['label'] }}</span>
+                    @endif
+                </div>
+
+                @if($currentTier)
+                    <dl class="growth-kpi-grid">
+                        <div class="growth-kpi-card">
+                            <dt>Hoa hồng đơn Shopee</dt>
+                            <dd class="num-tabular">{{ $currentOrderRate }}%</dd>
+                            <p class="field-hint">Trên hoa hồng Shopee ròng của đơn bạn bè</p>
+                        </div>
+                        <div class="growth-kpi-card">
+                            <dt>Hoa hồng VIP tiền mặt</dt>
+                            <dd class="num-tabular">{{ $currentVipRate }}%</dd>
+                            <p class="field-hint">Trên giá trị gói VIP thanh toán VietQR</p>
+                        </div>
+                        <div class="growth-kpi-card">
+                            <dt>Thời hạn hưởng thưởng</dt>
+                            <dd class="num-tabular">{{ $rewardDurationDays }} ngày</dd>
+                            <p class="field-hint">Tính từ lúc bạn bè đăng ký</p>
+                        </div>
+                    </dl>
+
+                    @if($nextTier)
+                        <div class="mt-4">
+                            <p class="field-hint">
+                                Tiến độ lên hạng <strong>{{ $nextTier['label'] }}</strong>:
+                                bạn bè đạt điều kiện <strong class="num-tabular">{{ number_format((int) ($stats['qualified_count'] ?? 0), 0, ',', '.') }}/{{ (int) $nextTier['min_referees'] }}</strong>
+                                (còn {{ (int) $nextTier['remaining_referees'] }}),
+                                doanh số hoa hồng ròng <strong class="num-tabular">{{ $money((int) ($stats['referred_net_commission_vnd'] ?? 0)) }}/{{ $money((int) $nextTier['min_comm_vnd']) }}</strong>
+                                (còn {{ $money((int) $nextTier['remaining_comm_vnd']) }}).
+                            </p>
+                            <progress class="sp-progress mt-2" max="100" value="{{ (int) $nextTier['progress_percent'] }}" aria-label="Tiến độ lên hạng {{ $nextTier['label'] }}"></progress>
+                        </div>
+                    @else
+                        <p class="field-hint mt-2">Bạn đang ở hạng cao nhất — tiếp tục duy trì hoa hồng tối đa cho mọi đơn giới thiệu.</p>
+                    @endif
+
+                    @if($tiers !== [])
+                        <div class="growth-compare-table-wrap mt-4">
+                            <table class="growth-compare-table">
+                                <caption class="sr-only">Bảng hạng cộng tác viên và tỷ lệ hoa hồng</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Hạng</th>
+                                        <th scope="col" class="text-right">Đơn Shopee</th>
+                                        <th scope="col" class="text-right">VIP tiền mặt</th>
+                                        <th scope="col" class="text-right">Bạn bè đạt điều kiện</th>
+                                        <th scope="col" class="text-right">Hoa hồng ròng tối thiểu</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($tiers as $tier)
+                                        <tr>
+                                            <td class="font-medium">
+                                                {{ $tier['label'] }}
+                                                @if(! empty($tier['is_current']))
+                                                    <span class="growth-reward-chip">Hạng của bạn</span>
+                                                @endif
+                                            </td>
+                                            <td class="num-tabular text-right">{{ (int) $tier['order_rate'] }}%</td>
+                                            <td class="num-tabular text-right">{{ (int) $tier['vip_rate'] }}%</td>
+                                            <td class="num-tabular text-right">{{ (int) $tier['min_referees'] }}</td>
+                                            <td class="num-tabular text-right">{{ $money((int) $tier['min_comm_vnd']) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                @endif
             </section>
 
             {{-- Ledger KPI Summary --}}
@@ -168,6 +271,10 @@
                 </li>
                 <li>
                     <x-ui-icon name="check" />
+                    <span><strong>Tỷ lệ theo hạng:</strong> Hoa hồng được chia theo % hoa hồng Shopee ròng của đơn bạn bè (và % giá trị gói VIP tiền mặt nếu có), tăng dần theo hạng thành viên. Thời hạn hưởng thưởng là <strong class="num-tabular">{{ $rewardDurationDays }} ngày</strong> kể từ ngày bạn bè đăng ký.</span>
+                </li>
+                <li>
+                    <x-ui-icon name="check" />
                     <span><strong>Mốc đơn đạt điều kiện:</strong> Tài khoản bạn mới cần tích lũy tối thiểu <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong> giá trị đối soát từ các đơn Shopee hoàn tất hợp lệ.</span>
                 </li>
                 <li>
@@ -202,6 +309,13 @@
                 </p>
                 <ol class="growth-worked-steps">
                     <li>Minh vẫn nhận đủ 100% tiền hoàn của các đơn Shopee mình đã mua vào ví cá nhân.</li>
+                    @if($currentTier)
+                        <li>
+                            Với hạng hiện tại <strong>{{ $currentTier['label'] }}</strong> ({{ $currentOrderRate }}% hoa hồng đơn Shopee):
+                            đơn của Minh có hoa hồng Shopee ròng 100.000đ sẽ ghi nhận cho bạn
+                            <strong class="num-tabular">{{ $money(intdiv(100_000 * $currentOrderRate, 100)) }}</strong>.
+                        </li>
+                    @endif
                     @if($activationBonusEnabled && ($referrerBonusVnd > 0 || $refereeBonusVnd > 0))
                         <li>
                             Hệ thống ghi nhận thưởng kích hoạt

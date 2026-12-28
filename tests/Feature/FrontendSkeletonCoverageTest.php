@@ -27,6 +27,7 @@ class FrontendSkeletonCoverageTest extends TestCase
             'analytics/consent/status',
             'sitemap.xml',
             'indexnow-key.txt',
+            'robots.txt',
             'sitemap-{group}.xml',
             'rss.xml',
             'quyen-rieng-tu/xuat/{format}',

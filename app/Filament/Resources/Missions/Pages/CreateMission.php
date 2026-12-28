@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Missions\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Missions\MissionResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -10,6 +11,11 @@ use Filament\Resources\Pages\CreateRecord;
 class CreateMission extends CreateRecord
 {
     protected static string $resource = MissionResource::class;
+
+    protected function mutateFormDataBeforeCreate(array $data): array
+    {
+        return AdminStepUp::confirmFormOperation($data);
+    }
 
     protected function afterCreate(): void
     {

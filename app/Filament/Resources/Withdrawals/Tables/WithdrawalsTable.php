@@ -23,6 +23,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection as SupportCollection;
@@ -373,8 +374,7 @@ class WithdrawalsTable
     }
 
     /**
-     * Searches bank code, bank label, and encrypted beneficiary details (account number & holder name)
-     * across the most recent 2,000 withdrawal records.
+     * Searches bank code, bank label, and indexed hashed n-gram tokens for encrypted beneficiary details.
      */
     private static function applyBankSearch(Builder $query, string $search): Builder
     {
@@ -384,7 +384,6 @@ class WithdrawalsTable
         }
 
         $normalizedNeedle = strtolower(VietnamBanks::stripVietnameseDiacritics($needle));
-        $digitsNeedle = VietnamBanks::normalizeAccountNumber($needle);
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $needle);
 
         $matchedBankCodes = [];
@@ -395,39 +394,45 @@ class WithdrawalsTable
             }
         }
 
-        $matchedEncryptedIds = [];
+        /** @var list<array{scope: string, hashes: list<string>}> $tokenBranches */
+        $tokenBranches = [];
         if (mb_strlen($needle) >= 2) {
-            $candidates = Withdrawal::query()
-                ->latest('id')
-                ->limit(2000)
-                ->get(['id', 'bank_account_number', 'bank_account_name']);
+            $accountNeedle = Withdrawal::normalizeSearchAccountNumber($needle);
+            if ($accountNeedle !== '' && mb_strlen($accountNeedle) <= Withdrawal::SEARCH_MAX_ACCOUNT_LENGTH) {
+                $hashes = Withdrawal::queryTokenHashes(Withdrawal::SEARCH_SCOPE_ACCOUNT, $accountNeedle);
+                if ($hashes !== []) {
+                    $tokenBranches[] = ['scope' => Withdrawal::SEARCH_SCOPE_ACCOUNT, 'hashes' => $hashes];
+                }
+            }
 
-            foreach ($candidates as $candidate) {
-                try {
-                    $accountNumber = VietnamBanks::normalizeAccountNumber((string) $candidate->bank_account_number);
-                    $accountName = strtolower(VietnamBanks::stripVietnameseDiacritics((string) $candidate->bank_account_name));
-
-                    $matchesAccount = $digitsNeedle !== '' && str_contains($accountNumber, $digitsNeedle);
-                    $matchesName = $normalizedNeedle !== '' && str_contains($accountName, $normalizedNeedle);
-
-                    if ($matchesAccount || $matchesName) {
-                        $matchedEncryptedIds[] = $candidate->id;
-                    }
-                } catch (Throwable) {
-                    continue;
+            $nameNeedle = Withdrawal::normalizeSearchAccountName($needle);
+            if ($nameNeedle !== '' && mb_strlen($nameNeedle) <= Withdrawal::SEARCH_MAX_NAME_LENGTH) {
+                $hashes = Withdrawal::queryTokenHashes(Withdrawal::SEARCH_SCOPE_NAME, $nameNeedle);
+                if ($hashes !== []) {
+                    $tokenBranches[] = ['scope' => Withdrawal::SEARCH_SCOPE_NAME, 'hashes' => $hashes];
                 }
             }
         }
 
-        return $query->where(function (Builder $subQuery) use ($escaped, $matchedBankCodes, $matchedEncryptedIds): void {
+        return $query->where(function (Builder $subQuery) use ($escaped, $matchedBankCodes, $tokenBranches): void {
             $subQuery->whereRaw("bank_code LIKE ? ESCAPE '!'", ["%{$escaped}%"]);
 
             if ($matchedBankCodes !== []) {
                 $subQuery->orWhereIn('bank_code', $matchedBankCodes);
             }
 
-            if ($matchedEncryptedIds !== []) {
-                $subQuery->orWhereIn('id', $matchedEncryptedIds);
+            foreach ($tokenBranches as $branch) {
+                $subQuery->orWhere(function (Builder $tokenQuery) use ($branch): void {
+                    foreach ($branch['hashes'] as $hash) {
+                        $tokenQuery->whereExists(function (QueryBuilder $exists) use ($branch, $hash): void {
+                            $exists->selectRaw('1')
+                                ->from(Withdrawal::SEARCH_TOKEN_TABLE)
+                                ->whereColumn(Withdrawal::SEARCH_TOKEN_TABLE.'.withdrawal_id', 'withdrawals.id')
+                                ->where(Withdrawal::SEARCH_TOKEN_TABLE.'.scope', $branch['scope'])
+                                ->where(Withdrawal::SEARCH_TOKEN_TABLE.'.token', $hash);
+                        });
+                    }
+                });
             }
         });
     }

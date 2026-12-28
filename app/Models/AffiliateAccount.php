@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -16,11 +17,37 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class AffiliateAccount extends Model
 {
+    public const MAX_SUB_ID_LENGTH = 50;
+
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
         ];
+    }
+
+    protected function defaultSub1(): Attribute
+    {
+        return Attribute::make(set: static fn (?string $value): ?string => self::normalizeSubId($value));
+    }
+
+    protected function defaultSub2(): Attribute
+    {
+        return Attribute::make(set: static fn (?string $value): ?string => self::normalizeSubId($value));
+    }
+
+    protected function defaultSub3(): Attribute
+    {
+        return Attribute::make(set: static fn (?string $value): ?string => self::normalizeSubId($value));
+    }
+
+    public static function normalizeSubId(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return mb_substr(trim($value), 0, self::MAX_SUB_ID_LENGTH);
     }
 
     protected static function booted(): void

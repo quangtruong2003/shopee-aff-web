@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VipPlans\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\VipPlans\VipPlanResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -19,6 +20,7 @@ class EditVipPlan extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $this->previousValues = $this->record->only(VipPlanResource::AUDITED_ATTRIBUTES);
 
         return $data;

@@ -285,7 +285,7 @@ class FrontendAndAuthTest extends TestCase
         $response = $this->withSession(['url.intended' => route('seo.privacy-center')])->get(route('auth.google.callback'));
         $response->assertRedirect(route('converter.index'));
         $response->assertSessionMissing('url.intended');
-        $this->assertDatabaseCount('legal_acceptances', 0);
+        $this->assertDatabaseCount('legal_acceptances', 1);
         $this->assertAuthenticated();
 
         $this->assertDatabaseHas('users', [
@@ -300,7 +300,7 @@ class FrontendAndAuthTest extends TestCase
         $this->post(route('logout'));
         $this->withSession(['url.intended' => route('wallet.index')])->get(route('auth.google.callback'))->assertRedirect(route('converter.index'));
         $this->assertAuthenticatedAs($user);
-        $this->assertDatabaseCount('legal_acceptances', 0);
+        $this->assertDatabaseCount('legal_acceptances', 1);
         $this->assertSame(1, User::query()->where('google_id', 'google-uid-999')->count());
     }
 
@@ -337,7 +337,7 @@ class FrontendAndAuthTest extends TestCase
         $this->assertGuest();
         $intent = session('auth.telegram_payload.intent');
         $this->post(route('auth.telegram.confirm'), ['intent' => $intent])->assertRedirect(route('converter.index'));
-        $this->assertDatabaseCount('legal_acceptances', 0);
+        $this->assertDatabaseCount('legal_acceptances', 1);
 
         $this->assertAuthenticated();
         $user = User::query()->where('telegram_id', 555000111)->firstOrFail();
@@ -461,6 +461,7 @@ class FrontendAndAuthTest extends TestCase
 
         // AJAX partial filter for unlocked orders only
         $this->actingAs($alice)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->get(route('orders.index', ['status' => 'unlocked', 'partial' => 1]))
             ->assertOk()
             ->assertSee('Bàn phím cơ Alice')
@@ -471,12 +472,14 @@ class FrontendAndAuthTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        $this->get(route('orders.index', ['status' => ['unlocked'], 'partial' => 1]))
+        $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->get(route('orders.index', ['status' => ['unlocked'], 'partial' => 1]))
             ->assertOk()
             ->assertSee('Chưa có đơn hàng')
             ->assertDontSee('<html', false);
 
-        $this->get(route('wallet.index', ['tab' => ['withdrawals'], 'partial' => 1]))
+        $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->get(route('wallet.index', ['tab' => ['withdrawals'], 'partial' => 1]))
             ->assertOk()
             ->assertSee('giao dịch')
             ->assertDontSee('<html', false);
@@ -555,11 +558,13 @@ class FrontendAndAuthTest extends TestCase
 
         // AJAX partials for ledger and withdrawals tabs
         $this->actingAs($member)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->get(route('wallet.index', ['tab' => 'ledger', 'partial' => 1]))
             ->assertOk()
             ->assertSee('-50.000đ');
 
         $this->actingAs($member)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
             ->get(route('wallet.index', ['tab' => 'withdrawals', 'partial' => 1]))
             ->assertOk()
             ->assertSee('•••• 6789')->assertDontSee('0123456789');
@@ -663,7 +668,11 @@ class FrontendAndAuthTest extends TestCase
         app(ProfileSecurity::class)->grant(request(), 'connections');
         $linkUrl = $this->postJson(route('profile.telegram.link'))->assertOk()->json('telegram_url');
         $this->get(route('profile.edit', ['section' => 'connections']))->assertOk()->assertSee($linkUrl, false);
-        $this->get(route('profile.edit', ['section' => 'connections', 'partial' => 1]))->assertOk()->assertSee($linkUrl, false);
+        $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->get(route('profile.edit', ['section' => 'connections', 'partial' => 1]))
+            ->assertOk()
+            ->assertSee($linkUrl, false)
+            ->assertDontSee('data-profile-root', false);
     }
 
     public function test_telegram_only_user_linking_google_populates_verified_email_for_password_setup(): void

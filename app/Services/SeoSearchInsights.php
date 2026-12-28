@@ -11,7 +11,7 @@ class SeoSearchInsights
 {
     private const SNAPSHOT = 'seo.search-insights.snapshot.v1';
 
-    public function __construct(private GoogleSeoReporting $google) {}
+    public function __construct(private GoogleSeoReporting $google, private SeoManager $seo) {}
 
     public function report(): array
     {
@@ -22,7 +22,7 @@ class SeoSearchInsights
         }
 
         $snapshot = Cache::get(self::SNAPSHOT);
-        if (($snapshot['property'] ?? null) !== rtrim(config('seo.origin'), '/').'/') {
+        if (($snapshot['property'] ?? null) !== rtrim($this->seo->origin(), '/').'/') {
             $snapshot = null;
         }
         if ($snapshot !== null && (! $data || ($snapshot['to'] ?? '') >= ($data['to'] ?? ''))) {
@@ -37,7 +37,7 @@ class SeoSearchInsights
 
     public function import(array $input): void
     {
-        $origin = rtrim(config('seo.origin'), '/');
+        $origin = rtrim($this->seo->origin(), '/');
         $rules = [
             'property' => ['required', 'string', 'in:'.$origin.'/'],
             'from' => ['required', 'date_format:Y-m-d'],

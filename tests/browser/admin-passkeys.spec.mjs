@@ -5,7 +5,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
     const adminPage = (path = '') => new URL('/admin' + path, origin).href;
-    const email = `browser-admin-${testInfo.project.name}@example.test`;
+    const email = `browser-passkey-${testInfo.project.name}@example.test`;
     const fixturePassword = 'browser-fixture-123';
     const cdp = await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable');
@@ -27,6 +27,12 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const continueWithEmail = async () => {
         await emailInput.fill(email);
         await page.getByRole('button', { name: 'Tiếp tục' }).click();
+    };
+    const continueWithPasskey = async () => {
+        await continueWithEmail();
+        const passkeyButton = page.getByRole('button', { name: 'Đăng nhập bằng passkey', exact: true });
+        await expect(passkeyButton).toBeVisible();
+        await passkeyButton.click();
     };
     const signInWithPassword = async (destination = '') => {
         await passwordInput.fill(fixturePassword);
@@ -117,7 +123,8 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
     const confirmation = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
-    await expect(confirmation.getByLabel('Mật khẩu quản trị hiện tại')).toHaveCount(0);
+    await expect(confirmation.getByLabel('Mật khẩu quản trị hiện tại')).toHaveCount(1);
+    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill(fixturePassword);
     await confirmation.getByRole('button', { name: 'Huỷ thao tác' }).click();
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
     await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
@@ -129,11 +136,13 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const googleSecret = page.getByLabel('Google Client Secret', { exact: true });
     await googleSecret.fill('browser-saved-google-secret');
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill(fixturePassword);
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(page.getByText('Đã lưu Google OAuth', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(googleSecret).toHaveValue('browser-saved-google-secret');
+    await expect(googleSecret).toHaveValue('');
     await expect(googleSecret).toHaveAttribute('type', 'password');
+    await expect(page.getByText(/khóa bí mật|Đã lưu tại admin/i).first()).toBeVisible();
     await expect(page.locator('section.admin-step-up-inline')).not.toBeVisible();
 
     const addButton = page.getByRole('button', { name: 'Thêm passkey', exact: true });
@@ -183,7 +192,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await page.evaluate(() => {
             navigator.credentials.get = () => Promise.reject(new DOMException('', 'NotAllowedError'));
         });
-        await continueWithEmail();
+        await continueWithPasskey();
         await expect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible();
         await expect(page.locator('[data-passkey-status]')).toContainText('không tìm thấy passkey');
         await expect(passwordInput).toHaveCount(0);
@@ -200,10 +209,10 @@ test('admin manages passkeys and signs in automatically after entering email', a
                 return Promise.reject(new DOMException('', 'NotAllowedError'));
             };
         });
-        await continueWithEmail();
+        await continueWithPasskey();
         await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
     } else {
-        await continueWithEmail();
+        await continueWithPasskey();
     }
 
     await expect(page).toHaveURL(/\/admin\/?$/);
@@ -245,7 +254,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await page.waitForLoadState('networkidle');
 
         await page.evaluate(() => Object.defineProperty(window, 'PublicKeyCredential', { value: undefined }));
-        await continueWithEmail();
+        await continueWithPasskey();
         await expect(page.getByText('Trình duyệt này chưa hỗ trợ passkey. Hãy nhập mật khẩu để tiếp tục.')).toBeVisible();
         await page.getByRole('button', { name: 'Đổi tài khoản' }).click();
         await expect(emailInput).toBeEditable();

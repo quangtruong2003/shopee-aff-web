@@ -243,3 +243,230 @@ test('real Chromium: LG conversions fetches REST v3 in-page across pages and fal
         assert.equal(res2.items[0].net_commission,9000);
     } finally {await browser.close();}
 });
+
+test('negative Vietnamese status phrases are not classified as cancelled or invalid',()=>{
+    assert.notEqual(normalizePortalStatus('Không gian lận'),'Invalid');
+    assert.notEqual(normalizePortalStatus('Chưa hủy'),'Cancelled');
+    assert.notEqual(normalizePortalStatus('Không hoàn tiền'),'Cancelled');
+    assert.equal(normalizePortalStatus('Không hợp lệ'),'Invalid');
+    assert.equal(normalizePortalStatus('Đã hủy'),'Cancelled');
+    assert.equal(normalizePortalStatus('Chưa thanh toán'),'Unpaid');
+    assert.equal(normalizePortalStatus('Đã hoàn thành'),'Completed');
+});
+
+test('multi-word Vietnamese negations and underscored statuses are not misclassified',()=>{
+    for (const phrase of [
+        'Không có dấu hiệu gian lận',
+        'Không phải gian lận',
+        'Chưa bị hủy',
+        'Chưa bị hủy đơn',
+        'Không hoàn tiền',
+    ]) {
+        const result = normalizePortalStatus(phrase);
+        assert.notEqual(result, 'Invalid', phrase);
+        assert.notEqual(result, 'Cancelled', phrase);
+    }
+    for (const phrase of ['non_fraud', 'not_fraud', 'not_cancelled', 'non_cancelled']) {
+        const result = normalizePortalStatus(phrase);
+        assert.notEqual(result, 'Invalid', phrase);
+        assert.notEqual(result, 'Cancelled', phrase);
+    }
+    assert.equal(normalizePortalStatus('Không hợp lệ'), 'Invalid');
+    assert.equal(normalizePortalStatus('Đã hủy'), 'Cancelled');
+    assert.equal(normalizePortalStatus('Đã hủy, không hoàn tiền'), 'Cancelled');
+    assert.equal(normalizePortalStatus('Chưa thanh toán'), 'Unpaid');
+    assert.equal(normalizePortalStatus('Không hoàn thành'), 'Pending');
+});
+
+test('truncated REST window persists a page cursor and resumes without refetching earlier pages',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const total=25;
+    const pageSize=10;
+    const seenPages=[];
+    const rawPage={
+        url:()=> 'https://affiliate.shopee.vn/report/conversion_report',
+        on:()=>{},
+        off:()=>{},
+        goto:async()=>{},
+        evaluate:async (fn,arg)=>{
+            const url=new URL(arg.url);
+            const pageNum=Number(url.searchParams.get('page_num')||1);
+            seenPages.push(pageNum);
+            const start=(pageNum-1)*pageSize;
+            const count=Math.max(0, Math.min(pageSize, total-start));
+            const list=Array.from({length:count},(_,index)=>{
+                const n=start+index+1;
+                return {
+                    checkout_id:'CHK_CUR_'+n,
+                    purchase_time:now-n,
+                    utm_content:'guest',
+                    orders:[{
+                        order_sn:'CUR_'+String(n).padStart(2,'0'),
+                        display_order_status:1,
+                        items:[{
+                            item_id:String(5000+n),
+                            item_name:'Cursor item '+n,
+                            qty:1,
+                            actual_amount:1000000000,
+                            item_commission:100000000,
+                        }],
+                    }],
+                };
+            });
+            return {ok:true,status:200,redirected:false,url:arg.url,json:{code:0,data:{total_count:total,list}}};
+        },
+    };
+    const baseJob={affiliate_id:'12345678901',all_time:true,from_ts:now-86400*10,to_ts:now,page_size:pageSize,max_pages:2};
+
+    const first=await fetchConversionsFromPage(rawPage,baseJob,'12345678901');
+    assert.equal(first.truncated,true);
+    assert.equal(first.fetched_pages,2);
+    assert.equal(first.items.length,20);
+    assert.ok(first.cursor);
+    assert.equal(first.cursor.from_ts,baseJob.from_ts);
+    assert.equal(first.cursor.to_ts,baseJob.to_ts);
+    assert.equal(first.cursor.windows[0].page,3);
+    assert.deepEqual(seenPages,[1,2]);
+
+    assert.throws(()=>validateConversionJob({...baseJob,cursor:{from_ts:baseJob.from_ts,to_ts:baseJob.to_ts,windows:[{start:baseJob.from_ts,end:baseJob.to_ts,page:0}]}},'12345678901'),/cursor/);
+
+    const second=await fetchConversionsFromPage(rawPage,{...baseJob,cursor:first.cursor},'12345678901');
+    assert.equal(second.truncated,false);
+    assert.equal(second.cursor,null);
+    assert.equal(second.fetched_pages,1);
+    assert.equal(second.items.length,5);
+    assert.deepEqual(seenPages,[1,2,3]);
+    const ids=[...first.items,...second.items].map(item=>item.order_sn);
+    assert.equal(new Set(ids).size,25);
+});
+
+test('cursor advances across time slices within the per-run page budget',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const requestedRanges=[];
+    const rawPage={
+        url:()=> 'https://affiliate.shopee.vn/report/conversion_report',
+        on:()=>{},
+        off:()=>{},
+        goto:async()=>{},
+        evaluate:async (fn,arg)=>{
+            const url=new URL(arg.url);
+            const from=Number(url.searchParams.get('purchase_time_s'));
+            const to=Number(url.searchParams.get('purchase_time_e'));
+            requestedRanges.push([from,to]);
+            return {ok:true,status:200,redirected:false,url:arg.url,json:{code:0,data:{total_count:1,list:[{
+                checkout_id:'BUDGET_'+from,
+                purchase_time:to,
+                utm_content:'guest',
+                orders:[{order_sn:'BUDGET_'+from,display_order_status:1,items:[{item_id:'777',item_name:'Budget item',qty:1,actual_amount:1000000000,item_commission:100000000}]}],
+            }]}}};
+        },
+    };
+    const job={affiliate_id:'12345678901',all_time:true,from_ts:now-86400*40,to_ts:now,page_size:10,max_pages:5,max_total_pages:1};
+
+    const first=await fetchConversionsFromPage(rawPage,job,'12345678901');
+    assert.equal(first.truncated,true);
+    assert.equal(first.items.length,1);
+    assert.ok(first.cursor);
+    assert.equal(first.cursor.windows.length,1);
+    assert.equal(first.cursor.windows[0].page,1);
+    assert.ok(first.cursor.windows[0].start <= first.cursor.windows[0].end);
+    assert.ok(first.cursor.windows[0].end < requestedRanges[0][0]);
+
+    const second=await fetchConversionsFromPage(rawPage,{...job,cursor:first.cursor},'12345678901');
+    assert.equal(second.truncated,false);
+    assert.equal(second.cursor,null);
+    assert.equal(second.items.length,1);
+    assert.notEqual(second.items[0].order_sn,first.items[0].order_sn);
+});
+
+test('GraphQL windows over the page cap split by time without duplicating partial rows',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const handlers=[];
+    const gql = (start, end) => ({
+        data:{conversionReport:{
+            nodes:[{
+                conversionId:'CONV_'+start,
+                purchaseTime:start,
+                utmContent:'guest',
+                orders:[{
+                    orderId:'GQL_'+start+'_'+end,
+                    orderStatus:'COMPLETED',
+                    actualAmount:'90000',
+                    items:[{itemId:'333',itemName:'Split item',qty:1,itemPrice:'90000',itemTotalCommission:'9000'}],
+                }],
+            }],
+            pageInfo:{hasNextPage:end-start > 20*86400, scrollId:end-start > 20*86400 ? 'SCROLL_NEXT' : ''},
+        }},
+    });
+    const rawPage={
+        url:()=> 'https://affiliate.shopee.vn/offer/custom_link',
+        on:(event,handler)=>{ if(event==='response') handlers.push(handler); },
+        off:(event,handler)=>{ const i=handlers.indexOf(handler); if(i>=0) handlers.splice(i,1); },
+        goto:async url=>{
+            for(const handler of [...handlers]){
+                await handler({
+                    url:()=> 'https://affiliate.shopee.vn/api/v3/gql?q=conversionReport',
+                    status:()=>200,
+                    headers:()=>({'content-type':'application/json'}),
+                    json:async()=>({data:{conversionReport:{nodes:[],pageInfo:{hasNextPage:false,scrollId:''}}}}),
+                    request:()=>({
+                        method:()=> 'POST',
+                        postData:()=>JSON.stringify({
+                            query:'query { conversionReport { nodes { conversionId } } }',
+                            variables:{purchaseTimeStart:0,purchaseTimeEnd:0,limit:50},
+                        }),
+                    }),
+                });
+            }
+            return true;
+        },
+        evaluate:async (fn,arg)=>{
+            const url=new URL(arg.url);
+            if(url.pathname==='/api/v3/report/list'){
+                return {ok:true,status:404,redirected:false,url:arg.url,json:{code:404}};
+            }
+            const body=JSON.parse(arg.init.body);
+            const {purchaseTimeStart,purchaseTimeEnd}=body.variables;
+            return {ok:true,status:200,redirected:false,url:arg.url,json:gql(purchaseTimeStart,purchaseTimeEnd)};
+        },
+    };
+    const result=await fetchConversionsFromPage(
+        rawPage,
+        {affiliate_id:'12345678901',all_time:true,from_ts:now-86400*29,to_ts:now,page_size:50,max_pages:1},
+        '12345678901',
+    );
+    assert.equal(result.truncated,false);
+    assert.equal(result.cursor,null);
+    assert.equal(result.items.length,2);
+    assert.equal(new Set(result.items.map(item=>item.order_sn)).size,2);
+    assert.equal(result.fetched_pages,3);
+});
+
+test('all-time backfill reports truncated per-slice failure instead of ok with missing history',async()=>{
+    const now=Math.floor(Date.now()/1000);
+    let pageOneHits=0;
+    const rawPage={
+        url:()=> 'https://affiliate.shopee.vn/report/conversion_report',
+        on:()=>{},
+        off:()=>{},
+        goto:async()=>{},
+        evaluate:async (fn,arg)=>{
+            const url=new URL(arg.url);
+            const page=Number(url.searchParams.get('page_num')||1);
+            if(page===1){
+                pageOneHits++;
+            }
+            if(page===1 && pageOneHits===1){
+                return {ok:true,status:200,redirected:false,url:arg.url,json:{code:0,data:{list:[],total:0}}};
+            }
+            return {ok:true,status:500,redirected:false,url:arg.url,json:null};
+        },
+    };
+    const result=await fetchConversionsFromPage(
+        rawPage,
+        {affiliate_id:'12345678901',all_time:true,from_ts:now-86400*95,to_ts:now},
+        '12345678901',
+    );
+    assert.equal(result.truncated,true);
+    assert.match(String(result.partial_error||''),/chưa đầy đủ/);
+});

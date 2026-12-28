@@ -436,8 +436,8 @@ class ReferralService
                 return $existing;
             }
 
-            // Do not mutate commissions already moved to holding/available/reversed.
-            if ($existing !== null && $existing->status !== ReferralCommission::STATUS_PENDING) {
+            // Reversed commissions are terminal; pending/holding/available rows may still be delta-adjusted.
+            if ($existing !== null && $existing->status === ReferralCommission::STATUS_REVERSED) {
                 return $existing;
             }
 
@@ -539,10 +539,10 @@ class ReferralService
 
             if ($targetCommissionVnd <= 0) {
                 if ($oldAmount > 0) {
-                    $this->walletService->adjustReferralPending(
+                    $this->adjustExistingCommissionBalanceLocked(
                         $lockedReferrer,
-                        -$oldAmount,
                         $existing,
+                        -$oldAmount,
                         "Điều chỉnh hoa hồng giới thiệu về 0đ cho đơn #{$lockedOrder->order_id}",
                     );
                 }
@@ -566,10 +566,10 @@ class ReferralService
             $existing->save();
 
             if ($delta !== 0) {
-                $this->walletService->adjustReferralPending(
+                $this->adjustExistingCommissionBalanceLocked(
                     $lockedReferrer,
-                    $delta,
                     $existing,
+                    $delta,
                     "Cập nhật hoa hồng giới thiệu đơn #{$lockedOrder->order_id}",
                 );
             }
@@ -1176,12 +1176,41 @@ class ReferralService
                 $cleanNote ?? 'Duyệt lượt giới thiệu hợp lệ',
             );
 
+            // Replay missed rewards inside the same transaction: if any replay fails, the
+            // referral stays flagged instead of committing a clean approval without its commissions.
+            $unlockedOrders = CashbackOrder::query()
+                ->where('user_id', $locked->referred_user_id)
+                ->where('payout_status', CashbackOrder::PAYOUT_UNLOCKED)
+                ->where('has_clawback', false)
+                ->orderBy('id')
+                ->get();
+
+            foreach ($unlockedOrders as $order) {
+                $this->onOrderUnlocked($order);
+            }
+
+            $paidVipSubscriptions = VipSubscription::query()
+                ->where('user_id', $locked->referred_user_id)
+                ->where('payment_method', VipSubscription::METHOD_VIETQR)
+                ->whereIn('status', [VipSubscription::STATUS_ACTIVE, VipSubscription::STATUS_EXPIRED])
+                ->where('paid_amount_vnd', '>', 0)
+                ->whereNotNull('approved_at')
+                ->whereNotNull('starts_at')
+                ->orderBy('id')
+                ->get();
+
+            foreach ($paidVipSubscriptions as $subscription) {
+                $this->recordCashVipCommission($subscription);
+            }
+
             return $locked->fresh();
         });
 
-        $referrer = User::query()->whereKey($approved->referrer_id)->first();
-        if ($referrer !== null) {
-            $this->recalculateTier($referrer);
+        if ($approved->fraud_status === Referral::FRAUD_CLEAN) {
+            $referrer = User::query()->whereKey($approved->referrer_id)->first();
+            if ($referrer !== null) {
+                $this->recalculateTier($referrer);
+            }
         }
 
         return $approved;
@@ -1236,6 +1265,40 @@ class ReferralService
                 $reversedCount++;
             }
 
+            $welcomeReversedVnd = 0;
+            /** @var User|null $referee */
+            $referee = User::query()->whereKey($locked->referred_user_id)->lockForUpdate()->first();
+            if ($referee !== null) {
+                $creditedWelcomeVnd = (int) WalletTransaction::query()
+                    ->where('user_id', $referee->id)
+                    ->where('type', WalletTransaction::TYPE_PROMO_BONUS_CREDIT)
+                    ->where('reference_type', $locked->getMorphClass())
+                    ->where('reference_id', $locked->id)
+                    ->sum('amount_vnd');
+                $reversedWelcomeVnd = abs((int) WalletTransaction::query()
+                    ->where('user_id', $referee->id)
+                    ->where('type', WalletTransaction::TYPE_PROMO_BONUS_REVERSE)
+                    ->where('reference_type', $locked->getMorphClass())
+                    ->where('reference_id', $locked->id)
+                    ->sum('amount_vnd'));
+                $remainingWelcomeVnd = max(0, $creditedWelcomeVnd - $reversedWelcomeVnd);
+
+                if ($remainingWelcomeVnd > 0) {
+                    $this->walletService->reversePromoBonus(
+                        user: $referee,
+                        amountVnd: $remainingWelcomeVnd,
+                        reference: $locked,
+                        note: "Thu hồi thưởng chào mừng do từ chối gian lận lượt giới thiệu: {$cleanReason}",
+                    );
+                    $welcomeReversedVnd = $remainingWelcomeVnd;
+                }
+            }
+
+            if ($locked->activation_bonus_paid_at !== null) {
+                $locked->activation_bonus_paid_at = null;
+                $locked->save();
+            }
+
             $this->auditLog->record(
                 'referral.rejected_fraud',
                 $admin,
@@ -1246,6 +1309,7 @@ class ReferralService
                     'fraud_status' => $locked->fraud_status,
                     'reviewed_by' => $admin->id,
                     'reversed_commissions_count' => $reversedCount,
+                    'welcome_bonus_reversed_vnd' => $welcomeReversedVnd,
                 ],
                 $cleanReason,
             );
@@ -1578,6 +1642,7 @@ class ReferralService
                     $ipHash ?? $lockedNewUser->signup_ip_hash,
                     $deviceHash ?? $lockedNewUser->signup_device_hash,
                     $settings,
+                    $source,
                 );
 
                 if ($fraud['blocked']) {
@@ -1652,44 +1717,83 @@ class ReferralService
         }
 
         $activationKey = "ref_activation:{$referral->id}";
+        /** @var ReferralCommission|null $existingActivationCommission */
+        $existingActivationCommission = ReferralCommission::query()
+            ->where('idempotency_key', $activationKey)
+            ->lockForUpdate()
+            ->first();
         $needsReferrerBonus = $referrerBonusVnd > 0
-            && ! ReferralCommission::query()->where('idempotency_key', $activationKey)->exists();
+            && ($existingActivationCommission === null
+                || $existingActivationCommission->status === ReferralCommission::STATUS_REVERSED);
 
         $refereeEligible = $refereeBonusVnd > 0
             && ! (bool) $lockedReferee->withdrawal_locked
             && ! $lockedReferee->isReferralFrozen();
-        $needsRefereeBonus = $refereeEligible
-            && ! WalletTransaction::query()
+        $refereeNetCreditedVnd = 0;
+        if ($refereeEligible) {
+            $refereeCreditedVnd = (int) WalletTransaction::query()
                 ->where('user_id', $lockedReferee->id)
                 ->where('type', WalletTransaction::TYPE_PROMO_BONUS_CREDIT)
                 ->where('reference_type', $referral->getMorphClass())
                 ->where('reference_id', $referral->id)
-                ->exists();
+                ->sum('amount_vnd');
+            $refereeReversedVnd = abs((int) WalletTransaction::query()
+                ->where('user_id', $lockedReferee->id)
+                ->where('type', WalletTransaction::TYPE_PROMO_BONUS_REVERSE)
+                ->where('reference_type', $referral->getMorphClass())
+                ->where('reference_id', $referral->id)
+                ->sum('amount_vnd'));
+            $refereeNetCreditedVnd = max(0, $refereeCreditedVnd - $refereeReversedVnd);
+        }
+        $refereeShortfallVnd = $refereeEligible ? max(0, $refereeBonusVnd - $refereeNetCreditedVnd) : 0;
+        $needsRefereeBonus = $refereeShortfallVnd > 0;
 
-        $combinedBudgetVnd = ($needsReferrerBonus ? $referrerBonusVnd : 0)
-            + ($needsRefereeBonus ? $refereeBonusVnd : 0);
+        $combinedBudgetVnd = ($needsReferrerBonus ? $referrerBonusVnd : 0) + $refereeShortfallVnd;
 
         if ($combinedBudgetVnd > 0 && ! $this->budgetGuard->consumePromoBudget($combinedBudgetVnd, $settings)) {
             return false;
         }
 
         if ($needsReferrerBonus) {
-            $bonusCommission = ReferralCommission::query()->create([
-                'idempotency_key' => $activationKey,
-                'referral_id' => $referral->id,
-                'referrer_id' => $lockedReferrer->id,
-                'referred_user_id' => $lockedReferee->id,
-                'source_type' => ReferralCommission::SOURCE_ACTIVATION_BONUS,
-                'source_id' => $referral->id,
-                'tier_key' => (string) ($lockedReferrer->referral_tier ?: ReferralCommission::TIER_BRONZE),
-                'rate_percent' => 0,
-                'base_amount_vnd' => $cumulativeUnlockedNetComm,
-                'raw_commission_vnd' => $referrerBonusVnd,
-                'commission_vnd' => $referrerBonusVnd,
-                'margin_guardrail_applied' => false,
-                'status' => ReferralCommission::STATUS_HOLDING,
-                'hold_until' => now()->addDays($holdDays),
-            ]);
+            if ($existingActivationCommission !== null) {
+                $existingActivationCommission->referral_id = $referral->id;
+                $existingActivationCommission->referrer_id = $lockedReferrer->id;
+                $existingActivationCommission->referred_user_id = $lockedReferee->id;
+                $existingActivationCommission->source_type = ReferralCommission::SOURCE_ACTIVATION_BONUS;
+                $existingActivationCommission->source_id = $referral->id;
+                $existingActivationCommission->tier_key = (string) ($lockedReferrer->referral_tier ?: ReferralCommission::TIER_BRONZE);
+                $existingActivationCommission->rate_percent = 0;
+                $existingActivationCommission->base_amount_vnd = $cumulativeUnlockedNetComm;
+                $existingActivationCommission->raw_commission_vnd = $referrerBonusVnd;
+                $existingActivationCommission->commission_vnd = $referrerBonusVnd;
+                $existingActivationCommission->margin_guardrail_applied = false;
+                $existingActivationCommission->status = ReferralCommission::STATUS_HOLDING;
+                $existingActivationCommission->hold_until = now()->addDays($holdDays);
+                $existingActivationCommission->available_at = null;
+                $existingActivationCommission->reversed_at = null;
+                $existingActivationCommission->reversed_by = null;
+                $existingActivationCommission->reversal_reason = null;
+                $existingActivationCommission->operation_id = null;
+                $existingActivationCommission->save();
+                $bonusCommission = $existingActivationCommission;
+            } else {
+                $bonusCommission = ReferralCommission::query()->create([
+                    'idempotency_key' => $activationKey,
+                    'referral_id' => $referral->id,
+                    'referrer_id' => $lockedReferrer->id,
+                    'referred_user_id' => $lockedReferee->id,
+                    'source_type' => ReferralCommission::SOURCE_ACTIVATION_BONUS,
+                    'source_id' => $referral->id,
+                    'tier_key' => (string) ($lockedReferrer->referral_tier ?: ReferralCommission::TIER_BRONZE),
+                    'rate_percent' => 0,
+                    'base_amount_vnd' => $cumulativeUnlockedNetComm,
+                    'raw_commission_vnd' => $referrerBonusVnd,
+                    'commission_vnd' => $referrerBonusVnd,
+                    'margin_guardrail_applied' => false,
+                    'status' => ReferralCommission::STATUS_HOLDING,
+                    'hold_until' => now()->addDays($holdDays),
+                ]);
+            }
 
             $this->walletService->addReferralPending(
                 $lockedReferrer,
@@ -1702,13 +1806,40 @@ class ReferralService
         if ($needsRefereeBonus) {
             $this->walletService->creditPromoBonus(
                 $lockedReferee,
-                $refereeBonusVnd,
+                $refereeShortfallVnd,
                 $referral,
                 'Thưởng chào mừng thành viên được giới thiệu',
             );
         }
 
         return true;
+    }
+
+    /**
+     * Applies a signed balance adjustment to an existing non-reversed commission row.
+     */
+    private function adjustExistingCommissionBalanceLocked(
+        User $lockedReferrer,
+        ReferralCommission $commission,
+        int $deltaVnd,
+        string $note,
+    ): void {
+        if ($deltaVnd === 0) {
+            return;
+        }
+
+        if ($commission->status === ReferralCommission::STATUS_AVAILABLE) {
+            if ($deltaVnd > 0) {
+                $this->walletService->addReferralPending($lockedReferrer, $deltaVnd, $commission, $note);
+                $this->walletService->unlockReferralToAvailable($lockedReferrer, $deltaVnd, $commission, $note);
+            } else {
+                $this->walletService->deductReferralClawback($lockedReferrer, -$deltaVnd, $commission, $note);
+            }
+
+            return;
+        }
+
+        $this->walletService->adjustReferralPending($lockedReferrer, $deltaVnd, $commission, $note);
     }
 
     /**

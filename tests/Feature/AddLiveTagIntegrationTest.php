@@ -51,6 +51,7 @@ class AddLiveTagIntegrationTest extends TestCase
 
         $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_key', 'UNSAVED_MAIN')
+            ->set('data.shopee_data_api_extra_keys', [['key' => 'EXTRA_KEY']])
             ->callAction(TestAction::make('testDataKey')->schemaComponent('shopee_data_api_key'))
             ->assertSee('Kết nối thành công');
         $extraId = array_key_first($page->get('data.shopee_data_api_extra_keys'));
@@ -619,43 +620,61 @@ class AddLiveTagIntegrationTest extends TestCase
             'shopee_shortlink_aff_id' => null,
         ]);
 
+        $shortlinkAttempt = 0;
         Http::preventStrayRequests();
         Http::fake([
             'https://data.addlivetag.com/product-data/product-data.php*' => Http::response([
                 'status' => 'success',
                 'productInfo' => ['itemId' => 45364504028, 'productName' => 'Sản phẩm Test Short', 'price' => 100000],
             ], 200),
-            'https://addlivetag.com/api/v1/shopee-link.php*' => Http::sequence()
-                ->push([
-                    'ok' => true,
-                    'account' => ['id' => 1, 'aff_id' => '17335480149'],
-                    'data' => [[
-                        'input' => 'https://shopee.vn/product/1806348695/45364504028',
+            'https://addlivetag.com/api/v1/shopee-link.php*' => function (Request $request) use (&$shortlinkAttempt) {
+                $shortlinkAttempt++;
+                $payload = $request->data();
+                $slots = [];
+                foreach (range(1, 5) as $slot) {
+                    $slots[] = (string) ($payload['sub'.$slot] ?? '');
+                }
+                while ($slots !== [] && end($slots) === '') {
+                    array_pop($slots);
+                }
+                $utmContent = implode('-', $slots);
+                $productUrl = (string) ($payload['urls'][0] ?? '');
+                $longLink = static fn (string $affiliateId, ?string $content): string => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_'.$affiliateId
+                    .($content !== null && $content !== '' ? '&utm_content='.$content : '');
+
+                return match ($shortlinkAttempt) {
+                    1 => Http::response([
                         'ok' => true,
-                        'short_link' => 'https://s.shopee.vn/ShortTest99',
-                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_17335480149',
-                        'error' => '',
-                    ]],
-                ], 200)
-                ->push([
-                    'ok' => true,
-                    'account' => ['id' => 2, 'aff_id' => '99999999999'],
-                    'data' => [[
+                        'account' => ['id' => 1, 'aff_id' => '17335480149'],
+                        'data' => [[
+                            'input' => $productUrl,
+                            'ok' => true,
+                            'short_link' => 'https://s.shopee.vn/ShortTest99',
+                            'long_link' => $longLink('17335480149', $utmContent),
+                            'error' => '',
+                        ]],
+                    ], 200),
+                    2 => Http::response([
                         'ok' => true,
-                        'short_link' => 'https://s.shopee.vn/OtherAccount',
-                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_99999999999',
-                    ]],
-                ], 200)
-                ->push([
-                    'ok' => true,
-                    'account' => ['id' => 1, 'aff_id' => '17335480149'],
-                    'data' => [[
+                        'account' => ['id' => 2, 'aff_id' => '99999999999'],
+                        'data' => [[
+                            'ok' => true,
+                            'short_link' => 'https://s.shopee.vn/OtherAccount',
+                            'long_link' => $longLink('99999999999', $utmContent),
+                        ]],
+                    ], 200),
+                    3 => Http::response([
                         'ok' => true,
-                        'short_link' => 'https://s.shopee.vn/WrongTracking',
-                        'long_link' => 'https://shopee.vn/universal-link/product/1806348695/45364504028?utm_source=an_99999999999',
-                    ]],
-                ], 200)
-                ->push(['ok' => false, 'error' => 'rate_limited'], 429, ['Retry-After' => '60']),
+                        'account' => ['id' => 1, 'aff_id' => '17335480149'],
+                        'data' => [[
+                            'ok' => true,
+                            'short_link' => 'https://s.shopee.vn/WrongTracking',
+                            'long_link' => $longLink('17335480149', 'wrong_tracking'),
+                        ]],
+                    ], 200),
+                    default => Http::response(['ok' => false, 'error' => 'rate_limited'], 429, ['Retry-After' => '60']),
+                };
+            },
         ]);
 
         // 1. Success -> returns short link
@@ -815,6 +834,7 @@ class AddLiveTagIntegrationTest extends TestCase
                 'shopee_shortlink_aff_id' => '17335480149',
                 'shopee_open_api_app_id' => '173888999',
                 'shopee_open_api_secret' => 'OPEN_SECRET',
+                'confirmation_password' => 'password',
             ])
             ->call('save')
             ->assertHasNoErrors();
@@ -929,7 +949,7 @@ class AddLiveTagIntegrationTest extends TestCase
             ->call('runApiSyncDryRun')
             ->assertSet('previewSource', 'api')
             ->assertSee('ORD_UI_SYNC')
-            ->callAction('commitImport')
+            ->callAction('commitImport', data: ['confirmation_password' => 'password'])
             ->assertHasNoActionErrors()
             ->assertNotSet('lastBatchSummary', null);
 

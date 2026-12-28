@@ -93,7 +93,9 @@
             @else<span class="voucher-disabled">{{ $stateLabel }}</span>@endif
         @else
             <span class="voucher-ticket-sub">{{ $noCodeRequired ? 'Không cần mã (theo nguồn)' : 'Chưa có thông tin mã' }}</span>
-            <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl ?? 'https://shopee.vn/m/ma-giam-gia' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
+            @if (($shopeeVoucherUrl ?? '') !== '')
+                <a class="voucher-copy-btn btn btn-secondary" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" aria-label="Kiểm tra {{ $ticketTitle }} trên Shopee">Kiểm tra <x-ui-icon name="external" /></a>
+            @endif
         @endif
     </div>
 </article>

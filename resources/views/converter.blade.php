@@ -32,7 +32,7 @@
                         <label for="shopeeInput" class="sr-only">Link sản phẩm</label>
                         <div class="sp-input-action-row">
                             <div class="sp-input-shell">
-                                <input id="shopeeInput" name="input" type="text" value="{{ old('input', is_string(request()->query('product')) && preg_match('~^https://shopee\.vn/product/[0-9]{1,20}/[0-9]{1,20}$~D', request()->query('product')) ? request()->query('product') : '') }}" maxlength="2048" required
+                                <input id="shopeeInput" name="input" type="text" value="{{ old('input', $prefillProduct ?? '') }}" maxlength="2048" required
                                     spellcheck="false" autocapitalize="off" autocomplete="off" inputmode="url"
                                     @if($errors->has('input')) aria-invalid="true" aria-errormessage="errorText" @endif
                                     placeholder="Dán link sản phẩm Shopee..."
@@ -51,24 +51,22 @@
                         <div id="converterLinkPicker" class="converter-link-picker" hidden aria-live="polite"></div>
                     </div>
 
-                    @if ($isAdmin || ! $affiliateIdLocked)
+                    @if ($isAdmin)
                         <details class="converter-admin">
                             <summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary>
                             @if (! $affiliateIdLocked)
                                 <div class="form-field"><label for="affiliateId">Shopee Affiliate ID</label><input id="affiliateId" name="affiliate_id" type="text" inputmode="numeric" maxlength="32" value="{{ old('affiliate_id') }}" placeholder="Ví dụ: 17312345678" class="field-input"></div>
                             @endif
-                            @if ($isAdmin)
                             <p id="subPreviewVal" class="field-hint">(mặc định hệ thống)</p>
                             <div class="converter-sub-fields">
                                 @foreach (['User/KOL', 'Campaign', 'Source', 'Ref', 'Custom'] as $index => $label)
                                     <label class="form-field" for="sub{{ $index + 1 }}">
                                         {{ $label }}
-                                        <input id="sub{{ $index + 1 }}" name="sub_ids[{{ $index }}]" type="text" maxlength="64"
+                                        <input id="sub{{ $index + 1 }}" name="sub_ids[{{ $index }}]" type="text" maxlength="50"
                                             value="{{ old('sub_ids.'.$index) }}" placeholder="{{ $defaultSubIds[$index] ?: $label }}" class="field-input">
                                     </label>
                                 @endforeach
                             </div>
-                            @endif
                         </details>
                     @endif
 

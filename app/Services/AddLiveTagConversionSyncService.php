@@ -21,7 +21,11 @@ class AddLiveTagConversionSyncService
 
     public const LOCK_KEY = 'shopee.conversion_sync';
 
-    public const LOCK_SECONDS = 300;
+    public const LOCK_SECONDS = 3600;
+
+    public const IMPORT_RETENTION_HOURS = 24;
+
+    private const LG_RESUME_CURSOR_KEY = '_order_sync_lg_conversion_cursor';
 
     public function __construct(
         private readonly AddLiveTagClient $client,
@@ -45,7 +49,8 @@ class AddLiveTagConversionSyncService
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
      *   total_available: int,
-     *   truncated: bool
+     *   truncated: bool,
+     *   digest: ?string
      * }
      */
     public function dryRun(array $filters = [], ?AppSetting $settings = null): array
@@ -63,6 +68,7 @@ class AddLiveTagConversionSyncService
                 'fetched_pages' => 0,
                 'total_available' => 0,
                 'truncated' => false,
+                'digest' => null,
             ];
         }
 
@@ -79,6 +85,7 @@ class AddLiveTagConversionSyncService
             'fetched_pages' => $fetched['fetched_pages'],
             'total_available' => $fetched['total_available'],
             'truncated' => $fetched['truncated'],
+            'digest' => $this->rowsDigest($fetched['parsed']['rows']),
         ];
     }
 
@@ -97,10 +104,12 @@ class AddLiveTagConversionSyncService
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
      *   total_available: int,
-     *   truncated: bool
+     *   truncated: bool,
+     *   partial: bool,
+     *   digest: ?string
      * }
      */
-    public function commit(array $filters = [], ?User $admin = null, ?AppSetting $settings = null): array
+    public function commit(array $filters = [], ?User $admin = null, ?AppSetting $settings = null, ?string $expectedDigest = null): array
     {
         $settings ??= AppSetting::current();
         $resolvedProvider = $this->resolveProvider($filters, $settings);
@@ -123,8 +132,18 @@ class AddLiveTagConversionSyncService
                 'fetched_pages' => 0,
                 'total_available' => 0,
                 'truncated' => false,
+                'partial' => false,
+                'digest' => null,
             ];
         }
+
+        $heartbeat = function () use ($lock): bool {
+            if (! method_exists($lock, 'refresh')) {
+                return true;
+            }
+
+            return (bool) $lock->refresh(self::LOCK_SECONDS);
+        };
 
         $startedAt = hrtime(true);
         $tz = 'Asia/Ho_Chi_Minh';
@@ -140,8 +159,17 @@ class AddLiveTagConversionSyncService
             $filters['to'] = $to;
         }
 
+        $storedLgCursor = ($allTime && $resolvedProvider === 'lg_worker')
+            ? $this->storedLgCursor($settings)
+            : null;
+        $hasFilterNarrowing = $this->hasNarrowingFilters($filters);
+        $rangeNarrowed = $allTime && ($storedLgCursor !== null
+            ? ! $storedLgCursor['full_history']
+            : $this->isNarrowedHistoryRange($from, $to));
+        $fullHistoryForCursor = $allTime && ! $hasFilterNarrowing && ! $rangeNarrowed;
+
         try {
-            $fetched = $this->fetchAndNormalize($filters, $settings);
+            $fetched = $this->fetchAndNormalize($filters, $settings, $heartbeat);
             $durationMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
 
             if (! $fetched['ok']) {
@@ -169,10 +197,53 @@ class AddLiveTagConversionSyncService
                     'fetched_pages' => 0,
                     'total_available' => 0,
                     'truncated' => false,
+                    'partial' => false,
+                    'digest' => null,
                 ];
             }
 
+            $digest = $this->rowsDigest($fetched['parsed']['rows']);
+            if ($expectedDigest !== null && $expectedDigest !== '' && ! hash_equals($expectedDigest, $digest)) {
+                $error = 'Dữ liệu nguồn đã thay đổi so với bản xem trước. Vui lòng chạy lại xem trước trước khi ghi.';
+                $settings->recordOrderSyncTelemetry(
+                    status: 'error',
+                    source: $fetched['provider'],
+                    error: $error,
+                    errorCode: 'preview_mismatch',
+                    summary: [
+                        'from' => $from,
+                        'to' => $to,
+                        'duration_ms' => $durationMs,
+                    ],
+                    markReconciled: false,
+                );
+
+                return [
+                    'ok' => false,
+                    'empty' => false,
+                    'error' => $error,
+                    'error_code' => 'preview_mismatch',
+                    'provider' => $fetched['provider'],
+                    'batch' => null,
+                    'summary' => [],
+                    'fetched_pages' => $fetched['fetched_pages'],
+                    'total_available' => $fetched['total_available'],
+                    'truncated' => $fetched['truncated'],
+                    'partial' => true,
+                    'digest' => $digest,
+                ];
+            }
+
+            $nextCursor = $fetched['cursor'] ?? null;
+            $partial = $fetched['truncated'] || $nextCursor !== null || $hasFilterNarrowing || $rangeNarrowed;
+            $markReconciled = ! $partial;
+            $markInitialBackfill = $allTime && ! $partial;
+
             if ($fetched['parsed']['rows'] === []) {
+                if ($allTime && $resolvedProvider === 'lg_worker') {
+                    $this->storeLgCursor($nextCursor, $fullHistoryForCursor);
+                }
+
                 $settings->recordOrderSyncTelemetry(
                     status: 'empty',
                     source: $fetched['provider'],
@@ -191,10 +262,11 @@ class AddLiveTagConversionSyncService
                         'total_delta_vnd' => 0,
                         'fetched_pages' => $fetched['fetched_pages'],
                         'truncated' => $fetched['truncated'],
+                        'partial' => $partial,
                         'duration_ms' => $durationMs,
                     ],
-                    markReconciled: true,
-                    markInitialBackfill: $allTime,
+                    markReconciled: $markReconciled,
+                    markInitialBackfill: $markInitialBackfill,
                 );
 
                 return [
@@ -208,10 +280,51 @@ class AddLiveTagConversionSyncService
                     'fetched_pages' => $fetched['fetched_pages'],
                     'total_available' => $fetched['total_available'],
                     'truncated' => $fetched['truncated'],
+                    'partial' => $partial,
+                    'digest' => $digest,
                 ];
             }
 
-            $batch = $this->importService->commitParsed($fetched['parsed'], $admin);
+            if (! $heartbeat()) {
+                $error = 'Mất quyền sở hữu khóa đồng bộ đơn hàng. Tiến trình đã dừng để tránh ghi chồng dữ liệu.';
+                $settings->recordOrderSyncTelemetry(
+                    status: 'error',
+                    source: $fetched['provider'],
+                    error: $error,
+                    errorCode: 'lock_lost',
+                    summary: [
+                        'from' => $from,
+                        'to' => $to,
+                        'duration_ms' => $durationMs,
+                    ],
+                    markReconciled: false,
+                );
+
+                return [
+                    'ok' => false,
+                    'empty' => false,
+                    'error' => $error,
+                    'error_code' => 'lock_lost',
+                    'provider' => $fetched['provider'],
+                    'batch' => null,
+                    'summary' => [],
+                    'fetched_pages' => $fetched['fetched_pages'],
+                    'total_available' => $fetched['total_available'],
+                    'truncated' => $fetched['truncated'],
+                    'partial' => true,
+                    'digest' => $digest,
+                ];
+            }
+
+            $batch = $this->importService->commitParsed($fetched['parsed'], $admin, $markReconciled);
+            $allRowsFailed = (int) $batch->total_rows > 0 && (int) $batch->skipped_rows >= (int) $batch->total_rows;
+            if ($allRowsFailed) {
+                $partial = true;
+                $markReconciled = false;
+                $markInitialBackfill = false;
+            } elseif ($allTime && $resolvedProvider === 'lg_worker') {
+                $this->storeLgCursor($nextCursor, $fullHistoryForCursor);
+            }
             $durationMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
 
             $settings->recordOrderSyncTelemetry(
@@ -233,10 +346,11 @@ class AddLiveTagConversionSyncService
                     'total_delta_vnd' => $batch->total_delta_vnd,
                     'fetched_pages' => $fetched['fetched_pages'],
                     'truncated' => $fetched['truncated'],
+                    'partial' => $partial,
                     'duration_ms' => $durationMs,
                 ],
-                markReconciled: true,
-                markInitialBackfill: $allTime,
+                markReconciled: $markReconciled,
+                markInitialBackfill: $markInitialBackfill,
             );
 
             return [
@@ -250,6 +364,8 @@ class AddLiveTagConversionSyncService
                 'fetched_pages' => $fetched['fetched_pages'],
                 'total_available' => $fetched['total_available'],
                 'truncated' => $fetched['truncated'],
+                'partial' => $partial,
+                'digest' => $digest,
             ];
         } finally {
             $lock->release();
@@ -307,7 +423,7 @@ class AddLiveTagConversionSyncService
      *   truncated: bool
      * }
      */
-    private function fetchAndNormalize(array $filters, ?AppSetting $settings = null): array
+    private function fetchAndNormalize(array $filters, ?AppSetting $settings = null, ?callable $heartbeat = null): array
     {
         $settings ??= AppSetting::current();
         if (! empty($filters['all_time'])) {
@@ -319,16 +435,23 @@ class AddLiveTagConversionSyncService
         $provider = $this->resolveProvider($filters, $settings);
 
         if ($provider === 'lg_worker') {
+            if (! empty($filters['all_time']) && empty($filters['cursor'])) {
+                $stored = $this->storedLgCursor($settings);
+                if ($stored !== null) {
+                    $filters['cursor'] = $stored['cursor'];
+                }
+            }
+
             return ($this->lgConversionClient ?? app(ShopeeBrowserConversionClient::class))
-                ->fetchNormalizedConversions($filters, $settings);
+                ->fetchNormalizedConversions($filters, $settings, $heartbeat);
         }
 
         if ($provider === 'shopee_open_api') {
             return ($this->openApiClient ?? app(ShopeeOpenApiConversionClient::class))
-                ->fetchNormalizedConversions($filters, $settings);
+                ->fetchNormalizedConversions($filters, $settings, $heartbeat);
         }
 
-        return $this->fetchFromAddLiveTag($filters, $settings);
+        return $this->fetchFromAddLiveTag($filters, $settings, $heartbeat);
     }
 
     /**
@@ -348,7 +471,7 @@ class AddLiveTagConversionSyncService
      *   truncated: bool
      * }
      */
-    private function fetchFromAddLiveTag(array $filters, AppSetting $settings): array
+    private function fetchFromAddLiveTag(array $filters, AppSetting $settings, ?callable $heartbeat = null): array
     {
         if ($settings->effectiveShopeeDataApiKey() === '') {
             return $this->failedFetch(
@@ -393,6 +516,14 @@ class AddLiveTagConversionSyncService
             $chunkCount = 0;
 
             for ($page = 1; $page <= self::MAX_PAGES; $page++) {
+                if ($heartbeat !== null && ! $heartbeat()) {
+                    return $this->failedFetch(
+                        'Mất quyền sở hữu khóa đồng bộ đơn hàng. Tiến trình đã dừng để tránh ghi chồng dữ liệu.',
+                        'lock_lost',
+                        CashbackOrderEvent::SOURCE_ADDLIVETAG_API,
+                    );
+                }
+
                 $res = $this->client->fetchConversions([
                     ...$queryExtras,
                     'from' => $sliceFrom,
@@ -444,6 +575,10 @@ class AddLiveTagConversionSyncService
                         $truncated = true;
                     }
                 }
+            }
+
+            if ($chunkTotal !== null && $chunkCount < $chunkTotal) {
+                $truncated = true;
             }
 
             $totalAvailable += $chunkTotal ?? $chunkCount;
@@ -619,15 +754,20 @@ class AddLiveTagConversionSyncService
     private function splitDateSlices(string $from, string $to, int $chunkDays, string $tz): ?array
     {
         try {
-            $start = Carbon::createFromFormat('Y-m-d', $from, $tz)->startOfDay();
-            $end = Carbon::createFromFormat('Y-m-d', $to, $tz)->startOfDay();
+            $start = Carbon::createFromFormat('!Y-m-d', $from, $tz);
+            $end = Carbon::createFromFormat('!Y-m-d', $to, $tz);
         } catch (Throwable) {
             return null;
         }
 
-        if ($start->greaterThan($end)) {
+        if (! $start instanceof Carbon || ! $end instanceof Carbon
+            || $start->format('Y-m-d') !== $from || $end->format('Y-m-d') !== $to
+            || $start->greaterThan($end)) {
             return null;
         }
+
+        $start = $start->startOfDay();
+        $end = $end->startOfDay();
 
         $slices = [];
         $cursor = $start->copy();
@@ -643,6 +783,78 @@ class AddLiveTagConversionSyncService
         }
 
         return $slices;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function hasNarrowingFilters(array $filters): bool
+    {
+        $status = trim((string) ($filters['status'] ?? ''));
+
+        return ($status !== '' && $status !== 'all')
+            || trim((string) ($filters['sub_id'] ?? '')) !== ''
+            || trim((string) ($filters['order_id'] ?? '')) !== ''
+            || trim((string) ($filters['account_id'] ?? '')) !== '';
+    }
+
+    private function isNarrowedHistoryRange(string $from, string $to): bool
+    {
+        $tz = 'Asia/Ho_Chi_Minh';
+        $now = now($tz);
+
+        return $from !== $now->copy()->subDays(ShopeeBrowserConversionClient::FULL_HISTORY_DAYS)->format('Y-m-d')
+            || $to !== $now->format('Y-m-d');
+    }
+
+    /**
+     * @return array{cursor: array<string, mixed>, full_history: bool}|null
+     */
+    private function storedLgCursor(AppSetting $settings): ?array
+    {
+        $stored = $settings->extra(self::LG_RESUME_CURSOR_KEY);
+        if (! is_array($stored) || ! is_array($stored['cursor'] ?? null)) {
+            return null;
+        }
+
+        $cursor = $stored['cursor'];
+        if (! is_int($cursor['from_ts'] ?? null) || ! is_int($cursor['to_ts'] ?? null)
+            || ! is_array($cursor['windows'] ?? null) || $cursor['windows'] === []) {
+            return null;
+        }
+
+        return [
+            'cursor' => $cursor,
+            'full_history' => (bool) ($stored['full_history'] ?? false),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $cursor
+     */
+    private function storeLgCursor(?array $cursor, bool $fullHistory): void
+    {
+        $settings = AppSetting::current(fresh: true);
+        $extra = $settings->extraSettings();
+
+        if ($cursor === null) {
+            unset($extra[self::LG_RESUME_CURSOR_KEY]);
+        } else {
+            $extra[self::LG_RESUME_CURSOR_KEY] = [
+                'cursor' => $cursor,
+                'full_history' => $fullHistory,
+            ];
+        }
+
+        $settings->forceFill(['extra_settings' => $extra])->save();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     */
+    private function rowsDigest(array $rows): string
+    {
+        return hash('sha256', serialize($rows));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\AppSetting;
+use App\Services\AdminNotificationService;
 use App\Services\SeoConversionTracker;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\TransferStats;
@@ -50,6 +51,7 @@ class SendSeoConversions extends Command
             $measurement = $settings->effectiveGa4MeasurementId();
             if (! is_string($secret) || $secret === '' || ! is_string($measurement) || ! preg_match('/^G-[A-Z0-9]{4,20}$/D', $measurement)) {
                 $this->warn('GA4 Measurement Protocol chưa được cấu hình; sự kiện chỉ lưu nội bộ.');
+                $this->notifyFailure('GA4 Measurement Protocol chưa được cấu hình nên sự kiện chuyển đổi không thể gửi đi.');
 
                 return self::FAILURE;
             }
@@ -65,6 +67,7 @@ class SendSeoConversions extends Command
                 }]);
             } catch (Throwable) {
                 $this->error('GA4 DNS resolution failed; pending events retained.');
+                $this->notifyFailure('Không phân giải được DNS GA4 (hoặc lỗi cấu hình DoH); sự kiện chờ được giữ lại.');
 
                 return self::FAILURE;
             }
@@ -121,10 +124,26 @@ class SendSeoConversions extends Command
             }
             $this->info("GA4 tiếp nhận {$accepted} sự kiện; cần đối chiếu báo cáo.");
 
-            return $deliveryFailed ? self::FAILURE : self::SUCCESS;
+            if ($deliveryFailed) {
+                $this->notifyFailure("Gửi sự kiện GA4 thất bại sau {$accepted} sự kiện thành công. Kiểm tra kết nối và nhật ký.");
+
+                return self::FAILURE;
+            }
+
+            return self::SUCCESS;
         } finally {
             $lock->release();
         }
+    }
+
+    private function notifyFailure(string $detail): void
+    {
+        app(AdminNotificationService::class)->send(
+            'Gửi sự kiện GA4 thất bại',
+            $detail,
+            'warning',
+            deduplicationKey: 'scheduled-failed:seo:send-conversions',
+        );
     }
 
     private function validateProtocol(): int

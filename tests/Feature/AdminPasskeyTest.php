@@ -21,10 +21,10 @@ class AdminPasskeyTest extends TestCase
 
         $admin = User::factory()->create(['is_admin' => true]);
         $admin->passkeys()->create(['name' => 'Key', 'credential_id' => Base64UrlSafe::encodeUnpadded('fixture-key-one'), 'credential' => []]);
-        $this->withSession(['admin.passkey_account' => ['id' => $admin->id, 'version' => 0, 'expires' => now()->addMinute()->timestamp]])
+        $this->withSession(['admin.passkey_login_expires' => now()->addMinute()->timestamp])
             ->postJson(route('filament.admin.passkeys.login-options'))
             ->assertOk()->assertJsonPath('options.userVerification', 'required')
-            ->assertJsonCount(1, 'options.allowCredentials');
+            ->assertJsonCount(0, 'options.allowCredentials');
         $this->assertGuest('admin');
 
         $this->actingAs(User::factory()->create(['is_admin' => true]), 'web')

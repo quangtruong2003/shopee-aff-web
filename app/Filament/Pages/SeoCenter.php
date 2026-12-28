@@ -9,6 +9,7 @@ use App\Models\Article;
 use App\Models\ProductSeoSnapshot;
 use App\Models\SeoMetadata;
 use App\Models\SeoRedirect;
+use App\Services\AdminAuditLogService;
 use App\Services\GoogleSeoReporting;
 use App\Services\OpenRouterSeo;
 use App\Services\SeoGrowthPlanner;
@@ -168,6 +169,8 @@ class SeoCenter extends Page
                     $model = (string) ($data['model'] ?? '');
                     $key = trim((string) ($data['api_key'] ?? ''));
                     $storedKey = self::readOpenRouterKey($settings);
+                    $oldModel = $settings->seo_openrouter_model;
+                    $hadStoredKey = $storedKey !== '';
 
                     if (! $client->validModel($model) || ! array_key_exists($model, $client->models())) {
                         throw ValidationException::withMessages(['data.model' => 'Model không có trong danh sách hiện tại.']);
@@ -197,6 +200,18 @@ class SeoCenter extends Page
                     if ($keyChanged) {
                         Log::notice('admin.secret.saved', ['admin_id' => auth()->id(), 'fields' => ['seo_openrouter_key']]);
                     }
+
+                    app(AdminAuditLogService::class)->record(
+                        action: 'integration.openrouter_updated',
+                        subject: $settings,
+                        oldValues: ['model' => $oldModel, 'configured' => $hadStoredKey],
+                        newValues: [
+                            'model' => $model,
+                            'configured' => $key !== '' || $hadStoredKey,
+                            'replaced' => $keyChanged,
+                        ],
+                        reason: 'Cập nhật cấu hình OpenRouter',
+                    );
 
                     Notification::make()->title('Đã lưu cấu hình OpenRouter')->success()->send();
                 }),
@@ -259,8 +274,18 @@ class SeoCenter extends Page
                 ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
                 ->action(function (): void {
                     abort_unless(static::canAccess(), 403);
-                    AppSetting::current(fresh: true)->update(['seo_openrouter_key' => null, 'seo_openrouter_model' => null]);
+                    $settings = AppSetting::current(fresh: true);
+                    $oldModel = $settings->seo_openrouter_model;
+                    $hadStoredKey = self::readOpenRouterKey($settings) !== '';
+                    $settings->update(['seo_openrouter_key' => null, 'seo_openrouter_model' => null]);
                     Log::notice('admin.secret.cleared', ['field' => 'seo_openrouter_key', 'admin_id' => auth()->id()]);
+                    app(AdminAuditLogService::class)->record(
+                        action: 'integration.openrouter_cleared',
+                        subject: $settings,
+                        oldValues: ['model' => $oldModel, 'configured' => $hadStoredKey],
+                        newValues: null,
+                        reason: 'Gỡ cấu hình OpenRouter',
+                    );
                     Notification::make()->title('Đã gỡ cấu hình OpenRouter')->success()->send();
                 }),
         ];

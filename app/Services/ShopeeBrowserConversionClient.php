@@ -45,10 +45,11 @@ class ShopeeBrowserConversionClient
      *   summary: array<string, mixed>,
      *   fetched_pages: int,
      *   total_available: int,
-     *   truncated: bool
+     *   truncated: bool,
+     *   cursor: ?array{from_ts: int, to_ts: int, windows: list<array{start: int, end: int, page: int}>}
      * }
      */
-    public function fetchNormalizedConversions(array $filters = [], ?AppSetting $settings = null): array
+    public function fetchNormalizedConversions(array $filters = [], ?AppSetting $settings = null, ?callable $heartbeat = null): array
     {
         $settings ??= AppSetting::current();
 
@@ -83,15 +84,25 @@ class ShopeeBrowserConversionClient
         }
 
         try {
-            $startDate = Carbon::createFromFormat('Y-m-d', $from, $tz)->startOfDay();
-            $endDate = Carbon::createFromFormat('Y-m-d', $to, $tz)->endOfDay();
+            $startDate = Carbon::createFromFormat('!Y-m-d', $from, $tz);
+            $endDate = Carbon::createFromFormat('!Y-m-d', $to, $tz);
         } catch (Throwable) {
             return $this->failed('Khoảng ngày đồng bộ không hợp lệ (cần định dạng YYYY-MM-DD).', 'invalid_range');
         }
 
+        if (! $startDate instanceof Carbon || ! $endDate instanceof Carbon
+            || $startDate->format('Y-m-d') !== $from || $endDate->format('Y-m-d') !== $to) {
+            return $this->failed('Khoảng ngày đồng bộ không hợp lệ (ngày không tồn tại).', 'invalid_range');
+        }
+
+        $startDate = $startDate->startOfDay();
+        $endDate = $endDate->endOfDay();
+
         if ($startDate->greaterThan($endDate)) {
             return $this->failed('Ngày bắt đầu không được lớn hơn ngày kết thúc.', 'invalid_range');
         }
+
+        $cursor = $this->normalizeCursor($filters['cursor'] ?? null);
 
         $payload = [
             'affiliate_id' => $affiliateId,
@@ -101,6 +112,16 @@ class ShopeeBrowserConversionClient
             'page_size' => self::DEFAULT_PAGE_SIZE,
             'max_pages' => self::DEFAULT_MAX_PAGES,
         ];
+
+        if ($cursor !== null) {
+            $payload['from_ts'] = $cursor['from_ts'];
+            $payload['to_ts'] = $cursor['to_ts'];
+            $payload['cursor'] = $cursor;
+        }
+
+        if ($heartbeat !== null && ! $heartbeat()) {
+            return $this->failed('Mất quyền sở hữu khóa đồng bộ đơn hàng. Tiến trình đã dừng để tránh ghi chồng dữ liệu.', 'lock_lost');
+        }
 
         try {
             $response = Http::acceptJson()
@@ -318,7 +339,43 @@ class ShopeeBrowserConversionClient
             'fetched_pages' => (int) ($json['fetched_pages'] ?? 0),
             'total_available' => (int) ($json['total_available'] ?? count($rows)),
             'truncated' => (bool) ($json['truncated'] ?? false),
+            'cursor' => $this->normalizeCursor($json['cursor'] ?? null),
         ];
+    }
+
+    /**
+     * @return array{from_ts: int, to_ts: int, windows: list<array{start: int, end: int, page: int}>}|null
+     */
+    private function normalizeCursor(mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $fromTs = $raw['from_ts'] ?? null;
+        $toTs = $raw['to_ts'] ?? null;
+        $windows = $raw['windows'] ?? null;
+        if (! is_int($fromTs) || ! is_int($toTs) || $fromTs <= 0 || $toTs < $fromTs
+            || ! is_array($windows) || $windows === [] || count($windows) > 500) {
+            return null;
+        }
+
+        $clean = [];
+        foreach ($windows as $window) {
+            if (! is_array($window)) {
+                return null;
+            }
+            $start = $window['start'] ?? null;
+            $end = $window['end'] ?? null;
+            $page = $window['page'] ?? null;
+            if (! is_int($start) || ! is_int($end) || ! is_int($page)
+                || $page < 1 || $start < $fromTs || $end > $toTs || $start > $end) {
+                return null;
+            }
+            $clean[] = ['start' => $start, 'end' => $end, 'page' => $page];
+        }
+
+        return ['from_ts' => $fromTs, 'to_ts' => $toTs, 'windows' => $clean];
     }
 
     private function resolveAffiliateId(): string
@@ -402,7 +459,8 @@ class ShopeeBrowserConversionClient
      *   summary: array<never>,
      *   fetched_pages: int,
      *   total_available: int,
-     *   truncated: false
+     *   truncated: false,
+     *   cursor: null
      * }
      */
     private function failed(string $error, string $errorCode): array
@@ -417,6 +475,7 @@ class ShopeeBrowserConversionClient
             'fetched_pages' => 0,
             'total_available' => 0,
             'truncated' => false,
+            'cursor' => null,
         ];
     }
 }

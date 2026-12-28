@@ -21,10 +21,24 @@
         <p class="page-description">Quản lý lựa chọn thống kê, điều khoản và yêu cầu về dữ liệu cá nhân của bạn.</p>
     </header>
 
+    @if(isset($privacyNotifications) && $privacyNotifications->isNotEmpty())
+        <section class="legal-panel space-y-3" aria-label="Thông báo yêu cầu dữ liệu cá nhân">
+            <h2 class="section-title">Thông báo mới</h2>
+            @foreach($privacyNotifications as $notification)
+                @php($notice = is_array($notification->data) ? $notification->data : [])
+                <p>
+                    <a class="text-link" href="{{ route('privacy.requests.show', (string) ($notice['reference'] ?? '')) }}">
+                        Yêu cầu dữ liệu cá nhân đã được cập nhật: {{ $notice['status_label'] ?? '' }}
+                    </a>
+                </p>
+            @endforeach
+        </section>
+    @endif
+
     <section class="legal-panel space-y-4">
         <h2 class="section-title">Lựa chọn quyền riêng tư</h2>
         <div class="privacy-setting"><div><strong>Cookie thiết yếu</strong><p>Duy trì phiên đăng nhập, bảo mật và vận hành.</p></div><span>Luôn bật</span></div>
-        <div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span>{{ config('internal-analytics.enabled') ? 'Đang bật' : 'Đã tắt' }}</span></div>
+        <div class="privacy-setting"><div><strong>Thống kê nội bộ</strong><p>Số liệu tổng hợp, không tạo hồ sơ truy cập cá nhân.</p></div><span>{{ $setting->isInternalAnalyticsEnabled() ? 'Đang bật' : 'Đã tắt' }}</span></div>
         <div class="space-y-2">
             <h3 class="font-semibold">Google Analytics tùy chọn</h3>
             @if(auth()->user()?->is_admin)

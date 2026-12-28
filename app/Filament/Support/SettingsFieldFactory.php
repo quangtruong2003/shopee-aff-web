@@ -13,8 +13,6 @@ class SettingsFieldFactory
         return TextInput::make($name)
             ->label($label)
             ->password()
-            ->revealable()
-            ->copyable()
             ->trim()
             ->autocomplete('off')
             ->extraInputAttributes(['spellcheck' => 'false', 'autocapitalize' => 'off']);

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FlashCampaigns\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Models\AppSetting;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\TextInput;
@@ -104,6 +105,7 @@ class FlashCampaignForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(10_000_000)
                             ->default(50000)
                             ->suffix('đ')
                             ->required(),
@@ -113,6 +115,7 @@ class FlashCampaignForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(1_000_000_000)
                             ->default(0)
                             ->suffix('đ')
                             ->required(),
@@ -122,6 +125,7 @@ class FlashCampaignForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
+                            ->maxValue(10_000_000)
                             ->helperText('Để trống nếu không giới hạn số suất.'),
 
                         TextInput::make('budget_cap_vnd')
@@ -129,6 +133,7 @@ class FlashCampaignForm
                             ->numeric()
                             ->integer()
                             ->minValue(0)
+                            ->maxValue(2_000_000_000)
                             ->suffix('đ')
                             ->helperText('Để trống nếu dùng ngân sách KM chung.'),
 
@@ -146,6 +151,8 @@ class FlashCampaignForm
                             ->required()
                             ->after('starts_at'),
                     ]),
+
+                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

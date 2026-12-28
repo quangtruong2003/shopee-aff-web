@@ -16,6 +16,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class VipService
@@ -73,6 +74,18 @@ class VipService
     {
         Cache::forget(self::CACHE_PLANS_KEY);
         Cache::forget('growth.vip_plans.v1');
+    }
+
+    /**
+     * Total VIP boost already consumed by a user in a calendar month across all subscriptions.
+     * Ensures upgrading/renewing mid-month cannot reset the monthly cap.
+     */
+    public function monthlyBoostUsedVnd(int $userId, string $monthKey): int
+    {
+        return (int) VipSubscription::query()
+            ->where('user_id', $userId)
+            ->where('boost_month_key', $monthKey)
+            ->sum('boost_used_this_month_vnd');
     }
 
     /**
@@ -253,6 +266,8 @@ class VipService
                 'admin_note' => null,
             ]);
 
+            $this->storeDurationDaysSnapshot($subscription, max(1, (int) $lockedPlan->duration_days));
+
             if ($quote['paid_amount_vnd'] > 0) {
                 $this->walletService->spendAvailableCredit(
                     user: $lockedUser,
@@ -386,6 +401,8 @@ class VipService
                 throw new DomainException('Không thể tạo mã chuyển khoản VIP duy nhất. Vui lòng thử lại.');
             }
 
+            $this->storeDurationDaysSnapshot($subscription, max(1, (int) $lockedPlan->duration_days));
+
             if ($this->buildVietQrUrl($subscription, $settings) === null) {
                 throw new DomainException('Không thể tạo mã VietQR thanh toán VIP. Vui lòng kiểm tra cấu hình ngân hàng nhận tiền.');
             }
@@ -477,14 +494,19 @@ class VipService
             /** @var VipSubscription $locked */
             $locked = VipSubscription::query()->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== VipSubscription::STATUS_PENDING_PAYMENT) {
+            $isExpiredUnactivatedVietQr = $locked->status === VipSubscription::STATUS_EXPIRED
+                && $locked->payment_method === VipSubscription::METHOD_VIETQR
+                && $locked->starts_at === null
+                && $locked->ends_at === null;
+
+            if ($locked->status !== VipSubscription::STATUS_PENDING_PAYMENT && ! $isExpiredUnactivatedVietQr) {
                 throw new DomainException('Đơn nâng cấp VIP này đã được xử lý trước đó.');
             }
 
             User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
 
             $plan = VipPlan::query()->find($locked->vip_plan_id);
-            $durationDays = max(1, (int) ($plan?->duration_days ?? 30));
+            $durationDays = $this->resolveDurationDaysSnapshot($locked, $plan);
             $boostPercent = max(0, (int) $locked->cashback_boost_percent_snapshot);
 
             [$startsAt, $endsAt] = $this->resolveActivationWindow(
@@ -512,6 +534,10 @@ class VipService
             $locked->admin_note = $cleanNote;
             $locked->save();
 
+            if ($isExpiredUnactivatedVietQr) {
+                $this->reapplyReleasedVipPromoCodeLocked($locked);
+            }
+
             if (class_exists(ReferralService::class)) {
                 app(ReferralService::class)->recordCashVipCommission($locked);
             }
@@ -530,6 +556,8 @@ class VipService
                     'transfer_code' => $locked->transfer_code,
                     'starts_at' => $locked->starts_at?->toIso8601String(),
                     'ends_at' => $locked->ends_at?->toIso8601String(),
+                    'recovered_expired_order' => $isExpiredUnactivatedVietQr,
+                    'duration_days' => $durationDays,
                 ],
                 reason: $cleanNote,
             );
@@ -664,6 +692,23 @@ class VipService
                 return $existing->fresh(['plan']) ?? $existing;
             }
 
+            $activeVip = VipSubscription::query()
+                ->where('user_id', $lockedUser->id)
+                ->where('status', VipSubscription::STATUS_ACTIVE)
+                ->where(static function ($query): void {
+                    $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+                })
+                ->whereNotNull('ends_at')
+                ->where('ends_at', '>', now())
+                ->orderByDesc('cashback_boost_percent_snapshot')
+                ->orderByDesc('ends_at')
+                ->lockForUpdate()
+                ->first();
+
+            $activeVipPlan = $activeVip !== null
+                ? VipPlan::query()->find($activeVip->vip_plan_id)
+                : null;
+
             $activeLowestPlan = VipPlan::query()
                 ->where('is_active', true)
                 ->orderBy('price_vnd')
@@ -671,7 +716,11 @@ class VipService
                 ->orderBy('id')
                 ->first();
 
-            if ($activeLowestPlan !== null) {
+            if ($activeVip !== null && $activeVipPlan !== null) {
+                $plan = $activeVipPlan;
+                $boostPercent = max(0, (int) $activeVip->cashback_boost_percent_snapshot);
+                $monthlyCapVnd = max(0, (int) $activeVip->monthly_boost_cap_vnd_snapshot);
+            } elseif ($activeLowestPlan !== null) {
                 $plan = $activeLowestPlan;
                 $boostPercent = max(0, (int) $activeLowestPlan->cashback_boost_percent);
                 $monthlyCapVnd = max(0, (int) $activeLowestPlan->monthly_boost_cap_vnd);
@@ -733,6 +782,8 @@ class VipService
                 'approved_at' => now(),
                 'admin_note' => mb_substr($note, 0, 500),
             ]);
+
+            $this->storeDurationDaysSnapshot($subscription, $days);
 
             if ($admin !== null) {
                 $this->auditLogService->record(
@@ -927,6 +978,17 @@ class VipService
                 }
             }
 
+            if ((int) $promo->min_commission_vnd > 0) {
+                $unlockedNetCommissionVnd = (int) CashbackOrder::query()
+                    ->where('user_id', $user->id)
+                    ->where('payout_status', CashbackOrder::PAYOUT_UNLOCKED)
+                    ->where('has_clawback', false)
+                    ->sum('net_commission_vnd');
+                if ($unlockedNetCommissionVnd < (int) $promo->min_commission_vnd) {
+                    throw new DomainException('Bạn chưa đạt mức hoa hồng ròng tối thiểu để sử dụng mã khuyến mãi này.');
+                }
+            }
+
             $remainingBudget = $promo->remainingBudgetVnd();
             if ($remainingBudget !== null && $remainingBudget <= 0) {
                 throw new DomainException('Mã khuyến mãi đã hết ngân sách ưu đãi.');
@@ -1082,6 +1144,91 @@ class VipService
             $promo->budget_spent_vnd = max(0, (int) $promo->budget_spent_vnd - (int) $redemption->reward_amount_vnd);
             $promo->save();
         }
+    }
+
+    private function storeDurationDaysSnapshot(VipSubscription $subscription, int $durationDays): void
+    {
+        if (! Schema::hasColumn('vip_subscriptions', 'duration_days_snapshot')) {
+            return;
+        }
+
+        $subscription->forceFill(['duration_days_snapshot' => max(1, $durationDays)])->save();
+    }
+
+    private function resolveDurationDaysSnapshot(VipSubscription $subscription, ?VipPlan $plan): int
+    {
+        if (Schema::hasColumn('vip_subscriptions', 'duration_days_snapshot')) {
+            $snapshot = $subscription->getAttributes()['duration_days_snapshot'] ?? null;
+            if (is_numeric($snapshot) && (int) $snapshot > 0) {
+                return (int) $snapshot;
+            }
+        }
+
+        return max(1, (int) ($plan?->duration_days ?? 30));
+    }
+
+    private function reapplyReleasedVipPromoCodeLocked(VipSubscription $subscription): void
+    {
+        if ($subscription->promo_code_id === null) {
+            return;
+        }
+
+        $redemption = PromoRedemption::query()
+            ->where('reference_type', $subscription->getMorphClass())
+            ->where('reference_id', $subscription->id)
+            ->where('status', PromoRedemption::STATUS_REVERSED)
+            ->lockForUpdate()
+            ->first();
+
+        if ($redemption === null) {
+            return;
+        }
+
+        $promo = PromoCode::query()->whereKey($subscription->promo_code_id)->lockForUpdate()->first();
+        if ($promo === null) {
+            return;
+        }
+
+        // Revalidate the promo under lock: while the VietQR order was expired, the code may
+        // have been disabled, expired, exhausted, or consumed by other users.
+        if (! $promo->isLiveNow()) {
+            throw new DomainException("Mã khuyến mãi {$promo->code} đã hết hiệu lực nên không thể áp dụng lại. Vui lòng xử lý đơn thủ công.");
+        }
+
+        if ($promo->reward_type !== PromoCode::REWARD_VIP_DISCOUNT_PERCENT) {
+            throw new DomainException("Mã khuyến mãi {$promo->code} không còn áp dụng cho gói VIP.");
+        }
+
+        if ($promo->max_total_uses !== null && (int) $promo->used_count >= (int) $promo->max_total_uses) {
+            throw new DomainException("Mã khuyến mãi {$promo->code} đã hết lượt sử dụng nên không thể áp dụng lại.");
+        }
+
+        $userUsedCount = PromoRedemption::query()
+            ->where('promo_code_id', $promo->id)
+            ->where('user_id', $subscription->user_id)
+            ->where('status', '!=', PromoRedemption::STATUS_REVERSED)
+            ->count();
+
+        if ($userUsedCount >= max(1, (int) $promo->max_uses_per_user)) {
+            throw new DomainException("Tài khoản đã đạt giới hạn lượt sử dụng mã {$promo->code} nên không thể áp dụng lại.");
+        }
+
+        $rewardVnd = max(0, (int) $redemption->reward_amount_vnd);
+        $remainingBudget = $promo->remainingBudgetVnd();
+        if ($remainingBudget !== null && $rewardVnd > $remainingBudget) {
+            throw new DomainException("Mã khuyến mãi {$promo->code} không còn đủ ngân sách ưu đãi để áp dụng lại.");
+        }
+
+        if ($promo->budget_cap_vnd !== null && ((int) $promo->budget_spent_vnd + $rewardVnd) > (int) $promo->budget_cap_vnd) {
+            throw new DomainException("Mã khuyến mãi {$promo->code} không còn đủ ngân sách ưu đãi để áp dụng lại.");
+        }
+
+        $redemption->status = PromoRedemption::STATUS_APPLIED;
+        $redemption->save();
+
+        $promo->used_count = (int) $promo->used_count + 1;
+        $promo->budget_spent_vnd = (int) $promo->budget_spent_vnd + $rewardVnd;
+        $promo->save();
     }
 
     private function normalizeIdempotencyKey(string $idempotencyKey): string

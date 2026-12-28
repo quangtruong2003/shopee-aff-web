@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AdminNotificationService;
 use App\Services\SeoManager;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -50,12 +51,24 @@ class SubmitSeoIndexNow extends Command
             ]);
         } catch (ConnectionException) {
             $this->warn('IndexNow chưa phản hồi. Giữ nguyên trạng thái để thử lại trong lịch tiếp theo.');
+            app(AdminNotificationService::class)->send(
+                'Gửi IndexNow thất bại',
+                'Không kết nối được api.indexnow.org. Trạng thái URL được giữ nguyên để thử lại.',
+                'warning',
+                deduplicationKey: 'scheduled-failed:seo:indexnow',
+            );
 
             return self::FAILURE;
         }
 
         if (! in_array($response->status(), [200, 202], true)) {
             $this->warn('IndexNow HTTP '.$response->status().'. Chưa ghi nhận gửi thành công.');
+            app(AdminNotificationService::class)->send(
+                'Gửi IndexNow thất bại',
+                'api.indexnow.org trả về HTTP '.$response->status().'. Chưa ghi nhận gửi thành công.',
+                'warning',
+                deduplicationKey: 'scheduled-failed:seo:indexnow',
+            );
 
             return self::FAILURE;
         }

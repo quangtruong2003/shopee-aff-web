@@ -292,7 +292,7 @@
             @elseif ($effectiveKind === 'shopee')
                 <div class="sp-campaign-grid">
                     @foreach ($feed['items'] as $offer)
-                        @php($targetUrl = $offer['open_url'] ?? $offer['link'])
+                        @php($targetUrl = $offer['open_url'] ?? null)
                         @php($campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi Shopee'))
                         <article class="sp-ticket" data-deal-key="campaign:{{ sha1(($offer['link'] ?? '').'|'.($offer['name'] ?? '')) }}">
                             <div class="sp-ticket-stub">
@@ -336,7 +336,7 @@
                                         @endif
                                     </span>
 
-                                    @if ($targetUrl)
+                                    @if (is_string($targetUrl) && str_starts_with($targetUrl, 'https://'))
                                         <div class="sp-ticket-actions">
                                             <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-ticket-open">
                                                 Mở Shopee <x-ui-icon name="external" />
@@ -359,7 +359,7 @@
             @elseif ($effectiveKind === 'shop')
                 <div class="sp-shop-grid">
                     @foreach ($feed['items'] as $shop)
-                        @php($shopOpenUrl = $shop['open_url'] ?? $shop['link'])
+                        @php($shopOpenUrl = $shop['open_url'] ?? null)
                         <article class="sp-shop-card" data-deal-key="shop:{{ $shop['shop_id'] ?: sha1($shop['name'] ?? '') }}">
                             @if($shop['shop_id'])<a class="sp-shop-top" href="{{ route('deals.index', ['tab'=>'shops','shop_id'=>$shop['shop_id']]) }}" data-ajax-link rel="nofollow">@else<div class="sp-shop-top">@endif
                                 <div class="sp-shop-avatar">
@@ -395,7 +395,7 @@
                                         Xem sản phẩm shop <x-ui-icon name="arrow" />
                                     </a>
                                 @endif
-                                @if ($shopOpenUrl)
+                                @if (is_string($shopOpenUrl) && str_starts_with($shopOpenUrl, 'https://'))
                                     <a href="{{ $shopOpenUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-open-btn sp-open-btn--standalone">
                                         Mở Shopee <x-ui-icon name="external" />
                                     </a>

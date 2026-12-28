@@ -41,7 +41,7 @@ class ProfileController extends Controller
             'telegramLinkExpiresAt' => $telegramLinkExpiresAt,
         ];
 
-        return response()->view($request->ajax() || $request->boolean('partial') ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
+        return response()->view($request->ajax() ? 'profile._workspace' : 'profile.edit', $data)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, follow');
     }
 
     public function reauth(Request $request, ProfileSecurity $security, AccountVerificationCode $codes): JsonResponse|RedirectResponse
@@ -64,6 +64,11 @@ class ProfileController extends Controller
             throw ValidationException::withMessages(['reauth' => 'Hãy liên kết Google hoặc Telegram trước khi thay đổi thông tin nhạy cảm.']);
         }
         $provider = $data['provider'] ?? '';
+        if (! empty($data['current_password'])) {
+            $security->verifyPassword($request, $data['scope'], $data['current_password']);
+
+            return $this->result($request, 'Đã xác minh danh tính.', $this->sectionFor($data['scope']));
+        }
         if ($data['scope'] === 'bank') {
             if (! empty($data['otp'])) {
                 $codes->consume($user, 'bank', $data['otp'], $request->session()->getId());
@@ -80,11 +85,6 @@ class ProfileController extends Controller
             if ($provider !== 'google' || ! in_array('google', $security->verificationMethods($user), true)) {
                 throw ValidationException::withMessages(['reauth' => 'Hãy chọn một phương thức xác minh đang khả dụng.']);
             }
-        }
-        if (! empty($data['current_password']) && $data['scope'] !== 'bank') {
-            $security->verifyPassword($request, $data['scope'], $data['current_password']);
-
-            return $this->result($request, 'Đã xác minh danh tính.', $this->sectionFor($data['scope']));
         }
         if (($provider === 'google' && $user->google_id && AppSetting::current()->isGoogleConfigured()) || ($provider === 'telegram' && $user->telegram_id && AppSetting::current()->effectiveTelegramBotUsername())) {
             $request->session()->put('profile.challenge', ['user' => $user->id, 'scope' => $data['scope'], 'provider' => $provider, 'created' => now()->timestamp, 'expires' => now()->addMinutes(5)->timestamp, 'identity' => $security->fingerprint($user), 'popup' => $data['scope'] === 'bank' && $request->boolean('popup')]);

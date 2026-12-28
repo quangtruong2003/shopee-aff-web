@@ -128,7 +128,11 @@ class OrderHistoryService
     {
         $matching = $this->base($user)->select('order_id');
         if ($filters['status'] !== 'all') {
-            $matching->where('payout_status', $filters['status']);
+            // The account popover "pending balance" link uses status=pending; include ready orders because
+            // both buckets are already reserved in pending_balance until wallet unlock.
+            $matching->whereIn('payout_status', $filters['status'] === CashbackOrder::PAYOUT_PENDING
+                ? [CashbackOrder::PAYOUT_PENDING, CashbackOrder::PAYOUT_READY]
+                : [$filters['status']]);
         }
         if ($filters['q'] !== '') {
             $needle = Str::lower(Str::ascii($filters['q']));
@@ -180,6 +184,10 @@ class OrderHistoryService
     public function counts(User $user): array
     {
         $counts = $this->base($user)->select('payout_status')->selectRaw('COUNT(DISTINCT order_id) AS aggregate')->groupBy('payout_status')->pluck('aggregate', 'payout_status')->map(fn ($value) => (int) $value)->all();
+        $counts['pending'] = (int) $this->base($user)
+            ->whereIn('payout_status', [CashbackOrder::PAYOUT_PENDING, CashbackOrder::PAYOUT_READY])
+            ->distinct()
+            ->count('order_id');
         $counts['all'] = $this->base($user)->distinct()->count('order_id');
 
         return $counts;
@@ -303,6 +311,10 @@ class OrderHistoryService
     public function csvCell(?string $value): string
     {
         $value = (string) $value;
+
+        if (preg_match('/^-?\d+(?:\.\d+)?$/D', $value) === 1) {
+            return $value;
+        }
 
         return preg_match('/^[\s\x00-\x1f\x{FEFF}]*[=+@＝＋－＠-]|^[\t\r\n]/u', $value) ? "'".$value : $value;
     }

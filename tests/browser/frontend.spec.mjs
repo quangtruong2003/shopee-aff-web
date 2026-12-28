@@ -19,6 +19,18 @@ async function signIn(page, project) {
     ]);
 }
 
+const bankEditButtonName = /^(Thêm tài khoản ngân hàng|Thay đổi tài khoản)$/;
+
+async function authorizeBankSection(page, workspace, password = 'browser-fixture-123') {
+    const edit = workspace.getByRole('button', { name: bankEditButtonName });
+    if (await edit.count() && await edit.first().isVisible()) return;
+    const field = workspace.locator('input[name="current_password"]').first();
+    await expect(field).toBeVisible();
+    await field.fill(password);
+    await field.locator('xpath=ancestor::form').getByRole('button', { name: /Xác minh/ }).click();
+    await expect(edit).toBeVisible();
+}
+
 function navigation(page) {
     return page.locator(page.viewportSize().width >= 1280 ? '.desktop-nav' : '#site-menu .site-menu-nav');
 }
@@ -351,6 +363,7 @@ test('authenticated header keeps balance beside avatar and opens a responsive ac
         await expect(dialog).toBeVisible();
         await expect(account).toHaveAttribute('aria-expanded', 'true');
         await expect(dialog.locator('[data-account-balance]')).toHaveText('90.000đ');
+        await expect(dialog.getByRole('link', { name: /Tiền hoàn đang chờ/ })).toHaveAttribute('href', /\/wallet\?bucket=pending$/);
         await expect(dialog.getByRole('link', { name: 'Tài khoản liên kết' })).toBeVisible();
         await expect(dialog.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
         await expect(dialog.getByRole('link', { name: 'Trang quản trị' })).toHaveCount(0);
@@ -394,6 +407,26 @@ test('authenticated header keeps balance beside avatar and opens a responsive ac
     await dialog.getByRole('button', { name: 'Đăng xuất' }).click();
     await logoutDialog.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(account).toHaveCount(0);
+});
+
+test('internal analytics sends the page token header with page views', async ({ page }) => {
+    await page.setExtraHTTPHeaders({ 'User-Agent': 'Mozilla/5.0 Analytics browser fixture' });
+    const events = [];
+    await page.route('**/analytics/internal', async route => {
+        events.push({ headers: route.request().headers(), body: route.request().postDataJSON() });
+        await route.fulfill({ status: 204 });
+    });
+    await page.route(url => new URL(url).pathname === '/', async route => {
+        const response = await route.fetch();
+        const html = (await response.text())
+            .replace(/<meta[^>]*name="internal-analytics-token"[^>]*>\s*/g, '')
+            .replace('</head>', '<meta name="internal-analytics-token" content="fixture-hmac-token"></head>');
+        await route.fulfill({ response, body: html });
+    });
+    await page.goto('/');
+    await expect.poll(() => events.length).toBeGreaterThan(0);
+    expect(events[0].body).toEqual({ metric: 'page_view', dimension: 'converter' });
+    expect(events[0].headers['x-internal-analytics-token']).toBe('fixture-hmac-token');
 });
 
 test('switches pages and shows destination skeleton immediately while the server is pending', async ({ page }, testInfo) => {
@@ -1015,6 +1048,151 @@ test('order history groups items, supports detail, filters, export and responsiv
     expect((await download).suggestedFilename()).toBe('don-hang-hoan-tien.csv');
 });
 
+test('OTP expiry allows resend while confirmation is alive and maps 419 to Vietnamese', async ({ page }, testInfo) => {
+    await signIn(page, 'google-' + testInfo.project.name);
+    await page.goto('/wallet/withdraw');
+    const withdrawal = page.locator('[data-withdrawal]');
+    let otpCalls = 0;
+    await page.route('**/wallet/withdraw/preview', route => route.fulfill({
+        json: {
+            token: 'preview-token',
+            key: 'preview-key',
+            expires: Math.floor(Date.now() / 1000) + 300,
+            expires_in: 300,
+            amount: 70000,
+            fee: 0,
+            net: 70000,
+            balance_after: 20000,
+            bank: 'VCB',
+            number: '•••• 1234',
+            name: 'NGUYEN VAN AN',
+            methods: ['telegram'],
+        },
+    }));
+    await page.route('**/wallet/withdraw/otp', route => {
+        otpCalls += 1;
+        const now = Math.floor(Date.now() / 1000);
+        if (otpCalls === 1) {
+            return route.fulfill({
+                json: {
+                    sent: true,
+                    channel: 'telegram',
+                    masked_destination: '@•••01',
+                    resend_after: 0,
+                    expires_at: now + 4,
+                    expires_in: 4,
+                    server_time: now,
+                },
+            });
+        }
+        if (otpCalls === 2) {
+            return route.fulfill({
+                json: {
+                    sent: true,
+                    channel: 'telegram',
+                    masked_destination: '@•••01',
+                    resend_after: 0,
+                    expires_at: now + 120,
+                    expires_in: 120,
+                    server_time: now,
+                },
+            });
+        }
+        return route.fulfill({
+            status: 419,
+            contentType: 'application/json',
+            body: JSON.stringify({ message: 'CSRF token mismatch.' }),
+        });
+    });
+    await withdrawal.getByRole('textbox', { name: 'Số tiền rút' }).fill('70000');
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await withdrawal.getByRole('radio', { name: 'Telegram' }).check();
+    const sendCode = withdrawal.getByRole('button', { name: 'Gửi mã', exact: true });
+    const firstOtp = page.waitForResponse(response => response.url().endsWith('/wallet/withdraw/otp'));
+    await sendCode.click();
+    await firstOtp;
+    await withdrawal.getByRole('textbox', { name: 'Mã xác minh' }).fill('123456');
+    await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeEnabled();
+    const countdown = withdrawal.locator('[data-withdraw-countdown]');
+    await expect(countdown).toContainText('Mã xác thực đã hết hạn', { timeout: 8000 });
+    await expect(withdrawal.locator('#withdrawOtp')).toBeDisabled();
+    await expect(sendCode).toBeEnabled();
+    await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeDisabled();
+    await expect(withdrawal.getByRole('button', { name: 'Chỉnh sửa' })).toBeEnabled();
+    const secondOtp = page.waitForResponse(response => response.url().endsWith('/wallet/withdraw/otp'));
+    await sendCode.click();
+    await secondOtp;
+    await expect(withdrawal.locator('#withdrawOtp')).toBeEnabled();
+    await withdrawal.getByRole('textbox', { name: 'Mã xác minh' }).fill('123456');
+    await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeEnabled();
+    await expect(countdown).not.toContainText('hết hạn');
+    await withdrawal.getByRole('button', { name: 'Chỉnh sửa' }).click();
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    await expect(withdrawal.getByRole('heading', { name: 'Xác minh lệnh rút' })).toBeVisible();
+    await sendCode.click();
+    const error = withdrawal.locator('[data-confirm-error]');
+    await expect(error).toContainText('Phiên đăng nhập đã hết hạn');
+    await expect(error).not.toContainText('CSRF token mismatch.');
+    await expect(error.getByRole('link', { name: 'Tải lại trang' })).toBeVisible();
+});
+
+test('withdrawal deadlines stay accurate when the client clock is skewed', async ({ page }, testInfo) => {
+    await signIn(page, 'google-' + testInfo.project.name);
+    const serverNow = Math.floor(Date.now() / 1000);
+    const serverDate = new Date(serverNow * 1000).toUTCString();
+    await page.clock.install({ time: new Date(serverNow * 1000 + 15 * 60 * 1000) });
+    await page.goto('/wallet/withdraw');
+    const withdrawal = page.locator('[data-withdrawal]');
+    await page.route('**/wallet/withdraw/preview', route => route.fulfill({
+        headers: { Date: serverDate },
+        json: {
+            token: 'skew-token',
+            key: 'skew-key',
+            expires: serverNow + 120,
+            server_time: serverNow,
+            amount: 70000,
+            fee: 0,
+            net: 70000,
+            balance_after: 20000,
+            bank: 'VCB',
+            number: '•••• 1234',
+            name: 'NGUYEN VAN AN',
+            methods: ['telegram'],
+        },
+    }));
+    await page.route('**/wallet/withdraw/otp', route => route.fulfill({
+        headers: { Date: serverDate },
+        json: {
+            sent: true,
+            channel: 'telegram',
+            masked_destination: '@•••01',
+            resend_after: 0,
+            expires_at: serverNow + 4,
+            server_time: serverNow,
+        },
+    }));
+    await withdrawal.getByRole('textbox', { name: 'Số tiền rút' }).fill('70000');
+    await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
+    const countdown = withdrawal.locator('[data-withdraw-countdown]');
+    await expect(countdown).toContainText('Phiên xác nhận còn hiệu lực');
+    await expect(countdown).not.toContainText('hết hạn');
+    const sendCode = withdrawal.getByRole('button', { name: 'Gửi mã', exact: true });
+    const otpSent = page.waitForResponse(response => response.url().endsWith('/wallet/withdraw/otp'));
+    await sendCode.click();
+    await otpSent;
+    await expect(withdrawal.locator('#withdrawOtp')).toBeEnabled();
+    await page.clock.fastForward(5000);
+    await expect(countdown).toContainText('Mã xác thực đã hết hạn');
+    await expect(withdrawal.locator('#withdrawOtp')).toBeDisabled();
+    await expect(sendCode).toBeEnabled();
+    await page.clock.fastForward(120000);
+    await expect(countdown).toContainText('Phiên xác nhận đã hết hạn');
+    await expect(withdrawal.locator('#withdrawOtp')).toBeDisabled();
+    await expect(sendCode).toBeDisabled();
+    await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeDisabled();
+    await expect(withdrawal.getByRole('button', { name: 'Chỉnh sửa' })).toBeEnabled();
+});
+
 test('verifies Google in a new tab and keeps the amount after the OAuth callback', async ({ page, context }, testInfo) => {
     const project = testInfo.project.name;
     await signIn(page, 'google-' + project);
@@ -1157,8 +1335,12 @@ test('profile and wallet fit the viewport before a bank account is saved', async
 
     for (const route of ['/profile', '/wallet']) {
         await page.goto(route);
-        if (route === '/profile') { await page.goto('/profile?section=bank'); await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click(); await expect(page.locator('[data-bank-trigger]')).toBeVisible(); }
-        else {
+        if (route === '/profile') {
+            await page.goto('/profile?section=bank');
+            await authorizeBankSection(page, page.locator('[data-profile-region]'));
+            await page.getByRole('button',{name:'Thêm tài khoản ngân hàng'}).click();
+            await expect(page.locator('[data-bank-trigger]')).toBeVisible();
+        } else {
             await page.getByRole('link', { name: 'Rút tiền', exact: true }).click();
             await expect(page.getByRole('heading', { name: 'Điều kiện rút tiền' })).toBeVisible();
         }
@@ -1185,6 +1367,12 @@ test('linked Telegram shows its status and confirms unlink in a dialog', async (
     await page.getByRole('main').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await page.waitForURL('**/');
     await page.goto('/profile?section=connections');
+    const workspace = page.locator('[data-profile-region]');
+    const reauthField = workspace.locator('input[name="current_password"]').first();
+    if (await reauthField.count()) {
+        await reauthField.fill('browser-fixture-123');
+        await reauthField.locator('xpath=ancestor::form').getByRole('button', { name: /Xác minh/ }).click();
+    }
     const section = page.locator('.settings-connections');
     const telegram = section.locator('.settings-connection').filter({ hasText: 'Telegram' });
     await expect(telegram.getByText('Đã liên kết', { exact: true })).toBeVisible();
@@ -1237,6 +1425,7 @@ test('account settings responsive navigation, dirty forms and protected bank det
     await workspace.getByRole('link',{name:/Tài khoản ngân hàng/}).click();
     await expect(page).toHaveURL(/section=bank/);
     await expect(workspace.locator('.settings-bank-preview')).toContainText('•••• 1234');
+    await authorizeBankSection(page, workspace);
     await workspace.getByRole('button',{name:'Thay đổi tài khoản'}).click();
     await expect(workspace.getByLabel('Số tài khoản',{exact:true})).toBeVisible();
     await workspace.getByLabel('Số tài khoản',{exact:true}).fill('9876543210');
@@ -1981,4 +2170,126 @@ test('supports SPA navigation and bespoke skeletons on all 4 customer account su
             await page.unroute(url, handler);
         }
     }
+});
+
+test('registration accepts an empty optional referral code', async ({ page }, testInfo) => {
+    let posted = '';
+    await page.route('**/register', async route => {
+        if (route.request().method() === 'POST') {
+            posted = route.request().postData() || '';
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: '/' }) });
+        }
+        const response = await route.fetch();
+        const body = await response.text();
+        const referral = '<div class="form-field auth-field" data-auth-field="referral_code">'
+            + '<label for="register_referral_code">Mã mời từ bạn bè</label>'
+            + '<input id="register_referral_code" name="referral_code" type="text" maxlength="16" autocomplete="off" class="field-input" aria-describedby="register_referral_code_error register_referral_code_hint">'
+            + '<p id="register_referral_code_error" data-auth-error class="auth-field-error" role="alert" hidden></p>'
+            + '<p id="register_referral_code_hint" class="field-hint">Để trống nếu bạn đăng ký trực tiếp.</p></div>';
+        await route.fulfill({
+            status: response.status(),
+            headers: response.headers(),
+            body: body.replace('<div class="auth-field auth-terms-box"', referral + '<div class="auth-field auth-terms-box"'),
+        });
+    });
+    await page.goto('/register');
+    const main = page.locator('#main-content');
+    const referral = main.getByLabel('Mã mời từ bạn bè', { exact: true });
+    await referral.focus();
+    await main.getByLabel('Tên hiển thị', { exact: true }).focus();
+    await expect(referral).toHaveAttribute('aria-invalid', 'false');
+    await expect(page.locator('#register_referral_code_error')).toBeHidden();
+    await main.getByLabel('Tên hiển thị', { exact: true }).fill('Referral optional');
+    await main.getByLabel('Email', { exact: true }).fill(`browser-ref-${testInfo.project.name}@example.test`);
+    await main.getByLabel('Mật khẩu', { exact: true }).fill('A long passphrase for browsers 42');
+    await main.getByLabel('Xác nhận mật khẩu', { exact: true }).fill('A long passphrase for browsers 42');
+    await main.locator('input[name="accept_terms"]').check();
+    const postedRequest = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/register'));
+    await main.locator('[data-auth-form] button[type="submit"]').click();
+    await postedRequest;
+    expect(posted).toContain('referral_code');
+    await expect(page).toHaveURL(/\/$/);
+});
+
+test('soft navigation to a missing page shows a Vietnamese not-found state', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+        const link = document.createElement('a');
+        link.href = '/huong-dan/khong-ton-tai';
+        link.id = 'missing-page-link';
+        link.textContent = 'Trang không tồn tại';
+        document.body.append(link);
+        link.click();
+    });
+    await expect(page).toHaveURL(/\/huong-dan\/khong-ton-tai$/);
+    const main = page.locator('#main-content');
+    await expect(main.getByRole('heading', { name: 'Không tìm thấy trang' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Về trang chủ' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Tìm voucher' })).toBeVisible();
+    await expect(main).not.toContainText('Kiểm tra kết nối mạng');
+});
+
+test('password-only member reauthenticates with current password to manage bank details', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/profile?section=bank');
+    const workspace = page.locator('[data-profile-region]');
+    await expect(workspace.locator('.settings-bank-preview')).toContainText('Vietcombank (VCB)');
+    await expect(workspace.getByRole('button', { name: bankEditButtonName })).toHaveCount(0);
+    const field = workspace.locator('input[name="current_password"]').first();
+    await expect(field).toBeVisible();
+    await field.fill('wrong-password');
+    await field.locator('xpath=ancestor::form').getByRole('button', { name: /Xác minh/ }).click();
+    await expect(workspace.getByText('Mật khẩu hiện tại không chính xác.')).toBeVisible();
+    await field.fill('browser-fixture-123');
+    await field.locator('xpath=ancestor::form').getByRole('button', { name: /Xác minh/ }).click();
+    await expect(workspace.getByRole('button', { name: 'Thay đổi tài khoản' })).toBeVisible();
+    await workspace.getByRole('button', { name: 'Thay đổi tài khoản' }).click();
+    await expect(workspace.getByLabel('Số tài khoản', { exact: true })).toBeVisible();
+});
+
+test('bank edit form closes from its close and cancel controls', async ({ page }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/profile?section=bank');
+    const workspace = page.locator('[data-profile-region]');
+    await authorizeBankSection(page, workspace);
+    await workspace.getByRole('button', { name: 'Thay đổi tài khoản' }).click();
+    await expect(workspace.getByLabel('Số tài khoản', { exact: true })).toBeVisible();
+    await workspace.getByRole('link', { name: 'Đóng', exact: true }).click();
+    await expect(workspace.getByLabel('Số tài khoản', { exact: true })).toHaveCount(0);
+    await expect(workspace.getByRole('button', { name: 'Thay đổi tài khoản' })).toBeVisible();
+    await workspace.getByRole('button', { name: 'Thay đổi tài khoản' }).click();
+    await workspace.getByLabel('Số tài khoản', { exact: true }).fill('999988887777');
+    await workspace.getByRole('button', { name: 'Hủy thay đổi' }).click();
+    await expect(workspace.getByLabel('Số tài khoản', { exact: true })).toHaveCount(0);
+    await expect(workspace.getByRole('button', { name: 'Thay đổi tài khoản' })).toBeVisible();
+});
+
+test('order detail follows login redirect when the session expires', async ({ page, context }, testInfo) => {
+    await signIn(page, testInfo.project.name);
+    await page.goto('/orders');
+    await context.clearCookies();
+    await page.locator('[data-order-root] [data-order-id]').first().locator('[data-order-detail]').click();
+    await expect(page).toHaveURL(/\/login$/);
+});
+
+test('growth chunk failure shows reload fallback, QR link and VIP feedback', async ({ page }) => {
+    const extra = '<div data-growth-page="referrals">'
+        + '<button type="button" data-vip-checkout-open>Chọn gói VIP</button>'
+        + '<div data-qr-value="https://example.test/r/ABCD"><span>Đang tạo QR...</span></div>'
+        + '<button type="button" data-web-share data-share-url="https://example.test/r/ABCD" data-share-text="Mời bạn">Chia sẻ</button>'
+        + '</div>';
+    await page.route(url => new URL(url).pathname === '/', async route => {
+        const response = await route.fetch();
+        const body = await response.text();
+        await route.fulfill({ response, body: body.replace('</main>', extra + '</main>') });
+    });
+    await page.route(/\/assets\/growth-[^/]+\.js$/, route => route.abort());
+    await page.goto('/');
+    const growth = page.locator('[data-growth-page]');
+    await expect(growth.locator('[data-growth-load-error]')).toContainText('Không tải được tính năng ưu đãi');
+    await expect(growth.locator('[data-growth-load-error] a')).toHaveText('Tải lại trang');
+    await expect(growth.locator('[data-qr-value]')).toContainText('Không tạo được mã QR');
+    await expect(growth.locator('[data-qr-value] a')).toHaveAttribute('href', 'https://example.test/r/ABCD');
+    await growth.getByRole('button', { name: 'Chọn gói VIP' }).click();
+    await expect(page.locator('#toast-root')).toContainText('Không tải được bảng thanh toán VIP');
 });

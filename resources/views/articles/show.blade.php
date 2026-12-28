@@ -34,7 +34,7 @@
                 <div class="flex gap-1.5"><dt class="text-[var(--muted-foreground)]">Xuất bản</dt><dd class="tabular-nums"><time datetime="{{ $article->published_at->toIso8601String() }}">{{ $article->published_at->format('d/m/Y') }}</time></dd></div>
                 <div class="flex gap-1.5"><dt class="text-[var(--muted-foreground)]">Cập nhật</dt><dd class="tabular-nums"><time datetime="{{ $article->updated_at->toIso8601String() }}">{{ $article->updated_at->format('d/m/Y') }}</time></dd></div>
             </dl>
-            <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ rtrim(config('seo.origin'), '/').route('articles.show', ['slug' => $article->slug], false) }}" data-copy-toast="Đã sao chép đường dẫn bài hướng dẫn."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ bài hướng dẫn</span></button>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ app(\App\Services\SeoManager::class)->origin().route('articles.show', ['slug' => $article->slug], false) }}" data-copy-toast="Đã sao chép đường dẫn bài hướng dẫn."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ bài hướng dẫn</span></button>
         </div>
     </header>
 

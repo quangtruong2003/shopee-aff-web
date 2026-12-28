@@ -10,6 +10,8 @@ use App\Models\ProductSeoSnapshot;
 use App\Models\SeoMetadata;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -30,6 +32,8 @@ class SeoManager
         'vouchers',
         'categories',
     ];
+
+    private const SITEMAP_CACHE_MINUTES = 10;
 
     public function origin(): string
     {
@@ -916,7 +920,43 @@ class SeoManager
         }
 
         $excluded ??= SeoMetadata::query()->where('noindex', true)->pluck('route_name')->all();
+        sort($excluded);
+        $fingerprint = $this->sitemapGroupFingerprint($group);
+        $cacheKey = 'seo.sitemap.v2.'.$group.'.'.sha1($this->origin().'|'.json_encode($excluded).'|'.$fingerprint);
 
+        return Cache::remember($cacheKey, now()->addMinutes(self::SITEMAP_CACHE_MINUTES), fn (): array => $this->buildSitemapGroupEntries($group, $excluded));
+    }
+
+    private function sitemapGroupFingerprint(string $group): string
+    {
+        return match ($group) {
+            'articles' => implode('|', [
+                (string) Article::query()->publiclyVisible()->max('updated_at'),
+                (string) Article::query()->publiclyVisible()->count(),
+            ]),
+            'products' => implode('|', [
+                (string) ProductSeoSnapshot::query()->publiclyVisible()->max('updated_at'),
+                (string) ProductSeoSnapshot::query()->publiclyVisible()->count(),
+            ]),
+            'categories' => implode('|', [
+                (string) ArticleCategory::query()->max('updated_at'),
+                (string) ArticleCategory::query()->count(),
+                (string) Article::query()->publiclyVisible()->max('updated_at'),
+            ]),
+            'vouchers' => implode('|', [
+                (string) DB::table('voucher_feeds')->max('synced_at'),
+                (string) DB::table('voucher_feeds')->count(),
+            ]),
+            default => 'static',
+        };
+    }
+
+    /**
+     * @param  list<string>  $excluded
+     * @return list<array{url:string,lastmod:?string}>
+     */
+    private function buildSitemapGroupEntries(string $group, array $excluded): array
+    {
         if ($group === 'pages') {
             $pages = array_filter(
                 config('seo.pages'),

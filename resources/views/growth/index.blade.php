@@ -78,7 +78,7 @@
                 <div class="account-notice" data-tone="warning">
                     <x-ui-icon name="info" />
                     <span>
-                        Vui lòng <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> (hoặc xác minh email) để kích hoạt điểm danh nhận thưởng.
+                        Vui lòng <a class="text-link" href="{{ route('profile.edit', ['section' => 'connections']) }}">liên kết Google hoặc Telegram</a> để kích hoạt điểm danh và nhận thưởng nhiệm vụ.
                     </span>
                 </div>
             @endif

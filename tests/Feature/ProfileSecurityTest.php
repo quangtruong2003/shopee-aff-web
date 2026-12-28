@@ -75,7 +75,7 @@ class ProfileSecurityTest extends TestCase
 
     public function test_linked_telegram_receives_a_bank_change_alert_without_account_details(): void
     {
-        AppSetting::current()->update(['telegram_bot_token' => 'test-token']);
+        AppSetting::current()->update(['telegram_bot_token' => 'test-token', 'bank_cooldown_hours' => 24]);
         Queue::fake([SendTelegramMessageJob::class]);
         $user = User::factory()->create(['telegram_id' => 333444555]);
         $this->actingAs($user)->get(route('profile.edit', ['section' => 'bank']))->assertOk();
@@ -91,9 +91,9 @@ class ProfileSecurityTest extends TestCase
             && str_contains($job->htmlMessage, 'Thông tin tài khoản nhận tiền đã thay đổi')
             && ! str_contains($job->htmlMessage, '0001234567')
             && ! str_contains($job->htmlMessage, 'SYNTHETIC MEMBER'));
-        $this->assertFalse($user->fresh()->bankInCooldown(), 'Default cooldown 0h: new bank usable immediately.');
-        AppSetting::current()->update(['bank_cooldown_hours' => 24]);
         $this->assertTrue($user->fresh()->bankInCooldown());
+        AppSetting::current()->update(['bank_cooldown_hours' => 0]);
+        $this->assertFalse($user->fresh()->bankInCooldown(), 'Zero cooldown disables the wait.');
     }
 
     public function test_password_and_sensitive_grants_expire_and_legacy_route_cannot_change_credentials(): void

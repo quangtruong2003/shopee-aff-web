@@ -84,6 +84,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'referred_by_user_id' => 'integer',
             'referral_frozen' => 'boolean',
             'referral_frozen_at' => 'datetime',
+            'session_epoch' => 'integer',
         ];
     }
 

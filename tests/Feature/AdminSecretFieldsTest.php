@@ -48,26 +48,35 @@ class AdminSecretFieldsTest extends TestCase
         $response = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram');
 
         $response->assertOk();
-        $response->assertDontSee('isPasswordRevealed = true', false);
         $html = $response->getContent();
         $this->assertStringContainsString('type="password"', $html);
+        $this->assertStringNotContainsString('1234567890:AA_SAVED_TOKEN', $html);
+        $this->assertStringNotContainsString('isPasswordRevealed', $html);
         $this->assertStringNotContainsString('x-init="isPasswordRevealed = true"', $html);
-        // Filament revealable binds type to isPasswordRevealed (starts hidden by default).
-        $this->assertStringContainsString('isPasswordRevealed ?', $html);
     }
 
-    public function test_telegram_token_can_be_revealed_and_copied_in_rendered_form(): void
+    public function test_saved_secrets_never_enter_livewire_form_state_or_after_save(): void
     {
         AppSetting::current(fresh: true)->update([
             'brand_name' => 'HoanTien',
             'telegram_bot_token' => '1234567890:AA_SAVED_TOKEN',
+            'telegram_webhook_secret' => 'saved-webhook-secret',
         ]);
 
-        $html = $this->actingAsVerifiedAdmin($this->admin)->get('/admin/manage-settings/telegram')->getContent();
+        $page = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->assertSet('data.telegram_bot_token', null)
+            ->assertSet('data.telegram_webhook_secret', null);
 
-        $this->assertMatchesRegularExpression('/data\.telegram_bot_token|x-data="\{[^"]*telegram_bot_token/', $html);
-        $this->assertStringContainsString('password', $html);
-        $this->assertStringContainsString('clipboard', $html);
+        $page->assertSee('Đã lưu tại admin')
+            ->assertDontSee('1234567890:AA_SAVED_TOKEN')
+            ->assertDontSee('saved-webhook-secret')
+            ->assertDontSee('clipboard')
+            ->assertDontSee('isPasswordRevealed');
+
+        $state = json_encode($page->get('data'), JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString('1234567890:AA_SAVED_TOKEN', $state);
+        $this->assertStringNotContainsString('saved-webhook-secret', $state);
     }
 
     public function test_blank_singleton_secret_keeps_stored_value_on_save(): void
@@ -138,13 +147,19 @@ class AdminSecretFieldsTest extends TestCase
         $this->assertNull($fresh->brand_slogan);
     }
 
-    public function test_extra_addlivetag_keys_blank_rows_dropped_and_empty_list_clears(): void
+    public function test_extra_addlivetag_keys_blank_rows_dropped_and_empty_list_keeps_stored_keys(): void
     {
         AppSetting::current(fresh: true)->update([
             'brand_name' => 'HoanTien',
             'shopee_data_api_key' => 'main-key',
             'shopee_data_api_extra_keys' => ['extra-old'],
         ]);
+
+        // Form state never contains stored extra key plaintext.
+        $page = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'shopee'])
+            ->assertSet('data.shopee_data_api_extra_keys', [])
+            ->assertDontSee('extra-old');
 
         // Blank rows dropped, valid kept, duplicates deduped. Blank row must not validation-error.
         Livewire::actingAs($this->admin, 'admin')
@@ -160,7 +175,7 @@ class AdminSecretFieldsTest extends TestCase
 
         $this->assertSame(['extra-one'], AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
 
-        // Empty list clears to null (current stored shape).
+        // Empty replace list is blank-keep, not a silent wipe.
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'shopee'])
             ->fillForm([
@@ -171,6 +186,14 @@ class AdminSecretFieldsTest extends TestCase
             ->set('data.confirmation_password', 'password')
             ->call('save')
             ->assertHasNoFormErrors();
+
+        $this->assertSame(['extra-one'], AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
+
+        // Explicit clear action wipes the stored list (with step-up password).
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'shopee'])
+            ->callFormComponentAction('shopee_data_api_extra_keys', 'clear_shopee_data_api_extra_keys', data: ['confirmation_password' => 'password'])
+            ->assertHasNoFormComponentActionErrors();
 
         $this->assertNull(AppSetting::current(fresh: true)->shopee_data_api_extra_keys);
     }

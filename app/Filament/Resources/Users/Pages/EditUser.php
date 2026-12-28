@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\AppSetting;
@@ -56,13 +57,26 @@ class EditUser extends EditRecord
         $newTier = strtolower(trim((string) ($data['referral_tier'] ?? $oldTier)));
         $newFrozen = (bool) ($data['referral_frozen'] ?? $oldFrozen);
         $moderationReason = trim((string) ($data['referral_moderation_reason'] ?? ''));
+        $wasAdmin = (bool) $record->is_admin;
+        $willBeAdmin = array_key_exists('is_admin', $data) ? (bool) $data['is_admin'] : $wasAdmin;
+        $confirmationPassword = array_key_exists('confirmation_password', $data)
+            ? (string) ($data['confirmation_password'] ?? '')
+            : null;
+
+        /** @var User|null $admin */
+        $admin = auth('admin')->user() ?? auth()->user();
+        abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+        if ($wasAdmin !== $willBeAdmin) {
+            AdminStepUp::confirmOperation($admin, $confirmationPassword);
+        }
 
         // Privilege/money/referral fields are not mass-fillable on User; commit them
         // atomically alongside standard profile attributes and audited service calls.
         $privileged = [];
 
         if (array_key_exists('is_admin', $data)) {
-            $privileged['is_admin'] = (bool) $data['is_admin'];
+            $privileged['is_admin'] = $willBeAdmin;
         }
 
         if (array_key_exists('withdrawal_locked', $data)) {
@@ -95,10 +109,9 @@ class EditUser extends EditRecord
             'referral_tier' => true,
             'referral_frozen' => true,
             'referral_moderation_reason' => true,
+            'confirmation_password' => true,
         ]);
 
-        /** @var User|null $admin */
-        $admin = auth('admin')->user() ?? auth()->user();
         $bankCollisionDetected = false;
 
         DB::transaction(function () use (
@@ -112,8 +125,26 @@ class EditUser extends EditRecord
             $newFrozen,
             $moderationReason,
             $admin,
+            $wasAdmin,
+            $willBeAdmin,
             &$bankCollisionDetected,
         ): void {
+            if ($wasAdmin && ! $willBeAdmin) {
+                // Lock every active admin row in a stable order so concurrent demotions serialize.
+                $otherAdminExists = User::query()
+                    ->where('is_admin', true)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->pluck('id')
+                    ->contains(static fn (mixed $id): bool => (int) $id !== (int) $record->getKey());
+
+                if (! $otherAdminExists) {
+                    throw ValidationException::withMessages([
+                        'data.is_admin' => 'Không thể hạ quyền quản trị viên cuối cùng. Hãy cấp quyền cho một tài khoản khác trước.',
+                    ]);
+                }
+            }
+
             $record->fill($fillable);
             $record->forceFill($privileged);
             $record->save();
@@ -209,6 +240,7 @@ class EditUser extends EditRecord
 
         if (is_array($this->data)) {
             $this->data['referral_moderation_reason'] = '';
+            $this->data['confirmation_password'] = null;
         }
     }
 

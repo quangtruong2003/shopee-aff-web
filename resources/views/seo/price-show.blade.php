@@ -31,7 +31,7 @@
     <header class="space-y-3 border-b border-[var(--border)] pb-5">
         <h1 class="page-title">Lịch sử giá {{ $product->name }}</h1>
         <div class="flex flex-wrap items-center gap-3">
-            <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ rtrim(config('seo.origin'), '/').route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id], false) }}" data-copy-toast="Đã sao chép đường dẫn lịch sử giá."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ lịch sử giá</span></button>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy-text="{{ app(\App\Services\SeoManager::class)->origin().route('seo.price.show', ['slug' => $product->slug, 'itemId' => $product->item_id], false) }}" data-copy-toast="Đã sao chép đường dẫn lịch sử giá."><x-ui-icon name="copy" /><span data-copy-label>Chia sẻ lịch sử giá</span></button>
             <p class="text-sm text-[var(--muted-foreground)]">Nguồn: AddLiveTag · Đồng bộ <time datetime="{{ $product->observed_at->toIso8601String() }}">{{ $product->observed_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</time></p>
         </div>
     </header>

@@ -17,6 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'expires_at',
     'used_on_order_id',
     'used_at',
+    'budget_reserved_vnd',
+    'budget_refunded_vnd',
+    'applied_bonus_vnd',
+    'budget_day_key',
+    'budget_month_key',
 ])]
 class UserBoostTicket extends Model
 {
@@ -45,6 +50,9 @@ class UserBoostTicket extends Model
             'max_bonus_vnd' => 'integer',
             'expires_at' => 'datetime',
             'used_at' => 'datetime',
+            'budget_reserved_vnd' => 'integer',
+            'budget_refunded_vnd' => 'integer',
+            'applied_bonus_vnd' => 'integer',
         ];
     }
 

@@ -49,6 +49,37 @@ class SeoController extends Controller
         return response($key, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }
 
+    public function robots(SeoManager $seo): Response
+    {
+        $lines = [
+            'User-agent: *',
+            'Disallow: /admin',
+            'Disallow: /api/',
+            'Disallow: /auth/',
+            'Disallow: /deals/go',
+            'Disallow: /go/',
+            'Disallow: /product-history/',
+            'Disallow: /recent-links',
+            'Disallow: /analytics/',
+            'Disallow: /orders',
+            'Disallow: /wallet',
+            'Disallow: /profile',
+            'Disallow: /quyen-rieng-tu/',
+            'Disallow: /phap-ly/',
+            'Disallow: /san-deal-shopee?*',
+            'Disallow: /ma-giam-gia-shopee?*',
+            'Disallow: /ma-giam-gia-shopee/*?*',
+            '',
+            'Sitemap: '.$seo->origin().'/sitemap.xml',
+            '',
+        ];
+
+        return response(implode("\n", $lines), 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=300',
+        ]);
+    }
+
     public function rss(Request $request, SeoManager $seo): Response
     {
         abort_unless($seo->isProductionHost($request), 404);

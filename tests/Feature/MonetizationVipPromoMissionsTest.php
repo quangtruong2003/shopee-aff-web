@@ -437,6 +437,12 @@ class MonetizationVipPromoMissionsTest extends TestCase
             $this->assertStringContainsString('hạn mức', $exception->getMessage());
         }
 
+        // Restore global promo budget for remaining checks (ticket reservations also consume budget).
+        AppSetting::current(fresh: true)->applySectionPayload('margin_guardrails', [
+            'promo_daily_budget_vnd' => 1_000_000,
+            'promo_monthly_budget_vnd' => 20_000_000,
+        ]);
+
         // 3) vip_discount_percent returns non-consuming preview directing to /vip
         PromoCode::query()->create([
             'code' => 'VIPPREVIEW',
@@ -799,7 +805,7 @@ class MonetizationVipPromoMissionsTest extends TestCase
             'missions_daily_budget_vnd' => 100, // Less than Day 1 reward (200đ)!
         ]);
 
-        $fallbackUser = User::factory()->create(['email_verified_at' => now()]);
+        $fallbackUser = User::factory()->create(['email_verified_at' => now(), 'telegram_id' => 889001]);
         $result = app(CheckinMissionService::class)->performCheckin($fallbackUser, 'web');
 
         $this->assertTrue($result['ok']);

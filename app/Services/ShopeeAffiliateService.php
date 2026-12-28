@@ -8,8 +8,10 @@ use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class ShopeeAffiliateService
 {
@@ -20,6 +22,8 @@ class ShopeeAffiliateService
     private const SUB_PART_PATTERN = '/^[a-zA-Z0-9_]*$/';
 
     private const AFFILIATE_ID_PATTERN = '/^\d{5,20}$/';
+
+    private const SHORT_RESOLVE_CACHE_SECONDS = 300;
 
     /** @var list<string> Non-web channel labels used for random sub3 tracking. */
     public const TRACKING_CHANNELS = [
@@ -129,10 +133,17 @@ class ShopeeAffiliateService
         }
 
         $path = $parts['path'] ?? '/';
-        $matched = preg_match('/-i\.(\d+)\.(\d+)(?:\/|$)/', $path, $m)
-            || preg_match('/^\/(?:universal-link\/)?(?:product|opaanlp)\/(\d+)\/(\d+)(?:\/|$)/i', $path, $m);
+        $matched = preg_match('/-i\.([1-9]\d{0,19})\.([1-9]\d{0,19})(?:\/|$)/', $path, $m)
+            || preg_match('/^\/(?:universal-link\/)?(?:product|opaanlp)\/([1-9]\d{0,19})\/([1-9]\d{0,19})(?:\/|$)/i', $path, $m);
 
         if (! $matched) {
+            if (preg_match('/-i\.\d+\.\d+|^\/(?:universal-link\/)?(?:product|opaanlp)\/\d+\/\d+/i', $path) === 1) {
+                throw new ShopeeLinkException(
+                    'Mã sản phẩm Shopee (shop_id/item_id) không hợp lệ (mỗi mã từ 1 đến 20 chữ số, không bắt đầu bằng 0).',
+                    'INVALID_PRODUCT_URL'
+                );
+            }
+
             throw new ShopeeLinkException(
                 'Link này không phải link sản phẩm Shopee (cần dạng shopee.vn/...-i.shop_id.item_id hoặc shopee.vn/product/shop_id/item_id).',
                 'NOT_PRODUCT_URL'
@@ -167,6 +178,12 @@ class ShopeeAffiliateService
             return [...$direct, 'was_short_link' => false];
         }
 
+        $cacheKey = 'shopee.short_resolve.v1.'.hash('sha256', $currentUrl);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && isset($cached['country'], $cached['shop_id'], $cached['item_id'], $cached['clean_landing_url'])) {
+            return [...$cached, 'was_short_link' => true];
+        }
+
         $settings = AppSetting::current();
         $maxHops = $settings->effectiveShopeeMaxRedirectHops();
         $timeout = $settings->effectiveShopeeResolveTimeoutSeconds();
@@ -194,7 +211,10 @@ class ShopeeAffiliateService
 
                 $parsed = $this->parseCleanProductUrl($nextUrlClean);
                 if ($parsed !== null) {
-                    return [...$parsed, 'was_short_link' => true];
+                    $result = [...$parsed, 'was_short_link' => true];
+                    Cache::put($cacheKey, $result, self::SHORT_RESOLVE_CACHE_SECONDS);
+
+                    return $result;
                 }
 
                 $currentUrl = $nextUrlClean;
@@ -205,7 +225,10 @@ class ShopeeAffiliateService
             if ($status >= 200 && $status < 300) {
                 $fromHtml = $this->extractProductUrlFromHtml(substr($response->body(), 0, 32768));
                 if ($fromHtml !== null) {
-                    return [...$fromHtml, 'was_short_link' => true];
+                    $result = [...$fromHtml, 'was_short_link' => true];
+                    Cache::put($cacheKey, $result, self::SHORT_RESOLVE_CACHE_SECONDS);
+
+                    return $result;
                 }
             }
 
@@ -266,6 +289,10 @@ class ShopeeAffiliateService
                 $slot = $index + 1;
                 throw new ShopeeLinkException("sub{$slot} chỉ nên dùng chữ không dấu, số và dấu gạch dưới (_).", 'INVALID_SUB_ID');
             }
+            if (strlen($val) > 50) {
+                $slot = $index + 1;
+                throw new ShopeeLinkException("sub{$slot} tối đa 50 ký tự.", 'INVALID_SUB_ID');
+            }
             $parts[] = $val;
         }
 
@@ -274,7 +301,12 @@ class ShopeeAffiliateService
             array_pop($parts);
         }
 
-        return implode('-', $parts);
+        $subId = implode('-', $parts);
+        if (strlen($subId) > 255) {
+            throw new ShopeeLinkException('Tổng sub_id tối đa 255 ký tự.', 'INVALID_SUB_ID');
+        }
+
+        return $subId;
     }
 
     /**
@@ -346,8 +378,9 @@ class ShopeeAffiliateService
     }
 
     /**
-     * Wraps a general Shopee campaign/shop URL (e.g., https://shopee.vn/m/...) with an_redir tracking
-     * when an active affiliate account is configured. Gracefully returns $targetUrl if wrapping is unavailable.
+     * Wraps a general Shopee campaign/shop URL (e.g., https://shopee.vn/m/...) with an_redir tracking.
+     * Rejects non-HTTPS or non-Shopee URLs (returns ''), resolves Shopee short links to product URLs first,
+     * and returns the validated Shopee URL unwrapped when no affiliate account is configured.
      */
     public function buildGeneralAffiliateUrl(
         string $targetUrl,
@@ -359,45 +392,147 @@ class ShopeeAffiliateService
             return '';
         }
 
+        $rawParts = parse_url($trimmed);
+        if (! is_array($rawParts)
+            || strtolower((string) ($rawParts['scheme'] ?? '')) !== 'https'
+            || empty($rawParts['host'])
+            || isset($rawParts['user'])
+            || isset($rawParts['pass'])
+            || isset($rawParts['port'])) {
+            Log::warning('Rejected outbound offer URL with invalid scheme or authority.', [
+                'host' => is_array($rawParts) ? (string) ($rawParts['host'] ?? '') : '',
+            ]);
+
+            return '';
+        }
+
         try {
-            $resolvedAccount = $this->resolveActiveAffiliateAccount();
             $parts = $this->parseAllowedUrl($trimmed);
             $host = strtolower($parts['host']);
-            $country = $this->storefrontToCountry[$host] ?? null;
-            if ($country === null) {
-                return $trimmed;
-            }
-
-            $storefront = $this->countries[$country]['storefront'];
-            $path = $parts['path'] ?? '/';
-            $cleanUrl = "https://{$storefront}{$path}";
-
-            $settings = AppSetting::current();
-            $sub1 = $user !== null ? $user->attribution_code : 'guest';
-            $rawCampaign = trim($campaign);
-
-            if ($rawCampaign === '' || $rawCampaign === ConvertedLink::SOURCE_WEB || $rawCampaign === ConvertedLink::SOURCE_TELEGRAM) {
-                $sub2 = trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign();
-                $sub3 = $rawCampaign === ConvertedLink::SOURCE_TELEGRAM
-                    ? ConvertedLink::SOURCE_TELEGRAM
-                    : $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
+            if (isset($this->shortHosts[$host])) {
+                // Resolved below after the affiliate account is verified so we fail fast on misconfiguration.
+                $country = null;
+                $cleanUrl = '';
             } else {
-                $sanitizedCampaign = preg_replace('/[^a-zA-Z0-9_]/', '', $rawCampaign) ?? '';
-                $sub2 = $sanitizedCampaign !== ''
-                    ? substr($sanitizedCampaign, 0, 32)
-                    : (trim((string) ($resolvedAccount['account']?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
-                $sub3 = $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
+                $country = $this->storefrontToCountry[$host] ?? null;
+                if ($country === null) {
+                    throw new ShopeeLinkException("Domain \"{$host}\" không thuộc storefront Shopee được hỗ trợ.", 'UNSUPPORTED_DOMAIN');
+                }
+                $storefront = $this->countries[$country]['storefront'];
+                $path = $parts['path'] ?? '/';
+                $query = $this->sanitizeGeneralQuery($parts['query'] ?? '');
+                $cleanUrl = "https://{$storefront}{$path}".($query !== '' ? '?'.$query : '');
             }
-
-            $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
-
-            $redirBase = $this->countries[$country]['redir'];
-            $url = "{$redirBase}?origin_link=".rawurlencode($cleanUrl).'&affiliate_id='.$resolvedAccount['affiliate_id'];
-
-            return $subId !== '' ? $url.'&sub_id='.rawurlencode($subId) : $url;
         } catch (ShopeeLinkException) {
-            return $trimmed;
+            Log::warning('Rejected outbound offer URL outside the Shopee allowlist.', [
+                'host' => strtolower((string) ($rawParts['host'] ?? '')),
+            ]);
+
+            return '';
         }
+
+        try {
+            $resolvedAccount = $this->resolveActiveAffiliateAccount();
+        } catch (ShopeeLinkException) {
+            $this->alertMissingAffiliateConfiguration();
+
+            return '';
+        }
+
+        if ($country === null) {
+            try {
+                $resolved = $this->resolveUrl($trimmed);
+                $country = $resolved['country'];
+                $cleanUrl = $resolved['clean_landing_url'];
+            } catch (ShopeeLinkException) {
+                Log::warning('Rejected unresolvable Shopee short offer URL.', [
+                    'host' => strtolower((string) ($rawParts['host'] ?? '')),
+                ]);
+
+                return '';
+            }
+        }
+
+        $settings = AppSetting::current();
+        $sub1 = $user !== null ? $user->attribution_code : 'guest';
+        $rawCampaign = trim($campaign);
+
+        if ($rawCampaign === '' || $rawCampaign === ConvertedLink::SOURCE_WEB || $rawCampaign === ConvertedLink::SOURCE_TELEGRAM) {
+            $sub2 = $this->accountDefaultSub2($resolvedAccount['account'], $settings);
+            $sub3 = $rawCampaign === ConvertedLink::SOURCE_TELEGRAM
+                ? ConvertedLink::SOURCE_TELEGRAM
+                : $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
+        } else {
+            $sanitizedCampaign = preg_replace('/[^a-zA-Z0-9_]/', '', $rawCampaign) ?? '';
+            $sub2 = $sanitizedCampaign !== ''
+                ? substr($sanitizedCampaign, 0, 32)
+                : $this->accountDefaultSub2($resolvedAccount['account'], $settings);
+            $sub3 = $this->resolveChannelForAccount($resolvedAccount['account'], $settings);
+        }
+
+        try {
+            $subId = $this->formatSubId([$sub1, $sub2, $sub3]);
+        } catch (ShopeeLinkException) {
+            Log::warning('Rejected outbound offer link with invalid tracking sub_id.', [
+                'account_id' => $resolvedAccount['account']?->id,
+            ]);
+
+            return '';
+        }
+        $redirBase = $this->countries[$country]['redir'];
+        $url = "{$redirBase}?origin_link=".rawurlencode($cleanUrl).'&affiliate_id='.$resolvedAccount['affiliate_id'];
+
+        return $subId !== '' ? $url.'&sub_id='.rawurlencode($subId) : $url;
+    }
+
+    private function accountDefaultSub2(?AffiliateAccount $account, AppSetting $settings): string
+    {
+        $stored = trim((string) ($account?->default_sub2 ?? ''));
+
+        return $stored !== '' ? substr($stored, 0, 50) : $settings->effectiveDefaultSub2Campaign();
+    }
+
+    private function alertMissingAffiliateConfiguration(): void
+    {
+        if (! Cache::add('shopee.affiliate.missing_alerted', true, now()->addHour())) {
+            return;
+        }
+
+        Log::warning('Shopee affiliate account is not configured; outbound offer links are hidden.');
+
+        try {
+            app(AdminNotificationService::class)->send(
+                'Thiếu cấu hình Affiliate Shopee',
+                'Chưa có AffiliateAccount đang hoạt động hoặc affiliate ID dự phòng. Link ưu đãi và voucher đang bị ẩn để tránh mất hoa hồng.',
+                'warning',
+                route('filament.admin.resources.affiliate-accounts.index'),
+                'shopee-missing-affiliate-configuration',
+            );
+        } catch (\Throwable) {
+            Log::warning('Could not queue missing-affiliate admin notification.');
+        }
+    }
+
+    private function sanitizeGeneralQuery(string $query): string
+    {
+        if ($query === '') {
+            return '';
+        }
+
+        parse_str($query, $params);
+        $blocked = ['redir', 'url', 'origin_link', 'affiliate_id', 'sub_id', 'utm_source', 'utm_content', 'utm_medium', 'utm_campaign'];
+        $safe = [];
+        foreach ($params as $key => $value) {
+            if (! is_string($key) || ! is_scalar($value) || preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $key) !== 1) {
+                continue;
+            }
+            if (in_array(strtolower($key), $blocked, true)) {
+                continue;
+            }
+            $safe[$key] = (string) $value;
+        }
+
+        return $safe === [] ? '' : http_build_query($safe, '', '&', PHP_QUERY_RFC3986);
     }
 
     /**
@@ -422,17 +557,26 @@ class ShopeeAffiliateService
     }
 
     /**
-     * Resolves the server-locked active AffiliateAccount or fallback affiliate ID.
+     * Resolves the server-locked active AffiliateAccount or configured fallback affiliate ID.
+     * `$adminOverrideAffiliateId` is only for authenticated admin input and is never used as a
+     * server fallback when an active account or configured fallback exists.
      *
      * @return array{account: ?AffiliateAccount, affiliate_id: string}
      */
-    public function resolveActiveAffiliateAccount(?string $fallbackAffiliateId = null): array
+    public function resolveActiveAffiliateAccount(?string $adminOverrideAffiliateId = null): array
     {
         $activeAccount = AffiliateAccount::active();
         $configuredFallback = AppSetting::current()->effectiveShopeeFallbackAffiliateId();
 
         $affiliateId = $activeAccount?->affiliate_id
-            ?? ($configuredFallback ?? $fallbackAffiliateId);
+            ?? ($configuredFallback ?? $adminOverrideAffiliateId);
+
+        if ($affiliateId === null || trim($affiliateId) === '') {
+            throw new ShopeeLinkException(
+                'Chưa cấu hình Shopee Affiliate ID đang hoạt động. Vui lòng liên hệ quản trị viên.',
+                'INVALID_AFFILIATE_ID'
+            );
+        }
 
         return [
             'account' => $activeAccount,
@@ -521,7 +665,7 @@ class ShopeeAffiliateService
         $sub1 = $user !== null ? $user->attribution_code : 'guest';
         $sub2 = $campaign !== null && trim($campaign) !== ''
             ? trim($campaign)
-            : (trim((string) ($activeAccount?->default_sub2 ?? '')) ?: $settings->effectiveDefaultSub2Campaign());
+            : $this->accountDefaultSub2($activeAccount, $settings);
         $sub3 = $safeSource === ConvertedLink::SOURCE_WEB
             ? $this->resolveChannelForAccount($activeAccount, $settings)
             : $safeSource;
@@ -676,11 +820,20 @@ class ShopeeAffiliateService
         }
 
         $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $affiliateId, $subIds, $settings);
-        if (! $res['ok'] || empty($res['data'][0]['ok']) || empty($res['data'][0]['short_link'])) {
+        if (! $res['ok']) {
             return null;
         }
 
-        return $res['data'][0]['short_link'];
+        foreach ($res['data'] as $item) {
+            if (! empty($item['ok'])
+                && ($item['input'] ?? null) === $cleanLandingUrl
+                && is_string($item['short_link'] ?? null)
+                && $item['short_link'] !== '') {
+                return $item['short_link'];
+            }
+        }
+
+        return null;
     }
 
     /**

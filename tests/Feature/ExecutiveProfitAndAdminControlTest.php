@@ -748,6 +748,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(CreateVipPlan::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'name' => 'VIP Siêu Tốc',
                 'slug' => 'vip-sieu-toc',
                 'duration_days' => 60,
@@ -771,7 +772,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(EditVipPlan::class, ['record' => $plan->getKey()])
-            ->fillForm(['price_vnd' => 85_000])
+            ->fillForm(['confirmation_password' => 'password', 'price_vnd' => 85_000])
             ->call('save')
             ->assertHasNoFormErrors()
             ->callAction(DeleteAction::class)
@@ -785,6 +786,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(CreatePromoCode::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'code' => 'tet2027',
                 'name' => 'Ưu đãi Tết 2027',
                 'reward_type' => PromoCode::REWARD_CASHBACK_BOOST_TICKET,
@@ -806,7 +808,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(EditPromoCode::class, ['record' => $promo->getKey()])
-            ->fillForm(['reward_value' => 8])
+            ->fillForm(['confirmation_password' => 'password', 'reward_value' => 8])
             ->call('save')
             ->assertHasNoFormErrors()
             ->callAction(DeleteAction::class, data: ['confirmation_password' => 'password'])
@@ -820,6 +822,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(CreateFlashCampaign::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'title' => 'Flash Sale Siêu Hội',
                 'slug' => 'flash-sieu-hoi',
                 'boost_percent' => 6,
@@ -842,7 +845,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(EditFlashCampaign::class, ['record' => $flash->getKey()])
-            ->fillForm(['boost_percent' => 9])
+            ->fillForm(['confirmation_password' => 'password', 'boost_percent' => 9])
             ->call('save')
             ->assertHasNoFormErrors()
             ->callAction(DeleteAction::class)
@@ -854,6 +857,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(CreateMission::class)
             ->fillForm([
+                'confirmation_password' => 'password',
                 'title' => 'Cài đặt tài khoản ngân hàng',
                 'key' => 'setup-bank-crud',
                 'mission_type' => Mission::TYPE_PROFILE_BANK_SETUP,
@@ -878,7 +882,7 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(EditMission::class, ['record' => $mission->getKey()])
-            ->fillForm(['reward_value' => 3_500])
+            ->fillForm(['confirmation_password' => 'password', 'reward_value' => 3_500])
             ->call('save')
             ->assertHasNoFormErrors()
             ->callAction(DeleteAction::class)

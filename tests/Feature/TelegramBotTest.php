@@ -6,6 +6,7 @@ use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
+use App\Models\LegalDocument;
 use App\Models\TelegramLinkToken;
 use App\Models\User;
 use App\Models\Withdrawal;
@@ -179,18 +180,41 @@ class TelegramBotTest extends TestCase
         $this->assertNull($user->email);
         $this->assertNull($user->password);
         $this->assertFalse($user->is_admin);
+        $this->assertTrue($user->legal_registration_pending);
+        $this->assertFalse(LegalDocument::hasAccepted($user));
 
         $sent = $this->recordedSendMessages();
         $this->assertCount(1, $sent);
         $this->assertSame(500112233, $sent[0]['chat_id']);
         $this->assertStringContainsString('ShopeeCash VN', $sent[0]['text']);
         $this->assertStringContainsString($user->trackingCode(), $sent[0]['text']);
+        $this->assertStringContainsString('Điều khoản sử dụng', $sent[0]['text']);
+        $this->assertStringContainsString('Chính sách bảo mật', $sent[0]['text']);
 
         $keyboard = $sent[0]['reply_markup']['inline_keyboard'] ?? [];
         $this->assertSame('💰 Xem ví & đơn hàng', $keyboard[0][0]['text']);
         $this->assertSame(self::APP_URL.'/wallet', $keyboard[0][0]['url']);
         $this->assertSame('🌐 Mở Website', $keyboard[1][0]['text']);
         $this->assertSame(self::APP_URL, $keyboard[1][0]['url']);
+        $this->assertContains('legal:accept', collect($keyboard)->flatten(1)->pluck('callback_data')->all());
+
+        $this->postWebhook([
+            'update_id' => 10002,
+            'callback_query' => [
+                'id' => 'cbq-legal-accept',
+                'from' => ['id' => 500112233, 'is_bot' => false, 'first_name' => 'Nguyễn'],
+                'message' => ['message_id' => 10, 'chat' => ['id' => 500112233, 'type' => 'private']],
+                'data' => 'legal:accept',
+            ],
+        ])->assertOk();
+
+        $user->refresh();
+        $this->assertFalse($user->legal_registration_pending);
+        $this->assertTrue(LegalDocument::hasAccepted($user));
+        $this->assertDatabaseHas('legal_acceptances', [
+            'user_id' => $user->id,
+            'legal_document_id' => LegalDocument::current('terms')->id,
+        ]);
     }
 
     public function test_start_link_token_links_to_web_user_and_cleans_up_empty_stub(): void
@@ -235,6 +259,7 @@ class TelegramBotTest extends TestCase
             'telegram_id' => 600333444,
             'telegram_username' => 'old_stub',
         ]), fn ($u) => $u->forceFill(['pending_balance' => 0, 'available_balance' => 0])->save());
+        LegalDocument::recordAcceptance($emptyStub, LegalDocument::current('terms')->id);
 
         $webUser2 = User::create([
             'name' => 'Web Buyer Two',
@@ -255,6 +280,7 @@ class TelegramBotTest extends TestCase
         $webUser2->refresh();
         $this->assertSame(600333444, $webUser2->telegram_id);
         $this->assertSame('buyer_two', $webUser2->telegram_username);
+        $this->assertTrue(LegalDocument::hasAccepted($webUser2));
     }
 
     public function test_start_link_token_refuses_hijack_if_existing_telegram_account_holds_orders_or_balance(): void
@@ -411,6 +437,9 @@ class TelegramBotTest extends TestCase
             'password' => null,
             'telegram_id' => 755666777,
             'telegram_username' => 'lehoa',
+            'bank_code' => 'VCB',
+            'bank_account_number' => '0123456789',
+            'bank_account_name' => 'LE THI HOA',
         ]), fn ($u) => $u->forceFill(['pending_balance' => 32000, 'available_balance' => 25000])->save());
 
         // Seed 6 orders so we can verify /don returns only the 5 most recent
@@ -1058,6 +1087,34 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Top deal hoàn cao', $sent[1]['text']);
         $this->assertSame('deal:convert:1806348695:45364504028', $sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data']);
         $this->assertStringContainsString('⚡Xtra', $sent[2]['text']);
+    }
+
+    public function test_bot_price_history_failure_does_not_leak_internal_upstream_errors(): void
+    {
+        AppSetting::current(true)->update([
+            'shopee_data_api_key' => 'BOT_ALT_KEY',
+        ]);
+
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 250]], 200),
+            'https://data.addlivetag.com/price-tracking/history.php*' => Http::response([
+                'error' => 'SQLSTATE[HY000] secret upstream SQL BOT_ALT_KEY',
+            ], 500),
+        ]);
+
+        User::factory()->acceptedTerms()->create([
+            'telegram_id' => 881001,
+            'email' => null,
+            'password' => null,
+        ]);
+
+        $this->postWebhook($this->privateMessageUpdate(881001, '/gia 99887766'))->assertOk();
+
+        $sent = $this->recordedSendMessages();
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('Không tải được lịch sử giá', $sent[0]['text']);
+        $this->assertStringNotContainsString('SQLSTATE', $sent[0]['text']);
+        $this->assertStringNotContainsString('BOT_ALT_KEY', $sent[0]['text']);
     }
 
     public function test_bot_admin_addlivetag_commands_sync_market_and_live_cart_and_block_non_admins(): void

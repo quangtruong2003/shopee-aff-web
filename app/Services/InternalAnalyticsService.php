@@ -20,11 +20,49 @@ class InternalAnalyticsService
 
     public const LABELS = ['converter' => 'Đổi link', 'check_price' => 'Check giá', 'check_cashback' => 'Check hoàn tiền', 'deals' => 'Săn deal', 'vouchers' => 'Voucher', 'guides' => 'Hướng dẫn', 'prices' => 'Lịch sử giá', 'information' => 'Thông tin', 'history' => 'Lịch sử link'];
 
+    public const TOKEN_TTL_SECONDS = 43200;
+
     public function eligible(Request $request): bool
     {
         return AppSetting::current()->isInternalAnalyticsEnabled() && ! $request->user()?->is_admin
             && ! preg_match('/bot|crawler|spider|headless|preview|curl|wget/i', (string) $request->userAgent())
             && ! preg_match('/prefetch|prerender/i', $request->header('Sec-Purpose', '').' '.$request->header('Purpose', ''));
+    }
+
+    public function requestBinding(Request $request): string
+    {
+        return 'ip:'.(string) $request->ip();
+    }
+
+    public function issueToken(string $binding): string
+    {
+        $expires = now()->addSeconds(self::TOKEN_TTL_SECONDS)->getTimestamp();
+
+        return $expires.'.'.hash_hmac('sha256', 'internal-analytics|'.$binding.'|'.$expires, $this->tokenKey());
+    }
+
+    public function verifyToken(string $binding, mixed $token): bool
+    {
+        if (! is_string($token) || preg_match('/^(\d{10})\.([a-f0-9]{64})$/D', $token, $matches) !== 1) {
+            return false;
+        }
+
+        $expires = (int) $matches[1];
+        $now = now()->getTimestamp();
+        if ($expires < $now || $expires > $now + self::TOKEN_TTL_SECONDS + 60) {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', 'internal-analytics|'.$binding.'|'.$expires, $this->tokenKey());
+
+        return hash_equals($expected, $matches[2]);
+    }
+
+    private function tokenKey(): string
+    {
+        $key = (string) config('app.key');
+
+        return $key !== '' ? $key : 'internal-analytics-token';
     }
 
     public function record(Request $request, string $metric, string $dimension): void

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\PromoCodes\Pages;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\PromoCodes\PromoCodeResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -13,6 +14,7 @@ class CreatePromoCode extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
+        $data = AdminStepUp::confirmFormOperation($data);
         $data['created_by'] = auth()->id();
 
         return $data;

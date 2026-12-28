@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\VipPlans;
 
+use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\VipPlans\Pages\CreateVipPlan;
 use App\Filament\Resources\VipPlans\Pages\EditVipPlan;
 use App\Filament\Resources\VipPlans\Pages\ListVipPlans;
@@ -87,7 +88,11 @@ class VipPlanResource extends Resource
     public static function makeDeleteAction(): DeleteAction
     {
         return DeleteAction::make()
-            ->before(function (VipPlan $record, DeleteAction $action): void {
+            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->schema([
+                AdminStepUp::operationalPasswordField(),
+            ])
+            ->before(function (VipPlan $record, array $data, DeleteAction $action): void {
                 if ($record->subscriptions()->exists()) {
                     Notification::make()
                         ->title('Không thể xóa gói VIP đang có lịch sử đăng ký')
@@ -97,6 +102,12 @@ class VipPlanResource extends Resource
 
                     $action->halt();
                 }
+
+                /** @var User|null $admin */
+                $admin = auth('admin')->user() ?? auth()->user();
+                abort_unless($admin instanceof User && $admin->is_admin, 403);
+
+                AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
             })
             ->after(function (VipPlan $record): void {
                 app(VipService::class)->clearPlansCache();

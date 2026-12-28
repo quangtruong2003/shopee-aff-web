@@ -45,6 +45,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @includeIf('partials.internal-analytics-token')
     <meta name="theme-color" content="#fafaf9">
     @if($customFaviconUrl !== \App\Models\AppSetting::DEFAULT_FAVICON_URL)
         <link rel="icon" href="{{ $customFaviconUrl }}">
@@ -126,6 +127,15 @@
                     @endforeach
                 </nav>
                 <div class="site-menu-secondary">
+                    @if($setting->isVipEnabled())
+                        <a href="{{ route('vip.index') }}" @if(request()->routeIs('vip.*')) aria-current="page" @endif>Gói VIP</a>
+                    @endif
+                    @if($setting->isReferralEnabled())
+                        <a href="{{ route('referrals.index') }}" @if(request()->routeIs('referrals.*')) aria-current="page" @endif>Mời bạn bè</a>
+                    @endif
+                    @if($setting->isMissionsEnabled() || $setting->isPromoCodesEnabled())
+                        <a href="{{ route('growth.index') }}" @if(request()->routeIs('growth.*')) aria-current="page" @endif>Ưu đãi thành viên</a>
+                    @endif
                     @guest
                         <a href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>Đăng nhập</a>
                         <a href="{{ route('register') }}" @if(request()->routeIs('register')) aria-current="page" @endif>Đăng ký</a>
@@ -152,7 +162,7 @@
                         <a href="{{ route('wallet.index') }}" class="account-popover-balance">
                             <span>Số dư khả dụng</span><strong data-account-balance class="num-tabular">{{ number_format($availableBalance, 0, ',', '.') }}đ</strong>
                         </a>
-                        <a href="{{ route('orders.index', ['status' => 'pending']) }}" class="account-popover-balance">
+                        <a href="{{ route('wallet.index', ['bucket' => 'pending']) }}" class="account-popover-balance">
                             <span>Tiền hoàn đang chờ</span><strong class="num-tabular">{{ number_format((int) $authUser->pending_balance, 0, ',', '.') }}đ</strong>
                         </a>
                     </div>
@@ -223,15 +233,25 @@
     @php
         $compactFooter = $isAuthPage;
         $footerTelegram = $setting->isTelegramConfigured() ? $setting->effectiveTelegramBotUsername() : null;
+        $exploreLinks = [
+            ['Đổi link hoàn tiền', route('converter.index')],
+            ['Check giá Shopee', route('seo.check-price')],
+            ['Check hoàn tiền', route('seo.check-cashback')],
+            ['Săn deal Shopee', route('deals.index')],
+            ['Mã giảm giá', route('vouchers.index')],
+            ['Lịch sử giá', route('seo.price.index')],
+        ];
+        if ($setting->isVipEnabled()) {
+            $exploreLinks[] = ['Gói VIP', route('vip.index')];
+        }
+        if ($setting->isReferralEnabled()) {
+            $exploreLinks[] = ['Mời bạn bè', route('referrals.index')];
+        }
+        if ($setting->isMissionsEnabled() || $setting->isPromoCodesEnabled()) {
+            $exploreLinks[] = ['Ưu đãi thành viên', route('growth.index')];
+        }
         $footerGroups = [
-            'Khám phá' => [
-                ['Đổi link hoàn tiền', route('converter.index')],
-                ['Check giá Shopee', route('seo.check-price')],
-                ['Check hoàn tiền', route('seo.check-cashback')],
-                ['Săn deal Shopee', route('deals.index')],
-                ['Mã giảm giá', route('vouchers.index')],
-                ['Lịch sử giá', route('seo.price.index')],
-            ],
+            'Khám phá' => $exploreLinks,
             'Hỗ trợ' => [
                 ['Hướng dẫn sử dụng', route('articles.index')],
                 ['Điều kiện hoàn tiền', route('seo.cashback-policy')],
@@ -308,6 +328,19 @@
                 <div class="flex flex-wrap gap-2">
                     <button type="button" class="btn btn-primary" data-page-retry>Thử lại</button>
                     <a href="#" class="btn btn-secondary" data-page-full-reload>Tải lại trang</a>
+                </div>
+            </div>
+        </section>
+    </template>
+    <template id="page-navigation-not-found-template">
+        <section class="page-loading-shell">
+            <h1 class="page-title section-title">Không tìm thấy trang</h1>
+            <div class="page-skel-panel page-navigation-error" role="alert">
+                <p class="page-description">Nội dung bạn tìm không tồn tại hoặc đã được di chuyển. Hãy thử một trong các liên kết dưới đây.</p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="{{ route('converter.index') }}" class="btn btn-primary">Về trang chủ</a>
+                    <a href="{{ route('vouchers.index') }}" class="btn btn-secondary">Tìm voucher</a>
+                    <a href="{{ route('articles.index') }}" class="btn btn-secondary">Xem hướng dẫn</a>
                 </div>
             </div>
         </section>

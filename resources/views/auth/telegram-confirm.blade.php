@@ -20,7 +20,7 @@
         <button class="btn btn-primary w-full" type="submit">{{ $authenticated ? 'Xác nhận danh tính' : 'Tiếp tục với Telegram' }}</button>
     </form>
     @unless($authenticated)
-        <p class="field-hint text-center">Khi tạo tài khoản, bạn sử dụng dịch vụ theo <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản</a>. Xem <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a> để biết cách dữ liệu được xử lý.</p>
+        <p class="field-hint text-center">Bằng cách bấm “Tiếp tục với Telegram”, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
     @endunless
     <p class="auth-switch"><a class="text-link" href="{{ $authenticated ? route('profile.edit') : route('login') }}">Hủy và quay lại</a></p>
 </section>

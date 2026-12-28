@@ -63,6 +63,52 @@ function setFieldFeedback(feedback, message = '') {
     return control;
 }
 
+function responseServerNowMs(response) {
+    const parsed = Date.parse(response?.headers?.get?.('date') || '');
+    return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+function resolveServerDeadlineMs(payload, absoluteKey = 'expires') {
+    const ttl = Number(payload?.expires_in ?? payload?.remaining_seconds ?? payload?.ttl_seconds);
+    if (Number.isFinite(ttl) && ttl >= 0) return Date.now() + ttl * 1000;
+    const absolute = Number(payload?.[absoluteKey]);
+    if (!Number.isFinite(absolute) || absolute <= 0) return null;
+    const payloadServerNow = Number(payload?._serverNowMs);
+    const serverTime = Number(payload?.server_time);
+    const serverNowMs = Number.isFinite(payloadServerNow)
+        ? payloadServerNow
+        : Number.isFinite(serverTime) && serverTime > 0 ? serverTime * 1000 : null;
+    if (serverNowMs !== null) return Date.now() + Math.max(0, absolute * 1000 - serverNowMs);
+    return absolute * 1000;
+}
+
+function followAuthRedirect(response) {
+    if (!response.redirected) return false;
+    const destination = new URL(response.url, location.origin);
+    if (destination.origin !== location.origin) return false;
+    window.location.assign(destination.href);
+    return true;
+}
+
+function handleExpiredSession(response) {
+    if (followAuthRedirect(response)) return true;
+    if (response.status === 401 || response.status === 419) {
+        window.location.reload();
+        return true;
+    }
+    return false;
+}
+
+function showErrorWithReload(element, message) {
+    const link = document.createElement('a');
+    link.href = location.href;
+    link.className = 'text-link';
+    link.dataset.pageFullReload = '';
+    link.textContent = 'Tải lại trang';
+    element.replaceChildren(document.createTextNode(message + ' '), link);
+    element.hidden = false;
+}
+
 export function stripVietnameseDiacritics(value) {
     return String(value ?? '')
         .normalize('NFD')
@@ -577,7 +623,8 @@ export async function loadAjaxContainer(name, url, options = {}) {
                 cache: 'no-store',
             });
             if (ajaxControllers.get(name) !== controller) return false;
-            if (!shell.ok || shell.redirected) throw new Error('Shell request failed');
+            if (handleExpiredSession(shell)) return false;
+            if (!shell.ok) throw new Error('Shell request failed');
             const markup = await shell.text();
             if (ajaxControllers.get(name) !== controller) return false;
             dealsViewUrl = '';
@@ -600,13 +647,9 @@ export async function loadAjaxContainer(name, url, options = {}) {
             signal: controller.signal,
             ...(['orders','wallet'].includes(name) ? { cache: 'no-store' } : {}),
         });
-        if (!response.ok) throw new Error('Request failed');
         if (ajaxControllers.get(name) !== controller) return false;
-        if (response.redirected) {
-            const redirect = new URL(response.url);
-            if (redirect.origin === window.location.origin) window.location.assign(redirect);
-            return false;
-        }
+        if (handleExpiredSession(response)) return false;
+        if (!response.ok) throw new Error('Request failed');
 
         const data = (response.headers.get('content-type') || '').includes('application/json')
             ? (await response.json()).html
@@ -1473,7 +1516,7 @@ function initOrderWorkspace() {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' },
             });
-            if (!response.ok || response.redirected) return;
+            if (handleExpiredSession(response) || !response.ok) return;
             const markup = await response.text();
             if (autoRefreshController !== controller || controller.signal.aborted) return;
             if (!canAutoRefreshOrders() || (orderViewUrl || location.href) !== baseUrl) return;
@@ -1582,7 +1625,8 @@ function initOrderWorkspace() {
         const skeletonShownAt = performance.now();
         try {
             const response = await fetch(link.href, { signal:controller.signal, cache:'no-store', credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest', Accept:'text/html'} });
-            if (!response.ok || response.redirected) throw new Error('detail');
+            if (handleExpiredSession(response)) return;
+            if (!response.ok) throw new Error('detail');
             const template = document.createElement('template');
             template.innerHTML = await response.text();
             const detail = template.content.querySelector('.order-detail-content');
@@ -1666,8 +1710,9 @@ function initProfileWorkspace() {
     let otpCooldownTimer = null;
     let bankGooglePending = false;
     const signal = pageLifecycle.signal;
-    function showNotice(message, error = false) {
-        notice.textContent = message || '';
+    function showNotice(message, error = false, { reload = false } = {}) {
+        if (message && reload) showErrorWithReload(notice, message);
+        else notice.textContent = message || '';
         notice.hidden = !message;
         notice.dataset.tone = error ? 'error' : 'success';
         if (message) {
@@ -1736,7 +1781,7 @@ function initProfileWorkspace() {
         const url=new URL(target);url.searchParams.set('partial','1');
         try {
             const response=await fetch(url,{cache:'no-store',signal:controller.signal,headers:{'X-Requested-With':'XMLHttpRequest',Accept:'text/html'}});
-            if(response.redirected){window.location.assign(response.url);return false;}
+            if(handleExpiredSession(response))return false;
             if(!response.ok)throw new Error('Không tải được cài đặt.');
             const doc=document.createElement('template');doc.innerHTML=await response.text();
             const next=doc.content.querySelector('.settings-workspace');
@@ -1797,7 +1842,23 @@ function initProfileWorkspace() {
             for (const input of form.querySelectorAll('[autocomplete="new-password"]')) input.type = control.checked ? 'text' : 'password';
         }
     });
-    root.addEventListener('reset',event=>{const form=event.target;if(form.matches('[data-profile-dirty]'))setTimeout(()=>syncForm(form),0);});
+    function closeBankForm() {
+        resetBank();
+        region.querySelector('[data-profile-bank-form]')?.replaceChildren();
+        const trigger = region.querySelector('[data-profile-bank-edit]');
+        if (trigger) {
+            trigger.hidden = false;
+            trigger.disabled = false;
+        }
+    }
+    root.addEventListener('reset',event=>{
+        const form=event.target;
+        if(form.closest?.('[data-profile-bank-form]')){
+            setTimeout(()=>{closeBankForm();region.querySelector('[data-profile-bank-edit]')?.focus();},0);
+            return;
+        }
+        if(form.matches('[data-profile-dirty]'))setTimeout(()=>syncForm(form),0);
+    });
     root.addEventListener('click',async event=>{
         if (event.target.matches?.('[data-profile-unlink-dialog]') && event.target.open) {
             event.target.close();
@@ -1824,6 +1885,12 @@ function initProfileWorkspace() {
         }
         const closeUnlink = event.target.closest('[data-profile-unlink-close]');
         if (closeUnlink) { closeUnlink.closest('dialog').close(); return; }
+        const cancelBank = event.target.closest('[data-profile-bank-cancel]');
+        if (cancelBank) {
+            closeBankForm();
+            region.querySelector('[data-profile-bank-edit]')?.focus();
+            return;
+        }
         const refresh=event.target.closest('[data-profile-refresh]');
         if(refresh){navigate(new URL(current),{force:true,focus:false});return;}
         const edit=event.target.closest('[data-profile-bank-edit]');
@@ -1834,9 +1901,17 @@ function initProfileWorkspace() {
         edit.disabled=true;host.textContent='Đang tải thông tin…';
         try {
             const response=await fetch(root.dataset.bankUrl,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html, application/json','X-Requested-With':'XMLHttpRequest'}});
-            if(!response.ok||response.redirected)throw new Error('Xác minh đã hết hạn hoặc không tải được thông tin.');
+            if(handleExpiredSession(response))return;
+            if(!response.ok)throw new Error('Xác minh đã hết hạn hoặc không tải được thông tin.');
             const html=await response.text();if(bankRequest!==controller)return;
-            host.innerHTML=html;pickerController=new AbortController();initBankPickers(pickerController.signal);initAccountNameInputs();initForms();edit.hidden=true;host.querySelector('[data-bank-trigger]')?.focus();
+            host.innerHTML=html;
+            const actions=host.querySelector('.settings-actions');
+            if(actions && !actions.querySelector('[data-profile-bank-cancel], a[data-profile-nav]')){
+                const close=document.createElement('button');
+                close.type='button';close.className='btn btn-secondary';close.dataset.profileBankCancel='';close.textContent='Đóng';
+                actions.prepend(close);
+            }
+            pickerController=new AbortController();initBankPickers(pickerController.signal);initAccountNameInputs();initForms();edit.hidden=true;host.querySelector('[data-bank-trigger]')?.focus();
         }catch(error){if(!controller.signal.aborted){host.textContent=error.message;edit.disabled=false;}}
     });
     root.addEventListener('submit', async event => {
@@ -1850,7 +1925,8 @@ function initProfileWorkspace() {
                 await openGoogleVerification(googleForm, { scope: 'bank', provider: 'google', popup: true });
             } catch (error) {
                 bankGooglePending = false;
-                status.textContent = error.message;
+                if (error.reload) showErrorWithReload(status, error.message);
+                else status.textContent = error.message;
             }
             return;
         }
@@ -1876,6 +1952,7 @@ function initProfileWorkspace() {
         let otpCooldownButton = null;
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||''},body:new FormData(form)});
+            if(followAuthRedirect(response))return;
             const payload=await response.json().catch(()=>({}));
             if(!response.ok){
                 let firstInvalid;
@@ -1902,14 +1979,17 @@ function initProfileWorkspace() {
                     firstInvalid.focus();
                     return;
                 }
-                const fallback = response.status === 419
+                const status = response.status;
+                const message = status === 401 || status === 419
                     ? 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và thử lại.'
-                    : response.status === 429
+                    : status === 429
                         ? 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
-                        : response.status >= 500
+                        : status >= 500
                             ? 'Hệ thống đang bận. Vui lòng thử lại sau ít phút.'
-                            : 'Không thể lưu thay đổi.';
-                throw new Error(Object.values(payload.errors||{}).flat()[0]||payload.message||fallback);
+                            : Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không thể lưu thay đổi.';
+                const error = new Error(message);
+                error.reload = status === 401 || status === 419;
+                throw error;
             }
             if(payload.csrf){document.querySelector('meta[name="csrf-token"]').content=payload.csrf;for(const token of document.querySelectorAll('input[name="_token"]'))token.value=payload.csrf;}
             for(const field of form.querySelectorAll('input[type="password"],input[autocomplete="new-password"]'))field.value='';
@@ -1948,10 +2028,11 @@ function initProfileWorkspace() {
             const message = error instanceof TypeError || error instanceof SyntaxError
                 ? 'Kết nối gián đoạn. Hãy làm mới mục cài đặt trước khi thử lại.'
                 : error.message;
+            const reload = Boolean(error?.reload);
             if (dialogError && form.closest('dialog')?.open) {
-                dialogError.textContent = message;
-                dialogError.hidden = false;
-            } else showNotice(message, true);
+                if (reload) showErrorWithReload(dialogError, message);
+                else { dialogError.textContent = message; dialogError.hidden = false; }
+            } else showNotice(message, true, { reload });
         }
         finally{
             saving=false;
@@ -2048,7 +2129,11 @@ function initAuthForms(root = document) {
                 return '';
             }
             const value = input.name==='password'||input.name==='password_confirmation' ? input.value : input.value.trim();
-            if (!value) return {email:'Vui lòng nhập địa chỉ email.',name:'Vui lòng nhập tên hiển thị.',password:'Vui lòng nhập mật khẩu.',password_confirmation:'Vui lòng nhập lại mật khẩu.'}[input.name] || 'Vui lòng nhập thông tin.';
+            if (!value) {
+                if (!input.required) return '';
+                return {email:'Vui lòng nhập địa chỉ email.',name:'Vui lòng nhập tên hiển thị.',password:'Vui lòng nhập mật khẩu.',password_confirmation:'Vui lòng nhập lại mật khẩu.'}[input.name] || 'Vui lòng nhập thông tin.';
+            }
+            if (input.name==='referral_code' && !/^[A-Z0-9]{4,16}$/i.test(value)) return 'Mã giới thiệu cần 4 đến 16 ký tự chữ và số.';
             if (input.name==='email' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || value.length>255 || input.validity.typeMismatch)) return 'Địa chỉ email không đúng định dạng.';
             if (input.name==='name' && (Array.from(value).length<2||Array.from(value).length>100)) return 'Tên hiển thị cần từ 2 đến 100 ký tự.';
             if (input.hasAttribute('data-new-password')) {
@@ -2167,7 +2252,8 @@ function initAuthForms(root = document) {
                     if(first){first.focus();return;}
                     const retry=response.headers.get('Retry-After');
                     notice.textContent=response.status===429?'Quá nhiều yêu cầu. '+(retry?'Thử lại sau '+retry+' giây.':'Vui lòng thử lại sau.'):(payload.message||'Kiểm tra lại dữ liệu đã nhập.');
-                }else if(response.status===419){notice.textContent='Phiên xác thực đã hết hạn. Tải lại trang trước khi thử lại.';}
+                }else if(response.status===419||response.status===401){notice.textContent='Phiên đăng nhập đã hết hạn. Tải lại trang trước khi thử lại.';}
+                else if(response.status>=500){notice.textContent='Hệ thống đang bận. Vui lòng thử lại sau ít phút.';}
                 else {notice.textContent='Chưa xác định được kết quả. Hãy tải lại trang để kiểm tra trạng thái trước khi gửi lại.';}
                 notice.hidden=false;notice.focus();
             }catch {
@@ -2321,6 +2407,62 @@ function initCharCounters() {
     }
 }
 
+function initGrowthLoadFallback(signal) {
+    const growth = document.querySelector('[data-growth-page]');
+    if (growth) {
+        if (!growth.querySelector('[data-growth-load-error]')) {
+            const notice = document.createElement('div');
+            notice.className = 'settings-notice growth-load-error';
+            notice.dataset.tone = 'error';
+            notice.dataset.growthLoadError = '';
+            notice.setAttribute('role', 'alert');
+            const text = document.createElement('p');
+            text.textContent = 'Không tải được tính năng ưu đãi. Kiểm tra kết nối mạng rồi thử lại.';
+            const reload = document.createElement('a');
+            reload.href = location.href;
+            reload.className = 'btn btn-secondary btn-sm';
+            reload.dataset.pageFullReload = '';
+            reload.textContent = 'Tải lại trang';
+            notice.append(text, reload);
+            growth.prepend(notice);
+        }
+    } else {
+        showToast('Không tải được tính năng ưu đãi. Vui lòng tải lại trang.', 'error', 5000);
+    }
+    for (const host of document.querySelectorAll('[data-qr-value]')) {
+        const value = (host.dataset.qrValue || '').trim();
+        if (!value || host.querySelector('svg')) continue;
+        host.setAttribute('role', 'group');
+        host.setAttribute('aria-label', 'Không tạo được mã QR');
+        const label = document.createElement('p');
+        label.className = 'field-hint growth-qr-fallback';
+        label.textContent = 'Không tạo được mã QR.';
+        const link = document.createElement('a');
+        link.href = value;
+        link.className = 'text-link';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Mở link mời';
+        host.replaceChildren(label, link);
+    }
+    document.addEventListener('click', (event) => {
+        const vip = event.target.closest?.('[data-vip-checkout-open]');
+        if (vip) {
+            event.preventDefault();
+            showToast('Không tải được bảng thanh toán VIP. Vui lòng tải lại trang.', 'error', 5000);
+            return;
+        }
+        const share = event.target.closest?.('[data-web-share]');
+        if (!share) return;
+        event.preventDefault();
+        const url = share.dataset.shareUrl || location.href;
+        const text = share.dataset.shareText || '';
+        copyToClipboard(text ? `${text} ${url}` : url).then((ok) => {
+            showToast(ok ? 'Đã sao chép nội dung và link chia sẻ.' : 'Không thể sao chép tự động.', ok ? 'success' : 'warning');
+        });
+    }, { signal });
+}
+
 function initPageContent() {
     syncAvatars();
     initLegalToc();
@@ -2345,7 +2487,9 @@ function initPageContent() {
             .then(({ initGrowthFeatures }) => {
                 if (!signal.aborted) initGrowthFeatures(signal);
             })
-            .catch(() => {});
+            .catch(() => {
+                if (!signal.aborted) initGrowthLoadFallback(signal);
+            });
     }
     if (document.querySelector('[data-public-price-chart]')) {
         import('./price-history-chart')
@@ -2368,6 +2512,20 @@ function showPageError(main, target) {
     main.querySelector('[data-page-retry]').addEventListener('click', () => navigatePage(target, { historyMode: 'none' }));
     const fallback = main.querySelector('[data-page-full-reload]');
     fallback.href = target.href;
+    main.focus({ preventScroll: true });
+}
+
+function showPageNotFound(main, target) {
+    main.removeAttribute('aria-busy');
+    const template = document.getElementById('page-navigation-not-found-template');
+    if (!template) {
+        window.location.replace(target.href);
+        return;
+    }
+    main.replaceChildren(template.content.cloneNode(true));
+    renderedPath = target.pathname;
+    renderedSearch = target.search;
+    document.title = 'Không tìm thấy trang';
     main.focus({ preventScroll: true });
 }
 
@@ -2447,6 +2605,10 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
         });
         if (pageRequest !== request) return;
         const destination = new URL(response.url || target.href);
+        if (response.status === 404) {
+            showPageNotFound(main, target);
+            return;
+        }
         if (!response.ok) throw new Error('Navigation failed');
         if (!supportedPage(destination) || authDocument(renderedPath) !== authDocument(destination.pathname)) {
             window.location.replace(destination.origin === location.origin ? destination.href : target.href);
@@ -3776,16 +3938,19 @@ async function postWallet(url, data) {
         body: JSON.stringify(data),
     });
     const payload = await response.json().catch(() => ({}));
+    if (payload && typeof payload === 'object') payload._serverNowMs = responseServerNowMs(response);
     if (!response.ok) {
-        const fallback = response.status === 419
+        const status = response.status;
+        const message = status === 401 || status === 419
             ? 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và thử lại.'
-            : response.status === 429
+            : status === 429
                 ? 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.'
-                : response.status >= 500
+                : status >= 500
                     ? 'Hệ thống đang bận. Vui lòng thử lại sau ít phút.'
-                    : 'Không xử lý được yêu cầu.';
-        const error = new Error(Object.values(payload.errors || {}).flat()[0] || payload.message || fallback);
-        error.status = response.status;
+                    : Object.values(payload.errors || {}).flat()[0] || payload.message || 'Không xử lý được yêu cầu.';
+        const error = new Error(message);
+        error.status = status;
+        error.reload = status === 401 || status === 419;
         throw error;
     }
 
@@ -3832,8 +3997,9 @@ function initWithdrawalRecovery(root, { onChange = () => {}, onMissing = () => f
             } else {
                 message.textContent = 'Chưa thấy lệnh trong lịch sử. Hãy kiểm tra lại sau khi thời hạn xác nhận kết thúc.';
             }
-        } catch {
-            message.textContent = 'Chưa kiểm tra được trạng thái. Vui lòng thử lại.';
+        } catch (error) {
+            if (error?.reload) showErrorWithReload(message, error.message);
+            else message.textContent = 'Chưa kiểm tra được trạng thái. Vui lòng thử lại.';
         } finally {
             checkButton.disabled = false;
         }
@@ -3905,8 +4071,9 @@ function initWalletHistory() {
         else { status.className = 'field-hint'; detailBody.replaceChildren(status); }
         const skeletonShownAt = performance.now();
         try{
-            const response=await fetch(detailUrl,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html'}});
-            if(!response.ok||response.redirected)throw new Error('detail');
+            const response=await fetch(detailUrl,{cache:'no-store',signal:controller.signal,headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'}});
+            if(handleExpiredSession(response))return;
+            if(!response.ok)throw new Error('detail');
             const template=document.createElement('template');template.innerHTML=await response.text();
             const content=template.content.querySelector('.wallet-detail-content');
             if(!content)throw new Error('detail');
@@ -3981,6 +4148,8 @@ function initWithdrawalFlow() {
     const available = Number(form.dataset.availableVnd);
     const fee = Number(form.dataset.feeVnd);
     let draft;
+    let draftDeadline = null;
+    let otpDeadline = null;
     let method;
     let verified = false;
     let checkingGoogle = false;
@@ -4002,7 +4171,7 @@ function initWithdrawalFlow() {
             syncControls();
         },
         onMissing(pending) {
-            retrySameRequest = draft?.key === pending.key && Date.now() < draft.expires * 1000;
+            retrySameRequest = draft?.key === pending.key && draftDeadline !== null && Date.now() < draftDeadline;
             syncControls();
 
             return retrySameRequest;
@@ -4034,15 +4203,41 @@ function initWithdrawalFlow() {
         moneySummary(valid ? value - fee : null, valid ? available - value : null);
     }
 
+    function activeDeadline() {
+        if (!draft) return null;
+        if (method !== 'google' && otpDeadline !== null) {
+            return draftDeadline === null ? otpDeadline : Math.min(draftDeadline, otpDeadline);
+        }
+        return draftDeadline;
+    }
+
+    function confirmationExpired() {
+        return Boolean(draft)
+            && (draftDeadline === null || !Number.isFinite(draftDeadline) || Date.now() >= draftDeadline);
+    }
+
+    function otpExpired() {
+        return method !== 'google' && otpDeadline !== null
+            && (!Number.isFinite(otpDeadline) || Date.now() >= otpDeadline);
+    }
+
+    function expiredMessage() {
+        return otpExpired() && !confirmationExpired()
+            ? 'Mã xác thực đã hết hạn. Gửi lại mã để tiếp tục.'
+            : 'Phiên xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.';
+    }
+
     function syncControls() {
         const locked = busy || Boolean(recovery.pending);
+        const confirmationLocked = confirmationExpired();
+        const codeExpired = otpExpired();
         preview.disabled = locked;
         edit.disabled = locked;
-        googleForm.querySelector('button').disabled = locked || verified;
-        otpInput.disabled = locked;
-        sendCode.disabled = locked || codeBusy || Date.now() < resendAt;
-        for (const option of methods) option.querySelector('input').disabled = locked;
-        confirm.disabled = busy || (Boolean(recovery.pending) && !retrySameRequest) || !draft
+        googleForm.querySelector('button').disabled = locked || verified || confirmationLocked;
+        otpInput.disabled = locked || confirmationLocked || codeExpired;
+        sendCode.disabled = locked || codeBusy || confirmationLocked || Date.now() < resendAt;
+        for (const option of methods) option.querySelector('input').disabled = locked || confirmationLocked;
+        confirm.disabled = busy || (Boolean(recovery.pending) && !retrySameRequest) || !draft || confirmationLocked || codeExpired
             || (method === 'google' ? !verified : !(otpSentFor === method && /^[0-9]{6}$/.test(otpInput.value)));
         confirm.textContent = busy ? 'Đang gửi…' : retrySameRequest ? 'Gửi lại lệnh này' : 'Xác nhận rút';
     }
@@ -4054,6 +4249,7 @@ function initWithdrawalFlow() {
         otpInput.value = '';
         otpStatus.textContent = otpSentFor === value ? 'Nhập mã đã gửi.' : '';
         message(confirmError);
+        tickExpiry();
         syncControls();
     }
 
@@ -4061,7 +4257,7 @@ function initWithdrawalFlow() {
         clearTimeout(resendTimer);
         if (!root.isConnected || !draft) return;
         const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-        sendCode.disabled = codeBusy || Boolean(recovery.pending) || seconds > 0;
+        sendCode.disabled = codeBusy || Boolean(recovery.pending) || confirmationExpired() || seconds > 0;
         sendCode.textContent = seconds ? 'Gửi lại sau ' + seconds + ' giây' : 'Gửi mã';
         if (seconds) resendTimer = setTimeout(tickResend, 1000);
     }
@@ -4069,18 +4265,22 @@ function initWithdrawalFlow() {
     function tickExpiry() {
         clearTimeout(expiryTimer);
         if (!countdownEl) return;
-        if (!root.isConnected || !draft || !Number.isFinite(draft.expires)) {
+        const deadline = activeDeadline();
+        if (!root.isConnected || !draft || deadline === null || !Number.isFinite(deadline)) {
             countdownEl.hidden = true;
             countdownEl.textContent = '';
             delete countdownEl.dataset.expired;
             return;
         }
-        const left = Math.max(0, Math.ceil((draft.expires * 1000 - Date.now()) / 1000));
+        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
         countdownEl.hidden = false;
         if (left <= 0) {
-            countdownEl.textContent = 'Phiên xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.';
+            countdownEl.textContent = expiredMessage();
             countdownEl.dataset.expired = 'true';
             syncControls();
+            if (!confirmationExpired() && draftDeadline !== null && Number.isFinite(draftDeadline)) {
+                expiryTimer = setTimeout(tickExpiry, Math.max(0, draftDeadline - Date.now()) + 50);
+            }
             return;
         }
         delete countdownEl.dataset.expired;
@@ -4143,6 +4343,8 @@ function initWithdrawalFlow() {
         message(previewError);
         try {
             draft = await postWallet(root.dataset.previewUrl, { amount_vnd: value });
+            draftDeadline = resolveServerDeadlineMs(draft, 'expires');
+            otpDeadline = null;
             for (const field of root.querySelectorAll('[data-review]')) {
                 const key = field.dataset.review;
                 field.textContent = key === 'amount' ? withdrawalCurrency(draft.amount) : draft[key];
@@ -4162,7 +4364,8 @@ function initWithdrawalFlow() {
             tickExpiry();
             review.querySelector('[data-review-heading]').focus();
         } catch (error) {
-            message(previewError, error.message || 'Không kiểm tra được lệnh rút.');
+            if (error.reload) showErrorWithReload(previewError, error.message);
+            else message(previewError, error.message || 'Không kiểm tra được lệnh rút.');
         } finally {
             busy = false;
             syncControls();
@@ -4171,6 +4374,8 @@ function initWithdrawalFlow() {
 
     edit.addEventListener('click', () => {
         draft = null;
+        draftDeadline = null;
+        otpDeadline = null;
         verified = false;
         googleStarted = false;
         otpSentFor = null;
@@ -4189,8 +4394,8 @@ function initWithdrawalFlow() {
     }
 
     function draftIsCurrent() {
-        if (draft && Date.now() < draft.expires * 1000) return true;
-        message(confirmError, 'Xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.');
+        if (draft && !confirmationExpired()) return true;
+        message(confirmError, draft ? expiredMessage() : 'Xác nhận đã hết hạn. Chọn Chỉnh sửa để kiểm tra lại lệnh.');
         return false;
     }
 
@@ -4205,7 +4410,8 @@ function initWithdrawalFlow() {
         } catch (error) {
             if (key !== draft?.key) return;
             googleStarted = false;
-            googleStatus.textContent = error.message;
+            if (error.reload) showErrorWithReload(googleStatus, error.message);
+            else googleStatus.textContent = error.message;
         }
     });
 
@@ -4253,12 +4459,17 @@ function initWithdrawalFlow() {
             resendAt = Date.now() + result.resend_after * 1000;
             if (key !== draft?.key) return;
             otpSentFor = selected;
+            otpDeadline = resolveServerDeadlineMs(result, 'expires_at');
+            tickExpiry();
             if (method === selected) {
                 otpStatus.textContent = 'Mã đã gửi đến ' + result.masked_destination + '.';
                 otpInput.focus();
             }
         } catch (error) {
-            if (key === draft?.key) message(confirmError, error.message || 'Chưa gửi được mã.');
+            if (key === draft?.key) {
+                if (error.reload) showErrorWithReload(confirmError, error.message);
+                else message(confirmError, error.message || 'Chưa gửi được mã.');
+            }
         } finally {
             codeBusy = false;
             tickResend();
@@ -4276,9 +4487,13 @@ function initWithdrawalFlow() {
     });
     confirm.addEventListener('click', async () => {
         if (busy || (recovery.pending && !retrySameRequest) || !draftIsCurrent()) return;
+        if (method !== 'google' && (otpExpired() || otpSentFor !== method)) {
+            syncControls();
+            return;
+        }
         retrySameRequest = false;
         busy = true;
-        recovery.remember({ key: draft.key, expires: draft.expires });
+        recovery.remember({ key: draft.key, expires: draftDeadline !== null ? Math.ceil(draftDeadline / 1000) : draft.expires });
         syncControls();
         message(confirmError);
         try {
@@ -4288,7 +4503,8 @@ function initWithdrawalFlow() {
         } catch (error) {
             if (error.status && error.status < 500) {
                 recovery.remember(null);
-                message(confirmError, error.message);
+                if (error.reload) showErrorWithReload(confirmError, error.message);
+                else message(confirmError, error.message);
             } else {
                 recovery.show();
             }
@@ -4593,7 +4809,8 @@ function initDealsWorkspace() {
         region.querySelector('.sp-deals-more-status')?.remove();
         try {
             const response = await fetch(target, { signal: request.signal, headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' } });
-            if (!response.ok || response.redirected) throw new Error('load more');
+            if (handleExpiredSession(response)) return;
+            if (!response.ok) throw new Error('load more');
             const markup = await response.text();
             if (moreRequest !== request || !region.isConnected) return;
             const template = document.createElement('template');

@@ -9,8 +9,8 @@
         $vietQrActive = $vietQrEnabled && $vietQrConfigured;
         $canCheckout = $user !== null && ($walletConversionEnabled || $vietQrActive);
         $baseWithdrawalFeeVnd = (int) $appSetting->withdrawal_fee_vnd;
-        $usedBoostThisMonth = $activeSubscription !== null && $activeSubscription->boost_month_key === $currentMonthKey
-            ? (int) $activeSubscription->boost_used_this_month_vnd
+        $usedBoostThisMonth = $activeSubscription !== null
+            ? (int) ($monthlyBoostUsedVnd ?? 0)
             : 0;
         $monthlyCapVnd = $activeSubscription !== null ? max(1, (int) $activeSubscription->monthly_boost_cap_vnd_snapshot) : 1;
         $capProgress = $activeSubscription !== null
@@ -145,11 +145,19 @@
                     </dl>
                 </div>
                 <div class="growth-vietqr-cancel">
-                    <p class="field-hint">Tạo nhầm đơn hoặc muốn đổi gói khác? Bạn có thể hủy lệnh chờ này ngay lập tức.</p>
-                    <form method="POST" action="{{ route('vip.cancel-vietqr', $pendingVietQrOrder) }}">
-                        @csrf
-                        <button type="submit" class="btn btn-secondary btn-sm">Hủy lệnh VietQR</button>
-                    </form>
+                    <p class="field-hint">Tạo nhầm đơn hoặc muốn đổi gói khác? Chỉ hủy nếu bạn <strong>chưa chuyển khoản</strong>.</p>
+                    <details class="growth-cancel-confirm">
+                        <summary class="btn btn-secondary btn-sm">Hủy lệnh VietQR</summary>
+                        <div class="account-notice mt-2" data-tone="warning" role="alert">
+                            <div>
+                                <p><strong>Chỉ hủy khi bạn chưa chuyển khoản.</strong> Nếu đã chuyển đúng số tiền và nội dung, vui lòng không hủy — hãy chờ quản trị viên xác nhận. Lệnh đã hủy sẽ không thể duyệt tự động.</p>
+                                <form method="POST" action="{{ route('vip.cancel-vietqr', $pendingVietQrOrder) }}" class="mt-2">
+                                    @csrf
+                                    <button type="submit" class="btn btn-secondary btn-sm">Xác nhận hủy lệnh VietQR</button>
+                                </form>
+                            </div>
+                        </div>
+                    </details>
                 </div>
             </section>
         @endif
@@ -322,7 +330,7 @@
                 @if($vietQrActive)
                     <details class="faq-item">
                         <summary>Nếu tạo nhầm lệnh chuyển khoản VietQR thì xử lý thế nào? <x-ui-icon name="chevron" class="faq-chevron" /></summary>
-                        <p>Bạn có thể bấm nút Hủy lệnh VietQR ngay trong khung hướng dẫn thanh toán phía trên. Các lệnh chưa thanh toán cũng tự động hủy sau 24 giờ.</p>
+                        <p>Bạn có thể bấm nút Hủy lệnh VietQR trong khung hướng dẫn thanh toán phía trên và xác nhận lại. Chỉ hủy khi chưa chuyển khoản — các lệnh chưa thanh toán cũng tự động hết hạn sau 24 giờ.</p>
                     </details>
                 @endif
             </div>

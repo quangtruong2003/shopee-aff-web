@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\AffiliateAccounts\Schemas;
 
+use App\Filament\Auth\AdminStepUp;
+use App\Models\AffiliateAccount;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
@@ -49,7 +51,7 @@ class AffiliateAccountForm
                             ->placeholder('Để trống nếu gán theo thành viên')
                             ->helperText('Thường để trống vì hệ thống tự điền mã thành viên (u<id>) khi khách đăng nhập.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
-                            ->maxLength(64)
+                            ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
 
                         TextInput::make('default_sub2')
@@ -57,7 +59,7 @@ class AffiliateAccountForm
                             ->placeholder('Ví dụ: cb')
                             ->helperText('Nhãn chiến dịch mặc định dùng cho liên kết không truyền chiến dịch riêng.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
-                            ->maxLength(64)
+                            ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
 
                         TextInput::make('default_sub3')
@@ -65,9 +67,11 @@ class AffiliateAccountForm
                             ->placeholder('messenger / threads / ...')
                             ->helperText('Để trống để hệ thống chọn ngẫu nhiên một kênh (messenger, threads, facebook, instagram, zalo, tiktok, youtube).')
                             ->regex('/^[a-zA-Z0-9_]*$/')
-                            ->maxLength(64)
+                            ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
                     ]),
+
+                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

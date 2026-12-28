@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\GmailSmtpSettings;
 use App\Http\Middleware\AdminSessionSecurity;
+use App\Models\AdminAuditLog;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\GmailSmtp;
@@ -39,10 +40,21 @@ class GmailSmtpSettingsTest extends TestCase
         Mail::shouldReceive('build')->once()->with(Mockery::on(fn ($config) => $config['host'] === 'smtp.gmail.com' && $config['scheme'] === 'smtps' && $config['port'] === 465 && $config['username'] === 'fixture@example.test' && $config['password'] === str_repeat('x', 16)))->andReturn($mailer);
         $this->actingAs($admin, 'admin');
         AdminSessionSecurity::record(session()->driver(), $admin);
-        $this->post('/admin/gmail-smtp/save', ['email' => 'fixture@example.test', 'password' => 'xxxx xxxx xxxx xxxx'])->assertRedirect('/admin/gmail-smtp')->assertSessionHas('smtp_success');
+        $this->post('/admin/gmail-smtp/save', [
+            'email' => 'fixture@example.test',
+            'password' => 'xxxx xxxx xxxx xxxx',
+            'confirmation_password' => 'password',
+        ])->assertRedirect('/admin/gmail-smtp')->assertSessionHas('smtp_success');
         $row = DB::table('gmail_smtp_settings')->first();
         $this->assertNotSame(str_repeat('x', 16), $row->encrypted_password);
         $this->assertSame(str_repeat('x', 16), Crypt::decryptString($row->encrypted_password));
+        $this->assertDatabaseHas('admin_audit_logs', [
+            'action' => 'settings.updated',
+            'admin_id' => $admin->id,
+        ]);
+        $audit = AdminAuditLog::query()->where('action', 'settings.updated')->latest('id')->firstOrFail();
+        $this->assertSame('fixture@example.test', $audit->new_values_json['email'] ?? null);
+        $this->assertStringNotContainsString(str_repeat('x', 16), json_encode($audit->new_values_json, JSON_THROW_ON_ERROR));
         $this->get('/admin/gmail-smtp')->assertOk()->assertSee('fixture@example.test')->assertDontSee(str_repeat('x', 16))->assertDontSee($row->encrypted_password);
     }
 
@@ -53,7 +65,7 @@ class GmailSmtpSettingsTest extends TestCase
         Mail::shouldReceive('build')->once()->andThrow(new RuntimeException('fixture SMTP failure'));
         $this->actingAs($admin, 'admin');
         AdminSessionSecurity::record(session()->driver(), $admin);
-        $this->post('/admin/gmail-smtp/save', ['email' => 'new@example.test', 'password' => str_repeat('x', 16)])->assertRedirect('/admin/gmail-smtp')->assertSessionHas('smtp_error')->assertSessionMissing('_old_input');
+        $this->post('/admin/gmail-smtp/save', ['email' => 'new@example.test', 'password' => str_repeat('x', 16), 'confirmation_password' => 'password'])->assertRedirect('/admin/gmail-smtp')->assertSessionHas('smtp_error')->assertSessionMissing('_old_input');
         $this->assertSame('old@example.test', app(GmailSmtp::class)->status()['email']);
         $this->assertSame(str_repeat('y', 16), Crypt::decryptString(DB::table('gmail_smtp_settings')->value('encrypted_password')));
         $this->post('/admin/gmail-smtp/save', ['email' => 'invalid', 'password' => 'wrong'])->assertSessionHas('smtp_error')->assertSessionMissing('_old_input');
@@ -94,6 +106,7 @@ class GmailSmtpSettingsTest extends TestCase
             ->test(GmailSmtpSettings::class)
             ->set('email', '  Livewire@Example.test  ')
             ->set('password', 'zzzz zzzz zzzz zzzz')
+            ->set('confirmation_password', 'password')
             ->call('save')
             ->assertSet('email', 'livewire@example.test')
             ->assertSet('password', '')
@@ -137,6 +150,7 @@ class GmailSmtpSettingsTest extends TestCase
             ->assertNotified('Thông tin Gmail SMTP chưa hợp lệ')
             ->set('email', 'new@example.test')
             ->set('password', 'xxxx xxxx xxxx xxxx')
+            ->set('confirmation_password', 'password')
             ->call('save')
             ->assertSet('password', '')
             ->assertSet('statusSuccess', null)

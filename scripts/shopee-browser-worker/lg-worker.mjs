@@ -188,6 +188,8 @@ const server=createServer(async(req,res)=>{
                 fetched_pages:result.fetched_pages,
                 total_available:result.total_available,
                 truncated:result.truncated,
+                partial_error:result.partial_error ?? null,
+                cursor:result.cursor ?? null,
                 summary:result.summary,
                 items:result.items,
             });

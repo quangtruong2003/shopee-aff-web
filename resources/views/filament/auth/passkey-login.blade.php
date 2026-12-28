@@ -32,7 +32,16 @@
             <x-filament::button type="button" color="gray" outlined data-passkey-exit
                 wire:click="usePassword" wire:loading.attr="disabled">Thử cách khác</x-filament::button>
         </form>
-    @elseif ($stage === 'password' && $passkeyUnavailable)
-        <p role="status" class="admin-security-muted">Trình duyệt này chưa hỗ trợ passkey. Hãy nhập mật khẩu để tiếp tục.</p>
+    @elseif ($stage === 'password' && ! $challenging)
+        @if ($passkeyUnavailable)
+            <p role="status" class="admin-security-muted">Trình duyệt này chưa hỗ trợ passkey. Hãy nhập mật khẩu để tiếp tục.</p>
+        @else
+            <div class="admin-passkey-alt">
+                <x-filament::button type="button" color="gray" outlined
+                    wire:click="usePasskeyLogin" wire:loading.attr="disabled">
+                    Đăng nhập bằng passkey
+                </x-filament::button>
+            </div>
+        @endif
     @endif
 </div>

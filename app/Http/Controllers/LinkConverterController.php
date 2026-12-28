@@ -28,6 +28,7 @@ class LinkConverterController extends Controller
         $affiliateIdLocked = $activeAccount !== null || $configuredFallback !== null;
 
         $affiliateService = app(ShopeeAffiliateService::class);
+        $prefillProduct = $this->normalizePrefill($request->query('product'), $affiliateService);
         $defaultChannel = $affiliateService->configuredTrackingChannel($activeAccount?->default_sub3)
             ?? $affiliateService->configuredTrackingChannel($settings->effectiveDefaultSub3Source());
         $defaultSubIds = [
@@ -45,6 +46,7 @@ class LinkConverterController extends Controller
             'effectiveCashbackRate' => $user ? $user->effectiveCashbackRate($settings) : (int) $settings->default_cashback_rate,
             'recentLinks' => $user ? $this->latestLinks($user) : collect(),
             'dataApiConfigured' => $settings->isShopeeDataApiConfigured(),
+            'prefillProduct' => $prefillProduct,
         ]);
     }
 
@@ -62,7 +64,7 @@ class LinkConverterController extends Controller
             'input' => ['required', 'string', 'max:2048'],
             'affiliate_id' => ['nullable', 'string', 'max:32'],
             'sub_ids' => ['nullable', 'array', 'max:5'],
-            'sub_ids.*' => ['nullable', 'string', 'max:64'],
+            'sub_ids.*' => ['nullable', 'string', 'max:50'],
         ], [
             'input.required' => 'Vui lòng dán link sản phẩm Shopee.',
             'input.max' => 'Nội dung dán quá dài (tối đa 2048 ký tự).',
@@ -70,7 +72,7 @@ class LinkConverterController extends Controller
 
         $user = $request->user();
         $isAdmin = (bool) ($user?->is_admin ?? false);
-        $fallbackAffiliateId = $validated['affiliate_id'] ?? null;
+        $fallbackAffiliateId = $isAdmin ? ($validated['affiliate_id'] ?? null) : null;
 
         // Only authenticated administrators may override attribution fields.
         $rawSubs = is_array($validated['sub_ids'] ?? null) ? $validated['sub_ids'] : null;
@@ -209,12 +211,13 @@ class LinkConverterController extends Controller
         ]);
 
         $user = $request->user();
+        $isAdmin = (bool) ($user?->is_admin ?? false);
 
         try {
             $result = $service->previewForUser(
                 input: $validated['input'],
                 user: $user,
-                fallbackAffiliateId: $validated['affiliate_id'] ?? null,
+                fallbackAffiliateId: $isAdmin ? ($validated['affiliate_id'] ?? null) : null,
             );
         } catch (ShopeeLinkException $e) {
             return response()->json([
@@ -276,6 +279,21 @@ class LinkConverterController extends Controller
         }
 
         return $publicResult;
+    }
+
+    private function normalizePrefill(mixed $product, ShopeeAffiliateService $service): string
+    {
+        if (! is_string($product) || trim($product) === '') {
+            return '';
+        }
+
+        try {
+            $parsed = $service->parseCleanProductUrl($service->extractUrl($product));
+        } catch (ShopeeLinkException) {
+            return '';
+        }
+
+        return $parsed['clean_landing_url'] ?? '';
     }
 
     /** @return Collection<int, ConvertedLink> */

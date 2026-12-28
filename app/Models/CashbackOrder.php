@@ -53,6 +53,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'attribution_reviewed_by',
     'attribution_reviewed_at',
     'attribution_review_note',
+    'monetization_net_baseline_vnd',
+    'monetization_processed_at',
+    'boost_breakdown_json',
 ])]
 #[Hidden(['sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'raw_row_json'])]
 class CashbackOrder extends Model
@@ -89,6 +92,9 @@ class CashbackOrder extends Model
             'raw_row_json' => 'array',
             'attribution_review' => 'boolean',
             'attribution_reviewed_at' => 'datetime',
+            'monetization_net_baseline_vnd' => 'integer',
+            'monetization_processed_at' => 'datetime',
+            'boost_breakdown_json' => 'array',
         ];
     }
 
@@ -141,42 +147,109 @@ class CashbackOrder extends Model
         }
 
         foreach (['invalid', 'khong hop le', 'fraud', 'gian lan', 'reject', 'tu choi'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'invalid';
             }
         }
 
         foreach (['cancel', 'da huy', 'huy', 'return', 'tra hang', 'refund', 'hoan tien', 'failed', 'that bai', 'void'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'cancelled';
             }
         }
 
         foreach (['unpaid', 'chua thanh toan', 'cho thanh toan'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'unpaid';
             }
         }
 
-        foreach (['chua hoan thanh', 'incomplete', 'unverified', 'pending', 'processing', 'dang cho', 'dang xu ly', 'cho xac nhan', 'cho duyet'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+        foreach (['chua hoan thanh', 'khong hoan thanh', 'incomplete', 'unverified', 'pending', 'processing', 'dang cho', 'dang xu ly', 'cho xac nhan', 'cho duyet'] as $kw) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'pending';
             }
         }
 
         foreach (['paid', 'da thanh toan'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'paid';
             }
         }
 
         foreach (['complet', 'hoan thanh', 'da hoan thanh', 'validat', 'verif', 'da xac nhan', 'hop le', 'approved'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'completed';
             }
         }
 
         return 'unknown';
+    }
+
+    /**
+     * Matches a status keyword unless its occurrence is negated ("Chưa hủy", "Không gian lận", "Không hoàn tiền").
+     */
+    private static function matchesStatusKeyword(string $norm, string $keyword): bool
+    {
+        $offset = 0;
+        while (($position = strpos($norm, $keyword, $offset)) !== false) {
+            if (! self::isNegatedOccurrence($norm, $position)) {
+                return true;
+            }
+            $offset = $position + strlen($keyword);
+        }
+
+        return false;
+    }
+
+    private static function isNegatedOccurrence(string $norm, int $position): bool
+    {
+        return self::isStatusKeywordNegated($norm, $position);
+    }
+
+    /**
+     * Shared clause-aware negation check so multi-word Vietnamese negations
+     * ("Không có dấu hiệu gian lận", "Không phải gian lận", "Chưa bị hủy")
+     * and underscore forms ("non_fraud") are recognized by both the import service and this model.
+     */
+    public static function isStatusKeywordNegated(string $norm, int $position): bool
+    {
+        $prefix = substr($norm, 0, max(0, $position));
+        if (trim($prefix) === '') {
+            return false;
+        }
+
+        // Underscore is kept by status/header normalization; treat it as a word separator here.
+        $prefix = str_replace('_', ' ', $prefix);
+
+        $clauseStart = 0;
+        foreach ([',', ';', '.', '!', '?', '/', '|', '(', ')', ':'] as $delimiter) {
+            $last = strrpos($prefix, $delimiter);
+            if ($last !== false && $last + 1 > $clauseStart) {
+                $clauseStart = $last + 1;
+            }
+        }
+
+        $clause = strtolower(trim(substr($prefix, $clauseStart)));
+        if ($clause === '') {
+            return false;
+        }
+
+        $tokens = preg_split('/\s+/', $clause) ?: [];
+        $contrastTokens = ['nhung', 'tuy', 'but', 'however', 'mac', 'du', 'though', 'although'];
+        for ($i = count($tokens) - 1; $i >= 0; $i--) {
+            if (in_array($tokens[$i], $contrastTokens, true)) {
+                $tokens = array_slice($tokens, $i + 1);
+                break;
+            }
+        }
+
+        foreach (array_slice($tokens, -4) as $token) {
+            if (in_array($token, ['khong', 'chua', 'ko', 'k', 'not', 'no', 'non'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function shopeeStatusCode(): string
@@ -230,7 +303,7 @@ class CashbackOrder extends Model
         $norm = trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^a-z0-9_]+/', ' ', strtolower($ascii))));
 
         foreach (['return', 'tra hang', 'refund', 'hoan tien'] as $kw) {
-            if ($norm === $kw || str_contains($norm, $kw)) {
+            if (self::matchesStatusKeyword($norm, $kw)) {
                 return 'Hoàn / trả hàng';
             }
         }

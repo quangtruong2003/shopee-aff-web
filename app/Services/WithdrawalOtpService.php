@@ -28,7 +28,7 @@ class WithdrawalOtpService
 
     /**
      * @param  array{user:int,key:string,expires:int,amount:int,fee:int,minimum:int,balance:int,bank:string,number:string,name:string,save:bool}  $confirmation
-     * @return array{channel:string,masked_destination:string,expires_at:int,resend_after:int}
+     * @return array{channel:string,masked_destination:string,expires_at:int,expires_in:int,server_time:int,resend_after:int}
      */
     public function issue(Request $request, User $user, array $confirmation, string $channel): array
     {
@@ -82,7 +82,7 @@ class WithdrawalOtpService
                 'email_hash' => $destinationHash,
                 'email_verified_at' => null,
                 'otp_hash' => $this->otpHash($otp, $confirmation, $fingerprint, $payoutHash, $destinationHash),
-                'attempts' => $existing?->attempts ?? 0,
+                'attempts' => 0,
                 'consumed_at' => null,
                 'expires_at' => $expiresAt,
             ];
@@ -114,10 +114,14 @@ class WithdrawalOtpService
         }
         $maskedDestination = $user->telegram_username ? '@•••'.mb_substr($user->telegram_username, -2) : 'Telegram ••••'.substr((string) $user->telegram_id, -4);
 
+        $serverTime = now()->timestamp;
+
         return [
             'channel' => $channel,
             'masked_destination' => $maskedDestination,
             'expires_at' => $challenge->expires_at->timestamp,
+            'expires_in' => max(0, $challenge->expires_at->timestamp - $serverTime),
+            'server_time' => $serverTime,
             'resend_after' => $resendCooldown,
         ];
     }
