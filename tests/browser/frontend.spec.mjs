@@ -942,7 +942,7 @@ test('converter paints product and cashback before the short link resolves', asy
     await expect(page.locator('#resultProductName')).toHaveText('Sản phẩm xem trước');
     await expect(page.locator('#resultEstCashback')).toHaveText('14.000đ');
     await expect(page.locator('#resultLinkPending')).toBeVisible();
-    await expect(page.locator('#resultLinkPending')).toHaveText('Đang tạo link rút gọn s.shopee.vn...');
+    await expect(page.locator('#resultLinkPending')).toHaveText('Đang tạo link rút gọn...');
     await expect(page.locator('#resultBox .result-actions')).toBeHidden();
     await expect(page.locator('#outputUrl')).toBeHidden();
 
