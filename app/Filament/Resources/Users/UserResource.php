@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Tables\UsersTable;
+use App\Filament\Support\MoneyInput;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\WalletService;
@@ -15,7 +16,6 @@ use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -88,7 +88,7 @@ class UserResource extends Resource
                     ->default(WalletTransaction::BUCKET_AVAILABLE)
                     ->required(),
 
-                TextInput::make('amount_vnd')
+                MoneyInput::make('amount_vnd')
                     ->label('Số tiền điều chỉnh (VNĐ)')
                     ->helperText('Nhập số dương (+) để cộng tiền, số âm (-) để trừ tiền. Ví dụ: 50000 hoặc -20000.')
                     ->numeric()

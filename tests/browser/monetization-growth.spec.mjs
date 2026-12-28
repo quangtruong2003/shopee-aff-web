@@ -317,7 +317,7 @@ async function enableMonetizationAndSeedViaAdmin(page, origin) {
         const form = page.locator('main');
         await form.getByRole('textbox', { name: 'Mã khuyến mãi', exact: true }).fill('QABOOST5');
         await form.getByRole('textbox', { name: 'Tên chương trình', exact: true }).fill('Ưu đãi kiểm thử tăng hoàn 5%');
-        await form.getByRole('spinbutton', { name: 'Phần trăm tăng hoàn tiền (%)', exact: true }).fill('5');
+        await form.getByRole('textbox', { name: 'Phần trăm tăng hoàn tiền (%)', exact: true }).fill('5');
         await form.getByRole('spinbutton', { name: 'Số lượt tối đa / thành viên', exact: true }).fill('5');
         await submitFilamentCreateForm(page, /\/admin\/promo-codes\/\d+\/edit$/);
     }
@@ -359,7 +359,7 @@ async function enableMonetizationAndSeedViaAdmin(page, origin) {
         const valueLabel = mission.rewardType === 'boost_ticket'
             ? 'Phần trăm tăng hoàn tiền (%)'
             : 'Số tiền thưởng vào ví (VNĐ)';
-        await form.getByRole('spinbutton', { name: valueLabel, exact: true }).fill(mission.rewardValue);
+        await form.getByRole('textbox', { name: valueLabel, exact: true }).fill(mission.rewardValue);
         await submitFilamentCreateForm(page, /\/admin\/missions\/\d+\/edit$/);
     }
 }

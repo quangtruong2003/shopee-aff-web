@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Missions\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Support\MoneyInput;
 use App\Models\AppSetting;
 use App\Models\Mission;
 use Filament\Forms\Components\Select;
@@ -76,7 +77,7 @@ class MissionForm
                             ->default(1)
                             ->required(),
 
-                        TextInput::make('min_net_commission_vnd')
+                        MoneyInput::make('min_net_commission_vnd')
                             ->label('Hoa hồng ròng tối thiểu (VNĐ)')
                             ->numeric()
                             ->integer()
@@ -124,7 +125,7 @@ class MissionForm
                             ->live()
                             ->required(),
 
-                        TextInput::make('reward_value')
+                        MoneyInput::make('reward_value')
                             ->label(fn (Get $get): string => match ($get('reward_type')) {
                                 Mission::REWARD_BOOST_TICKET => 'Phần trăm tăng hoàn tiền (%)',
                                 Mission::REWARD_VIP_TRIAL_DAYS => 'Số ngày VIP tặng',
@@ -157,7 +158,7 @@ class MissionForm
                                     $minMargin = $settings->effectiveMinPlatformMarginPercent();
                                     $remainingRoom = max(0, 100 - $minMargin - $baseRate);
                                     $effectiveLimit = min($maxBoost, $remainingRoom);
-                                    $value = is_numeric($get('reward_value')) ? (int) $get('reward_value') : 0;
+                                    $value = (int) preg_replace('/\D+/', '', (string) $get('reward_value'));
 
                                     if ($value > $maxBoost) {
                                         return new HtmlString(

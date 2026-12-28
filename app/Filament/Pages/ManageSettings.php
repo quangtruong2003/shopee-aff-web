@@ -920,6 +920,13 @@ class ManageSettings extends Page
         $notification->send();
     }
 
+    public function requestSave(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->form->validate();
+        $this->mountAction('confirmSettings', ['operation' => 'save']);
+    }
+
     public function save(): void
     {
         try {

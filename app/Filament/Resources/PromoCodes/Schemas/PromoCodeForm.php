@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\PromoCodes\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Support\MoneyInput;
 use App\Models\AppSetting;
 use App\Models\PromoCode;
 use Filament\Forms\Components\DateTimePicker;
@@ -62,7 +63,7 @@ class PromoCodeForm
                             ->live()
                             ->required(),
 
-                        TextInput::make('reward_value')
+                        MoneyInput::make('reward_value')
                             ->label(fn (Get $get): string => match ($get('reward_type')) {
                                 PromoCode::REWARD_FIXED_WALLET_BONUS => 'Số tiền thưởng vào ví (VNĐ)',
                                 PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'Phần trăm giảm giá VIP (%)',
@@ -94,7 +95,7 @@ class PromoCodeForm
                                 $minMargin = $settings->effectiveMinPlatformMarginPercent();
                                 $remainingRoom = max(0, 100 - $minMargin - $baseRate);
                                 $effectiveLimit = min($maxBoost, $remainingRoom);
-                                $value = is_numeric($get('reward_value')) ? (int) $get('reward_value') : 0;
+                                $value = (int) preg_replace('/\D+/', '', (string) $get('reward_value'));
 
                                 if ($value > $maxBoost) {
                                     return new HtmlString(
@@ -108,7 +109,7 @@ class PromoCodeForm
                             })
                             ->required(),
 
-                        TextInput::make('max_discount_vnd')
+                        MoneyInput::make('max_discount_vnd')
                             ->label('Trần ưu đãi tối đa (VNĐ)')
                             ->numeric()
                             ->integer()
@@ -117,7 +118,7 @@ class PromoCodeForm
                             ->suffix('đ')
                             ->helperText('Áp dụng cho vé tăng hoàn hoặc mã giảm giá VIP. Để trống nếu dùng mặc định.'),
 
-                        TextInput::make('min_commission_vnd')
+                        MoneyInput::make('min_commission_vnd')
                             ->label('Hoa hồng ròng tối thiểu (VNĐ)')
                             ->numeric()
                             ->integer()
@@ -138,7 +139,7 @@ class PromoCodeForm
                             ->visible(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET)
                             ->required(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET),
 
-                        TextInput::make('budget_cap_vnd')
+                        MoneyInput::make('budget_cap_vnd')
                             ->label('Giới hạn ngân sách mã (VNĐ)')
                             ->numeric()
                             ->integer()

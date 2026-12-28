@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\VipPlans\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Support\MoneyInput;
 use App\Models\AppSetting;
+use Closure;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -66,7 +68,7 @@ class VipPlanForm
                             ->suffix('ngày')
                             ->required(),
 
-                        TextInput::make('price_vnd')
+                        MoneyInput::make('price_vnd')
                             ->label('Giá bán (VNĐ)')
                             ->numeric()
                             ->integer()
@@ -76,17 +78,22 @@ class VipPlanForm
                             ->suffix('đ')
                             ->required(),
 
-                        TextInput::make('original_price_vnd')
+                        MoneyInput::make('original_price_vnd')
                             ->label('Giá gốc gạch ngang (tùy chọn)')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
                             ->maxValue(100_000_000)
                             ->nullable()
-                            ->gt('price_vnd')
-                            ->validationMessages([
-                                'gt' => 'Giá gốc gạch ngang phải lớn hơn giá bán hiện tại.',
-                            ])
+                            ->rule(static function (Get $get): Closure {
+                                return static function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                                    $original = self::numericMoneyValue($value);
+                                    $price = self::numericMoneyValue($get('price_vnd'));
+                                    if ($original !== null && $price !== null && $original <= $price) {
+                                        $fail('Giá gốc gạch ngang phải lớn hơn giá bán hiện tại.');
+                                    }
+                                };
+                            })
                             ->suffix('đ')
                             ->helperText('Chỉ nhập khi có giá gốc cao hơn giá bán hiện tại; để trống nếu không hiển thị giá gạch ngang.'),
                     ]),
@@ -125,7 +132,7 @@ class VipPlanForm
                                 return "Trần cộng thêm hiện tại là +{$maxBoost}% trên hoa hồng ròng (dư địa an toàn sau hoàn gốc {$baseRate}% và biên lợi nhuận tối thiểu {$minMargin}% là +{$remainingRoom}%).";
                             }),
 
-                        TextInput::make('monthly_boost_cap_vnd')
+                        MoneyInput::make('monthly_boost_cap_vnd')
                             ->label('Trần thưởng thêm / tháng')
                             ->numeric()
                             ->integer()
@@ -135,7 +142,7 @@ class VipPlanForm
                             ->suffix('đ')
                             ->required(),
 
-                        TextInput::make('first_withdrawal_min_vnd')
+                        MoneyInput::make('first_withdrawal_min_vnd')
                             ->label('Hạn mức rút lần đầu riêng (tùy chọn)')
                             ->numeric()
                             ->integer()
@@ -207,5 +214,16 @@ class VipPlanForm
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
+    }
+
+    private static function numericMoneyValue(mixed $value): ?int
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', (string) $value);
+
+        return $digits === '' ? null : (int) $digits;
     }
 }
