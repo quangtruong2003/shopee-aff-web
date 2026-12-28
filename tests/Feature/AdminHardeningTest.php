@@ -686,7 +686,7 @@ class AdminHardeningTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseMissing('users', ['email' => 'admin@shopee-aff.test']);
-        $this->assertDatabaseHas('app_settings', ['id' => 1]);
+        $this->assertDatabaseCount('app_settings', 1);
     }
 
     public function test_admin_money_fields_enforce_upper_bounds(): void

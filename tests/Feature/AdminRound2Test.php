@@ -342,12 +342,12 @@ class AdminRound2Test extends TestCase
         $this->assertTrue($second->fresh()->is_admin);
 
         $guardQuery = $queries->first(static function (string $sql): bool {
-            $lower = strtolower($sql);
+            $normalized = str_replace(['"', '`'], '', strtolower($sql));
 
-            return str_contains($lower, 'from "users"')
-                && str_contains($lower, '"is_admin" = ?')
-                && str_contains($lower, 'order by "id"')
-                && ! str_contains($lower, 'exists');
+            return str_contains($normalized, 'from users')
+                && str_contains($normalized, 'is_admin = ?')
+                && str_contains($normalized, 'order by id')
+                && ! str_contains($normalized, 'exists');
         });
         $this->assertNotNull($guardQuery, 'Expected a full ordered admin-row select with lockForUpdate.');
 
