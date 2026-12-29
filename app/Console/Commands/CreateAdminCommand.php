@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class CreateAdminCommand extends Command
 {
@@ -52,7 +53,7 @@ class CreateAdminCommand extends Command
 
         $generatedPassword = $suppliedPassword === '';
         if ($generatedPassword) {
-            $password = Str::password(24);
+            $password = $this->generateTemporaryPassword();
         } else {
             $password = $suppliedPassword;
             if (mb_strlen($password) < 12) {
@@ -73,12 +74,17 @@ class CreateAdminCommand extends Command
 
         $this->info("Đã tạo quản trị viên {$user->email} (ID {$user->getKey()}).");
         if ($generatedPassword) {
-            $this->line('Mật khẩu tạm thời (chỉ hiển thị một lần): '.$password);
+            $this->output->writeln('Mật khẩu tạm thời (chỉ hiển thị một lần): '.$password, OutputInterface::OUTPUT_RAW);
             $this->warn('Hãy lưu mật khẩu vào trình quản lý mật khẩu, đăng nhập /admin và đăng ký passkey trước khi đăng xuất.');
         } else {
             $this->line('Mật khẩu được lấy từ tham số/bí mật môi trường và không được hiển thị.');
         }
 
         return self::SUCCESS;
+    }
+
+    protected function generateTemporaryPassword(): string
+    {
+        return Str::password(24);
     }
 }
