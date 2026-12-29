@@ -758,7 +758,7 @@ class ShopeeAffiliateService
         $isShortAffiliateLink = false;
         if ($resolved['country'] === 'vn') {
             try {
-                $shortResult = $this->tryShortenAffiliateLink(
+                $shortOutcome = $this->resolveShortlinkOutcome(
                     $resolved['clean_landing_url'],
                     $affiliateId,
                     [$sub1, $sub2, $sub3, $convertedLink->attribution_code ?? 'c'.$convertedLink->id, $sub5Val],
@@ -769,10 +769,14 @@ class ShopeeAffiliateService
 
                 throw $e;
             }
-            if ($shortResult !== null) {
-                $finalAffiliateLink = $shortResult;
+
+            if ($shortOutcome['short_link'] !== null) {
+                $finalAffiliateLink = $shortOutcome['short_link'];
                 $isShortAffiliateLink = true;
-                $convertedLink->update(['affiliate_link' => $shortResult]);
+                $convertedLink->update(['affiliate_link' => $shortOutcome['short_link']]);
+                $convertedLink->refresh();
+            } elseif ($shortOutcome['strategy'] === AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR) {
+                $convertedLink->update(['short_code' => null]);
                 $convertedLink->refresh();
             }
         }
@@ -794,46 +798,99 @@ class ShopeeAffiliateService
     }
 
     /**
-     * When the browser worker is active, retries happen inside the client and failures are
-     * fail-closed (no long an_redir fallback). Otherwise falls back to the opt-in AddLiveTag API.
+     * Resolves the Shopee VN shortlink outcome according to the admin-configured fallback priority chain.
+     *
+     * @param  array<int, string|null>  $subIds
+     * @return array{strategy: string, short_link: ?string}
+     *
+     * @throws ShopeeLinkException
+     */
+    public function resolveShortlinkOutcome(
+        string $cleanLandingUrl,
+        string $affiliateId,
+        array $subIds = [],
+        ?AppSetting $settings = null,
+    ): array {
+        $settings ??= AppSetting::current();
+        $chain = $settings->effectiveShortlinkFallbackChain();
+
+        foreach ($chain as $step) {
+            if (! $step['enabled']) {
+                continue;
+            }
+
+            $key = $step['key'];
+
+            if ($key === AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER) {
+                $browser = app(ShopeeBrowserShortlinkClient::class);
+                if ($browser->enabled()) {
+                    $short = $browser->create($cleanLandingUrl, $affiliateId, $subIds);
+                    if ($short !== null) {
+                        return [
+                            'strategy' => $key,
+                            'short_link' => $short,
+                        ];
+                    }
+                }
+
+                continue;
+            }
+
+            if ($key === AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO) {
+                return [
+                    'strategy' => $key,
+                    'short_link' => null,
+                ];
+            }
+
+            if ($key === AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG) {
+                if (! $settings->isShopeeShortlinkEnabled()) {
+                    continue;
+                }
+
+                $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $affiliateId, $subIds, $settings);
+                if (! $res['ok']) {
+                    continue;
+                }
+
+                foreach ($res['data'] as $item) {
+                    if (! empty($item['ok'])
+                        && ($item['input'] ?? null) === $cleanLandingUrl
+                        && is_string($item['short_link'] ?? null)
+                        && $item['short_link'] !== '') {
+                        return [
+                            'strategy' => $key,
+                            'short_link' => $item['short_link'],
+                        ];
+                    }
+                }
+
+                continue;
+            }
+
+            if ($key === AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR) {
+                return [
+                    'strategy' => $key,
+                    'short_link' => null,
+                ];
+            }
+        }
+
+        throw new ShopeeLinkException(
+            'Hệ thống tạm thời chưa tạo được link rút gọn theo thứ tự fallback hiện tại. Vui lòng thử lại sau ít phút.',
+            'SHORTLINK_UNAVAILABLE'
+        );
+    }
+
+    /**
+     * Attempts configured Shopee VN shortlink providers in priority order, returning
+     * an external short URL or null when an internal/direct fallback handles the link.
      *
      * @param  array<int, string|null>  $subIds
      */
     public function tryShortenAffiliateLink(string $cleanLandingUrl, string $affiliateId, array $subIds = [], ?AppSetting $settings = null): ?string
     {
-        $settings ??= AppSetting::current();
-        $browser = app(ShopeeBrowserShortlinkClient::class);
-        if ($browser->enabled()) {
-            $short = $browser->create($cleanLandingUrl, $affiliateId, $subIds);
-            if ($short !== null) {
-                return $short;
-            }
-
-            throw new ShopeeLinkException(
-                'Hệ thống tạm thời chưa tạo được link rút gọn chính thức s.shopee.vn. Vui lòng thử lại sau ít phút.',
-                'SHORTLINK_UNAVAILABLE'
-            );
-        }
-
-        if (! $settings->isShopeeShortlinkEnabled()) {
-            return null;
-        }
-
-        $res = app(AddLiveTagClient::class)->createShortLinks([$cleanLandingUrl], $affiliateId, $subIds, $settings);
-        if (! $res['ok']) {
-            return null;
-        }
-
-        foreach ($res['data'] as $item) {
-            if (! empty($item['ok'])
-                && ($item['input'] ?? null) === $cleanLandingUrl
-                && is_string($item['short_link'] ?? null)
-                && $item['short_link'] !== '') {
-                return $item['short_link'];
-            }
-        }
-
-        return null;
+        return $this->resolveShortlinkOutcome($cleanLandingUrl, $affiliateId, $subIds, $settings)['short_link'];
     }
 
     /**

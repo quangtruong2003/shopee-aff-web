@@ -62,7 +62,137 @@
                     @endif
                 </div>
                 <p class="text-sm text-gray-600 dark:text-gray-300">
-                    Khi Browser Worker bên dưới đang kết nối và bật tạo link, mọi link sản phẩm Shopee VN sẽ được tạo trực tiếp dạng <code>https://s.shopee.vn/...</code>; link <code>/go/{code}</code> cũ tự động chuyển hướng sang link chính thức mà không làm hỏng link đã chia sẻ.
+                    Hệ thống duyệt lần lượt theo <strong>Thứ tự ưu tiên &amp; Fallback</strong> bên dưới: khi LG Browser Worker gặp captcha, mất phiên hoặc quá thời gian chờ, hệ thống tự động chuyển sang bước dự phòng kế tiếp đang bật mà không làm gián đoạn tạo link.
+                </p>
+            </div>
+        </x-filament::section>
+
+        {{-- 2. Configurable Shortlink Fallback Priority Chain --}}
+        <x-filament::section icon="heroicon-o-arrows-up-down" icon-color="primary">
+            <x-slot name="heading">Thứ tự ưu tiên &amp; Fallback tạo link rút gọn</x-slot>
+            <x-slot name="description">Sắp xếp thứ tự và bật/tắt từng nguồn tạo link cho Shopee Việt Nam. Hệ thống thử từ trên xuống dưới và dừng ở nguồn đầu tiên thành công.</x-slot>
+
+            @php
+                $fallbackRows = $this->fallbackChainRows;
+                $totalFallbackRows = count($fallbackRows);
+                $hasUnsavedFallback = $this->hasUnsavedFallbackChanges();
+            @endphp
+
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if ($hasUnsavedFallback)
+                            <x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">Có thay đổi chưa lưu</x-filament::badge>
+                        @else
+                            <x-filament::badge color="success" icon="heroicon-o-check-circle">Đang áp dụng</x-filament::badge>
+                        @endif
+                        @if (! $this->hasAlwaysAvailableFallback)
+                            <x-filament::badge color="danger" icon="heroicon-o-shield-exclamation">Chế độ fail-closed (không có bước dự phòng 24/7)</x-filament::badge>
+                        @endif
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="gray"
+                            icon="heroicon-o-arrow-path"
+                            wire:click="resetFallbackChainDefaults"
+                            wire:loading.attr="disabled"
+                            wire:target="resetFallbackChainDefaults,saveFallbackChain"
+                        >
+                            Khôi phục mặc định
+                        </x-filament::button>
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="primary"
+                            icon="heroicon-o-check"
+                            wire:click="saveFallbackChain"
+                            wire:loading.attr="disabled"
+                            wire:target="saveFallbackChain,resetFallbackChainDefaults"
+                        >
+                            Lưu thứ tự fallback
+                        </x-filament::button>
+                    </div>
+                </div>
+
+                @if (! $this->hasAlwaysAvailableFallback)
+                    <div class="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                        Bạn đang tắt cả <strong>Link nội bộ /go/{code}</strong> và <strong>Link an_redir trực tiếp</strong>. Nếu các nguồn phía trên (LG Worker / AddLiveTag) gặp captcha hoặc lỗi, hệ thống sẽ trả về lỗi 422 thay vì tạo link dự phòng.
+                    </div>
+                @endif
+
+                <ol class="space-y-3" aria-label="Danh sách thứ tự ưu tiên fallback tạo link rút gọn">
+                    @foreach ($fallbackRows as $rowIndex => $row)
+                        <li
+                            wire:key="fallback-step-{{ $row['key'] }}"
+                            class="flex flex-col gap-3 rounded-xl border p-4 transition sm:flex-row sm:items-center sm:justify-between {{ $row['enabled'] ? 'border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900' : 'border-dashed border-gray-200/80 bg-gray-50/70 opacity-75 dark:border-white/10 dark:bg-gray-950/40' }}"
+                        >
+                            <div class="flex min-w-0 items-start gap-3">
+                                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums {{ $row['enabled'] ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-600/20 dark:bg-primary-500/15 dark:text-primary-300 dark:ring-primary-400/30' : 'bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400' }}">
+                                    #{{ $row['priority'] }}
+                                </span>
+                                <div class="min-w-0 space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $row['title'] }}</p>
+                                        <x-filament::badge color="gray">{{ $row['output_format'] }}</x-filament::badge>
+                                        <x-filament::badge :color="$row['status_color']">{{ $row['status_label'] }}</x-filament::badge>
+                                        @if (! $row['enabled'])
+                                            <x-filament::badge color="gray">Đang tắt</x-filament::badge>
+                                        @elseif ($row['shadowed_by'])
+                                            <x-filament::badge color="warning">Đứng sau bước luôn sẵn sàng</x-filament::badge>
+                                        @endif
+                                    </div>
+                                    <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-400">{{ $row['description'] }}</p>
+                                    @if ($row['shadowed_by'])
+                                        <p class="text-xs text-amber-700 dark:text-amber-300">
+                                            Lưu ý: Đứng sau <strong>{{ $row['shadowed_by'] }}</strong> (luôn thành công 24/7). Đưa mục này lên trên nếu muốn ưu tiên gọi trước.
+                                        </p>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="gray"
+                                    icon="heroicon-o-arrow-up"
+                                    :disabled="$rowIndex === 0"
+                                    wire:click="moveFallbackStep('{{ $row['key'] }}', -1)"
+                                    aria-label="Đưa {{ $row['title'] }} lên ưu tiên cao hơn"
+                                >
+                                    Lên
+                                </x-filament::button>
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="gray"
+                                    icon="heroicon-o-arrow-down"
+                                    :disabled="$rowIndex === $totalFallbackRows - 1"
+                                    wire:click="moveFallbackStep('{{ $row['key'] }}', 1)"
+                                    aria-label="Đưa {{ $row['title'] }} xuống ưu tiên thấp hơn"
+                                >
+                                    Xuống
+                                </x-filament::button>
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    :color="$row['enabled'] ? 'success' : 'gray'"
+                                    :icon="$row['enabled'] ? 'heroicon-o-check-circle' : 'heroicon-o-pause-circle'"
+                                    wire:click="toggleFallbackStep('{{ $row['key'] }}')"
+                                    aria-pressed="{{ $row['enabled'] ? 'true' : 'false' }}"
+                                >
+                                    {{ $row['enabled'] ? 'Đang bật' : 'Đang tắt' }}
+                                </x-filament::button>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                    Các nguồn chưa hỗ trợ rút gọn tự động: <strong>Shopee Affiliate Open API</strong> (hiện chỉ đồng bộ đơn hàng <code>conversionReport</code>) và <strong>Gán link thủ công</strong> (thực hiện từng bản ghi tại mục <em>Lịch sử đổi link</em>). Thay đổi trên chưa áp dụng cho đến khi bấm <strong>Lưu thứ tự fallback</strong>.
                 </p>
             </div>
         </x-filament::section>

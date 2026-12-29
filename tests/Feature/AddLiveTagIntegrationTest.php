@@ -619,6 +619,12 @@ class AddLiveTagIntegrationTest extends TestCase
             'shopee_shortlink_enabled' => true,
             'shopee_shortlink_aff_id' => null,
         ]);
+        AppSetting::current(fresh: true)->saveShortlinkFallbackChain([
+            ['key' => AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR, 'enabled' => true],
+        ]);
 
         $shortlinkAttempt = 0;
         Http::preventStrayRequests();

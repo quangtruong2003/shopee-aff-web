@@ -304,12 +304,18 @@ html.dark .fi-panel-admin .fi-simple-main {
 }
 
 html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
-    background-color: var(--shopee-accent-surface);
+    background-color: transparent;
+    box-shadow: none;
 }
 
 .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn > .fi-icon,
 .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn .fi-sidebar-group-label {
     color: var(--shopee-link-hover);
+}
+
+html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn > .fi-icon,
+html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn .fi-sidebar-group-label {
+    color: color-mix(in srgb, var(--shopee-ink) 78%, var(--shopee-link));
 }
 
 .fi-panel-admin .fi-sidebar-group.fi-collapsed[data-has-queue="true"] > .fi-sidebar-group-btn .fi-sidebar-group-label {
@@ -340,11 +346,21 @@ html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
 
 .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
     background-color: var(--shopee-accent-surface);
-    box-shadow: inset 0 0 0 1px var(--shopee-accent-line);
+    box-shadow: none;
 }
 
 .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
     font-weight: 650;
+}
+
+html.dark .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: rgb(250 248 246 / 7%);
+    box-shadow: none;
+}
+
+html.dark .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
+html.dark .fi-panel-admin .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-icon {
+    color: color-mix(in srgb, var(--shopee-ink) 80%, var(--shopee-link));
 }
 
 /* Settings Center sub-navigation sidebar */
@@ -379,7 +395,16 @@ html.dark .fi-panel-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
 
 .fi-panel-admin .fi-page-sub-navigation-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
     background-color: var(--shopee-accent-surface);
-    box-shadow: inset 0 0 0 1px var(--shopee-accent-line);
+    box-shadow: none;
+}
+
+html.dark .fi-panel-admin .fi-page-sub-navigation-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: rgb(250 248 246 / 7%);
+}
+
+html.dark .fi-panel-admin .fi-page-sub-navigation-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
+html.dark .fi-panel-admin .fi-page-sub-navigation-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-icon {
+    color: color-mix(in srgb, var(--shopee-ink) 80%, var(--shopee-link));
 }
 
 .shopee-admin-import,
