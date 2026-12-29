@@ -4,12 +4,6 @@
 @section('description', 'Mời bạn bè dùng công cụ đổi link hoàn tiền mua sắm với cơ chế phẳng 1 cấp, minh bạch mốc đối soát và thời gian mở khóa vào ví.')
 
 @section('content')
-    @push('head')
-        <style>
-            .growth-qr-fallback { display: block; opacity: 0; animation: growthQrFallbackReveal 0s linear 3s forwards; }
-            @keyframes growthQrFallbackReveal { to { opacity: 1; } }
-        </style>
-    @endpush
     @php
         $money = static fn (int $amount): string => number_format($amount, 0, ',', '.') . 'đ';
         $brandName = $appSetting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền');
@@ -31,18 +25,18 @@
     @endphp
 
     <div class="account-screen sp-account-page growth-page" data-growth-page="referrals">
-        <header class="order-page-heading">
-            <div>
+        <header class="growth-hero">
+            <div class="growth-hero-copy">
                 <h1 class="page-title">Mời bạn bè</h1>
-                <p class="page-description mt-2">
+                <p class="page-description">
                     Chia sẻ link mời để bạn bè mua sắm online nhận hoàn tiền về ngân hàng. Cơ chế phẳng 1 cấp; tỷ lệ hoa hồng theo hạng, điều kiện, thời hạn hưởng thưởng và số tiền thưởng đều hiển thị rõ.
                 </p>
+                @auth
+                    <div class="growth-hero-actions">
+                        <a class="btn btn-secondary" href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
+                    </div>
+                @endauth
             </div>
-            @auth
-                <div class="inline-actions">
-                    <a class="btn btn-secondary" href="{{ route('wallet.index') }}"><x-ui-icon name="wallet" /> Ví tiền</a>
-                </div>
-            @endauth
         </header>
 
         @guest
@@ -72,7 +66,7 @@
             @endphp
 
             @if(! empty($stats['is_frozen']))
-                <div class="account-notice" data-tone="danger" role="alert">
+                <div class="stone-alert" data-tone="danger" role="alert">
                     <x-ui-icon name="shield-alert" />
                     <div>
                         <strong>Chức năng thưởng mời bạn đang tạm giữ để kiểm tra.</strong>
@@ -104,7 +98,7 @@
 
                     <div class="form-field">
                         <label for="ref-short-link">Đường dẫn mời cá nhân</label>
-                        <input id="ref-short-link" type="text" readonly class="field-input num-tabular" value="{{ $shortLink }}" aria-label="Đường dẫn mời cá nhân">
+                        <input id="ref-short-link" type="text" readonly class="field-input growth-share-input num-tabular" value="{{ $shortLink }}" aria-label="Đường dẫn mời cá nhân">
                     </div>
 
                     <div class="growth-share-actions" role="group" aria-label="Chia sẻ link mời">
@@ -136,14 +130,14 @@
                 </aside>
             </section>
 
-            {{-- Tier & Reward Rates --}}
+            {{-- Tier & Reward Rates (Full-width 3-column KPI grid, right-aligned current tier pill) --}}
             <section class="sp-panel-card growth-tier-panel" aria-labelledby="ref-tier-heading">
                 <div class="sp-panel-head">
                     <div>
                         <h2 id="ref-tier-heading" class="section-title">Hạng cộng tác viên &amp; tỷ lệ thưởng</h2>
                         <p class="field-hint mt-1">
                             Thưởng mời bạn được hưởng trong <strong class="num-tabular">{{ $rewardDurationDays }} ngày</strong> kể từ khi bạn bè đăng ký qua link.
-                            Hoa hồng tính theo hạng của bạn tại thời điểm đơn hàng / gói VIP hoàn tất đối soát.
+                            Hoa hồng tính theo hạng của bạn tại thời điểm đơn hàng hoặc gói VIP hoàn tất đối soát.
                         </p>
                     </div>
                     @if($currentTier)
@@ -152,7 +146,7 @@
                 </div>
 
                 @if($currentTier)
-                    <dl class="growth-kpi-grid">
+                    <dl class="growth-kpi-grid growth-kpi-grid--3">
                         <div class="growth-kpi-card">
                             <dt>Hoa hồng đơn mua sắm</dt>
                             <dd class="num-tabular">{{ $currentOrderRate }}%</dd>
@@ -171,22 +165,22 @@
                     </dl>
 
                     @if($nextTier)
-                        <div class="mt-4">
+                        <div class="growth-tier-progress">
                             <p class="field-hint">
                                 Tiến độ lên hạng <strong>{{ $nextTier['label'] }}</strong>:
                                 bạn bè đạt điều kiện <strong class="num-tabular">{{ number_format((int) ($stats['qualified_count'] ?? 0), 0, ',', '.') }}/{{ (int) $nextTier['min_referees'] }}</strong>
-                                (còn {{ (int) $nextTier['remaining_referees'] }}),
+                                (còn <span class="num-tabular">{{ (int) $nextTier['remaining_referees'] }}</span>),
                                 doanh số hoa hồng ròng <strong class="num-tabular">{{ $money((int) ($stats['referred_net_commission_vnd'] ?? 0)) }}/{{ $money((int) $nextTier['min_comm_vnd']) }}</strong>
-                                (còn {{ $money((int) $nextTier['remaining_comm_vnd']) }}).
+                                (còn <span class="num-tabular">{{ $money((int) $nextTier['remaining_comm_vnd']) }}</span>).
                             </p>
-                            <progress class="sp-progress mt-2" max="100" value="{{ (int) $nextTier['progress_percent'] }}" aria-label="Tiến độ lên hạng {{ $nextTier['label'] }}"></progress>
+                            <progress class="sp-progress" max="100" value="{{ (int) $nextTier['progress_percent'] }}" aria-label="Tiến độ lên hạng {{ $nextTier['label'] }}"></progress>
                         </div>
                     @else
-                        <p class="field-hint mt-2">Bạn đang ở hạng cao nhất — tiếp tục duy trì hoa hồng tối đa cho mọi đơn giới thiệu.</p>
+                        <p class="field-hint">Bạn đang ở hạng cao nhất, tiếp tục duy trì hoa hồng tối đa cho mọi đơn giới thiệu.</p>
                     @endif
 
                     @if($tiers !== [])
-                        <div class="growth-compare-table-wrap mt-4">
+                        <div class="growth-compare-table-wrap" role="region" tabindex="0" aria-label="Bảng hạng cộng tác viên và tỷ lệ hoa hồng">
                             <table class="growth-compare-table">
                                 <caption class="sr-only">Bảng hạng cộng tác viên và tỷ lệ hoa hồng</caption>
                                 <thead>
@@ -200,12 +194,14 @@
                                 </thead>
                                 <tbody>
                                     @foreach($tiers as $tier)
-                                        <tr>
+                                        <tr class="{{ ! empty($tier['is_current']) ? 'is-current-tier' : '' }}">
                                             <td class="font-medium">
-                                                {{ $tier['label'] }}
-                                                @if(! empty($tier['is_current']))
-                                                    <span class="growth-reward-chip">Hạng của bạn</span>
-                                                @endif
+                                                <span class="inline-flex items-center gap-2">
+                                                    <span>{{ $tier['label'] }}</span>
+                                                    @if(! empty($tier['is_current']))
+                                                        <span class="growth-reward-chip">Hạng của bạn</span>
+                                                    @endif
+                                                </span>
                                             </td>
                                             <td class="num-tabular text-right">{{ (int) $tier['order_rate'] }}%</td>
                                             <td class="num-tabular text-right">{{ (int) $tier['vip_rate'] }}%</td>
@@ -223,7 +219,9 @@
             {{-- Ledger KPI Summary --}}
             <section class="sp-panel-card growth-kpi-panel" aria-labelledby="ref-kpi-heading">
                 <div class="sp-panel-head">
-                    <h2 id="ref-kpi-heading" class="section-title">Tổng quan mời bạn</h2>
+                    <div>
+                        <h2 id="ref-kpi-heading" class="section-title">Tổng quan mời bạn</h2>
+                    </div>
                     <span class="field-hint">Tạm giữ đối soát: <strong class="num-tabular">{{ $holdDays }} ngày</strong></span>
                 </div>
                 <dl class="growth-kpi-grid">
@@ -240,17 +238,17 @@
                     <div class="growth-kpi-card">
                         <dt>Đạt điều kiện</dt>
                         <dd class="num-tabular">{{ number_format((int) ($stats['qualified_count'] ?? 0), 0, ',', '.') }}</dd>
-                        <p class="field-hint">Đạt mốc {{ $money($qualifyingMinVnd) }}</p>
+                        <p class="field-hint">Đạt mốc <span class="num-tabular">{{ $money($qualifyingMinVnd) }}</span></p>
                     </div>
                     <div class="growth-kpi-card">
                         <dt>Đang chờ &amp; tạm giữ</dt>
                         <dd class="num-tabular">{{ $money($pendingTotalVnd) }}</dd>
-                        <p class="field-hint">Chờ: {{ $money((int) ($stats['pending_vnd'] ?? 0)) }} · Giữ: {{ $money((int) ($stats['holding_vnd'] ?? 0)) }}</p>
+                        <p class="field-hint">Chờ: <span class="num-tabular">{{ $money((int) ($stats['pending_vnd'] ?? 0)) }}</span> · Giữ: <span class="num-tabular">{{ $money((int) ($stats['holding_vnd'] ?? 0)) }}</span></p>
                     </div>
                     <div class="growth-kpi-card growth-kpi-card--highlight">
                         <dt>Đã cộng vào ví</dt>
                         <dd class="num-tabular order-positive">{{ $money($availableVnd) }}</dd>
-                        <p class="field-hint">Sẵn sàng rút về ngân hàng</p>
+                        <p class="field-hint">Tổng hoa hồng đã cộng vào ví</p>
                     </div>
                 </dl>
                 <div class="growth-dual-cta">
@@ -308,11 +306,11 @@
                     Khi các đơn mua sắm của Minh hoàn tất đối soát và tích lũy đủ mốc <strong class="num-tabular">{{ $money($qualifyingMinVnd) }}</strong>:
                 </p>
                 <ol class="growth-worked-steps">
-                    <li>Minh vẫn nhận đủ 100% tiền hoàn của các đơn mua sắm mình đã mua vào ví cá nhân.</li>
+                    <li>Minh vẫn nhận đủ <span class="num-tabular">100%</span> tiền hoàn của các đơn mua sắm mình đã mua vào ví cá nhân.</li>
                     @if($currentTier)
                         <li>
-                            Với hạng hiện tại <strong>{{ $currentTier['label'] }}</strong> ({{ $currentOrderRate }}% hoa hồng đơn mua sắm):
-                            đơn của Minh có hoa hồng đối tác ròng 100.000đ sẽ ghi nhận cho bạn
+                            Với hạng hiện tại <strong>{{ $currentTier['label'] }}</strong> (<span class="num-tabular">{{ $currentOrderRate }}%</span> hoa hồng đơn mua sắm):
+                            đơn của Minh có hoa hồng đối tác ròng <span class="num-tabular">100.000đ</span> sẽ ghi nhận cho bạn
                             <strong class="num-tabular">{{ $money(intdiv(100_000 * $currentOrderRate, 100)) }}</strong>.
                         </li>
                     @endif
@@ -362,7 +360,7 @@
                     </form>
                 </section>
             @elseif($referredByUser)
-                <div class="account-notice" data-tone="success">
+                <div class="stone-alert" data-tone="success">
                     <x-ui-icon name="check" />
                     <span>Tài khoản của bạn đã gắn mã mời từ thành viên <strong>{{ $referredByUser->name }}</strong>.</span>
                 </div>
@@ -386,8 +384,11 @@
 
                 @if($activeTab === 'referrals')
                     @if($referrals->isEmpty())
-                        <div class="account-empty">
-                            <x-ui-icon name="users" class="empty-icon" />
+                        <div class="growth-empty">
+                            <img class="growth-empty-art"
+                                src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                                srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                                sizes="72px" width="320" height="320" alt="" loading="lazy" decoding="async">
                             <div class="empty-copy">
                                 <h3>Chưa có bạn bè đăng ký qua link của bạn</h3>
                                 <p>Sao chép đường dẫn mời phía trên và gửi cho bạn bè khi họ cần mua sắm trên sàn đối tác.</p>
@@ -411,10 +412,10 @@
                                     <div class="growth-list-main">
                                         <strong>{{ $referral->referredUser?->name ?: 'Thành viên #' . $referral->referred_user_id }}</strong>
                                         <p class="field-hint">
-                                            Tham gia {{ $referral->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                                            Tham gia <span class="num-tabular">{{ $referral->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
                                             · Nguồn: {{ $sourceLabel }}
                                             @if($referral->qualified_at)
-                                                · Đạt điều kiện {{ $referral->qualified_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}
+                                                (đạt điều kiện <span class="num-tabular">{{ $referral->qualified_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span>)
                                             @endif
                                         </p>
                                     </div>
@@ -430,8 +431,11 @@
                     @endif
                 @else
                     @if($commissions->isEmpty())
-                        <div class="account-empty">
-                            <x-ui-icon name="coins" class="empty-icon" />
+                        <div class="growth-empty">
+                            <img class="growth-empty-art"
+                                src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                                srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                                sizes="72px" width="320" height="320" alt="" loading="lazy" decoding="async">
                             <div class="empty-copy">
                                 <h3>Chưa có khoản thưởng mời bạn nào</h3>
                                 <p>Khi bạn bè phát sinh đơn mua sắm đạt điều kiện đối soát, các khoản thưởng sẽ hiển thị minh bạch tại đây.</p>
@@ -447,11 +451,11 @@
                                             Từ: {{ $commission->referredUser?->name ?: 'Thành viên #' . $commission->referred_user_id }}
                                         </p>
                                         <p class="field-hint">
-                                            Ghi nhận {{ $commission->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                                            Ghi nhận <span class="num-tabular">{{ $commission->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
                                             @if($commission->status === \App\Models\ReferralCommission::STATUS_HOLDING && $commission->hold_until)
-                                                · Dự kiến mở khóa {{ $commission->hold_until->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}
+                                                · Dự kiến mở khóa <span class="num-tabular">{{ $commission->hold_until->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span>
                                             @elseif($commission->status === \App\Models\ReferralCommission::STATUS_AVAILABLE && $commission->available_at)
-                                                · Đã cộng ví {{ $commission->available_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}
+                                                · Đã cộng ví <span class="num-tabular">{{ $commission->available_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span>
                                             @elseif($commission->status === \App\Models\ReferralCommission::STATUS_REVERSED && $commission->reversal_reason)
                                                 · {{ $commission->reversal_reason }}
                                             @endif

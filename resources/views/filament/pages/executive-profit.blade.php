@@ -162,8 +162,7 @@
             wire:target="{{ $rangeTargets }}"
         >
             <div
-                class="shopee-admin-analytics__metrics"
-                style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));"
+                class="shopee-admin-analytics__metrics admin-profit-kpis"
                 wire:loading.class="admin-loading-dim"
                 wire:target="{{ $rangeTargets }}"
             >
@@ -179,7 +178,7 @@
                 {{-- Card 2: Gross Platform Revenue --}}
                 <x-filament::section class="shopee-admin-analytics__metric">
                     <p class="shopee-admin-analytics__metric-label">2. Doanh thu gộp nền tảng</p>
-                    <p class="shopee-admin-analytics__metric-value" style="color: var(--shopee-info-ink);">{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--info">{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</p>
                     <p class="shopee-admin-analytics__metric-previous">
                         Shopee {{ $fmtVnd($pnl['shopee_net_commission_vnd']) }} (Khách lẻ 100%: {{ $fmtVnd($pnl['guest_100pct_commission_vnd']) }}) · VIP: {{ $fmtVnd($pnl['cash_vip_revenue_vnd']) }} · Phí rút: {{ $fmtVnd($pnl['withdrawal_fee_revenue_vnd']) }}
                     </p>
@@ -188,7 +187,7 @@
                 {{-- Card 3: Total Incentive Cost --}}
                 <x-filament::section class="shopee-admin-analytics__metric">
                     <p class="shopee-admin-analytics__metric-label">3. Tổng chi phí Hoa hồng &amp; KM</p>
-                    <p class="shopee-admin-analytics__metric-value" style="color: var(--shopee-error-ink);">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--error">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
                     <p class="shopee-admin-analytics__metric-previous">
                         Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · Giới thiệu {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}
                     </p>
@@ -197,16 +196,11 @@
                 {{-- Card 4: Net Profit & Net Margin % --}}
                 <x-filament::section class="shopee-admin-analytics__metric">
                     <p class="shopee-admin-analytics__metric-label">4. Lợi nhuận Ròng &amp; % Biên LN</p>
-                    <p
-                        class="shopee-admin-analytics__metric-value"
-                        style="color: {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};"
-                    >
+                    <p class="shopee-admin-analytics__metric-value {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}">
                         {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}
                     </p>
                     <p class="shopee-admin-analytics__metric-previous">
-                        <span
-                            style="display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-weight: 600; border: 1px solid {{ $pnl['margin_alert'] ? 'var(--shopee-error-line)' : 'var(--shopee-success-line)' }}; background: {{ $pnl['margin_alert'] ? 'var(--shopee-error-surface)' : 'var(--shopee-success-surface)' }}; color: {{ $pnl['margin_alert'] ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};"
-                        >
+                        <span class="admin-profit-pill {{ $pnl['margin_alert'] ? 'admin-profit-pill--error' : 'admin-profit-pill--success' }}">
                             Biên LN: {{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%
                         </span>
                         <span style="margin-left: 0.35rem;">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
@@ -230,10 +224,11 @@
                         <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ {{ $fmtVnd($promoCap) }}</span>
                     </p>
                     <div
-                        style="height: 6px; border-radius: 999px; background: var(--shopee-nav); overflow: hidden; margin: 0.35rem 0;"
+                        class="admin-profit-bar-track"
+                        style="margin: 0.35rem 0;"
                         aria-label="Tỷ lệ sử dụng ngân sách khuyến mãi hôm nay {{ $promoPct }}%"
                     >
-                        <div style="height: 100%; width: {{ $promoPct }}%; background: {{ $promoPct >= 85 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }}; border-radius: 999px;"></div>
+                        <div class="admin-profit-bar-fill {{ $promoPct >= 85 ? 'admin-profit-bar-fill--error' : 'admin-profit-bar-fill--success' }}" style="width: {{ $promoPct }}%;"></div>
                     </div>
                     <p class="shopee-admin-analytics__metric-previous">
                         Quỹ NV/ĐD hôm nay: {{ $fmtVnd($missionsSpent) }} / {{ $fmtVnd($missionsCap) }} · VIP đang chạy: <strong>{{ number_format($liability['vip_active_count'], 0, ',', '.') }}</strong>
@@ -620,9 +615,9 @@
                     <strong>Lợi nhuận ròng nền tảng</strong>
                     <strong style="color: {{ $pnl['net_platform_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($pnl['net_platform_profit_vnd']) }}</strong>
                 </div>
-                <div style="margin-top: 0.65rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--shopee-line); background: var(--shopee-nav); font-size: 0.78rem; color: var(--shopee-muted); line-height: 1.5;">
-                    <strong style="color: var(--shopee-ink);">Ghi chú tham khảo — Truy thu (Clawback) thu hồi:</strong>
-                    <strong style="color: var(--shopee-ink);">{{ $fmtVnd($pnl['clawbacks_recovered_vnd']) }}</strong>.
+                <div class="admin-profit-note-box">
+                    <strong>Ghi chú tham khảo — Truy thu (Clawback) thu hồi:</strong>
+                    <strong>{{ $fmtVnd($pnl['clawbacks_recovered_vnd']) }}</strong>.
                     <span>Số liệu theo dõi riêng (các đơn hoàn/hủy đã được hạch toán trực tiếp vào Hoa hồng ròng Shopee và Hoàn tiền gốc ở trên, không cộng/trừ trùng vào dòng Lợi nhuận ròng).</span>
                 </div>
 
@@ -698,7 +693,7 @@
                                         </div>
                                     </td>
                                     <td>
-                                        <span style="display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--shopee-line); background: var(--shopee-nav); color: var(--shopee-ink);">
+                                        <span class="admin-profit-pill">
                                             {{ $ref['tier_label'] }}
                                         </span>
                                     </td>
@@ -707,23 +702,23 @@
                                     <td>{{ number_format($ref['qualified'], 0, ',', '.') }}</td>
                                     <td>{{ $fmtVnd($ref['referred_gmv']) }}</td>
                                     <td>{{ $fmtVnd($ref['referral_payout']) }}</td>
-                                    <td style="font-weight: 700; color: {{ $ref['net_profit_contributed'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">
+                                    <td class="{{ $ref['net_profit_contributed'] < 0 ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}" style="font-weight: 700;">
                                         {{ $fmtVnd($ref['net_profit_contributed']) }}
                                     </td>
                                     <td>
                                         <div style="display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;">
                                             @if ($ref['frozen'])
-                                                <span style="padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; border: 1px solid var(--shopee-error-line); background: var(--shopee-error-surface); color: var(--shopee-error-ink);">
+                                                <span class="admin-profit-pill admin-profit-pill--error">
                                                     Đang đóng băng
                                                 </span>
                                             @endif
                                             @if ($ref['flagged_count'] > 0)
-                                                <span style="padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; border: 1px solid var(--shopee-warning-line); background: var(--shopee-warning-surface); color: var(--shopee-warning-ink);">
+                                                <span class="admin-profit-pill admin-profit-pill--warning">
                                                     {{ $ref['flagged_count'] }} cờ rủi ro
                                                 </span>
                                             @endif
                                             @if (! $ref['frozen'] && $ref['flagged_count'] === 0)
-                                                <span style="padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 600; border: 1px solid var(--shopee-success-line); background: var(--shopee-success-surface); color: var(--shopee-success-ink);">
+                                                <span class="admin-profit-pill admin-profit-pill--success">
                                                     An toàn
                                                 </span>
                                             @endif

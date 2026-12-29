@@ -51,7 +51,7 @@
         ],
         default => [
             'pending' => ['Dự kiến', 'warning'],
-            'ready' => ['Chờ xác nhận hoa hồng', 'neutral'],
+            'ready' => ['Chờ xác nhận hoa hồng', 'info'],
             'unlocked' => ['Đã cộng vào ví', 'success'],
             'cancelled' => ['Đơn đã hủy', 'neutral'],
             'clawback' => ['Thu hồi hoa hồng', 'danger'],

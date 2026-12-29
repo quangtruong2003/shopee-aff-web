@@ -345,13 +345,13 @@ class DealsController extends Controller
 
                 if ($isProductGrid && $items !== []) {
                     $snapshots = ProductSeoSnapshot::query()
-                        ->publiclyVisible()
+                        ->eligibleForSeo()
                         ->whereIn('item_id', array_filter(array_column($items, 'item_id')))
                         ->get()
                         ->keyBy('item_id');
                     foreach ($items as &$item) {
                         $snapshot = $snapshots->get((string) ($item['item_id'] ?? ''));
-                        $item['public_price_url'] = $snapshot && (string) $snapshot->shop_id === (string) ($item['shop_id'] ?? '') && ! empty($snapshot->price_points)
+                        $item['public_price_url'] = $snapshot && (string) $snapshot->shop_id === (string) ($item['shop_id'] ?? '') && $snapshot->isEligibleForSeo()
                             ? route('seo.price.show', ['slug' => $snapshot->slug, 'itemId' => $snapshot->item_id])
                             : null;
                     }

@@ -309,7 +309,7 @@
                         @else
                             <form wire:submit="runApiSyncDryRun" class="shopee-admin-import__form" style="margin-top: 0.75rem;">
                                 <div class="alt-filter-grid">
-                                    <label class="alt-field" style="grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 0.5rem;">
+                                    <label class="alt-checkbox" style="grid-column: 1 / -1;">
                                         <input type="checkbox" wire:model.live="syncAllTime">
                                         <span>Đồng bộ toàn bộ lịch sử đơn hàng (lấy tất cả đơn trong 365 ngày qua)</span>
                                     </label>

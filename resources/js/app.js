@@ -990,8 +990,8 @@ function pageRoute(path) {
     if (/^\/lich-su-gia-san-pham\/[a-z0-9-]+-[0-9]{5,20}$/.test(path)) return { title: 'Lịch sử giá sản phẩm', type: 'price-detail' };
     if (/^\/ma-giam-gia\/[a-z0-9-]+$/.test(path)) return { title: 'Voucher mua sắm', type: 'voucher-category' };
     if (/^\/quyen-rieng-tu\/yeu-cau\/[0-9a-f-]{36}$/i.test(path)) return { title: 'Theo dõi yêu cầu dữ liệu cá nhân', type: 'privacy-request' };
-    if (/^\/wallet\/withdrawals\/[0-9]+$/.test(path)) return { title: 'Chi tiết lệnh rút tiền', type: 'wallet-withdrawal-detail' };
-    if (/^\/wallet\/transactions\/[0-9]+$/.test(path)) return { title: 'Chi tiết giao dịch ví', type: 'wallet-transaction-detail' };
+    if (/^\/wallet\/withdrawals\/[0-9]+$/.test(path)) return { title: 'Chi tiết yêu cầu rút tiền', type: 'wallet-withdrawal-detail' };
+    if (/^\/wallet\/transactions\/[0-9]+$/.test(path)) return { title: 'Chi tiết giao dịch', type: 'wallet-transaction-detail' };
     return null;
 }
 
@@ -1065,19 +1065,35 @@ function showPageSkeleton(main, target, label = '') {
     const status = source.querySelector('[role="status"]');
     const variant = Array.from(source.querySelectorAll('[data-page-variant]')).find(node => node.dataset.pageVariant === (type === 'voucher-category' ? 'vouchers' : type));
     if (status) shell.append(status.cloneNode(true));
-    if (variant) shell.append(variant.cloneNode(true));
+    if (variant) {
+        const placeholder = variant.cloneNode(true);
+        placeholder.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]').forEach((el) => {
+            el.setAttribute('tabindex', '-1');
+        });
+        shell.append(placeholder);
+    }
     const shellHeading = promoteShellHeading(shell);
     if (['guide-article', 'price-detail', 'guide-category'].includes(type) && label && shellHeading) {
         shellHeading.textContent = type === 'price-detail' ? 'Lịch sử giá ' + label : label;
     }
+    const voucherTopicRow = shell.querySelector('[data-shell-voucher-topic-row]');
+    if (voucherTopicRow && ['vouchers', 'voucher-category'].includes(type)) voucherTopicRow.hidden = false;
     if (type === 'voucher-category') {
-        const topicRow = shell.querySelector('[data-shell-voucher-topic-row]');
-        if (topicRow) topicRow.hidden = false;
         const slug = target.pathname.split('/').at(-1);
         const topic = Array.from(template.content.querySelectorAll('[data-shell-voucher-topic]')).find(node => node.dataset.shellVoucherTopic === slug);
         if (topic) {
             shell.querySelector('[data-shell-voucher-title]').textContent = topic.dataset.title;
             shell.querySelector('[data-shell-voucher-guide]').textContent = topic.dataset.guide;
+            const crumbParent = shell.querySelector('[data-shell-voucher-crumb-parent]');
+            const crumbSep = shell.querySelector('[data-shell-voucher-crumb-sep]');
+            const crumb = shell.querySelector('[data-shell-voucher-crumb]');
+            if (crumbParent) crumbParent.removeAttribute('aria-current');
+            if (crumbSep) crumbSep.hidden = false;
+            if (crumb) {
+                crumb.hidden = false;
+                crumb.textContent = topic.dataset.title;
+                crumb.setAttribute('aria-current', 'page');
+            }
             if (!target.searchParams.has('category')) shell.querySelector('[data-shell-category="' + topic.dataset.category + '"]')?.setAttribute('data-shell-default-category', '');
         }
     }
@@ -1096,7 +1112,6 @@ function showPageSkeleton(main, target, label = '') {
     const query = target.searchParams;
     for (const [selector, key, fallback, datasetKey] of [
         ['[data-shell-category]', 'category', 'all', 'shellCategory'],
-        ['[data-shell-status]', 'status', 'all', 'shellStatus'],
         ['[data-shell-order-status]', 'status', 'all', 'shellOrderStatus'],
         ['[data-shell-wallet-tab]', 'tab', 'ledger', 'shellWalletTab'],
     ]) {
@@ -1235,15 +1250,23 @@ function initVoucherWorkspace() {
             const expiry = Number(card.dataset.voucherExpiresAt || 0);
             if (expiry > 0 && now >= expiry) {
                 card.dataset.status = 'expired';
+                const expiredLabel = card.dataset.voucherExpiredLabel || 'Hết hạn';
                 const label = card.querySelector('.voucher-state');
-                if (label) label.textContent = 'Hết hạn';
+                if (label) label.textContent = expiredLabel;
+                const button = card.querySelector('[data-voucher-copy]');
+                if (button) {
+                    const badge = document.createElement('span');
+                    badge.className = 'voucher-disabled';
+                    badge.textContent = expiredLabel;
+                    button.replaceWith(badge);
+                }
             } else if (card.dataset.status !== 'expired') {
                 card.dataset.status = 'unknown';
                 const label = card.querySelector('.voucher-state');
                 if (label) label.textContent = 'Cần cập nhật';
+                const button = card.querySelector('[data-voucher-copy]');
+                if (button) button.disabled = true;
             }
-            const button = card.querySelector('[data-voucher-copy]');
-            if (button) button.disabled = true;
         }
         const modalCopy = termsActions.querySelector('[data-voucher-copy]');
         if (termsDialog.open && modalCopy && voucherNeedsRefresh(termsDialog.voucherCard)) modalCopy.disabled = true;
@@ -1405,6 +1428,13 @@ function initVoucherWorkspace() {
                 label.setAttribute('aria-live', 'polite');
                 delete label.dataset.originalLabel;
                 termsActions.append(copy);
+            } else {
+                const outbound = card.querySelector('.voucher-ticket-action a[href]');
+                if (outbound) {
+                    const link = outbound.cloneNode(true);
+                    link.className = 'btn btn-primary';
+                    termsActions.append(link);
+                }
             }
             termsDialog.toggleAttribute('data-scrollbar-gutter', window.innerWidth > document.documentElement.clientWidth);
             termsDialog.showModal();
@@ -2163,7 +2193,7 @@ function initAuthForms(root = document) {
                 const v=input.value;const rules=check(v);
                 meter.hidden=!v;
                 const score=!v?0:!rules.common?1:!rules.length?2:rules.bytes?(Array.from(v).length>=20?4:3):1;
-                meter.style.setProperty('--strength-color',['#dc2626','#dc2626','#b45309','#15803d','#15803d'][score]);
+                meter.style.setProperty('--strength-color',['var(--destructive)','var(--destructive)','var(--warning)','var(--success)','var(--success)'][score]);
                 [...meter.querySelectorAll('i')].forEach((bar,i)=>bar.toggleAttribute('data-active',i<score));
                 meter.querySelector('[data-strength-label]').textContent=['','Yếu','Trung bình','Khá','Mạnh'][score]+' · Ước tính';
                 for(const key of ['length','bytes','common'])meter.querySelector('[data-strength-'+key+']').dataset.ok=String(rules[key]);
@@ -2400,7 +2430,7 @@ function initCharCounters() {
         if (!output) continue;
         const max = Number(field.getAttribute('maxlength')) || 3000;
         const update = () => {
-            output.textContent = `${field.value.length.toLocaleString('vi-VN')} / ${max.toLocaleString('vi-VN')}`;
+            output.textContent = `${[...field.value].length.toLocaleString('vi-VN')} / ${max.toLocaleString('vi-VN')}`;
         };
         update();
         field.addEventListener('input', update);
@@ -2503,7 +2533,17 @@ function initPageContent() {
     }
 }
 
+function applySoftErrorSeo() {
+    for (const node of document.head.querySelectorAll('[data-seo]')) node.remove();
+    const robots = document.createElement('meta');
+    robots.setAttribute('name', 'robots');
+    robots.setAttribute('content', 'noindex,follow');
+    robots.setAttribute('data-seo', '');
+    document.head.append(robots);
+}
+
 function showPageError(main, target) {
+    applySoftErrorSeo();
     main.removeAttribute('aria-busy');
     const template = document.getElementById('page-navigation-error-template');
     main.replaceChildren(template.content.cloneNode(true));
@@ -2516,6 +2556,7 @@ function showPageError(main, target) {
 }
 
 function showPageNotFound(main, target) {
+    applySoftErrorSeo();
     main.removeAttribute('aria-busy');
     const template = document.getElementById('page-navigation-not-found-template');
     if (!template) {
@@ -2635,26 +2676,20 @@ async function navigatePage(target, { historyMode = 'push', scroll = 0, skipProf
             wrapper.className = 'account-screen sp-account-page finance-wallet';
             wrapper.dataset.walletDetailPage = '';
             const headingText = walletDetailFragment.dataset.detailHeading || destRoute.title;
-            const subtitle = destRoute.type === 'wallet-withdrawal-detail'
-                ? 'Theo dõi trạng thái chuyển khoản và thông tin tài khoản nhận.'
-                : 'Đối chiếu biến động số dư và bút toán ghi nhận trong ví.';
             const header = document.createElement('header');
             header.className = 'order-page-heading';
             const titleWrap = document.createElement('div');
             const h1 = document.createElement('h1');
             h1.className = 'page-title';
             h1.textContent = headingText;
-            const desc = document.createElement('p');
-            desc.className = 'page-description mt-2';
-            desc.textContent = subtitle;
-            titleWrap.append(h1, desc);
+            titleWrap.append(h1);
             const backLink = document.createElement('a');
             backLink.className = 'btn btn-secondary';
-            backLink.href = destRoute.type === 'wallet-withdrawal-detail' ? '/wallet?tab=withdrawals' : '/wallet';
-            backLink.textContent = '← Về ví tiền';
+            backLink.href = destRoute.type === 'wallet-withdrawal-detail' ? '/wallet?tab=withdrawals' : '/wallet?tab=ledger';
+            backLink.textContent = 'Quay lại ví tiền';
             header.append(titleWrap, backLink);
             const card = document.createElement('div');
-            card.className = 'order-detail-card';
+            card.className = 'order-detail-stack';
             card.append(document.importNode(walletDetailFragment, true));
             wrapper.append(header, card);
             main.replaceChildren(wrapper);
@@ -3886,7 +3921,7 @@ function syncWalletBalance() {
     for (const balance of document.querySelectorAll('[data-account-balance]')) balance.textContent = formatVnd(amount);
 }
 const withdrawalMoney = new Intl.NumberFormat('vi-VN');
-const withdrawalCurrency = value => withdrawalMoney.format(value) + ' ₫';
+const withdrawalCurrency = value => withdrawalMoney.format(value) + 'đ';
 const googleVerification = typeof BroadcastChannel === 'function' ? new BroadcastChannel('customer-google-verification') : null;
 
 function announceGoogleVerification() {
@@ -4095,7 +4130,7 @@ function initWalletHistory() {
         if(event.target.closest('[data-wallet-detail-close]')){detail.close();return;}
         if(event.target.closest('[data-wallet-refresh]')){loadAjaxContainer('wallet',location.href,{syncUrl:false});return;}
         const trigger=event.target.closest('[data-wallet-detail]');if(trigger){openDetail(trigger);return;}
-        const reveal=event.target.closest('[data-wallet-reveal]');if(reveal){const shown=reveal.getAttribute('aria-expanded')==='true';reveal.setAttribute('aria-expanded',String(!shown));reveal.textContent=shown?'Hiện':'Ẩn';reveal.parentElement.querySelector('[data-wallet-masked]').hidden=!shown;reveal.parentElement.querySelector('[data-wallet-unmasked]').hidden=shown;}
+        const reveal=event.target.closest('[data-wallet-reveal]');if(reveal){const shown=reveal.getAttribute('aria-expanded')==='true';reveal.setAttribute('aria-expanded',String(!shown));reveal.textContent=shown?'Hiện':'Ẩn';reveal.setAttribute('aria-label',shown?'Hiện số tài khoản':'Ẩn số tài khoản');reveal.parentElement.querySelector('[data-wallet-masked]').hidden=!shown;reveal.parentElement.querySelector('[data-wallet-unmasked]').hidden=shown;}
     });
     initWithdrawalRecovery(root);
     detail.addEventListener('close', () => {
@@ -4115,6 +4150,7 @@ function initWalletDetailPage() {
         const shown = revealBtn.getAttribute('aria-expanded') === 'true';
         revealBtn.setAttribute('aria-expanded', String(!shown));
         revealBtn.textContent = shown ? 'Hiện' : 'Ẩn';
+        revealBtn.setAttribute('aria-label', shown ? 'Hiện số tài khoản' : 'Ẩn số tài khoản');
         revealBtn.parentElement.querySelector('[data-wallet-masked]').hidden = !shown;
         revealBtn.parentElement.querySelector('[data-wallet-unmasked]').hidden = shown;
     });

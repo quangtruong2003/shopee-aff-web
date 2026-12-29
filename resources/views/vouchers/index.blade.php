@@ -25,7 +25,7 @@
         </nav>
 
         <header class="voucher-page-head">
-            <div>
+            <div class="voucher-hero-copy">
                 @if($landing ?? null)
                     <h1 class="page-title">{{ $landing['title'] }}</h1>
                     <p class="page-description mt-2">{{ $landing['guide'] }}</p>
@@ -34,9 +34,16 @@
                     <p class="page-description mt-2">Tra cứu mã giảm giá, freeship và hoàn xu kèm điều kiện áp dụng trước khi đặt hàng.</p>
                 @endif
             </div>
-            @if (($shopeeVoucherUrl ?? '') !== '')
-                <a class="voucher-official text-link" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên sàn đối tác <x-ui-icon name="external" /></a>
-            @endif
+            <div class="voucher-hero-side">
+                @if (($shopeeVoucherUrl ?? '') !== '')
+                    <a class="voucher-official text-link" href="{{ $shopeeVoucherUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored">Kho mã trên sàn đối tác <x-ui-icon name="external" /></a>
+                @endif
+                <img class="voucher-hero-art"
+                    src="{{ \App\Support\PublicAsset::url('brand/vouchers.webp') }}"
+                    srcset="{{ \App\Support\PublicAsset::url('brand/vouchers-sm.webp') }} 240w, {{ \App\Support\PublicAsset::url('brand/vouchers.webp') }} 540w"
+                    sizes="(max-width: 767px) 92px, 176px"
+                    width="540" height="270" alt="" decoding="async" fetchpriority="high">
+            </div>
         </header>
 
         <section class="voucher-board" data-voucher-board aria-label="Kho mã giảm giá">
@@ -58,19 +65,21 @@
             </nav>
 
             @if($isUnfiltered && $eligibleTopics->isNotEmpty())
-                <nav class="flex flex-wrap gap-3 py-2 text-sm" aria-label="Chủ đề voucher">
+                <nav class="voucher-topic-pills" aria-label="Chủ đề voucher">
                     @if($landing ?? null)
-                        <a class="text-link" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
+                        <a class="voucher-topic-chip" href="{{ route('vouchers.index') }}">Tất cả voucher</a>
                     @endif
                     @foreach($eligibleTopics as $slug => $topic)
-                        <a class="text-link" href="{{ route('vouchers.category', ['slug' => $slug]) }}" @if($currentLandingSlug === $slug) aria-current="page" @endif>{{ $topic['title'] }}</a>
+                        <a class="voucher-topic-chip" href="{{ route('vouchers.category', ['slug' => $slug]) }}" @if($currentLandingSlug === $slug) aria-current="page" @endif>{{ $topic['title'] }}</a>
                     @endforeach
                 </nav>
             @endif
 
             <div class="voucher-toolbar">
                 <form action="{{ $landing ? route('vouchers.category', ['slug' => request()->route('slug')]) : route('vouchers.index') }}" method="GET" class="voucher-search">
-                    <input type="hidden" name="category" value="{{ $category }}">
+                    @if (! ($landing ?? null))
+                        <input type="hidden" name="category" value="{{ $category }}">
+                    @endif
                     <label class="sr-only" for="voucher-search">Tìm mã hoặc tên ưu đãi</label>
                     <div class="voucher-search-field"><x-ui-icon name="search" /><input class="field-input" id="voucher-search" name="q" type="search" maxlength="100" value="{{ $search }}" placeholder="Tìm mã, tên shop hoặc ưu đãi…"></div>
                     <label class="sr-only" for="voucher-type">Loại ưu đãi</label>
@@ -111,6 +120,9 @@
                         $voucherFallbackUrl = (string) ($shopeeVoucherUrl ?? '');
                     @endphp
                     <div class="voucher-empty">
+                        <img src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                            srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                            sizes="112px" width="320" height="320" alt="" loading="lazy" decoding="async">
                         @if ($sources === [])
                             @if ($viewerIsAdmin)
                                 <h2 class="section-title">Kho voucher chưa có dữ liệu</h2>
@@ -178,7 +190,7 @@
                         @endforeach
                     </div>
                     <nav class="voucher-pagination" aria-label="Phân trang voucher">
-                        @if ($vouchers->previousPageUrl())<a class="btn btn-secondary voucher-prev" href="{{ $vouchers->previousPageUrl() }}" rel="nofollow" data-voucher-nav>Trang trước</a>@endif
+                        @if ($vouchers->previousPageUrl())<a class="btn btn-secondary voucher-prev" href="{{ $vouchers->previousPageUrl() }}" rel="nofollow" data-voucher-nav data-voucher-prev-initial>Trang trước</a>@endif
                         @if ($vouchers->hasMorePages())<a class="btn btn-secondary" href="{{ $vouchers->nextPageUrl() }}" rel="nofollow" data-voucher-more>Xem thêm voucher</a>@else<p>Đã đến cuối danh sách</p>@endif
                     </nav>
                 @endif

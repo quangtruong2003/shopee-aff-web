@@ -177,7 +177,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         : pad.left + ((points[idx].time - firstTime) / (lastTime - firstTime)) * plotW;
     const yAt = (val) => pad.top + plotH - ((val - yMin) / yRange) * plotH;
 
-    const strokeColor = isCommission ? '#166044' : '#d13d22';
+    const strokeColor = isCommission ? 'var(--success)' : 'var(--chart-price, var(--primary))';
 
     const svg = createSvgElement('svg', {
         viewBox: `0 0 ${width} ${height}`,
@@ -195,7 +195,8 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             y1: y.toFixed(1),
             x2: width - pad.right,
             y2: y.toFixed(1),
-            stroke: '#e7e5e4',
+            stroke: 'var(--border-strong)',
+            'stroke-opacity': '0.55',
             'stroke-width': '1',
             'stroke-dasharray': '3 3',
         }));
@@ -203,7 +204,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             x: pad.left - 8,
             y: (y + 3.5).toFixed(1),
             'text-anchor': 'end',
-            fill: '#57534e',
+            fill: 'var(--muted-foreground)',
             'font-size': '12',
             class: 'num-tabular',
         });
@@ -249,7 +250,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
             x: tick.x.toFixed(1),
             y: (height - 6).toFixed(1),
             'text-anchor': tick.anchor,
-            fill: '#57534e',
+            fill: 'var(--muted-foreground)',
             'font-size': '12',
             class: 'num-tabular',
         });
@@ -266,30 +267,30 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         stroke: strokeColor,
         'stroke-width': '1',
         'stroke-dasharray': '2 2',
-        opacity: '0.55',
+        opacity: '0.6',
     });
     const activeDot = createSvgElement('circle', {
         cx: coords.at(-1).x.toFixed(1),
         cy: coords.at(-1).y.toFixed(1),
         r: '4.5',
-        fill: '#fffffe',
+        fill: 'var(--card)',
         stroke: strokeColor,
         'stroke-width': '2.5',
     });
     // Only mark genuine extremes and the latest observation, avoiding visual clutter.
     if (!isCommission && span > 0) {
-        for (const [value, color, kind] of [[minVal, '#166044', 'min'], [maxVal, '#b42318', 'max']]) {
+        for (const [value, color, kind] of [[minVal, 'var(--success)', 'min'], [maxVal, 'var(--destructive)', 'max']]) {
             const pt = coords.find(point => point.val === value);
             svg.append(createSvgElement('circle', {
                 class: `history-extreme history-extreme-${kind}`,
-                cx: pt.x, cy: pt.y, r: 3.5, fill: color, stroke: '#fff', 'stroke-width': 1,
+                cx: pt.x, cy: pt.y, r: 3.5, fill: color, stroke: 'var(--card)', 'stroke-width': 1.5,
             }));
         }
     }
     const latest = coords.at(-1);
     svg.append(createSvgElement('circle', {
         class: 'history-latest', cx: latest.x, cy: latest.y, r: 3.5,
-        fill: strokeColor, stroke: '#fff', 'stroke-width': 1,
+        fill: strokeColor, stroke: 'var(--card)', 'stroke-width': 1.5,
     }));
     const latestLabel = createSvgElement('text', {
         class: 'history-latest-label',
@@ -297,7 +298,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         y: latest.y < pad.top + 20 ? latest.y + 18 : latest.y - 9,
         'text-anchor': 'end',
         fill: strokeColor, 'font-size': 13, 'font-weight': 650,
-        stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke',
+        stroke: 'var(--card)', 'stroke-width': 3, 'paint-order': 'stroke',
     });
     latestLabel.textContent = isCommission ? formatPct(latest.val) : formatVnd(latest.val);
     svg.append(latestLabel, crosshair, activeDot);
@@ -412,7 +413,7 @@ export function renderHistoryView({ kpisEl, readoutEl, chartHostEl, footnoteEl }
         const detail = minVal > 0 && span > 0
             ? ` · Cao hơn đáy ${formatPct((latest.val - minVal) / minVal * 100)}, thấp hơn đỉnh ${formatPct((maxVal - latest.val) / maxVal * 100)}.`
             : '.';
-        footnoteEl.replaceChildren(badge, document.createTextNode(`${detail} Dựa trên ${coords.length} mốc ghi nhận trong ${rangeDays} ngày; không dự báo giá. Chạm, di chuột hoặc dùng phím mũi tên để xem từng mốc.`));
+        footnoteEl.replaceChildren(badge, document.createTextNode(`${detail} Dựa trên ${coords.length} mốc ghi nhận trong ${rangeDays} ngày; không dự báo giá. Các mốc được nối để dễ quan sát; không suy diễn giá vào những ngày không có dữ liệu. Chạm, di chuột hoặc dùng phím mũi tên để xem từng mốc.`));
     }
     }
 
@@ -471,9 +472,14 @@ export function initPublicPriceCharts(root = document) {
         readout.hidden = false;
         host.classList.add('history-chart-host');
         if (!host.hasAttribute('tabindex')) host.setAttribute('tabindex', '0');
-        if (!host.hasAttribute('role')) host.setAttribute('role', 'img');
+        if (!host.hasAttribute('role')) host.setAttribute('role', 'group');
         if (!host.hasAttribute('aria-label')) host.setAttribute('aria-label', 'Biểu đồ lịch sử giá sản phẩm');
 
+        const firstDate = new Date(labels[0] + 'T00:00:00');
+        const lastDate = new Date(labels[labels.length - 1] + 'T00:00:00');
+        const spanDays = Number.isFinite(firstDate.getTime()) && Number.isFinite(lastDate.getTime())
+            ? Math.max(1, Math.round((lastDate - firstDate) / 86400000))
+            : 90;
         const rendered = renderHistoryView(
             {
                 kpisEl: container.querySelector('[data-public-price-kpis]') || null,
@@ -483,7 +489,7 @@ export function initPublicPriceCharts(root = document) {
             },
             {
                 price: { chart: { labels, price: prices } },
-                range: { days: 90 },
+                range: { days: spanDays },
             },
             'price',
         );

@@ -50,7 +50,7 @@ class WebsiteSettingsSchema
                     ColorPicker::make('brand_primary_color')
                         ->label('Màu nhấn chủ đạo (Trang công khai)')
                         ->regex('/^#[0-9a-fA-F]{6}$/')
-                        ->helperText('Mã màu HEX dùng cho nút chính và màu nhấn thương hiệu trên website công khai (mặc định '.AppSetting::DEFAULT_BRAND_PRIMARY_COLOR.'). Khu vực quản trị giữ bảng màu mặc định của Filament.'),
+                        ->helperText('Mã màu HEX dùng cho nút chính và màu nhấn thương hiệu trên website công khai (mặc định '.AppSetting::DEFAULT_BRAND_PRIMARY_COLOR.'). Khu vực quản trị dùng bảng màu Stone Commerce cố định để đảm bảo tương phản vận hành.'),
 
                     TextInput::make('brand_logo_url')
                         ->label('URL ảnh Logo tùy chỉnh (tùy chọn)')

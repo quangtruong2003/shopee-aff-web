@@ -1272,7 +1272,7 @@ test('verifies Google in a new tab and keeps the amount after the OAuth callback
     await expect(popup.getByRole('heading', { name: 'Đã xác minh Google' })).toBeVisible();
     expect(state).toBeTruthy();
     await expect(page).toHaveURL(/\/wallet\/withdraw$/);
-    await expect(withdrawal.locator('[data-review="amount"]')).toHaveText('70.000 ₫');
+    await expect(withdrawal.locator('[data-review="amount"]')).toHaveText('70.000đ');
     await expect(withdrawal.locator('#withdrawAmount')).toHaveValue('70.000');
     await expect(withdrawal.getByRole('button', { name: 'Xác nhận rút' })).toBeEnabled();
     await popup.close();
@@ -1308,7 +1308,7 @@ test('reviews a formatted withdrawal and recovers an uncertain double submit', a
     const amount = withdrawal.getByRole('textbox', { name: 'Số tiền rút' });
     await amount.fill('50001');
     await expect(amount).toHaveValue('50.001');
-    await expect(withdrawal.locator('[data-summary="net"]')).toHaveText('50.001 ₫');
+    await expect(withdrawal.locator('[data-summary="net"]')).toHaveText('50.001đ');
     await withdrawal.getByRole('button', { name: 'Kiểm tra lệnh rút' }).click();
     await expect(withdrawal.getByRole('heading', { name: 'Xác minh lệnh rút' })).toBeFocused();
     await withdrawal.getByRole('button', { name: 'Chỉnh sửa' }).click();

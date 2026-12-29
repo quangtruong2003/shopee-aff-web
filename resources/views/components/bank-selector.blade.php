@@ -61,7 +61,8 @@
             aria-expanded="false"
             aria-controls="{{ $id }}_panel"
             aria-invalid="{{ $error ? 'true' : 'false' }}"
-            aria-describedby="{{ $id }}_error"
+            @if ($required) aria-required="true" @endif
+            @if ($error) aria-describedby="{{ $id }}_error" @endif
             @disabled($disabled)
             class="field-input bank-trigger"
         >

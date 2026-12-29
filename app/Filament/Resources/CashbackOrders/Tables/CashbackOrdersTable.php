@@ -40,6 +40,7 @@ class CashbackOrdersTable
                     ->label('Ảnh')
                     ->square()
                     ->imageSize(44)
+                    ->extraAttributes(['class' => 'shopee-order-thumb'])
                     ->state(fn (CashbackOrder $record): ?string => OrderImageResolver::sanitizeUrl(
                         is_string($record->getAttribute('group_image_url')) ? $record->getAttribute('group_image_url') : (is_string($record->item_image_url) ? $record->item_image_url : null)
                     )),

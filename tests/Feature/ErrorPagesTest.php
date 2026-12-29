@@ -75,6 +75,19 @@ class ErrorPagesTest extends TestCase
             ->assertDontSee(route('growth.index'), false);
     }
 
+    public function test_forbidden_page_renders_vietnamese_copy_and_recovery_links(): void
+    {
+        Route::middleware('web')->get('/_error-pages/403', fn () => abort(403));
+
+        $this->get('/_error-pages/403')
+            ->assertStatus(403)
+            ->assertSee('lang="vi"', false)
+            ->assertSee('Không có quyền truy cập')
+            ->assertSee('Lỗi 403')
+            ->assertSee('Về trang chủ')
+            ->assertSee('Liên hệ hỗ trợ');
+    }
+
     public function test_server_and_maintenance_pages_render_minimal_vietnamese_copy(): void
     {
         foreach ([

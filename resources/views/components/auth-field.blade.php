@@ -3,12 +3,13 @@
     $error = $shell ? null : $errors->first($name);
     if(!$shell && $name === 'password_confirmation' && !$error && str_contains((string)$errors->first('password'),'khớp')) $error=$errors->first('password');
     if($name === 'password' && str_contains((string)$error,'khớp')) $error=null;
+    $describedBy = trim($id.'_error'.($hint ? ' '.$id.'_hint' : ''));
 @endphp
 <div class="form-field auth-field" data-auth-field="{{ $name }}" @if($error) data-invalid="true" @endif>
     <label for="{{ $id }}">{{ $label }}</label>
     <div class="auth-input-wrap">
         <input id="{{ $id }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $autocomplete }}" @if($type!=='password') value="{{ $shell ? '' : old($name,$value) }}" @endif
-            class="field-input" @if($shell) disabled @endif required aria-invalid="{{ $error?'true':'false' }}" aria-describedby="{{ $id }}_error @if($hint) {{ $id }}_hint @endif"
+            class="field-input" @if($shell) disabled @endif required aria-invalid="{{ $error?'true':'false' }}" aria-describedby="{{ $describedBy }}"
             @if($type==='email') maxlength="255" autocapitalize="none" spellcheck="false" @elseif($name==='name') minlength="2" maxlength="100" @elseif($newPassword) data-new-password @endif
             @if($type==='password') data-auth-password @endif />
         @if($type==='password')<button type="button" class="auth-password-toggle btn btn-ghost" data-auth-toggle @if($shell) disabled @endif aria-label="Hiện {{ mb_strtolower($label) }}" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path data-eye-slash hidden d="M3 3 21 21"/></svg></button>@endif
@@ -20,7 +21,7 @@
             <div class="auth-strength-track" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             <p data-strength-label class="field-hint"></p>
             <p class="field-hint auth-strength-rule" data-strength-length><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Tối thiểu 8 ký tự.</span></p>
-            <p class="field-hint auth-strength-rule" data-strength-bytes><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Tối đa 72 ký tự (trong giới hạn mã hóa).</span></p>
+            <p class="field-hint auth-strength-rule" data-strength-bytes><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Tối đa 72 byte (trong giới hạn mã hóa).</span></p>
             <p class="field-hint auth-strength-rule" data-strength-common><x-ui-icon name="check" class="auth-rule-pass" /><span class="auth-rule-idle" aria-hidden="true"></span><span>Không dùng mật khẩu phổ biến hoặc chuỗi lặp.</span></p>
         </div>
     @endif

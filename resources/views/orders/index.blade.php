@@ -6,7 +6,12 @@
 <div class="account-screen sp-account-page order-history" data-order-root data-order-auto-refresh="90000">
     <header class="order-page-heading">
         <div><h1 class="page-title">Đơn hàng</h1><p class="page-description mt-2">Theo dõi trạng thái và tiền hoàn từ các đơn mua sắm.</p></div>
-        <button type="button" class="btn btn-secondary" data-order-support><x-ui-icon name="help" /> Báo thiếu đơn</button>
+        <div class="account-heading-aside">
+            <button type="button" class="btn btn-secondary" data-order-support><x-ui-icon name="help" /> Báo thiếu đơn</button>
+            <img src="{{ \App\Support\PublicAsset::url('brand/orders.webp') }}"
+                srcset="{{ \App\Support\PublicAsset::url('brand/orders-sm.webp') }} 240w, {{ \App\Support\PublicAsset::url('brand/orders.webp') }} 540w"
+                sizes="(max-width: 639px) 88px, 108px" width="540" height="270" alt="" decoding="async" fetchpriority="high" class="account-heading-art">
+        </div>
     </header>
     <section class="sp-orders-board" data-ajax-container="orders" data-sync-url="true" aria-label="Lịch sử đơn hàng">
         <div data-ajax-content>@include('orders._content')</div>

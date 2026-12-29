@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Providers\Filament\AdminPanelProvider;
 use Filament\Facades\Filament;
 use Filament\Support\Colors\Color;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,14 +91,18 @@ class AdminSkeletonSystemTest extends TestCase
 
         foreach ([
             '--shopee-layer-sticky: 12;',
-            '--admin-skel-base: #e4e4e7;',
-            '--admin-skel-highlight: rgba(255, 255, 255, 0.7);',
-            '--admin-skel-base: rgba(255, 255, 255, 0.08);',
-            '--admin-skel-highlight: rgba(255, 255, 255, 0.16);',
-            '--admin-skel-paper: #fafafa;',
-            '--admin-skel-paper: #09090b;',
-            '--admin-skel-surface: #ffffff;',
-            '--admin-skel-surface: #18181b;',
+            '--shopee-paper: #fafaf9;',
+            '--shopee-surface: #fffffe;',
+            '--shopee-paper: #181716;',
+            '--shopee-surface: #232220;',
+            '--admin-skel-base: #e7e5e4;',
+            '--admin-skel-highlight: rgba(255, 255, 254, 0.72);',
+            '--admin-skel-base: #3a3734;',
+            '--admin-skel-highlight: rgba(250, 248, 246, 0.1);',
+            '--admin-skel-paper: #fafaf9;',
+            '--admin-skel-paper: #181716;',
+            '--admin-skel-surface: #fffffe;',
+            '--admin-skel-surface: #232220;',
             '@keyframes admin-shimmer-sweep',
             '.admin-shimmer {',
             '.admin-shimmer--circle',
@@ -112,14 +117,22 @@ class AdminSkeletonSystemTest extends TestCase
             $this->assertStringContainsString($token, $css);
         }
 
-        // Admin stays 100% native Filament Zinc/Amber (zero custom green/beige/red panel hijacks).
-        $this->assertSame(Color::Amber, Filament::getPanel('admin')->getColors()['primary']);
+        // Admin aligns with the Stone Commerce brand palette (warm Stone neutrals + brand Red-Orange primary).
+        $colors = Filament::getPanel('admin')->getColors();
+        $this->assertSame(AdminPanelProvider::BRAND_PRIMARY, $colors['primary']);
+        $this->assertSame(Color::Stone, $colors['gray']);
 
         foreach ([
             '#111814',
             '#19211c',
             '#f8f7f4',
-            '#d13d22',
+            '#09090b',
+            '#18181b',
+            '#e4e4e7',
+            '#f59e0b',
+            '#b45309',
+            '#d97706',
+            '#fbbf24',
             '--gray-50:',
             '--gray-500:',
             '--primary-600:',
@@ -127,6 +140,58 @@ class AdminSkeletonSystemTest extends TestCase
         ] as $forbidden) {
             $this->assertStringNotContainsString($forbidden, $css);
         }
+    }
+
+    public function test_admin_spa_skeleton_covers_all_21_resources_and_10_custom_pages(): void
+    {
+        $html = $this->actingAsVerifiedAdmin($this->admin)
+            ->get('/admin')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertIsString($html);
+
+        $expectedResourceSlugs = [
+            'admin-audit-logs',
+            'affiliate-accounts',
+            'article-categories',
+            'articles',
+            'cashback-orders',
+            'converted-links',
+            'flash-campaigns',
+            'import-batches',
+            'legal-documents',
+            'missions',
+            'privacy-requests',
+            'promo-codes',
+            'referral-commissions',
+            'referrals',
+            'seo-metadata',
+            'seo-redirects',
+            'users',
+            'vip-plans',
+            'vip-subscriptions',
+            'wallet-transactions',
+            'withdrawals',
+        ];
+
+        $expectedCustomPageSlugs = [
+            'addlivetag-tools',
+            'analytics',
+            'executive-profit',
+            'import-shopee-report',
+            'seo-center',
+            'gmail-smtp',
+            'passkeys',
+            'shopee-browser-worker',
+        ];
+
+        foreach ([...$expectedResourceSlugs, ...$expectedCustomPageSlugs] as $slug) {
+            $this->assertStringContainsString("'{$slug}'", $html, "Missing SPA skeleton slug: {$slug}");
+        }
+
+        $this->assertStringContainsString("targetPath === '/admin'", $html);
+        $this->assertStringContainsString("targetPath === '/admin/manage-settings'", $html);
     }
 
     public function test_custom_admin_tool_pages_include_inline_async_shimmer_skeletons(): void
