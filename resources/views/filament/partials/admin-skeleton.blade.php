@@ -988,20 +988,8 @@
                             targetItem.classList.add('fi-active');
                             matchedLink.setAttribute('aria-current', 'page');
                         }
-                        const targetGroup = matchedLink.closest('.fi-sidebar-group');
-                        if (targetGroup) {
-                            targetGroup.classList.add('fi-active');
-                            targetGroup.classList.remove('fi-collapsed');
-                            const itemsList = targetGroup.querySelector('.fi-sidebar-group-items');
-                            if (itemsList) {
-                                itemsList.style.removeProperty('display');
-                            }
-                            const label = targetGroup.dataset.groupLabel;
-                            const store = window.Alpine?.store?.('sidebar');
-                            if (label && store && typeof store.groupIsCollapsed === 'function' && store.groupIsCollapsed(label)) {
-                                store.toggleCollapsedGroup(label);
-                            }
-                        }
+                        matchedLink.closest('.fi-sidebar-group')?.classList.add('fi-active');
+                        window.__shopeeSyncSidebarHierarchy?.();
                     }
                 }
 

@@ -131,8 +131,6 @@ class AdminNavBadgeTest extends TestCase
         $this->assertTrue($panel->hasNavigationHierarchyInBreadcrumbs());
         $this->assertTrue($panel->hasUnsavedChangesAlerts());
 
-        $expandedParents = ['Đơn hàng & Hoàn tiền', 'Tài chính & Thành viên'];
-
         foreach (Filament::getNavigation() as $group) {
             $label = $group->getLabel();
             $label = $label instanceof Htmlable ? $label->toHtml() : $label;
@@ -144,11 +142,7 @@ class AdminNavBadgeTest extends TestCase
             $this->assertNotNull($group->getIcon(), "Parent group [{$label}] must have an icon");
             $this->assertTrue($group->isCollapsible(), "Parent group [{$label}] must be collapsible");
 
-            if (in_array($label, $expandedParents, true)) {
-                $this->assertFalse($group->isCollapsed(), "Operational parent [{$label}] should be expanded by default");
-            } else {
-                $this->assertTrue($group->isCollapsed(), "Secondary parent [{$label}] should be collapsed by default");
-            }
+            $this->assertTrue($group->isCollapsed(), "Parent [{$label}] should be collapsed by default");
 
             $count = count($group->getItems());
             $this->assertGreaterThanOrEqual(2, $count, "Parent group [{$label}] must not be a 1-item orphan");
@@ -175,6 +169,21 @@ class AdminNavBadgeTest extends TestCase
             $this->assertSame($expected, $resource::getModelLabel(), "{$resource} model label mismatch");
             $this->assertSame($expected, $resource::getPluralModelLabel(), "{$resource} plural model label mismatch");
         }
+    }
+
+    public function test_sidebar_shows_totals_including_empty_lists_but_skips_tools(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
+        User::factory()->count(2)->create();
+
+        $items = collect(Filament::getNavigation())
+            ->flatMap(fn ($group) => $group->getItems())
+            ->keyBy(fn ($item) => $item->getLabel());
+
+        $this->assertSame('3', $items['Thành viên']->getBadge());
+        $this->assertSame('0', $items['Bài viết']->getBadge());
+        $this->assertSame('gray', $items['Bài viết']->getBadgeColor());
+        $this->assertNull($items['Công cụ AddLiveTag']->getBadge());
     }
 
     public function test_privacy_badge_counts_open_requests_and_flags_overdue(): void
@@ -291,5 +300,11 @@ class AdminNavBadgeTest extends TestCase
 
         $this->assertSame('2', CashbackOrderResource::getNavigationBadge());
         $this->assertSame('info', CashbackOrderResource::getNavigationBadgeColor());
+
+        $orders = collect(Filament::getNavigation())->first(fn ($group) => $group->getLabel() === 'Đơn hàng & Hoàn tiền');
+        $item = collect($orders->getItems())->first();
+        $this->assertSame('3', $item->getBadge());
+        $this->assertSame('info', $item->getBadgeColor());
+        $this->assertStringContainsString('2', $item->getBadgeTooltip());
     }
 }

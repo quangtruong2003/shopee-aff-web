@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\AdminPasskeys;
+use App\Filament\Support\AdminNavigationGroup;
 use App\Filament\Support\AdminTable;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Http\Controllers\AdminGmailSmtpController;
@@ -18,7 +19,6 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
@@ -141,33 +141,15 @@ class AdminPanelProvider extends PanelProvider
                 fn () => app(Vite::class)('resources/js/admin-money-input.js'),
             )
             ->navigationGroups([
-                NavigationGroup::make('Đơn hàng & Hoàn tiền')
-                    ->icon(Heroicon::OutlinedShoppingBag)
-                    ->collapsible(true),
-                NavigationGroup::make('Tài chính & Thành viên')
-                    ->icon(Heroicon::OutlinedBanknotes)
-                    ->collapsible(true),
-                NavigationGroup::make('Giới thiệu & VIP')
-                    ->icon(Heroicon::OutlinedSparkles)
-                    ->collapsed(),
-                NavigationGroup::make('Khuyến mãi & Nhiệm vụ')
-                    ->icon(Heroicon::OutlinedGift)
-                    ->collapsed(),
-                NavigationGroup::make('Affiliate & Công cụ')
-                    ->icon(Heroicon::OutlinedLink)
-                    ->collapsed(),
-                NavigationGroup::make('Nội dung & Blog')
-                    ->icon(Heroicon::OutlinedNewspaper)
-                    ->collapsed(),
-                NavigationGroup::make('SEO & Tăng trưởng')
-                    ->icon(Heroicon::OutlinedChartBar)
-                    ->collapsed(),
-                NavigationGroup::make('Pháp lý & Riêng tư')
-                    ->icon(Heroicon::OutlinedScale)
-                    ->collapsed(),
-                NavigationGroup::make('Cài đặt & Hệ thống')
-                    ->icon(Heroicon::OutlinedCog6Tooth)
-                    ->collapsed(),
+                AdminNavigationGroup::make('Đơn hàng & Hoàn tiền')->icon(Heroicon::OutlinedShoppingBag),
+                AdminNavigationGroup::make('Tài chính & Thành viên')->icon(Heroicon::OutlinedBanknotes),
+                AdminNavigationGroup::make('Giới thiệu & VIP')->icon(Heroicon::OutlinedSparkles),
+                AdminNavigationGroup::make('Khuyến mãi & Nhiệm vụ')->icon(Heroicon::OutlinedGift),
+                AdminNavigationGroup::make('Affiliate & Công cụ')->icon(Heroicon::OutlinedLink),
+                AdminNavigationGroup::make('Nội dung & Blog')->icon(Heroicon::OutlinedNewspaper),
+                AdminNavigationGroup::make('SEO & Tăng trưởng')->icon(Heroicon::OutlinedChartBar),
+                AdminNavigationGroup::make('Pháp lý & Riêng tư')->icon(Heroicon::OutlinedScale),
+                AdminNavigationGroup::make('Cài đặt & Hệ thống')->icon(Heroicon::OutlinedCog6Tooth),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
