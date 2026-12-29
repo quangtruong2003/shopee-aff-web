@@ -15,6 +15,7 @@ use App\Services\ShopeeReportImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class OrderCommissionReconciliationTest extends TestCase
@@ -123,7 +124,7 @@ class OrderCommissionReconciliationTest extends TestCase
             'reference_type' => $order->getMorphClass(),
             'reference_id' => $order->id,
             'note' => 'Seed historical unlock',
-            'operation_id' => 'seed-hist-'.uniqid(),
+            'operation_id' => (string) Str::uuid(),
             'created_at' => now()->subDay(),
             'updated_at' => now()->subDay(),
         ]);
@@ -436,7 +437,7 @@ class OrderCommissionReconciliationTest extends TestCase
             'reference_type' => $order->getMorphClass(),
             'reference_id' => $order->id,
             'note' => 'Seed historical pending',
-            'operation_id' => 'seed-hist-pending-'.uniqid(),
+            'operation_id' => (string) Str::uuid(),
             'created_at' => now()->subDays(44),
             'updated_at' => now()->subDays(44),
         ]);
