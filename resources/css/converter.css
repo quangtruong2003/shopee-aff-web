@@ -183,10 +183,6 @@
     background: var(--card);
     transition: border-color 140ms, box-shadow 140ms;
 }
-.sp-input-shell:focus-within {
-    border-color: var(--ring);
-    box-shadow: 0 0 0 3px var(--ring-soft);
-}
 .sp-input-shell:has([aria-invalid="true"]) { border-color: var(--destructive); }
 .sp-shopee-textarea {
     display: block;
@@ -207,8 +203,6 @@
     resize: none;
 }
 .sp-shopee-textarea::placeholder { color: var(--sp-muted); opacity: .9; }
-.sp-input-shell input:focus-visible { outline: 2px solid transparent; outline-offset: -2px; }
-.sp-input-shell:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; box-shadow: none; }
 .sp-shopee-textarea[aria-invalid="true"] { background: var(--destructive-bg); }
 
 .sp-clear-input {

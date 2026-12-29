@@ -93,10 +93,13 @@ html.dark .fi-panel-admin .fi-simple-main {
 
 html.dark .fi-panel-admin .fi-input-wrp {
     background-color: #1c1b19;
+}
+
+html.dark .fi-panel-admin .fi-input-wrp:not(.fi-invalid) {
     --tw-ring-color: rgba(250, 248, 246, 0.15);
 }
 
-html.dark .fi-panel-admin .fi-input-wrp:focus-within {
+html.dark .fi-panel-admin .fi-input-wrp:not(.fi-invalid):focus-within:not(:has(.fi-input-wrp-actions :focus)) {
     --tw-ring-color: var(--primary-400, #ff8668);
 }
 
@@ -1134,7 +1137,6 @@ html.dark .alt-tab.is-active {
 
 .alt-tab:focus-visible,
 .alt-chunk-btn:focus-visible,
-.alt-input:focus-visible,
 .alt-link:focus-visible {
     outline: 2px solid var(--shopee-link);
     outline-offset: 2px;
@@ -1401,15 +1403,6 @@ html.dark .alt-tab.is-active {
     display: grid;
     gap: .45rem;
     font-size: .875rem;
-}
-
-.admin-security-field .fi-input-wrp:focus-within {
-    outline: 2px solid var(--shopee-link);
-    outline-offset: 2px;
-}
-
-.admin-security-field .fi-input:focus-visible {
-    outline: none;
 }
 
 .admin-security-dialog-actions {
@@ -1762,6 +1755,31 @@ html.dark .alt-tab.is-active {
 .fi-panel-admin :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
     outline: 2px solid var(--shopee-link);
     outline-offset: 3px;
+}
+
+.fi-panel-admin :is(.alt-input, .admin-operations__range select):focus {
+    outline: 2px solid var(--shopee-link);
+    outline-offset: -1px;
+}
+
+.fi-panel-admin .alt-input[aria-invalid="true"]:focus {
+    outline-color: var(--shopee-error-ink);
+}
+
+.fi-panel-admin .fi-input-wrp :is(.fi-input, .fi-select-input, .fi-select-input-btn, .fi-fo-date-time-picker-trigger, textarea):focus-visible {
+    outline: none;
+}
+
+.fi-panel-admin .fi-select-input-search-ctn:focus-within {
+    outline: 2px solid var(--shopee-link);
+    outline-offset: -2px;
+}
+
+/* Forced colors hide Filament's box-shadow ring. */
+@media (forced-colors: active) {
+    .fi-panel-admin .fi-input-wrp:focus-within:not(:has(.fi-input-wrp-actions :focus)) {
+        outline: 2px solid Highlight;
+    }
 }
 
 .fi-panel-admin :where(button, input, select, textarea) {

@@ -209,8 +209,7 @@
 .order-filter-search-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
 .order-search { display: flex; gap: 8px; align-items: center; border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); padding-inline: 11px; min-width: 0; transition: border-color var(--duration-fast) ease; }
 .order-search > .ui-icon { width: 17px; height: 17px; flex: none; color: var(--muted-foreground); }
-.order-search .field-input { border: 0; padding-inline: 0; box-shadow: none; background: transparent; outline: none; min-width: 0; }
-.order-search:focus-within { border-color: var(--ring); outline: 2px solid var(--ring); outline-offset: 1px; }
+.order-search .field-input { border: 0; padding-inline: 0; box-shadow: none; background: transparent; min-width: 0; }
 :is(.order-filters, .wallet-filter-form) .field-input { min-width: 0; width: 100%; min-height: 44px; font-size: .82rem; }
 :is(.order-filters, .wallet-filter-form) select.field-input { padding-inline: 10px 6px; }
 .order-date-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
@@ -685,7 +684,7 @@ html:has(.order-detail-panel[open], .order-support-dialog[open]) { overflow: hid
 .auth-password-toggle { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 44px; min-height: 0 !important; height: auto; color: var(--muted-foreground); padding: 0; }
 .auth-field .field-input { font-size: 16px; min-height: 44px; }
 .auth-field[data-invalid="true"] .field-input, .auth-field .field-input[aria-invalid="true"] { border-color: var(--destructive) !important; }
-.auth-field[data-invalid="true"] .field-input:focus { outline: 2px solid var(--destructive); outline-offset: 1px; }
+.auth-field[data-invalid="true"] .field-input:focus { outline-color: var(--destructive); }
 .auth-terms-box { border-top: 1px solid var(--border); padding-top: 12px; }
 .auth-terms-label { display: flex; min-height: 44px; cursor: pointer; align-items: flex-start; gap: 10px; padding-block: 6px; font-size: .875rem; line-height: 1.6; color: var(--foreground); }
 .auth-terms-label input[type="checkbox"] { margin-top: 4px; width: 18px; height: 18px; flex: none; accent-color: var(--primary); }
