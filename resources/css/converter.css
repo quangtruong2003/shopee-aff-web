@@ -207,7 +207,8 @@
     resize: none;
 }
 .sp-shopee-textarea::placeholder { color: var(--sp-muted); opacity: .9; }
-.sp-input-shell input:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.sp-input-shell input:focus-visible { outline: 2px solid transparent; outline-offset: -2px; }
+.sp-input-shell:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 1px; box-shadow: none; }
 .sp-shopee-textarea[aria-invalid="true"] { background: #fff8f7; }
 
 .sp-clear-input {
