@@ -7,6 +7,7 @@ use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
+use App\Services\AddLiveTagClient;
 use App\Services\ManualShortlinkService;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
@@ -105,6 +106,12 @@ class ShopeeBrowserWorker extends Page
     #[Locked]
     public ?string $manualError = null;
 
+    /**
+     * @var list<array{key: string, enabled: bool}>
+     */
+    #[Locked]
+    public array $fallbackChain = [];
+
     public static function canAccess(): bool
     {
         return (bool) auth('admin')->user()?->is_admin;
@@ -114,6 +121,231 @@ class ShopeeBrowserWorker extends Page
     {
         $this->refreshConnection();
         $this->fillDefaultSubIds();
+        $this->fallbackChain = AppSetting::current()->effectiveShortlinkFallbackChain();
+    }
+
+    public function moveFallbackStep(string $key, int $direction): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        if (! in_array($direction, [-1, 1], true)) {
+            return;
+        }
+
+        $chain = AppSetting::normalizeShortlinkFallbackChain($this->fallbackChain);
+        $index = null;
+        foreach ($chain as $i => $step) {
+            if ($step['key'] === $key) {
+                $index = $i;
+                break;
+            }
+        }
+
+        if ($index === null) {
+            return;
+        }
+
+        $targetIndex = $index + $direction;
+        if ($targetIndex < 0 || $targetIndex >= count($chain)) {
+            return;
+        }
+
+        [$chain[$index], $chain[$targetIndex]] = [$chain[$targetIndex], $chain[$index]];
+        $this->fallbackChain = array_values($chain);
+        unset($this->fallbackChainRows, $this->hasAlwaysAvailableFallback);
+    }
+
+    public function toggleFallbackStep(string $key): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $chain = AppSetting::normalizeShortlinkFallbackChain($this->fallbackChain);
+        $updated = false;
+
+        foreach ($chain as $i => $step) {
+            if ($step['key'] === $key) {
+                $chain[$i]['enabled'] = ! $step['enabled'];
+                $updated = true;
+                break;
+            }
+        }
+
+        if (! $updated) {
+            return;
+        }
+
+        $this->fallbackChain = array_values($chain);
+        unset($this->fallbackChainRows, $this->hasAlwaysAvailableFallback);
+    }
+
+    public function saveFallbackChain(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $saved = AppSetting::current(fresh: true)->saveShortlinkFallbackChain($this->fallbackChain);
+        $this->fallbackChain = $saved->effectiveShortlinkFallbackChain();
+        unset($this->fallbackChainRows, $this->hasAlwaysAvailableFallback);
+
+        Notification::make()
+            ->title('Đã lưu thứ tự fallback tạo link rút gọn')
+            ->body('Hệ thống áp dụng ngay thứ tự ưu tiên mới cho toàn bộ lượt đổi link Shopee VN.')
+            ->success()
+            ->send();
+    }
+
+    public function resetFallbackChainDefaults(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $saved = AppSetting::current(fresh: true)->saveShortlinkFallbackChain(AppSetting::DEFAULT_SHORTLINK_FALLBACK_CHAIN);
+        $this->fallbackChain = $saved->effectiveShortlinkFallbackChain();
+        unset($this->fallbackChainRows, $this->hasAlwaysAvailableFallback);
+
+        Notification::make()
+            ->title('Đã khôi phục thứ tự fallback mặc định')
+            ->body('Ưu tiên: LG Browser Worker → Link nội bộ /go/{code} → AddLiveTag API → an_redir trực tiếp.')
+            ->info()
+            ->send();
+    }
+
+    public function hasUnsavedFallbackChanges(): bool
+    {
+        return AppSetting::normalizeShortlinkFallbackChain($this->fallbackChain)
+            !== AppSetting::current()->effectiveShortlinkFallbackChain();
+    }
+
+    #[Computed]
+    public function hasAlwaysAvailableFallback(): bool
+    {
+        foreach (AppSetting::normalizeShortlinkFallbackChain($this->fallbackChain) as $step) {
+            if ($step['enabled'] && in_array($step['key'], [
+                AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO,
+                AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR,
+            ], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<array{
+     *     key: string,
+     *     priority: int,
+     *     enabled: bool,
+     *     title: string,
+     *     description: string,
+     *     output_format: string,
+     *     status_label: string,
+     *     status_color: string,
+     *     is_terminal: bool,
+     *     shadowed_by: ?string
+     * }>
+     */
+    #[Computed]
+    public function fallbackChainRows(): array
+    {
+        $settings = AppSetting::current();
+        $workerActive = $this->active();
+        $workerProviderLabel = $this->workerProvider() === 'lg' ? 'LG Termux (127.0.0.1:8767)' : 'Windows UIA (127.0.0.1:8766)';
+        $addLiveTagEnabled = $settings->isShopeeShortlinkEnabled();
+        $addLiveTagCooldown = $addLiveTagEnabled ? app(AddLiveTagClient::class)->shortlinkCooldownRemainingSeconds() : 0;
+
+        $connectionLabels = [
+            'ready' => 'Đã kết nối',
+            'display_required' => 'Màn hình LG chưa sẵn sàng',
+            'idle' => 'Chưa kết nối',
+            'login_required' => 'Chờ đăng nhập / Captcha',
+            'account_mismatch' => 'Sai tài khoản Affiliate',
+            'unsupported_form' => 'Giao diện chưa tương thích',
+            'operator_required' => 'Cần kiểm tra phiên Shopee',
+            'busy' => 'Đang xử lý',
+            'verifying' => 'Đang xác minh link',
+            'diagnostic_failed' => 'Lỗi link kiểm thử',
+            'connecting' => 'Đang kết nối',
+            'offline' => 'Ngoại tuyến',
+            'not_configured' => 'Chưa cấu hình',
+        ];
+
+        $meta = [
+            AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER => [
+                'title' => 'LG Browser Worker (Shopee Custom Link)',
+                'description' => "Tạo link ngắn chính thức từ Shopee Affiliate Portal và tự xác minh redirect 3xx. Máy chủ worker hiện tại: {$workerProviderLabel}.",
+                'output_format' => 'https://s.shopee.vn/...',
+                'status_label' => match (true) {
+                    $workerActive && $this->connectionStatus === 'ready' => 'Sẵn sàng ('.($this->workerProvider() === 'lg' ? 'LG' : 'Windows').')',
+                    $workerActive => 'Đang bật · '.($connectionLabels[$this->connectionStatus] ?? $this->connectionStatus),
+                    default => 'Chưa bật tạo short link',
+                },
+                'status_color' => match (true) {
+                    $workerActive && $this->connectionStatus === 'ready' => 'success',
+                    $workerActive => 'warning',
+                    default => 'gray',
+                },
+                'is_terminal' => false,
+            ],
+            AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO => [
+                'title' => 'Link rút gọn nội bộ Backend (/go/{code})',
+                'description' => 'Tạo mã ngắn nội bộ chuyển hướng 302 trực tiếp sang s.shopee.vn/an_redir, giữ nguyên Affiliate ID và đủ 5 ô Sub ID. Hoạt động 24/7 trên VPS.',
+                'output_format' => '/go/{code} → 302 an_redir',
+                'status_label' => 'Luôn sẵn sàng 24/7',
+                'status_color' => 'success',
+                'is_terminal' => true,
+            ],
+            AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG => [
+                'title' => 'AddLiveTag Shortlink API (shopee-link.php)',
+                'description' => 'Gọi API bên thứ 3 AddLiveTag để tạo link ngắn s.shopee.vn khóa theo Affiliate ID đang hoạt động. Cần bật trong Cài đặt hệ thống → API Shopee.',
+                'output_format' => 'https://s.shopee.vn/...',
+                'status_label' => match (true) {
+                    ! $addLiveTagEnabled => 'Chưa bật trong Cài đặt → API Shopee',
+                    $addLiveTagCooldown > 0 => "Đang giãn nhịp 429 ({$addLiveTagCooldown}s)",
+                    default => 'Đã bật API',
+                },
+                'status_color' => match (true) {
+                    ! $addLiveTagEnabled => 'gray',
+                    $addLiveTagCooldown > 0 => 'warning',
+                    default => 'success',
+                },
+                'is_terminal' => false,
+            ],
+            AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR => [
+                'title' => 'Link Affiliate trực tiếp (an_redir)',
+                'description' => 'Trả thẳng đường dẫn chuẩn s.shopee.vn/an_redir kèm đầy đủ tracking mà không bọc qua mã nội bộ /go/{code}.',
+                'output_format' => 'https://s.shopee.vn/an_redir?...',
+                'status_label' => 'Luôn sẵn sàng 24/7',
+                'status_color' => 'info',
+                'is_terminal' => true,
+            ],
+        ];
+
+        $rows = [];
+        $activeTerminalTitle = null;
+
+        foreach (AppSetting::normalizeShortlinkFallbackChain($this->fallbackChain) as $index => $step) {
+            $key = $step['key'];
+            $info = $meta[$key];
+            $shadowedBy = $step['enabled'] && $activeTerminalTitle !== null ? $activeTerminalTitle : null;
+
+            $rows[] = [
+                'key' => $key,
+                'priority' => $index + 1,
+                'enabled' => $step['enabled'],
+                'title' => $info['title'],
+                'description' => $info['description'],
+                'output_format' => $info['output_format'],
+                'status_label' => $info['status_label'],
+                'status_color' => $info['status_color'],
+                'is_terminal' => $info['is_terminal'],
+                'shadowed_by' => $shadowedBy,
+            ];
+
+            if ($step['enabled'] && $info['is_terminal'] && $activeTerminalTitle === null) {
+                $activeTerminalTitle = $info['title'];
+            }
+        }
+
+        return $rows;
     }
 
     #[Computed]

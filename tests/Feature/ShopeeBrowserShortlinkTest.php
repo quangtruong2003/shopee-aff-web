@@ -81,20 +81,163 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $this->assertCount(2, $requests);
     }
 
-    public function test_converter_fails_closed_without_long_link_when_worker_fails(): void
+    public function test_converter_falls_back_to_internal_go_short_link_when_worker_fails(): void
     {
         config(['shopee.browser_shortlink.busy_retry_ms' => 0]);
         AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
-        Http::fake([
-            'http://127.0.0.1:8765/v1/short-links' => Http::response(['ok' => false, 'status' => 'busy'], 503),
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'ALT_KEY_UNUSED_BY_DEFAULT_ORDER',
+            'shopee_shortlink_enabled' => true,
         ]);
+        Http::fake([
+            'http://127.0.0.1:8765/v1/short-links' => Http::response(['ok' => false, 'status' => 'login_required'], 503),
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response(['status' => 'not_found'], 404),
+        ]);
+
+        $response = $this->postJson(route('converter.convert'), ['input' => self::PRODUCT]);
+
+        $response->assertOk()
+            ->assertJsonPath('is_short_affiliate_link', false);
+
+        $link = ConvertedLink::findOrFail($response->json('converted_link_id'));
+        $expectedGoUrl = route('shortlink.redirect', ['code' => $link->short_code]);
+        $this->assertSame(1, ConvertedLink::count());
+        $this->assertMatchesRegularExpression('/^[a-z0-9]{10}$/', (string) $link->short_code);
+        $this->assertStringStartsWith('https://s.shopee.vn/an_redir?', $link->affiliate_link);
+        $response->assertJsonPath('affiliate_link', $link->affiliate_link)
+            ->assertJsonPath('short_link', $expectedGoUrl)
+            ->assertJsonPath('share_link', $expectedGoUrl);
+
+        $this->get($expectedGoUrl)
+            ->assertRedirect($link->affiliate_link);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'shopee-link.php'));
+    }
+
+    public function test_admin_can_manage_shortlink_fallback_priority_and_converter_follows_chain(): void
+    {
+        config(['shopee.browser_shortlink.busy_retry_ms' => 0]);
+        AffiliateAccount::create(['name' => 'Main', 'affiliate_id' => self::ACCOUNT, 'is_active' => true]);
+        AppSetting::current(fresh: true)->update([
+            'shopee_data_api_key' => 'ALT_SHORT_KEY',
+            'shopee_shortlink_enabled' => true,
+            'shopee_shortlink_aff_id' => null,
+        ]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsVerifiedAdmin($admin)
+            ->get('/admin/shopee-browser-worker')
+            ->assertOk()
+            ->assertSee('Thứ tự ưu tiên & Fallback tạo link rút gọn')
+            ->assertSee('LG Browser Worker (Shopee Custom Link)')
+            ->assertSee('Link rút gọn nội bộ Backend (/go/{code})')
+            ->assertSee('AddLiveTag Shortlink API (shopee-link.php)')
+            ->assertSee('Link Affiliate trực tiếp (an_redir)');
+
+        // 1. Move AddLiveTag above internal /go/{code} and save.
+        $page = Livewire::actingAs($admin, 'admin')
+            ->test(ShopeeBrowserWorker::class)
+            ->call('moveFallbackStep', AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, -1)
+            ->call('saveFallbackChain')
+            ->assertNotified('Đã lưu thứ tự fallback tạo link rút gọn');
+
+        $this->assertSame(
+            [
+                AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER,
+                AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG,
+                AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO,
+                AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR,
+            ],
+            array_column(AppSetting::current(fresh: true)->effectiveShortlinkFallbackChain(), 'key'),
+        );
+
+        Http::fake([
+            'http://127.0.0.1:8765/v1/short-links' => Http::response(['ok' => false, 'status' => 'login_required'], 503),
+            'https://data.addlivetag.com/product-data/product-data.php*' => Http::response(['status' => 'not_found'], 404),
+            'https://addlivetag.com/api/v1/shopee-link.php*' => function ($request) {
+                $payload = $request->data();
+                $slots = [];
+                foreach (range(1, 5) as $slot) {
+                    $slots[] = (string) ($payload['sub'.$slot] ?? '');
+                }
+                while ($slots !== [] && end($slots) === '') {
+                    array_pop($slots);
+                }
+
+                return Http::response([
+                    'ok' => true,
+                    'account' => ['id' => 1, 'aff_id' => self::ACCOUNT],
+                    'data' => [[
+                        'input' => (string) ($payload['urls'][0] ?? ''),
+                        'ok' => true,
+                        'short_link' => 'https://s.shopee.vn/AltFallback1',
+                        'long_link' => self::PRODUCT.'?utm_source=an_'.self::ACCOUNT.'&utm_content='.implode('-', $slots),
+                        'error' => '',
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])
+            ->assertOk()
+            ->assertJsonPath('affiliate_link', 'https://s.shopee.vn/AltFallback1')
+            ->assertJsonPath('share_link', 'https://s.shopee.vn/AltFallback1')
+            ->assertJsonPath('is_short_affiliate_link', true);
+
+        // 2. Disable internal /go/{code} and AddLiveTag -> falls back to direct an_redir without short_code.
+        $page->call('toggleFallbackStep', AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO)
+            ->call('toggleFallbackStep', AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG)
+            ->call('saveFallbackChain');
+
+        $directResponse = $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])
+            ->assertOk()
+            ->assertJsonPath('is_short_affiliate_link', false)
+            ->assertJsonPath('short_link', null);
+
+        $directLink = ConvertedLink::findOrFail($directResponse->json('converted_link_id'));
+        $this->assertNull($directLink->short_code);
+        $this->assertStringStartsWith('https://s.shopee.vn/an_redir?', $directLink->affiliate_link);
+        $directResponse->assertJsonPath('share_link', $directLink->affiliate_link);
+
+        // 3. Also disable direct an_redir -> fail-closed 422 SHORTLINK_UNAVAILABLE and no orphan DB row.
+        $countBeforeFailClosed = ConvertedLink::count();
+        $page->call('toggleFallbackStep', AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR)
+            ->call('saveFallbackChain');
 
         $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])
             ->assertStatus(422)
             ->assertJsonPath('code', 'SHORTLINK_UNAVAILABLE');
+        $this->assertSame($countBeforeFailClosed, ConvertedLink::count());
 
-        $this->assertSame(0, ConvertedLink::count());
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'an_redir'));
+        // 4. Reset back to default priority order (LG -> /go/{code} -> AddLiveTag -> an_redir).
+        $page->call('resetFallbackChainDefaults')
+            ->assertNotified('Đã khôi phục thứ tự fallback mặc định');
+
+        $this->assertSame(
+            AppSetting::DEFAULT_SHORTLINK_FALLBACK_CHAIN,
+            AppSetting::current(fresh: true)->effectiveShortlinkFallbackChain(),
+        );
+    }
+
+    public function test_shortlink_fallback_normalization_and_non_admin_authorization(): void
+    {
+        $normalized = AppSetting::normalizeShortlinkFallbackChain([
+            ['key' => 'unknown_provider', 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => false],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+        ]);
+
+        $this->assertSame([
+            ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => false],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR, 'enabled' => true],
+        ], $normalized);
+
+        $member = User::factory()->create(['is_admin' => false]);
+        Livewire::actingAs($member, 'admin')
+            ->test(ShopeeBrowserWorker::class)
+            ->assertForbidden();
     }
 
     public function test_disabled_worker_does_not_send_requests(): void

@@ -122,11 +122,14 @@ class LinkConverterController extends Controller
 
                 $finalAffiliateLink = $built['affiliate_link'];
                 $isShortAffiliateLink = false;
+                $useDirectAnRedir = false;
                 if ($built['country'] === 'vn') {
-                    $shortUrl = $service->tryShortenAffiliateLink($built['clean_landing_url'], $affiliateId, $subIds, $settings);
-                    if ($shortUrl !== null) {
-                        $finalAffiliateLink = $shortUrl;
+                    $shortOutcome = $service->resolveShortlinkOutcome($built['clean_landing_url'], $affiliateId, $subIds, $settings);
+                    if ($shortOutcome['short_link'] !== null) {
+                        $finalAffiliateLink = $shortOutcome['short_link'];
                         $isShortAffiliateLink = true;
+                    } elseif ($shortOutcome['strategy'] === AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR) {
+                        $useDirectAnRedir = true;
                     }
                 }
 
@@ -154,6 +157,11 @@ class LinkConverterController extends Controller
                     'cashback_rate_snapshot' => $rateSnapshot,
                     'was_short_link' => $built['was_short_link'],
                 ]);
+
+                if ($useDirectAnRedir) {
+                    $convertedLink->update(['short_code' => null]);
+                    $convertedLink->refresh();
+                }
 
                 $result = [
                     ...$built,

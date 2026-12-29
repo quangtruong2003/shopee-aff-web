@@ -152,6 +152,28 @@ class AppSetting extends Model
         'shopee_open_api' => 'Shopee Affiliate Open API (GraphQL)',
     ];
 
+    public const SHORTLINK_FALLBACK_CHAIN_EXTRA_KEY = 'shopee_shortlink_fallback_chain';
+
+    public const SHORTLINK_PROVIDER_BROWSER_WORKER = 'browser_worker';
+
+    public const SHORTLINK_PROVIDER_INTERNAL_GO = 'internal_go';
+
+    public const SHORTLINK_PROVIDER_ADDLIVETAG = 'addlivetag';
+
+    public const SHORTLINK_PROVIDER_DIRECT_AN_REDIR = 'direct_an_redir';
+
+    /**
+     * Default ordered list of Shopee VN shortlink resolution strategies.
+     *
+     * @var list<array{key: string, enabled: bool}>
+     */
+    public const DEFAULT_SHORTLINK_FALLBACK_CHAIN = [
+        ['key' => self::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => true],
+        ['key' => self::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+        ['key' => self::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => true],
+        ['key' => self::SHORTLINK_PROVIDER_DIRECT_AN_REDIR, 'enabled' => true],
+    ];
+
     /**
      * @var array<string, list<string>>
      */
@@ -1486,6 +1508,92 @@ class AppSetting extends Model
         $val = trim((string) ($this->shopee_shortlink_aff_id ?? ''));
 
         return $val !== '' ? $val : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function shortlinkFallbackProviderKeys(): array
+    {
+        return array_column(self::DEFAULT_SHORTLINK_FALLBACK_CHAIN, 'key');
+    }
+
+    /**
+     * Normalizes a persisted or submitted shortlink fallback chain so every supported
+     * provider appears exactly once in valid priority order.
+     *
+     * @return list<array{key: string, enabled: bool}>
+     */
+    public static function normalizeShortlinkFallbackChain(mixed $raw): array
+    {
+        $defaultsByKey = [];
+        foreach (self::DEFAULT_SHORTLINK_FALLBACK_CHAIN as $defaultStep) {
+            $defaultsByKey[$defaultStep['key']] = $defaultStep['enabled'];
+        }
+
+        $normalized = [];
+        $seen = [];
+
+        if (is_array($raw)) {
+            foreach ($raw as $entry) {
+                if (is_string($entry)) {
+                    $key = trim($entry);
+                    $enabled = $defaultsByKey[$key] ?? true;
+                } elseif (is_array($entry) && is_string($entry['key'] ?? null)) {
+                    $key = trim($entry['key']);
+                    $enabled = array_key_exists('enabled', $entry)
+                        ? (bool) $entry['enabled']
+                        : ($defaultsByKey[$key] ?? true);
+                } else {
+                    continue;
+                }
+
+                if (! array_key_exists($key, $defaultsByKey) || isset($seen[$key])) {
+                    continue;
+                }
+
+                $seen[$key] = true;
+                $normalized[] = [
+                    'key' => $key,
+                    'enabled' => $enabled,
+                ];
+            }
+        }
+
+        foreach (self::DEFAULT_SHORTLINK_FALLBACK_CHAIN as $defaultStep) {
+            if (! isset($seen[$defaultStep['key']])) {
+                $normalized[] = $defaultStep;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @return list<array{key: string, enabled: bool}>
+     */
+    public function effectiveShortlinkFallbackChain(): array
+    {
+        return self::normalizeShortlinkFallbackChain($this->extra(self::SHORTLINK_FALLBACK_CHAIN_EXTRA_KEY));
+    }
+
+    /**
+     * Persists the ordered shortlink fallback priority chain under extra_settings.
+     *
+     * @param  array<int, mixed>  $chain
+     */
+    public function saveShortlinkFallbackChain(array $chain): self
+    {
+        $normalized = self::normalizeShortlinkFallbackChain($chain);
+
+        return DB::transaction(function () use ($normalized): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            $extra[self::SHORTLINK_FALLBACK_CHAIN_EXTRA_KEY] = $normalized;
+            $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
     }
 
     public function effectiveShopeeFallbackAffiliateId(): ?string
