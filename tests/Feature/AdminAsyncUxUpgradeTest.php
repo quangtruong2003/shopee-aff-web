@@ -51,12 +51,14 @@ class AdminAsyncUxUpgradeTest extends TestCase
         $this->admin = User::factory()->create([
             'name' => 'Admin QA',
             'email' => 'admin-qa@example.test',
+            'referral_code' => 'QAADMNX8',
             'is_admin' => true,
         ]);
 
         $this->member = User::factory()->create([
             'name' => 'Tran Thi B',
             'email' => 'member-b@example.test',
+            'referral_code' => 'QAMEMBER',
             'is_admin' => false,
             'available_balance' => 250000,
             'bank_code' => 'VCB',
@@ -301,6 +303,7 @@ class AdminAsyncUxUpgradeTest extends TestCase
         $other = User::factory()->create([
             'name' => 'Le Van C',
             'email' => 'other-c@example.test',
+            'referral_code' => 'QACR7XYZ',
             'is_admin' => false,
         ]);
 
