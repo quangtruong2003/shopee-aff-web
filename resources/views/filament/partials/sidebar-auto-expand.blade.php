@@ -3,7 +3,7 @@
 @endphp
 <script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
     (() => {
-        const storageKey = 'filament:sidebar:collapsed_groups';
+        const mainGroups = () => document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group.fi-collapsible[data-group-label]:not([data-group-label=""])');
 
         const preserveDarkMode = () => {
             try {
@@ -17,71 +17,42 @@
             }
         };
 
-        const syncSidebarHierarchy = () => {
-            preserveDarkMode();
-
-            const nav = document.querySelector('.fi-main-sidebar .fi-sidebar-nav');
-            if (! nav) {
+        const collapseOthers = (current) => {
+            const store = window.Alpine?.store('sidebar');
+            if (! store) {
                 return;
             }
 
-            let collapsed = [];
-            try {
-                const raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
-                collapsed = Array.isArray(raw) ? raw : [];
-            } catch {
-                collapsed = [];
-            }
-
-            let changed = false;
-
-            nav.querySelectorAll('.fi-sidebar-group').forEach((group) => {
-                const label = group.dataset.groupLabel;
-                const hasQueue = Boolean(group.querySelector('.fi-sidebar-item-badge-ctn'));
-                group.toggleAttribute('data-has-queue', hasQueue);
-
-                if (group.classList.contains('fi-active') && label) {
-                    if (collapsed.includes(label)) {
-                        collapsed = collapsed.filter((item) => item !== label);
-                        changed = true;
-                    }
-                    group.classList.remove('fi-collapsed');
-                    const itemsList = group.querySelector('.fi-sidebar-group-items');
-                    if (itemsList) {
-                        itemsList.style.removeProperty('display');
-                    }
-                    const store = window.Alpine?.store?.('sidebar');
-                    if (store && typeof store.groupIsCollapsed === 'function' && store.groupIsCollapsed(label)) {
-                        store.toggleCollapsedGroup(label);
-                    }
+            mainGroups().forEach((group) => {
+                if (group !== current) {
+                    store.collapseGroup(group.dataset.groupLabel);
                 }
             });
+        };
 
-            if (changed) {
-                try {
-                    localStorage.setItem(storageKey, JSON.stringify(collapsed));
-                } catch {
-                    // Ignore storage write errors in restricted browsing contexts.
-                }
+        const syncSidebarHierarchy = () => {
+            preserveDarkMode();
+            const active = document.querySelector('.fi-main-sidebar .fi-sidebar-group.fi-active[data-group-label]:not([data-group-label=""])');
+            collapseOthers(active);
+
+            const store = window.Alpine?.store('sidebar');
+            if (active && store?.groupIsCollapsed(active.dataset.groupLabel)) {
+                store.toggleCollapsedGroup(active.dataset.groupLabel);
             }
         };
 
-        const scheduleSync = () => {
-            syncSidebarHierarchy();
-            if (typeof window.requestAnimationFrame === 'function') {
-                window.requestAnimationFrame(syncSidebarHierarchy);
+        window.__shopeeSyncSidebarHierarchy = syncSidebarHierarchy;
+
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('.fi-main-sidebar .fi-collapsible > .fi-sidebar-group-btn');
+            if (button) {
+                collapseOthers(button.parentElement);
             }
-        };
+        }, true);
 
-        window.__shopeeSyncSidebarHierarchy = scheduleSync;
-
-        if (! window.__shopeeSidebarHierarchyBound) {
-            window.__shopeeSidebarHierarchyBound = true;
-            document.addEventListener('alpine:initialized', () => window.__shopeeSyncSidebarHierarchy?.(), { once: true });
-            document.addEventListener('livewire:navigating', preserveDarkMode);
-            document.addEventListener('livewire:navigated', () => window.__shopeeSyncSidebarHierarchy?.());
-        }
-
-        scheduleSync();
+        document.addEventListener('alpine:initialized', syncSidebarHierarchy, { once: true });
+        document.addEventListener('livewire:navigating', preserveDarkMode);
+        document.addEventListener('livewire:navigated', syncSidebarHierarchy);
+        syncSidebarHierarchy();
     })();
 </script>

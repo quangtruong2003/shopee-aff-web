@@ -112,8 +112,6 @@
 }
 .voucher-search-field .ui-icon { flex: none; width: 17px; height: 17px; color: var(--muted-foreground); }
 .voucher-search-field .field-input { border: 0; padding-inline: 0; background: transparent; box-shadow: none; }
-.voucher-search-field .field-input:focus { outline: 2px solid transparent; }
-.voucher-search-field:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px var(--ring-soft); outline: 2px solid var(--ring); outline-offset: 1px; }
 .voucher-search .btn { min-height: 44px; border-radius: var(--radius-control); padding-inline: 18px; }
 
 .voucher-result-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 44px; padding: 0 0 10px; color: var(--muted-foreground); font-size: .8125rem; }

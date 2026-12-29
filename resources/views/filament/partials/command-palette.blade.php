@@ -75,6 +75,7 @@
                         'icon' => $iconName,
                         'keywords' => $keywordsByPath[parse_url($url, PHP_URL_PATH)] ?? '',
                         'badge' => $badge,
+                        'badgeTooltip' => $entry->getBadgeTooltip($badge),
                         'badgeColor' => is_string($badgeColor) ? $badgeColor : 'warning',
                     ];
                 }
@@ -389,7 +390,7 @@
                                     <span x-text="entry.label"></span>
                                     <small class="admin-command-row-sub" x-show="entry.kind === 'record' && entry.subtitle" x-text="entry.subtitle"></small>
                                 </span>
-                                <span class="admin-command-badge" x-bind:data-tone="entry.badgeColor || 'neutral'" x-show="entry.badge || (entry.kind === 'record' && entry.status)" x-text="entry.badge || entry.status"></span>
+                                <span class="admin-command-badge" x-bind:data-tone="entry.badgeColor || 'neutral'" x-bind:title="entry.badgeTooltip" x-show="entry.badge || (entry.kind === 'record' && entry.status)" x-text="entry.badge || entry.status"></span>
                                 <small x-show="entry.kind !== 'record'" x-text="entry.group"></small>
                                 <span aria-hidden="true">↵</span>
                             </div>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\CreateAdminCommand;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\AffiliateAccounts\Pages\EditAffiliateAccount;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -284,6 +285,21 @@ class AdminRound2Test extends TestCase
             '--password' => 'An0ther-Strong-Pass!',
         ])->assertFailed();
         $this->assertTrue(Hash::check('Str0ng-Supplied-Pass!', (string) $supplied->fresh()->password));
+    }
+
+    public function test_admin_create_prints_temporary_password_symbols_literally(): void
+    {
+        Artisan::registerCommand(new class extends CreateAdminCommand
+        {
+            protected function generateTemporaryPassword(): string
+            {
+                return 'Sample7\<value\>!<info>';
+            }
+        });
+
+        $this->assertSame(0, Artisan::call('admin:create', ['email' => 'symbols@example.test']));
+
+        $this->assertStringContainsString('Sample7\<value\>!<info>', Artisan::output());
     }
 
     public function test_manage_settings_key_probe_falls_back_to_saved_effective_key(): void

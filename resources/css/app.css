@@ -802,9 +802,15 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
     transition: border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
 }
 .field-input::placeholder { color: var(--muted-foreground); opacity: 1; }
-.field-input:focus { border-color: var(--ring); outline: 2px solid var(--ring); outline-offset: 1px; }
+:is(.field-input, .sp-price-inputs input, .sp-sort-select):focus,
+:is(.sp-input-shell, .sp-search-bar, .voucher-search-field, .order-search):has(input:focus) {
+    outline: 2px solid var(--ring);
+    outline-offset: -1px;
+}
+:is(.sp-input-shell, .sp-search-bar, .voucher-search-field, .order-search) input:focus { outline: none; }
 .field-input[aria-invalid="true"] { border-color: var(--destructive); }
-.field-input[aria-invalid="true"]:focus { outline-color: var(--destructive); }
+.field-input[aria-invalid="true"]:focus,
+.sp-input-shell:has(input[aria-invalid="true"]:focus) { outline-color: var(--destructive); }
 .field-input:disabled { background: var(--muted); color: var(--muted-foreground); cursor: not-allowed; }
 
 .stone-tabs {

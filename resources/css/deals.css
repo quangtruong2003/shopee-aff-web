@@ -96,12 +96,6 @@
     isolation: isolate;
     box-shadow: var(--shadow-sm);
 }
-.sp-search-bar:focus-within {
-    border-color: var(--ring);
-    box-shadow: 0 0 0 3px var(--ring-soft);
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-}
 .sp-search-field {
     position: relative;
     display: flex;
@@ -128,8 +122,6 @@
     line-height: 1.4;
 }
 .sp-search-input::placeholder { color: var(--muted-foreground); opacity: 1; }
-.sp-search-input:focus,
-.sp-search-input:focus-visible { outline: 2px solid transparent; }
 .sp-search-clear {
     position: absolute;
     inset-inline-end: 0;
@@ -241,7 +233,6 @@
     color: var(--sp-ink);
     font-size: .8125rem;
 }
-.sp-price-inputs input:focus { border-color: var(--ring); outline: 2px solid var(--ring); outline-offset: 1px; }
 @media (max-width: 767px) {
     .sp-deals-filter-form .field-input,
     .sp-search-input { font-size: 1rem; }
@@ -338,7 +329,6 @@
     font-weight: 550;
     cursor: pointer;
 }
-.sp-sort-select:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
 .sp-filter-trigger {
     margin-inline-start: auto;
     flex: none;
