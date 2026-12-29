@@ -25,15 +25,13 @@
         @foreach(config('seo.voucher_categories') as $slug => $topic)<span hidden data-shell-voucher-topic="{{ $slug }}" data-title="{{ $topic['title'] }}" data-guide="{{ $topic['guide'] }}" data-category="{{ $topic['category'] }}"></span>@endforeach
         <p class="sr-only" role="status">Đang tải nội dung trang…</p>
         <div data-page-variant="converter" class="sp-converter-page sp-converter-page--home">
-            <header class="sp-conv-hero">
-                <div class="sp-conv-hero-copy"><p class="page-title" data-shell-h1>{{ $setting->effectiveHomeHeroTitle() }}</p><p class="sp-conv-subtitle">{{ $setting->effectiveHomeHeroSubtitle() }}</p></div>
-            </header>
             <section class="sp-conv-card"><div class="converter-surface">
+                @include('partials.converter-hero', ['converterSettings' => $setting, 'isShell' => true])
                 <div class="commerce-form sp-conv-form"><div class="sp-input-block">
-                    <span class="sr-only">Link sản phẩm</span>
-                    <div class="sp-input-action-row"><div class="sp-input-shell"><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán sản phẩm hoặc link sản phẩm..."><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
+                    <span class="sp-input-label">Link sản phẩm</span>
+                    <div class="sp-input-action-row"><div class="sp-input-shell"><x-ui-icon name="link" /><input type="text" class="sp-shopee-textarea" disabled placeholder="Dán link tại đây"><button type="button" class="sp-paste-btn" data-shell-converter-paste disabled><x-ui-icon name="clipboard" /> Dán</button></div><button class="btn btn-primary sp-conv-submit" disabled>Tạo link hoàn tiền <x-ui-icon name="arrow" /></button></div>
                 </div>@if($authUser?->is_admin || ! $shellAffiliateLocked)<details class="converter-admin"><summary><span>Tùy chọn nâng cao</span><x-ui-icon name="chevron" /></summary></details>@endif
-                @guest<p class="converter-account-note"><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> để ghi nhận tiền hoàn vào ví của bạn.</p>@endguest</div>
+                @guest<p class="converter-account-note"><x-ui-icon name="wallet" /><span><a class="text-link" href="{{ route('login') }}">Đăng nhập</a> trước khi tạo link để nhận hoàn tiền.</span></p>@endguest</div>
             </div></section>
             @include('partials.converter-trust-strip')
             @auth

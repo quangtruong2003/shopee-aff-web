@@ -65,7 +65,6 @@
     <p id="resultLinkPending" class="result-estimate-note hidden">Đang tạo link rút gọn...</p>
 
     <div class="result-split">
-        {{-- Product and cashback: left on desktop, first on mobile (DOM matches visual order). --}}
         <div class="result-col-product">
             <div class="result-product">
                 <a id="resultThumbLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored"
@@ -79,7 +78,7 @@
                 </a>
                 <div class="result-details">
                     <p class="result-market">
-                        <span class="result-market-tag">Sàn @if($isAdmin)<span id="resultCountryBadge">{{ $country }}</span>@endif</span>
+                        @if($isAdmin)<span class="result-market-tag">Sàn <span id="resultCountryBadge">{{ $country }}</span></span>@endif
                         <span id="resultShopName" class="{{ $shop ? '' : 'hidden' }}">{{ $shop }}</span>
                     </p>
                     <h3 id="resultProductName">{{ $name }}</h3>
@@ -109,7 +108,7 @@
                 </div>
             </div>
 
-            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Số tiền thực nhận phụ thuộc vào kết quả đối soát của sàn đối tác.</p>
+            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn.</p>
 
             @if ($isAdmin)
                 <p id="resultCommissionBreakdown" class="result-breakdown num-tabular {{ $breakdownText !== '' ? '' : 'hidden' }}">{{ $breakdownText }}</p>
@@ -122,10 +121,6 @@
                 <div id="metaInfo" class="result-meta"></div>
             @endif
 
-            <div class="converter-voucher-link">
-                <div><h3>Voucher mua sắm</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div>
-                <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
-            </div>
             <div class="result-actions">
                 <a id="openLink" data-analytics-link-id="{{ $serverResult['converted_link_id'] ?? '' }}" href="{{ $link ?: '#' }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="btn btn-primary">
                     Mở Shopee <x-ui-icon name="external" />
@@ -138,9 +133,12 @@
                 <label for="outputUrl">Link hoàn tiền của bạn</label>
                 <input id="outputUrl" class="field-input" type="text" aria-label="Link hoàn tiền" readonly value="{{ $link }}">
             </div>
+            <div class="converter-voucher-link">
+                <span><x-ui-icon name="tag" /> Voucher mua sắm</span>
+                <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
+            </div>
         </div>
 
-        {{-- Price history: right on desktop, below product on mobile. --}}
         <div id="resultHistoryWrap" class="result-col-history result-history-wrap {{ $historyAvailable ? '' : 'hidden' }}">
             <button type="button" id="historyToggleBtn" class="result-history-toggle" aria-expanded="true" aria-controls="resultHistoryPanel">
                 <x-ui-icon name="chart" />

@@ -851,6 +851,7 @@ test('pasting a Shopee link preserves the viewport and keeps the result below th
 });
 
 test('validates shared links, requires a choice for multiple products and reuses a completed conversion', async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize().width, height: 640 });
     await page.goto('/');
     let conversions = 0;
     await page.route('**/convert', (route) => {
@@ -876,6 +877,8 @@ test('validates shared links, requires a choice for multiple products and reuses
     await expect(page.locator('#outputUrl')).toHaveValue(mockedResult.affiliate_link);
     await expect(submit).toHaveText('Xem kết quả');
     await submit.click();
+    await expect(page.locator('#openLink')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#copyBtn')).toBeInViewport({ ratio: 1 });
     expect(conversions).toBe(1);
     await input.fill('https://shopee.vn/product/100/200');
     await expect(submit).toHaveText('Tạo link hoàn tiền');

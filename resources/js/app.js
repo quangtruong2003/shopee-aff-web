@@ -3320,9 +3320,8 @@ function initConverter() {
             result.focus({ preventScroll: true });
             const heading = field('result-heading');
             const top = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
-            const bottom = window.innerHeight;
-            const bounds = heading.getBoundingClientRect();
-            if (bounds.top < top + 8 || bounds.bottom > bottom - 8) {
+            const actions = result.querySelector('.result-actions');
+            if (heading.getBoundingClientRect().top < top + 8 || actions.getBoundingClientRect().bottom > window.innerHeight - 8) {
                 result.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
             }
             return;

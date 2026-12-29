@@ -37,13 +37,13 @@
                     <div class="shimmer" style="height: 24px; width: 104px; max-width: 100%;"></div>
                 </div>
             </div>
-            <p class="result-estimate-note">Số tiền thực nhận phụ thuộc vào kết quả đối soát của sàn đối tác.</p>
-            <div class="converter-voucher-link"><div><h3>Voucher mua sắm</h3><p>Kiểm tra điều kiện ưu đãi trước khi đặt hàng.</p></div><span class="shimmer-soft" style="width: 80px; height: 16px;"></span></div>
+            <p class="result-estimate-note">Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn.</p>
             <div class="result-actions">
                 <button type="button" class="btn btn-primary" disabled>Mở Shopee <x-ui-icon name="external" /></button>
                 <button type="button" class="btn btn-secondary" disabled><x-ui-icon name="copy" /> Sao chép</button>
             </div>
             <div class="result-url"><span>Link hoàn tiền của bạn</span><div class="field-input shimmer-soft" style="height:46px;"></div></div>
+            <div class="converter-voucher-link"><span><x-ui-icon name="tag" /> Voucher mua sắm</span><span class="shimmer-soft" style="width: 80px; height: 16px;"></span></div>
         </div>
 
         @if ($showHistory)
