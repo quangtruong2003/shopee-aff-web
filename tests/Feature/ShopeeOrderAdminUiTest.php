@@ -642,6 +642,7 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->assertSee('Sản phẩm trong đơn')
             ->assertSee('Món ẩn cần tìm')
             ->assertSee('Món đại diện')
+            ->assertSee('https://cf.shopee.vn/file/adminimage123')
             ->assertDontSee('Đơn cùng mã khác chủ')
             ->assertDontSee('Khách vãng lai A')
             ->assertSee('Shopee:')

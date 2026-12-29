@@ -303,6 +303,26 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(page.getByText('Không tìm thấy kết quả phù hợp')).toBeHidden();
     await expect(page.getByText('ORD-001').first()).toBeVisible();
 
+    // Order detail: thumbnail renders, and browser Back from cached detail removes the SPA skeleton cleanly.
+    const orderDetailLink = page.locator('.fi-ta-row a[href*="/admin/cashback-orders/"]').first();
+    await expect(orderDetailLink).toBeVisible();
+    await orderDetailLink.click();
+    await expect(page).toHaveURL(/\/admin\/cashback-orders\/\d+$/);
+    await expect(page.getByRole('heading', { name: 'Xem Đơn Hoàn Tiền', level: 1 })).toBeVisible();
+    const detailImage = page.locator('.cashback-order-group-item img').first();
+    await expect(detailImage).toBeVisible();
+    await expect(detailImage).toHaveAttribute('src', 'https://cf.shopee.vn/file/browserimage123');
+    await assertSpaAlive('cashback-orders -> detail');
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
+    await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
+    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
+    await expect(page.locator('.fi-ta-row').first()).toBeVisible();
+    await expect(page.getByText('ORD-001').first()).toBeVisible();
+    await assertSpaAlive('detail -> cashback-orders back');
+
     // Navigate via Sidebar links (SPA, no full reload) to Withdrawals & Users and check responsive layout + overflow.
     const navigateViaSidebar = async (groupName, linkRegex, urlRegex, headingText) => {
         if (isMobile) {
@@ -343,6 +363,20 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
 
     await navigateViaSidebar('Tài chính & Thành viên', /Thành viên/, /\/admin\/users$/, 'Thành viên');
     await assertNoHorizontalOverflow(page, `${testInfo.project.name} users`);
+
+    // Cached Back must also clear the skeleton outside Cashback Orders (global SPA behavior).
+    const userEditLink = page.locator('.fi-ta-row a[href*="/admin/users/"]').first();
+    await expect(userEditLink).toBeVisible();
+    await userEditLink.click();
+    await expect(page).toHaveURL(/\/admin\/users\/\d+\/edit$/);
+    await expect(page.getByRole('heading', { name: /Chỉnh sửa Thành Viên/i })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/admin\/users$/);
+    await expect(page.getByRole('heading', { name: /Thành Viên/i, level: 1 })).toBeVisible();
+    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
+    await expect(page.locator('.fi-ta-row').first()).toBeVisible();
+    await assertSpaAlive('users edit -> users back');
 
     // On mobile 390x844, verify table search input >= 16px.
     if (isMobile) {
