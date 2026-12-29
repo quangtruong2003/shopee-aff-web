@@ -9,6 +9,6 @@
         </div>
         <a class="btn btn-secondary" href="{{ route('orders.index') }}">Quay lại danh sách</a>
     </header>
-    <div class="order-detail-card">@include('orders._detail')</div>
+    <div class="order-detail-stack">@include('orders._detail')</div>
 </div>
 @endsection

@@ -11,6 +11,9 @@
             $term = preg_replace('/^(?:\['.preg_quote($shop, '/').'\]\s*[-–:]?\s*)+/iu', '', $term);
         }
         $key = $normalize($term);
+        if ($key === '' || trim((string) $term) === '') {
+            continue;
+        }
         if (! in_array($key, $knownTerms, true)) {
             $terms[$key] = $term;
         }

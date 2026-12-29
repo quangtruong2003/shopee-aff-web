@@ -93,6 +93,9 @@
     --z-progress: 90;
     --z-skip: 100;
 
+    /* Bank wordmark chip stays light in both themes for logo legibility */
+    --bank-logo-surface: #ffffff;
+
     /* Skeletons */
     --skeleton-base: #e7e5e4;
     --skeleton-soft: #f5f5f4;
@@ -114,7 +117,7 @@
         --input: #8e8983;
         --header-bg: rgb(35 34 32 / .94);
 
-        --primary-hover: #e04a2e;
+        --primary-hover: #b8321c;
         --brand-accent: #ff6b4a;
         --accent: #452b23;
         --accent-subtle: #452b23;
@@ -135,7 +138,7 @@
         --destructive-bg: #3b1f1c;
         --destructive-border: #6f3833;
         --destructive-solid: #c62b1f;
-        --destructive-solid-hover: #dc382b;
+        --destructive-solid-hover: #b42318;
 
         --info: #93c5fd;
         --info-bg: #19293d;
@@ -146,6 +149,7 @@
         --shadow-lg: 0 16px 40px rgb(0 0 0 / .52), 0 2px 8px rgb(0 0 0 / .32);
         --backdrop: rgb(10 9 8 / .68);
 
+        --bank-logo-surface: #ffffff;
         --skeleton-base: #44403c;
         --skeleton-soft: #302e2c;
         --skeleton-sheen: rgb(255 255 255 / .08);
@@ -242,13 +246,16 @@
 }
 .site-announcement-inner {
     display: flex;
-    min-height: 36px;
+    min-height: 44px;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding-block: 6px;
+    padding-block: 4px;
 }
 .site-announcement a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     color: inherit;
     text-decoration: none;
     text-underline-offset: 3px;
@@ -577,6 +584,7 @@ a.account-popover-balance:focus-visible { background: var(--muted); }
     transform: translateY(-8px);
     transition: opacity var(--duration-base) var(--ease-drawer), transform var(--duration-base) var(--ease-drawer), visibility var(--duration-base);
 }
+body:has(.site-announcement) .site-menu { height: calc(100dvh - 65px - 44px - env(safe-area-inset-top, 0px)); }
 .site-menu[data-open] { visibility: visible; opacity: 1; transform: none; }
 .site-menu[data-instant] { transition: none; }
 html:has(.site-menu[data-open]) { overflow: hidden; }
@@ -964,6 +972,7 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
     margin-top: 0;
 }
 
+html:has(.settings-connection-dialog[open]) { overflow: hidden; }
 .settings-connection-dialog {
     position: fixed;
     inset: 0;
@@ -1072,7 +1081,7 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
     .shimmer::after, .shimmer-soft::after { display: none; animation: none; }
-    .skip-link, .site-menu, .site-menu-glyph span, .header-account-dialog, .header-account-dialog::backdrop, .settings-connection-dialog, .settings-connection-dialog::backdrop, .btn, .field-input, #nav-progress-bar, .stone-page-btn, .stone-tabs a, .legal-toc-toggle .ui-icon, .result-history-toggle, .result-history-toggle .history-chevron, .history-chip, .deals-chip, .deal-card { transition: none; }
+    .skip-link, .site-menu, .site-menu-glyph span, .header-account-dialog, .header-account-dialog::backdrop, .settings-connection-dialog, .settings-connection-dialog::backdrop, .btn, .field-input, #nav-progress-bar, .stone-page-btn, .stone-tabs a, .stone-card--interactive, .legal-toc-toggle .ui-icon, .result-history-toggle, .result-history-toggle .history-chevron, .history-chip, .deals-chip, .deal-card { transition: none; }
 }
 
 

@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 const FIXTURE_PASSWORD = 'browser-fixture-123';
 
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
 async function signInAdmin(page, origin, email) {
     const adminUrl = (path = '') => new URL('/admin' + path, origin).href;
     await page.goto(adminUrl('/login'));

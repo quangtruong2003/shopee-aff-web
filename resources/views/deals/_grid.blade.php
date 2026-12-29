@@ -42,13 +42,14 @@
 @endphp
 
 @if (! $isConfigured)
-    <x-empty-state
-        icon="spark"
-        title="Tính năng Săn deal chưa được kích hoạt"
-        :description="$isAdmin ? 'Cần cấu hình AddLiveTag API Key trong trang quản trị để tải ưu đãi.' : 'Danh sách ưu đãi chưa khả dụng. Bạn vẫn có thể tạo link hoàn tiền.'"
-        :action-label="$isAdmin ? 'Mở Cài đặt hệ thống' : 'Về trang Đổi link'"
-        :action-href="$isAdmin ? route('filament.admin.pages.manage-settings') : route('converter.index')"
-    />
+    <div class="deals-empty-state">
+        <img src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+            srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+            sizes="112px" width="320" height="320" alt="" loading="lazy" decoding="async">
+        <h2>Tính năng Săn deal chưa được kích hoạt</h2>
+        <p>{{ $isAdmin ? 'Cần cấu hình AddLiveTag API Key trong trang quản trị để tải ưu đãi.' : 'Danh sách ưu đãi chưa khả dụng. Bạn vẫn có thể tạo link hoàn tiền.' }}</p>
+        <a class="btn btn-secondary" href="{{ $isAdmin ? route('filament.admin.pages.manage-settings') : route('converter.index') }}">{{ $isAdmin ? 'Mở Cài đặt hệ thống' : 'Về trang Đổi link' }}</a>
+    </div>
 @else
     @if ($effectiveKind !== 'shop_products')
         <form method="GET" action="{{ route('deals.index') }}" class="sp-search-bar" role="search">
@@ -128,7 +129,7 @@
                             @endif
                             <div class="sp-filter-group">
                                 <p class="sp-filter-title">Khoảng giá (đ)</p>
-                                <div class="sp-price-inputs"><input type="number" name="price_min" value="{{ $priceMin }}" min="0" step="1" inputmode="numeric" placeholder="Từ" aria-label="Giá tối thiểu"><span aria-hidden="true">–</span><input type="number" name="price_max" value="{{ $priceMax }}" min="0" step="1" inputmode="numeric" placeholder="Đến" aria-label="Giá tối đa"></div>
+                                <div class="sp-price-inputs"><input type="number" name="price_min" value="{{ $priceMin }}" min="0" step="1" inputmode="numeric" placeholder="Từ" aria-label="Giá tối thiểu"><span aria-hidden="true">-</span><input type="number" name="price_max" value="{{ $priceMax }}" min="0" step="1" inputmode="numeric" placeholder="Đến" aria-label="Giá tối đa"></div>
                             </div>
                             @if ($isAdmin)
                             <fieldset class="sp-filter-group">
@@ -150,7 +151,7 @@
                 </details>
             </aside>
             <div class="sp-main">
-                <div class="sp-sort-bar" aria-label="Sắp xếp sản phẩm">
+                <div class="sp-sort-bar" role="group" aria-label="Sắp xếp sản phẩm">
                     <label class="sp-sort-label" for="deal-sort">Sắp xếp</label>
                     <select id="deal-sort" class="sp-sort-select" data-deals-sort-select aria-label="Sắp xếp sản phẩm">
                         @foreach (['1'=>'Phổ biến','2'=>'Tỷ lệ hoàn cao','5'=>'Bán chạy','price_asc'=>'Giá thấp đến cao (trang hiện tại)','price_desc'=>'Giá cao đến thấp (trang hiện tại)'] as $sVal => $sLabel)
@@ -163,7 +164,7 @@
                     <p class="sp-filter-hint">Lọc và sắp xếp giá trên từng trang dữ liệu từ sàn đối tác; xem thêm để tìm các kết quả tiếp theo.</p>
                 @endif
                 @if ($hasAnyFilter)
-                    <div class="sp-active-pills" aria-label="Bộ lọc đang áp dụng">
+                    <div class="sp-active-pills" role="group" aria-label="Bộ lọc đang áp dụng">
                         @if ($activeCategory)
                             <a href="{{ $dealsUrl(['category' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill">
                                 {{ $activeCategory['label'] }} <span aria-hidden="true">×</span>
@@ -176,7 +177,7 @@
                         @endif
                         @if ($priceMin !== null || $priceMax !== null)
                             <a href="{{ $dealsUrl(['price_min' => null, 'price_max' => null]) }}" data-ajax-link rel="nofollow" class="sp-active-pill num-tabular">
-                                Giá: {{ $priceMin ? number_format($priceMin, 0, ',', '.').'đ' : '0đ' }} – {{ $priceMax ? number_format($priceMax, 0, ',', '.').'đ' : '∞' }} <span aria-hidden="true">×</span>
+                                Giá: {{ $priceMin ? number_format($priceMin, 0, ',', '.').'đ' : '0đ' }} - {{ $priceMax ? number_format($priceMax, 0, ',', '.').'đ' : '∞' }} <span aria-hidden="true">×</span>
                             </a>
                         @endif
                         @if ($commMin !== null)
@@ -216,24 +217,22 @@
                     @endif
 
                     @if (empty($feed['items']))
-                        <x-empty-state
-                            icon="search"
-                            title="Không tìm thấy sản phẩm phù hợp"
-                            description="{{ $hasAnyFilter ? 'Trang dữ liệu này chưa có sản phẩm phù hợp. Hãy xem thêm hoặc điều chỉnh bộ lọc.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển danh mục hoặc dán trực tiếp link sản phẩm.' }}"
-                            :action-label="$hasAnyFilter ? 'Xóa bộ lọc' : 'Về trang Đổi link'"
-                            :action-href="$hasAnyFilter ? route('deals.index', array_filter(['tab' => $tab !== 'products' ? $tab : null, 'shop_id' => $shopId > 0 ? $shopId : null])) : route('converter.index')"
-                            :action-ajax="$hasAnyFilter"
-                        />
+                        <div class="deals-empty-state">
+                            <img src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                                srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                                sizes="112px" width="320" height="320" alt="" loading="lazy" decoding="async">
+                            <h2>Không tìm thấy sản phẩm phù hợp</h2>
+                            <p>{{ $hasAnyFilter ? 'Trang dữ liệu này chưa có sản phẩm phù hợp. Hãy xem thêm hoặc điều chỉnh bộ lọc.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển danh mục hoặc dán trực tiếp link sản phẩm.' }}</p>
+                            <a class="btn btn-secondary" href="{{ $hasAnyFilter ? route('deals.index', array_filter(['tab' => $tab !== 'products' ? $tab : null, 'shop_id' => $shopId > 0 ? $shopId : null])) : route('converter.index') }}" @if ($hasAnyFilter) data-ajax-link @endif>{{ $hasAnyFilter ? 'Xóa bộ lọc' : 'Về trang Đổi link' }}</a>
+                        </div>
                     @else
-@if (($page ?? 1) === 1)
 <svg hidden aria-hidden="true"><symbol id="sp-i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-9"/><path d="M15.17 2.21a1.67 1.67 0 0 1 1.63 0L21 4.57a1.93 1.93 0 0 1 0 3.36L8.82 14.79a1.66 1.66 0 0 1-1.64 0L3 12.43a1.93 1.93 0 0 1 0-3.36z"/><path d="M20 13v3.87a2.06 2.06 0 0 1-1.11 1.83l-6 3.08a1.93 1.93 0 0 1-1.78 0l-6-3.08A2.06 2.06 0 0 1 4 16.87V13"/><path d="M21 12.43a1.93 1.93 0 0 0 0-3.36L8.83 2.2a1.64 1.64 0 0 0-1.63 0L3 4.57a1.93 1.93 0 0 0 0 3.36l12.18 6.86a1.64 1.64 0 0 0 1.63 0z"/></symbol><symbol id="sp-i-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="sp-i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="sp-i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m7 15 4-4 3 3 6-6"/><path d="M16 8h4v4"/></symbol></svg>
-@endif
 <div class="sp-grid">
 @foreach ($feed['items'] as $product)
 <article class="sp-card" data-deal-card data-deal-key="{{ ($product['shop_id'] && $product['item_id']) ? $product['shop_id'].':'.$product['item_id'] : sha1(($product['name'] ?? '').'|'.($product['image'] ?? '')) }}">
 <button type="button" class="sp-card-link" data-deal-preview disabled data-item-id="{{ $product['item_id'] }}" data-name="{{ $product['name'] ?: 'Sản phẩm' }}" data-image="{{ $product['image'] }}" data-shop="{{ $product['shop_name'] ?? '' }}" data-price="{{ $product['price_vnd'] ?? '' }}" data-cashback="{{ $product['estimated_cashback_vnd'] ?? '' }}" @if($isAdmin) data-cashback-rate="{{ isset($product['estimated_cashback_rate']) ? round($product['estimated_cashback_rate'], 2) : '' }}" @endif data-rating="{{ $product['rating'] ?? '' }}" data-sales="{{ $product['sales_compact'] ?? '' }}" data-go="{{ $product['go_url'] ?? '' }}" data-public-price="{{ $product['public_price_url'] ?? '' }}" @if($isAdmin) data-commission="{{ $product['commission_label'] ?? '' }}" @endif>
 <span class="sp-card-media">@if ($product['image'])<img src="{{ $product['thumbnail'] ?? $product['image'] }}" alt="{{ $product['name'] ?: 'Sản phẩm #'.$product['item_id'] }}" width="240" height="240" @if($loop->index === 0) fetchpriority="high" @elseif($loop->index === 1) fetchpriority="low" decoding="async" @else loading="lazy" decoding="async" @endif class="sp-card-img"><span class="sp-card-fallback" hidden><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@else<span class="sp-card-fallback"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-box"/></svg></span>@endif</span>
-<span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong><span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0) ★ {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
+<span class="sp-card-body"><span class="sp-card-title" title="{{ $product['name'] }}">{{ $product['name'] ?: 'Sản phẩm #'.$product['item_id'] }}</span><strong class="sp-price num-tabular">{{ $product['price_vnd'] > 0 ? number_format((int)$product['price_vnd'],0,',','.').'đ' : 'Chưa có giá' }}</strong>@if(($product['price_min_vnd'] ?? null) && ($product['price_max_vnd'] ?? null) && $product['price_min_vnd'] < $product['price_max_vnd'])<span class="sp-price-range num-tabular">Khoảng giá: {{ number_format((int)$product['price_min_vnd'],0,',','.') }}đ - {{ number_format((int)$product['price_max_vnd'],0,',','.') }}đ</span>@endif<span class="sp-card-tags"><span class="sp-cashback-tag num-tabular">{{ $product['estimated_cashback_vnd'] !== null ? 'Hoàn ~'.number_format((int)$product['estimated_cashback_vnd'],0,',','.').'đ' : 'Hoàn tiền chưa xác định' }}</span></span><span class="sp-card-meta"><span class="sp-sold num-tabular">@if($product['rating'] > 0)<span class="sp-card-star" aria-hidden="true">★</span> {{ number_format((float)$product['rating'],1,',','.') }} @endif @if($product['sales_compact']) {{ $product['rating'] > 0 ? '· ' : '' }}Đã bán {{ $product['sales_compact'] }} @endif</span></span></span>
 </button>
 @if (! empty($product['public_price_url']))
 <div class="sp-card-price-row"><a href="{{ $product['public_price_url'] }}" data-nav-label="{{ $product['name'] ?: 'Sản phẩm' }}" class="sp-card-price-link"><svg class="ui-icon" aria-hidden="true"><use href="#sp-i-chart"/></svg> Lịch sử giá</a></div>
@@ -245,7 +244,7 @@
                     @endif
                 @endif
 
-                @if ($feed['ok'])
+                @if ($feed['ok'] && ! empty($feed['items']))
                     <nav class="deals-pagination" data-ajax-pagination aria-label="Phân trang ưu đãi">
                         @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" rel="nofollow" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
                         @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" rel="nofollow" class="btn btn-secondary" data-deals-more data-deals-auto>Xem thêm sản phẩm</a>
@@ -281,19 +280,22 @@
             @endif
 
             @if (empty($feed['items']))
-                <x-empty-state
-                    icon="search"
-                    title="Không tìm thấy ưu đãi phù hợp"
-                    description="{{ $keyword !== '' ? 'Thử từ khóa khác ngắn gọn hơn hoặc xóa bộ lọc để xem toàn bộ ưu đãi nổi bật.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển tab khác hoặc dán trực tiếp link sản phẩm.' }}"
-                    :action-label="$keyword !== '' ? 'Xem tất cả' : 'Về trang Đổi link'"
-                    :action-href="$keyword !== '' ? route('deals.index', ['tab' => $tab]) : route('converter.index')"
-                    :action-ajax="$keyword !== ''"
-                />
+                <div class="deals-empty-state">
+                    <img src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                        srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                        sizes="112px" width="320" height="320" alt="" loading="lazy" decoding="async">
+                    <h2>Không tìm thấy ưu đãi phù hợp</h2>
+                    <p>{{ $keyword !== '' ? 'Thử từ khóa khác ngắn gọn hơn hoặc xóa bộ lọc để xem toàn bộ ưu đãi nổi bật.' : 'Hiện chưa có dữ liệu trong mục này. Bạn có thể chuyển tab khác hoặc dán trực tiếp link sản phẩm.' }}</p>
+                    <a class="btn btn-secondary" href="{{ $keyword !== '' ? route('deals.index', ['tab' => $tab]) : route('converter.index') }}" @if ($keyword !== '') data-ajax-link @endif>{{ $keyword !== '' ? 'Xem tất cả' : 'Về trang Đổi link' }}</a>
+                </div>
             @elseif ($effectiveKind === 'shopee')
                 <div class="sp-campaign-grid">
                     @foreach ($feed['items'] as $offer)
-                        @php($targetUrl = $offer['open_url'] ?? null)
-                        @php($campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi'))
+                        @php
+                            $targetUrl = $offer['open_url'] ?? null;
+                            $campaignExpired = ! empty($offer['end_time']) && (int) $offer['end_time'] <= time();
+                            $campaignTitle = ($offer['campaign_display_name'] ?? '') !== '' ? $offer['campaign_display_name'] : ($offer['name'] ?: 'Chiến dịch ưu đãi');
+                        @endphp
                         <article class="sp-ticket" data-deal-key="campaign:{{ sha1(($offer['link'] ?? '').'|'.($offer['name'] ?? '')) }}">
                             <div class="sp-ticket-stub">
                                 <div class="sp-ticket-icon-box">
@@ -336,7 +338,7 @@
                                         @endif
                                     </span>
 
-                                    @if (is_string($targetUrl) && str_starts_with($targetUrl, 'https://'))
+                                    @if (! $campaignExpired && is_string($targetUrl) && str_starts_with($targetUrl, 'https://'))
                                         <div class="sp-ticket-actions">
                                             <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer nofollow sponsored" class="sp-ticket-open">
                                                 Mở Shopee <x-ui-icon name="external" />
@@ -406,7 +408,7 @@
                 </div>
             @endif
 
-            @if ($feed['ok'])
+            @if ($feed['ok'] && ! empty($feed['items']))
                 <nav class="deals-pagination" data-ajax-pagination aria-label="Phân trang ưu đãi">
                         @if ($page > 1)<a href="{{ $dealsUrl(['page' => $page - 1]) }}" rel="nofollow" class="btn btn-secondary btn-sm sp-page-previous">Trang trước</a>@endif
                         @if ($feed['has_next_page'] && $page < 50)<a href="{{ $dealsUrl(['page' => $page + 1]) }}" rel="nofollow" class="btn btn-secondary" data-deals-more>Xem thêm {{ $isProductGrid ? 'sản phẩm' : 'ưu đãi' }}</a>

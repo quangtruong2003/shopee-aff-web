@@ -7,10 +7,10 @@
 @endphp
 <section class="auth-layout stone-auth" aria-labelledby="auth-title">
     <x-auth-heading title="Xác nhận Telegram" :description="$authenticated ? 'Xác nhận danh tính bằng tài khoản Telegram đã liên kết.' : 'Chỉ tiếp tục nếu đây là tài khoản bạn muốn sử dụng.'" />
-    <div class="auth-notice flex items-center gap-3">
+    <div class="auth-identity-card">
         <x-provider-logo provider="telegram" />
         <div class="min-w-0">
-            <strong class="block truncate">{{ $name ?: 'Tài khoản Telegram' }}</strong>
+            <strong class="block truncate text-sm font-semibold">{{ $name ?: 'Tài khoản Telegram' }}</strong>
             @if($handle)<span class="field-hint block truncate">{{ $handle }}</span>@endif
         </div>
     </div>
@@ -20,7 +20,7 @@
         <button class="btn btn-primary w-full" type="submit">{{ $authenticated ? 'Xác nhận danh tính' : 'Tiếp tục với Telegram' }}</button>
     </form>
     @unless($authenticated)
-        <p class="field-hint text-center">Bằng cách bấm “Tiếp tục với Telegram”, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
+        <p class="auth-legal-note">Bằng cách bấm “Tiếp tục với Telegram”, bạn đồng ý với <a class="text-link" href="{{ route('seo.terms') }}">Điều khoản sử dụng</a> và xác nhận đã đọc <a class="text-link" href="{{ route('seo.privacy') }}">Chính sách bảo mật</a>.</p>
     @endunless
     <p class="auth-switch"><a class="text-link" href="{{ $authenticated ? route('profile.edit') : route('login') }}">Hủy và quay lại</a></p>
 </section>

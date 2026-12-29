@@ -1,7 +1,10 @@
 <div class="wallet-workspace finance-workspace" data-wallet-content data-wallet-balance="{{ $user->available_balance }}">
     <x-wallet-summary :user="$user" :eligibility="$eligibility" :held="$held" :settings="$appSetting" :order-summary="$orderSummary ?? null" />
     @if($receipt)
-        <section class="wallet-receipt" role="status"><div><h2>{{ $receipt->status === 'pending' ? 'Đã gửi yêu cầu rút tiền' : $receipt->statusLabel() }}</h2><p class="field-hint">Mã {{ $receipt->transfer_code }} · {{ number_format($receipt->amount_vnd,0,',','.') }}đ · {{ $receipt->statusLabel() }}</p><p class="field-hint">{{ $receipt->status === 'paid' ? 'Đã chuyển khoản' : ($receipt->status === 'pending' ? 'Dự kiến nhận' : 'Số tiền sau phí của lệnh') }}: {{ number_format($receipt->net_amount_vnd,0,',','.') }}đ</p></div><button type="button" class="btn btn-secondary" data-wallet-detail="{{ route('wallet.withdrawal',$receipt->id) }}">Xem lệnh rút</button></section>
+        @php
+            $receiptTone = match($receipt->status) { 'paid' => 'success', 'pending' => 'warning', default => 'danger' };
+        @endphp
+        <section class="wallet-receipt" data-tone="{{ $receiptTone }}"><div role="status"><h2>{{ $receipt->status === 'pending' ? 'Đã gửi yêu cầu rút tiền' : $receipt->statusLabel() }}</h2><p class="field-hint num-tabular">Mã {{ $receipt->transfer_code }} · {{ number_format($receipt->amount_vnd,0,',','.') }}đ · {{ $receipt->statusLabel() }}</p><p class="field-hint num-tabular">{{ $receipt->status === 'paid' ? 'Đã chuyển khoản' : ($receipt->status === 'pending' ? 'Dự kiến nhận' : 'Số tiền sau phí của lệnh') }}: {{ number_format($receipt->net_amount_vnd,0,',','.') }}đ</p></div><button type="button" class="btn btn-secondary" data-wallet-detail="{{ route('wallet.withdrawal',$receipt->id) }}">Xem lệnh rút</button></section>
     @endif
     <section class="wallet-activity" aria-labelledby="wallet-history-heading">
         <h2 id="wallet-history-heading" class="section-title">Hoạt động ví</h2>

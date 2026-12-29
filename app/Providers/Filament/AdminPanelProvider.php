@@ -37,6 +37,25 @@ use Throwable;
 
 class AdminPanelProvider extends PanelProvider
 {
+    /**
+     * Stone Commerce brand Red-Orange scale calibrated for Filament v5 WCAG AA contrast maps.
+     *
+     * @var array<int, string>
+     */
+    public const BRAND_PRIMARY = [
+        50 => '#fff4ef',
+        100 => '#ffe6db',
+        200 => '#fcc8b4',
+        300 => '#ffb39e',
+        400 => '#ff8668',
+        500 => '#ee4d2d',
+        600 => '#d13d22',
+        700 => '#b8321c',
+        800 => '#962917',
+        900 => '#7a2315',
+        950 => '#5a170c',
+    ];
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -98,7 +117,8 @@ class AdminPanelProvider extends PanelProvider
                 });
             })
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => self::BRAND_PRIMARY,
+                'gray' => Color::Stone,
             ])
             ->assets([
                 Css::make('admin-panel', PublicAsset::url('filament-admin.css'))

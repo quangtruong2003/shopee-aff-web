@@ -301,6 +301,10 @@
                                                                     <div class="alt-prod-cell">
                                                                         @if (! empty($p['imageUrl']))
                                                                             <img src="{{ $p['imageUrl'] }}" alt="" width="40" height="40" loading="lazy">
+                                                                        @else
+                                                                            <span class="alt-prod-thumb-fallback" aria-hidden="true">
+                                                                                <x-filament::icon icon="heroicon-o-shopping-bag" />
+                                                                            </span>
                                                                         @endif
                                                                         <div>
                                                                             <div class="alt-prod-name">{{ $p['productName'] ?? '-' }}</div>
@@ -537,6 +541,10 @@
                                                                     <div class="alt-prod-cell">
                                                                         @if (! empty($item['image']))
                                                                             <img src="{{ $item['image'] }}" alt="" width="40" height="40" loading="lazy">
+                                                                        @else
+                                                                            <span class="alt-prod-thumb-fallback" aria-hidden="true">
+                                                                                <x-filament::icon icon="heroicon-o-shopping-bag" />
+                                                                            </span>
                                                                         @endif
                                                                         <div>
                                                                             <div class="alt-prod-name">{{ $item['name'] ?? '-' }}</div>
@@ -793,6 +801,10 @@
                                                                         <div class="alt-prod-cell">
                                                                             @if (! empty($prod['product_image']))
                                                                                 <img src="{{ $prod['product_image'] }}" alt="" width="40" height="40" loading="lazy">
+                                                                            @else
+                                                                                <span class="alt-prod-thumb-fallback" aria-hidden="true">
+                                                                                    <x-filament::icon icon="heroicon-o-shopping-bag" />
+                                                                                </span>
                                                                             @endif
                                                                             <div>
                                                                                 <div class="alt-prod-name">{{ $prod['product_name'] ?? ('#'.$row['item_id']) }}</div>

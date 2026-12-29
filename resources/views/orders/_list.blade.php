@@ -1,5 +1,5 @@
 @if($orders->isEmpty())
-    <div class="sp-empty-card"><x-empty-state icon="box" :title="$counts['all'] === 0 ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng phù hợp'" :description="$counts['all'] === 0 ? 'Đơn hàng sẽ xuất hiện sau khi sàn gửi báo cáo ghi nhận giao dịch.' : 'Hãy thử đổi từ khóa, trạng thái hoặc khoảng thời gian.'"><x-slot:actions>@if($counts['all'] === 0)<a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a><button type="button" data-order-support class="btn btn-ghost">Tại sao chưa thấy đơn hàng?</button>@else<a href="{{ route('orders.index') }}" data-ajax-link data-ajax-target="orders" class="btn btn-secondary">Xem tất cả</a>@endif</x-slot:actions></x-empty-state></div>
+    <div class="sp-empty-card"><x-empty-state :illustration="true" icon="box" :title="$counts['all'] === 0 ? 'Chưa có đơn hàng hoàn tiền' : 'Không có đơn hàng phù hợp'" :description="$counts['all'] === 0 ? 'Đơn hàng sẽ xuất hiện sau khi sàn gửi báo cáo ghi nhận giao dịch.' : 'Hãy thử đổi từ khóa, trạng thái hoặc khoảng thời gian.'"><x-slot:actions>@if($counts['all'] === 0)<a href="{{ route('converter.index') }}" class="btn btn-primary">Tạo link hoàn tiền</a><button type="button" data-order-support class="btn btn-ghost">Tại sao chưa thấy đơn hàng?</button>@else<a href="{{ route('orders.index') }}" data-ajax-link data-ajax-target="orders" class="btn btn-secondary">Xem tất cả</a>@endif</x-slot:actions></x-empty-state></div>
 @else
     <div class="order-table-wrap" role="table" aria-label="Danh sách đơn hàng">
         <div class="order-table-head" role="row"><span role="columnheader">Đơn hàng / Sản phẩm</span><span role="columnheader">Ngày đặt</span><span role="columnheader">Giá trị đơn</span><span role="columnheader">Trạng thái</span><span role="columnheader">Tiền hoàn</span><span role="columnheader"><span class="sr-only">Chi tiết</span></span></div>
@@ -87,9 +87,9 @@
                     @else<strong>{{ $money($amount) }}</strong><small>Hiện tại · cả đơn</small><small>Đã cộng {{ $money($credited) }} · Còn chờ {{ $money($remaining) }}</small>@endif
                     @if($boostTotal > 0 && $status !== 'cancelled')<small class="order-boost-note">+{{ $money($boostTotal) }} thưởng thêm</small>@endif
                 </div>
-                <div class="order-row-action" role="cell"><a class="btn btn-ghost" href="{{ route('orders.show',['order_id'=>$group->order_id]) }}" data-order-detail>Xem chi tiết <x-ui-icon name="arrow" /></a></div>
+                <div class="order-row-action" role="cell"><a class="btn btn-ghost" href="{{ route('orders.show',['order_id'=>$group->order_id]) }}" data-order-detail aria-label="Xem chi tiết đơn {{ $group->order_id }}">Xem chi tiết <x-ui-icon name="arrow" /></a></div>
             </div>
         @endforeach
     </div>
-    <div class="order-pagination"><p class="field-hint">Đơn {{ $orders->firstItem() }}–{{ $orders->lastItem() }} trong {{ $orders->total() }} đơn</p>@if($orders->hasPages())<div data-ajax-pagination>{{ $orders->onEachSide(1)->links() }}</div>@endif</div>
+    <div class="order-pagination"><p class="field-hint">Đơn {{ $orders->firstItem() }}-{{ $orders->lastItem() }} trong {{ $orders->total() }} đơn</p>@if($orders->hasPages())<div data-ajax-pagination>{{ $orders->onEachSide(1)->links() }}</div>@endif</div>
 @endif

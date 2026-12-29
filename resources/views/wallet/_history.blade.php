@@ -6,7 +6,7 @@
 @endphp
 @if($rows->isEmpty())
     <div class="sp-empty-card">
-        <x-empty-state icon="wallet" :title="$filtered ? 'Không có giao dịch phù hợp' : ($ledger ? 'Chưa có giao dịch' : 'Chưa có lịch sử rút tiền')" :description="$filtered ? 'Hãy thử đổi từ khóa, bộ lọc hoặc khoảng thời gian.' : ($ledger ? 'Các bút toán hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện tại đây.' : 'Bạn có thể yêu cầu rút khi số dư khả dụng đủ điều kiện.')">
+        <x-empty-state :illustration="true" icon="wallet" :title="$filtered ? ($ledger ? 'Không có giao dịch phù hợp' : 'Không có lệnh rút phù hợp') : ($ledger ? 'Chưa có giao dịch' : 'Chưa có lịch sử rút tiền')" :description="$filtered ? 'Hãy thử đổi từ khóa, bộ lọc hoặc khoảng thời gian.' : ($ledger ? 'Các bút toán hoàn tiền, điều chỉnh và rút tiền sẽ xuất hiện tại đây.' : 'Bạn có thể yêu cầu rút khi số dư khả dụng đủ điều kiện.')">
             <x-slot:actions>
                 @if($filtered)
                     <a href="{{ route('wallet.index', ['tab' => $activeTab]) }}" data-ajax-link data-ajax-target="wallet" class="btn btn-secondary">Xóa bộ lọc</a>
@@ -29,9 +29,9 @@
                 <div class="finance-row-kind" role="cell"><span class="sr-only mobile-table-label">{{ $ledger ? 'Loại số dư: ' : 'Trạng thái: ' }}</span>@if($ledger){{ $paired ? 'Chờ duyệt → Khả dụng' : ($entry->balance_bucket==='available'?'Khả dụng':'Chờ duyệt') }}@else<span class="order-status" data-status="{{ $entry->status==='paid'?'unlocked':($entry->status==='rejected'?'clawback':'pending') }}">{{ $entry->statusLabel() }}</span>@endif</div>
                 <div class="finance-row-date" role="cell"><span class="sr-only mobile-table-label">Thời gian: </span>{{ $entry->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?? 'Chưa rõ' }}</div>
                 <div class="finance-row-amount num-tabular" role="cell"><span class="sr-only mobile-table-label">Số tiền: </span><strong class="{{ $ledger ? ($paired?'':($entry->amount_vnd>0?'order-positive':'order-negative')) : '' }}">{{ $ledger && !$paired && $entry->amount_vnd>0 ? '+' : '' }}{{ $money($paired ? abs($entry->amount_vnd) : $entry->amount_vnd) }}</strong><small>{{ $ledger ? ($paired?'Chuyển nội bộ':'Còn '.$money($entry->balance_after)) : ($entry->status==='paid'?'Đã chuyển ':($entry->status==='rejected'?'Bị từ chối · sau phí ':'Dự kiến nhận ')).$money($entry->net_amount_vnd) }}</small></div>
-                <div class="finance-row-action" role="cell"><button type="button" class="btn btn-ghost" data-wallet-detail="{{ $ledger ? route('wallet.transaction',$entry->id) : route('wallet.withdrawal',$entry->id) }}">Chi tiết <x-ui-icon name="arrow" /></button></div>
+                <div class="finance-row-action" role="cell"><button type="button" class="btn btn-ghost" data-wallet-detail="{{ $ledger ? route('wallet.transaction',$entry->id) : route('wallet.withdrawal',$entry->id) }}" aria-label="Chi tiết {{ $ledger ? $entry->typeLabel() : $entry->transfer_code }}">Chi tiết <x-ui-icon name="arrow" /></button></div>
             </div>
         @endforeach
     </div>
-    <div class="order-pagination"><p class="field-hint">{{ $rows->firstItem() }}–{{ $rows->lastItem() }} / {{ $rows->total() }} kết quả</p>@if($rows->hasPages())<div data-ajax-pagination>{{ $rows->onEachSide(1)->links() }}</div>@endif</div>
+    <div class="order-pagination"><p class="field-hint">{{ $rows->firstItem() }}-{{ $rows->lastItem() }} / {{ $rows->total() }} kết quả</p>@if($rows->hasPages())<div data-ajax-pagination>{{ $rows->onEachSide(1)->links() }}</div>@endif</div>
 @endif

@@ -2,7 +2,7 @@ import { copyToClipboard, formatVnd, showToast } from './app';
 
 /* ============================================================================
    1. Pure-JS ISO/IEC 18004 QR Code Matrix Generator (Byte Mode, EC Level M)
-      Supports Versions 1–10 (up to 213 UTF-8 bytes) with zero dependencies.
+      Supports Versions 1-10 (up to 213 UTF-8 bytes) with zero dependencies.
    ============================================================================ */
 
 const GF_EXP = new Uint8Array(512);
@@ -54,7 +54,7 @@ function rsRemainder(data, ecCount) {
     return rem;
 }
 
-// ISO/IEC 18004 Table 9 — EC Level M: [maxBytes, ecPerBlock, [[blockCount, dataPerBlock], ...], alignmentCenters]
+// ISO/IEC 18004 Table 9 - EC Level M: [maxBytes, ecPerBlock, [[blockCount, dataPerBlock], ...], alignmentCenters]
 const QR_SPECS = [
     null,
     [14, 10, [[1, 16]], []],
@@ -480,6 +480,9 @@ function initInlineQrNodes() {
             if (fallback) fallback.hidden = true;
         } catch {
             if (fallback) fallback.hidden = false;
+            host.removeAttribute("role");
+            host.removeAttribute("aria-label");
+            host.replaceChildren();
         }
     }
 
@@ -613,6 +616,7 @@ function initVipCheckout(signal) {
         const method = selectedMethod();
         const promoCode = (promoInput?.value || '').trim();
         setError('');
+        dialog.dataset.quoteLoading = '1';
         if (submitBtn) submitBtn.disabled = true;
 
         try {
@@ -661,6 +665,10 @@ function initVipCheckout(signal) {
             if (err?.name === 'AbortError' || quoteController !== controller) return;
             setError('Kết nối gián đoạn khi kiểm tra báo giá. Vui lòng thử lại.');
             if (submitBtn) submitBtn.disabled = true;
+        } finally {
+            if (quoteController === controller) {
+                delete dialog.dataset.quoteLoading;
+            }
         }
     };
 
@@ -673,7 +681,7 @@ function initVipCheckout(signal) {
         const planCap = Number(btn.dataset.planCap || 0);
 
         if (planNameEl) planNameEl.textContent = btn.dataset.planName || 'Gói VIP';
-        if (planMetaEl) planMetaEl.textContent = `${planDays} ngày · +${planBoost}% thưởng hoàn tiền · Tối đa ${formatVnd(planCap)}/tháng`;
+        if (planMetaEl) planMetaEl.textContent = `${planDays} ngày · +${planBoost}% thưởng (tối đa ${formatVnd(planCap)}/tháng)`;
         if (planBaseEl) planBaseEl.textContent = formatVnd(planPrice);
         if (quotePriceEl) quotePriceEl.textContent = formatVnd(planPrice);
         if (quoteTotalEl) quoteTotalEl.textContent = formatVnd(planPrice);
@@ -720,8 +728,22 @@ function initVipCheckout(signal) {
         triggerBtn = null;
     }, { signal });
 
-    form?.addEventListener('submit', () => {
+    promoInput?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            fetchQuote();
+        }
+    }, { signal });
+
+    form?.addEventListener('submit', async (event) => {
         if (submitting) return;
+        const typedPromo = (promoInput?.value || '').trim();
+        const appliedPromo = (promoField?.value || '').trim();
+        if (promoInput && typedPromo !== appliedPromo) {
+            event.preventDefault();
+            await fetchQuote();
+            return;
+        }
         submitting = true;
         if (submitBtn) {
             submitBtn.disabled = true;

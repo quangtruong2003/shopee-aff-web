@@ -16,6 +16,7 @@
         $capProgress = $activeSubscription !== null
             ? min(100, (int) floor(($usedBoostThisMonth * 100) / $monthlyCapVnd))
             : 0;
+        $pendingVietQrExpiresAt = $pendingVietQrOrder?->created_at?->copy()->addHours(24);
         $paymentSummaryParts = [];
         if ($walletConversionEnabled) {
             $paymentSummaryParts[] = $walletDiscountPercent > 0
@@ -31,20 +32,25 @@
     @endphp
 
     <div class="account-screen sp-account-page growth-page" data-growth-page="vip">
-        <header class="order-page-heading">
-            <div>
+        <header class="growth-hero">
+            <div class="growth-hero-copy">
                 <h1 class="page-title">Gói thành viên VIP</h1>
-                <p class="page-description mt-2">
+                <p class="page-description">
                     Tùy chọn cộng thêm thưởng hoàn tiền trên các đơn mua sắm đặt trong thời gian gói còn hạn. Tài khoản miễn phí vẫn đổi link và rút tiền bình thường.{{ $paymentSummaryText }}
                 </p>
+                @auth
+                    <div class="growth-hero-actions">
+                        <a class="btn btn-secondary" href="{{ route('wallet.index') }}">
+                            <x-ui-icon name="wallet" /> Số dư ví: <span class="num-tabular">{{ $money($availableBalance) }}</span>
+                        </a>
+                    </div>
+                @endauth
             </div>
-            @auth
-                <div class="inline-actions">
-                    <a class="btn btn-secondary" href="{{ route('wallet.index') }}">
-                        <x-ui-icon name="wallet" /> Số dư: <span class="num-tabular">{{ $money($availableBalance) }}</span>
-                    </a>
-                </div>
-            @endauth
+            <img class="growth-hero-art"
+                src="{{ \App\Support\PublicAsset::url('brand/wallet.webp') }}"
+                srcset="{{ \App\Support\PublicAsset::url('brand/wallet-sm.webp') }} 240w, {{ \App\Support\PublicAsset::url('brand/wallet.webp') }} 540w"
+                sizes="(max-width: 639px) 132px, 192px"
+                width="540" height="270" alt="" decoding="async" fetchpriority="high">
         </header>
 
         {{-- Active VIP Status (Authenticated VIP members only) --}}
@@ -59,17 +65,17 @@
                         <p class="growth-vip-boost-headline num-tabular mt-1">
                             +{{ (int) $activeSubscription->cashback_boost_percent_snapshot }}% thưởng hoàn tiền VIP
                         </p>
-                        <p class="field-hint">
-                            Hiệu lực đến <strong class="num-tabular">{{ $activeSubscription->ends_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?: 'Không giới hạn' }}</strong>
-                            · Nâng cấp gói cao hơn sẽ có hiệu lực ngay.
+                        <p class="field-hint mt-1">
+                            Hiệu lực đến <strong class="num-tabular">{{ $activeSubscription->ends_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?: 'Không giới hạn' }}</strong>.
+                            Nâng cấp gói cao hơn sẽ có hiệu lực ngay.
                         </p>
                     </div>
                     <div class="growth-vip-perks-badges">
                         @if($activeSubscription->plan?->priority_withdrawal)
-                            <span class="record-status" data-tone="success"><span class="record-status-dot" aria-hidden="true"></span><span>Ưu tiên duyệt lệnh rút</span></span>
+                            <span class="record-status" data-tone="success"><x-ui-icon name="check" /><span>Ưu tiên duyệt lệnh rút</span></span>
                         @endif
                         @if($activeSubscription->plan?->zero_withdrawal_fee && $baseWithdrawalFeeVnd > 0)
-                            <span class="record-status" data-tone="success"><span class="record-status-dot" aria-hidden="true"></span><span>Phí rút 0đ</span></span>
+                            <span class="record-status" data-tone="success"><x-ui-icon name="check" /><span>Phí rút 0đ</span></span>
                         @endif
                     </div>
                 </div>
@@ -92,7 +98,17 @@
                         <h2 id="vip-vietqr-heading" class="section-title">Chuyển khoản VietQR kích hoạt {{ $pendingVietQrOrder->plan?->name ?: 'VIP' }}</h2>
                         <p class="field-hint mt-1">Chuyển đúng số tiền và nội dung bên dưới. Lệnh chưa thanh toán sẽ tự hủy sau 24 giờ.</p>
                     </div>
-                    <x-status-badge type="vip" :status="$pendingVietQrOrder->status" />
+                    <div class="growth-vietqr-badges">
+                        @if($pendingVietQrExpiresAt)
+                            <span class="growth-streak-pill num-tabular">
+                                <x-ui-icon name="clock" />
+                                <time datetime="{{ $pendingVietQrExpiresAt->toIso8601String() }}" data-countdown-end="{{ $pendingVietQrExpiresAt->toIso8601String() }}">
+                                    {{ $pendingVietQrExpiresAt->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m') }}
+                                </time>
+                            </span>
+                        @endif
+                        <x-status-badge type="vip" :status="$pendingVietQrOrder->status" />
+                    </div>
                 </div>
                 <div class="growth-vietqr-layout">
                     @if(! empty($pendingVietQrDetails['qr_url']))
@@ -123,7 +139,7 @@
                         <div class="growth-vietqr-row">
                             <dt>Số tiền chính xác</dt>
                             <dd class="growth-vietqr-copy">
-                                <strong class="num-tabular text-[var(--primary)]">{{ $money((int) $pendingVietQrDetails['amount_vnd']) }}</strong>
+                                <strong class="num-tabular growth-amount-accent">{{ $money((int) $pendingVietQrDetails['amount_vnd']) }}</strong>
                                 <button type="button" class="btn btn-secondary btn-sm"
                                     data-copy-text="{{ (int) $pendingVietQrDetails['amount_vnd'] }}"
                                     data-copy-toast="Đã sao chép số tiền thanh toán.">
@@ -148,9 +164,9 @@
                     <p class="field-hint">Tạo nhầm đơn hoặc muốn đổi gói khác? Chỉ hủy nếu bạn <strong>chưa chuyển khoản</strong>.</p>
                     <details class="growth-cancel-confirm">
                         <summary class="btn btn-secondary btn-sm">Hủy lệnh VietQR</summary>
-                        <div class="account-notice mt-2" data-tone="warning" role="alert">
+                        <div class="stone-alert mt-2" data-tone="warning" role="alert">
                             <div>
-                                <p><strong>Chỉ hủy khi bạn chưa chuyển khoản.</strong> Nếu đã chuyển đúng số tiền và nội dung, vui lòng không hủy — hãy chờ quản trị viên xác nhận. Lệnh đã hủy sẽ không thể duyệt tự động.</p>
+                                <p><strong>Chỉ hủy khi bạn chưa chuyển khoản.</strong> Nếu đã chuyển đúng số tiền và nội dung, vui lòng không hủy, hãy chờ quản trị viên xác nhận. Lệnh đã hủy sẽ không thể duyệt tự động.</p>
                                 <form method="POST" action="{{ route('vip.cancel-vietqr', $pendingVietQrOrder) }}" class="mt-2">
                                     @csrf
                                     <button type="submit" class="btn btn-secondary btn-sm">Xác nhận hủy lệnh VietQR</button>
@@ -162,14 +178,17 @@
             </section>
         @endif
 
-        {{-- Pricing Grid: Structured columns only, 1 CTA per card, badge only on is_popular --}}
+        {{-- Pricing Grid: Structured equal-baseline columns, 1 CTA per card, badge only on is_popular --}}
         <section aria-labelledby="vip-plans-heading" class="space-y-4">
             <h2 id="vip-plans-heading" class="section-title">Các gói hiện có</h2>
 
             @if($plans->isEmpty())
                 <div class="sp-empty-card">
-                    <div class="account-empty">
-                        <x-ui-icon name="crown" class="empty-icon" />
+                    <div class="growth-empty">
+                        <img class="growth-empty-art"
+                            src="{{ \App\Support\PublicAsset::url('brand/empty-state.webp') }}"
+                            srcset="{{ \App\Support\PublicAsset::url('brand/empty-state-sm.webp') }} 160w, {{ \App\Support\PublicAsset::url('brand/empty-state.webp') }} 320w"
+                            sizes="72px" width="320" height="320" alt="" loading="lazy" decoding="async">
                         <div class="empty-copy">
                             <h3>Chưa có gói VIP đang mở</h3>
                             <p>Quay lại sau hoặc tiếp tục sử dụng công cụ đổi link miễn phí.</p>
@@ -184,8 +203,9 @@
                             $monthlyEffective = $plan->effectiveMonthlyPriceVnd();
                             $hasOriginal = $plan->original_price_vnd !== null && (int) $plan->original_price_vnd > (int) $plan->price_vnd;
                             $discountPct = $hasOriginal ? (int) round((1 - ((int) $plan->price_vnd / (int) $plan->original_price_vnd)) * 100) : 0;
+                            $isCurrentPlan = $activeSubscription !== null && (int) $activeSubscription->vip_plan_id === (int) $plan->id;
                         @endphp
-                        <article class="growth-plan-card {{ $plan->is_popular ? 'is-popular' : '' }}">
+                        <article class="growth-plan-card {{ $plan->is_popular ? 'is-popular' : '' }} {{ $isCurrentPlan ? 'is-current-plan' : '' }}">
                             <div class="growth-plan-head">
                                 <div>
                                     <h3>{{ $plan->name }}</h3>
@@ -193,7 +213,9 @@
                                         <p class="field-hint mt-1">{{ $plan->tagline }}</p>
                                     @endif
                                 </div>
-                                @if($plan->is_popular)
+                                @if($isCurrentPlan)
+                                    <span class="growth-plan-badge">{{ $plan->badge_text ?: 'Gói hiện tại' }}</span>
+                                @elseif($plan->is_popular)
                                     <span class="growth-plan-badge">{{ $plan->badge_text ?: 'Phổ biến' }}</span>
                                 @endif
                             </div>
@@ -243,6 +265,17 @@
                                         <span>Gắn nhãn ưu tiên trên danh sách duyệt lệnh rút</span>
                                     </li>
                                 @endif
+                                @foreach((array) ($plan->perks_json ?? []) as $extraPerk)
+                                    @php
+                                        $perkText = is_array($extraPerk) ? (string) ($extraPerk['perk'] ?? '') : (string) $extraPerk;
+                                    @endphp
+                                    @if(trim($perkText) !== '')
+                                        <li>
+                                            <x-ui-icon name="check" />
+                                            <span>{{ $perkText }}</span>
+                                        </li>
+                                    @endif
+                                @endforeach
                             </ul>
 
                             <div class="growth-plan-cta">
@@ -257,7 +290,7 @@
                                             data-plan-days="{{ $durationDays }}"
                                             data-plan-boost="{{ (int) $plan->cashback_boost_percent }}"
                                             data-plan-cap="{{ (int) $plan->monthly_boost_cap_vnd }}">
-                                            {{ $activeSubscription !== null ? 'Gia hạn ' . $plan->name : 'Chọn ' . $plan->name }}
+                                            {{ $isCurrentPlan ? 'Gia hạn ' . $plan->name : ($activeSubscription !== null ? 'Đổi sang ' . $plan->name : 'Chọn ' . $plan->name) }}
                                         </button>
                                     @else
                                         <button type="button" class="btn btn-secondary w-full" disabled>Tạm đóng thanh toán</button>
@@ -283,7 +316,7 @@
                         Thưởng VIP được tính theo tỷ lệ phần trăm của gói trên tổng giá trị đối soát hàng tháng (giới hạn trong hạn mức tối đa của từng gói). Cân nhắc mức mua sắm thường xuyên của bạn trước khi đăng ký.
                     </p>
                 </div>
-                <div class="growth-compare-table-wrap">
+                <div class="growth-compare-table-wrap" role="region" tabindex="0" aria-label="Bảng so sánh quyền lợi gói VIP">
                     <table class="growth-compare-table">
                         <caption class="sr-only">Bảng minh họa mức thưởng cộng thêm theo VNĐ của các gói VIP</caption>
                         <thead>
@@ -330,7 +363,7 @@
                 @if($vietQrActive)
                     <details class="faq-item">
                         <summary>Nếu tạo nhầm lệnh chuyển khoản VietQR thì xử lý thế nào? <x-ui-icon name="chevron" class="faq-chevron" /></summary>
-                        <p>Bạn có thể bấm nút Hủy lệnh VietQR trong khung hướng dẫn thanh toán phía trên và xác nhận lại. Chỉ hủy khi chưa chuyển khoản — các lệnh chưa thanh toán cũng tự động hết hạn sau 24 giờ.</p>
+                        <p>Bạn có thể bấm nút Hủy lệnh VietQR trong khung hướng dẫn thanh toán phía trên và xác nhận lại. Chỉ hủy khi chưa chuyển khoản. Các lệnh chưa thanh toán cũng tự động hết hạn sau 24 giờ.</p>
                     </details>
                 @endif
             </div>
@@ -356,9 +389,9 @@
                                         @endif
                                     </p>
                                     <p class="field-hint">
-                                        Tạo lúc {{ $order->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                                        Tạo lúc <span class="num-tabular">{{ $order->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
                                         @if($order->starts_at && $order->ends_at)
-                                            · Hiệu lực {{ $order->starts_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }} đến {{ $order->ends_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}
+                                            · Hiệu lực <span class="num-tabular">{{ $order->starts_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span> đến <span class="num-tabular">{{ $order->ends_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y') }}</span>
                                         @endif
                                     </p>
                                 </div>
@@ -434,7 +467,7 @@
                             </div>
                         @endif
 
-                        <p class="account-notice" data-tone="danger" role="alert" data-vip-quote-error hidden></p>
+                        <p class="stone-alert" data-tone="danger" role="alert" data-vip-quote-error hidden></p>
 
                         <dl class="growth-quote-box" aria-live="polite">
                             <div class="growth-quote-row">

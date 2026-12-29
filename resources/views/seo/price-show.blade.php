@@ -16,15 +16,16 @@
     $dropFromPeakPct = ($summary['max'] > $summary['latest'] && $summary['max'] > 0)
         ? (int) round(($summary['max'] - $summary['latest']) * 100 / $summary['max'])
         : 0;
+    $isAtLowest = ! $summary['is_flat'] && $summary['latest'] <= $summary['min'];
 @endphp
 <article class="mx-auto max-w-4xl space-y-6">
-    <nav aria-label="Đường dẫn" class="text-sm text-[var(--muted-foreground)]">
-        <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <li><a class="text-link inline-flex min-h-11 items-center" href="{{ route('converter.index') }}">Trang chủ</a></li>
+    <nav aria-label="Đường dẫn" class="stone-breadcrumb">
+        <ol>
+            <li><a href="{{ route('converter.index') }}">Trang chủ</a></li>
             <li aria-hidden="true">/</li>
-            <li><a class="text-link inline-flex min-h-11 items-center" href="{{ route('seo.price.index') }}">Lịch sử giá</a></li>
+            <li><a href="{{ route('seo.price.index') }}">Lịch sử giá</a></li>
             <li aria-hidden="true">/</li>
-            <li class="min-w-0 truncate text-[var(--foreground)]"><span class="inline-flex min-h-11 items-center" aria-current="page">{{ \Illuminate\Support\Str::limit($product->publicName(), 60) }}</span></li>
+            <li class="min-w-0 truncate" aria-current="page">{{ \Illuminate\Support\Str::limit($product->publicName(), 60) }}</li>
         </ol>
     </nav>
 
@@ -36,61 +37,70 @@
         </div>
     </header>
 
-    <p class="legal-panel leading-relaxed">
-        Giá tại mốc gần nhất (<time datetime="{{ $summary['last'] }}">{{ $summary['last_label'] }}</time>):
-        <strong class="tabular-nums text-[var(--primary)]">{{ number_format($summary['latest'], 0, ',', '.') }}đ</strong>@if($dropFromPeakPct >= 5) <span class="text-sm font-medium text-[var(--success)] tabular-nums">(thấp hơn đỉnh {{ $dropFromPeakPct }}%)</span>@endif.
-        So sánh <span class="tabular-nums">{{ $summary['count'] }}</span> mốc giá thực tế trước khi mua; dữ liệu không phải giá thanh toán trực tiếp.
-    </p>
+    <div class="stone-card price-summary-callout">
+        <p class="text-sm sm:text-base">
+            Giá tại mốc gần nhất (<time datetime="{{ $summary['last'] }}">{{ $summary['last_label'] }}</time>):
+            <strong class="tabular-nums text-[var(--accent-foreground)]">{{ number_format($summary['latest'], 0, ',', '.') }}đ</strong>
+            @if($isAtLowest)
+                <span class="record-status ml-1.5" data-tone="success">Đang ở mức thấp nhất</span>
+            @elseif($dropFromPeakPct >= 5)
+                <span class="record-status ml-1.5" data-tone="success">Thấp hơn đỉnh {{ $dropFromPeakPct }}%</span>
+            @endif
+        </p>
+        <p class="mt-1.5 text-sm text-[var(--muted-foreground)]">
+            So sánh <span class="tabular-nums">{{ $summary['count'] }}</span> mốc giá thực tế trước khi mua; dữ liệu không phải giá thanh toán trực tiếp.
+        </p>
+    </div>
 
-    <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="legal-panel space-y-1.5">
-            <dt class="text-sm text-[var(--muted-foreground)]">Thấp nhất ghi nhận</dt>
-            <dd class="text-xl font-semibold tabular-nums text-[var(--success)]">{{ number_format($summary['min'], 0, ',', '.') }}đ</dd>
+    <dl class="stone-kpi-grid">
+        <div class="stone-kpi">
+            <dt>Thấp nhất ghi nhận</dt>
+            <dd class="text-[var(--success)]">{{ number_format($summary['min'], 0, ',', '.') }}đ</dd>
             <p class="text-xs text-[var(--muted-foreground)] tabular-nums">Ngày {{ $summary['min_date_label'] }}</p>
         </div>
-        <div class="legal-panel space-y-1.5">
-            <dt class="text-sm text-[var(--muted-foreground)]">Cao nhất ghi nhận</dt>
-            <dd class="text-xl font-semibold tabular-nums">{{ number_format($summary['max'], 0, ',', '.') }}đ</dd>
+        <div class="stone-kpi">
+            <dt>Cao nhất ghi nhận</dt>
+            <dd>{{ number_format($summary['max'], 0, ',', '.') }}đ</dd>
             <p class="text-xs text-[var(--muted-foreground)] tabular-nums">Ngày {{ $summary['max_date_label'] }}</p>
         </div>
-        <div class="legal-panel space-y-1.5">
-            <dt class="text-sm text-[var(--muted-foreground)]">Trung bình các mốc ghi nhận</dt>
-            <dd class="text-xl font-semibold tabular-nums">{{ number_format($summary['avg'], 0, ',', '.') }}đ</dd>
+        <div class="stone-kpi">
+            <dt>Trung bình các mốc ghi nhận</dt>
+            <dd>{{ number_format($summary['avg'], 0, ',', '.') }}đ</dd>
             <p class="text-xs text-[var(--muted-foreground)] tabular-nums">{{ $summary['count'] }} mốc quan sát</p>
         </div>
     </dl>
 
-    <figure class="legal-panel space-y-3" data-public-price-chart data-history-points='@json($points)'>
+    <figure class="stone-card space-y-3" data-public-price-chart data-history-points='@json($points)'>
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <figcaption class="section-title">Biến động giá ghi nhận</figcaption>
             <span class="text-xs text-[var(--muted-foreground)] tabular-nums">
-                <time datetime="{{ $summary['first'] }}">{{ $summary['first_label'] }}</time> – <time datetime="{{ $summary['last'] }}">{{ $summary['last_label'] }}</time>
+                <time datetime="{{ $summary['first'] }}">{{ $summary['first_label'] }}</time> - <time datetime="{{ $summary['last'] }}">{{ $summary['last_label'] }}</time>
             </span>
         </div>
         <p class="history-readout num-tabular" data-public-price-readout aria-live="polite" hidden></p>
         <div class="history-chart-host" data-public-price-host>
-            <svg viewBox="0 0 640 200" role="img" aria-label="Biểu đồ giá từ {{ $summary['first_label'] }} đến {{ $summary['last_label'] }}; dữ liệu chi tiết trong bảng bên dưới" class="h-auto w-full">
-                <path d="M72 24H616 M72 94H616 M72 164H616" stroke="currentColor" stroke-opacity=".14" stroke-dasharray="3 3" fill="none" />
-                <text x="64" y="28" text-anchor="end" fill="#57534e" font-size="12" class="num-tabular">{{ $summary['y_max_label'] }}</text>
-                <text x="64" y="98" text-anchor="end" fill="#57534e" font-size="12" class="num-tabular">{{ $summary['y_mid_label'] }}</text>
-                <text x="64" y="168" text-anchor="end" fill="#57534e" font-size="12" class="num-tabular">{{ $summary['y_min_label'] }}</text>
+            <svg viewBox="0 0 640 200" role="img" aria-label="Biểu đồ giá từ {{ $summary['first_label'] }} đến {{ $summary['last_label'] }}; dữ liệu chi tiết trong bảng bên dưới" class="history-svg h-auto w-full">
+                <path d="M72 24H616 M72 94H616 M72 164H616" stroke="var(--border-strong)" stroke-opacity=".55" stroke-dasharray="3 3" fill="none" />
+                <text x="64" y="28" text-anchor="end" fill="var(--muted-foreground)" font-size="12" class="num-tabular">{{ $summary['y_max_label'] }}</text>
+                <text x="64" y="98" text-anchor="end" fill="var(--muted-foreground)" font-size="12" class="num-tabular">{{ $summary['y_mid_label'] }}</text>
+                <text x="64" y="168" text-anchor="end" fill="var(--muted-foreground)" font-size="12" class="num-tabular">{{ $summary['y_min_label'] }}</text>
                 @if($summary['area_path'] !== '')
-                    <path d="{{ $summary['area_path'] }}" fill="var(--primary)" fill-opacity=".09" stroke="none" />
+                    <path class="history-area" d="{{ $summary['area_path'] }}" fill="var(--chart-price, var(--primary))" fill-opacity=".09" stroke="none" />
                 @endif
                 @if($summary['count'] > 1)
-                    <polyline points="{{ $summary['points'] }}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+                    <polyline class="history-line" points="{{ $summary['points'] }}" fill="none" stroke="var(--chart-price, var(--primary))" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
                 @endif
                 @if(! $summary['is_flat'] && $summary['min_coord'])
-                    <circle cx="{{ $summary['min_coord']['x'] }}" cy="{{ $summary['min_coord']['y'] }}" r="4" fill="#166044" stroke="#fff" stroke-width="1.5" />
+                    <circle class="history-extreme history-extreme-min" cx="{{ $summary['min_coord']['x'] }}" cy="{{ $summary['min_coord']['y'] }}" r="4" fill="var(--success)" stroke="var(--card)" stroke-width="1.5" />
                 @endif
                 @if(! $summary['is_flat'] && $summary['max_coord'])
-                    <circle cx="{{ $summary['max_coord']['x'] }}" cy="{{ $summary['max_coord']['y'] }}" r="4" fill="#b42318" stroke="#fff" stroke-width="1.5" />
+                    <circle class="history-extreme history-extreme-max" cx="{{ $summary['max_coord']['x'] }}" cy="{{ $summary['max_coord']['y'] }}" r="4" fill="var(--destructive)" stroke="var(--card)" stroke-width="1.5" />
                 @endif
                 @if($summary['latest_coord'])
-                    <circle cx="{{ $summary['latest_coord']['x'] }}" cy="{{ $summary['latest_coord']['y'] }}" r="4.5" fill="var(--primary)" stroke="#fff" stroke-width="1.5" />
+                    <circle class="history-latest" cx="{{ $summary['latest_coord']['x'] }}" cy="{{ $summary['latest_coord']['y'] }}" r="4.5" fill="var(--chart-price, var(--primary))" stroke="var(--card)" stroke-width="1.5" />
                 @endif
-                <text x="72" y="190" text-anchor="start" fill="#57534e" font-size="12" class="num-tabular">{{ $summary['first_label'] }}</text>
-                <text x="616" y="190" text-anchor="end" fill="#57534e" font-size="12" class="num-tabular">{{ $summary['last_label'] }}</text>
+                <text x="72" y="190" text-anchor="start" fill="var(--muted-foreground)" font-size="12" class="num-tabular">{{ $summary['first_label'] }}</text>
+                <text x="616" y="190" text-anchor="end" fill="var(--muted-foreground)" font-size="12" class="num-tabular">{{ $summary['last_label'] }}</text>
             </svg>
         </div>
         <p class="text-sm text-[var(--muted-foreground)]" data-public-price-footnote>Các mốc được nối để dễ quan sát; không suy diễn giá vào những ngày không có dữ liệu.</p>
@@ -98,14 +108,14 @@
 
     <section class="space-y-3" aria-labelledby="price-table-heading">
         <h2 id="price-table-heading" class="section-title">Các mốc giá đã ghi nhận</h2>
-        <div class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--card)]">
-            <table class="w-full text-left text-sm">
+        <div class="price-table-wrap">
+            <table class="price-table">
                 <caption class="sr-only">Các mức giá theo ngày đã được ghi nhận cho sản phẩm</caption>
-                <thead class="bg-[var(--muted)] text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
+                <thead>
                     <tr>
-                        <th scope="col" class="px-4 py-2.5 font-semibold">Ngày</th>
-                        <th scope="col" class="px-4 py-2.5 text-right font-semibold">Giá (VNĐ)</th>
-                        <th scope="col" class="px-4 py-2.5 text-right font-semibold">Biến động</th>
+                        <th scope="col">Ngày</th>
+                        <th scope="col" class="text-right">Giá (VNĐ)</th>
+                        <th scope="col" class="text-right">Biến động</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -115,21 +125,25 @@
                             $delta = $prev !== null ? $price - $prev : null;
                             $deltaPct = ($prev !== null && $prev > 0 && $delta !== 0) ? round($delta * 100 / $prev) : null;
                         @endphp
-                        <tr class="border-b border-[var(--border)] last:border-0">
-                            <td class="px-4 py-2.5 whitespace-nowrap tabular-nums">
+                        <tr>
+                            <td class="whitespace-nowrap tabular-nums">
                                 <time datetime="{{ $date }}">{{ $formatDate($date) }}</time>
                             </td>
-                            <td class="px-4 py-2.5 text-right whitespace-nowrap tabular-nums font-semibold">
-                                {{ number_format($price, 0, ',', '.') }}đ
-                                @if(! $summary['is_flat'] && $price === $summary['min'])
-                                    <span class="ml-1.5 inline-flex items-center rounded bg-[var(--success-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--success)]">Thấp nhất</span>
-                                @elseif(! $summary['is_flat'] && $price === $summary['max'])
-                                    <span class="ml-1.5 inline-flex items-center rounded bg-[var(--muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">Cao nhất</span>
-                                @endif
+                            <td class="text-right tabular-nums font-semibold">
+                                <span class="price-table-value">
+                                    <span>{{ number_format($price, 0, ',', '.') }}đ</span>
+                                    @if(! $summary['is_flat'] && $price === $summary['min'])
+                                        <span class="record-status" data-tone="success">Thấp nhất</span>
+                                    @elseif(! $summary['is_flat'] && $price === $summary['max'])
+                                        <span class="record-status">Cao nhất</span>
+                                    @endif
+                                </span>
                             </td>
-                            <td class="px-4 py-2.5 text-right whitespace-nowrap tabular-nums text-xs">
-                                @if($delta === null || $delta === 0)
-                                    <span class="text-[var(--muted-foreground)]">—</span>
+                            <td class="text-right whitespace-nowrap tabular-nums text-xs">
+                                @if($delta === null)
+                                    <span class="text-[var(--muted-foreground)]">-</span>
+                                @elseif($delta === 0)
+                                    <span class="text-[var(--muted-foreground)]">Không đổi</span>
                                 @elseif($delta < 0)
                                     <span class="font-semibold text-[var(--success)]">{{ number_format($delta, 0, ',', '.') }}đ@if($deltaPct) ({{ $deltaPct }}%)@endif</span>
                                 @else
@@ -144,7 +158,7 @@
         <p class="text-sm text-[var(--muted-foreground)]">Giá ghi nhận không bao gồm mọi voucher, phí vận chuyển hoặc thay đổi phân loại. Kiểm tra giá cuối cùng trước khi đặt hàng.</p>
     </section>
 
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2.5">
         <a class="btn btn-primary" href="{{ route('converter.index', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Tạo link hoàn tiền</a>
         <a class="btn btn-secondary" href="https://shopee.vn/product/{{ $product->shop_id }}/{{ $product->item_id }}" target="_blank" rel="noopener noreferrer nofollow">Xem sản phẩm trên sàn đối tác</a>
         <a class="btn btn-secondary" href="{{ route('seo.check-cashback', ['product' => 'https://shopee.vn/product/'.$product->shop_id.'/'.$product->item_id]) }}">Check hoàn tiền</a>
@@ -161,10 +175,10 @@
                         ksort($relPts);
                         $relLatest = $relPts !== [] ? (int) end($relPts) : null;
                     @endphp
-                    <a class="legal-panel flex min-h-11 items-center justify-between gap-3 transition-colors hover:border-[var(--primary)]" href="{{ route('seo.price.show', ['slug' => $rel->slug, 'itemId' => $rel->item_id]) }}" data-nav-label="{{ $rel->name }}">
-                        <span class="min-w-0 line-clamp-2 text-sm font-medium text-[var(--foreground)]">{{ $rel->name }}</span>
+                    <a class="stone-card stone-card--interactive flex min-h-11 items-center justify-between gap-3" href="{{ route('seo.price.show', ['slug' => $rel->slug, 'itemId' => $rel->item_id]) }}" data-nav-label="{{ $rel->publicName() }}">
+                        <span class="min-w-0 line-clamp-2 text-sm font-medium text-[var(--foreground)]">{{ $rel->publicName() }}</span>
                         @if($relLatest !== null)
-                            <span class="shrink-0 text-sm font-semibold tabular-nums text-[var(--primary)]">{{ number_format($relLatest, 0, ',', '.') }}đ</span>
+                            <span class="shrink-0 text-sm font-semibold tabular-nums text-[var(--accent-foreground)]">{{ number_format($relLatest, 0, ',', '.') }}đ</span>
                         @endif
                     </a>
                 @endforeach

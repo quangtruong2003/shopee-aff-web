@@ -10,7 +10,7 @@
                 aria-labelledby="credited-title"
                 wire:loading.attr="aria-busy"
                 wire:target="days,setDays"
-                x-data="{ activeBar: '' }"
+                x-data="{ activeBar: '', activeIndex: 0, labels: @js(collect($series)->map(fn ($day) => $day['date'].' · '.number_format($day['amount'], 0, ',', '.').' ₫')->values()->all()) }"
             >
                 <div class="admin-operations__head">
                     <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
@@ -35,15 +35,14 @@
                 <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
                     @if ($credited === 0)
                         <div
-                            class="admin-operations__chart"
+                            class="admin-operations__chart admin-operations__chart--empty"
                             role="list"
                             aria-label="Tiền hoàn theo ngày"
-                            style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; height: auto; min-height: 9rem; padding: 0.75rem 1rem;"
                         >
                             <p class="admin-operations__empty" style="text-align: center; padding: 0; margin: 0;">
                                 Chưa có tiền hoàn được cộng vào ví khả dụng trong {{ $range }} ngày gần nhất.
                             </p>
-                            <div class="admin-empty-state__actions" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem;">
+                            <div class="admin-empty-state__actions">
                                 @if ($range !== '90')
                                     <x-filament::button
                                         type="button"
@@ -72,7 +71,17 @@
                             </div>
                         </div>
                     @else
-                        <div class="admin-operations__chart" role="list" aria-label="Tiền hoàn theo ngày">
+                        <div
+                            class="admin-operations__chart"
+                            role="list"
+                            tabindex="0"
+                            aria-label="Tiền hoàn theo ngày. Dùng phím mũi tên trái, phải, Home hoặc End để xem từng ngày."
+                            x-on:keydown.arrow-right.prevent="activeIndex = Math.min(labels.length - 1, activeIndex + 1); activeBar = labels[activeIndex]"
+                            x-on:keydown.arrow-left.prevent="activeIndex = Math.max(0, activeIndex - 1); activeBar = labels[activeIndex]"
+                            x-on:keydown.arrow-down.prevent="activeBar = activeBar || labels[activeIndex]"
+                            x-on:keydown.home.prevent="activeIndex = 0; activeBar = labels[0]"
+                            x-on:keydown.end.prevent="activeIndex = labels.length - 1; activeBar = labels[activeIndex]"
+                        >
                             @foreach ($series as $day)
                                 @php
                                     $height = (int) round($day['amount'] / $maxAmount * 100);
@@ -80,12 +89,10 @@
                                 @endphp
                                 <div
                                     role="listitem"
-                                    tabindex="0"
                                     class="admin-operations__bar-slot"
                                     title="{{ $label }}"
-                                    x-on:mouseenter="activeBar = @js($label)"
-                                    x-on:focus="activeBar = @js($label)"
-                                    x-on:click="activeBar = @js($label)"
+                                    x-on:mouseenter="activeBar = @js($label); activeIndex = {{ $loop->index }}"
+                                    x-on:click="activeBar = @js($label); activeIndex = {{ $loop->index }}"
                                 >
                                     <span class="admin-operations__bar" style="--amount: {{ $height }}%"></span>
                                     <span class="fi-sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>

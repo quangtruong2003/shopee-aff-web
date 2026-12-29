@@ -21,7 +21,9 @@
     @endphp
     <aside class="growth-flash-banner" role="region" aria-label="Chương trình ưu đãi hoàn tiền">
         <div class="growth-flash-main">
-            <span class="growth-flash-pill num-tabular">+{{ (int) $flashCampaign->boost_percent }}% thưởng thêm</span>
+            <span class="growth-flash-pill num-tabular">
+                <x-ui-icon name="spark" /> +{{ (int) $flashCampaign->boost_percent }}% thưởng thêm
+            </span>
             <p class="growth-flash-title">{{ $flashCampaign->title }}</p>
             <span class="growth-flash-meta num-tabular">Áp dụng đến {{ $endsLabel }}</span>
         </div>

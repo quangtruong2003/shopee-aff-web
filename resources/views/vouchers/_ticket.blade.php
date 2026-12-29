@@ -45,7 +45,7 @@
     }
     $brandLogoAlt = $shop ? 'Logo '.$shop : 'Ưu đãi '.$label;
 @endphp
-<article class="voucher-ticket{{ $compact ? ' voucher-ticket-compact' : '' }}" data-voucher-id="{{ $voucher['id'] }}" data-category="{{ $voucher['category'] }}" data-type="{{ ($voucher['coin_percentage'] ?? 0) > 0 ? 'coin' : 'discount' }}" data-status="{{ $voucher['status'] }}" data-voucher-refresh-at="{{ $boundaries ? min($boundaries) : '' }}" data-voucher-retain-until="{{ $voucher['retain_until'] }}" data-voucher-expires-at="{{ $expiresAt }}">
+<article class="voucher-ticket{{ $compact ? ' voucher-ticket-compact' : '' }}" data-voucher-id="{{ $voucher['id'] }}" data-category="{{ $voucher['category'] }}" data-type="{{ ($voucher['coin_percentage'] ?? 0) > 0 ? 'coin' : 'discount' }}" data-status="{{ $voucher['status'] }}" data-voucher-refresh-at="{{ $boundaries ? min($boundaries) : '' }}" data-voucher-retain-until="{{ $voucher['retain_until'] }}" data-voucher-expires-at="{{ $expiresAt }}" data-voucher-expired-label="{{ $stateLabel }}">
     <div class="voucher-brand-icon">
         <div class="voucher-brand-artwork">
             @if (! empty($voucher['image_url']))
@@ -89,7 +89,7 @@
     <div class="voucher-ticket-action">
         @if ($voucher['code'])
             @if ($voucher['status'] !== 'expired')
-                <button type="button" class="voucher-copy-btn btn btn-secondary" data-copy-text="{{ $voucher['code'] }}" data-voucher-copy data-copy-done="Đã sao chép" aria-label="Sao chép mã {{ $voucher['code'] }}"><span data-copy-label>Sao chép</span></button>
+                <button type="button" class="voucher-copy-btn btn btn-secondary" data-copy-text="{{ $voucher['code'] }}" data-voucher-copy data-copy-done="Đã sao chép" aria-label="Sao chép mã {{ $voucher['code'] }}"><span data-copy-label aria-live="polite">Sao chép</span></button>
             @else<span class="voucher-disabled">{{ $stateLabel }}</span>@endif
         @else
             <span class="voucher-ticket-sub">{{ $noCodeRequired ? 'Không cần mã (theo nguồn)' : 'Chưa có thông tin mã' }}</span>

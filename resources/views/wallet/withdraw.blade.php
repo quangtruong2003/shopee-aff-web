@@ -5,7 +5,9 @@
     $available = max(0, $eligibility['available_balance']);
     $minimum = $eligibility['min_amount_vnd'];
     $fee = $eligibility['fee_vnd'];
-    $money = static fn (int $amount) => number_format($amount, 0, ',', '.').' ₫';
+    $money = static fn (int $amount) => number_format($amount, 0, ',', '.').'đ';
+    $bankLogo = $user->hasBankInfo() ? \App\Support\VietnamBanks::logoUrl($user->bank_code) : null;
+    $bankColor = $user->hasBankInfo() ? \App\Support\VietnamBanks::brandColor($user->bank_code) : null;
     $bankUrl = route('profile.edit', ['section' => 'bank']);
     $connectionsUrl = route('profile.edit', ['section' => 'connections']);
     $supportUrl = trim((string) ($appSetting->support_url ?? ''));
@@ -22,9 +24,14 @@
 @endphp
 <div class="account-screen sp-account-page withdrawal-page" data-withdrawal data-user-id="{{ $user->id }}" data-preview-url="{{ route('wallet.preview') }}" data-otp-url="{{ route('wallet.withdraw.otp') }}" data-submit-url="{{ route('wallet.withdraw') }}" data-status-url="{{ route('wallet.status') }}" data-google-status-url="{{ route('wallet.withdraw.google.status', ['key' => 'KEY']) }}">
     <header class="withdrawal-heading">
-        <a class="text-link" href="{{ route('wallet.index') }}">← Về ví tiền</a>
-        <h1 class="page-title">Rút tiền</h1>
-        <p class="page-description">Chuyển số dư khả dụng về tài khoản ngân hàng đã lưu.</p>
+        <div class="withdrawal-heading-main">
+            <a class="text-link" href="{{ route('wallet.index') }}">← Về ví tiền</a>
+            <h1 class="page-title">Rút tiền</h1>
+            <p class="page-description">Chuyển số dư khả dụng về tài khoản ngân hàng đã lưu.</p>
+        </div>
+        <img src="{{ \App\Support\PublicAsset::url('brand/wallet.webp') }}"
+            srcset="{{ \App\Support\PublicAsset::url('brand/wallet-sm.webp') }} 240w, {{ \App\Support\PublicAsset::url('brand/wallet.webp') }} 540w"
+            sizes="112px" width="540" height="270" alt="" decoding="async" fetchpriority="high" class="withdrawal-heading-art">
     </header>
     <div data-wallet-recovery hidden class="account-notice" data-tone="warning">
         <p data-wallet-recovery-text role="status">Kiểm tra kết quả lệnh rút đang gửi trước khi tạo lệnh mới.</p>
@@ -117,9 +124,9 @@
                         <label for="withdrawAmount">Số tiền rút</label>
                         <div class="withdrawal-amount">
                             <input id="withdrawAmount" type="text" name="amount_vnd" inputmode="numeric" autocomplete="off" maxlength="24" class="field-input num-tabular" aria-describedby="withdrawAmountHint withdrawAmountError" placeholder="0" required>
-                            <span aria-hidden="true">₫</span>
+                            <span aria-hidden="true">đ</span>
                         </div>
-                        <p id="withdrawAmountHint" class="field-hint">Tối thiểu {{ $money($minimum) }}</p>
+                        <p id="withdrawAmountHint" class="field-hint num-tabular">Tối thiểu {{ $money($minimum) }}</p>
                         <p id="withdrawAmountError" data-amount-error class="account-form-error" role="alert" hidden></p>
                         @if(count($quickAmounts) > 0)
                             <div class="wallet-quick-amounts">
@@ -130,10 +137,18 @@
                         @endif
                     </div>
                     <div class="withdrawal-destination">
-                        <div>
-                            <p class="field-hint">Tài khoản nhận tiền</p>
-                            <strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong>
-                            <p>{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }} · {{ $user->bank_account_name }}</p>
+                        <div class="withdrawal-destination-main">
+                            @if($bankLogo)
+                                <span class="bank-logo-box bank-logo-box--sm" style="--bank-brand: {{ $bankColor }};" aria-hidden="true">
+                                    <img src="{{ $bankLogo }}" alt="" width="36" height="22" class="bank-logo-img" loading="lazy" decoding="async" data-image-fallback>
+                                    <span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr((string) $user->bank_code, 0, 4) }}</span>
+                                </span>
+                            @endif
+                            <div class="withdrawal-destination-info">
+                                <p class="field-hint">Tài khoản nhận tiền</p>
+                                <strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong>
+                                <p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }} · {{ $user->bank_account_name }}</p>
+                            </div>
                         </div>
                         <a class="text-link" href="{{ $bankUrl }}">Thay đổi</a>
                     </div>
@@ -152,7 +167,7 @@
                     <fieldset class="withdrawal-methods">
                         <legend>Phương thức xác minh</legend>
                         @foreach(['google' => 'Google', 'telegram' => 'Telegram'] as $method => $label)
-                            <label data-method-option="{{ $method }}" hidden><input type="radio" name="withdraw_method" value="{{ $method }}"> {{ $label }}</label>
+                            <label data-method-option="{{ $method }}" hidden><input type="radio" name="withdraw_method" value="{{ $method }}"><x-provider-logo :provider="$method" /> {{ $label }}</label>
                         @endforeach
                     </fieldset>
                     <form action="{{ route('wallet.withdraw.google') }}" method="POST" target="_blank" rel="noopener" data-withdrawal-google hidden>
@@ -162,10 +177,12 @@
                         <p class="field-hint" role="status" data-google-status></p>
                     </form>
                     <form data-withdrawal-otp class="commerce-form" hidden>
-                        <label for="withdrawOtp">Mã xác minh</label>
-                        <div class="wallet-otp-row">
-                            <input id="withdrawOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="field-input num-tabular" placeholder="6 chữ số" aria-describedby="withdrawOtpHint">
-                            <button type="button" class="btn btn-secondary" data-send-otp>Gửi mã</button>
+                        <div class="form-field">
+                            <label for="withdrawOtp">Mã xác minh</label>
+                            <div class="wallet-otp-row">
+                                <input id="withdrawOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="field-input num-tabular" placeholder="6 chữ số" aria-describedby="withdrawOtpHint">
+                                <button type="button" class="btn btn-secondary" data-send-otp>Gửi mã</button>
+                            </div>
                         </div>
                         <p id="withdrawOtpHint" class="field-hint" role="status" data-otp-status></p>
                     </form>
@@ -180,10 +197,10 @@
         <aside class="withdrawal-card withdrawal-summary" aria-labelledby="withdrawal-summary-title">
             <h2 id="withdrawal-summary-title">Tóm tắt lệnh rút</h2>
             <dl>
-                <div><dt>Số dư khả dụng</dt><dd>{{ $money($eligibility['available_balance']) }}</dd></div>
-                <div><dt>Phí rút</dt><dd data-summary="fee">{{ $money($fee) }}</dd></div>
-                <div><dt>Số dư sau khi gửi</dt><dd data-summary="balance_after">—</dd></div>
-                <div class="withdrawal-net"><dt>Dự kiến thực nhận</dt><dd data-summary="net">—</dd></div>
+                <div><dt>Số dư khả dụng</dt><dd class="num-tabular">{{ $money($eligibility['available_balance']) }}</dd></div>
+                <div><dt>Phí rút</dt><dd class="num-tabular" data-summary="fee">{{ $money($fee) }}</dd></div>
+                <div><dt>Số dư sau khi gửi</dt><dd class="num-tabular" data-summary="balance_after">-</dd></div>
+                <div class="withdrawal-net"><dt>Dự kiến thực nhận</dt><dd class="num-tabular" data-summary="net">-</dd></div>
             </dl>
             <p class="field-hint">Số tiền rút được tạm giữ khi gửi lệnh và hoàn lại vào số dư khả dụng nếu lệnh bị từ chối.</p>
         </aside>

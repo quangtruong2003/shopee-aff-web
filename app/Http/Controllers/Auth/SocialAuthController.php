@@ -73,6 +73,19 @@ class SocialAuthController extends Controller
         $this->applyGoogleConfig();
         $flow = $request->session()->pull('profile.google_flow');
         $challenge = $flow['challenge'] ?? null;
+        $googleErrorRedirect = static function (string $message) use ($challenge): RedirectResponse {
+            if (Auth::check() && ($challenge['scope'] ?? null) === 'privacy') {
+                return redirect()->route('seo.privacy-center')->with('error', $message);
+            }
+
+            if (Auth::check() && is_array($challenge)) {
+                return redirect()->route('profile.edit', ['section' => 'security'])->with('error', $message);
+            }
+
+            return redirect()
+                ->route(Auth::check() ? 'profile.edit' : 'login')
+                ->with('error', $message);
+        };
 
         try {
             $googleUser = Socialite::driver('google')->user();
@@ -81,9 +94,7 @@ class SocialAuthController extends Controller
                 return $this->googleResult($challenge['scope'], false);
             }
 
-            return redirect()
-                ->route(Auth::check() ? 'profile.edit' : 'login')
-                ->with('error', 'Không thể xác thực với Google. Vui lòng thử lại.');
+            return $googleErrorRedirect('Không thể xác thực với Google. Vui lòng thử lại.');
         }
 
         $googleId = trim((string) $googleUser->getId());
@@ -95,9 +106,7 @@ class SocialAuthController extends Controller
                 return $this->googleResult($challenge['scope'], false);
             }
 
-            return redirect()
-                ->route(Auth::check() ? 'profile.edit' : 'login')
-                ->with('error', 'Google không trả về mã định danh tài khoản hợp lệ.');
+            return $googleErrorRedirect('Google không trả về mã định danh tài khoản hợp lệ.');
         }
 
         $raw = method_exists($googleUser, 'getRaw') ? $googleUser->getRaw() : [];
@@ -116,7 +125,7 @@ class SocialAuthController extends Controller
                         return $this->googleResult($challenge['scope'], false);
                     }
 
-                    return redirect()->route('profile.edit', ['section' => 'security'])->with('error', 'Google không khớp với tài khoản đã liên kết.');
+                    return $googleErrorRedirect('Google không khớp với tài khoản đã liên kết.');
                 }
                 $request->session()->regenerate(true);
                 if ($challenge['scope'] === 'withdrawal') {

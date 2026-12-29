@@ -71,7 +71,7 @@
             </div>
         </div>
 
-        {{-- 2. Table (All 13 Resource index routes) --}}
+        {{-- 2. Table (All 21 Resource index routes) --}}
         <div data-archetype="table" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải danh sách dữ liệu">
             <span class="fi-sr-only">Đang tải nội dung trang…</span>
             <div class="admin-skel-head">
@@ -248,7 +248,7 @@
             </div>
         </div>
 
-        {{-- 5. Analytics & Tools (/admin/analytics, /admin/seo-center, /admin/import-shopee-report, /admin/addlivetag-tools) --}}
+        {{-- 5. Analytics & Tools (/admin/analytics, /admin/executive-profit, /admin/seo-center, /admin/import-shopee-report, /admin/addlivetag-tools) --}}
         <div data-archetype="analytics-tools" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải công cụ phân tích">
             <span class="fi-sr-only">Đang tải nội dung trang…</span>
             <div class="admin-skel-head">
@@ -324,6 +324,174 @@
             </div>
         </div>
 
+        {{-- 7. Analytics (/admin/analytics) --}}
+        <div data-archetype="analytics" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải thống kê">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 15rem; height: 1.75rem;"></div>
+                </div>
+                <div class="admin-skel-head-actions"><div class="admin-shimmer" style="width: 9rem; height: 2.35rem;"></div></div>
+            </div>
+            <div class="admin-skel-kpi-grid">
+                @for ($i = 0; $i < 7; $i++)
+                    <div class="admin-shimmer--card admin-skel-kpi-card">
+                        <div class="admin-shimmer" style="width: 60%; height: 0.82rem;"></div>
+                        <div class="admin-shimmer" style="width: 68%; height: 1.65rem;"></div>
+                        <div class="admin-shimmer" style="width: 75%; height: 0.75rem;"></div>
+                    </div>
+                @endfor
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 13rem;"></div>
+            </div>
+        </div>
+
+        {{-- 8. Executive Profit (/admin/executive-profit) --}}
+        <div data-archetype="profit" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải báo cáo lợi nhuận">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 17rem; height: 1.75rem;"></div>
+                </div>
+                <div class="admin-skel-head-actions"><div class="admin-shimmer" style="width: 8rem; height: 2.35rem;"></div></div>
+            </div>
+            <div class="admin-skel-kpi-grid">
+                @for ($i = 0; $i < 6; $i++)
+                    <div class="admin-shimmer--card admin-skel-kpi-card">
+                        <div class="admin-shimmer" style="width: 62%; height: 0.82rem;"></div>
+                        <div class="admin-shimmer" style="width: 70%; height: 1.65rem;"></div>
+                        <div class="admin-shimmer" style="width: 78%; height: 0.75rem;"></div>
+                    </div>
+                @endfor
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 12rem;"></div>
+            </div>
+        </div>
+
+        {{-- 9. SEO Center (/admin/seo-center) --}}
+        <div data-archetype="seo-center" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải trung tâm SEO">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 13rem; height: 1.75rem;"></div>
+                </div>
+            </div>
+            <div class="admin-skel-tabs">
+                <div class="admin-shimmer" style="width: 9rem; height: 2.4rem;"></div>
+                <div class="admin-shimmer" style="width: 12rem; height: 2.4rem;"></div>
+                <div class="admin-shimmer" style="width: 10rem; height: 2.4rem;"></div>
+                <div class="admin-shimmer" style="width: 9rem; height: 2.4rem;"></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 8rem;"></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 11rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 6rem;"></div>
+            </div>
+        </div>
+
+        {{-- 10. Import Report (/admin/import-shopee-report) --}}
+        <div data-archetype="import-report" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải import báo cáo">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 15rem; height: 1.75rem;"></div>
+                </div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1.05rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 6rem;"></div>
+                <div class="admin-skel-list-row"><div class="admin-shimmer admin-shimmer--pill" style="width: 12rem; height: 1.5rem;"></div><div class="admin-shimmer" style="width: 9rem; height: 2.4rem;"></div></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 10rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 9rem;"></div>
+            </div>
+        </div>
+
+        {{-- 11. AddLiveTag Tools (/admin/addlivetag-tools) --}}
+        <div data-archetype="addlivetag" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải công cụ AddLiveTag">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 15rem; height: 1.75rem;"></div>
+                </div>
+            </div>
+            <div class="admin-skel-tabs">
+                <div class="admin-shimmer" style="width: 9rem; height: 2.4rem;"></div>
+                <div class="admin-shimmer" style="width: 10rem; height: 2.4rem;"></div>
+                <div class="admin-shimmer" style="width: 8.5rem; height: 2.4rem;"></div>
+            </div>
+            <div class="admin-skel-kpi-grid">
+                @for ($i = 0; $i < 4; $i++)
+                    <div class="admin-shimmer--card admin-skel-kpi-card">
+                        <div class="admin-shimmer" style="width: 60%; height: 0.82rem;"></div>
+                        <div class="admin-shimmer" style="width: 68%; height: 1.65rem;"></div>
+                    </div>
+                @endfor
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 12rem;"></div>
+            </div>
+        </div>
+
+        {{-- 12. Passkeys (/admin/passkeys) --}}
+        <div data-archetype="passkeys" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải khóa truy cập">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 13rem; height: 1.75rem;"></div>
+                </div>
+                <div class="admin-skel-head-actions"><div class="admin-shimmer" style="width: 9rem; height: 2.35rem;"></div></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 12rem; height: 1.05rem;"></div>
+                <div class="admin-shimmer" style="width: min(30rem, 90%); height: 0.82rem;"></div>
+                <div class="admin-skel-list-row"><div class="admin-shimmer admin-shimmer--pill" style="width: 8rem; height: 1.5rem;"></div><div class="admin-shimmer" style="width: 10rem; height: 2.4rem;"></div></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 10rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 4.5rem;"></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 8rem; height: 1rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 3.5rem;"></div>
+            </div>
+        </div>
+
+        {{-- 13. Shopee Browser Worker (/admin/shopee-browser-worker) --}}
+        <div data-archetype="worker" class="admin-skel-stack" role="status" aria-busy="true" aria-label="Đang tải trình duyệt Shopee">
+            <span class="fi-sr-only">Đang tải nội dung trang…</span>
+            <div class="admin-skel-head">
+                <div class="admin-skel-head-copy">
+                    <div class="admin-skel-breadcrumbs"><div class="admin-shimmer" style="width: 7.5rem; height: 0.78rem;"></div></div>
+                    <div class="admin-shimmer" style="width: 14rem; height: 1.75rem;"></div>
+                </div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 11rem; height: 1.05rem;"></div>
+                <div class="admin-shimmer" style="width: min(30rem, 90%); height: 0.82rem;"></div>
+                <div class="admin-skel-list-row"><div class="admin-shimmer admin-shimmer--pill" style="width: 7.5rem; height: 1.5rem;"></div></div>
+            </div>
+            <div class="admin-shimmer--card admin-skel-card-pad">
+                <div class="admin-shimmer" style="width: 10rem; height: 1.05rem;"></div>
+                <div class="admin-shimmer" style="width: 100%; height: 5rem;"></div>
+            </div>
+        </div>
+
         {{-- Error / Timeout Recovery Template --}}
         <div data-archetype="error" class="admin-skel-recovery" role="alert">
             <span class="admin-skel-recovery__badge">Kết nối bị gián đoạn</span>
@@ -362,39 +530,56 @@
 
             const TABBED_TABLE_SLUGS = new Set([
                 'cashback-orders',
-                'withdrawals',
-                'users',
-                'articles',
                 'privacy-requests',
+                'withdrawals',
             ]);
 
             const RESOURCE_SLUGS = new Set([
+                'admin-audit-logs',
                 'affiliate-accounts',
                 'article-categories',
                 'articles',
                 'cashback-orders',
                 'converted-links',
+                'flash-campaigns',
                 'import-batches',
                 'legal-documents',
+                'missions',
                 'privacy-requests',
+                'promo-codes',
+                'referral-commissions',
+                'referrals',
                 'seo-metadata',
                 'seo-redirects',
                 'users',
+                'vip-plans',
+                'vip-subscriptions',
                 'wallet-transactions',
                 'withdrawals',
             ]);
 
+            const SLUG_ARCHETYPES = {
+                'analytics': 'analytics',
+                'executive-profit': 'profit',
+                'seo-center': 'seo-center',
+                'import-shopee-report': 'import-report',
+                'addlivetag-tools': 'addlivetag',
+                'passkeys': 'passkeys',
+                'shopee-browser-worker': 'worker',
+            };
+
             const ANALYTICS_TOOLS_SLUGS = new Set([
-                'analytics',
-                'seo-center',
-                'import-shopee-report',
                 'addlivetag-tools',
+                'analytics',
+                'executive-profit',
+                'import-shopee-report',
+                'seo-center',
             ]);
 
             const COMPACT_CARD_SLUGS = new Set([
                 'gmail-smtp',
-                'shopee-browser-worker',
                 'passkeys',
+                'shopee-browser-worker',
             ]);
 
             const normalizePath = (rawUrl) => {
@@ -432,6 +617,10 @@
 
                 const slug = match[1];
                 const rest = match[2] || '';
+
+                if (SLUG_ARCHETYPES[slug]) {
+                    return { archetype: SLUG_ARCHETYPES[slug], scope: 'main', hasTabs: false };
+                }
 
                 if (ANALYTICS_TOOLS_SLUGS.has(slug)) {
                     return { archetype: 'analytics-tools', scope: 'main', hasTabs: false };
@@ -788,12 +977,16 @@
                     }
 
                     if (matchedLink) {
-                        mainNav.querySelectorAll('.fi-sidebar-item.fi-active').forEach((item) => item.classList.remove('fi-active'));
+                        mainNav.querySelectorAll('.fi-sidebar-item.fi-active').forEach((item) => {
+                            item.classList.remove('fi-active');
+                            item.querySelectorAll('a[aria-current]').forEach((link) => link.removeAttribute('aria-current'));
+                        });
                         mainNav.querySelectorAll('.fi-sidebar-group.fi-active').forEach((group) => group.classList.remove('fi-active'));
 
                         const targetItem = matchedLink.closest('.fi-sidebar-item');
                         if (targetItem) {
                             targetItem.classList.add('fi-active');
+                            matchedLink.setAttribute('aria-current', 'page');
                         }
                         const targetGroup = matchedLink.closest('.fi-sidebar-group');
                         if (targetGroup) {
@@ -821,8 +1014,15 @@
                         return lp === targetPath || lp === effectiveSettingsPath;
                     });
                     if (matchedSub) {
-                        subNav.querySelectorAll('.fi-sidebar-item.fi-active').forEach((item) => item.classList.remove('fi-active'));
-                        matchedSub.closest('.fi-sidebar-item')?.classList.add('fi-active');
+                        subNav.querySelectorAll('.fi-sidebar-item.fi-active').forEach((item) => {
+                            item.classList.remove('fi-active');
+                            item.querySelectorAll('a[aria-current]').forEach((link) => link.removeAttribute('aria-current'));
+                        });
+                        const targetSub = matchedSub.closest('.fi-sidebar-item');
+                        if (targetSub) {
+                            targetSub.classList.add('fi-active');
+                            matchedSub.setAttribute('aria-current', 'page');
+                        }
                     }
                 }
             };
@@ -956,7 +1156,7 @@
             }, { passive: true });
 
             /* ================================================================
-               In-Page Filament Table Body Skeleton (All 13 Resources)
+               In-Page Filament Table Body Skeleton (All 21 Resources)
                - Smart Threshold: 120ms delay + 200ms min-show + 150ms fade
                - Overlays ONLY tbody below thead: NEVER steals search/filter focus
                ================================================================ */

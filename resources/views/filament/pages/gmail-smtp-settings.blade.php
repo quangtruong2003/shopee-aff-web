@@ -9,14 +9,14 @@
         description="Cấu hình email xác thực và thông báo. Chỉ lưu sau khi Gmail chấp nhận email kiểm tra gửi đến chính địa chỉ gửi."
     >
         <div class="space-y-5">
-            <div class="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
+            <div class="admin-smtp-status-card">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     @if ($smtp)
                         <x-filament::badge color="success">Đã cấu hình</x-filament::badge>
                     @else
                         <x-filament::badge color="warning">Chưa cấu hình</x-filament::badge>
                     @endif
-                    <span class="inline-flex items-center rounded-md bg-gray-100 px-2.5 py-1 font-mono text-xs text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                    <span class="admin-smtp-endpoint-chip">
                         smtp.gmail.com · 465 · TLS
                     </span>
                 </div>
@@ -36,13 +36,13 @@
             </div>
 
             @if ($successMessage)
-                <div role="status" class="rounded-lg border border-success-500/30 bg-success-50 px-4 py-3 text-sm text-success-700 dark:bg-success-500/10 dark:text-success-400">
+                <div role="status" class="admin-smtp-alert admin-smtp-alert--success">
                     {{ $successMessage }}
                 </div>
             @endif
 
             @if ($errorMessage)
-                <div role="alert" class="rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-3 text-sm text-danger-700 dark:bg-danger-500/10 dark:text-danger-400">
+                <div role="alert" class="admin-smtp-alert admin-smtp-alert--error">
                     {{ $errorMessage }}
                 </div>
             @endif
