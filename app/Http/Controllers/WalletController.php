@@ -36,12 +36,14 @@ class WalletController extends Controller
         $availableTypes = method_exists($history, 'availableTypesFor')
             ? $history->availableTypesFor($user, $settings)
             : WalletHistoryService::TYPES;
+        $orderHistory = app(OrderHistoryService::class);
         $data = [
             'activeTab' => $filters['tab'],
             'filters' => $filters,
             'availableTypes' => $availableTypes,
             ...$history->history($user, $filters),
             'appSetting' => $settings,
+            'orderSummary' => $orderHistory->summary($user, $orderHistory->counts($user)),
             'user' => $user,
             'eligibility' => $walletService->getWithdrawalEligibility($user),
             'held' => (int) $user->withdrawals()->where('status', 'pending')->sum('amount_vnd'),

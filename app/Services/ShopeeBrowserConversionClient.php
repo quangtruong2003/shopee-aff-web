@@ -20,6 +20,7 @@ class ShopeeBrowserConversionClient
 
     public function __construct(
         private readonly ShopeeBrowserShortlinkClient $browserClient,
+        private readonly ?OrderCommissionResolver $commissionResolver = null,
     ) {}
 
     public function isAvailable(): bool
@@ -46,6 +47,8 @@ class ShopeeBrowserConversionClient
      *   fetched_pages: int,
      *   total_available: int,
      *   truncated: bool,
+     *   complete: bool,
+     *   session_lost: bool,
      *   cursor: ?array{from_ts: int, to_ts: int, windows: list<array{start: int, end: int, page: int}>}
      * }
      */
@@ -143,6 +146,8 @@ class ShopeeBrowserConversionClient
         if ($response->failed() || ! is_array($json) || empty($json['ok'])) {
             $workerStatus = is_array($json) ? trim((string) ($json['status'] ?? $json['error_code'] ?? '')) : '';
             $workerMsg = is_array($json) ? trim((string) ($json['error'] ?? '')) : '';
+            $sessionLost = (is_array($json) && ! empty($json['session_lost']))
+                || in_array($workerStatus, ['login_required', 'account_mismatch'], true);
 
             [$errorCode, $friendly] = match (true) {
                 $workerStatus === 'login_required' => [
@@ -171,8 +176,11 @@ class ShopeeBrowserConversionClient
                 ],
             };
 
-            return $this->failed($friendly, $errorCode);
+            return $this->failed($friendly, $errorCode, sessionLost: $sessionLost);
         }
+
+        $mode = is_string($json['mode'] ?? null) && trim($json['mode']) !== '' ? trim($json['mode']) : 'rest_v3';
+        $resolver = $this->commissionResolver ?? app(OrderCommissionResolver::class);
 
         $statusFilter = strtolower(trim((string) ($filters['status'] ?? '')));
         if ($statusFilter === 'all') {
@@ -203,8 +211,8 @@ class ShopeeBrowserConversionClient
                 continue;
             }
 
-            $rawStatus = trim((string) ($item['status'] ?? $item['status_code'] ?? 'Pending'));
-            $shopeeStatus = $this->formatGranularStatus($rawStatus);
+            $resolved = $resolver->resolveLgWorkerItem($item, $mode);
+            $shopeeStatus = $resolved['shopee_status'];
 
             if ($statusFilter !== '' && CashbackOrder::normalizeShopeeStatusCode($shopeeStatus) !== $statusFilter) {
                 continue;
@@ -227,12 +235,6 @@ class ShopeeBrowserConversionClient
                 continue;
             }
 
-            $grossComm = is_numeric($item['commission'] ?? null) ? max(0.0, (float) $item['commission']) : 0.0;
-            $mcnFee = is_numeric($item['mcn_fee'] ?? null) ? max(0.0, (float) $item['mcn_fee']) : 0.0;
-            $netCommFloat = is_numeric($item['net_commission'] ?? null)
-                ? max(0.0, (float) $item['net_commission'])
-                : max(0.0, $grossComm - $mcnFee);
-
             $orderAmount = is_numeric($item['order_value'] ?? null)
                 ? max(0, (int) round((float) $item['order_value']))
                 : (is_numeric($item['price'] ?? null) ? max(0, (int) round((float) $item['price'])) : 0);
@@ -241,15 +243,6 @@ class ShopeeBrowserConversionClient
                 ? max(1, (int) ($item['qty'] ?? $item['quantity']))
                 : 1;
 
-            $itemStatus = filled($item['item_status'] ?? null)
-                ? mb_substr(trim((string) $item['item_status']), 0, 64)
-                : null;
-            $fraudStatus = filled($item['fraud_status'] ?? null)
-                ? mb_substr(trim((string) $item['fraud_status']), 0, 64)
-                : null;
-            $invalidReason = filled($item['invalid_reason'] ?? null)
-                ? mb_substr(trim((string) $item['invalid_reason']), 0, 255)
-                : null;
             $buyerType = filled($item['buyer_type'] ?? null)
                 ? mb_substr(trim((string) $item['buyer_type']), 0, 32)
                 : null;
@@ -276,7 +269,7 @@ class ShopeeBrowserConversionClient
                 $uniqueOrderIds[$orderId] = true;
             }
 
-            $netCommVnd = (int) floor($netCommFloat);
+            $netCommVnd = (int) $resolved['net_commission_vnd'];
             $totalGmv += $orderAmount;
             $totalNetCommission += $netCommVnd;
 
@@ -284,20 +277,31 @@ class ShopeeBrowserConversionClient
                 'line_number' => $lineNumber,
                 'unique_item_key' => $uniqueKey,
                 'order_id' => $orderId,
+                'shop_id' => $resolved['shop_id'],
                 'item_id' => $itemId,
                 'model_id' => $modelId,
                 'item_name' => $itemName,
+                'item_image_url' => $resolved['item_image_url'],
+                'item_image_source' => $resolved['item_image_source'],
                 'quantity' => $qty,
                 'buyer_type' => $buyerType,
                 'shopee_status' => $shopeeStatus,
-                'item_status' => $itemStatus,
-                'fraud_status' => $fraudStatus,
-                'invalid_reason' => $invalidReason,
+                'item_status' => $resolved['shopee_item_status'],
+                'shopee_item_status' => $resolved['shopee_item_status'],
+                'fraud_status' => $resolved['fraud_status'],
+                'invalid_reason' => $resolved['invalid_reason'],
                 'order_amount_vnd' => $orderAmount,
-                'gross_commission_vnd' => (int) floor($grossComm),
-                'mcn_fee_vnd' => (int) round($mcnFee),
-                'net_commission_float' => $netCommFloat,
+                'gross_commission_vnd' => $resolved['gross_commission_vnd'],
+                'shopee_commission_vnd' => $resolved['shopee_commission_vnd'],
+                'xtra_commission_vnd' => $resolved['xtra_commission_vnd'],
+                'mcn_fee_vnd' => $resolved['has_mcn_fee'] ? $resolved['mcn_fee_vnd'] : null,
+                'has_net_commission' => $resolved['has_net_commission'],
+                'net_commission_float' => $resolved['net_commission_float'],
                 'net_commission_vnd' => $netCommVnd,
+                'commission_certainty' => $resolved['commission_certainty'],
+                'commission_certainty_reason' => $resolved['commission_certainty_reason'],
+                'commission_source' => $resolved['commission_source'],
+                'commission_confirmed_zero' => $resolved['commission_confirmed_zero'],
                 'sub1' => $subs['sub1'],
                 'sub2' => $subs['sub2'],
                 'sub3' => $subs['sub3'],
@@ -316,6 +320,16 @@ class ShopeeBrowserConversionClient
             ? "lg-worker-all ({$from}..{$to})"
             : "lg-worker ({$from}..{$to})";
 
+        $truncated = (bool) ($json['truncated'] ?? false);
+        $nextCursor = $this->normalizeCursor($json['cursor'] ?? null);
+        $partialError = is_string($json['partial_error'] ?? null) && trim($json['partial_error']) !== ''
+            ? trim($json['partial_error'])
+            : null;
+        $complete = array_key_exists('complete', $json)
+            ? (bool) $json['complete']
+            : (! $truncated && $nextCursor === null && $partialError === null);
+        $sessionLost = (bool) ($json['session_lost'] ?? false);
+
         return [
             'ok' => true,
             'error' => null,
@@ -324,9 +338,9 @@ class ShopeeBrowserConversionClient
             'parsed' => [
                 'filename' => $label,
                 'detected_columns' => [
-                    'source' => 'LG Shopee Worker (affiliate.shopee.vn · '.(string) ($json['mode'] ?? 'rest_v3').')',
+                    'source' => 'LG Shopee Worker (affiliate.shopee.vn · '.$mode.')',
                     'order_id' => 'order_sn',
-                    'net_commission_vnd' => 'commission - mcn_fee',
+                    'net_commission_vnd' => 'shopee_post_cap + xtra - mcn_fee',
                     'sub_id' => 'utm_content / sub_id1..5',
                 ],
                 'rows' => $rows,
@@ -338,8 +352,10 @@ class ShopeeBrowserConversionClient
             ],
             'fetched_pages' => (int) ($json['fetched_pages'] ?? 0),
             'total_available' => (int) ($json['total_available'] ?? count($rows)),
-            'truncated' => (bool) ($json['truncated'] ?? false),
-            'cursor' => $this->normalizeCursor($json['cursor'] ?? null),
+            'truncated' => $truncated,
+            'complete' => $complete,
+            'session_lost' => $sessionLost,
+            'cursor' => $nextCursor,
         ];
     }
 
@@ -459,11 +475,13 @@ class ShopeeBrowserConversionClient
      *   summary: array<never>,
      *   fetched_pages: int,
      *   total_available: int,
-     *   truncated: false,
+     *   truncated: bool,
+     *   complete: false,
+     *   session_lost: bool,
      *   cursor: null
      * }
      */
-    private function failed(string $error, string $errorCode): array
+    private function failed(string $error, string $errorCode, bool $sessionLost = false): array
     {
         return [
             'ok' => false,
@@ -474,7 +492,9 @@ class ShopeeBrowserConversionClient
             'summary' => [],
             'fetched_pages' => 0,
             'total_available' => 0,
-            'truncated' => false,
+            'truncated' => $sessionLost,
+            'complete' => false,
+            'session_lost' => $sessionLost,
             'cursor' => null,
         ];
     }

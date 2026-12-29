@@ -180,7 +180,7 @@ class OrderTrackingTest extends TestCase
         $job = Queue::pushed(SendTelegramMessageJob::class)->sole();
         $this->assertStringContainsString('Thu hồi sau đối soát', $job->htmlMessage);
         $this->assertStringContainsString('Sàn: Hoàn thành → Đã hủy', $job->htmlMessage);
-        $this->assertStringContainsString('Trạng thái hoàn tiền: Đã cộng ví → Truy thu', $job->htmlMessage);
+        $this->assertStringContainsString('Trạng thái hoàn tiền: Đã cộng ví → Thu hồi', $job->htmlMessage);
         $this->assertStringContainsString('Hoàn tiền: −140.000đ (hiện tại 0đ)', $job->htmlMessage);
     }
 

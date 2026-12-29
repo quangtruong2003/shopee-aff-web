@@ -1268,27 +1268,7 @@ class AddLiveTagClient
 
     public function normalizeImageUrl(mixed $raw): ?string
     {
-        if (! is_string($raw)) {
-            return null;
-        }
-
-        $trimmed = trim($raw);
-        if ($trimmed === '') {
-            return null;
-        }
-
-        if (filter_var($trimmed, FILTER_VALIDATE_URL)) {
-            $scheme = strtolower((string) parse_url($trimmed, PHP_URL_SCHEME));
-            if ($scheme === 'https' || $scheme === 'http') {
-                return mb_substr($trimmed, 0, 500);
-            }
-        }
-
-        if (! str_contains($trimmed, '..') && preg_match('/^[A-Za-z0-9._-]{8,120}$/', $trimmed)) {
-            return 'https://cf.shopee.vn/file/'.$trimmed;
-        }
-
-        return null;
+        return is_string($raw) ? OrderImageResolver::sanitizeUrl($raw) : null;
     }
 
     /**

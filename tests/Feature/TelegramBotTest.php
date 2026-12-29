@@ -597,7 +597,7 @@ class TelegramBotTest extends TestCase
         $this->assertStringContainsString('Chi tiết đơn hàng', $detail);
         $this->assertStringContainsString('SP-OWN-001', $detail);
         $this->assertStringContainsString('Tai nghe kiểm tra', $detail);
-        $this->assertStringContainsString('Hoàn tiền: Chờ duyệt', $detail);
+        $this->assertStringContainsString('Hoàn tiền: Dự kiến', $detail);
         $this->assertStringContainsString('Sàn: Hoàn thành', $detail);
         $this->assertStringContainsString('SL: 2', $detail);
         $this->assertStringContainsString('Giá trị: 500.000đ', $detail);

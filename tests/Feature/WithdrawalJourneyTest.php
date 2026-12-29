@@ -50,13 +50,14 @@ class WithdrawalJourneyTest extends TestCase
         $this->get(route('wallet.index'))->assertOk()->assertSee('70.000đ');
         $this->postJson(route('wallet.preview'), ['amount_vnd' => 50000])->assertUnprocessable();
 
+        Queue::fake([SendTelegramMessageJob::class]);
         $this->importPurchase($admin, $user, $link, 'Completed');
         $wallet = app(WalletService::class);
-        $this->assertTrue($wallet->unlockOrder($order->fresh(), $admin));
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->fresh()->payout_status);
         $this->assertSame(0, $user->fresh()->pending_balance);
         $this->assertSame(70000, $user->fresh()->available_balance);
 
-        Http::assertSent(fn ($request) => $request->url() === 'https://api.telegram.org/botfixture-token/sendMessage');
+        Queue::assertPushed(SendTelegramMessageJob::class, fn (SendTelegramMessageJob $job): bool => (int) $job->chatId === 123456789);
         Queue::fake([SendTelegramMessageJob::class]);
         $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
         $review = $this->postJson(route('wallet.preview'), ['amount_vnd' => 50000])

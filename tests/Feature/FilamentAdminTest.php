@@ -694,6 +694,7 @@ class FilamentAdminTest extends TestCase
             'item_name' => 'Áo thun cotton',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
             'order_amount_vnd' => 100000,
             'net_commission_vnd' => 10000,
             'cashback_rate_percent' => 70,
@@ -710,6 +711,7 @@ class FilamentAdminTest extends TestCase
             'item_name' => 'Chuột không dây',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
             'order_amount_vnd' => 200000,
             'net_commission_vnd' => 20000,
             'cashback_rate_percent' => 70,
@@ -786,7 +788,8 @@ class FilamentAdminTest extends TestCase
 
         $this->assertSame(1, ImportBatch::count());
         $this->assertSame(2, CashbackOrder::count());
-        $this->assertSame(58000, $this->member->fresh()->pending_balance); // 30000 + 28000
+        $this->assertSame(51000, $this->member->fresh()->pending_balance); // 30000 + 21000
+        $this->assertSame(127000, $this->member->fresh()->available_balance); // 120000 + 7000 completed auto-unlocked
         $this->assertNull($component->get('preview'));
         Storage::disk('local')->assertMissing($stagedPath);
     }

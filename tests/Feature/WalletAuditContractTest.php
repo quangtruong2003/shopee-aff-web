@@ -29,6 +29,7 @@ class WalletAuditContractTest extends TestCase
             'item_name' => 'Audit Contract Item',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
             'order_amount_vnd' => 100000,
             'net_commission_vnd' => 0,
             'cashback_rate_percent' => 70,

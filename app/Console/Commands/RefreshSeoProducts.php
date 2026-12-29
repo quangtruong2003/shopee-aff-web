@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Models\ProductSeoSnapshot;
 use App\Services\AddLiveTagClient;
 use App\Services\AdminNotificationService;
+use App\Services\OrderImageResolver;
 use App\Services\SeoProductCandidates;
 use DateTimeImmutable;
 use Illuminate\Console\Command;
@@ -95,7 +96,8 @@ class RefreshSeoProducts extends Command
             $id = (string) ($item['item_id'] ?? '');
             $shop = (string) ($item['shop_id'] ?? '');
             $name = trim((string) ($item['name'] ?? ''));
-            if ($this->storeHistory($client, $id, $shop, $name)) {
+            $imageUrl = is_string($item['image'] ?? null) ? OrderImageResolver::sanitizeUrl($item['image']) : null;
+            if ($this->storeHistory($client, $id, $shop, $name, $imageUrl)) {
                 $count++;
             }
         }
@@ -119,6 +121,7 @@ class RefreshSeoProducts extends Command
         }
 
         $name = trim((string) ($data['product_name'] ?? ''));
+        $imageUrl = is_string($data['product_image'] ?? null) ? OrderImageResolver::sanitizeUrl($data['product_image']) : null;
         $verifiedShop = $data['shop_id'] ?? null;
         if ($verifiedShop === null) {
             // The item-only provider response may omit shop identity. Verify with
@@ -134,15 +137,16 @@ class RefreshSeoProducts extends Command
             }
             $verifiedShop = (string) $match['shop_id'];
             $name = trim((string) ($match['name'] ?? $name));
+            $imageUrl ??= is_string($match['image'] ?? null) ? OrderImageResolver::sanitizeUrl($match['image']) : null;
         }
         if ((string) $verifiedShop !== $shop || mb_strlen($name) < 5) {
             return false;
         }
 
-        return $this->storeHistory($client, $id, $shop, $name);
+        return $this->storeHistory($client, $id, $shop, $name, $imageUrl);
     }
 
-    private function storeHistory(AddLiveTagClient $client, string $id, string $shop, string $name): bool
+    private function storeHistory(AddLiveTagClient $client, string $id, string $shop, string $name, ?string $imageUrl = null): bool
     {
         $result = $client->getPriceCommissionHistory($id, 'price', 90, changesOnly: true);
         if (! $result['ok'] || $result['status'] !== 'success') {
@@ -162,7 +166,14 @@ class RefreshSeoProducts extends Command
         }
         ksort($points);
         $product = ProductSeoSnapshot::query()->firstOrNew(['item_id' => $id]);
-        $product->fill(['shop_id' => $shop, 'slug' => $product->slug ?: trim(Str::limit(Str::slug($name), 100, ''), '-') ?: 'san-pham', 'name' => Str::limit($name, 250, ''), 'price_points' => $points, 'observed_at' => now()]);
+        $product->fill([
+            'shop_id' => $shop,
+            'slug' => $product->slug ?: trim(Str::limit(Str::slug($name), 100, ''), '-') ?: 'san-pham',
+            'name' => Str::limit($name, 250, ''),
+            'image_url' => $imageUrl ?? $product->image_url,
+            'price_points' => $points,
+            'observed_at' => now(),
+        ]);
         if (! $product->isEligibleForSeo()) {
             return false;
         }

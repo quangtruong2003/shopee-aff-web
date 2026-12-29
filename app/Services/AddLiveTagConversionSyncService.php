@@ -32,6 +32,7 @@ class AddLiveTagConversionSyncService
         private readonly ShopeeReportImportService $importService,
         private readonly ?ShopeeOpenApiConversionClient $openApiClient = null,
         private readonly ?ShopeeBrowserConversionClient $lgConversionClient = null,
+        private readonly ?OrderCommissionResolver $commissionResolver = null,
     ) {}
 
     /**
@@ -242,7 +243,11 @@ class AddLiveTagConversionSyncService
             }
 
             $nextCursor = $fetched['cursor'] ?? null;
-            $partial = $fetched['truncated'] || $nextCursor !== null || $hasFilterNarrowing || $rangeNarrowed;
+            $complete = array_key_exists('complete', $fetched)
+                ? (bool) $fetched['complete']
+                : ! $fetched['truncated'];
+            $sessionLost = (bool) ($fetched['session_lost'] ?? false);
+            $partial = $fetched['truncated'] || ! $complete || $sessionLost || $nextCursor !== null || $hasFilterNarrowing || $rangeNarrowed;
             $markReconciled = ! $partial;
             $markInitialBackfill = $allTime && ! $partial;
 
@@ -324,12 +329,17 @@ class AddLiveTagConversionSyncService
             }
 
             $batch = $this->importService->commitParsed($fetched['parsed'], $admin, $markReconciled);
-            $allRowsFailed = (int) $batch->total_rows > 0 && (int) $batch->skipped_rows >= (int) $batch->total_rows;
+            $summaryJson = is_array($batch->summary_json) ? $batch->summary_json : [];
+            $errorRows = isset($summaryJson['error_rows']) && is_numeric($summaryJson['error_rows'])
+                ? (int) $summaryJson['error_rows']
+                : count(is_array($summaryJson['errors'] ?? null) ? $summaryJson['errors'] : []);
+            // Unchanged rows (skipped_rows > 0, error_rows === 0) are healthy idempotent syncs, not failures.
+            $allRowsFailed = (int) $batch->total_rows > 0 && $errorRows >= (int) $batch->total_rows;
             if ($allRowsFailed) {
                 $partial = true;
                 $markReconciled = false;
                 $markInitialBackfill = false;
-            } elseif ($allTime && $resolvedProvider === 'lg_worker') {
+            } elseif ($allTime && $resolvedProvider === 'lg_worker' && ! $sessionLost) {
                 $this->storeLgCursor($nextCursor, $fullHistoryForCursor);
             }
             $durationMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
@@ -412,6 +422,31 @@ class AddLiveTagConversionSyncService
         }
 
         return 'addlivetag';
+    }
+
+    /**
+     * Fetches normalized conversion rows for historical reconciliation using caller-supplied
+     * filters/cursor without reading or modifying the recent-sync LG cursor.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function fetchWindowForReconciliation(array $filters, ?AppSetting $settings = null, ?callable $heartbeat = null): array
+    {
+        $settings ??= AppSetting::current();
+        $provider = $this->resolveProvider($filters, $settings);
+
+        if ($provider === 'lg_worker') {
+            return ($this->lgConversionClient ?? app(ShopeeBrowserConversionClient::class))
+                ->fetchNormalizedConversions($filters, $settings, $heartbeat);
+        }
+
+        if ($provider === 'shopee_open_api') {
+            return ($this->openApiClient ?? app(ShopeeOpenApiConversionClient::class))
+                ->fetchNormalizedConversions($filters, $settings, $heartbeat);
+        }
+
+        return $this->fetchFromAddLiveTag($filters, $settings, $heartbeat);
     }
 
     /**
@@ -593,6 +628,7 @@ class AddLiveTagConversionSyncService
 
         $rows = [];
         $seenBaseKeys = [];
+        $resolver = $this->commissionResolver ?? app(OrderCommissionResolver::class);
 
         foreach ($allItems as $idx => $item) {
             if (! is_array($item)) {
@@ -604,37 +640,12 @@ class AddLiveTagConversionSyncService
             $modelId = trim((string) ($item['model_id'] ?? ''));
             $itemName = trim((string) ($item['item_name'] ?? ''));
 
-            // Per AddLiveTag docs: commission is gross before MCN fee; prefer explicit net_commission if provided.
-            $hasGross = is_numeric($item['commission'] ?? null);
-            $grossComm = $hasGross ? max(0.0, (float) $item['commission']) : 0.0;
-            $mcnFee = is_numeric($item['mcn_fee'] ?? null) ? max(0.0, (float) $item['mcn_fee']) : 0.0;
-            $netCommFloat = is_numeric($item['net_commission'] ?? null)
-                ? max(0.0, (float) $item['net_commission'])
-                : max(0.0, $grossComm - $mcnFee);
-
-            $grossCommVnd = $hasGross
-                ? (int) floor($grossComm)
-                : ($mcnFee > 0 ? (int) floor($netCommFloat) + (int) round($mcnFee) : (int) floor($netCommFloat));
-            $mcnFeeVnd = (int) round($mcnFee);
+            $resolved = $resolver->resolveAddLiveTagItem($item);
 
             $orderAmount = is_numeric($item['order_value'] ?? null)
                 ? (int) round((float) $item['order_value'])
                 : (is_numeric($item['price'] ?? null) ? (int) round((float) $item['price']) : 0);
 
-            // Preserve granular Shopee status; ShopeeReportImportService::classifySingleStatus() ensures
-            // Unpaid & Paid stay PAYOUT_PENDING while only Completed unlocks.
-            $rawStatus = trim((string) ($item['status_code'] ?? $item['status'] ?? 'pending'));
-            $shopeeStatus = $this->formatGranularStatus($rawStatus);
-
-            $itemStatus = filled($item['item_status'] ?? null)
-                ? mb_substr(trim((string) $item['item_status']), 0, 64)
-                : null;
-            $fraudStatus = filled($item['fraud_status'] ?? null)
-                ? mb_substr(trim((string) $item['fraud_status']), 0, 64)
-                : null;
-            $invalidReason = filled($item['invalid_reason'] ?? null)
-                ? mb_substr(trim((string) $item['invalid_reason']), 0, 255)
-                : null;
             $buyerType = filled($item['buyer_type'] ?? null)
                 ? mb_substr(trim((string) $item['buyer_type']), 0, 32)
                 : null;
@@ -687,22 +698,32 @@ class AddLiveTagConversionSyncService
                 'line_number' => $idx + 1,
                 'unique_item_key' => $uniqueKey,
                 'order_id' => $orderId,
+                'shop_id' => $resolved['shop_id'],
                 'item_id' => $itemId,
                 'model_id' => $modelId,
                 'item_name' => $itemName,
+                'item_image_url' => $resolved['item_image_url'],
+                'item_image_source' => $resolved['item_image_source'],
                 'quantity' => $quantity,
                 'buyer_type' => $buyerType,
-                'shopee_status' => $shopeeStatus,
-                'item_status' => $itemStatus,
-                'shopee_item_status' => $itemStatus,
-                'fraud_status' => $fraudStatus,
-                'invalid_reason' => $invalidReason,
+                'shopee_status' => $resolved['shopee_status'],
+                'item_status' => $resolved['shopee_item_status'],
+                'shopee_item_status' => $resolved['shopee_item_status'],
+                'fraud_status' => $resolved['fraud_status'],
+                'invalid_reason' => $resolved['invalid_reason'],
                 'affiliate_id' => $affiliateId,
                 'order_amount_vnd' => max(0, $orderAmount),
-                'gross_commission_vnd' => $grossCommVnd,
-                'mcn_fee_vnd' => $mcnFeeVnd,
-                'net_commission_float' => $netCommFloat,
-                'net_commission_vnd' => (int) floor($netCommFloat),
+                'gross_commission_vnd' => $resolved['gross_commission_vnd'],
+                'shopee_commission_vnd' => $resolved['shopee_commission_vnd'],
+                'xtra_commission_vnd' => $resolved['xtra_commission_vnd'],
+                'mcn_fee_vnd' => $resolved['has_mcn_fee'] ? $resolved['mcn_fee_vnd'] : null,
+                'has_net_commission' => $resolved['has_net_commission'],
+                'net_commission_float' => $resolved['net_commission_float'],
+                'net_commission_vnd' => $resolved['net_commission_vnd'],
+                'commission_certainty' => $resolved['commission_certainty'],
+                'commission_certainty_reason' => $resolved['commission_certainty_reason'],
+                'commission_source' => $resolved['commission_source'],
+                'commission_confirmed_zero' => $resolved['commission_confirmed_zero'],
                 'sub1' => $subs['sub1'],
                 'sub2' => $subs['sub2'],
                 'sub3' => $subs['sub3'],
@@ -737,6 +758,8 @@ class AddLiveTagConversionSyncService
             'fetched_pages' => $fetchedPages,
             'total_available' => $totalAvailable,
             'truncated' => $truncated,
+            'complete' => ! $truncated,
+            'session_lost' => false,
         ];
     }
 
@@ -924,6 +947,8 @@ class AddLiveTagConversionSyncService
             'fetched_pages' => 0,
             'total_available' => 0,
             'truncated' => false,
+            'complete' => false,
+            'session_lost' => false,
         ];
     }
 }

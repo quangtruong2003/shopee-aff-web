@@ -171,22 +171,24 @@ class AdminNavigationBadgeService
             ? Carbon::parse($earliestDueRaw)->timestamp
             : null;
 
-        $cashbackSummary = CashbackOrder::query()
+        $groupKey = CashbackOrder::ownerOrderGroupKeySql();
+        $cashbackGroups = CashbackOrder::query()
+            ->selectRaw($groupKey.' AS owner_key, order_id')
             ->selectRaw(
-                'COUNT(*) AS total_count, '
-                .'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS pending_count, '
-                .'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS ready_count, '
-                .'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS confirmed_count, '
-                .'SUM(CASE WHEN attribution_review = 1 AND user_id IS NULL THEN 1 ELSE 0 END) AS review_count, '
-                .'SUM(CASE WHEN has_clawback = 1 THEN 1 ELSE 0 END) AS clawback_count, '
-                .'SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) AS unattributed_count',
+                'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS pending_items, '
+                .'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS ready_items, '
+                .'SUM(CASE WHEN payout_status = ? THEN 1 ELSE 0 END) AS confirmed_items, '
+                .'SUM(CASE WHEN attribution_review = 1 AND user_id IS NULL THEN 1 ELSE 0 END) AS review_items, '
+                .'SUM(CASE WHEN has_clawback = 1 THEN 1 ELSE 0 END) AS clawback_items, '
+                .'SUM(CASE WHEN user_id IS NULL THEN 1 ELSE 0 END) AS unattributed_items',
                 [
                     CashbackOrder::PAYOUT_PENDING,
                     CashbackOrder::PAYOUT_READY,
                     CashbackOrder::PAYOUT_UNLOCKED,
                 ],
             )
-            ->first();
+            ->groupByRaw($groupKey.', order_id')
+            ->get();
 
         $withdrawalSummary = Withdrawal::query()
             ->selectRaw(
@@ -203,13 +205,13 @@ class AdminNavigationBadgeService
             ->first();
 
         $cashbackTabs = [
-            'all' => (int) ($cashbackSummary?->getAttribute('total_count') ?? 0),
-            'pending' => (int) ($cashbackSummary?->getAttribute('pending_count') ?? 0),
-            'ready' => (int) ($cashbackSummary?->getAttribute('ready_count') ?? 0),
-            'confirmed' => (int) ($cashbackSummary?->getAttribute('confirmed_count') ?? 0),
-            'review' => (int) ($cashbackSummary?->getAttribute('review_count') ?? 0),
-            'clawback' => (int) ($cashbackSummary?->getAttribute('clawback_count') ?? 0),
-            'unattributed' => (int) ($cashbackSummary?->getAttribute('unattributed_count') ?? 0),
+            'all' => $cashbackGroups->count(),
+            'pending' => $cashbackGroups->filter(fn ($group): bool => (int) $group->pending_items > 0)->count(),
+            'ready' => $cashbackGroups->filter(fn ($group): bool => (int) $group->ready_items > 0)->count(),
+            'confirmed' => $cashbackGroups->filter(fn ($group): bool => (int) $group->confirmed_items > 0)->count(),
+            'review' => $cashbackGroups->filter(fn ($group): bool => (int) $group->review_items > 0)->count(),
+            'clawback' => $cashbackGroups->filter(fn ($group): bool => (int) $group->clawback_items > 0)->count(),
+            'unattributed' => $cashbackGroups->filter(fn ($group): bool => (int) $group->unattributed_items > 0)->count(),
         ];
 
         $withdrawalTabs = [

@@ -949,7 +949,38 @@ class ImportShopeeReport extends Page
             'last_error_code' => $telemetry['last_error_code'],
             'last_summary' => $telemetry['last_summary'],
             'recent_runs' => $recentRuns,
+            'historical_reconcile' => $this->buildHistoricalReconcileViewData($settings),
             'settings_url' => ManageSettings::getUrl(['section' => 'shopee']),
+        ];
+    }
+
+    /**
+     * @return array{status: ?string, status_label: string, last_run_at: ?string, last_completed_at: ?string, last_error: ?string, last_error_code: ?string, processed_batches: int, total_checked: int, total_updated: int, total_delta_vnd: int, anomaly_blocked_count: int}
+     */
+    private function buildHistoricalReconcileViewData(AppSetting $settings): array
+    {
+        $state = $settings->historicalReconcileState();
+        $status = $state['status'];
+
+        return [
+            'status' => $status,
+            'status_label' => match ($status) {
+                'completed' => 'Hoàn tất',
+                'in_progress' => 'Đang tiếp tục',
+                'running' => 'Đang chạy',
+                'error' => 'Gặp lỗi',
+                'dry_run' => 'Đã kiểm tra thử',
+                default => 'Chưa chạy',
+            },
+            'last_run_at' => $this->formatVnTimestamp($state['last_run_at']),
+            'last_completed_at' => $this->formatVnTimestamp($state['last_completed_at']),
+            'last_error' => $state['last_error'],
+            'last_error_code' => $state['last_error_code'],
+            'processed_batches' => (int) $state['processed_batches'],
+            'total_checked' => (int) $state['total_checked'],
+            'total_updated' => (int) $state['total_updated'],
+            'total_delta_vnd' => (int) $state['total_delta_vnd'],
+            'anomaly_blocked_count' => (int) $state['anomaly_blocked_count'],
         ];
     }
 

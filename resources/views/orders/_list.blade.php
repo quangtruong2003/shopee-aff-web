@@ -6,13 +6,22 @@
         @foreach($orders as $group)
             @php
                 $products = $items->get($group->order_id, collect());
+                $first = $products->first();
                 $statuses = $products->pluck('payout_status')->unique();
                 $status = $statuses->count() === 1 ? $statuses->first() : 'mixed';
-                $amount = $products->sum('cashback_amount_vnd');
-                $credited = $products->sum('unlocked_amount_vnd');
-                $remaining = $products->sum('remaining');
+                $statusLabel = $status === 'mixed' ? 'Nhiều trạng thái' : ($first?->buyerPayoutLabel() ?? 'Chưa xác định');
+                $amount = (int) $products->sum('cashback_amount_vnd');
+                $credited = (int) $products->sum('unlocked_amount_vnd');
+                $remaining = (int) $products->sum('remaining');
                 $boostTotal = (int) $products->sum(fn ($product) => max(0, (int) ($product->boost_amount_vnd ?? 0)));
                 $totalQty = (int) $products->sum(fn ($product) => max(1, (int) ($product->quantity ?? 1)));
+                $firstQty = max(1, (int) ($first?->quantity ?? 1));
+                $extraCount = max(0, $products->count() - 1);
+                $firstImage = $first?->display_image_url;
+                $firstName = trim((string) ($first?->item_name ?? ''));
+                if ($firstName === '') {
+                    $firstName = $first?->item_id ? 'Sản phẩm #'.$first->item_id : 'Sản phẩm';
+                }
                 $shopeeCodes = $products->map(fn ($product) => $product->shopeeStatusCode())->filter(fn ($code) => $code !== 'unknown')->unique()->values();
                 $shopeeTagLabel = null;
                 $shopeeTagTone = 'neutral';
@@ -26,28 +35,55 @@
                     $shopeeTagCode = 'mixed';
                     $shopeeTagLabel = 'Nhiều trạng thái';
                     $shopeeTagTone = 'neutral';
-                } elseif (filled($products->first()?->shopee_status)) {
-                    $shopeeTagLabel = $products->first()->shopeeStatusLabel();
+                } elseif (filled($first?->shopee_status)) {
+                    $shopeeTagLabel = $first->shopeeStatusLabel();
                 }
                 $date = $group->latest_ordered_at ? \Illuminate\Support\Carbon::parse($group->latest_ordered_at)->timezone('Asia/Ho_Chi_Minh') : null;
-                $money = fn($value) => number_format($value,0,',','.').'đ';
+                $money = fn($value) => number_format((int) $value,0,',','.').'đ';
             @endphp
             <div class="order-table-row" role="row" data-order-id="{{ $group->order_id }}">
-                <div class="order-row-identity" role="cell"><div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div><p>{{ $products->first()?->item_name ?: 'Sản phẩm' }}</p>@if($products->count()>1)<span class="field-hint">+{{ $products->count()-1 }} sản phẩm khác</span>@elseif($totalQty > 1)<span class="field-hint">Số lượng: {{ $totalQty }}</span>@endif</div>
+                <div class="order-row-identity" role="cell">
+                    <div class="order-row-thumb">
+                        @if($firstImage)
+                            <img src="{{ $firstImage }}" alt="{{ $firstName }}" width="56" height="56" loading="lazy" decoding="async" data-image-fallback>
+                        @endif
+                        <span class="order-thumb-placeholder" data-image-placeholder @if($firstImage) hidden @endif aria-hidden="true"><x-ui-icon name="box" /></span>
+                    </div>
+                    <div class="order-identity-text">
+                        <div class="order-code-line"><strong>#{{ $group->order_id }}</strong><button class="btn btn-ghost btn-icon order-copy" type="button" data-copy-text="{{ $group->order_id }}" aria-label="Sao chép mã đơn {{ $group->order_id }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div>
+                        <p class="order-item-name" title="{{ $firstName }}">{{ $firstName }}</p>
+                        <span class="field-hint">
+                            @if($extraCount > 0)+{{ $extraCount }} sản phẩm @endif
+                            @if($extraCount > 0 && $totalQty > 1) · @endif
+                            @if($totalQty > 1 || $firstQty > 1)Số lượng: {{ $totalQty }}@endif
+                        </span>
+                    </div>
+                </div>
                 <div class="order-row-date" role="cell"><span class="sr-only mobile-table-label">Ngày đặt: </span>@if($date)<time datetime="{{ $date->toIso8601String() }}">{{ $date->format('d/m/Y') }}<span>{{ $date->format('H:i') }}</span></time>@else Chưa rõ @endif</div>
                 <div class="order-row-value num-tabular" role="cell"><span class="order-mobile-label">Giá trị đơn</span>{{ $money($products->sum('order_amount_vnd')) }}</div>
                 <div class="order-row-status" role="cell">
                     <span class="sr-only mobile-table-label">Trạng thái: </span>
-                    <span class="order-status" data-status="{{ $status }}">{{ $tabs[$status] ?? 'Nhiều trạng thái' }}</span>
+                    <span class="order-status" data-status="{{ $status }}">{{ $statusLabel }}</span>
                     @if($shopeeTagLabel)
                         <span class="order-shopee-tag" data-shopee-status="{{ $shopeeTagCode }}" data-shopee-tone="{{ $shopeeTagTone }}">Sàn: {{ $shopeeTagLabel }}</span>
                     @endif
                 </div>
                 <div class="order-row-cashback num-tabular" role="cell"><span class="order-mobile-label">Tiền hoàn</span>
-                    @if($status === 'pending' || $status === 'ready')<strong class="order-expected">{{ $money($remaining) }}</strong><small>{{ $status === 'pending' ? 'Dự kiến còn chờ' : 'Còn chờ cộng' }}</small>@if($credited !== 0)<small>Đã cộng: {{ $money($credited) }}</small>@endif
-                    @elseif($status === 'unlocked')<strong class="order-positive">{{ $money($credited) }}</strong><small>Đã cộng ròng</small>
-                    @elseif($status === 'clawback')<strong>{{ $money($credited) }}</strong><small>Đã cộng sau thu hồi</small>
-                    @elseif($status === 'cancelled')<strong class="order-cancelled-amount">{{ $money($amount) }}</strong><small>Không áp dụng hoàn tiền</small>
+                    @if($status === 'mixed')
+                        <strong class="order-expected">{{ $money($amount) }}</strong>
+                        <small>Đã cộng: {{ $money($credited) }} · Còn chờ: {{ $money($remaining) }}</small>
+                    @elseif($status === 'pending')
+                        <strong class="order-expected">{{ $money($remaining) }}</strong><small>Dự kiến còn chờ</small>@if($credited !== 0)<small>Đã cộng: {{ $money($credited) }}</small>@endif
+                    @elseif($status === 'ready')
+                        <strong class="order-expected">{{ $money($remaining) }}</strong><small>Chờ xác nhận hoa hồng</small>@if($credited !== 0)<small>Đã cộng: {{ $money($credited) }}</small>@endif
+                    @elseif($status === 'unlocked')
+                        <strong class="order-positive">{{ $money($credited) }}</strong>
+                        <small>{{ $first?->isConfirmedZero() ? 'Hoàn thành (0đ)' : 'Đã cộng ví' }}</small>
+                        @if($remaining > 0)<small>Còn chờ: {{ $money($remaining) }}</small>@endif
+                    @elseif($status === 'clawback')
+                        <strong>{{ $money($credited) }}</strong><small>Đã cộng sau thu hồi</small>
+                    @elseif($status === 'cancelled')
+                        <strong class="order-cancelled-amount">{{ $money($amount) }}</strong><small>Không áp dụng hoàn tiền</small>
                     @else<strong>{{ $money($amount) }}</strong><small>Hiện tại · cả đơn</small><small>Đã cộng {{ $money($credited) }} · Còn chờ {{ $money($remaining) }}</small>@endif
                     @if($boostTotal > 0 && $status !== 'cancelled')<small class="order-boost-note">+{{ $money($boostTotal) }} thưởng thêm</small>@endif
                 </div>

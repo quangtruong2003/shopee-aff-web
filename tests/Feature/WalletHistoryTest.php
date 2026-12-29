@@ -354,7 +354,7 @@ class WalletHistoryTest extends TestCase
     public function test_paired_transfers_are_one_event_but_export_and_bucket_filter_keep_original_entries(): void
     {
         $user = User::factory()->create(['pending_balance' => 30000, 'available_balance' => 10000]);
-        $order = CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'wallet-pair', 'order_id' => '=ORDER42', 'item_name' => 'Fixture', 'shopee_status' => 'Completed', 'payout_status' => 'ready', 'cashback_amount_vnd' => 30000]);
+        $order = CashbackOrder::create(['user_id' => $user->id, 'unique_item_key' => 'wallet-pair', 'order_id' => '=ORDER42', 'item_name' => 'Fixture', 'shopee_status' => 'Completed', 'payout_status' => 'ready', 'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED, 'cashback_amount_vnd' => 30000]);
         $wallet = app(WalletService::class);
         $this->assertTrue($wallet->unlockOrder($order, notifyTelegram: false));
         $entries = $user->walletTransactions()->orderBy('id')->get();

@@ -20,6 +20,10 @@ class ShopeeOpenApiConversionClient
 
     public const PAGE_LIMIT = 500;
 
+    public function __construct(
+        private readonly ?OrderCommissionResolver $commissionResolver = null,
+    ) {}
+
     public function cooldownRemainingSeconds(): int
     {
         $until = (int) Cache::get(self::COOLDOWN_CACHE_KEY, 0);
@@ -232,6 +236,8 @@ class ShopeeOpenApiConversionClient
             'fetched_pages' => $fetchedPages,
             'total_available' => count($rows),
             'truncated' => $truncated,
+            'complete' => ! $truncated,
+            'session_lost' => false,
         ];
     }
 
@@ -372,17 +378,11 @@ class ShopeeOpenApiConversionClient
         $clickedAt = $this->fromUnixSeconds($node['clickTime'] ?? null, $tz);
         $orderedAt = $this->fromUnixSeconds($node['purchaseTime'] ?? null, $tz);
 
-        $nodeTotal = $this->numericOrNull($node['totalCommission'] ?? null);
-        $nodeCapped = $this->numericOrNull($node['shopeeCommissionCapped'] ?? null);
-        $nodeGross = null;
-        if ($nodeTotal !== null) {
-            $nodeGross = max(0.0, $nodeCapped !== null ? min($nodeTotal, $nodeCapped) : $nodeTotal);
-        } else {
-            $seller = $this->numericOrNull($node['sellerCommission'] ?? null);
-            if ($seller !== null || $nodeCapped !== null) {
-                $nodeGross = max(0.0, ($seller ?? 0.0) + ($nodeCapped ?? 0.0));
-            }
-        }
+        $resolver = $this->commissionResolver ?? app(OrderCommissionResolver::class);
+        $nodeComp = $resolver->resolveOpenApiNodeComponents($node);
+        $nodeGross = $nodeComp['gross'];
+        $nodeShopeeCapped = $nodeComp['shopee'];
+        $nodeSeller = $nodeComp['seller'];
         $nodeNet = $this->numericOrNull($node['netCommission'] ?? null);
         $nodeMcnFee = $this->numericOrNull($node['mcnManagementFee'] ?? null);
         $nodeMcnRate = $this->numericOrNull($node['mcnManagementFeeRate'] ?? null);
@@ -400,6 +400,7 @@ class ShopeeOpenApiConversionClient
         // Collect all order+item entries to pro-rate node-level MCN fee cleanly across items.
         $entries = [];
         $itemsGrossSum = 0.0;
+        $allEntriesHaveGross = true;
 
         foreach ($orders as $order) {
             if (! is_array($order)) {
@@ -408,7 +409,7 @@ class ShopeeOpenApiConversionClient
             $items = is_array($order['items'] ?? null) && $order['items'] !== [] ? $order['items'] : [null];
             foreach ($items as $item) {
                 $itemArr = is_array($item) ? $item : [];
-                $itemGross = $this->resolveItemGross($itemArr);
+                $itemGross = $resolver->resolveOpenApiItemGross($itemArr);
                 $entries[] = [
                     'order' => $order,
                     'item' => $itemArr,
@@ -418,6 +419,8 @@ class ShopeeOpenApiConversionClient
                 ];
                 if ($itemGross !== null) {
                     $itemsGrossSum += $itemGross;
+                } else {
+                    $allEntriesHaveGross = false;
                 }
             }
         }
@@ -440,16 +443,21 @@ class ShopeeOpenApiConversionClient
             $modelId = trim((string) ($item['modelId'] ?? ''));
             $itemName = trim((string) ($item['itemName'] ?? ''));
 
-            $rawStatus = trim((string) ($order['orderStatus'] ?? $conversionStatus ?: 'Pending'));
-            $shopeeStatus = $this->formatGranularStatus($rawStatus);
-            $itemStatus = filled($item['itemStatus'] ?? null) ? mb_substr(trim((string) $item['itemStatus']), 0, 64) : null;
-            $fraudStatus = filled($item['fraudStatus'] ?? null) ? mb_substr(trim((string) $item['fraudStatus']), 0, 64) : null;
-
-            $itemNotes = filled($item['itemNotes'] ?? null) ? trim((string) $item['itemNotes']) : null;
-            $invalidReason = $itemNotes;
-            if ($invalidReason === null && $fraudStatus !== null && in_array(strtolower($fraudStatus), ['fraud', 'invalid', 'rejected'], true)) {
-                $invalidReason = $fraudStatus;
-            }
+            $resolved = $resolver->resolveOpenApiItem(
+                node: $node,
+                order: $order,
+                item: $item,
+                totalEntries: $totalEntries,
+                itemsGrossSum: $itemsGrossSum,
+                allEntriesHaveGross: $allEntriesHaveGross,
+                hasItemNet: $hasItemNet,
+                nodeGross: $nodeGross,
+                nodeShopeeCapped: $nodeShopeeCapped,
+                nodeSeller: $nodeSeller,
+                nodeNet: $nodeNet,
+                nodeMcnFee: $nodeMcnFee,
+                nodeMcnRate: $nodeMcnRate,
+            );
 
             $qty = is_numeric($item['qty'] ?? null) ? max(1, (int) $item['qty']) : 1;
             $itemPrice = $this->numericOrNull($item['itemPrice'] ?? null);
@@ -463,59 +471,35 @@ class ShopeeOpenApiConversionClient
                 $orderAmountVnd = max(0, (int) round($actualAmount ?? 0.0));
             }
 
-            // Compute item gross, MCN fee, and net commission accurately.
-            $grossFloat = $entry['item_gross'];
-            if ($grossFloat === null && $totalEntries === 1 && $nodeGross !== null) {
-                $grossFloat = $nodeGross;
-            }
-            $grossFloat = max(0.0, $grossFloat ?? 0.0);
-
-            $explicitNet = $entry['item_net'];
-            if ($explicitNet === null && ! $hasItemNet && $nodeNet !== null) {
-                if ($totalEntries === 1) {
-                    $explicitNet = max(0.0, $nodeNet);
-                } elseif ($itemsGrossSum > 0 && $grossFloat > 0) {
-                    $explicitNet = max(0.0, $nodeNet * ($grossFloat / $itemsGrossSum));
-                }
-            }
-
-            if ($explicitNet !== null) {
-                $netFloat = max(0.0, $explicitNet);
-                $mcnFeeFloat = max(0.0, $grossFloat - $netFloat);
-            } else {
-                $mcnFeeFloat = 0.0;
-                if ($nodeMcnRate !== null && $nodeMcnRate > 0 && $grossFloat > 0) {
-                    $rateDecimal = $nodeMcnRate > 1 ? $nodeMcnRate / 100 : $nodeMcnRate;
-                    $mcnFeeFloat = $grossFloat * $rateDecimal;
-                } elseif ($nodeMcnFee !== null && $nodeMcnFee > 0) {
-                    if ($itemsGrossSum > 0 && $grossFloat > 0) {
-                        $mcnFeeFloat = $nodeMcnFee * ($grossFloat / $itemsGrossSum);
-                    } elseif ($totalEntries === 1) {
-                        $mcnFeeFloat = $nodeMcnFee;
-                    }
-                }
-                $netFloat = max(0.0, $grossFloat - $mcnFeeFloat);
-            }
-
             $completedAt = $this->fromUnixSeconds($order['completeTime'] ?? null, $tz);
 
             $rows[] = [
                 'order_id' => $orderId,
+                'shop_id' => $resolved['shop_id'],
                 'item_id' => $itemId,
                 'model_id' => $modelId,
                 'item_name' => $itemName,
+                'item_image_url' => $resolved['item_image_url'],
+                'item_image_source' => $resolved['item_image_source'],
                 'quantity' => $qty,
                 'buyer_type' => $buyerType,
-                'shopee_status' => $shopeeStatus,
-                'item_status' => $itemStatus,
-                'shopee_item_status' => $itemStatus,
-                'fraud_status' => $fraudStatus,
-                'invalid_reason' => $invalidReason !== null ? mb_substr($invalidReason, 0, 255) : null,
+                'shopee_status' => $resolved['shopee_status'],
+                'item_status' => $resolved['shopee_item_status'],
+                'shopee_item_status' => $resolved['shopee_item_status'],
+                'fraud_status' => $resolved['fraud_status'],
+                'invalid_reason' => $resolved['invalid_reason'],
                 'order_amount_vnd' => max(0, $orderAmountVnd),
-                'gross_commission_vnd' => (int) floor($grossFloat),
-                'mcn_fee_vnd' => (int) round(max(0.0, $mcnFeeFloat)),
-                'net_commission_float' => $netFloat,
-                'net_commission_vnd' => (int) floor($netFloat),
+                'gross_commission_vnd' => $resolved['gross_commission_vnd'],
+                'shopee_commission_vnd' => $resolved['shopee_commission_vnd'],
+                'xtra_commission_vnd' => $resolved['xtra_commission_vnd'],
+                'mcn_fee_vnd' => $resolved['has_mcn_fee'] ? $resolved['mcn_fee_vnd'] : null,
+                'has_net_commission' => $resolved['has_net_commission'],
+                'net_commission_float' => $resolved['net_commission_float'],
+                'net_commission_vnd' => $resolved['net_commission_vnd'],
+                'commission_certainty' => $resolved['commission_certainty'],
+                'commission_certainty_reason' => $resolved['commission_certainty_reason'],
+                'commission_source' => $resolved['commission_source'],
+                'commission_confirmed_zero' => $resolved['commission_confirmed_zero'],
                 'sub1' => $subs['sub1'],
                 'sub2' => $subs['sub2'],
                 'sub3' => $subs['sub3'],
@@ -527,6 +511,16 @@ class ShopeeOpenApiConversionClient
                 'sync_source' => CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API,
                 'raw_row' => [
                     'conversionId' => $conversionId,
+                    'conversion' => [
+                        'conversionId' => $conversionId,
+                        'conversionStatus' => $conversionStatus,
+                        'totalCommission' => $node['totalCommission'] ?? null,
+                        'sellerCommission' => $node['sellerCommission'] ?? null,
+                        'shopeeCommissionCapped' => $node['shopeeCommissionCapped'] ?? null,
+                        'netCommission' => $node['netCommission'] ?? null,
+                        'mcnManagementFee' => $node['mcnManagementFee'] ?? null,
+                        'mcnManagementFeeRate' => $node['mcnManagementFeeRate'] ?? null,
+                    ],
                     'order' => $order,
                     'item' => $item,
                     'utmContent' => $utm,
@@ -535,25 +529,6 @@ class ShopeeOpenApiConversionClient
         }
 
         return $rows;
-    }
-
-    /**
-     * @param  array<string, mixed>  $item
-     */
-    private function resolveItemGross(array $item): ?float
-    {
-        $total = $this->numericOrNull($item['itemTotalCommission'] ?? null);
-        $capped = $this->numericOrNull($item['itemShopeeCommissionCapped'] ?? null);
-        if ($total !== null) {
-            return max(0.0, $capped !== null ? min($total, $capped) : $total);
-        }
-
-        $seller = $this->numericOrNull($item['itemSellerCommission'] ?? null);
-        if ($seller !== null || $capped !== null) {
-            return max(0.0, ($seller ?? 0.0) + ($capped ?? 0.0));
-        }
-
-        return null;
     }
 
     /**
@@ -655,6 +630,8 @@ class ShopeeOpenApiConversionClient
             'fetched_pages' => 0,
             'total_available' => 0,
             'truncated' => false,
+            'complete' => false,
+            'session_lost' => false,
         ];
     }
 }

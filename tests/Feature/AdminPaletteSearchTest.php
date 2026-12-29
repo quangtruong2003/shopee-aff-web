@@ -152,7 +152,7 @@ class AdminPaletteSearchTest extends TestCase
             ->assertJsonPath('results.0.id', $order->id)
             ->assertJsonPath('results.0.title', 'SHOPEE-8842')
             ->assertJsonPath('results.0.subtitle', 'Nguyen Van A · member@example.test')
-            ->assertJsonPath('results.0.status', 'Chờ chốt kỳ');
+            ->assertJsonPath('results.0.status', 'Chờ xác nhận hoa hồng');
 
         // numeric query → exact internal ID
         $this->actingAsVerifiedAdmin($this->admin)

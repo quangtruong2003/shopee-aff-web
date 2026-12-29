@@ -4,6 +4,7 @@ namespace App\Filament\Resources\CashbackOrders\Pages;
 
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Filament\Resources\Pages\AdminListRecords;
 use App\Models\CashbackOrder;
 use App\Services\AdminNavigationBadgeService;
@@ -37,16 +38,16 @@ class ListCashbackOrders extends AdminListRecords
         return [
             'all' => Tab::make('Tất cả')
                 ->badge($counts['all'] > 0 ? (string) $counts['all'] : null),
-            'ready' => Tab::make('Chờ chốt kỳ')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('payout_status', CashbackOrder::PAYOUT_READY))
+            'ready' => Tab::make('Chờ xác nhận hoa hồng')
+                ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupPayoutFilter($query, CashbackOrder::PAYOUT_READY))
                 ->badge($counts['ready'] > 0 ? (string) $counts['ready'] : null)
                 ->badgeColor('info'),
             'review' => Tab::make('Cần đối soát')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('attribution_review', true)->whereNull('user_id'))
+                ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupReviewFilter($query))
                 ->badge($counts['review'] > 0 ? (string) $counts['review'] : null)
                 ->badgeColor('warning'),
             'clawback' => Tab::make('Có truy thu')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('has_clawback', true))
+                ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupClawbackFilter($query))
                 ->badge($counts['clawback'] > 0 ? (string) $counts['clawback'] : null)
                 ->badgeColor('danger'),
         ];

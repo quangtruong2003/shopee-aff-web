@@ -15,6 +15,16 @@
         <button type="button" class="btn btn-ghost" data-order-refresh><x-ui-icon name="refresh" /> Làm mới</button>
     </div>
     <x-order-summary :summary="$summary" />
+    <div class="order-workspace">
+        <nav data-ajax-tabs class="stone-tabs order-tabs" aria-label="Lọc trạng thái đơn hàng">
+            @foreach($tabs as $key => $label)
+                <a href="{{ $url(['status'=>$key]) }}" data-ajax-link data-ajax-target="orders" data-order-tab="{{ $key }}" data-active="{{ $activeStatus === $key ? 'true' : 'false' }}" @if($activeStatus === $key) aria-current="page" @endif>{{ $label }} <span class="order-tab-count">{{ $counts[$key] ?? 0 }}</span></a>
+            @endforeach
+        </nav>
+        <x-order-filters :filters="$filters" />
+        <div class="order-list-meta"><p>{{ number_format($orders->total(),0,',','.') }} đơn phù hợp</p><div class="inline-actions">@if($filters['q'] || $filters['status'] !== 'all' || $filters['range'] !== 'all' || $filters['sort'] !== 'new')<a data-ajax-link data-ajax-target="orders" href="{{ route('orders.index') }}" class="text-link">Xóa bộ lọc</a>@endif @if($orders->total() > 0)<a href="{{ route('orders.export', array_filter($filters, fn($v) => $v !== null && $v !== '')) }}" class="btn btn-ghost" data-no-progress>Xuất CSV <x-ui-icon name="external" /></a>@endif</div></div>
+        <div data-ajax-stage class="sp-orders-stage"><div data-order-results>@include('orders._list')</div><x-order-loading data-ajax-skeleton hidden /></div>
+    </div>
     @if($awaiting->isNotEmpty())
         <details class="order-awaiting" data-order-awaiting @if(($counts['all'] ?? 0) === 0) open @endif>
             <summary class="order-awaiting-summary">
@@ -37,7 +47,7 @@
                     @foreach($awaiting as $link)
                         @php
                             $safeHref = is_string($link->affiliate_link) && preg_match('#^https?://#i', trim($link->affiliate_link)) === 1 ? trim($link->affiliate_link) : null;
-                            $safeImage = is_string($link->product_image) && preg_match('#^https?://#i', trim($link->product_image)) === 1 ? trim($link->product_image) : null;
+                            $safeImage = \App\Services\OrderImageResolver::sanitizeUrl(is_string($link->product_image) ? $link->product_image : null);
                             $linkTitle = $link->product_name ?: ($link->item_id ? 'Sản phẩm #'.$link->item_id : 'Link mua sắm đã tạo');
                             $linkTime = $link->created_at?->timezone('Asia/Ho_Chi_Minh');
                             $linkSourceLabel = $link->source === \App\Models\ConvertedLink::SOURCE_TELEGRAM ? 'Telegram' : 'Web';
@@ -45,7 +55,7 @@
                         <li class="order-awaiting-item">
                             <div class="order-awaiting-thumb">
                                 @if($safeImage)
-                                    <img src="{{ $safeImage }}" alt="" width="40" height="40" loading="lazy" decoding="async" data-image-fallback>
+                                    <img src="{{ $safeImage }}" alt="{{ $linkTitle }}" width="40" height="40" loading="lazy" decoding="async" data-image-fallback>
                                 @endif
                                 <span data-image-placeholder @if($safeImage) hidden @endif><x-ui-icon name="link" /></span>
                             </div>
@@ -66,15 +76,4 @@
             </div>
         </details>
     @endif
-    <div class="order-workspace">
-        <nav data-ajax-tabs class="stone-tabs order-tabs" aria-label="Lọc trạng thái đơn hàng">
-            @foreach($tabs as $key => $label)
-                <a href="{{ $url(['status'=>$key]) }}" data-ajax-link data-ajax-target="orders" data-order-tab="{{ $key }}" data-active="{{ $activeStatus === $key ? 'true' : 'false' }}" @if($activeStatus === $key) aria-current="page" @endif>{{ $label }} <span class="order-tab-count">{{ $counts[$key] ?? 0 }}</span></a>
-            @endforeach
-        </nav>
-        <x-order-filters :filters="$filters" />
-        <div class="order-list-meta"><p>{{ number_format($orders->total(),0,',','.') }} đơn phù hợp</p><div class="inline-actions">@if($filters['q'] || $filters['status'] !== 'all' || $filters['range'] !== 'all' || $filters['sort'] !== 'new')<a data-ajax-link data-ajax-target="orders" href="{{ route('orders.index') }}" class="text-link">Xóa bộ lọc</a>@endif @if($orders->total() > 0)<a href="{{ route('orders.export', array_filter($filters, fn($v) => $v !== null && $v !== '')) }}" class="btn btn-ghost" data-no-progress>Xuất CSV <x-ui-icon name="external" /></a>@endif</div></div>
-        <p class="order-filter-note">Bộ lọc chọn đơn có sản phẩm phù hợp; số tiền và chi tiết tính trên toàn bộ đơn. Một đơn có thể thuộc nhiều trạng thái.</p>
-        <div data-ajax-stage class="sp-orders-stage"><div data-order-results>@include('orders._list')</div><x-order-loading data-ajax-skeleton hidden /></div>
-    </div>
 </div>

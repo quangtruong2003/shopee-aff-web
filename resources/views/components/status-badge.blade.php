@@ -50,8 +50,8 @@
             'revoked' => ['Đã thu hồi', 'danger'],
         ],
         default => [
-            'pending' => ['Chờ đối soát', 'warning'],
-            'ready' => ['Chờ chốt kỳ', 'neutral'],
+            'pending' => ['Dự kiến', 'warning'],
+            'ready' => ['Chờ xác nhận hoa hồng', 'neutral'],
             'unlocked' => ['Đã cộng vào ví', 'success'],
             'cancelled' => ['Đơn đã hủy', 'neutral'],
             'clawback' => ['Thu hồi hoa hồng', 'danger'],

@@ -462,7 +462,9 @@ class WalletService
      */
     public function unlockOrders(iterable $orders, ?User $admin = null, bool $notifyTelegram = true): array
     {
-        $orderList = collect($orders)->values();
+        $orderList = collect($orders)
+            ->sortBy(static fn (CashbackOrder $order): int => (int) $order->getKey())
+            ->values();
         $orderIds = $orderList->map(static fn (CashbackOrder $order): int => (int) $order->getKey())->all();
         $unlockedCount = 0;
         $skippedCount = 0;
@@ -470,13 +472,25 @@ class WalletService
         $notifications = [];
 
         DB::transaction(function () use ($orderList, $orderIds, $admin, $notifyTelegram, &$unlockedCount, &$skippedCount, &$totalUnlockedVnd, &$notifications): void {
+            if ($orderIds !== []) {
+                // Lock orders and then distinct users in deterministic ascending ID order for MariaDB deadlock safety.
+                $lockedOrders = CashbackOrder::query()
+                    ->whereIn('id', $orderIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+                $userIds = $lockedOrders->pluck('user_id')->filter()->unique()->sort()->values()->all();
+                if ($userIds !== []) {
+                    User::query()->whereIn('id', $userIds)->orderBy('id')->lockForUpdate()->get();
+                }
+            }
+
             foreach ($orderList as $order) {
-                $beforeUnlocked = (int) $order->unlocked_amount_vnd;
-                $target = (int) $order->cashback_amount_vnd;
                 $telegramNotification = null;
-                if ($this->unlockOrderRecord($order, $admin, true, null, false, $telegramNotification)) {
+                $unlockedDelta = 0;
+                if ($this->unlockOrderRecord($order, $admin, true, null, false, $telegramNotification, $unlockedDelta)) {
                     $unlockedCount++;
-                    $totalUnlockedVnd += max(0, $target - $beforeUnlocked);
+                    $totalUnlockedVnd += $unlockedDelta;
                     if ($notifyTelegram && $telegramNotification !== null) {
                         $notifications[] = $telegramNotification;
                     }
@@ -526,21 +540,20 @@ class WalletService
         ?string $unlockSource,
         bool $recordAudit,
         ?array &$telegramNotification,
+        int &$unlockedDelta = 0,
     ): bool {
         /** @var CashbackOrder|null $lockedOrder */
         $lockedOrder = CashbackOrder::query()->whereKey($order->id)->lockForUpdate()->first();
-        if ($lockedOrder === null || $lockedOrder->user_id === null) {
+        if ($lockedOrder === null) {
             return false;
         }
 
-        if ($lockedOrder->payout_status !== CashbackOrder::PAYOUT_READY) {
+        $evaluation = app(OrderUnlockEligibilityService::class)->evaluate($lockedOrder);
+        if (! $evaluation['eligible']) {
             return false;
         }
 
-        $remaining = (int) $lockedOrder->cashback_amount_vnd - (int) $lockedOrder->unlocked_amount_vnd;
-        if ($remaining <= 0) {
-            return false;
-        }
+        $remaining = $evaluation['remaining_vnd'];
 
         /** @var User|null $lockedUser */
         $lockedUser = User::query()->whereKey($lockedOrder->user_id)->lockForUpdate()->first();
@@ -578,6 +591,8 @@ class WalletService
         $lockedOrder->unlocked_amount_vnd = (int) $lockedOrder->cashback_amount_vnd;
         $lockedOrder->unlocked_at = now();
         $lockedOrder->save();
+
+        $unlockedDelta = $remaining;
 
         $resolvedSource = $unlockSource
             ?? ($admin !== null ? CashbackOrderEvent::SOURCE_ADMIN_UNLOCK : CashbackOrderEvent::SOURCE_AUTO_UNLOCK);

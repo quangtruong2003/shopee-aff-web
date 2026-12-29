@@ -341,6 +341,7 @@ class AdminDynamicSettingsTest extends TestCase
             'item_id' => '12345',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
             'cashback_amount_vnd' => 30000,
             'unlocked_amount_vnd' => 0,
         ]);

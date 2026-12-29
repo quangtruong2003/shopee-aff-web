@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CashbackOrders\Schemas;
 
+use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
@@ -9,6 +10,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\CashbackOrder;
 use App\Models\CashbackOrderEvent;
 use App\Models\ReferralCommission;
+use App\Services\OrderImageResolver;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
@@ -23,6 +25,16 @@ class CashbackOrderInfolist
     {
         return $schema
             ->components([
+                Section::make('Sản phẩm trong đơn')
+                    ->description(fn (CashbackOrder $record): string => 'Một đơn có thể gồm nhiều sản phẩm/phân loại; mỗi dòng giữ dữ liệu hoa hồng và ảnh riêng.')
+                    ->schema([
+                        ViewEntry::make('group_items')
+                            ->hiddenLabel()
+                            ->view('filament.partials.cashback-order-items')
+                            ->viewData(fn (CashbackOrder $record): array => ['items' => self::loadGroupItems($record)])
+                            ->columnSpanFull(),
+                    ]),
+
                 Section::make('Thông tin đơn hàng Shopee')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
@@ -119,8 +131,45 @@ class CashbackOrderInfolist
                             ->label('Phí quản lý MCN')
                             ->formatStateUsing(fn (?int $state): string => number_format((int) ($state ?? 0), 0, ',', '.').'đ'),
 
+                        TextEntry::make('shopee_commission_vnd')
+                            ->label('Hoa hồng Shopee (sau trần)')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? number_format($state, 0, ',', '.').'đ' : '—')
+                            ->placeholder('—'),
+
+                        TextEntry::make('xtra_commission_vnd')
+                            ->label('Hoa hồng Xtra (người bán)')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? number_format($state, 0, ',', '.').'đ' : '—')
+                            ->placeholder('—'),
+
+                        TextEntry::make('commission_certainty')
+                            ->label('Mức xác nhận hoa hồng')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->commissionCertaintyLabel())
+                            ->color(fn (?string $state): string => match ($state) {
+                                CashbackOrder::CERTAINTY_CONFIRMED => 'success',
+                                CashbackOrder::CERTAINTY_ESTIMATED => 'warning',
+                                CashbackOrder::CERTAINTY_CONFLICTING => 'danger',
+                                default => 'gray',
+                            }),
+
+                        TextEntry::make('commission_certainty_reason')
+                            ->label('Lý do chưa đủ căn cứ')
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->commissionCertaintyReasonLabel() ?? '—')
+                            ->placeholder('—')
+                            ->columnSpanFull(),
+
+                        TextEntry::make('commission_confirmed_at')
+                            ->label('Xác nhận hoa hồng lúc')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('Chưa xác nhận'),
+
+                        TextEntry::make('last_reconciled_checked_at')
+                            ->label('Đối soát kiểm tra gần nhất')
+                            ->dateTime('d/m/Y H:i:s', 'Asia/Ho_Chi_Minh')
+                            ->placeholder('Chưa kiểm tra'),
+
                         TextEntry::make('net_commission_vnd')
-                            ->label('Hoa hồng ròng Shopee')
+                            ->label('Hoa hồng ròng')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
                             ->weight('bold'),
 
@@ -253,6 +302,38 @@ class CashbackOrderInfolist
                         TextEntry::make('sub5')->label('sub5')->placeholder('—'),
                     ]),
             ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function loadGroupItems(CashbackOrder $record): array
+    {
+        $items = CashbackOrderResource::groupItems($record);
+        $images = app(OrderImageResolver::class)->resolveForOrders($items);
+
+        return $items->map(function (CashbackOrder $item) use ($images): array {
+            return [
+                'item_image_url' => $images[(int) $item->getKey()] ?? null,
+                'item_id' => $item->item_id,
+                'item_name' => $item->item_name,
+                'quantity' => $item->quantity,
+                'payout_label' => $item->buyerPayoutLabel(),
+                'shopee_status_label' => filled($item->shopee_status) ? $item->shopeeStatusLabel() : null,
+                'item_status_label' => $item->itemStatusLabel(),
+                'gross_commission_vnd' => $item->gross_commission_vnd,
+                'shopee_commission_vnd' => $item->shopee_commission_vnd,
+                'xtra_commission_vnd' => $item->xtra_commission_vnd,
+                'mcn_fee_vnd' => $item->mcn_fee_vnd,
+                'net_commission_vnd' => $item->net_commission_vnd,
+                'cashback_amount_vnd' => $item->cashback_amount_vnd,
+                'unlocked_amount_vnd' => $item->unlocked_amount_vnd,
+                'certainty_label' => $item->commissionCertaintyLabel(),
+                'certainty_reason' => $item->commissionCertaintyReasonLabel(),
+                'last_reconciled_checked_at' => $item->last_reconciled_checked_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y'),
+                'invalid_reason' => $item->invalid_reason,
+            ];
+        })->values()->all();
     }
 
     private static function formatBuyerType(?string $buyerType): string

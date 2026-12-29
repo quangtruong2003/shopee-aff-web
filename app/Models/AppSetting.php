@@ -93,6 +93,8 @@ class AppSetting extends Model
 
     public const VIP_BANK_ACCOUNT_ENCRYPTED_KEY = 'vip_receiving_bank_account_encrypted';
 
+    public const HISTORICAL_RECONCILE_STATE_KEY = '_historical_reconcile_state';
+
     /**
      * @var list<string>
      */
@@ -595,7 +597,7 @@ class AppSetting extends Model
             'shopee_shortlink_enabled' => false,
             'shopee_shortlink_aff_id' => null,
             'default_cashback_rate' => 70,
-            'auto_unlock_completed' => false,
+            'auto_unlock_completed' => true,
             'first_withdrawal_min_vnd' => 50000,
             'subsequent_withdrawal_min_vnd' => 10000,
             'withdrawal_fee_vnd' => 0,
@@ -1748,6 +1750,131 @@ class AppSetting extends Model
             'last_conversion_sync_at' => $this->addlivetag_last_conversion_sync_at?->toIso8601String(),
             'initial_backfill_at' => is_string($extra['_order_sync_initial_backfill_at'] ?? null) ? $extra['_order_sync_initial_backfill_at'] : null,
         ];
+    }
+
+    public function isHistoricalReconcileEnabled(): bool
+    {
+        return (bool) $this->extra(
+            'historical_reconcile_enabled',
+            (bool) config('shopee.historical_reconcile.enabled', true),
+        );
+    }
+
+    public function effectiveHistoricalReconcileMaxDays(): int
+    {
+        return $this->extraInt(
+            'historical_reconcile_max_days',
+            (int) config('shopee.historical_reconcile.max_days', 365),
+            30,
+            730,
+        );
+    }
+
+    public function effectiveHistoricalReconcileBatchSize(): int
+    {
+        return $this->extraInt(
+            'historical_reconcile_batch_size',
+            (int) config('shopee.historical_reconcile.batch_size', 100),
+            10,
+            500,
+        );
+    }
+
+    public function effectiveHistoricalReconcileAnomalyMaxRowDeltaVnd(): int
+    {
+        return $this->extraInt(
+            'historical_reconcile_anomaly_max_row_delta_vnd',
+            (int) config('shopee.historical_reconcile.anomaly_max_row_delta_vnd', 5_000_000),
+            100_000,
+            100_000_000,
+        );
+    }
+
+    public function effectiveHistoricalReconcileAnomalyMaxBatchDeltaVnd(): int
+    {
+        return $this->extraInt(
+            'historical_reconcile_anomaly_max_batch_delta_vnd',
+            (int) config('shopee.historical_reconcile.anomaly_max_batch_delta_vnd', 50_000_000),
+            500_000,
+            1_000_000_000,
+        );
+    }
+
+    /**
+     * Separate historical-reconciliation state stored outside SECTION_FIELD_MAP and distinct from
+     * the recent-sync LG conversion cursor.
+     *
+     * @return array{
+     *   status: ?string,
+     *   cursor: ?array<string, mixed>,
+     *   window_from: ?string,
+     *   window_to: ?string,
+     *   last_run_at: ?string,
+     *   last_completed_at: ?string,
+     *   last_error: ?string,
+     *   last_error_code: ?string,
+     *   processed_batches: int,
+     *   total_checked: int,
+     *   total_updated: int,
+     *   total_delta_vnd: int,
+     *   dry_run_summary: ?array<string, mixed>,
+     *   anomaly_blocked_count: int,
+     *   image_backfill_after_id: int
+     * }
+     */
+    public function historicalReconcileState(): array
+    {
+        $raw = $this->extra(self::HISTORICAL_RECONCILE_STATE_KEY);
+        $state = is_array($raw) ? $raw : [];
+
+        return [
+            'status' => is_string($state['status'] ?? null) ? $state['status'] : null,
+            'cursor' => is_array($state['cursor'] ?? null) ? $state['cursor'] : null,
+            'window_from' => is_string($state['window_from'] ?? null) ? $state['window_from'] : null,
+            'window_to' => is_string($state['window_to'] ?? null) ? $state['window_to'] : null,
+            'last_run_at' => is_string($state['last_run_at'] ?? null) ? $state['last_run_at'] : null,
+            'last_completed_at' => is_string($state['last_completed_at'] ?? null) ? $state['last_completed_at'] : null,
+            'last_error' => is_string($state['last_error'] ?? null) ? $state['last_error'] : null,
+            'last_error_code' => is_string($state['last_error_code'] ?? null) ? $state['last_error_code'] : null,
+            'processed_batches' => max(0, (int) ($state['processed_batches'] ?? 0)),
+            'total_checked' => max(0, (int) ($state['total_checked'] ?? 0)),
+            'total_updated' => max(0, (int) ($state['total_updated'] ?? 0)),
+            'total_delta_vnd' => (int) ($state['total_delta_vnd'] ?? 0),
+            'dry_run_summary' => is_array($state['dry_run_summary'] ?? null) ? $state['dry_run_summary'] : null,
+            'anomaly_blocked_count' => max(0, (int) ($state['anomaly_blocked_count'] ?? 0)),
+            'image_backfill_after_id' => max(0, (int) ($state['image_backfill_after_id'] ?? 0)),
+        ];
+    }
+
+    /**
+     * Atomically merges updates into `_historical_reconcile_state` without touching sync cursors or settings.
+     *
+     * @param  array<string, mixed>  $patch
+     */
+    public function updateHistoricalReconcileState(array $patch): self
+    {
+        return DB::transaction(function () use ($patch): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            $current = $this->historicalReconcileState();
+            $merged = array_merge($current, $patch);
+
+            if (isset($merged['last_error']) && is_string($merged['last_error'])) {
+                $merged['last_error'] = trim($merged['last_error']) !== ''
+                    ? mb_substr(trim($merged['last_error']), 0, 500)
+                    : null;
+            }
+            if (isset($merged['last_error_code']) && is_string($merged['last_error_code'])) {
+                $merged['last_error_code'] = trim($merged['last_error_code']) !== ''
+                    ? mb_substr(trim($merged['last_error_code']), 0, 64)
+                    : null;
+            }
+
+            $extra[self::HISTORICAL_RECONCILE_STATE_KEY] = $merged;
+            $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
     }
 
     // -------------------------------------------------------------------------
