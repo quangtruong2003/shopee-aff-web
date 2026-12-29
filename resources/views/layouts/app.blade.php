@@ -46,7 +46,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @includeIf('partials.internal-analytics-token')
-    <meta name="theme-color" content="#fafaf9">
+    <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#181716" media="(prefers-color-scheme: dark)">
     @if($customFaviconUrl !== \App\Models\AppSetting::DEFAULT_FAVICON_URL)
         <link rel="icon" href="{{ $customFaviconUrl }}">
     @else
@@ -69,10 +70,10 @@
     <div id="nav-progress-bar" aria-hidden="true"></div>
     <div id="toast-root" popover="manual" data-flash-toasts='@json($flashToasts)' class="toast-root"></div>
     @if($announcementText !== null && ! $isAuthPage)
-        <div role="region" aria-label="Thông báo hệ thống" class="border-b border-[var(--border)] bg-[var(--primary)] px-4 py-2 text-center text-sm font-medium text-white">
-            <div class="app-container flex items-center justify-center gap-2">
+        <div role="region" aria-label="Thông báo hệ thống" class="site-announcement">
+            <div class="app-container site-announcement-inner">
                 @if($announcementUrl !== null)
-                    <a href="{{ $announcementUrl }}" class="underline-offset-2 hover:underline">{{ $announcementText }}</a>
+                    <a href="{{ $announcementUrl }}">{{ $announcementText }}</a>
                 @else
                     <span>{{ $announcementText }}</span>
                 @endif
