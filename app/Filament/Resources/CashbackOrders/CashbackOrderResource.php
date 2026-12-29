@@ -10,6 +10,7 @@ use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
+use App\Services\OrderUnlockEligibilityService;
 use App\Services\ShopeeReportImportService;
 use App\Services\WalletService;
 use BackedEnum;
@@ -23,6 +24,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -81,11 +83,79 @@ class CashbackOrderResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with([
+        $query = parent::getEloquentQuery()->with([
             'user:id,name',
             'convertedLink:id,sub_id,affiliate_link',
             'importBatch:id,filename',
         ]);
+
+        $groupKey = CashbackOrder::ownerOrderGroupKeySql();
+        $representativeIds = CashbackOrder::query()
+            ->selectRaw('MAX(id)')
+            ->groupByRaw($groupKey.', order_id');
+
+        $query->select('cashback_orders.*')->whereIn('cashback_orders.id', $representativeIds);
+
+        foreach (self::groupAggregateExpressions() as $alias => $expression) {
+            $query->selectSub(function ($sub) use ($expression): void {
+                $sub->from('cashback_orders as sibling')
+                    ->selectRaw($expression)
+                    ->whereColumn('sibling.order_id', 'cashback_orders.order_id')
+                    ->where(function ($owner): void {
+                        $owner->where(function ($attributed): void {
+                            $attributed->whereNotNull('sibling.user_id')
+                                ->whereColumn('sibling.user_id', 'cashback_orders.user_id');
+                        })->orWhere(function ($unattributed): void {
+                            $unattributed->whereNull('sibling.user_id')
+                                ->whereColumn('sibling.id', 'cashback_orders.id');
+                        });
+                    });
+            }, $alias);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function groupAggregateExpressions(): array
+    {
+        return [
+            'group_item_count' => 'COUNT(*)',
+            'group_image_url' => 'MAX(item_image_url)',
+            'group_cashback_total' => 'COALESCE(SUM(cashback_amount_vnd), 0)',
+            'group_unlocked_total' => 'COALESCE(SUM(unlocked_amount_vnd), 0)',
+            'group_remaining_total' => "COALESCE(SUM(CASE WHEN payout_status IN ('pending','ready','unlocked') AND cashback_amount_vnd > unlocked_amount_vnd THEN cashback_amount_vnd - unlocked_amount_vnd ELSE 0 END), 0)",
+            'group_gross_total' => 'SUM(gross_commission_vnd)',
+            'group_shopee_total' => 'SUM(shopee_commission_vnd)',
+            'group_xtra_total' => 'SUM(xtra_commission_vnd)',
+            'group_mcn_total' => 'COALESCE(SUM(mcn_fee_vnd), 0)',
+            'group_net_total' => 'COALESCE(SUM(net_commission_vnd), 0)',
+            'group_boost_total' => 'COALESCE(SUM(boost_amount_vnd), 0)',
+            'group_payout_min' => 'MIN(payout_status)',
+            'group_payout_max' => 'MAX(payout_status)',
+            'group_shopee_min' => 'MIN(shopee_status)',
+            'group_shopee_max' => 'MAX(shopee_status)',
+            'group_review_count' => 'SUM(CASE WHEN attribution_review = 1 AND user_id IS NULL THEN 1 ELSE 0 END)',
+            'group_clawback_count' => 'SUM(CASE WHEN has_clawback = 1 THEN 1 ELSE 0 END)',
+        ];
+    }
+
+    /**
+     * @return Collection<int, CashbackOrder>
+     */
+    public static function groupItems(CashbackOrder $record): Collection
+    {
+        return CashbackOrder::query()
+            ->where('order_id', $record->order_id)
+            ->when(
+                $record->user_id !== null,
+                fn (Builder $query): Builder => $query->where('user_id', $record->user_id),
+                fn (Builder $query): Builder => $query->whereNull('user_id')->whereKey($record->getKey()),
+            )
+            ->orderBy('id')
+            ->get();
     }
 
     public static function infolist(Schema $schema): Schema
@@ -101,17 +171,18 @@ class CashbackOrderResource extends Resource
     public static function makeUnlockOrderAction(): Action
     {
         return Action::make('unlockOrder')
-            ->label('Chốt kỳ & Mở khóa tiền')
+            ->label('Mở khóa phần đủ điều kiện')
             ->icon(Heroicon::OutlinedLockOpen)
             ->color('success')
-            ->visible(fn (CashbackOrder $record): bool => $record->payout_status === CashbackOrder::PAYOUT_READY && $record->user_id !== null)
+            ->visible(fn (CashbackOrder $record): bool => self::eligibleUnlockItems($record)->isNotEmpty())
             ->requiresConfirmation()
-            ->modalHeading('Chốt kỳ & Mở khóa tiền hoàn')
+            ->modalHeading('Mở khóa tiền hoàn đủ điều kiện')
             ->modalDescription(function (CashbackOrder $record): string {
-                $remaining = max(0, (int) $record->cashback_amount_vnd - (int) $record->unlocked_amount_vnd);
+                $items = self::eligibleUnlockItems($record);
+                $remaining = (int) $items->sum(fn (CashbackOrder $item): int => (int) app(OrderUnlockEligibilityService::class)->evaluate($item)['remaining_vnd']);
                 $amtFmt = number_format($remaining, 0, ',', '.').'đ';
                 $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}";
-                $description = "Chuyển {$amtFmt} của đơn #{$record->order_id} từ ví Chờ duyệt sang ví Khả dụng cho {$member}?";
+                $description = "Chuyển {$amtFmt} từ {$items->count()} sản phẩm đủ điều kiện của đơn #{$record->order_id} sang ví Khả dụng cho {$member}?";
 
                 return $description.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
             })
@@ -124,18 +195,28 @@ class CashbackOrderResource extends Resource
                 AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                 try {
-                    $unlocked = app(WalletService::class)->unlockOrder($record, $admin);
+                    $items = self::eligibleUnlockItems($record);
+                    $eligibility = app(OrderUnlockEligibilityService::class);
+                    $expectedAmount = (int) $items->sum(fn (CashbackOrder $item): int => (int) $eligibility->evaluate($item)['remaining_vnd']);
+                    $unlockedCount = 0;
+                    $walletService = app(WalletService::class);
+                    foreach ($items as $item) {
+                        if ($walletService->unlockOrder($item, $admin)) {
+                            $unlockedCount++;
+                        }
+                    }
+                    $amtFmt = number_format($expectedAmount, 0, ',', '.').'đ';
 
-                    if ($unlocked) {
+                    if ($unlockedCount > 0) {
                         Notification::make()
-                            ->title('Đã mở khóa tiền hoàn thành công')
-                            ->body("Đơn #{$record->order_id} đã được chuyển sang ví Khả dụng.")
+                            ->title("Đã mở khóa {$unlockedCount} sản phẩm ({$amtFmt})")
+                            ->body("Đơn #{$record->order_id} đã được chuyển phần đủ điều kiện sang ví Khả dụng.")
                             ->success()
                             ->send();
                     } else {
                         Notification::make()
-                            ->title('Đơn không đủ điều kiện mở khóa')
-                            ->body("Đơn #{$record->order_id} đã được xử lý trước đó hoặc không ở trạng thái Chờ chốt kỳ.")
+                            ->title('Không có sản phẩm nào đủ điều kiện mở khóa')
+                            ->body("Đơn #{$record->order_id} chưa có hoa hồng được xác nhận hoặc đã được xử lý trước đó.")
                             ->warning()
                             ->send();
                     }
@@ -157,6 +238,18 @@ class CashbackOrderResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    /**
+     * @return Collection<int, CashbackOrder>
+     */
+    public static function eligibleUnlockItems(CashbackOrder $record): Collection
+    {
+        $eligibility = app(OrderUnlockEligibilityService::class);
+
+        return self::groupItems($record)
+            ->filter(fn (CashbackOrder $item): bool => $eligibility->evaluate($item)['eligible'])
+            ->values();
     }
 
     public static function makeReviewAttributionAction(): Action

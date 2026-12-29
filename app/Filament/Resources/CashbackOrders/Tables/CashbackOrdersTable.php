@@ -9,6 +9,7 @@ use App\Filament\Support\AdminTable;
 use App\Models\CashbackOrder;
 use App\Models\CashbackOrderEvent;
 use App\Models\User;
+use App\Services\OrderImageResolver;
 use App\Services\WalletService;
 use DomainException;
 use Filament\Actions\Action;
@@ -16,6 +17,7 @@ use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -32,18 +34,22 @@ class CashbackOrdersTable
         $table = $table
             ->defaultSort('id', 'desc')
             ->searchPlaceholder('Tìm mã đơn, mã SP, tên sản phẩm, thành viên...')
+            ->searchUsing(fn (Builder $query, string $search): Builder => self::applyGroupSearch($query, $search))
             ->columns([
+                ImageColumn::make('group_image_url')
+                    ->label('Ảnh')
+                    ->square()
+                    ->imageSize(44)
+                    ->state(fn (CashbackOrder $record): ?string => OrderImageResolver::sanitizeUrl(
+                        is_string($record->getAttribute('group_image_url')) ? $record->getAttribute('group_image_url') : (is_string($record->item_image_url) ? $record->item_image_url : null)
+                    )),
+
                 TextColumn::make('order_id')
                     ->label('Mã đơn')
                     ->searchable()
                     ->copyable()
-                    ->weight('medium'),
-
-                TextColumn::make('item_id')
-                    ->label('Mã SP')
-                    ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->weight('medium')
+                    ->description(fn (CashbackOrder $record): ?string => self::groupCountDescription($record)),
 
                 TextColumn::make('item_name')
                     ->label('Sản phẩm')
@@ -54,17 +60,21 @@ class CashbackOrdersTable
 
                 TextColumn::make('user.name')
                     ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : ($record->sub1 ?: 'Khách vãng lai'))
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
                     ->placeholder('Khách vãng lai')
                     ->searchable(),
 
                 TextColumn::make('shopee_status')
                     ->label('Trạng thái Shopee')
                     ->badge()
-                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—')
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
+                        ? 'Nhiều trạng thái'
+                        : (filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—'))
                     ->placeholder('—')
-                    ->color(fn (?string $state, CashbackOrder $record): string => self::filamentColorForTone($record->shopeeStatusTone()))
-                    ->description(fn (CashbackOrder $record): ?string => self::distinctItemStatusNote($record)),
+                    ->color(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
+                        ? 'gray'
+                        : self::filamentColorForTone($record->shopeeStatusTone()))
+                    ->description(fn (CashbackOrder $record): ?string => self::groupMixedShopee($record) ? null : self::distinctItemStatusNote($record)),
 
                 TextColumn::make('shopee_item_status')
                     ->label('Trạng thái SP')
@@ -77,14 +87,30 @@ class CashbackOrdersTable
                 TextColumn::make('payout_status')
                     ->label('Trạng thái hoàn')
                     ->badge()
-                    ->formatStateUsing(fn (string $state, CashbackOrder $record): string => $record->payoutStatusLabel())
-                    ->color(fn (string $state): string => match ($state) {
-                        CashbackOrder::PAYOUT_PENDING => 'warning',
-                        CashbackOrder::PAYOUT_READY => 'info',
-                        CashbackOrder::PAYOUT_UNLOCKED => 'success',
-                        CashbackOrder::PAYOUT_CLAWBACK => 'danger',
+                    ->formatStateUsing(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
+                        ? 'Nhiều trạng thái'
+                        : $record->buyerPayoutLabel())
+                    ->color(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
+                        ? 'gray'
+                        : match ($record->payout_status) {
+                            CashbackOrder::PAYOUT_PENDING => 'warning',
+                            CashbackOrder::PAYOUT_READY => 'info',
+                            CashbackOrder::PAYOUT_UNLOCKED => 'success',
+                            CashbackOrder::PAYOUT_CLAWBACK => 'danger',
+                            default => 'gray',
+                        }),
+
+                TextColumn::make('commission_certainty')
+                    ->label('Xác nhận hoa hồng')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->commissionCertaintyLabel())
+                    ->color(fn (?string $state): string => match ($state) {
+                        CashbackOrder::CERTAINTY_CONFIRMED => 'success',
+                        CashbackOrder::CERTAINTY_ESTIMATED => 'warning',
+                        CashbackOrder::CERTAINTY_CONFLICTING => 'danger',
                         default => 'gray',
-                    }),
+                    })
+                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record)),
 
                 TextColumn::make('sync_source')
                     ->label('Nguồn đồng bộ')
@@ -101,28 +127,40 @@ class CashbackOrdersTable
                 TextColumn::make('attribution_review')
                     ->label('Cần đối soát')
                     ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Cần xác minh' : '—')
-                    ->color(fn (bool $state): string => $state ? 'warning' : 'gray')
+                    ->formatStateUsing(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_review_count ?? 0) > 0 ? 'Cần xác minh' : '—')
+                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_review_count ?? 0) > 0 ? 'warning' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('has_clawback')
                     ->label('Truy thu')
                     ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Có truy thu' : '—')
-                    ->color(fn (bool $state): string => $state ? 'danger' : 'gray')
+                    ->formatStateUsing(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_clawback_count ?? 0) > 0 ? 'Có truy thu' : '—')
+                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_clawback_count ?? 0) > 0 ? 'danger' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('gross_commission_vnd', 'Hoa hồng gộp')
-                    ->placeholder('—')
-                    ->sortable()
+                TextColumn::make('gross_commission_vnd')
+                    ->label('Tổng HH')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_gross_total'))
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('mcn_fee_vnd', 'Phí MCN')
-                    ->sortable()
+                TextColumn::make('shopee_commission_vnd')
+                    ->label('Shopee')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_shopee_total'))
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('net_commission_vnd', 'Hoa hồng ròng')
-                    ->sortable(),
+                TextColumn::make('xtra_commission_vnd')
+                    ->label('Xtra')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_xtra_total'))
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('mcn_fee_vnd')
+                    ->label('Phí MCN')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_mcn_total'))
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('net_commission_vnd')
+                    ->label('Hoa hồng ròng')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_net_total')),
 
                 TextColumn::make('cashback_rate_percent')
                     ->label('Tỷ lệ hoàn')
@@ -131,13 +169,16 @@ class CashbackOrdersTable
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('cashback_amount_vnd', 'Tiền hoàn')
-                    ->weight('bold')
-                    ->sortable(),
+                TextColumn::make('cashback_amount_vnd')
+                    ->label('Tiền hoàn')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
+                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
+                    ->weight('bold'),
 
-                AdminTable::vndColumn('boost_amount_vnd', 'Thưởng Boost')
+                TextColumn::make('boost_amount_vnd')
+                    ->label('Thưởng Boost')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_boost_total'))
                     ->description(fn (CashbackOrder $record): ?string => $record->boostSourceLabel())
-                    ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('ordered_at')
@@ -153,8 +194,35 @@ class CashbackOrdersTable
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('last_reconciled_checked_at')
+                    ->label('Kiểm tra gần nhất')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('Chưa kiểm tra')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                SelectFilter::make('payout_status')
+                    ->label('Trạng thái hoàn')
+                    ->options([
+                        CashbackOrder::PAYOUT_PENDING => 'Dự kiến',
+                        CashbackOrder::PAYOUT_READY => 'Chờ xác nhận hoa hồng',
+                        CashbackOrder::PAYOUT_UNLOCKED => 'Đã cộng ví',
+                        CashbackOrder::PAYOUT_CANCELLED => 'Đã hủy',
+                        CashbackOrder::PAYOUT_CLAWBACK => 'Thu hồi',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => self::applyGroupPayoutFilter($query, $data['value'] ?? null)),
+
+                SelectFilter::make('commission_certainty')
+                    ->label('Xác nhận hoa hồng')
+                    ->options([
+                        CashbackOrder::CERTAINTY_CONFIRMED => 'Đã xác nhận',
+                        CashbackOrder::CERTAINTY_ESTIMATED => 'Dự kiến',
+                        CashbackOrder::CERTAINTY_UNCONFIRMED => 'Chờ xác nhận hoa hồng',
+                        CashbackOrder::CERTAINTY_CONFLICTING => 'Sai lệch dữ liệu',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => self::applyGroupExactFilter($query, 'commission_certainty', $data['value'] ?? null)),
+
                 SelectFilter::make('shopee_status')
                     ->label('Trạng thái Shopee')
                     ->options([
@@ -165,7 +233,7 @@ class CashbackOrdersTable
                         'cancelled' => 'Đã hủy',
                         'invalid' => 'Không hợp lệ',
                     ])
-                    ->query(fn (Builder $query, array $data): Builder => self::applyNormalizedStatusFilter($query, 'shopee_status', $data['value'] ?? null)),
+                    ->query(fn (Builder $query, array $data): Builder => self::applyGroupNormalizedStatusFilter($query, 'shopee_status', $data['value'] ?? null)),
 
                 SelectFilter::make('shopee_item_status')
                     ->label('Trạng thái sản phẩm')
@@ -178,17 +246,7 @@ class CashbackOrdersTable
                         'invalid' => 'Không hợp lệ',
                         'returned' => 'Hoàn / trả hàng',
                     ])
-                    ->query(fn (Builder $query, array $data): Builder => self::applyNormalizedStatusFilter($query, 'shopee_item_status', $data['value'] ?? null)),
-
-                SelectFilter::make('payout_status')
-                    ->label('Trạng thái hoàn')
-                    ->options([
-                        CashbackOrder::PAYOUT_PENDING => 'Chờ duyệt',
-                        CashbackOrder::PAYOUT_READY => 'Chờ chốt kỳ',
-                        CashbackOrder::PAYOUT_UNLOCKED => 'Đã cộng ví',
-                        CashbackOrder::PAYOUT_CANCELLED => 'Đã hủy',
-                        CashbackOrder::PAYOUT_CLAWBACK => 'Truy thu',
-                    ]),
+                    ->query(fn (Builder $query, array $data): Builder => self::applyGroupNormalizedStatusFilter($query, 'shopee_item_status', $data['value'] ?? null)),
 
                 SelectFilter::make('sync_source')
                     ->label('Nguồn đồng bộ')
@@ -198,14 +256,25 @@ class CashbackOrdersTable
                         CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Shopee Open API',
                         CashbackOrderEvent::SOURCE_CSV => 'File CSV',
                         CashbackOrderEvent::SOURCE_XLSX => 'File XLSX',
-                    ]),
+                        CashbackOrderEvent::SOURCE_HISTORICAL_RECONCILE => 'Đối soát lịch sử',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => self::applyGroupExactFilter($query, 'sync_source', $data['value'] ?? null)),
 
-                TernaryFilter::make('attribution_review')->label('Cần đối soát người nhận'),
+                TernaryFilter::make('attribution_review')
+                    ->label('Cần đối soát người nhận')
+                    ->queries(
+                        true: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'attribution_review', true, ['user_id' => null]),
+                        false: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'attribution_review', false, ['user_id' => null]),
+                    ),
 
                 TernaryFilter::make('has_clawback')
                     ->label('Cảnh báo truy thu')
                     ->trueLabel('Chỉ đơn có truy thu')
-                    ->falseLabel('Không có truy thu'),
+                    ->falseLabel('Không có truy thu')
+                    ->queries(
+                        true: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'has_clawback', true),
+                        false: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'has_clawback', false),
+                    ),
             ])
             ->recordActions([
                 CashbackOrderResource::makeReviewAttributionAction(),
@@ -214,13 +283,13 @@ class CashbackOrdersTable
             ])
             ->toolbarActions([
                 BulkAction::make('unlockOrders')
-                    ->label('Chốt kỳ & Mở khóa tiền')
+                    ->label('Mở khóa phần đủ điều kiện')
                     ->icon(Heroicon::OutlinedLockOpen)
                     ->color('success')
                     ->requiresConfirmation()
-                    ->modalHeading('Chốt kỳ & Mở khóa tiền hàng loạt')
-                    ->modalDescription(fn (): string => 'Mở khóa tất cả các đơn đang ở trạng thái "Chờ chốt kỳ" trong danh sách đã chọn sang ví Khả dụng của thành viên. Các đơn ở trạng thái khác sẽ tự động bỏ qua.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
-                    ->modalSubmitActionLabel('Xác nhận chốt kỳ')
+                    ->modalHeading('Mở khóa tiền hoàn đủ điều kiện hàng loạt')
+                    ->modalDescription(fn (): string => 'Mở khóa các sản phẩm đủ điều kiện (hoàn thành, đã xác nhận hoa hồng, đúng chủ sở hữu) trong các đơn đã chọn sang ví Khả dụng. Sản phẩm chưa đủ căn cứ sẽ được giữ nguyên.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
+                    ->modalSubmitActionLabel('Xác nhận mở khóa')
                     ->schema([AdminStepUp::operationalPasswordField()])
                     ->deselectRecordsAfterCompletion()
                     ->action(function (Collection $records, array $data, Action $action): void {
@@ -230,19 +299,23 @@ class CashbackOrdersTable
                         AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
 
                         try {
-                            $result = app(WalletService::class)->unlockOrders($records, $admin);
+                            $items = $records
+                                ->flatMap(fn (CashbackOrder $record): Collection => CashbackOrderResource::eligibleUnlockItems($record))
+                                ->unique(fn (CashbackOrder $item): int => (int) $item->getKey())
+                                ->values();
+                            $result = app(WalletService::class)->unlockOrders($items, $admin);
                             $amtFmt = number_format($result['total_unlocked_vnd'], 0, ',', '.').'đ';
 
                             if ($result['unlocked_count'] > 0) {
                                 Notification::make()
-                                    ->title("Đã mở khóa {$result['unlocked_count']} đơn ({$amtFmt})")
-                                    ->body("Bỏ qua {$result['skipped_count']} đơn không ở trạng thái Chờ chốt kỳ.")
+                                    ->title("Đã mở khóa {$result['unlocked_count']} sản phẩm ({$amtFmt})")
+                                    ->body("Bỏ qua {$result['skipped_count']} sản phẩm không đủ điều kiện.")
                                     ->success()
                                     ->send();
                             } else {
                                 Notification::make()
-                                    ->title('Không có đơn nào được mở khóa')
-                                    ->body("Đã bỏ qua {$result['skipped_count']} đơn vì không ở trạng thái Chờ chốt kỳ.")
+                                    ->title('Không có sản phẩm nào được mở khóa')
+                                    ->body('Các đơn đã chọn chưa có sản phẩm nào đủ điều kiện mở khóa.')
                                     ->warning()
                                     ->send();
                             }
@@ -292,6 +365,81 @@ class CashbackOrdersTable
         };
     }
 
+    public static function applyGroupPayoutFilter(Builder $query, ?string $value): Builder
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return $query;
+        }
+
+        return self::applyGroupExists($query, function ($sub) use ($value): void {
+            $sub->where('payout_status', $value);
+        });
+    }
+
+    public static function applyGroupReviewFilter(Builder $query): Builder
+    {
+        return self::applyGroupExists($query, function ($sub): void {
+            $sub->where('attribution_review', true)->whereNull('user_id');
+        });
+    }
+
+    public static function applyGroupClawbackFilter(Builder $query): Builder
+    {
+        return self::applyGroupExists($query, function ($sub): void {
+            $sub->where('has_clawback', true);
+        });
+    }
+
+    private static function groupMixedPayout(CashbackOrder $record): bool
+    {
+        $min = $record->getAttribute('group_payout_min');
+        $max = $record->getAttribute('group_payout_max');
+
+        return $min !== null && $max !== null && $min !== $max;
+    }
+
+    private static function groupMixedShopee(CashbackOrder $record): bool
+    {
+        $min = $record->getAttribute('group_shopee_min');
+        $max = $record->getAttribute('group_shopee_max');
+
+        return $min !== null && $max !== null && $min !== $max;
+    }
+
+    private static function groupCountDescription(CashbackOrder $record): ?string
+    {
+        $count = (int) ($record->group_item_count ?? 1);
+        if ($count > 1) {
+            return '+'.($count - 1).' sản phẩm khác';
+        }
+
+        $qty = max(1, (int) ($record->quantity ?? 1));
+
+        return $qty > 1 ? 'Số lượng: '.$qty : null;
+    }
+
+    private static function certaintyDescription(CashbackOrder $record): ?string
+    {
+        $reason = $record->commissionCertaintyReasonLabel();
+        if ($reason !== null) {
+            return $reason;
+        }
+
+        return $record->last_reconciled_checked_at !== null
+            ? 'Kiểm tra gần nhất: '.$record->last_reconciled_checked_at->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y')
+            : null;
+    }
+
+    private static function formatGroupVnd(CashbackOrder $record, string $attribute): string
+    {
+        $value = $record->getAttribute($attribute);
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        return number_format((int) $value, 0, ',', '.').'đ';
+    }
+
     private static function distinctItemStatusNote(CashbackOrder $record): ?string
     {
         $itemLabel = $record->itemStatusLabel();
@@ -306,87 +454,186 @@ class CashbackOrdersTable
         return "SP: {$itemLabel}";
     }
 
-    /**
-     * @param  Builder<CashbackOrder>  $query
-     * @return Builder<CashbackOrder>
-     */
-    private static function applyNormalizedStatusFilter(Builder $query, string $column, ?string $value): Builder
+    private static function applyGroupExactFilter(Builder $query, string $column, ?string $value): Builder
     {
         if (! is_string($value) || trim($value) === '') {
             return $query;
         }
 
-        $include = [];
-        $exclude = [];
+        return self::applyGroupExists($query, function ($sub) use ($column, $value): void {
+            $sub->where($column, $value);
+        });
+    }
 
-        switch ($value) {
-            case 'unpaid':
-                $include = ['unpaid', 'chưa thanh toán', 'Chưa thanh toán', 'chua thanh toan', 'chờ thanh toán', 'Chờ thanh toán'];
-                break;
+    private static function applyGroupNormalizedStatusFilter(Builder $query, string $column, ?string $value): Builder
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return $query;
+        }
 
-            case 'pending':
-                $include = [
+        return self::applyGroupExists($query, function ($sub) use ($column, $value): void {
+            self::applyNormalizedStatusConstraint($sub, $column, $value);
+        });
+    }
+
+    private static function applyGroupBooleanFilter(
+        Builder $query,
+        string $column,
+        bool $expected,
+        array $extraWhere = [],
+    ): Builder {
+        $constraint = function ($sub) use ($column, $extraWhere): void {
+            $sub->where($column, true);
+            foreach ($extraWhere as $key => $value) {
+                if ($value === null) {
+                    $sub->whereNull($key);
+                } else {
+                    $sub->where($key, $value);
+                }
+            }
+        };
+
+        if ($expected) {
+            return self::applyGroupExists($query, $constraint);
+        }
+
+        return self::applyGroupNotExists($query, $constraint);
+    }
+
+    private static function applyGroupSearch(Builder $query, string $search): Builder
+    {
+        $needle = trim($search);
+        if ($needle === '') {
+            return $query;
+        }
+
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($needle)).'%';
+
+        return $query->where(function (Builder $outer) use ($pattern): void {
+            self::applyGroupExists($outer, function ($sub) use ($pattern): void {
+                $sub->where(function ($match) use ($pattern): void {
+                    $match->whereRaw("LOWER(sibling.order_id) LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("LOWER(sibling.item_id) LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("LOWER(sibling.item_name) LIKE ? ESCAPE '!'", [$pattern]);
+                });
+            });
+            $outer->orWhereHas('user', function (Builder $userQuery) use ($pattern): void {
+                $userQuery->whereRaw("LOWER(users.name) LIKE ? ESCAPE '!'", [$pattern]);
+            });
+        });
+    }
+
+    private static function applyGroupExists(Builder $query, \Closure $constraint): Builder
+    {
+        $outerTable = $query->getModel()->getTable();
+
+        return $query->whereExists(function ($sub) use ($outerTable, $constraint): void {
+            self::buildGroupSubquery($sub, $outerTable);
+            $constraint($sub);
+        });
+    }
+
+    private static function applyGroupNotExists(Builder $query, \Closure $constraint): Builder
+    {
+        $outerTable = $query->getModel()->getTable();
+
+        return $query->whereNotExists(function ($sub) use ($outerTable, $constraint): void {
+            self::buildGroupSubquery($sub, $outerTable);
+            $constraint($sub);
+        });
+    }
+
+    private static function buildGroupSubquery($sub, string $outerTable): void
+    {
+        $sub->selectRaw('1')
+            ->from('cashback_orders as sibling')
+            ->whereColumn('sibling.order_id', $outerTable.'.order_id')
+            ->where(function ($owner) use ($outerTable): void {
+                $owner->where(function ($attributed) use ($outerTable): void {
+                    $attributed->whereNotNull('sibling.user_id')
+                        ->whereColumn('sibling.user_id', $outerTable.'.user_id');
+                })->orWhere(function ($unattributed) use ($outerTable): void {
+                    $unattributed->whereNull('sibling.user_id')
+                        ->whereColumn('sibling.id', $outerTable.'.id');
+                });
+            });
+    }
+
+    private static function applyNormalizedStatusConstraint($query, string $column, string $value): void
+    {
+        [$include, $exclude] = self::normalizedStatusConditions($value);
+        if ($include === []) {
+            return;
+        }
+
+        $query->whereNotNull('sibling.'.$column)
+            ->where(function ($inc) use ($column, $include): void {
+                foreach ($include as $pattern) {
+                    $inc->orWhere('sibling.'.$column, 'like', "%{$pattern}%");
+                }
+            });
+
+        foreach ($exclude as $pattern) {
+            $query->where('sibling.'.$column, 'not like', "%{$pattern}%");
+        }
+    }
+
+    /**
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private static function normalizedStatusConditions(string $value): array
+    {
+        return match ($value) {
+            'unpaid' => [
+                ['unpaid', 'chưa thanh toán', 'Chưa thanh toán', 'chua thanh toan', 'chờ thanh toán', 'Chờ thanh toán'],
+                [],
+            ],
+            'pending' => [
+                [
                     'pending', 'processing', 'incomplete', 'unverified',
                     'chưa hoàn thành', 'Chưa hoàn thành', 'chua hoan thanh',
                     'đang chờ', 'Đang chờ', 'đang xử lý', 'Đang xử lý',
                     'chờ xác nhận', 'Chờ xác nhận', 'chờ duyệt', 'Chờ duyệt',
-                ];
-                $exclude = ['cancel', 'hủy', 'Hủy', 'invalid', 'không hợp lệ', 'Không hợp lệ', 'fraud', 'gian lận', 'Gian lận'];
-                break;
-
-            case 'paid':
-                $include = ['paid', 'đã thanh toán', 'Đã thanh toán', 'da thanh toan'];
-                $exclude = ['unpaid', 'chưa thanh toán', 'Chưa thanh toán', 'chua thanh toan'];
-                break;
-
-            case 'completed':
-                $include = [
+                ],
+                ['cancel', 'hủy', 'Hủy', 'invalid', 'không hợp lệ', 'Không hợp lệ', 'fraud', 'gian lận', 'Gian lận'],
+            ],
+            'paid' => [
+                ['paid', 'đã thanh toán', 'Đã thanh toán', 'da thanh toan'],
+                ['unpaid', 'chưa thanh toán', 'Chưa thanh toán', 'chua thanh toan'],
+            ],
+            'completed' => [
+                [
                     'complet', 'hoàn thành', 'Hoàn thành', 'hoan thanh',
                     'validat', 'verif', 'đã xác nhận', 'Đã xác nhận',
                     'hợp lệ', 'Hợp lệ', 'approved',
-                ];
-                $exclude = [
+                ],
+                [
                     'incomplete', 'unverified', 'chưa hoàn thành', 'Chưa hoàn thành', 'chua hoan thanh',
                     'invalid', 'không hợp lệ', 'Không hợp lệ', 'khong hop le',
                     'cancel', 'hủy', 'Hủy', 'fraud', 'gian lận', 'Gian lận',
-                ];
-                break;
-
-            case 'cancelled':
-                $include = [
+                ],
+            ],
+            'cancelled' => [
+                [
                     'cancel', 'đã hủy', 'Đã hủy', 'hủy', 'Hủy', 'da huy',
                     'return', 'trả hàng', 'Trả hàng', 'tra hang',
                     'refund', 'hoàn tiền', 'Hoàn tiền', 'hoan tien',
                     'failed', 'thất bại', 'Thất bại', 'void',
-                ];
-                break;
-
-            case 'invalid':
-                $include = [
+                ],
+                [],
+            ],
+            'invalid' => [
+                [
                     'invalid', 'không hợp lệ', 'Không hợp lệ', 'khong hop le',
                     'fraud', 'gian lận', 'Gian lận', 'reject', 'từ chối', 'Từ chối',
-                ];
-                break;
-
-            case 'returned':
-                $include = ['return', 'trả hàng', 'Trả hàng', 'tra hang', 'refund', 'hoàn tiền', 'Hoàn tiền', 'hoan tien'];
-                break;
-
-            default:
-                return $query;
-        }
-
-        return $query->where(function (Builder $sub) use ($column, $include, $exclude): void {
-            $sub->whereNotNull($column)
-                ->where(function (Builder $inc) use ($column, $include): void {
-                    foreach ($include as $pattern) {
-                        $inc->orWhere($column, 'like', "%{$pattern}%");
-                    }
-                });
-
-            foreach ($exclude as $pattern) {
-                $sub->where($column, 'not like', "%{$pattern}%");
-            }
-        });
+                ],
+                [],
+            ],
+            'returned' => [
+                ['return', 'trả hàng', 'Trả hàng', 'tra hang', 'refund', 'hoàn tiền', 'Hoàn tiền', 'hoan tien'],
+                [],
+            ],
+            default => [[], []],
+        };
     }
 }

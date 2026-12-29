@@ -96,6 +96,10 @@ class OrderTelegramNotifier
 
     private function shouldNotify(CashbackOrderEvent $event): bool
     {
+        if ($event->event_type === CashbackOrderEvent::TYPE_UNLOCKED && (int) $event->unlocked_amount_vnd <= 0) {
+            return false;
+        }
+
         return $event->event_type !== CashbackOrderEvent::TYPE_COMMISSION_CHANGED
             || (int) $event->cashback_delta_vnd !== 0;
     }
@@ -156,7 +160,9 @@ class OrderTelegramNotifier
         $amount = (int) ($summary['cashback_amount_vnd'] ?? 0);
 
         return match ($eventType) {
-            CashbackOrderEvent::TYPE_SYNCED => 'Đã ghi nhận · Hoàn tiền dự kiến: <b>+'.$this->fmt($amount).'</b>',
+            CashbackOrderEvent::TYPE_SYNCED => ($order->payout_status === CashbackOrder::PAYOUT_READY && $order->commission_certainty !== CashbackOrder::CERTAINTY_CONFIRMED)
+                ? 'Đã ghi nhận · Đang chờ xác nhận hoa hồng'
+                : 'Đã ghi nhận · Hoàn tiền dự kiến: <b>+'.$this->fmt($amount).'</b>',
             CashbackOrderEvent::TYPE_STATUS_CHANGED => $this->statusChangeLine($summary, $delta, $amount),
             CashbackOrderEvent::TYPE_COMMISSION_CHANGED => $delta !== 0
                 ? 'Điều chỉnh hoàn tiền: '.$this->signedVnd($delta).' (hiện tại '.$this->fmt($amount).')'

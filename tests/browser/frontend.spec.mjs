@@ -60,7 +60,7 @@ test('final quality audit captures customer pages and checks document integrity'
         await expect(page.locator('main h1')).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         const findings = await page.evaluate(() => {
-            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.getComputedStyle(el).visibility !== 'hidden';
+            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.window.getComputedStyle(el).visibility !== 'hidden';
             const controls = [...document.querySelectorAll('main button:not([disabled]),main a[href],main input:not([type="hidden"]):not([disabled]),main select:not([disabled]),main textarea:not([disabled])')].filter(visible);
             const unnamed = controls.filter(el => !(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.labels?.length || el.textContent.trim() || el.getAttribute('title') || el.querySelector('img[alt]:not([alt=""])'))).map(el => ({tag:el.tagName, id:el.id, name:el.getAttribute('name'), class:el.className}));
             const ids = [...document.querySelectorAll('[id]')].map(el=>el.id);
@@ -483,7 +483,7 @@ test('shows known text and correctly positioned section skeletons on every custo
     const main = page.locator('#main-content');
     const cases = [
         ['/ma-giam-gia', 'Voucher', 'vouchers', 'Tra cứu mã giảm giá, freeship và hoàn xu kèm điều kiện áp dụng trước khi đặt hàng.', '.voucher-board', '.voucher-board'],
-        ['/orders', 'Đơn hàng', 'orders', 'Chờ đối soát', '.sp-orders-board', '.sp-orders-board'],
+        ['/orders', 'Đơn hàng', 'orders', 'Dự kiến', '.sp-orders-board', '.sp-orders-board'],
         ['/wallet', 'Ví tiền', 'wallet', 'Số dư khả dụng', '.wallet-workspace', '.wallet-workspace'],
         ['/profile', 'Tài khoản', 'profile', 'Hồ sơ cá nhân', '.profile-workspace', '.profile-workspace'],
     ];
@@ -571,7 +571,7 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     expect(cspErrors).toEqual([]);
     expect(await cards.evaluateAll(nodes => new Set(nodes.map(n => n.dataset.voucherId)).size)).toBe(30);
     const originalViewport = page.viewportSize();
-    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+    for (const width of [320,360,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         expect(await root.locator('.voucher-grid').evaluate(n => window.getComputedStyle(n).gridTemplateColumns.split(' ').length)).toBe(width < 768 ? 1 : 2);
@@ -1006,7 +1006,7 @@ test('order history groups items, supports detail, filters, export and responsiv
     await expect(panel).toBeVisible();
     await expect(panel.locator('.order-detail-item')).toHaveCount(2);
     await expect(panel).toContainText('Cáp sạc thử nghiệm');
-    await expect(panel).toContainText('Chờ cộng ví');
+    await expect(panel).toContainText('Chờ xác nhận hoa hồng');
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -1020,7 +1020,7 @@ test('order history groups items, supports detail, filters, export and responsiv
     await expect(support).toBeHidden();
 
     const viewport = page.viewportSize();
-    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+    for (const width of [320,360,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
         await page.setViewportSize({ width, height: 800 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         const visible = await root.locator('[data-order-results] .order-table-head').isVisible();
@@ -1046,6 +1046,55 @@ test('order history groups items, supports detail, filters, export and responsiv
     const download = page.waitForEvent('download');
     await root.getByRole('link', { name: 'Xuất CSV' }).click();
     expect((await download).suggestedFilename()).toBe('don-hang-hoan-tien.csv');
+});
+
+test('order cards show product thumbnail with safe fallback, two-line title and touch-friendly responsive details', async ({ page }, testInfo) => {
+    const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    await page.route('**/file/browserimage123', route => route.fulfill({ status: 200, contentType: 'image/png', body: pixel }));
+    await signIn(page, testInfo.project.name);
+    await page.goto('/orders');
+    const root = page.locator('[data-order-root]');
+    const card = root.locator('[data-order-id="ORD-001"]');
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('.order-row-thumb img')).toBeVisible();
+    await expect(card.locator('.order-row-thumb img')).toHaveAttribute('loading', 'lazy');
+    await expect(card.locator('.order-row-thumb img')).toHaveAttribute('alt', 'Bình giữ nhiệt inox 600 ml');
+    await expect(card.locator('.order-thumb-placeholder')).toBeHidden();
+    await expect(card).toContainText('+1 sản phẩm');
+    await expect(card).toContainText('Số lượng: 2');
+    await expect(card).toContainText('23.000đ');
+    await expect(card).toContainText('Đã cộng: 0đ');
+    await expect(card).toContainText('Còn chờ: 23.000đ');
+    const clamp = await card.locator('.order-item-name').evaluate(el => window.getComputedStyle(el).webkitLineClamp);
+    expect(clamp).toBe('2');
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const deskAlign = await card.locator('.order-row-cashback').evaluate(el => window.getComputedStyle(el).textAlign);
+    expect(deskAlign).toBe('right');
+
+    for (const width of [360, 390, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await expect(card.locator('[data-order-detail]')).toBeVisible();
+    }
+
+    await card.locator('.order-row-thumb img').evaluate(img => img.dispatchEvent(new Event('error')));
+    await expect(card.locator('.order-row-thumb img')).toBeHidden();
+    await expect(card.locator('.order-thumb-placeholder')).toBeVisible();
+
+    await page.unroute('**/file/browserimage123');
+    await page.route('**/file/browserimage123', route => route.abort());
+    await page.reload();
+    await expect(page.locator('[data-order-id="ORD-001"] .order-row-thumb img')).toBeHidden();
+    await expect(page.locator('[data-order-id="ORD-001"] .order-thumb-placeholder')).toBeVisible();
+
+    await page.locator('[data-order-id="ORD-001"] [data-order-detail]').click();
+    const panel = root.getByRole('dialog', { name: 'Chi tiết đơn hàng' });
+    await expect(panel.locator('.order-detail-thumb img')).toHaveCount(1);
+    await expect(panel.locator('.order-detail-thumb .order-thumb-placeholder')).toHaveCount(2);
+    await expect(panel.locator('.order-detail-thumb .order-thumb-placeholder').first()).toBeVisible();
+    await expect(panel).toContainText('Dự kiến');
+    await expect(panel).toContainText('Chờ xác nhận hoa hồng');
 });
 
 test('OTP expiry allows resend while confirmation is alive and maps 419 to Vietnamese', async ({ page }, testInfo) => {
@@ -1302,7 +1351,7 @@ test('reviews a formatted withdrawal and recovers an uncertain double submit', a
     await expect(root.locator('[data-wallet-detail-dialog]')).toBeHidden();
     await expect(page.locator('.header-balance span')).toHaveText('39.999đ');
     const viewport = page.viewportSize();
-    for (const width of [320,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
+    for (const width of [320,360,375,390,430,640,768,834,1024,1194,1280,1440,1920]) {
         await page.setViewportSize({width,height:800});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         expect(await root.locator('[data-wallet-results] .finance-table-head').isVisible()).toBe(width>=1024);
@@ -1462,14 +1511,14 @@ test('catalog keeps search and filter controls accessible while browsing a long 
     const results = root.locator('[data-deals-results]');
 
     // Full document flow: results grid must never clip inside a fixed-height nested scroll pane.
-    expect(await results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('visible');
+    expect(await results.evaluate(el => window.window.getComputedStyle(el).overflowY)).toBe('visible');
 
     const scrollDoc = (top) => page.evaluate(y => window.scrollTo(0, y), top);
     const docScroll = () => page.evaluate(() => window.scrollY);
     await scrollDoc(450);
     await expect.poll(docScroll).toBe(450);
     const before = await search.boundingBox();
-    expect(await search.evaluate(el => [window.getComputedStyle(el).borderTopWidth, window.getComputedStyle(el).borderBottomWidth, window.getComputedStyle(el, '::before').content])).toEqual(['1px', '1px', 'none']);
+    expect(await search.evaluate(el => [window.window.getComputedStyle(el).borderTopWidth, window.window.getComputedStyle(el).borderBottomWidth, window.getComputedStyle(el, '::before').content])).toEqual(['1px', '1px', 'none']);
     const sortBefore = await sort.boundingBox();
     const cardBefore = await root.locator('.sp-card').nth(10).boundingBox();
     const headerBottom = await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().bottom);
@@ -1495,7 +1544,7 @@ test('catalog keeps search and filter controls accessible while browsing a long 
         for (const [width, height] of [[1440, 720], [1194, 768], [1024, 768], [700, 650]]) {
             await page.setViewportSize({ width, height });
             await scrollDoc(0);
-            expect(await results.evaluate(el => window.getComputedStyle(el).overflowY)).toBe('visible');
+            expect(await results.evaluate(el => window.window.getComputedStyle(el).overflowY)).toBe('visible');
             if (width < 1280) {
                 await root.locator('[data-deals-filter-open]').click();
                 await expect(root.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
@@ -1799,11 +1848,11 @@ test('renders rich AddLiveTag badges, breakdown, interactive price history chart
     await expect(page.locator('[data-ajax-content] .sp-open-btn').first()).toContainText('Mở Shopee');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
     if (!isMobile && (await page.evaluate(() => innerWidth)) >= 1280) {
-        const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
         expect(colCount).toBe(5);
     }
     if (isMobile) {
-        const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        const colCount = await page.locator('[data-ajax-content] .sp-grid').evaluate((el) => window.window.getComputedStyle(el).gridTemplateColumns.split(' ').length);
         expect(colCount).toBe(2);
     }
 
@@ -1972,7 +2021,7 @@ test('customer navigation audit follows actual links and captures stable destina
         await expect(page.locator('main [data-page-retry]')).toHaveCount(0);
         await page.evaluate(() => document.fonts.ready);
         const findings = await page.evaluate(() => {
-            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.getComputedStyle(el).visibility !== 'hidden';
+            const visible = el => !!el.getClientRects().length && !el.closest('[inert],[aria-hidden="true"]') && window.window.getComputedStyle(el).visibility !== 'hidden';
             const controls = [...document.querySelectorAll('main button:not([disabled]),main a[href],main input:not([type="hidden"]):not([disabled]),main select:not([disabled]),main textarea:not([disabled])')].filter(visible);
             const ids = [...document.querySelectorAll('[id]')].map(el => el.id);
             return { overflow: document.documentElement.scrollWidth > innerWidth, busy: document.querySelector('main').getAttribute('aria-busy'), duplicateIds: ids.filter((id,i)=>ids.indexOf(id)!==i), unnamed: controls.filter(el=>!(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.labels?.length||el.textContent.trim()||el.getAttribute('title')||el.querySelector('img[alt]:not([alt=""])'))).map(el=>el.className) };

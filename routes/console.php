@@ -85,3 +85,10 @@ Schedule::command('addlivetag:sync-conversions --scheduled --all')
     ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync()
         && ! AppSetting::current()->hasCompletedInitialOrderSync())
     ->onFailure($notifyCronFailure('scheduled-failed:addlivetag:sync-conversions', 'Đồng bộ lịch sử đơn hàng Shopee thất bại', 'Tác vụ addlivetag:sync-conversions --scheduled --all không hoàn tất.'));
+
+Schedule::command('orders:reconcile-historical')
+    ->everyThirtyMinutes()
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->withoutOverlapping(25)
+    ->when(fn (): bool => AppSetting::current()->shouldRunScheduledOrderSync())
+    ->onFailure($notifyCronFailure('scheduled-failed:orders:reconcile-historical', 'Đối soát lịch sử đơn hàng Shopee thất bại', 'Tác vụ orders:reconcile-historical không hoàn tất. Kiểm tra nhật ký và trạng thái đối soát.'));

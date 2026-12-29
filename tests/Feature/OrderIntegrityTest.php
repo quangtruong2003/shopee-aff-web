@@ -72,9 +72,10 @@ class OrderIntegrityTest extends TestCase
         $service->commit($path, null, 'status-negation.csv');
 
         $order = CashbackOrder::query()->where('order_id', 'ORD_SAFE')->firstOrFail();
-        $this->assertSame(CashbackOrder::PAYOUT_READY, $order->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->payout_status);
         $this->assertSame(7000, $order->cashback_amount_vnd);
-        $this->assertSame(7000, (int) $member->fresh()->pending_balance);
+        $this->assertSame(0, (int) $member->fresh()->pending_balance);
+        $this->assertSame(7000, (int) $member->fresh()->available_balance);
     }
 
     public function test_total_commission_fallback_subtracts_mcn_fee_from_net_and_records_gross(): void
@@ -229,6 +230,8 @@ class OrderIntegrityTest extends TestCase
             'item_name' => 'Heal Item',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
+            'gross_commission_vnd' => 10000,
             'net_commission_vnd' => 10000,
             'cashback_rate_percent' => 70,
             'cashback_amount_vnd' => 7000,

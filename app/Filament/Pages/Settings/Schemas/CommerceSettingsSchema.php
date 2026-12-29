@@ -26,8 +26,8 @@ class CommerceSettingsSchema
 
                     SettingsFieldFactory::featureToggle(
                         'auto_unlock_completed',
-                        'Tự động mở khóa tiền khi đơn Hoàn thành',
-                        'Khi bật: tiền hoàn chuyển ngay sang ví Khả dụng lúc Import. Khi tắt: chuyển sang "Chờ chốt kỳ" để Admin duyệt mở khóa thủ công.',
+                        'Tự động mở khóa tiền khi đơn Hoàn thành (luôn áp dụng)',
+                        'Hệ thống luôn tự chuyển phần hoàn tiền còn thiếu sang ví Khả dụng khi đơn hoàn thành và hoa hồng ròng đã được xác nhận. Công tắc cũ chỉ giữ để tương thích, không chặn quy trình tự động.',
                     ),
                 ]),
 

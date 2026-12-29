@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['item_id', 'shop_id', 'slug', 'name', 'price_points', 'observed_at'])]
+#[Fillable(['item_id', 'shop_id', 'slug', 'name', 'image_url', 'price_points', 'observed_at'])]
 class ProductSeoSnapshot extends Model
 {
     use HasFactory;

@@ -437,6 +437,7 @@ class WalletHardeningTest extends TestCase
             'order_id' => 'HARDENING1',
             'shopee_status' => 'Completed',
             'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
             'net_commission_vnd' => 0,
             'cashback_rate_percent' => 70,
             'cashback_amount_vnd' => 30000,

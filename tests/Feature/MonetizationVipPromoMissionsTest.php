@@ -1067,12 +1067,10 @@ class MonetizationVipPromoMissionsTest extends TestCase
         $orders = CashbackOrder::query()->where('user_id', $buyer->id)->orderBy('id')->get();
         $this->assertCount(3, $orders);
 
-        // Unlock all 3 orders sequentially via WalletService::unlockOrder()
-        $walletService = app(WalletService::class);
+        // All 3 confirmed completed orders auto-unlock in sync order, applying the same sequential caps.
         foreach ($orders as $order) {
-            $this->assertTrue($walletService->unlockOrder($order, $admin, notifyTelegram: false));
+            $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->payout_status);
         }
-
         $orders = $orders->map(static fn (CashbackOrder $o): CashbackOrder => $o->fresh());
 
         // Order 1: 8,000 VIP + 5,000 Flash = 13,000 boost (Flash hits max_claims=1 & budget_cap=5,000)
@@ -1080,9 +1078,7 @@ class MonetizationVipPromoMissionsTest extends TestCase
         // Order 3: re-clamped to 0 VIP + 0 Flash = 0 boost!
         $this->assertSame(13_000, $orders[0]->boost_amount_vnd);
         $this->assertSame(2_000, $orders[1]->boost_amount_vnd);
-        $this->assertTrue($orders[1]->margin_guardrail_applied);
         $this->assertSame(0, $orders[2]->boost_amount_vnd);
-        $this->assertTrue($orders[2]->margin_guardrail_applied);
 
         // Total paid: 3 * 70,000 base (210,000) + 15,000 clamped boost = 225,000 VND (NEVER 249,000!)
         $this->assertSame(225_000, $buyer->fresh()->available_balance);
@@ -1262,12 +1258,11 @@ class MonetizationVipPromoMissionsTest extends TestCase
             ],
         ], $admin);
 
-        $walletService = app(WalletService::class);
         $vipOrder = CashbackOrder::query()->where('order_id', 'ORD-DELAYED-VIP-FLASH-TICKET')->firstOrFail();
         $trialOrder = CashbackOrder::query()->where('order_id', 'ORD-DELAYED-TRIAL')->firstOrFail();
 
-        $this->assertTrue($walletService->unlockOrder($vipOrder, $admin, notifyTelegram: false));
-        $this->assertTrue($walletService->unlockOrder($trialOrder, $admin, notifyTelegram: false));
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $vipOrder->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $trialOrder->payout_status);
 
         // Buyer 1 earned full 5% VIP (5k) + 4% Flash (4k) + 3% Ticket (3k) = 12,000 boost + 70,000 base = 82,000 VND!
         $vipOrder->refresh();

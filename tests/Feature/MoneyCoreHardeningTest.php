@@ -429,7 +429,7 @@ class MoneyCoreHardeningTest extends TestCase
         ]);
         $service->commit($path, null, 'multi-negation.csv');
         $order = CashbackOrder::query()->where('order_id', 'ORD-MULTI-NEG')->firstOrFail();
-        $this->assertSame(CashbackOrder::PAYOUT_READY, $order->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->payout_status);
         $this->assertSame(7_000, (int) $order->cashback_amount_vnd);
     }
 

@@ -288,10 +288,10 @@ class ShopeeOrderAutoSyncTest extends TestCase
         $import->commitParsed($makeRow('Completed', 30000));
 
         $order = CashbackOrder::query()->where('order_id', 'ORD_LIFE_01')->firstOrFail();
-        $this->assertSame(CashbackOrder::PAYOUT_READY, $order->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->payout_status);
 
-        // 4. Admin unlocks order
-        $this->assertTrue($wallet->unlockOrder($order, $admin, notifyTelegram: false));
+        // 4. Already auto-unlocked; repeat unlock stays idempotent.
+        $this->assertFalse($wallet->unlockOrder($order, $admin, notifyTelegram: false));
 
         // 5. Post-unlock clawback
         $import->commitParsed($makeRow('Cancelled', 0, 'Người mua trả hàng hoàn tiền'));

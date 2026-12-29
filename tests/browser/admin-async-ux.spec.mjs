@@ -260,7 +260,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
 
     // 3. Tables: URL history Back/Forward on tabs & filters + filtered empty state + Xóa bộ lọc.
     const allTab = page.getByRole('button', { name: /^Tất cả/ }).first();
-    const readyTab = page.getByRole('tab', { name: /Chờ chốt kỳ/ }).or(page.getByRole('button', { name: /Chờ chốt kỳ/ })).first();
+    const readyTab = page.getByRole('tab', { name: /Chờ xác nhận hoa hồng/ }).or(page.getByRole('button', { name: /Chờ xác nhận hoa hồng/ })).first();
     await readyTab.click();
     await expect(page).toHaveURL(/[?&]tab=ready/);
     await expect(readyTab).toHaveAttribute('aria-pressed', 'true');

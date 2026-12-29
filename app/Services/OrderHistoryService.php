@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 
 class OrderHistoryService
 {
-    public const TABS = ['all' => 'Tất cả', 'pending' => 'Chờ đối soát', 'ready' => 'Chờ cộng ví', 'unlocked' => 'Đã cộng ví', 'cancelled' => 'Đã hủy', 'clawback' => 'Thu hồi'];
+    public const TABS = ['all' => 'Tất cả', 'pending' => 'Dự kiến', 'ready' => 'Chờ xác nhận hoa hồng', 'unlocked' => 'Đã cộng ví', 'cancelled' => 'Đã hủy', 'clawback' => 'Thu hồi'];
 
     /**
      * Explicit buyer-safe CashbackOrder column whitelist (excludes commissions, rate %, sub1..sub5, raw_row_json).
@@ -26,8 +26,10 @@ class OrderHistoryService
     private const BUYER_ORDER_COLUMNS = [
         'id',
         'order_id',
+        'shop_id',
         'item_id',
         'item_name',
+        'item_image_url',
         'quantity',
         'payout_status',
         'shopee_status',
@@ -37,6 +39,8 @@ class OrderHistoryService
         'unlocked_amount_vnd',
         'boost_amount_vnd',
         'boost_source',
+        'commission_certainty',
+        'commission_certainty_reason',
         'has_clawback',
         'invalid_reason',
         'clicked_at',
@@ -229,12 +233,19 @@ class OrderHistoryService
         }
 
         $items = $query->get();
+        $imageMeta = app(OrderImageResolver::class)->resolveWithSourceForOrders($items, $user->id);
         $ledger = $withLedger ? $this->ledger($user)->whereIn('reference_id', $items->modelKeys())
             ->select('reference_id')->selectRaw("SUM(CASE WHEN type = 'unlock_to_available' THEN amount_vnd ELSE 0 END) AS credited, SUM(CASE WHEN type = 'clawback_deduct' THEN -amount_vnd ELSE 0 END) AS deducted, SUM(CASE WHEN type = 'clawback_deduct' THEN 1 ELSE 0 END) AS deductions")
             ->groupBy('reference_id')->get()->keyBy('reference_id') : collect();
         foreach ($items as $item) {
             $entry = $ledger->get($item->id);
-            $item->setAttribute('remaining', in_array($item->payout_status, ['pending', 'ready'], true) ? max(0, $item->cashback_amount_vnd - $item->unlocked_amount_vnd) : 0);
+            $meta = $imageMeta[(int) $item->id] ?? null;
+            $item->setAttribute('display_image_url', $meta['url'] ?? null);
+            $item->setAttribute('display_image_source', $meta['source'] ?? null);
+            if (! filled($item->shop_id) && filled($meta['shop_id'] ?? null)) {
+                $item->setAttribute('shop_id', (string) $meta['shop_id']);
+            }
+            $item->setAttribute('remaining', in_array($item->payout_status, ['pending', 'ready', 'unlocked'], true) ? max(0, (int) $item->cashback_amount_vnd - (int) $item->unlocked_amount_vnd) : 0);
             $item->setAttribute('credited_total', $entry ? (int) $entry->credited : null);
             $item->setAttribute('deducted_total', $entry && $entry->deductions > 0 ? (int) $entry->deducted : null);
             $item->setAttribute(

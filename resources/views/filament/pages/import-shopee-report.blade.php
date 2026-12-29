@@ -104,6 +104,22 @@
                     </div>
                 </div>
 
+                @if (! empty($syncTelemetry['historical_reconcile']))
+                    @php
+                        $hist = $syncTelemetry['historical_reconcile'];
+                    @endphp
+                    <div class="admin-sync-telemetry__sub" data-historical-reconcile>
+                        <strong>Đối soát lịch sử tự động:</strong> {{ $hist['status_label'] }} ·
+                        Kiểm tra gần nhất: {{ $hist['last_run_at'] ?? 'chưa có' }} ·
+                        Đã xử lý {{ number_format((int) $hist['processed_batches'], 0, ',', '.') }} lô /
+                        {{ number_format((int) $hist['total_checked'], 0, ',', '.') }} dòng ·
+                        Cập nhật {{ number_format((int) $hist['total_updated'], 0, ',', '.') }} ·
+                        Biến động {{ number_format((int) $hist['total_delta_vnd'], 0, ',', '.') }}đ
+                        @if ((int) $hist['anomaly_blocked_count'] > 0) · Bỏ qua an toàn {{ number_format((int) $hist['anomaly_blocked_count'], 0, ',', '.') }} dòng @endif
+                        @if ($hist['status'] === 'error' && filled($hist['last_error'])) · <span role="alert">Lỗi{{ filled($hist['last_error_code']) ? ' ('.$hist['last_error_code'].')' : '' }}: {{ $hist['last_error'] }}</span> @endif
+                    </div>
+                @endif
+
                 @if ($syncTelemetry['last_status'] === 'error' && filled($syncTelemetry['last_error']))
                     <div class="admin-sync-telemetry__error" role="alert">
                         <strong>

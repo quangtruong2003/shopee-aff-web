@@ -47,7 +47,7 @@ class CashbackCoreTest extends TestCase
     {
         $settings = AppSetting::current();
         $this->assertSame(70, $settings->default_cashback_rate);
-        $this->assertFalse($settings->auto_unlock_completed);
+        $this->assertTrue($settings->auto_unlock_completed);
         $this->assertSame(50000, $settings->first_withdrawal_min_vnd);
         $this->assertSame(10000, $settings->subsequent_withdrawal_min_vnd);
 
@@ -405,15 +405,15 @@ class CashbackCoreTest extends TestCase
         $this->assertSame(80, $order->fresh()->cashback_rate_percent);
 
         // ORD_MULTI_99 has 3 separate items (no overwrite!), using user's current custom rate 40%:
-        // ITEM_A MOD_1 = 4,000; ITEM_A MOD_2 = 4,000; ITEM_B = 10,000 (ready)
+        // ITEM_A MOD_1 = 4,000; ITEM_A MOD_2 = 4,000; ITEM_B = 10,000 (confirmed, auto-unlocked)
         $this->assertSame(3, CashbackOrder::where('order_id', 'ORD_MULTI_99')->count());
         $itemB = CashbackOrder::where('order_id', 'ORD_MULTI_99')->where('item_id', 'ITEM_B')->firstOrFail();
-        $this->assertSame(CashbackOrder::PAYOUT_READY, $itemB->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $itemB->payout_status);
         $this->assertSame(10000, $itemB->cashback_amount_vnd);
 
-        // Total pending = 16,000 + 4,000 + 4,000 + 10,000 = 34,000
-        $this->assertSame(34000, $user->fresh()->pending_balance);
-        $this->assertSame(0, $user->fresh()->available_balance);
+        // Total pending = 16,000 + 4,000 + 4,000 = 24,000; completed confirmed order auto-unlocked 10,000
+        $this->assertSame(24000, $user->fresh()->pending_balance);
+        $this->assertSame(10000, $user->fresh()->available_balance);
     }
 
     public function test_import_cancel_auto_unlock_and_post_unlock_clawback(): void
@@ -445,7 +445,7 @@ class CashbackCoreTest extends TestCase
         $importService->commit($csv1, $admin);
         $this->assertSame(140000, $user->fresh()->pending_balance);
 
-        // Step 2: ORD_CANCEL becomes Cancelled (pulls pending down by 70k); ORD_CLAWBACK becomes Completed (ready)
+        // Step 2: ORD_CANCEL becomes Cancelled (pulls pending down by 70k); ORD_CLAWBACK becomes Completed and auto-unlocks
         $csv2 = $this->makeTempCsv([
             ['Order ID', 'Item ID', 'Item Name', 'Order Status', 'Purchase Value', 'Net Commission', 'Sub_id1'],
             ['ORD_CANCEL', '1', 'SP Hủy', 'Cancelled', '1000000', '0', $user->attribution_code],
@@ -453,13 +453,14 @@ class CashbackCoreTest extends TestCase
         ]);
         $batch2 = $importService->commit($csv2, $admin);
         $this->assertSame(1, $batch2->cancelled_rows);
-        $this->assertSame(70000, $user->fresh()->pending_balance);
+        $this->assertSame(0, $user->fresh()->pending_balance);
+        $this->assertSame(70000, $user->fresh()->available_balance);
         $this->assertSame(CashbackOrder::PAYOUT_CANCELLED, CashbackOrder::where('order_id', 'ORD_CANCEL')->value('payout_status'));
 
-        // Step 3: Admin unlocks ORD_CLAWBACK -> pending 0, available 70,000
+        // Step 3: Completed confirmed order is already unlocked; a repeat unlock stays idempotent.
         $clawOrder = CashbackOrder::where('order_id', 'ORD_CLAWBACK')->firstOrFail();
-        $this->assertTrue($walletService->unlockOrder($clawOrder, $admin));
-        $this->assertFalse($walletService->unlockOrder($clawOrder->fresh(), $admin)); // Idempotent!
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $clawOrder->payout_status);
+        $this->assertFalse($walletService->unlockOrder($clawOrder->fresh(), $admin));
         $this->assertSame(0, $user->fresh()->pending_balance);
         $this->assertSame(70000, $user->fresh()->available_balance);
 

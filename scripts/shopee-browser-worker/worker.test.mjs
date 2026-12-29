@@ -130,9 +130,13 @@ import {
     validateConversionJob,
     sliceUnixRange,
     parsePortalMoney,
+    parsePortalMoneyWithUnit,
     normalizePortalStatus,
+    normalizeItemImageUrl,
     flattenConversionNodes,
     fetchConversionsFromPage,
+    buildConversionsSuccessEnvelope,
+    buildConversionsErrorEnvelope,
 } from './lg-conversions.mjs';
 
 test('LG conversion job validation and date slicing enforce account lock and bounds',()=>{
@@ -468,5 +472,1047 @@ test('all-time backfill reports truncated per-slice failure instead of ok with m
         '12345678901',
     );
     assert.equal(result.truncated,true);
+    assert.equal(result.complete,false);
+    assert.equal(result.session_lost,false);
     assert.match(String(result.partial_error||''),/chưa đầy đủ/);
+});
+
+test('live anonymized REST v3 shapes: Shopee + Xtra (14145 + 5658 = 19803), freebie confirmed zero, Xtra-only (0 + 896 = 896), Waiting for payment, and img_code',()=>{
+    const rows=flattenConversionNodes([
+        {
+            conversion_id:'LIVE_CONV_3',
+            checkout_id:'LIVE_CHK_3',
+            conversion_status:2,
+            checkout_status:'Waiting for payment',
+            checkout_status_app:1,
+            utm_content:'u111-cb-web-l222',
+            click_time:1760900000,
+            purchase_time:1760900600,
+            complete_time:1761000000,
+            gross_commission:1414500000,
+            capped_commission:1414500000,
+            checkout_cap:4000000000,
+            is_shopee_capped:false,
+            total_brand_commission:565800000,
+            eligible_seller_commission:'565800000',
+            estimated_total_commission:1980300000,
+            estimated_total_commission_with_mcn:1980300000,
+            affiliate_net_commission:'1980300000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            linked_mcn_commission_rate:'0',
+            orders:[{
+                order_sn:'ANON_ORD_3',
+                order_status:'COMPLETED',
+                display_order_status:2,
+                fraud_complete_time:1761000500,
+                items:[
+                    {
+                        item_id:'100001',
+                        model_id:'200001',
+                        shop_id:'300001',
+                        item_name:'Main product with Xtra',
+                        qty:1,
+                        actual_amount:56580000000,
+                        item_commission:1414500000,
+                        capped_brand_commission:565800000,
+                        campaign_mcn_brand_gross_commission:'0',
+                        affiliate_item_status:2,
+                        display_item_status:'Completed',
+                        item_status:'UNRATED',
+                        is_fraud:0,
+                        fraud_status:2,
+                        fraud_reason:'',
+                        img_code:'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6',
+                    },
+                    {
+                        item_id:'100002',
+                        model_id:'200002',
+                        shop_id:'300001',
+                        item_name:'Freebie item',
+                        qty:1,
+                        actual_amount:0,
+                        item_commission:0,
+                        capped_brand_commission:0,
+                        affiliate_item_status:2,
+                        display_item_status:'Completed',
+                        item_status:'UNRATED',
+                        is_fraud:0,
+                        fraud_status:2,
+                        fraud_reason:'',
+                        img_code:'vn-11134207-7r98o-freebie12345678',
+                    },
+                ],
+            }],
+        },
+        {
+            conversion_id:'LIVE_CONV_5',
+            checkout_id:'LIVE_CHK_5',
+            conversion_status:2,
+            checkout_status:'Waiting for payment',
+            checkout_status_app:1,
+            purchase_time:1761100600,
+            gross_commission:0,
+            capped_commission:0,
+            total_brand_commission:89600000,
+            eligible_seller_commission:'89600000',
+            estimated_total_commission:89600000,
+            estimated_total_commission_with_mcn:89600000,
+            affiliate_net_commission:'89600000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            linked_mcn_commission_rate:'0',
+            orders:[{
+                order_sn:'ANON_ORD_4',
+                order_status:'COMPLETED',
+                display_order_status:2,
+                fraud_complete_time:1761200500,
+                items:[{
+                    item_id:'100003',
+                    model_id:'200003',
+                    item_name:'Xtra-only product',
+                    qty:1,
+                    actual_amount:8960000000,
+                    item_commission:0,
+                    capped_brand_commission:89600000,
+                    affiliate_item_status:2,
+                    display_item_status:'Completed',
+                    is_fraud:0,
+                    fraud_status:2,
+                    fraud_reason:'',
+                    img_code:'sg-11134201-7rd3x-xtraonly1234567',
+                }],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,3);
+
+    // ROW_3: 14145 Shopee + 5658 Xtra = 19803, confirmed despite checkout_status="Waiting for payment".
+    const r3=rows[0];
+    assert.equal(r3.order_sn,'ANON_ORD_3');
+    assert.equal(r3.status,'Completed');
+    assert.equal(r3.item_status,'Completed');
+    assert.equal(r3.fraud_status,'verified');
+    assert.equal(r3.invalid_reason,null);
+    assert.equal(r3.shopee_commission_vnd,14145);
+    assert.equal(r3.xtra_commission_vnd,5658);
+    assert.equal(r3.gross_commission_vnd,19803);
+    assert.equal(r3.mcn_fee_vnd,0);
+    assert.equal(r3.net_commission_vnd,19803);
+    assert.equal(r3.commission,19803);
+    assert.equal(r3.mcn_fee,0);
+    assert.equal(r3.net_commission,19803);
+    assert.equal(r3.commission_unit,'micro_1e5');
+    assert.equal(r3.commission_scope,'item');
+    assert.equal(r3.commission_source,'lg_worker_rest_v3');
+    assert.equal(r3.commission_certainty,'confirmed');
+    assert.equal(r3.commission_certainty_reason,null);
+    assert.equal(r3.commission_confirmed_zero,false);
+    assert.equal(r3.item_image_url,'https://cf.shopee.vn/file/a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6');
+
+    // ROW_4: freebie item explicitly confirmed as 0 VND.
+    const r4=rows[1];
+    assert.equal(r4.gross_commission_vnd,0);
+    assert.equal(r4.net_commission_vnd,0);
+    assert.equal(r4.commission_certainty,'confirmed');
+    assert.equal(r4.commission_certainty_reason,null);
+    assert.equal(r4.commission_confirmed_zero,true);
+    assert.equal(r4.item_image_url,'https://cf.shopee.vn/file/vn-11134207-7r98o-freebie12345678');
+
+    // ROW_5: Xtra-only (0 Shopee + 896 Xtra = 896), NEVER clamped down to capped_commission=0.
+    const r5=rows[2];
+    assert.equal(r5.order_sn,'ANON_ORD_4');
+    assert.equal(r5.shopee_commission_vnd,0);
+    assert.equal(r5.xtra_commission_vnd,896);
+    assert.equal(r5.gross_commission_vnd,896);
+    assert.equal(r5.mcn_fee_vnd,0);
+    assert.equal(r5.net_commission_vnd,896);
+    assert.equal(r5.commission,896);
+    assert.equal(r5.net_commission,896);
+    assert.equal(r5.commission_certainty,'confirmed');
+    assert.equal(r5.commission_certainty_reason,null);
+    assert.equal(r5.commission_confirmed_zero,false);
+    assert.equal(r5.item_image_url,'https://cf.shopee.vn/file/sg-11134201-7rd3x-xtraonly1234567');
+});
+
+test('fraud-rejected REST v3 rows use true affiliate status and fraud_reason instead of marketplace Completed',()=>{
+    const rows=flattenConversionNodes([
+        {
+            conversion_id:'FRAUD_CONV_1',
+            conversion_status:3,
+            checkout_status:'Waiting for payment',
+            gross_commission:0,
+            capped_commission:0,
+            total_brand_commission:0,
+            affiliate_net_commission:'0',
+            orders:[{
+                order_sn:'ANON_FRAUD_1',
+                order_status:'COMPLETED',
+                display_order_status:3,
+                fraud_complete_time:1761300000,
+                items:[{
+                    item_id:'200001',
+                    item_name:'Fraud rejected item',
+                    qty:1,
+                    actual_amount:52553100000,
+                    item_commission:0,
+                    capped_brand_commission:0,
+                    affiliate_item_status:3,
+                    display_item_status:'Completed',
+                    item_status:'UNRATED',
+                    is_fraud:1,
+                    fraud_status:3,
+                    fraud_reason:'Rejected due to fraudulent activity detected',
+                    img_code:'fraudhash1234567890abcdef123456',
+                }],
+            }],
+        },
+        {
+            // Even when affiliate_item_status is absent, is_fraud=1 + fraud_status=3 overrides marketplace Completed.
+            conversion_id:'FRAUD_CONV_2',
+            orders:[{
+                order_sn:'ANON_FRAUD_2',
+                order_status:'COMPLETED',
+                items:[{
+                    item_id:'200002',
+                    item_name:'Fraud without affiliate status',
+                    qty:1,
+                    actual_amount:10808000000,
+                    item_commission:0,
+                    capped_brand_commission:0,
+                    display_item_status:'Completed',
+                    is_fraud:1,
+                    fraud_status:3,
+                    fraud_reason:'Self-purchase fraud',
+                }],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,2);
+    assert.equal(rows[0].status,'Cancelled');
+    assert.equal(rows[0].item_status,'Cancelled');
+    assert.equal(rows[0].fraud_status,'fraud');
+    assert.equal(rows[0].invalid_reason,'Rejected due to fraudulent activity detected');
+    assert.equal(rows[0].commission_certainty,'unconfirmed');
+    assert.equal(rows[0].commission_certainty_reason,'fraud_or_invalid');
+    assert.equal(rows[0].commission_confirmed_zero,false);
+
+    assert.equal(rows[1].status,'Invalid');
+    assert.equal(rows[1].item_status,'Invalid');
+    assert.equal(rows[1].fraud_status,'fraud');
+    assert.equal(rows[1].invalid_reason,'Self-purchase fraud');
+    assert.equal(rows[1].commission_certainty,'unconfirmed');
+    assert.equal(rows[1].commission_certainty_reason,'fraud_or_invalid');
+    assert.equal(rows[1].commission_confirmed_zero,false);
+});
+
+test('Issue #111 repro: 8000 + 11873 = 19873 across generic item_commission, pre-summed item_total_commission, and fractional precision',()=>{
+    const rows=flattenConversionNodes([
+        // Case A: generic item_commission=8000 + capped_brand_commission=11873 (live REST v3 bug repro)
+        {
+            conversion_id:'REPRO_A',
+            conversion_status:2,
+            checkout_status:'Waiting for payment',
+            capped_commission:800000000,
+            total_brand_commission:1187300000,
+            estimated_total_commission:1987300000,
+            affiliate_net_commission:'1987300000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            orders:[{
+                order_sn:'ORD_REPRO_A',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'111A',
+                    item_name:'Repro A',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Case B: generic item_commission=8000 + explicit Shopee=8000 + seller Xtra=11873
+        {
+            conversion_id:'REPRO_B',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_REPRO_B',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'111B',
+                    item_name:'Repro B',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800000000,
+                    item_shopee_commission_capped:800000000,
+                    item_seller_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Case C: pre-summed item_total_commission=19873 + Shopee=8000 + Xtra=11873 -> single count 19873 (never 31746)
+        {
+            conversion_id:'REPRO_C',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_REPRO_C',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'111C',
+                    item_name:'Repro C',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_total_commission:1987300000,
+                    item_shopee_commission_capped:800000000,
+                    item_seller_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Case D: fractional micro-unit precision preserved (no premature flooring)
+        {
+            conversion_id:'REPRO_D',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_REPRO_D',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'111D',
+                    item_name:'Repro D precision',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800050000,
+                    capped_brand_commission:1187325000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,4);
+    for (const row of rows.slice(0,3)) {
+        assert.equal(row.shopee_commission_vnd,8000,row.order_sn);
+        assert.equal(row.xtra_commission_vnd,11873,row.order_sn);
+        assert.equal(row.gross_commission_vnd,19873,row.order_sn);
+        assert.equal(row.net_commission_vnd,19873,row.order_sn);
+        assert.equal(row.commission,19873,row.order_sn);
+        assert.equal(row.net_commission,19873,row.order_sn);
+        assert.equal(row.commission_certainty,'confirmed',row.order_sn);
+    }
+    assert.equal(rows[3].shopee_commission_vnd,8000.5);
+    assert.equal(rows[3].xtra_commission_vnd,11873.25);
+    assert.equal(rows[3].gross_commission_vnd,19873.75);
+    assert.equal(rows[3].net_commission_vnd,19873.75);
+});
+
+test('Shopee platform cap applies ONLY to Shopee portion and NEVER truncates Xtra',()=>{
+    const rows=flattenConversionNodes([
+        // Single-item: Shopee pre-cap 50000 capped to 40000; Xtra 11873 stays 11873 -> 51873.
+        {
+            conversion_id:'CAP_SINGLE',
+            conversion_status:2,
+            gross_commission:5000000000,
+            capped_commission:4000000000,
+            total_brand_commission:1187300000,
+            estimated_total_commission:5187300000,
+            affiliate_net_commission:'5187300000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            orders:[{
+                order_sn:'ORD_CAP_1',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'CAP1',
+                    item_name:'Capped single item',
+                    qty:1,
+                    actual_amount:100000000000,
+                    item_commission:5000000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Single-item with Shopee-only capped_commission on conversion (no total_brand_commission on conv)
+        {
+            conversion_id:'CAP_ONLY_CONV',
+            conversion_status:2,
+            capped_commission:800000000,
+            orders:[{
+                order_sn:'ORD_CAP_2',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'CAP2',
+                    item_name:'Capped conv shopee only',
+                    qty:1,
+                    actual_amount:50000000000,
+                    item_commission:1000000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Multi-item: Shopee 30000 + 20000 capped proportionally to 40000 (24000 + 16000); Xtra 10000 + 5000 untouched!
+        {
+            conversion_id:'CAP_MULTI',
+            conversion_status:2,
+            gross_commission:5000000000,
+            capped_commission:4000000000,
+            total_brand_commission:1500000000,
+            estimated_total_commission:5500000000,
+            affiliate_net_commission:'5500000000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            orders:[{
+                order_sn:'ORD_CAP_3',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[
+                    {
+                        item_id:'CAP3A',
+                        item_name:'Multi capped A',
+                        qty:1,
+                        actual_amount:60000000000,
+                        item_commission:3000000000,
+                        capped_brand_commission:1000000000,
+                        affiliate_item_status:2,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                    {
+                        item_id:'CAP3B',
+                        item_name:'Multi capped B',
+                        qty:1,
+                        actual_amount:40000000000,
+                        item_commission:2000000000,
+                        capped_brand_commission:500000000,
+                        affiliate_item_status:2,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                ],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,4);
+    assert.equal(rows[0].shopee_commission_vnd,40000);
+    assert.equal(rows[0].xtra_commission_vnd,11873);
+    assert.equal(rows[0].gross_commission_vnd,51873);
+    assert.equal(rows[0].net_commission_vnd,51873);
+    assert.equal(rows[0].commission_certainty,'confirmed');
+
+    assert.equal(rows[1].shopee_commission_vnd,8000);
+    assert.equal(rows[1].xtra_commission_vnd,11873);
+    assert.equal(rows[1].gross_commission_vnd,19873);
+    assert.equal(rows[1].commission_certainty,'confirmed');
+
+    assert.equal(rows[2].shopee_commission_vnd,24000);
+    assert.equal(rows[2].xtra_commission_vnd,10000);
+    assert.equal(rows[2].gross_commission_vnd,34000);
+    assert.equal(rows[2].commission_certainty,'confirmed');
+
+    assert.equal(rows[3].shopee_commission_vnd,16000);
+    assert.equal(rows[3].xtra_commission_vnd,5000);
+    assert.equal(rows[3].gross_commission_vnd,21000);
+    assert.equal(rows[3].commission_certainty,'confirmed');
+});
+
+test('MCN split fees apply once, explicit net is never double-deducted, and absent vs zero MCN fee is distinguished',()=>{
+    const rows=flattenConversionNodes([
+        // Split MCN fees (400 + 600 = 1000), NO explicit net -> 19873 - 1000 = 18873
+        {
+            conversion_id:'MCN_1',
+            conversion_status:2,
+            capped_commission:800000000,
+            total_brand_commission:1187300000,
+            estimated_total_commission:1987300000,
+            mcn_management_fee_commission:'40000000',
+            mcn_management_fee_seller_commission:'60000000',
+            orders:[{
+                order_sn:'ORD_MCN_1',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'M1',
+                    item_name:'Split MCN no explicit net',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Explicit affiliate_net_commission=18873 + split MCN=1000 -> net stays 18873 (NEVER 17873!)
+        {
+            conversion_id:'MCN_2',
+            conversion_status:2,
+            capped_commission:800000000,
+            total_brand_commission:1187300000,
+            estimated_total_commission:1987300000,
+            mcn_management_fee_commission:'40000000',
+            mcn_management_fee_seller_commission:'60000000',
+            affiliate_net_commission:'1887300000',
+            orders:[{
+                order_sn:'ORD_MCN_2',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'M2',
+                    item_name:'Explicit net with split MCN',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // Absent MCN fee fields -> mcn_fee_vnd is null (not 0)
+        {
+            conversion_id:'MCN_3',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_MCN_3',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'M3',
+                    item_name:'No MCN field',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_commission:800000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,3);
+    assert.equal(rows[0].gross_commission_vnd,19873);
+    assert.equal(rows[0].mcn_fee_vnd,1000);
+    assert.equal(rows[0].net_commission_vnd,18873);
+    assert.equal(rows[0].commission_certainty,'confirmed');
+
+    assert.equal(rows[1].gross_commission_vnd,19873);
+    assert.equal(rows[1].mcn_fee_vnd,1000);
+    assert.equal(rows[1].net_commission_vnd,18873);
+    assert.equal(rows[1].commission_certainty,'confirmed');
+
+    assert.equal(rows[2].gross_commission_vnd,19873);
+    assert.equal(rows[2].mcn_fee_vnd,null);
+    assert.equal(rows[2].mcn_fee,0);
+    assert.equal(rows[2].net_commission_vnd,19873);
+    assert.equal(rows[2].commission_certainty,'confirmed');
+});
+
+test('conflicting components, multi-item unallocatable checkouts, confirmed zero vs missing, and estimated-only states',()=>{
+    const rows=flattenConversionNodes([
+        // 1. Conflicting item_total_commission (25000) vs Shopee (8000) + Xtra (11873) = 19873
+        {
+            conversion_id:'CONFLICT_1',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_CONFLICT',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'C1',
+                    item_name:'Conflicting item',
+                    qty:1,
+                    actual_amount:20000000000,
+                    item_total_commission:2500000000,
+                    item_shopee_commission_capped:800000000,
+                    item_seller_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // 2. Multi-item checkout with missing item-level commissions -> NEVER evenly divided
+        {
+            conversion_id:'UNALLOC_MULTI',
+            conversion_status:2,
+            estimated_total_commission:2000000000,
+            affiliate_net_commission:'2000000000',
+            orders:[{
+                order_sn:'ORD_UNALLOC',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[
+                    {item_id:'U1',item_name:'Unalloc item 1',qty:1,actual_amount:10000000000,affiliate_item_status:2,is_fraud:0,fraud_status:2},
+                    {item_id:'U2',item_name:'Unalloc item 2',qty:1,actual_amount:10000000000,affiliate_item_status:2,is_fraud:0,fraud_status:2},
+                ],
+            }],
+        },
+        // 3. Single-item checkout with missing item-level commission -> order_allocated
+        {
+            conversion_id:'ALLOC_SINGLE',
+            conversion_status:2,
+            capped_commission:800000000,
+            total_brand_commission:1187300000,
+            estimated_total_commission:1987300000,
+            affiliate_net_commission:'1987300000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            orders:[{
+                order_sn:'ORD_ALLOC_1',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'A1',
+                    item_name:'Single item allocated',
+                    qty:1,
+                    actual_amount:20000000000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // 4. Completed verified item with NO commission fields at all -> missing_commission (NOT confirmed zero!)
+        {
+            conversion_id:'MISSING_1',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_MISSING',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[{
+                    item_id:'MS1',
+                    item_name:'Missing commission item',
+                    qty:1,
+                    actual_amount:10000000000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:2,
+                }],
+            }],
+        },
+        // 5. Completed order with pending fraud check (fraud_status=1) -> estimated_only (never confirmed)
+        {
+            conversion_id:'EST_ONLY_1',
+            conversion_status:2,
+            orders:[{
+                order_sn:'ORD_EST_ONLY',
+                display_order_status:2,
+                items:[{
+                    item_id:'E1',
+                    item_name:'Pending fraud check',
+                    qty:1,
+                    actual_amount:10000000000,
+                    item_commission:800000000,
+                    capped_brand_commission:1187300000,
+                    affiliate_item_status:2,
+                    is_fraud:0,
+                    fraud_status:1,
+                }],
+            }],
+        },
+        // 6. Marketplace-only Completed (no affiliate status, no fraud verification) -> estimated_only
+        {
+            conversion_id:'MKT_ONLY_1',
+            orders:[{
+                order_sn:'ORD_MKT_ONLY',
+                order_status:'COMPLETED',
+                items:[{
+                    item_id:'MK1',
+                    item_name:'Marketplace completed only',
+                    qty:1,
+                    actual_amount:10000000000,
+                    item_commission:500000000,
+                    display_item_status:'Completed',
+                }],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,7);
+
+    // 1. Conflicting
+    assert.equal(rows[0].commission_certainty,'conflicting');
+    assert.equal(rows[0].commission_certainty_reason,'component_mismatch');
+    assert.equal(rows[0].gross_commission_vnd,null);
+    assert.equal(rows[0].net_commission_vnd,null);
+    assert.equal(rows[0].shopee_commission_vnd,8000);
+    assert.equal(rows[0].xtra_commission_vnd,11873);
+    assert.equal(rows[0].commission_confirmed_zero,false);
+
+    // 2. Multi-item unallocatable
+    for (const row of [rows[1],rows[2]]) {
+        assert.equal(row.commission_scope,'ambiguous');
+        assert.equal(row.commission_certainty,'unconfirmed');
+        assert.equal(row.commission_certainty_reason,'order_level_unallocatable');
+        assert.equal(row.gross_commission_vnd,null);
+        assert.equal(row.net_commission_vnd,null);
+        assert.equal(row.commission,0);
+        assert.equal(row.net_commission,0);
+        assert.equal(row.commission_confirmed_zero,false);
+    }
+
+    // 3. Single-item order_allocated
+    assert.equal(rows[3].commission_scope,'order_allocated');
+    assert.equal(rows[3].shopee_commission_vnd,8000);
+    assert.equal(rows[3].xtra_commission_vnd,11873);
+    assert.equal(rows[3].gross_commission_vnd,19873);
+    assert.equal(rows[3].net_commission_vnd,19873);
+    assert.equal(rows[3].commission_certainty,'confirmed');
+    assert.equal(rows[3].commission_certainty_reason,null);
+
+    // 4. Missing commission (distinct from confirmed zero)
+    assert.equal(rows[4].gross_commission_vnd,null);
+    assert.equal(rows[4].net_commission_vnd,null);
+    assert.equal(rows[4].commission_unit,'unknown');
+    assert.equal(rows[4].commission_certainty,'unconfirmed');
+    assert.equal(rows[4].commission_certainty_reason,'missing_commission');
+    assert.equal(rows[4].commission_confirmed_zero,false);
+
+    // 5. Pending fraud verification -> estimated_only
+    assert.equal(rows[5].gross_commission_vnd,19873);
+    assert.equal(rows[5].commission_certainty,'estimated');
+    assert.equal(rows[5].commission_certainty_reason,'estimated_only');
+    assert.equal(rows[5].commission_confirmed_zero,false);
+
+    // 6. Marketplace-only Completed -> estimated_only
+    assert.equal(rows[6].commission_certainty,'estimated');
+    assert.equal(rows[6].commission_certainty_reason,'estimated_only');
+});
+
+test('GraphQL conversion parsing aligns VND units, Shopee + Xtra, caps, fees, net, image URLs, and certainty',()=>{
+    assert.deepEqual(parsePortalMoneyWithUnit('19873','graphql'),{value:19873,unit:'vnd'});
+    assert.deepEqual(parsePortalMoneyWithUnit('1987300000','rest_v3'),{value:19873,unit:'micro_1e5'});
+    assert.deepEqual(parsePortalMoneyWithUnit('4050.50','rest_v3'),{value:4050.5,unit:'vnd'});
+
+    const rows=flattenConversionNodes([
+        {
+            conversionId:'GQL_1',
+            conversionStatus:'COMPLETED',
+            purchaseTime:1762000000,
+            shopeeCommissionCapped:'8000',
+            sellerCommission:'11873',
+            totalCommission:'19873',
+            mcnManagementFee:'1000',
+            netCommission:'18873',
+            orders:[{
+                orderId:'GQL_ORD_1',
+                orderStatus:'COMPLETED',
+                completeTime:1762100000,
+                actualAmount:'250000',
+                items:[{
+                    itemId:'G1',
+                    modelId:'GM1',
+                    itemName:'GraphQL verified Xtra item',
+                    qty:1,
+                    itemPrice:'250000',
+                    itemStatus:'COMPLETED',
+                    fraudStatus:'VERIFIED',
+                    itemShopeeCommissionCapped:'8000',
+                    itemSellerCommission:'11873',
+                    itemTotalCommission:'19873',
+                    itemNetCommission:'18873',
+                    imageUrl:'https://down-vn.img.susercontent.com/file/vn-11134207-7r98o-gqltest123',
+                }],
+            }],
+        },
+        {
+            conversionId:'GQL_2',
+            conversionStatus:'COMPLETED',
+            purchaseTime:1762000100,
+            orders:[{
+                orderId:'GQL_ORD_2',
+                orderStatus:'COMPLETED',
+                actualAmount:'120000',
+                items:[{
+                    itemId:'G2',
+                    itemName:'GraphQL unverified item',
+                    qty:1,
+                    itemPrice:'120000',
+                    itemStatus:'COMPLETED',
+                    fraudStatus:'UNVERIFIED',
+                    itemShopeeCommissionCapped:'3000',
+                    itemSellerCommission:'4500',
+                    imageUrl:'http://cf.shopee.vn/file/insecure123456',
+                }],
+            }],
+        },
+    ],'graphql');
+
+    assert.equal(rows.length,2);
+    assert.equal(rows[0].shopee_commission_vnd,8000);
+    assert.equal(rows[0].xtra_commission_vnd,11873);
+    assert.equal(rows[0].gross_commission_vnd,19873);
+    assert.equal(rows[0].mcn_fee_vnd,1000);
+    assert.equal(rows[0].net_commission_vnd,18873);
+    assert.equal(rows[0].commission_unit,'vnd');
+    assert.equal(rows[0].commission_scope,'item');
+    assert.equal(rows[0].commission_source,'lg_worker_graphql');
+    assert.equal(rows[0].commission_certainty,'confirmed');
+    assert.equal(rows[0].commission_certainty_reason,null);
+    assert.equal(rows[0].commission_confirmed_zero,false);
+    assert.equal(rows[0].item_image_url,'https://down-vn.img.susercontent.com/file/vn-11134207-7r98o-gqltest123');
+
+    assert.equal(rows[1].shopee_commission_vnd,3000);
+    assert.equal(rows[1].xtra_commission_vnd,4500);
+    assert.equal(rows[1].gross_commission_vnd,7500);
+    assert.equal(rows[1].net_commission_vnd,7500);
+    assert.equal(rows[1].commission_unit,'vnd');
+    assert.equal(rows[1].commission_source,'lg_worker_graphql');
+    assert.equal(rows[1].commission_certainty,'estimated');
+    assert.equal(rows[1].commission_certainty_reason,'estimated_only');
+    assert.equal(rows[1].item_image_url,null);
+});
+
+test('normalizeItemImageUrl validates Shopee hashes and HTTPS CDN allowlist strictly',()=>{
+    assert.equal(normalizeItemImageUrl('vn-11134207-7r98o-m1234567890abcdef'),'https://cf.shopee.vn/file/vn-11134207-7r98o-m1234567890abcdef');
+    assert.equal(normalizeItemImageUrl('a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'),'https://cf.shopee.vn/file/a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6');
+    assert.equal(normalizeItemImageUrl('https://cf.shopee.vn/file/abc12345678'),'https://cf.shopee.vn/file/abc12345678');
+    assert.equal(normalizeItemImageUrl('https://down-vn.img.susercontent.com/file/vn-11134207-abc'),'https://down-vn.img.susercontent.com/file/vn-11134207-abc');
+    for (const bad of [
+        '',
+        'short',
+        '../../etc/passwd',
+        'http://cf.shopee.vn/file/abc12345',
+        'https://evil.example/file/abc12345',
+        'https://cf.shopee.vn.evil.com/file/abc12345',
+        'https://susercontent.com.evil.example/file/abc12345',
+        'https://127.0.0.1/file/abc12345',
+        'https://cf.shopee.vn:8443/file/abc12345',
+        'javascript:alert(1)',
+        'data:image/png;base64,AAAA',
+    ]) {
+        assert.equal(normalizeItemImageUrl(bad),null,bad);
+    }
+});
+
+test('conversions response envelopes expose complete, truncated, and session_lost flags accurately',()=>{
+    const okComplete=buildConversionsSuccessEnvelope('12345678901',{
+        mode:'rest_v3',
+        fetched_pages:2,
+        total_available:2,
+        truncated:false,
+        partial_error:null,
+        cursor:null,
+        summary:{orders:2,gmv:100000,estimated_total_commission:19873},
+        items:[],
+    });
+    assert.equal(okComplete.ok,true);
+    assert.equal(okComplete.complete,true);
+    assert.equal(okComplete.truncated,false);
+    assert.equal(okComplete.session_lost,false);
+
+    const okTruncated=buildConversionsSuccessEnvelope('12345678901',{
+        mode:'rest_v3',
+        fetched_pages:20,
+        total_available:1200,
+        truncated:true,
+        partial_error:'Chạm giới hạn số trang.',
+        cursor:{from_ts:1700000000,to_ts:1700086400,windows:[{start:1700000000,end:1700086400,page:21}]},
+        summary:{orders:50,gmv:500000,estimated_total_commission:50000},
+        items:[],
+    });
+    assert.equal(okTruncated.ok,true);
+    assert.equal(okTruncated.complete,false);
+    assert.equal(okTruncated.truncated,true);
+    assert.equal(okTruncated.session_lost,false);
+
+    const loginLost=buildConversionsErrorEnvelope('login_required','LG session expired.',{statusField:'login_required'});
+    assert.deepEqual(loginLost,{
+        ok:false,
+        status:'login_required',
+        error_code:'login_required',
+        complete:false,
+        truncated:true,
+        session_lost:true,
+        error:'LG session expired.',
+    });
+
+    const mismatchLost=buildConversionsErrorEnvelope('account_mismatch','Wrong affiliate account.',{statusField:'account_mismatch'});
+    assert.deepEqual(mismatchLost,{
+        ok:false,
+        status:'account_mismatch',
+        error_code:'account_mismatch',
+        complete:false,
+        truncated:true,
+        session_lost:true,
+        error:'Wrong affiliate account.',
+    });
+
+    const transientBusy=buildConversionsErrorEnvelope('busy',null,{statusField:'busy'});
+    assert.deepEqual(transientBusy,{
+        ok:false,
+        status:'busy',
+        error_code:'busy',
+        complete:false,
+        truncated:true,
+        session_lost:false,
+    });
+});
+
+test('mixed-status multi-item orders, conversion-only Xtra unallocatable guard, and split MCN fee allocation',()=>{
+    const rows=flattenConversionNodes([
+        // 1. Mixed-status order: Item A completed & verified (20000), Item B cancelled (0), conv total = 20000 -> Item A confirmed!
+        {
+            conversion_id:'MIXED_1',
+            conversion_status:2,
+            capped_commission:1200000000,
+            total_brand_commission:800000000,
+            estimated_total_commission:2000000000,
+            affiliate_net_commission:'2000000000',
+            mcn_management_fee_commission:'0',
+            mcn_management_fee_seller_commission:'0',
+            orders:[{
+                order_sn:'ORD_MIXED_1',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[
+                    {
+                        item_id:'MX1',
+                        item_name:'Completed item A',
+                        qty:1,
+                        actual_amount:20000000000,
+                        item_commission:1200000000,
+                        capped_brand_commission:800000000,
+                        affiliate_item_status:2,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                    {
+                        item_id:'MX2',
+                        item_name:'Cancelled item B',
+                        qty:1,
+                        actual_amount:10000000000,
+                        item_commission:500000000,
+                        capped_brand_commission:0,
+                        affiliate_item_status:3,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                ],
+            }],
+        },
+        // 2. Multi-item where conv has total_brand_commission > 0 but items lack item-level Xtra -> unallocatable
+        {
+            conversion_id:'CONV_XTRA_MULTI',
+            conversion_status:2,
+            capped_commission:1000000000,
+            total_brand_commission:500000000,
+            estimated_total_commission:1500000000,
+            orders:[{
+                order_sn:'ORD_XTRA_UNALLOC',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[
+                    {item_id:'XU1',item_name:'Item 1',qty:1,actual_amount:10000000000,item_commission:600000000,affiliate_item_status:2,is_fraud:0,fraud_status:2},
+                    {item_id:'XU2',item_name:'Item 2',qty:1,actual_amount:10000000000,item_commission:400000000,affiliate_item_status:2,is_fraud:0,fraud_status:2},
+                ],
+            }],
+        },
+        // 3. Multi-item split MCN fees allocated proportionally to Shopee vs Xtra components and reconciled to affiliate_net_commission
+        {
+            conversion_id:'SPLIT_MCN_MULTI',
+            conversion_status:2,
+            gross_commission:5000000000,
+            capped_commission:4000000000,
+            total_brand_commission:1500000000,
+            estimated_total_commission:5500000000,
+            mcn_management_fee_commission:'400000000',
+            mcn_management_fee_seller_commission:'150000000',
+            affiliate_net_commission:'4950000000',
+            orders:[{
+                order_sn:'ORD_SPLIT_MCN',
+                display_order_status:2,
+                fraud_complete_time:1762000000,
+                items:[
+                    {
+                        item_id:'SM1',
+                        item_name:'Item A',
+                        qty:1,
+                        actual_amount:60000000000,
+                        item_commission:3000000000,
+                        capped_brand_commission:1000000000,
+                        affiliate_item_status:2,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                    {
+                        item_id:'SM2',
+                        item_name:'Item B',
+                        qty:1,
+                        actual_amount:40000000000,
+                        item_commission:2000000000,
+                        capped_brand_commission:500000000,
+                        affiliate_item_status:2,
+                        is_fraud:0,
+                        fraud_status:2,
+                    },
+                ],
+            }],
+        },
+    ],'rest_v3');
+
+    assert.equal(rows.length,6);
+
+    // 1. Mixed-status order
+    assert.equal(rows[0].gross_commission_vnd,20000);
+    assert.equal(rows[0].net_commission_vnd,20000);
+    assert.equal(rows[0].commission_certainty,'confirmed');
+    assert.equal(rows[1].item_status,'Cancelled');
+    assert.equal(rows[1].commission_certainty,'unconfirmed');
+    assert.equal(rows[1].commission_certainty_reason,'item_not_completed');
+
+    // 2. Multi-item conversion-level Xtra without per-item Xtra -> unallocatable
+    for (const row of [rows[2],rows[3]]) {
+        assert.equal(row.commission_scope,'ambiguous');
+        assert.equal(row.commission_certainty,'unconfirmed');
+        assert.equal(row.commission_certainty_reason,'order_level_unallocatable');
+        assert.equal(row.gross_commission_vnd,null);
+        assert.equal(row.net_commission_vnd,null);
+    }
+
+    // 3. Multi-item Shopee cap + split MCN fee allocation
+    // Item A: Shopee 24000 + Xtra 10000 = 34000; MCN = 2400 + 1000 = 3400; Net = 30600
+    assert.equal(rows[4].shopee_commission_vnd,24000);
+    assert.equal(rows[4].xtra_commission_vnd,10000);
+    assert.equal(rows[4].gross_commission_vnd,34000);
+    assert.equal(rows[4].mcn_fee_vnd,3400);
+    assert.equal(rows[4].net_commission_vnd,30600);
+    assert.equal(rows[4].commission_certainty,'confirmed');
+
+    // Item B: Shopee 16000 + Xtra 5000 = 21000; MCN = 1600 + 500 = 2100; Net = 18900
+    assert.equal(rows[5].shopee_commission_vnd,16000);
+    assert.equal(rows[5].xtra_commission_vnd,5000);
+    assert.equal(rows[5].gross_commission_vnd,21000);
+    assert.equal(rows[5].mcn_fee_vnd,2100);
+    assert.equal(rows[5].net_commission_vnd,18900);
+    assert.equal(rows[5].commission_certainty,'confirmed');
 });

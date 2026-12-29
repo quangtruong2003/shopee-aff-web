@@ -179,14 +179,14 @@ class SyncHardeningTest extends TestCase
         $this->assertTrue($res['ok']);
         $rows = collect($res['parsed']['rows'])->keyBy('order_id');
 
-        // Explicit netCommission wins, and gross is capped at 40,000 before deriving the 4,000 MCN fee.
-        $this->assertSame(40000, $rows['OAPI_NET_1']['gross_commission_vnd']);
+        // Explicit totalCommission is not truncated by the Shopee-only cap; net wins and fee is derived once.
+        $this->assertSame(50000, $rows['OAPI_NET_1']['gross_commission_vnd']);
         $this->assertSame(36000, $rows['OAPI_NET_1']['net_commission_vnd']);
-        $this->assertSame(4000, $rows['OAPI_NET_1']['mcn_fee_vnd']);
+        $this->assertSame(14000, $rows['OAPI_NET_1']['mcn_fee_vnd']);
 
-        // Without an explicit net, capped gross 40,000 minus MCN fee 5,000 yields 35,000 (not 45,000).
-        $this->assertSame(40000, $rows['OAPI_CAP_2']['gross_commission_vnd']);
-        $this->assertSame(35000, $rows['OAPI_CAP_2']['net_commission_vnd']);
+        // Without an explicit net, total 50,000 minus MCN fee 5,000 yields 45,000 (Xtra is never cut by Shopee cap).
+        $this->assertSame(50000, $rows['OAPI_CAP_2']['gross_commission_vnd']);
+        $this->assertSame(45000, $rows['OAPI_CAP_2']['net_commission_vnd']);
         $this->assertSame(5000, $rows['OAPI_CAP_2']['mcn_fee_vnd']);
     }
 

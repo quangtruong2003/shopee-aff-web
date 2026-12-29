@@ -18,9 +18,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'import_batch_id',
     'sync_source',
     'order_id',
+    'shop_id',
     'item_id',
     'model_id',
     'item_name',
+    'item_image_url',
+    'item_image_source',
     'quantity',
     'buyer_type',
     'shopee_status',
@@ -28,8 +31,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'payout_status',
     'order_amount_vnd',
     'gross_commission_vnd',
+    'shopee_commission_vnd',
+    'xtra_commission_vnd',
     'mcn_fee_vnd',
     'net_commission_vnd',
+    'commission_certainty',
+    'commission_certainty_reason',
+    'commission_source',
     'cashback_rate_percent',
     'cashback_amount_vnd',
     'unlocked_amount_vnd',
@@ -46,8 +54,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'clicked_at',
     'ordered_at',
     'completed_at',
+    'commission_confirmed_at',
     'unlocked_at',
     'last_synced_at',
+    'last_reconciled_checked_at',
     'raw_row_json',
     'attribution_review',
     'attribution_reviewed_by',
@@ -57,7 +67,18 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'monetization_processed_at',
     'boost_breakdown_json',
 ])]
-#[Hidden(['sub1', 'sub2', 'sub3', 'sub4', 'sub5', 'raw_row_json'])]
+#[Hidden([
+    'sub1',
+    'sub2',
+    'sub3',
+    'sub4',
+    'sub5',
+    'raw_row_json',
+    'shopee_commission_vnd',
+    'xtra_commission_vnd',
+    'commission_source',
+    'commission_certainty_reason',
+])]
 class CashbackOrder extends Model
 {
     public const PAYOUT_PENDING = 'pending';
@@ -70,12 +91,35 @@ class CashbackOrder extends Model
 
     public const PAYOUT_CLAWBACK = 'clawback';
 
+    public const CERTAINTY_ESTIMATED = 'estimated';
+
+    public const CERTAINTY_UNCONFIRMED = 'unconfirmed';
+
+    public const CERTAINTY_CONFIRMED = 'confirmed';
+
+    public const CERTAINTY_CONFLICTING = 'conflicting';
+
+    public const IMAGE_SOURCE_REPORT = 'report';
+
+    public const IMAGE_SOURCE_CONVERTED_LINK = 'converted_link';
+
+    public const IMAGE_SOURCE_CATALOG = 'catalog';
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'commission_certainty' => self::CERTAINTY_UNCONFIRMED,
+    ];
+
     protected function casts(): array
     {
         return [
             'quantity' => 'integer',
             'order_amount_vnd' => 'integer',
             'gross_commission_vnd' => 'integer',
+            'shopee_commission_vnd' => 'integer',
+            'xtra_commission_vnd' => 'integer',
             'mcn_fee_vnd' => 'integer',
             'net_commission_vnd' => 'integer',
             'cashback_rate_percent' => 'integer',
@@ -87,8 +131,10 @@ class CashbackOrder extends Model
             'clicked_at' => 'datetime',
             'ordered_at' => 'datetime',
             'completed_at' => 'datetime',
+            'commission_confirmed_at' => 'datetime',
             'unlocked_at' => 'datetime',
             'last_synced_at' => 'datetime',
+            'last_reconciled_checked_at' => 'datetime',
             'raw_row_json' => 'array',
             'attribution_review' => 'boolean',
             'attribution_reviewed_at' => 'datetime',
@@ -358,18 +404,82 @@ class CashbackOrder extends Model
             CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'Open API',
             CashbackOrderEvent::SOURCE_CSV => 'File CSV',
             CashbackOrderEvent::SOURCE_XLSX => 'File XLSX',
+            CashbackOrderEvent::SOURCE_HISTORICAL_RECONCILE => 'Đối soát lịch sử',
             default => filled($this->sync_source) ? (string) $this->sync_source : null,
         };
+    }
+
+    public static function ownerOrderGroupKeySql(string $qualifier = 'cashback_orders'): string
+    {
+        return "(CASE WHEN {$qualifier}.user_id IS NULL THEN -{$qualifier}.id ELSE {$qualifier}.user_id END)";
+    }
+
+    public static function labelForCommissionCertainty(?string $certainty): string
+    {
+        return match ($certainty) {
+            self::CERTAINTY_CONFIRMED => 'Đã xác nhận',
+            self::CERTAINTY_ESTIMATED => 'Dự kiến',
+            self::CERTAINTY_CONFLICTING => 'Sai lệch dữ liệu',
+            self::CERTAINTY_UNCONFIRMED => 'Chờ xác nhận hoa hồng',
+            default => 'Chờ xác nhận hoa hồng',
+        };
+    }
+
+    public function commissionCertaintyLabel(): string
+    {
+        return self::labelForCommissionCertainty($this->commission_certainty);
+    }
+
+    public static function labelForCertaintyReason(?string $reason): ?string
+    {
+        if (! filled($reason)) {
+            return null;
+        }
+
+        return match ((string) $reason) {
+            'order_not_completed' => 'Đơn hàng chưa hoàn thành trên sàn',
+            'item_not_completed' => 'Sản phẩm trong đơn chưa hoàn thành',
+            'estimated_only' => 'Sàn mới cung cấp số liệu dự kiến, chưa xác nhận chốt hoa hồng',
+            'missing_commission' => 'Báo cáo chưa có số liệu hoa hồng cho sản phẩm này',
+            'ambiguous_scope' => 'Phạm vi hoa hồng chưa rõ ràng ở cấp sản phẩm',
+            'order_level_unallocatable' => 'Báo cáo chỉ có tổng cấp đơn cho nhiều sản phẩm, chưa thể phân bổ chắc chắn',
+            'component_mismatch' => 'Tổng hoa hồng và các thành phần Shopee/Xtra không khớp',
+            'fraud_or_invalid' => 'Đơn hoặc sản phẩm bị sàn đánh dấu không hợp lệ / gian lận',
+            'legacy_pending_verification' => 'Đơn cũ chờ hệ thống đối soát lại dữ liệu hoa hồng',
+            'unverified_source_payload' => 'Nguồn đồng bộ chưa gửi đủ căn cứ xác nhận hoa hồng',
+            default => (string) $reason,
+        };
+    }
+
+    public function commissionCertaintyReasonLabel(): ?string
+    {
+        return self::labelForCertaintyReason($this->commission_certainty_reason);
+    }
+
+    public function isConfirmedZero(): bool
+    {
+        return $this->commission_certainty === self::CERTAINTY_CONFIRMED
+            && $this->payout_status === self::PAYOUT_UNLOCKED
+            && (int) $this->cashback_amount_vnd === 0
+            && (int) $this->unlocked_amount_vnd === 0
+            && $this->unlocked_at === null;
+    }
+
+    public function buyerPayoutLabel(): string
+    {
+        return $this->payout_status === self::PAYOUT_UNLOCKED && $this->isConfirmedZero()
+            ? 'Hoàn thành (0đ)'
+            : self::labelForPayoutStatus($this->payout_status);
     }
 
     public static function labelForPayoutStatus(?string $status): string
     {
         return match ($status) {
-            self::PAYOUT_PENDING => 'Chờ duyệt',
-            self::PAYOUT_READY => 'Chờ chốt kỳ',
+            self::PAYOUT_PENDING => 'Dự kiến',
+            self::PAYOUT_READY => 'Chờ xác nhận hoa hồng',
             self::PAYOUT_UNLOCKED => 'Đã cộng ví',
             self::PAYOUT_CANCELLED => 'Đã hủy',
-            self::PAYOUT_CLAWBACK => 'Truy thu',
+            self::PAYOUT_CLAWBACK => 'Thu hồi',
             default => (string) $status,
         };
     }

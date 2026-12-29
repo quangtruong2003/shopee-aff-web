@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { ACCOUNT, readCurrentAccount, verifyForm, generateAutoFast } from './auto-ui.mjs';
 import { adaptPage } from './lg-page.mjs';
 import { attachConsole } from './lg-console.mjs';
-import { fetchConversionsFromPage } from './lg-conversions.mjs';
+import { fetchConversionsFromPage, buildConversionsSuccessEnvelope, buildConversionsErrorEnvelope } from './lg-conversions.mjs';
 
 const exec = promisify(execFile);
 const root = process.env.SHOPEE_LG_ROOT;
@@ -174,34 +174,26 @@ const server=createServer(async(req,res)=>{
         }finally{busy=false;}
     }
     if(req.method==='POST'&&req.url==='/v1/conversions'){
-        if(busy||connecting||status!=='ready'||!rawPage)return reply(res,503,{ok:false,status});
+        if(busy||connecting||status!=='ready'||!rawPage){
+            const currentStatus=busy?'busy':status;
+            return reply(res,503,buildConversionsErrorEnvelope(currentStatus,null,{statusField:currentStatus}));
+        }
         busy=true;
         try{
             let job;
-            try{job=await body(req);}catch{return reply(res,400,{ok:false,error_code:'invalid_job',error:'Invalid JSON body.'});}
+            try{job=await body(req);}catch{return reply(res,400,{ok:false,error_code:'invalid_job',complete:false,truncated:false,session_lost:false,error:'Invalid JSON body.'});}
             const result=await fetchConversionsFromPage(rawPage,job,accountId);
             if(result.navigated) readyForm=undefined;
-            return reply(res,200,{
-                ok:true,
-                affiliate_id:accountId,
-                mode:result.mode,
-                fetched_pages:result.fetched_pages,
-                total_available:result.total_available,
-                truncated:result.truncated,
-                partial_error:result.partial_error ?? null,
-                cursor:result.cursor ?? null,
-                summary:result.summary,
-                items:result.items,
-            });
+            return reply(res,200,buildConversionsSuccessEnvelope(accountId,result));
         }catch(e){
             const code=e?.code||e?.message||'api_error';
-            if(code==='invalid_job')return reply(res,400,{ok:false,error_code:'invalid_job',error:e.message});
+            if(code==='invalid_job')return reply(res,400,{ok:false,error_code:'invalid_job',complete:false,truncated:false,session_lost:false,error:e.message});
             if(['login_required','account_mismatch'].includes(code)){
                 readyForm=undefined;
                 status=code;
-                return reply(res,503,{ok:false,status:code,error_code:code,error:e.message});
+                return reply(res,503,buildConversionsErrorEnvelope(code,e.message,{statusField:code}));
             }
-            return reply(res,502,{ok:false,error_code:code,error:e?.message||'Failed to fetch conversions from Shopee Affiliate.'});
+            return reply(res,502,buildConversionsErrorEnvelope(code,e?.message||'Failed to fetch conversions from Shopee Affiliate.'));
         }finally{busy=false;}
     }
     return reply(res,404,{ok:false});

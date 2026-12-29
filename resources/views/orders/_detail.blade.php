@@ -1,5 +1,5 @@
 @php
-    $money = fn($value) => number_format($value, 0, ',', '.').'đ';
+    $money = fn($value) => number_format((int) $value, 0, ',', '.').'đ';
 @endphp
 <div class="order-detail-content">
     <div class="order-detail-id"><div><p class="field-hint">Mã đơn hàng</p><strong>#{{ $orderId }}</strong></div><button class="btn btn-secondary btn-icon" type="button" data-copy-text="{{ $orderId }}" aria-label="Sao chép mã đơn {{ $orderId }}"><x-ui-icon name="copy" data-copy-icon /><x-ui-icon name="check" data-copied-icon /></button></div>
@@ -19,18 +19,37 @@
             $showInvalidReason = filled($item->invalid_reason)
                 && (in_array($item->payout_status, ['cancelled', 'clawback'], true) || in_array($item->shopeeStatusCode(), ['cancelled', 'invalid'], true));
             $buyerEvents = is_array($item->buyer_events ?? null) ? $item->buyer_events : [];
+            $itemName = trim((string) ($item->item_name ?? '')) ?: ($item->item_id ? 'Sản phẩm #'.$item->item_id : 'Sản phẩm');
+            $displayImage = $item->display_image_url ?? null;
+            $certaintyReason = $item->commissionCertaintyReasonLabel();
         @endphp
         <section class="order-detail-item">
-            <div class="order-detail-badges">
-                <span class="order-status" data-status="{{ $item->payout_status }}">{{ $tabs[$item->payout_status] ?? 'Chưa xác định' }}</span>
-                @if($shopeeStatusLabel)
-                    <span class="order-shopee-tag" data-shopee-status="{{ $item->shopeeStatusCode() }}" data-shopee-tone="{{ $item->shopeeStatusTone() }}">Sàn: {{ $shopeeStatusLabel }}</span>
-                @endif
-                @if($showDistinctItemStatus)
-                    <span class="order-item-status-tag">Sản phẩm: {{ $itemStatusLabel }}</span>
-                @endif
+            <div class="order-detail-item-head">
+                <div class="order-detail-thumb">
+                    @if($displayImage)
+                        <img src="{{ $displayImage }}" alt="{{ $itemName }}" width="64" height="64" loading="lazy" decoding="async" data-image-fallback>
+                    @endif
+                    <span class="order-thumb-placeholder" data-image-placeholder @if($displayImage) hidden @endif aria-hidden="true"><x-ui-icon name="box" /></span>
+                </div>
+                <div class="order-detail-item-title">
+                    <div class="order-detail-badges">
+                        <span class="order-status" data-status="{{ $item->payout_status }}">{{ $item->buyerPayoutLabel() }}</span>
+                        @if($shopeeStatusLabel)
+                            <span class="order-shopee-tag" data-shopee-status="{{ $item->shopeeStatusCode() }}" data-shopee-tone="{{ $item->shopeeStatusTone() }}">Sàn: {{ $shopeeStatusLabel }}</span>
+                        @endif
+                        @if($showDistinctItemStatus)
+                            <span class="order-item-status-tag">Sản phẩm: {{ $itemStatusLabel }}</span>
+                        @endif
+                    </div>
+                    <h3>{{ $itemName }}</h3>
+                </div>
             </div>
-            <h3>{{ $item->item_name ?: 'Sản phẩm #'.$item->item_id }}</h3>
+            @if($certaintyReason !== null && in_array($item->payout_status, ['pending', 'ready'], true))
+                <div class="order-certainty-note" role="note">
+                    <x-ui-icon name="clock" />
+                    <div><strong>{{ $item->commissionCertaintyLabel() }}</strong><p>{{ $certaintyReason }}</p></div>
+                </div>
+            @endif
             @if($showInvalidReason)
                 <div class="order-invalid-reason" role="note">
                     <x-ui-icon name="alert" />
@@ -49,7 +68,12 @@
                         <dd class="order-expected num-tabular">+{{ $money($boostAmount) }}@if($boostSourceLabel) <span class="order-boost-source">({{ $boostSourceLabel }})</span>@endif</dd>
                     </div>
                 @endif
-                @if($item->remaining > 0 || in_array($item->payout_status,['pending','ready'],true))<div><dt>{{ $item->payout_status === 'pending' ? 'Dự kiến còn chờ' : 'Còn chờ cộng' }}</dt><dd class="order-expected">{{ $money($item->remaining) }}</dd></div>@endif
+                @if($item->remaining > 0 || in_array($item->payout_status,['pending','ready'],true))
+                    <div>
+                        <dt>{{ $item->payout_status === 'pending' ? 'Dự kiến còn chờ' : ($item->payout_status === 'ready' ? 'Chờ xác nhận hoa hồng' : 'Còn chờ cộng') }}</dt>
+                        <dd class="order-expected">{{ $money($item->remaining) }}</dd>
+                    </div>
+                @endif
                 <div><dt>Đã cộng vào ví</dt><dd class="order-positive">{{ $money($item->unlocked_amount_vnd) }}</dd></div>
                 @if($showExpandedLedger)
                     @if($item->credited_total === null && $item->unlocked_amount_vnd !== 0)<div><dt>Đối chiếu sổ ví</dt><dd>Chưa có dữ liệu bút toán</dd></div>@endif

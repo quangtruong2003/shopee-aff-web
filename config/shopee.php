@@ -36,6 +36,15 @@ return [
         'reconcile_days' => (int) env('SHOPEE_ORDER_SYNC_RECONCILE_DAYS', 30),
     ],
 
+    // Cấu hình giới hạn cho đối soát lịch sử đơn hàng & bổ sung hoa hồng Xtra.
+    'historical_reconcile' => [
+        'enabled' => (bool) env('SHOPEE_HISTORICAL_RECONCILE_ENABLED', true),
+        'max_days' => (int) env('SHOPEE_HISTORICAL_RECONCILE_MAX_DAYS', 365),
+        'batch_size' => (int) env('SHOPEE_HISTORICAL_RECONCILE_BATCH_SIZE', 100),
+        'anomaly_max_row_delta_vnd' => (int) env('SHOPEE_HISTORICAL_RECONCILE_ANOMALY_MAX_ROW_DELTA_VND', 5_000_000),
+        'anomaly_max_batch_delta_vnd' => (int) env('SHOPEE_HISTORICAL_RECONCILE_ANOMALY_MAX_BATCH_DELTA_VND', 50_000_000),
+    ],
+
     // Domain an_redir chuẩn 2026 theo quốc gia.
     'countries' => [
         'vn' => ['storefront' => 'shopee.vn', 'redir' => 'https://s.shopee.vn/an_redir', 'label' => 'Việt Nam'],

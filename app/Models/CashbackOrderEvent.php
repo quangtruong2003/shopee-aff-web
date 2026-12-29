@@ -20,8 +20,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'from_payout_status',
     'to_payout_status',
     'gross_commission_vnd',
+    'shopee_commission_vnd',
+    'xtra_commission_vnd',
     'mcn_fee_vnd',
     'net_commission_vnd',
+    'commission_certainty',
+    'reason_code',
     'cashback_amount_vnd',
     'cashback_delta_vnd',
     'unlocked_amount_vnd',
@@ -32,8 +36,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 #[Hidden([
     'gross_commission_vnd',
+    'shopee_commission_vnd',
+    'xtra_commission_vnd',
     'mcn_fee_vnd',
     'net_commission_vnd',
+    'reason_code',
 ])]
 class CashbackOrderEvent extends Model
 {
@@ -71,12 +78,16 @@ class CashbackOrderEvent extends Model
 
     public const SOURCE_BOOST = 'boost';
 
+    public const SOURCE_HISTORICAL_RECONCILE = 'historical_reconcile';
+
     public $timestamps = false;
 
     protected function casts(): array
     {
         return [
             'gross_commission_vnd' => 'integer',
+            'shopee_commission_vnd' => 'integer',
+            'xtra_commission_vnd' => 'integer',
             'mcn_fee_vnd' => 'integer',
             'net_commission_vnd' => 'integer',
             'cashback_amount_vnd' => 'integer',
@@ -142,6 +153,7 @@ class CashbackOrderEvent extends Model
             self::SOURCE_AUTO_UNLOCK => 'Tự động cộng ví',
             self::SOURCE_ATTRIBUTION_REVIEW => 'Duyệt đối soát',
             self::SOURCE_BOOST => 'Thưởng tăng hoàn tiền',
+            self::SOURCE_HISTORICAL_RECONCILE => 'Đối soát lịch sử',
             default => filled($this->source) ? (string) $this->source : 'Hệ thống',
         };
     }
@@ -258,12 +270,24 @@ class CashbackOrderEvent extends Model
             'gross_commission_vnd' => array_key_exists('gross_commission_vnd', $attributes)
                 ? $attributes['gross_commission_vnd']
                 : $order->gross_commission_vnd,
+            'shopee_commission_vnd' => array_key_exists('shopee_commission_vnd', $attributes)
+                ? $attributes['shopee_commission_vnd']
+                : $order->shopee_commission_vnd,
+            'xtra_commission_vnd' => array_key_exists('xtra_commission_vnd', $attributes)
+                ? $attributes['xtra_commission_vnd']
+                : $order->xtra_commission_vnd,
             'mcn_fee_vnd' => array_key_exists('mcn_fee_vnd', $attributes)
                 ? $attributes['mcn_fee_vnd']
                 : $order->mcn_fee_vnd,
             'net_commission_vnd' => array_key_exists('net_commission_vnd', $attributes)
                 ? $attributes['net_commission_vnd']
                 : $order->net_commission_vnd,
+            'commission_certainty' => array_key_exists('commission_certainty', $attributes)
+                ? $attributes['commission_certainty']
+                : $order->commission_certainty,
+            'reason_code' => array_key_exists('reason_code', $attributes)
+                ? (is_string($attributes['reason_code']) && trim($attributes['reason_code']) !== '' ? mb_substr(trim($attributes['reason_code']), 0, 64) : null)
+                : $order->commission_certainty_reason,
             'cashback_amount_vnd' => (int) ($attributes['cashback_amount_vnd'] ?? $order->cashback_amount_vnd),
             'cashback_delta_vnd' => (int) ($attributes['cashback_delta_vnd'] ?? 0),
             'unlocked_amount_vnd' => (int) ($attributes['unlocked_amount_vnd'] ?? $order->unlocked_amount_vnd),

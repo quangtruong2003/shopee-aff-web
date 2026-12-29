@@ -521,18 +521,13 @@ class MonetizationReferralLedgerTest extends TestCase
         ]), $admin);
 
         $order = CashbackOrder::query()->where('order_id', 'ORD-MANUAL-UNLOCK')->firstOrFail();
-        $this->assertSame(CashbackOrder::PAYOUT_READY, $order->payout_status);
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $order->payout_status);
 
+        // Auto-unlock at sync time transitions the referral commission directly to holding.
         $commission = ReferralCommission::query()->where('idempotency_key', "ref_order:{$order->id}")->firstOrFail();
-        $this->assertSame(ReferralCommission::STATUS_PENDING, $commission->status);
-
-        // Manual admin unlock via WalletService::unlockOrder() must trigger referral holding + qualification
-        $unlocked = app(WalletService::class)->unlockOrder($order, $admin, notifyTelegram: false);
-        $this->assertTrue($unlocked);
-
-        $commission->refresh();
         $this->assertSame(ReferralCommission::STATUS_HOLDING, $commission->status);
         $this->assertNotNull($commission->hold_until);
+        $this->assertFalse(app(WalletService::class)->unlockOrder($order, $admin, notifyTelegram: false));
     }
 
     public function test_double_sided_activation_bonus_triggers_only_after_qualifying_threshold_and_four_tier_auto_upgrade_updates_rates(): void

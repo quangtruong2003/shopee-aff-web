@@ -14,6 +14,7 @@ use App\Models\ReferralCommission;
 use App\Models\User;
 use App\Services\AddLiveTagConversionSyncService;
 use Carbon\Carbon;
+use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -536,6 +537,162 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->test(ViewCashbackOrder::class, ['record' => $minimalOrder->getKey()])
             ->assertSee('ORD-MINIMAL-02')
             ->assertSee('Chưa có lịch sử biến động');
+    }
+
+    public function test_admin_table_groups_one_row_per_owner_order_with_aggregates_and_detail_items(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $other = User::factory()->create(['name' => 'Tran Van Khac']);
+        $itemA = CashbackOrder::create([
+            'unique_item_key' => 'ORD-ADMIN-GRP:ITEM-A:nomodel',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORD-ADMIN-GRP',
+            'shop_id' => '300001',
+            'item_id' => 'ITEM-A',
+            'item_name' => 'Món ẩn cần tìm',
+            'item_image_url' => 'https://cf.shopee.vn/file/adminimage123',
+            'shopee_status' => 'Pending',
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+            'order_amount_vnd' => 150000,
+            'gross_commission_vnd' => 30000,
+            'shopee_commission_vnd' => 20000,
+            'xtra_commission_vnd' => 10000,
+            'mcn_fee_vnd' => 2000,
+            'net_commission_vnd' => 28000,
+            'commission_certainty' => CashbackOrder::CERTAINTY_ESTIMATED,
+            'commission_certainty_reason' => 'order_not_completed',
+            'cashback_amount_vnd' => 15000,
+            'unlocked_amount_vnd' => 0,
+            'ordered_at' => now()->subDay(),
+        ]);
+        $itemB = CashbackOrder::create([
+            'unique_item_key' => 'ORD-ADMIN-GRP:ITEM-B:nomodel',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORD-ADMIN-GRP',
+            'shop_id' => '300001',
+            'item_id' => 'ITEM-B',
+            'item_name' => 'Món đại diện',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+            'order_amount_vnd' => 250000,
+            'gross_commission_vnd' => 50000,
+            'shopee_commission_vnd' => 30000,
+            'xtra_commission_vnd' => 20000,
+            'mcn_fee_vnd' => 5000,
+            'net_commission_vnd' => 45000,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
+            'cashback_amount_vnd' => 31500,
+            'unlocked_amount_vnd' => 31500,
+            'ordered_at' => now()->subDay(),
+        ]);
+        $otherOrder = CashbackOrder::create([
+            'unique_item_key' => 'ORD-ADMIN-GRP:ITEM-OTHER:nomodel',
+            'user_id' => $other->id,
+            'order_id' => 'ORD-ADMIN-GRP',
+            'item_id' => 'ITEM-OTHER',
+            'item_name' => 'Đơn cùng mã khác chủ',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_UNLOCKED,
+            'net_commission_vnd' => 10000,
+            'cashback_amount_vnd' => 7000,
+            'unlocked_amount_vnd' => 7000,
+            'ordered_at' => now()->subDay(),
+        ]);
+        $unattributedA = CashbackOrder::create([
+            'unique_item_key' => 'ORD-ADMIN-GRP:GUEST-A:nomodel',
+            'user_id' => null,
+            'order_id' => 'ORD-ADMIN-GRP',
+            'item_id' => 'GUEST-A',
+            'item_name' => 'Khách vãng lai A',
+            'shopee_status' => 'Pending',
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+            'cashback_amount_vnd' => 1000,
+        ]);
+        $unattributedB = CashbackOrder::create([
+            'unique_item_key' => 'ORD-ADMIN-GRP:GUEST-B:nomodel',
+            'user_id' => null,
+            'order_id' => 'ORD-ADMIN-GRP',
+            'item_id' => 'GUEST-B',
+            'item_name' => 'Khách vãng lai B',
+            'shopee_status' => 'Pending',
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+            'cashback_amount_vnd' => 2000,
+        ]);
+
+        // Grouped query returns latest item as representative; totals include both items.
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListCashbackOrders::class)
+            ->assertCanSeeTableRecords([$itemB, $otherOrder, $unattributedA, $unattributedB])
+            ->assertCanNotSeeTableRecords([$itemA])
+            ->assertSee('https://cf.shopee.vn/file/adminimage123')
+            ->assertSee('46.500đ') // 15,000 + 31,500 for this owner's order
+            ->assertSee('Nhiều trạng thái')
+            ->assertSee('Dự kiến')
+            ->assertSee('Chờ xác nhận hoa hồng')
+            ->searchTable('Món ẩn cần tìm')
+            ->assertCanSeeTableRecords([$itemB])
+            ->assertCanNotSeeTableRecords([$otherOrder, $unattributedA, $unattributedB])
+            ->searchTable('')
+            ->filterTable('payout_status', CashbackOrder::PAYOUT_PENDING)
+            ->assertCanSeeTableRecords([$itemB, $unattributedA, $unattributedB])
+            ->assertCanNotSeeTableRecords([$otherOrder]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ViewCashbackOrder::class, ['record' => $itemB->getKey()])
+            ->assertSee('Sản phẩm trong đơn')
+            ->assertSee('Món ẩn cần tìm')
+            ->assertSee('Món đại diện')
+            ->assertDontSee('Đơn cùng mã khác chủ')
+            ->assertDontSee('Khách vãng lai A')
+            ->assertSee('Shopee:')
+            ->assertSee('Xtra:')
+            ->assertSee('Phí MCN:')
+            ->assertSee('Đơn hàng chưa hoàn thành trên sàn');
+    }
+
+    public function test_admin_group_bulk_unlock_only_moves_eligible_items_even_when_representative_is_ineligible(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $eligible = CashbackOrder::create([
+            'unique_item_key' => 'ORD-MIX-UNLOCK:ITEM-ELIGIBLE:nomodel',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORD-MIX-UNLOCK',
+            'item_id' => 'ITEM-ELIGIBLE',
+            'item_name' => 'Món đủ điều kiện',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_CONFIRMED,
+            'cashback_amount_vnd' => 12000,
+            'unlocked_amount_vnd' => 0,
+        ]);
+        $ineligible = CashbackOrder::create([
+            'unique_item_key' => 'ORD-MIX-UNLOCK:ITEM-INELIGIBLE:nomodel',
+            'user_id' => $this->member->id,
+            'order_id' => 'ORD-MIX-UNLOCK',
+            'item_id' => 'ITEM-INELIGIBLE',
+            'item_name' => 'Món chưa xác nhận',
+            'shopee_status' => 'Completed',
+            'payout_status' => CashbackOrder::PAYOUT_READY,
+            'commission_certainty' => CashbackOrder::CERTAINTY_UNCONFIRMED,
+            'cashback_amount_vnd' => 5000,
+            'unlocked_amount_vnd' => 0,
+        ]);
+        $this->member->forceFill(['pending_balance' => 17000])->save();
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListCashbackOrders::class)
+            ->assertCanSeeTableRecords([$ineligible])
+            ->assertCanNotSeeTableRecords([$eligible])
+            ->selectTableRecords([$ineligible->getKey()])
+            ->callAction(TestAction::make('unlockOrders')->table()->bulk(), data: ['confirmation_password' => 'password'])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(CashbackOrder::PAYOUT_UNLOCKED, $eligible->fresh()->payout_status);
+        $this->assertSame(12000, (int) $eligible->fresh()->unlocked_amount_vnd);
+        $this->assertSame(CashbackOrder::PAYOUT_READY, $ineligible->fresh()->payout_status);
+        $this->assertSame(0, (int) $ineligible->fresh()->unlocked_amount_vnd);
+        $this->assertSame(5000, (int) $this->member->fresh()->pending_balance);
+        $this->assertSame(12000, (int) $this->member->fresh()->available_balance);
     }
 
     private function lastNotification(): ?Notification
