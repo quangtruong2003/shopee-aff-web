@@ -4,7 +4,7 @@
 <div class="cashback-order-group-items" style="display:grid;gap:12px;min-width:0">
     @foreach($items as $item)
         @php
-            $imageUrl = $item['image_url'] ?? null;
+            $imageUrl = $item['item_image_url'] ?? null;
             $name = trim((string) ($item['item_name'] ?? '')) ?: ($item['item_id'] ? 'Sản phẩm #'.$item['item_id'] : 'Sản phẩm');
         @endphp
         <div class="cashback-order-group-item" style="display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid rgba(148,163,184,.35);border-radius:10px;min-width:0">

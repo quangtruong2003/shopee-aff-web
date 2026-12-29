@@ -834,6 +834,11 @@
 
                 const detail = event.detail || {};
                 if (detail.cached) {
+                    clearTimers();
+                    removePortalImmediately();
+                    state.phase = 'idle';
+                    state.targetUrl = '';
+                    state.route = null;
                     return;
                 }
 
@@ -923,9 +928,12 @@
 
                 if (state.phase === 'fetching' || state.phase === 'swapping') {
                     dismissAfterMinShow(seq);
-                } else if (state.phase === 'error') {
+                } else {
+                    clearTimers();
                     removePortalImmediately();
                     state.phase = 'idle';
+                    state.targetUrl = '';
+                    state.route = null;
                 }
 
                 attachAllTables();
