@@ -93,6 +93,12 @@ class AppSetting extends Model
 
     public const VIP_BANK_ACCOUNT_ENCRYPTED_KEY = 'vip_receiving_bank_account_encrypted';
 
+    public const SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY = 'shopee_portal_cookie_encrypted';
+
+    public const SHOPEE_PORTAL_COOKIE_META_KEY = 'shopee_portal_cookie_meta';
+
+    public const SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY = 'shopee_portal_api_token_encrypted';
+
     public const HISTORICAL_RECONCILE_STATE_KEY = '_historical_reconcile_state';
 
     /**
@@ -154,6 +160,8 @@ class AppSetting extends Model
 
     public const SHORTLINK_FALLBACK_CHAIN_EXTRA_KEY = 'shopee_shortlink_fallback_chain';
 
+    public const SHORTLINK_PROVIDER_PORTAL_COOKIE = 'portal_cookie';
+
     public const SHORTLINK_PROVIDER_BROWSER_WORKER = 'browser_worker';
 
     public const SHORTLINK_PROVIDER_INTERNAL_GO = 'internal_go';
@@ -168,6 +176,7 @@ class AppSetting extends Model
      * @var list<array{key: string, enabled: bool}>
      */
     public const DEFAULT_SHORTLINK_FALLBACK_CHAIN = [
+        ['key' => self::SHORTLINK_PROVIDER_PORTAL_COOKIE, 'enabled' => true],
         ['key' => self::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => true],
         ['key' => self::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
         ['key' => self::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => true],
@@ -1591,6 +1600,188 @@ class AppSetting extends Model
             $extra = $this->extraSettings();
             $extra[self::SHORTLINK_FALLBACK_CHAIN_EXTRA_KEY] = $normalized;
             $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
+    }
+
+    public function decryptedShopeePortalCookie(): string
+    {
+        $ciphertext = $this->extra(self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY);
+        if (! is_string($ciphertext) || trim($ciphertext) === '') {
+            return '';
+        }
+
+        try {
+            return trim(Crypt::decryptString($ciphertext));
+        } catch (Throwable) {
+            if (! isset(self::$decryptWarned[self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY])) {
+                self::$decryptWarned[self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY] = true;
+                Log::warning('app_setting.decrypt_failed', ['attribute' => self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY]);
+            }
+
+            return '';
+        }
+    }
+
+    public function hasShopeePortalCookie(): bool
+    {
+        return $this->decryptedShopeePortalCookie() !== '';
+    }
+
+    /**
+     * @return array{
+     *     status: string,
+     *     affiliate_id: ?string,
+     *     user_name: ?string,
+     *     cookie_names: list<string>,
+     *     endpoint_used: ?string,
+     *     last_error_code: ?string,
+     *     last_error_message: ?string,
+     *     last_checked_at: ?string,
+     *     last_refreshed_at: ?string,
+     *     last_success_at: ?string,
+     *     updated_at: ?string
+     * }
+     */
+    public function shopeePortalCookieMeta(): array
+    {
+        $raw = $this->extra(self::SHOPEE_PORTAL_COOKIE_META_KEY);
+        $meta = is_array($raw) ? $raw : [];
+
+        $cookieNames = [];
+        if (is_array($meta['cookie_names'] ?? null)) {
+            foreach ($meta['cookie_names'] as $name) {
+                if (is_string($name) && trim($name) !== '') {
+                    $cookieNames[] = trim($name);
+                }
+            }
+        }
+
+        return [
+            'status' => is_string($meta['status'] ?? null) && trim($meta['status']) !== ''
+                ? trim($meta['status'])
+                : ($this->hasShopeePortalCookie() ? 'unverified' : 'unconfigured'),
+            'affiliate_id' => is_string($meta['affiliate_id'] ?? null) && trim($meta['affiliate_id']) !== ''
+                ? trim($meta['affiliate_id'])
+                : null,
+            'user_name' => is_string($meta['user_name'] ?? null) && trim($meta['user_name']) !== ''
+                ? trim($meta['user_name'])
+                : null,
+            'cookie_names' => array_values(array_unique($cookieNames)),
+            'endpoint_used' => is_string($meta['endpoint_used'] ?? null) && trim($meta['endpoint_used']) !== ''
+                ? trim($meta['endpoint_used'])
+                : null,
+            'last_error_code' => is_string($meta['last_error_code'] ?? null) && trim($meta['last_error_code']) !== ''
+                ? trim($meta['last_error_code'])
+                : null,
+            'last_error_message' => is_string($meta['last_error_message'] ?? null) && trim($meta['last_error_message']) !== ''
+                ? trim($meta['last_error_message'])
+                : null,
+            'last_checked_at' => is_string($meta['last_checked_at'] ?? null) ? $meta['last_checked_at'] : null,
+            'last_refreshed_at' => is_string($meta['last_refreshed_at'] ?? null) ? $meta['last_refreshed_at'] : null,
+            'last_success_at' => is_string($meta['last_success_at'] ?? null) ? $meta['last_success_at'] : null,
+            'updated_at' => is_string($meta['updated_at'] ?? null) ? $meta['updated_at'] : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public function saveShopeePortalCookie(string $cookieHeader, array $meta = []): self
+    {
+        return DB::transaction(function () use ($cookieHeader, $meta): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            $currentMeta = is_array($extra[self::SHOPEE_PORTAL_COOKIE_META_KEY] ?? null)
+                ? $extra[self::SHOPEE_PORTAL_COOKIE_META_KEY]
+                : [];
+            $extra[self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY] = Crypt::encryptString(trim($cookieHeader));
+            $extra[self::SHOPEE_PORTAL_COOKIE_META_KEY] = array_merge($currentMeta, $meta, [
+                'updated_at' => now()->toIso8601String(),
+            ]);
+            $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public function updateShopeePortalCookieMeta(array $meta): self
+    {
+        return DB::transaction(function () use ($meta): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            $currentMeta = is_array($extra[self::SHOPEE_PORTAL_COOKIE_META_KEY] ?? null)
+                ? $extra[self::SHOPEE_PORTAL_COOKIE_META_KEY]
+                : [];
+            $extra[self::SHOPEE_PORTAL_COOKIE_META_KEY] = array_merge($currentMeta, $meta);
+            $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
+    }
+
+    public function clearShopeePortalCookie(): self
+    {
+        return DB::transaction(function (): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            unset(
+                $extra[self::SHOPEE_PORTAL_COOKIE_ENCRYPTED_KEY],
+                $extra[self::SHOPEE_PORTAL_COOKIE_META_KEY],
+            );
+            $this->forceFill(['extra_settings' => $extra !== [] ? $extra : null])->save();
+
+            return $this->fresh() ?? $this;
+        });
+    }
+
+    public function decryptedShopeePortalApiToken(): string
+    {
+        $ciphertext = $this->extra(self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY);
+        if (! is_string($ciphertext) || trim($ciphertext) === '') {
+            return '';
+        }
+
+        try {
+            return trim(Crypt::decryptString($ciphertext));
+        } catch (Throwable) {
+            if (! isset(self::$decryptWarned[self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY])) {
+                self::$decryptWarned[self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY] = true;
+                Log::warning('app_setting.decrypt_failed', ['attribute' => self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY]);
+            }
+
+            return '';
+        }
+    }
+
+    public function hasShopeePortalApiToken(): bool
+    {
+        return $this->decryptedShopeePortalApiToken() !== '';
+    }
+
+    public function saveShopeePortalApiToken(string $token): self
+    {
+        return DB::transaction(function () use ($token): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            $extra[self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY] = Crypt::encryptString(trim($token));
+            $this->forceFill(['extra_settings' => $extra])->save();
+
+            return $this->fresh() ?? $this;
+        });
+    }
+
+    public function clearShopeePortalApiToken(): self
+    {
+        return DB::transaction(function (): self {
+            $this->lockFreshRow();
+            $extra = $this->extraSettings();
+            unset($extra[self::SHOPEE_PORTAL_API_TOKEN_ENCRYPTED_KEY]);
+            $this->forceFill(['extra_settings' => $extra !== [] ? $extra : null])->save();
 
             return $this->fresh() ?? $this;
         });

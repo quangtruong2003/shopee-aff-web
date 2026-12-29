@@ -821,6 +821,21 @@ class ShopeeAffiliateService
 
             $key = $step['key'];
 
+            if ($key === AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE) {
+                $portal = app(ShopeePortalShortlinkClient::class);
+                if ($portal->enabled($settings)) {
+                    $short = $portal->create($cleanLandingUrl, $affiliateId, $subIds, $settings);
+                    if ($short !== null) {
+                        return [
+                            'strategy' => $key,
+                            'short_link' => $short,
+                        ];
+                    }
+                }
+
+                continue;
+            }
+
             if ($key === AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER) {
                 $browser = app(ShopeeBrowserShortlinkClient::class);
                 if ($browser->enabled()) {

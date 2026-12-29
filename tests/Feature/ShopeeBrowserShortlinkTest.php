@@ -142,6 +142,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
 
         $this->assertSame(
             [
+                AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE,
                 AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER,
                 AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG,
                 AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO,
@@ -230,6 +231,7 @@ class ShopeeBrowserShortlinkTest extends TestCase
         $this->assertSame([
             ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => false],
             ['key' => AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+            ['key' => AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE, 'enabled' => true],
             ['key' => AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => true],
             ['key' => AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR, 'enabled' => true],
         ], $normalized);

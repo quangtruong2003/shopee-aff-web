@@ -11,6 +11,7 @@ use App\Services\AddLiveTagClient;
 use App\Services\ManualShortlinkService;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeBrowserShortlinkClient;
+use App\Services\ShopeePortalShortlinkClient;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -54,6 +55,26 @@ class ShopeeBrowserWorker extends Page
 
     #[Locked]
     public ?string $diagnosticLink = null;
+
+    public string $portalCookieInput = '';
+
+    #[Locked]
+    public ?string $portalDiagnosticLink = null;
+
+    #[Locked]
+    public ?string $generatedPortalApiToken = null;
+
+    #[Locked]
+    public ?string $portalQrSessionId = null;
+
+    #[Locked]
+    public ?string $portalQrImageDataUri = null;
+
+    #[Locked]
+    public string $portalQrStatus = 'idle';
+
+    #[Locked]
+    public ?string $portalQrMessage = null;
 
     public string $manualProductInput = '';
 
@@ -203,7 +224,343 @@ class ShopeeBrowserWorker extends Page
 
         Notification::make()
             ->title('Đã khôi phục thứ tự fallback mặc định')
-            ->body('Ưu tiên: LG Browser Worker → Link nội bộ /go/{code} → AddLiveTag API → an_redir trực tiếp.')
+            ->body('Ưu tiên: Shopee Portal Cookie API → LG Browser Worker → Link nội bộ /go/{code} → AddLiveTag API → an_redir trực tiếp.')
+            ->info()
+            ->send();
+    }
+
+    /**
+     * @return array{
+     *     configured: bool,
+     *     status: string,
+     *     status_label: string,
+     *     status_color: string,
+     *     affiliate_id: ?string,
+     *     user_name: ?string,
+     *     cookie_names: list<string>,
+     *     endpoint_used: ?string,
+     *     last_error_code: ?string,
+     *     last_error_message: ?string,
+     *     last_checked_at: ?string,
+     *     last_refreshed_at: ?string,
+     *     last_success_at: ?string,
+     *     updated_at: ?string,
+     *     cooldown_seconds: int,
+     *     has_api_token: bool,
+     *     api_endpoint_url: string,
+     *     api_refresh_url: string
+     * }
+     */
+    #[Computed]
+    public function portalCookieSummary(): array
+    {
+        $settings = AppSetting::current();
+        $client = app(ShopeePortalShortlinkClient::class);
+        $configured = $settings->hasShopeePortalCookie();
+        $meta = $settings->shopeePortalCookieMeta();
+        $cooldown = $client->cooldownRemainingSeconds();
+        $activeAccount = AffiliateAccount::active();
+
+        $status = $configured ? $meta['status'] : 'unconfigured';
+        if ($configured && $activeAccount !== null && $meta['affiliate_id'] !== null && $meta['affiliate_id'] !== (string) $activeAccount->affiliate_id) {
+            $status = 'account_mismatch';
+        } elseif ($configured && $client->rateLimitCooldownRemainingSeconds() > 0) {
+            $status = 'rate_limited';
+        } elseif ($configured && $client->verificationCooldownRemainingSeconds() > 0) {
+            $status = 'verification_required';
+        }
+
+        [$statusLabel, $statusColor] = match ($status) {
+            'ready' => ['Sẵn sàng hoạt động', 'success'],
+            'verification_required' => [
+                $cooldown > 0 ? "Shopee yêu cầu xác thực (tạm nghỉ {$cooldown}s — bấm Làm mới)" : 'Shopee yêu cầu xác thực — bấm Làm mới để thử lại',
+                'warning',
+            ],
+            'rate_limited' => [
+                $cooldown > 0 ? "Đang giãn nhịp 429 ({$cooldown}s — bấm Làm mới)" : 'Tạm giới hạn tần suất (429)',
+                'warning',
+            ],
+            'cookie_expired' => ['Cookie đã hết hạn — cần dán Cookie mới', 'danger'],
+            'account_mismatch' => ['Sai tài khoản Affiliate', 'danger'],
+            'unverified' => ['Đã lưu Cookie — chưa xác minh', 'info'],
+            'error' => ['Có lỗi tạm thời — bấm Làm mới', 'warning'],
+            default => ['Chưa cấu hình Cookie', 'gray'],
+        };
+
+        return [
+            'configured' => $configured,
+            'status' => $status,
+            'status_label' => $statusLabel,
+            'status_color' => $statusColor,
+            'affiliate_id' => $meta['affiliate_id'],
+            'user_name' => $meta['user_name'],
+            'cookie_names' => $meta['cookie_names'],
+            'endpoint_used' => $meta['endpoint_used'],
+            'last_error_code' => $meta['last_error_code'],
+            'last_error_message' => $meta['last_error_message'],
+            'last_checked_at' => $meta['last_checked_at'],
+            'last_refreshed_at' => $meta['last_refreshed_at'],
+            'last_success_at' => $meta['last_success_at'],
+            'updated_at' => $meta['updated_at'],
+            'cooldown_seconds' => $cooldown,
+            'has_api_token' => $settings->hasShopeePortalApiToken(),
+            'api_endpoint_url' => url('/api/v1/shopee/short-links'),
+            'api_refresh_url' => url('/api/v1/shopee/short-links/refresh'),
+        ];
+    }
+
+    public function savePortalCookie(bool $runDiagnostic = false): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $rateLimitKey = 'shopee.portal_cookie.save:'.((string) (auth('admin')->id() ?? 'guest'));
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 10)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            Notification::make()
+                ->title('Thao tác quá nhanh')
+                ->body("Vui lòng thử lại sau {$seconds} giây.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+        RateLimiter::hit($rateLimitKey, 60);
+
+        $result = app(ShopeePortalShortlinkClient::class)->saveAndVerifyCookie($this->portalCookieInput, $runDiagnostic);
+
+        if ($result['error_code'] !== 'invalid_cookie_format') {
+            $this->portalCookieInput = '';
+        }
+
+        $this->portalDiagnosticLink = $result['diagnostic_link'];
+        unset($this->portalCookieSummary, $this->fallbackChainRows);
+
+        if ($result['ok']) {
+            Notification::make()
+                ->title('Đã lưu và xác minh Cookie Shopee Affiliate')
+                ->body($result['message'])
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        $notification = Notification::make()
+            ->title($result['status'] === 'verification_required' ? 'Shopee yêu cầu xác thực' : 'Chưa xác minh được Cookie Shopee')
+            ->body($result['message']);
+
+        if (in_array($result['status'], ['verification_required', 'rate_limited'], true)) {
+            $notification->warning()->send();
+        } else {
+            $notification->danger()->send();
+        }
+    }
+
+    public function refreshPortalCookie(bool $runDiagnostic = false): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $rateLimitKey = 'shopee.portal_cookie.refresh:'.((string) (auth('admin')->id() ?? 'guest'));
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 15)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            Notification::make()
+                ->title('Làm mới quá nhanh')
+                ->body("Vui lòng thử lại sau {$seconds} giây.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+        RateLimiter::hit($rateLimitKey, 60);
+
+        $result = app(ShopeePortalShortlinkClient::class)->refreshSession(runDiagnostic: $runDiagnostic);
+        $this->portalDiagnosticLink = $result['diagnostic_link'];
+        unset($this->portalCookieSummary, $this->fallbackChainRows);
+
+        if ($result['ok']) {
+            Notification::make()
+                ->title($runDiagnostic ? 'Đã làm mới phiên và tạo link kiểm thử thành công' : 'Đã làm mới phiên Cookie Shopee')
+                ->body($result['message'])
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        $notification = Notification::make()
+            ->title($result['status'] === 'verification_required' ? 'Shopee vẫn đang yêu cầu xác thực' : 'Làm mới phiên Cookie thất bại')
+            ->body($result['message']);
+
+        if (in_array($result['status'], ['verification_required', 'rate_limited'], true)) {
+            $notification->warning()->send();
+        } else {
+            $notification->danger()->send();
+        }
+    }
+
+    public function clearPortalCookie(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->cancelPortalQrLogin();
+        app(ShopeePortalShortlinkClient::class)->clearCookie();
+        $this->portalCookieInput = '';
+        $this->portalDiagnosticLink = null;
+        unset($this->portalCookieSummary, $this->fallbackChainRows);
+
+        Notification::make()
+            ->title('Đã xóa Cookie Shopee Affiliate')
+            ->body('Hệ thống đã gỡ Cookie mã hóa và xóa bộ nhớ đệm CSRF/cooldown.')
+            ->info()
+            ->send();
+    }
+
+    public function shouldPollPortalQr(): bool
+    {
+        return $this->portalQrSessionId !== null
+            && in_array($this->portalQrStatus, ['NEW', 'SCANNED', 'POLLING'], true);
+    }
+
+    public function startPortalQrLogin(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $adminId = (int) auth('admin')->id();
+        $rateLimitKey = 'shopee.portal_qr.start:'.$adminId;
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 10)) {
+            $seconds = RateLimiter::availableIn($rateLimitKey);
+            Notification::make()
+                ->title('Tạo mã QR quá nhanh')
+                ->body("Vui lòng thử lại sau {$seconds} giây.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+        RateLimiter::hit($rateLimitKey, 60);
+
+        $client = app(ShopeePortalShortlinkClient::class);
+        if ($this->portalQrSessionId !== null) {
+            $client->cancelQrLogin($this->portalQrSessionId, $adminId);
+        }
+
+        $started = $client->startQrLogin($adminId);
+        if (! $started['ok']) {
+            $this->portalQrSessionId = null;
+            $this->portalQrImageDataUri = null;
+            $this->portalQrStatus = 'ERROR';
+            $this->portalQrMessage = $started['message'];
+
+            Notification::make()
+                ->title('Không tạo được mã QR Shopee')
+                ->body($started['message'])
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->portalQrSessionId = $started['qr_session_id'];
+        $this->portalQrImageDataUri = $started['qrcode_data_uri'];
+        $this->portalQrStatus = $started['status'];
+        $this->portalQrMessage = $started['message'];
+    }
+
+    public function pollPortalQrLogin(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        if (! $this->shouldPollPortalQr() || $this->portalQrSessionId === null) {
+            return;
+        }
+
+        $adminId = (int) auth('admin')->id();
+        $result = app(ShopeePortalShortlinkClient::class)->pollQrLogin(
+            $this->portalQrSessionId,
+            $adminId,
+            runDiagnostic: true,
+        );
+
+        $this->portalQrStatus = $result['status'];
+        $this->portalQrMessage = $result['message'];
+
+        if (! $result['terminal']) {
+            return;
+        }
+
+        $this->portalQrSessionId = null;
+        $this->portalQrImageDataUri = null;
+        unset($this->portalCookieSummary, $this->fallbackChainRows);
+
+        if ($result['completed']) {
+            $this->portalDiagnosticLink = $result['diagnostic_link'];
+            $this->portalQrStatus = 'idle';
+            $this->portalQrMessage = null;
+
+            Notification::make()
+                ->title('Đăng nhập Shopee & lấy Cookie thành công')
+                ->body($result['message'])
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        $notification = Notification::make()
+            ->title($result['status'] === 'EXPIRED' ? 'Mã QR Shopee đã hết hạn' : 'Đăng nhập QR chưa hoàn tất')
+            ->body($result['message']);
+
+        if (in_array($result['status'], ['EXPIRED', 'CANCELED', 'VERIFICATION_REQUIRED'], true)) {
+            $notification->warning()->send();
+        } else {
+            $notification->danger()->send();
+        }
+    }
+
+    public function cancelPortalQrLogin(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        if ($this->portalQrSessionId !== null) {
+            app(ShopeePortalShortlinkClient::class)->cancelQrLogin(
+                $this->portalQrSessionId,
+                (int) auth('admin')->id(),
+            );
+        }
+
+        $this->portalQrSessionId = null;
+        $this->portalQrImageDataUri = null;
+        $this->portalQrStatus = 'idle';
+        $this->portalQrMessage = null;
+    }
+
+    public function rotatePortalApiToken(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $token = bin2hex(random_bytes(32));
+        AppSetting::current(fresh: true)->saveShopeePortalApiToken($token);
+        $this->generatedPortalApiToken = $token;
+        unset($this->portalCookieSummary);
+
+        Notification::make()
+            ->title('Đã tạo Bearer Token mới cho API Short Link')
+            ->body('Sao chép và lưu lại ngay — token chỉ hiển thị một lần tại trang này.')
+            ->success()
+            ->send();
+    }
+
+    public function revokePortalApiToken(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        AppSetting::current(fresh: true)->clearShopeePortalApiToken();
+        $this->generatedPortalApiToken = null;
+        unset($this->portalCookieSummary);
+
+        Notification::make()
+            ->title('Đã thu hồi Bearer Token API Short Link')
+            ->body('Các yêu cầu tới /api/v1/shopee/short-links sẽ bị từ chối cho tới khi tạo token mới.')
             ->info()
             ->send();
     }
@@ -269,6 +626,14 @@ class ShopeeBrowserWorker extends Page
         ];
 
         $meta = [
+            AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE => [
+                'title' => 'Shopee Portal Cookie API (Trực tiếp, không cần Worker)',
+                'description' => 'Gọi trực tiếp API nội bộ Shopee Affiliate bằng Cookie lưu mã hóa trong Admin, tự làm mới CSRF-token khi gặp lỗi xác thực và xác minh redirect 3xx độc lập.',
+                'output_format' => 'https://s.shopee.vn/...',
+                'status_label' => $this->portalCookieSummary['status_label'],
+                'status_color' => $this->portalCookieSummary['status_color'],
+                'is_terminal' => false,
+            ],
             AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER => [
                 'title' => 'LG Browser Worker (Shopee Custom Link)',
                 'description' => "Tạo link ngắn chính thức từ Shopee Affiliate Portal và tự xác minh redirect 3xx. Máy chủ worker hiện tại: {$workerProviderLabel}.",
