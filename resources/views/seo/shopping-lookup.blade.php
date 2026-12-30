@@ -99,6 +99,8 @@
 
                 @if ($isCashback && $result['cashback'] !== null && in_array($result['metadata_source'] ?? null, ['portal_cookie', 'lg_worker'], true))
                     <p class="field-hint">Ước tính theo ưu đãi đã đối chiếu trên tài khoản liên kết.</p>
+                @elseif ($isCashback && $result['cashback'] !== null && ($result['warning'] ?? null) !== 'Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.')
+                    <p class="field-hint">Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.</p>
                 @endif
                 @if ($result['warning'])<p class="field-hint">{{ $result['warning'] }}</p>@endif
                 <p class="field-hint">Giá và tiền hoàn có thể thay đổi theo phân loại, voucher, điều kiện tài khoản và đối soát đơn hàng.</p>

@@ -2364,35 +2364,59 @@ function initLegalToc() {
 
 function initOfferComparison(comparison, form, onChoose) {
     const compareButton = comparison.querySelector('[data-offer-load]');
+    const baselineNote = comparison.querySelector('[data-offer-baseline]');
+    const retryButton = comparison.querySelector('[data-offer-retry]');
     const offers = comparison.querySelector('.offer-list');
     const comparisonStatus = comparison.querySelector('[role="status"]');
     const comparisonHint = comparisonStatus.textContent;
     let compareRequest;
     let comparePage = 1;
+    let baseline = null;
+    let partialTimer = 0;
+    let retriedPartial = false;
+    const retryDelayMs = 45000; // Partial comparisons are cached for 45 seconds.
 
     const seen = new Set();
     compareButton.hidden = false;
-    pageLifecycle.signal.addEventListener('abort', () => compareRequest?.abort(), { once: true });
+    pageLifecycle.signal.addEventListener('abort', () => {
+        compareRequest?.abort();
+        clearTimeout(partialTimer);
+    }, { once: true });
 
     function resetComparison(data) {
         compareRequest?.abort();
         compareRequest = null;
         comparePage = 1;
+        clearTimeout(partialTimer);
+        retryButton.hidden = true;
+        retriedPartial = false;
+        baseline = null;
+        baselineNote.hidden = true;
+        baselineNote.textContent = '';
         seen.clear();
         offers.replaceChildren();
         comparison.hidden = !data?.item_id || !data.shop_id || data.country?.toLowerCase() !== 'vn';
         comparison.dataset.shop = data?.shop_id || '';
         comparison.dataset.item = data?.item_id || '';
         comparisonStatus.textContent = comparisonHint;
-        compareButton.disabled = compareButton.hidden = false;
+        compareButton.hidden = false;
+        compareButton.removeAttribute('aria-disabled');
+        retryButton.removeAttribute('aria-disabled');
         compareButton.textContent = 'Tìm sản phẩm hoàn cao hơn';
     }
 
-    compareButton.addEventListener('click', async () => {
+    async function loadPage(event) {
         if (compareRequest) return;
+        const trigger = event.currentTarget;
+        const retrying = trigger === retryButton;
+        if (retrying && (retriedPartial || retryButton.hidden)) return;
+        const focusResults = event.detail === 0 && document.activeElement === trigger;
+        const requestedPage = retrying ? 1 : comparePage;
+        if (retrying) retriedPartial = true;
+        let focusTarget;
         const controller = new AbortController();
         compareRequest = controller;
-        compareButton.disabled = true;
+        trigger.setAttribute('aria-disabled', 'true');
         comparisonStatus.textContent = 'Đang so sánh ưu đãi trên sàn…';
         try {
             const response = await fetch(comparison.dataset.url, {
@@ -2403,11 +2427,30 @@ function initOfferComparison(comparison, form, onChoose) {
                     'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
                 },
                 signal: controller.signal,
-                body: JSON.stringify({ shop_id: comparison.dataset.shop, item_id: comparison.dataset.item, page: comparePage }),
+                body: JSON.stringify({ shop_id: comparison.dataset.shop, item_id: comparison.dataset.item, page: requestedPage }),
             });
             if (!response.ok) throw new Error();
             const data = await response.json();
             if (compareRequest !== controller) return;
+            if (!Number.isSafeInteger(data.baseline_cashback_vnd) || data.baseline_cashback_vnd < 0 || !Array.isArray(data.items)) throw new Error();
+            if (requestedPage > 1 && baseline !== data.baseline_cashback_vnd) {
+                // Never mix offers calculated against two different cashback amounts.
+                seen.clear();
+                offers.replaceChildren();
+                comparePage = 1;
+                baseline = null;
+                baselineNote.hidden = true;
+                comparisonStatus.textContent = 'Mức hoàn của sản phẩm gốc đã thay đổi. Hãy so sánh lại để xem ưu đãi mới.';
+                compareButton.textContent = 'So sánh lại';
+                return;
+            }
+            if (retrying) {
+                seen.clear();
+                offers.replaceChildren();
+            }
+            baseline = data.baseline_cashback_vnd;
+            baselineNote.textContent = 'Mốc so sánh: tiền hoàn dự kiến của sản phẩm gốc là ' + formatVnd(baseline) + '.';
+            baselineNote.hidden = false;
             for (const product of data.items) {
                 if (!product.url || seen.has(product.url)) continue;
                 seen.add(product.url);
@@ -2439,26 +2482,43 @@ function initOfferComparison(comparison, form, onChoose) {
                 choose.addEventListener('click', () => onChoose(product.url));
                 card.append(name, price, amount, net, choose);
                 offers.append(card);
+                focusTarget ??= choose;
             }
             comparisonStatus.textContent = offers.childElementCount
                 ? `${offers.childElementCount} sản phẩm có tiền hoàn dự kiến cao hơn. Hãy kiểm tra giá và phân loại trước khi mua.`
                 : 'Chưa tìm thấy sản phẩm có tiền hoàn cao hơn trong các ưu đãi đã kiểm tra.';
             if (data.partial) comparisonStatus.textContent += ' Một số ưu đãi chưa xác minh được, nên không xuất hiện ở đây.';
+            if (data.partial && !data.has_more && !retriedPartial) {
+                comparisonStatus.textContent += ' Bạn có thể kiểm tra lại sau 45 giây.';
+                clearTimeout(partialTimer);
+                partialTimer = setTimeout(() => { retryButton.hidden = false; }, retryDelayMs);
+            }
+            const restoreFocus = focusResults && document.activeElement === trigger;
             compareButton.hidden = !data.has_more;
+            retryButton.hidden = true;
             compareButton.textContent = 'Xem thêm';
-            comparePage++;
+            comparePage = requestedPage + 1;
+            if (restoreFocus) (focusTarget || comparisonStatus).focus();
         } catch {
             if (!controller.signal.aborted) {
                 comparisonStatus.textContent = 'Chưa lấy được ưu đãi từ sàn. Vui lòng thử lại sau.';
-                compareButton.textContent = 'Thử lại';
+                if (retrying) {
+                    // Keep earlier verified results intact; do not poll the upstream service.
+                    retryButton.hidden = true;
+                    if (focusResults && document.activeElement === document.body) comparisonStatus.focus();
+                } else {
+                    compareButton.textContent = 'Thử lại';
+                }
             }
         } finally {
             if (compareRequest === controller) {
                 compareRequest = null;
-                compareButton.disabled = false;
+                trigger.removeAttribute('aria-disabled');
             }
         }
-    });
+    }
+    compareButton.addEventListener('click', loadPage);
+    retryButton.addEventListener('click', loadPage);
     return resetComparison;
 }
 
