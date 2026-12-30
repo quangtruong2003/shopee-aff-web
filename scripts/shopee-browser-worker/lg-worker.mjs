@@ -9,7 +9,7 @@ import { ACCOUNT, readCurrentAccount, verifyForm, generateAutoFast } from './aut
 import { adaptPage } from './lg-page.mjs';
 import { attachConsole } from './lg-console.mjs';
 import { fetchConversionsFromPage, buildConversionsSuccessEnvelope, buildConversionsErrorEnvelope } from './lg-conversions.mjs';
-import { fetchPortalSessionInPage, createPortalShortLinksInPage } from './lg-portal-api.mjs';
+import { fetchPortalSessionInPage, createPortalShortLinksInPage, fetchProductOffersInPage } from './lg-portal-api.mjs';
 
 const exec = promisify(execFile);
 const root = process.env.SHOPEE_LG_ROOT;
@@ -172,6 +172,16 @@ const server=createServer(async(req,res)=>{
         }catch(e){
             status=['login_required','account_mismatch','unsupported_form'].includes(e.message)?e.message:'operator_required';
             return reply(res,503,{ok:false,status});
+        }finally{busy=false;}
+    }
+    if(req.method==='POST'&&req.url==='/v1/product-offers'){
+        if(busy||connecting||status!=='ready'||!rawPage)return reply(res,503,{ok:false,status:busy?'busy':status});
+        busy=true;
+        try{
+            const job=await body(req).catch(()=>null);
+            return reply(res,200,await fetchProductOffersInPage(rawPage,job,accountId));
+        }catch(e){
+            return reply(res,e?.code==='invalid_job'?400:502,{ok:false,error_code:e?.code||'offer_error'});
         }finally{busy=false;}
     }
     if(req.method==='POST'&&req.url==='/v1/conversions'){

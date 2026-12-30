@@ -301,8 +301,8 @@ async function ensureAffiliatePortalReady(rawPage, { forceReload = false, waitHo
     }
 }
 
-async function inPageJsonFetch(rawPage, path, { method = 'GET', headers = {}, body = undefined } = {}) {
-    return rawPage.evaluate(async ({ path, method, headers, body }) => {
+async function inPageJsonFetch(rawPage, path, { method = 'GET', headers = {}, body = undefined, timeoutMs } = {}) {
+    return rawPage.evaluate(async ({ path, method, headers, body, timeoutMs }) => {
         try {
             const init = {
                 method,
@@ -315,6 +315,10 @@ async function inPageJsonFetch(rawPage, path, { method = 'GET', headers = {}, bo
             };
             if (body !== undefined) {
                 init.body = body;
+            }
+            if (timeoutMs) {
+                init.signal = AbortSignal.timeout(timeoutMs);
+                init.redirect = 'error';
             }
             const res = await window.fetch(path, init);
             const text = await res.text();
@@ -341,7 +345,39 @@ async function inPageJsonFetch(rawPage, path, { method = 'GET', headers = {}, bo
                 networkError: String(err?.message || err || 'fetch_failed'),
             };
         }
-    }, { path, method, headers, body });
+    }, { path, method, headers, body, timeoutMs });
+}
+
+export async function fetchProductOffersInPage(rawPage, job, accountId) {
+    const ids = job?.item_ids;
+    const keyword = typeof job?.keyword === 'string' ? job.keyword.trim() : '';
+    const detail = Array.isArray(ids) && ids.length > 0 && ids.length <= 6
+        && ids.every(id => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id));
+    if (!AFFILIATE_ID_RE.test(accountId) || job?.affiliate_id !== accountId ||
+        !(detail ? !keyword : ids === undefined && keyword.length > 0 && keyword.length <= 120)) {
+        throw makeError('invalid_job');
+    }
+    if (new URL(rawPage.url()).origin !== PORTAL_ORIGIN || isLoginOrVerifyUrl(rawPage.url())) {
+        throw makeError('login_required');
+    }
+    const read = async path => {
+        const resp = await inPageJsonFetch(rawPage, path, { timeoutMs: 3000 });
+        const error = classifyInPageError(resp);
+        if (error) throw makeError(error.status);
+        return resp.json.data;
+    };
+    const status = await read(STATUS_PATH);
+    const actual = extractAffiliateId(status) || extractAffiliateId(status, await read(PROFILE_PATH));
+    if (actual !== accountId) throw makeError('account_mismatch');
+    const base = '/api/v3/offer/product';
+    if (detail) {
+        const results = await Promise.allSettled([...new Set(ids)].map(id => read(base + '?item_id=' + id)));
+        const offers = results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
+        if (!offers.length) throw results.find(r => r.status === 'rejected')?.reason || makeError('no_offer');
+        return { ok: true, affiliate_id: actual, offers };
+    }
+    const params = new URLSearchParams({ list_type: 0, keyword, sort_type: 1, page_offset: 0, page_limit: 30, client_type: 1 });
+    return { ok: true, affiliate_id: actual, search: await read(base + '/list?' + params) };
 }
 
 function classifyInPageError(resp, { isGraphQl = false } = {}) {
