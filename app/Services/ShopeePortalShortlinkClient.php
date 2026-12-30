@@ -42,6 +42,8 @@ class ShopeePortalShortlinkClient
 
     public const CSRF_CACHE_KEY = 'shopee.portal_cookie.csrf_token.v1';
 
+    public const PREFERRED_STRATEGY_CACHE_KEY = 'shopee.portal_cookie.preferred_strategy.v1';
+
     public const QR_SESSION_CACHE_PREFIX = 'shopee.portal_cookie.qr_session.v1.';
 
     public const QR_SESSION_TTL_SECONDS = 210;
@@ -564,6 +566,7 @@ class ShopeePortalShortlinkClient
     public function clearTransientCaches(): void
     {
         Cache::forget(self::CSRF_CACHE_KEY);
+        Cache::forget(self::PREFERRED_STRATEGY_CACHE_KEY);
         Cache::forget(self::RATE_LIMIT_COOLDOWN_KEY);
         Cache::forget(self::VERIFICATION_COOLDOWN_KEY);
     }
@@ -828,6 +831,17 @@ class ShopeePortalShortlinkClient
      */
     public function create(string $productUrl, string $affiliateId, array $subIds, ?AppSetting $settings = null): ?string
     {
+        return $this->createWithMeta($productUrl, $affiliateId, $subIds, $settings)['short_link'] ?? null;
+    }
+
+    /**
+     * Single-link helper returning both the verified short link and the winning endpoint identifier.
+     *
+     * @param  array<int, string|null>  $subIds
+     * @return array{short_link: string, endpoint_used: ?string}|null
+     */
+    public function createWithMeta(string $productUrl, string $affiliateId, array $subIds, ?AppSetting $settings = null): ?array
+    {
         $settings ??= AppSetting::current();
         if (! $this->enabled($settings) || $this->cooldownRemainingSeconds() > 0) {
             return null;
@@ -839,8 +853,14 @@ class ShopeePortalShortlinkClient
         }
 
         $shortLink = $result['items'][0]['shortLink'] ?? null;
+        if (! is_string($shortLink) || $shortLink === '') {
+            return null;
+        }
 
-        return is_string($shortLink) && $shortLink !== '' ? $shortLink : null;
+        return [
+            'short_link' => $shortLink,
+            'endpoint_used' => $result['endpoint_used'],
+        ];
     }
 
     /**
@@ -934,8 +954,7 @@ class ShopeePortalShortlinkClient
             }
         }
 
-        $csrfToken = $this->resolveCsrfToken($cookieHeader);
-        $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
+        $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader);
 
         // If Shopee returned a transient verification / CSRF error, auto-refresh CSRF + session (and sync LG) once and retry.
         if (! $attempt['ok'] && $allowAutoRefresh && in_array($attempt['error_code'], ['verification_required', '90309999', 'csrf_invalid'], true)) {
@@ -943,8 +962,7 @@ class ShopeePortalShortlinkClient
             if ($refreshed['ok']) {
                 $freshSettings = AppSetting::current(fresh: true);
                 $freshCookie = $freshSettings->decryptedShopeePortalCookie();
-                $freshCsrf = $this->resolveCsrfToken($freshCookie);
-                $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $freshCookie, $freshCsrf);
+                $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $freshCookie);
             }
         }
 
@@ -1008,57 +1026,99 @@ class ShopeePortalShortlinkClient
         string $affiliateId,
         array $slots,
         string $cookieHeader,
-        string $csrfToken,
     ): array {
-        // Strategy 1: Non-SAP v3 REST endpoint (/api/v3/link/conversion — tries canonical product URL and an_redir long_link).
-        $v3Result = $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($v3Result['ok'] || in_array($v3Result['status'], ['cookie_expired', 'rate_limited'], true)) {
-            return $v3Result;
-        }
-
-        // Strategy 2: Non-SAP v1 item endpoint (/api/v1/link/gen_by_item — NOT in Shopee sapPolicies).
-        $v1ItemResult = $this->tryV1GenByItem($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($v1ItemResult['ok'] || in_array($v1ItemResult['status'], ['cookie_expired', 'rate_limited'], true)) {
-            return $v1ItemResult;
-        }
-
-        // Strategy 3: Non-SAP v1 custom link endpoint (/api/v1/link/gen_by_custom — NOT in Shopee sapPolicies).
-        $v1CustomResult = $this->tryV1GenByCustom($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($v1CustomResult['ok'] || in_array($v1CustomResult['status'], ['cookie_expired', 'rate_limited'], true)) {
-            return $v1CustomResult;
-        }
-
-        // Strategy 4: Real LG Chromium in-page batchCustomLink (uses Shopee's official browser sz-sdk natively, avoiding 90309999).
+        $defaultOrder = [
+            'v3_conversion_raw',
+            'v3_conversion_an_redir',
+            'v1_gen_by_item',
+            'v1_gen_by_custom',
+        ];
         if ($this->lgBridgeAvailable()) {
-            $lgResult = $this->tryLgChromiumBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader);
-            if ($lgResult !== null) {
-                if ($lgResult['ok'] || in_array($lgResult['status'], ['cookie_expired', 'rate_limited', 'verification_required'], true)) {
-                    return $lgResult;
+            $defaultOrder[] = 'lg_chromium';
+        }
+        $defaultOrder[] = 'gql_direct';
+
+        // Jump straight to the last winning strategy (30m TTL) to skip dead probe round-trips.
+        $cachedPreferred = Cache::get(self::PREFERRED_STRATEGY_CACHE_KEY);
+        $preferred = is_string($cachedPreferred) && in_array($cachedPreferred, $defaultOrder, true)
+            ? $cachedPreferred
+            : null;
+        $order = $preferred !== null
+            ? array_values(array_unique([$preferred, ...$defaultOrder]))
+            : $defaultOrder;
+
+        $csrfToken = null;
+        $getCsrf = function () use (&$csrfToken, $cookieHeader): string {
+            return $csrfToken ??= $this->resolveCsrfToken($cookieHeader);
+        };
+
+        $nonSapErrors = [];
+        $firstResult = null;
+        $lastResult = null;
+
+        foreach ($order as $strategy) {
+            $result = match ($strategy) {
+                'v3_conversion_raw' => $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf(), useAnRedir: false),
+                'v3_conversion_an_redir' => $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf(), useAnRedir: true),
+                'v1_gen_by_item' => $this->tryV1GenByItem($cleanUrls, $affiliateId, $slots, $cookieHeader),
+                'v1_gen_by_custom' => $this->tryV1GenByCustom($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf()),
+                'lg_chromium' => $this->tryLgChromiumBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader),
+                'gql_direct' => $this->tryGqlBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf()),
+                default => null,
+            };
+
+            if ($result === null) {
+                if ($strategy === $preferred) {
+                    Cache::forget(self::PREFERRED_STRATEGY_CACHE_KEY);
+                }
+
+                continue;
+            }
+
+            if ($result['ok']) {
+                Cache::put(self::PREFERRED_STRATEGY_CACHE_KEY, $strategy, now()->addMinutes(30));
+
+                return $result;
+            }
+
+            if ($strategy === $preferred) {
+                Cache::forget(self::PREFERRED_STRATEGY_CACHE_KEY);
+            }
+
+            $firstResult ??= $result;
+            $lastResult = $result;
+
+            if (in_array($result['status'], ['cookie_expired', 'rate_limited'], true)) {
+                return $result;
+            }
+
+            if ($strategy === 'lg_chromium' && $result['status'] === 'verification_required') {
+                return $result;
+            }
+
+            if (in_array($strategy, ['v3_conversion_raw', 'v3_conversion_an_redir', 'v1_gen_by_item', 'v1_gen_by_custom'], true)) {
+                $nonSapErrors[$strategy] = $result;
+                // Skip retrying the other v3_conversion variant when SGW already returned verification_required.
+                if ($strategy === 'v3_conversion_raw' && $result['status'] === 'verification_required') {
+                    $order = array_values(array_diff($order, ['v3_conversion_an_redir']));
                 }
             }
-        }
 
-        // Strategy 5: Direct PHP GraphQL batchCustomLink fallback (only when LG Chromium bridge is unavailable).
-        $gqlResult = $this->tryGqlBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($gqlResult['ok'] || in_array($gqlResult['status'], ['cookie_expired', 'rate_limited'], true)) {
-            return $gqlResult;
-        }
+            if ($strategy === 'gql_direct' && $result['status'] === 'verification_required') {
+                $nonSapSummary = $this->summarizeNonSapErrors($nonSapErrors);
+                if ($nonSapSummary !== '') {
+                    $result['error'] = ($result['error'] ?? '')." [Chi tiết non-SAP: {$nonSapSummary}]";
+                }
 
-        // Avoid masking concrete non-SAP errors behind an expected SAP 90309999 from direct PHP GQL.
-        if ($gqlResult['status'] === 'verification_required') {
-            $nonSapSummary = $this->summarizeNonSapErrors([
-                'v3/conversion' => $v3Result,
-                'v1/gen_by_item' => $v1ItemResult,
-                'v1/gen_by_custom' => $v1CustomResult,
-            ]);
-            if ($nonSapSummary !== '') {
-                $gqlResult['error'] = ($gqlResult['error'] ?? '')." [Chi tiết non-SAP: {$nonSapSummary}]";
+                return $result;
             }
-
-            return $gqlResult;
         }
 
-        return $v3Result['error_code'] !== null ? $v3Result : $gqlResult;
+        if ($firstResult !== null && $firstResult['error_code'] !== null) {
+            return $firstResult;
+        }
+
+        return $lastResult ?? $this->batchFailure('error', $affiliateId, 'shortlink_unavailable', 'Không tạo được short link từ Shopee Portal.', needsRefresh: true);
     }
 
     /**
@@ -1072,66 +1132,44 @@ class ShopeePortalShortlinkClient
         array $slots,
         string $cookieHeader,
         string $csrfToken,
+        bool $useAnRedir = false,
     ): array {
         $items = [];
         $allVerified = true;
 
         foreach ($cleanUrls as $productUrl) {
-            $candidateLinks = [
-                $productUrl,
-                $this->buildAnRedirLongLink($productUrl, $affiliateId),
-            ];
-            $lastIssue = null;
-            $shortLink = '';
-            $longLink = null;
+            $candidateLink = $useAnRedir
+                ? $this->buildAnRedirLongLink($productUrl, $affiliateId)
+                : $productUrl;
 
-            foreach ($candidateLinks as $index => $candidateLink) {
-                try {
-                    $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
-                        ->post(self::PORTAL_ORIGIN.self::CONVERSION_PATH, [
-                            'link' => $candidateLink,
-                            'sub_ids' => $slots,
-                            'sub_client_channel' => 'website',
-                        ]);
-                } catch (Throwable) {
-                    return $this->batchFailure('error', $affiliateId, 'network_error', 'Không kết nối được tới Shopee /api/v3/link/conversion.', needsRefresh: true);
-                }
-
-                $freshCsrf = $this->extractCsrfToken($response);
-                if ($freshCsrf !== null) {
-                    $csrfToken = $freshCsrf;
-                    Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(10));
-                }
-
-                $issue = $this->classifyShopeeResponseError($response);
-                if ($issue !== null) {
-                    $lastIssue = $issue;
-                    // Stop immediately on auth/rate-limit/verification errors instead of retrying another link shape.
-                    if (in_array($issue['status'], ['cookie_expired', 'rate_limited', 'verification_required'], true) || $index === count($candidateLinks) - 1) {
-                        return [
-                            ...$this->batchFailure($issue['status'], $affiliateId, $issue['error_code'], $issue['message'], needsRefresh: true),
-                            ...(isset($issue['retry_after']) ? ['retry_after' => $issue['retry_after']] : []),
-                        ];
-                    }
-
-                    continue;
-                }
-
-                $data = $response->json('data');
-                $shortLink = is_array($data) && is_string($data['link'] ?? null) ? trim($data['link']) : '';
-                $longLink = is_array($data) && is_string($data['long_link'] ?? null) ? trim($data['long_link']) : null;
-                if ($shortLink !== '') {
-                    $lastIssue = null;
-                    break;
-                }
+            try {
+                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 5)
+                    ->post(self::PORTAL_ORIGIN.self::CONVERSION_PATH, [
+                        'link' => $candidateLink,
+                        'sub_ids' => $slots,
+                        'sub_client_channel' => 'website',
+                    ]);
+            } catch (Throwable) {
+                return $this->batchFailure('error', $affiliateId, 'network_error', 'Không kết nối được tới Shopee /api/v3/link/conversion.', needsRefresh: true);
             }
 
-            if ($lastIssue !== null) {
+            $freshCsrf = $this->extractCsrfToken($response);
+            if ($freshCsrf !== null) {
+                $csrfToken = $freshCsrf;
+                Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(10));
+            }
+
+            $issue = $this->classifyShopeeResponseError($response);
+            if ($issue !== null) {
                 return [
-                    ...$this->batchFailure($lastIssue['status'], $affiliateId, $lastIssue['error_code'], $lastIssue['message'], needsRefresh: true),
-                    ...(isset($lastIssue['retry_after']) ? ['retry_after' => $lastIssue['retry_after']] : []),
+                    ...$this->batchFailure($issue['status'], $affiliateId, $issue['error_code'], $issue['message'], needsRefresh: true),
+                    ...(isset($issue['retry_after']) ? ['retry_after' => $issue['retry_after']] : []),
                 ];
             }
+
+            $data = $response->json('data');
+            $shortLink = is_array($data) && is_string($data['link'] ?? null) ? trim($data['link']) : '';
+            $longLink = is_array($data) && is_string($data['long_link'] ?? null) ? trim($data['long_link']) : null;
 
             $verified = $shortLink !== ''
                 ? $this->redirectVerifier->verifyOfficialShortLink($shortLink, $productUrl, $affiliateId, $slots)
@@ -1196,7 +1234,6 @@ class ShopeePortalShortlinkClient
         string $affiliateId,
         array $slots,
         string $cookieHeader,
-        string $csrfToken,
     ): array {
         $items = [];
         $allVerified = true;
@@ -1207,7 +1244,7 @@ class ShopeePortalShortlinkClient
             }
 
             try {
-                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
+                $response = $this->portalHttp($cookieHeader, timeout: 5)
                     ->post(self::PORTAL_ORIGIN.self::LEGACY_ITEM_PATH, [
                         'shop_id' => (int) $matches[1],
                         'item_id' => (int) $matches[2],
@@ -1308,7 +1345,7 @@ class ShopeePortalShortlinkClient
 
         foreach ($cleanUrls as $productUrl) {
             try {
-                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
+                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 5)
                     ->post(self::PORTAL_ORIGIN.self::LEGACY_CUSTOM_PATH, [
                         'original_link' => $productUrl,
                         'advanced' => [

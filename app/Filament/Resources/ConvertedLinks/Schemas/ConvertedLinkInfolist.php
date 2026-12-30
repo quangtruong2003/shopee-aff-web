@@ -31,6 +31,11 @@ class ConvertedLinkInfolist
                             ->badge()
                             ->formatStateUsing(fn (?string $state): string => $state === ConvertedLink::SOURCE_TELEGRAM ? 'Telegram' : 'Web')
                             ->color(fn (?string $state): string => $state === ConvertedLink::SOURCE_TELEGRAM ? 'success' : 'info'),
+                        TextEntry::make('shortlink_provider')
+                            ->label('Phương thức tạo link')
+                            ->badge()
+                            ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
+                            ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor()),
                         TextEntry::make('cashback_rate_snapshot')
                             ->label('Tỷ lệ hoàn đã khóa')
                             ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')

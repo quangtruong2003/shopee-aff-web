@@ -391,9 +391,22 @@
                 $fallbackRows = $this->fallbackChainRows;
                 $totalFallbackRows = count($fallbackRows);
                 $hasUnsavedFallback = $this->hasUnsavedFallbackChanges();
+                $activeExecutionSteps = [];
+                foreach ($fallbackRows as $activeRow) {
+                    if (! $activeRow['enabled'] || $activeRow['shadowed_by']) {
+                        continue;
+                    }
+                    $activeExecutionSteps[] = $activeRow['priority'].'. '.$activeRow['title'];
+                }
             @endphp
 
             <div class="space-y-4">
+                @if (count($activeExecutionSteps) > 0)
+                    <div class="rounded-xl border border-primary-200/80 bg-primary-50/70 px-3.5 py-2.5 text-xs text-primary-950 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-100">
+                        <span class="font-semibold">Thứ tự đang chạy thực tế:</span>
+                        <span class="ml-1">{{ implode(' → ', $activeExecutionSteps) }}</span>
+                    </div>
+                @endif
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2">
                         @if ($hasUnsavedFallback)

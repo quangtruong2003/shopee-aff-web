@@ -732,6 +732,7 @@ class ShopeeAffiliateService
                 'affiliate_link' => $preliminary['affiliate_link'],
                 'sub_id' => $preliminary['sub_id'] !== '' ? $preliminary['sub_id'] : null,
                 'source' => $safeSource,
+                'shortlink_provider' => $resolved['country'] === 'vn' ? null : AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO,
                 'cashback_rate_snapshot' => $rateSnapshot,
                 'was_short_link' => $resolved['was_short_link'],
             ]);
@@ -773,10 +774,21 @@ class ShopeeAffiliateService
             if ($shortOutcome['short_link'] !== null) {
                 $finalAffiliateLink = $shortOutcome['short_link'];
                 $isShortAffiliateLink = true;
-                $convertedLink->update(['affiliate_link' => $shortOutcome['short_link']]);
+                $convertedLink->update([
+                    'affiliate_link' => $shortOutcome['short_link'],
+                    'shortlink_provider' => $shortOutcome['strategy'],
+                ]);
                 $convertedLink->refresh();
             } elseif ($shortOutcome['strategy'] === AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR) {
-                $convertedLink->update(['short_code' => null]);
+                $convertedLink->update([
+                    'short_code' => null,
+                    'shortlink_provider' => $shortOutcome['strategy'],
+                ]);
+                $convertedLink->refresh();
+            } else {
+                $convertedLink->update([
+                    'shortlink_provider' => $shortOutcome['strategy'],
+                ]);
                 $convertedLink->refresh();
             }
         }
@@ -824,11 +836,15 @@ class ShopeeAffiliateService
             if ($key === AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE) {
                 $portal = app(ShopeePortalShortlinkClient::class);
                 if ($portal->enabled($settings)) {
-                    $short = $portal->create($cleanLandingUrl, $affiliateId, $subIds, $settings);
-                    if ($short !== null) {
+                    $portalOutcome = $portal->createWithMeta($cleanLandingUrl, $affiliateId, $subIds, $settings);
+                    if ($portalOutcome !== null) {
+                        $endpoint = (string) ($portalOutcome['endpoint_used'] ?? '');
+
                         return [
-                            'strategy' => $key,
-                            'short_link' => $short,
+                            'strategy' => str_starts_with($endpoint, 'lg_chromium:')
+                                ? ConvertedLink::SHORTLINK_PROVIDER_PORTAL_COOKIE_LG
+                                : $key,
+                            'short_link' => $portalOutcome['short_link'],
                         ];
                     }
                 }

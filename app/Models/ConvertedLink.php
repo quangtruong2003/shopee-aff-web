@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'clean_landing_url',
     'affiliate_link',
     'short_code',
+    'shortlink_provider',
     'sub_id',
     'source',
     'cashback_rate_snapshot',
@@ -40,6 +41,10 @@ class ConvertedLink extends Model
     public const SOURCE_WEB = 'web';
 
     public const SOURCE_TELEGRAM = 'tg';
+
+    public const SHORTLINK_PROVIDER_PORTAL_COOKIE_LG = 'portal_cookie_lg';
+
+    public const SHORTLINK_PROVIDER_MANUAL = 'manual';
 
     public const SHORT_CODE_LENGTH = 10;
 
@@ -110,6 +115,52 @@ class ConvertedLink extends Model
         }
 
         return $this->shortUrl() ?? (string) $this->affiliate_link;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function shortlinkProviderOptions(): array
+    {
+        return [
+            AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE => 'Portal Cookie (REST)',
+            self::SHORTLINK_PROVIDER_PORTAL_COOKIE_LG => 'Portal Cookie (LG Chromium)',
+            AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER => 'Browser Worker',
+            AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG => 'AddLiveTag API',
+            AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO => 'Nội bộ /go',
+            AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR => 'Trực tiếp an_redir',
+            self::SHORTLINK_PROVIDER_MANUAL => 'Gán thủ công',
+        ];
+    }
+
+    public function shortlinkProviderLabel(): string
+    {
+        $options = self::shortlinkProviderOptions();
+        if (is_string($this->shortlink_provider) && isset($options[$this->shortlink_provider])) {
+            return $options[$this->shortlink_provider];
+        }
+
+        if ($this->hasExternalShortLink()) {
+            return 's.shopee.vn (cũ)';
+        }
+
+        if ($this->shortUrl() !== null) {
+            return 'Nội bộ /go (cũ)';
+        }
+
+        return 'an_redir (cũ)';
+    }
+
+    public function shortlinkProviderColor(): string
+    {
+        return match ($this->shortlink_provider) {
+            AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE, self::SHORTLINK_PROVIDER_PORTAL_COOKIE_LG => 'success',
+            AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER => 'primary',
+            AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG => 'warning',
+            AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO => 'info',
+            self::SHORTLINK_PROVIDER_MANUAL => 'gray',
+            default => $this->hasExternalShortLink() ? 'success' : ($this->shortUrl() !== null ? 'info' : 'gray'),
+        };
     }
 
     protected function casts(): array
