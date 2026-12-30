@@ -38,6 +38,32 @@ const GQL_BATCH_CUSTOM_LINK_QUERY = `
     `;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const CSRF_CACHE_TTL_MS = 10 * 60 * 1000;
+const pageCsrfCache = new WeakMap();
+
+function getCachedCsrfToken(rawPage) {
+    const entry = rawPage ? pageCsrfCache.get(rawPage) : null;
+    if (entry && entry.token && Date.now() < entry.expiresAt) {
+        return entry.token;
+    }
+    return '';
+}
+
+function setCachedCsrfToken(rawPage, token) {
+    if (!rawPage || typeof token !== 'string' || token.trim() === '') {
+        return;
+    }
+    pageCsrfCache.set(rawPage, {
+        token: token.trim(),
+        expiresAt: Date.now() + CSRF_CACHE_TTL_MS,
+    });
+}
+
+function clearCachedCsrfToken(rawPage) {
+    if (rawPage) {
+        pageCsrfCache.delete(rawPage);
+    }
+}
 
 function makeError(code, message, status = 'error') {
     const err = new Error(message || code);
@@ -463,16 +489,28 @@ function extractAffiliateId(statusData, profileData) {
     return null;
 }
 
-async function fetchCsrfTokenInPage(rawPage) {
+async function fetchCsrfTokenInPage(rawPage, { forceRefresh = false } = {}) {
+    if (!forceRefresh) {
+        const cached = getCachedCsrfToken(rawPage);
+        if (cached) {
+            return cached;
+        }
+    }
     const cfg = await inPageJsonFetch(rawPage, CONFIG_PATH);
     if (cfg.csrfToken) {
+        setCachedCsrfToken(rawPage, cfg.csrfToken);
         return cfg.csrfToken;
     }
     const bodyToken = cfg.json?.data?.csrf_token;
     if (typeof bodyToken === 'string' && bodyToken.trim() !== '') {
-        return bodyToken.trim();
+        const trimmed = bodyToken.trim();
+        setCachedCsrfToken(rawPage, trimmed);
+        return trimmed;
     }
     const prof = await inPageJsonFetch(rawPage, PROFILE_PATH);
+    if (prof.csrfToken) {
+        setCachedCsrfToken(rawPage, prof.csrfToken);
+    }
     return prof.csrfToken || '';
 }
 
@@ -492,6 +530,7 @@ export async function fetchPortalSessionInPage(
     });
 
     const runOnce = async () => {
+        clearCachedCsrfToken(rawPage);
         const cfg = await inPageJsonFetch(rawPage, CONFIG_PATH);
         let csrfToken = cfg.csrfToken || (typeof cfg.json?.data?.csrf_token === 'string' ? cfg.json.data.csrf_token.trim() : '');
 
@@ -508,6 +547,7 @@ export async function fetchPortalSessionInPage(
         if (statusResp.csrfToken) {
             csrfToken = statusResp.csrfToken;
         }
+        setCachedCsrfToken(rawPage, csrfToken);
         const statusErr = classifyInPageError(statusResp);
         if (statusErr) {
             return { ok: false, ...statusErr, csrf_token: csrfToken };
@@ -581,6 +621,7 @@ export async function createPortalShortLinksInPage(
         needsReload = true;
     }
 
+    let reloaded = needsReload;
     if (job.cookie_header && needsReload) {
         await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
     }
@@ -589,15 +630,17 @@ export async function createPortalShortLinksInPage(
         await ensureAffiliatePortalReady(rawPage, { forceReload: needsReload, waitHookMs });
     } catch (firstReadyErr) {
         if (job.cookie_header && ['cookie_expired', 'verification_required'].includes(firstReadyErr?.status)) {
+            clearCachedCsrfToken(rawPage);
             await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
             await ensureAffiliatePortalReady(rawPage, { forceReload: true, waitHookMs });
+            reloaded = true;
         } else {
             throw firstReadyErr;
         }
     }
 
-    const attemptBatchGql = async () => {
-        const csrfToken = await fetchCsrfTokenInPage(rawPage);
+    const attemptBatchGql = async (forceCsrfRefresh = false) => {
+        const csrfToken = await fetchCsrfTokenInPage(rawPage, { forceRefresh: forceCsrfRefresh });
         const advancedLinkParams = {
             subId1: job.sub_ids[0],
             subId2: job.sub_ids[1],
@@ -628,8 +671,15 @@ export async function createPortalShortLinksInPage(
             }),
         });
 
+        if (resp.csrfToken) {
+            setCachedCsrfToken(rawPage, resp.csrfToken);
+        }
+
         const err = classifyInPageError(resp, { isGraphQl: true });
         if (err) {
+            if (['verification_required', 'cookie_expired'].includes(err.status) || err.error_code === 'csrf_invalid') {
+                clearCachedCsrfToken(rawPage);
+            }
             return { ok: false, ...err, csrf_token: resp.csrfToken || csrfToken };
         }
 
@@ -795,11 +845,13 @@ export async function createPortalShortLinksInPage(
 
     // If cookies were out of sync or sz-sdk/CSRF was stale, sync cookies + reload once and retry.
     if (!result.ok && ['verification_required', 'cookie_expired'].includes(result.status)) {
+        clearCachedCsrfToken(rawPage);
         if (job.cookie_header) {
             await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
         }
         await ensureAffiliatePortalReady(rawPage, { forceReload: true, waitHookMs });
-        result = await attemptBatchGql();
+        reloaded = true;
+        result = await attemptBatchGql(true);
     }
 
     if (!result.ok && !['cookie_expired', 'rate_limited'].includes(result.status)) {
@@ -846,7 +898,8 @@ export async function createPortalShortLinksInPage(
     }
 
     if (result.ok) {
-        const latestCookieHeader = await readShopeeCookieHeader(browser, rawPage);
+        // Only read back browser cookies after a reload/re-sync; skip on steady-state hot path to avoid DB/crypto write per link.
+        const latestCookieHeader = reloaded ? await readShopeeCookieHeader(browser, rawPage) : '';
         return {
             ...result,
             cookie_header: latestCookieHeader,

@@ -91,6 +91,11 @@ class ConvertedLinksTable
                     ->label('Affiliate ID')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('shortlink_provider')
+                    ->label('Phương thức')
+                    ->badge()
+                    ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
+                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor()),
                 TextColumn::make('short_link_type')
                     ->label('Loại link ngắn')
                     ->badge()
@@ -144,6 +149,9 @@ class ConvertedLinksTable
                         ConvertedLink::SOURCE_WEB => 'Web',
                         ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
                     ]),
+                SelectFilter::make('shortlink_provider')
+                    ->label('Phương thức tạo link')
+                    ->options(ConvertedLink::shortlinkProviderOptions()),
             ])
             ->recordActions([
                 self::makeAssignOfficialShortLinkAction(),

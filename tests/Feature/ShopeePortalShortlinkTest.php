@@ -760,4 +760,152 @@ class ShopeePortalShortlinkTest extends TestCase
             @unlink($tokenPath);
         }
     }
+
+    public function test_preferred_strategy_cache_skips_failed_probes_and_invalidates_on_error(): void
+    {
+        AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec; SPC_ST=valid_st', [
+            'status' => 'ready',
+            'affiliate_id' => self::ACCOUNT,
+            'cookie_names' => ['SPC_EC', 'SPC_ST'],
+        ]);
+        Cache::put(ShopeePortalShortlinkClient::CSRF_CACHE_KEY, 'csrf-speed', 600);
+
+        $slots = ['u2', 'camp', 'zalo', 's1', ''];
+        $redirectResponse = Http::response('', 302, [
+            'Location' => self::PRODUCT.'?'.http_build_query([
+                'utm_source' => 'an_'.self::ACCOUNT,
+                'utm_content' => implode('-', $slots),
+            ]),
+        ]);
+
+        // Cold call -> discovers v1/link/gen_by_item and caches it;
+        // Warm call -> jumps straight to v1/link/gen_by_item without hitting config/website or v3/link/conversion;
+        // Failure on cached strategy -> invalidates cache and falls back to v1/link/gen_by_custom.
+        $conversionCalls = 0;
+        $configCalls = 0;
+        $itemShouldFail = false;
+
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v3/config/website' => function () use (&$configCalls) {
+                $configCalls++;
+
+                return Http::response(['code' => 0, 'data' => []], 200, ['csrf-token' => 'csrf-speed-fresh']);
+            },
+            'https://affiliate.shopee.vn/api/v3/link/conversion' => function () use (&$conversionCalls) {
+                $conversionCalls++;
+
+                return Http::response(['code' => 10001, 'msg' => 'unsupported'], 200);
+            },
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => function () use (&$itemShouldFail) {
+                if ($itemShouldFail) {
+                    return Http::response(['code' => 10001, 'msg' => 'down'], 200);
+                }
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => ['short_link' => self::SHORT, 'long_link' => self::PRODUCT],
+                ], 200);
+            },
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response([
+                'code' => 0,
+                'data' => ['short_link' => self::SHORT, 'long_link' => self::PRODUCT],
+            ], 200),
+            self::SHORT => $redirectResponse,
+        ]);
+
+        $client = app(ShopeePortalShortlinkClient::class);
+        $first = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($first['ok']);
+        $this->assertSame('v1_gen_by_item', Cache::get(ShopeePortalShortlinkClient::PREFERRED_STRATEGY_CACHE_KEY));
+        $conversionCallsAfterCold = $conversionCalls;
+        $this->assertSame(2, $conversionCallsAfterCold);
+
+        // Warm call: clears CSRF cache too, proving v1_gen_by_item runs in 1 hop without touching config/website or v3/link/conversion!
+        Cache::forget(ShopeePortalShortlinkClient::CSRF_CACHE_KEY);
+        $second = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($second['ok']);
+        $this->assertSame(0, $configCalls);
+        $this->assertSame($conversionCallsAfterCold, $conversionCalls);
+
+        // Failure on cached strategy clears cache and falls back cleanly to v1/link/gen_by_custom.
+        $itemShouldFail = true;
+        Cache::put(ShopeePortalShortlinkClient::CSRF_CACHE_KEY, 'csrf-speed-2', 600);
+        $third = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($third['ok']);
+        $this->assertSame('v1_gen_by_custom', Cache::get(ShopeePortalShortlinkClient::PREFERRED_STRATEGY_CACHE_KEY));
+    }
+
+    public function test_converted_links_history_persists_and_displays_shortlink_provider_column(): void
+    {
+        $lgToken = str_repeat('c', 64);
+        $tokenPath = tempnam(sys_get_temp_dir(), 'lg-prov-tok-');
+        $this->assertIsString($tokenPath);
+        file_put_contents($tokenPath, $lgToken);
+        config(['shopee.browser_shortlink.lg_token_path' => $tokenPath]);
+
+        try {
+            AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec; SPC_ST=valid_st', [
+                'status' => 'ready',
+                'affiliate_id' => self::ACCOUNT,
+                'cookie_names' => ['SPC_EC', 'SPC_ST'],
+            ]);
+            Cache::put(ShopeePortalShortlinkClient::PREFERRED_STRATEGY_CACHE_KEY, 'lg_chromium', 600);
+
+            $capturedSubIds = [];
+            Http::fake([
+                'http://127.0.0.1:8767/v1/portal-short-links' => function ($request) use (&$capturedSubIds) {
+                    $capturedSubIds = $request['sub_ids'];
+
+                    return Http::response([
+                        'ok' => true,
+                        'status' => 'ready',
+                        'affiliate_id' => self::ACCOUNT,
+                        'endpoint_used' => 'lg_chromium:/api/v3/gql?q=batchCustomLink',
+                        'items' => [[
+                            'originalLink' => self::PRODUCT,
+                            'shortLink' => self::SHORT,
+                            'longLink' => self::PRODUCT,
+                            'failCode' => 0,
+                            'error' => null,
+                        ]],
+                    ], 200);
+                },
+                self::SHORT => function () use (&$capturedSubIds) {
+                    return Http::response('', 302, [
+                        'Location' => self::PRODUCT.'?'.http_build_query([
+                            'utm_source' => 'an_'.self::ACCOUNT,
+                            'utm_content' => implode('-', $capturedSubIds),
+                        ]),
+                    ]);
+                },
+            ]);
+
+            $lgResp = $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])->assertOk();
+            $lgRecord = ConvertedLink::findOrFail($lgResp->json('converted_link_id'));
+            $this->assertSame(ConvertedLink::SHORTLINK_PROVIDER_PORTAL_COOKIE_LG, $lgRecord->shortlink_provider);
+
+            // Switch to internal_go only -> records internal_go.
+            AppSetting::current(fresh: true)->saveShortlinkFallbackChain([
+                ['key' => AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, 'enabled' => true],
+                ['key' => AppSetting::SHORTLINK_PROVIDER_PORTAL_COOKIE, 'enabled' => false],
+                ['key' => AppSetting::SHORTLINK_PROVIDER_BROWSER_WORKER, 'enabled' => false],
+                ['key' => AppSetting::SHORTLINK_PROVIDER_ADDLIVETAG, 'enabled' => false],
+                ['key' => AppSetting::SHORTLINK_PROVIDER_DIRECT_AN_REDIR, 'enabled' => false],
+            ]);
+            $goResp = $this->postJson(route('converter.convert'), ['input' => self::PRODUCT])->assertOk();
+            $goRecord = ConvertedLink::findOrFail($goResp->json('converted_link_id'));
+            $this->assertSame(AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO, $goRecord->shortlink_provider);
+
+            // Admin table displays Phương thức badges cleanly.
+            $admin = User::factory()->create(['is_admin' => true]);
+            $this->actingAsVerifiedAdmin($admin)
+                ->get('/admin/converted-links')
+                ->assertOk()
+                ->assertSee('Phương thức')
+                ->assertSee('Portal Cookie (LG Chromium)')
+                ->assertSee('Nội bộ /go');
+        } finally {
+            @unlink($tokenPath);
+        }
+    }
 }

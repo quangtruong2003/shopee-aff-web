@@ -178,6 +178,7 @@ class ManualShortlinkService
         }
 
         $record->affiliate_link = $verifiedShortLink;
+        $record->shortlink_provider = ConvertedLink::SHORTLINK_PROVIDER_MANUAL;
         $record->save();
 
         $fresh = $record->fresh();
@@ -275,6 +276,7 @@ class ManualShortlinkService
             'raw_input' => $canonical['clean_landing_url'],
             'clean_landing_url' => $canonical['clean_landing_url'],
             'affiliate_link' => $verifiedShortLink,
+            'shortlink_provider' => ConvertedLink::SHORTLINK_PROVIDER_MANUAL,
             'sub_id' => $canonical['sub_id'] !== '' ? $canonical['sub_id'] : null,
             'source' => ConvertedLink::SOURCE_WEB,
             'cashback_rate_snapshot' => $rateSnapshot,

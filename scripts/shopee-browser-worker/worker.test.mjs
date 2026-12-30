@@ -1707,3 +1707,66 @@ test('real Chromium: LG portal API falls back to in-page gen_by_item and auto-UI
         await browser.close();
     }
 });
+
+test('real Chromium: LG portal API caches CSRF token across consecutive calls and skips hot-path cookie reads', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+        const page = await browser.newPage();
+        let configCalls = 0;
+        let gqlCalls = 0;
+
+        await page.route('https://affiliate.shopee.vn/**', async route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/offer/custom_link') {
+                return route.fulfill({ contentType: 'text/html', body: '<html><body>Custom Link</body></html>' });
+            }
+            if (u.pathname === '/api/v3/config/website') {
+                configCalls++;
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    headers: { 'csrf-token': 'csrf-cached-1' },
+                    body: '{"code":0,"data":{}}',
+                });
+            }
+            if (u.pathname === '/api/v3/gql') {
+                gqlCalls++;
+                assert.equal(route.request().headers()['csrf-token'], 'csrf-cached-1');
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        data: {
+                            batchCustomLink: [{
+                                shortLink: `https://s.shopee.vn/Fast${gqlCalls}`,
+                                longLink: 'https://shopee.vn/product/123/456',
+                                failCode: 0,
+                            }],
+                        },
+                    }),
+                });
+            }
+            return route.fulfill({ status: 404, body: '{}' });
+        });
+
+        await page.goto('https://affiliate.shopee.vn/offer/custom_link');
+        const first = await createPortalShortLinksInPage(null, page, {
+            affiliate_id: '12345678901',
+            product_urls: ['https://shopee.vn/product/123/456'],
+            sub_ids: ['u1', '', '', '', ''],
+        }, { waitHookMs: 100 });
+        const second = await createPortalShortLinksInPage(null, page, {
+            affiliate_id: '12345678901',
+            product_urls: ['https://shopee.vn/product/123/456'],
+            sub_ids: ['u2', '', '', '', ''],
+        }, { waitHookMs: 100 });
+
+        assert.equal(first.ok, true);
+        assert.equal(second.ok, true);
+        assert.equal(configCalls, 1);
+        assert.equal(gqlCalls, 2);
+        assert.equal(second.cookie_header, '');
+    } finally {
+        await browser.close();
+    }
+});
