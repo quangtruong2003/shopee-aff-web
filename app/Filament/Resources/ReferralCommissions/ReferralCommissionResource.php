@@ -79,7 +79,16 @@ class ReferralCommissionResource extends Resource
             ? (int) AdminNavigationBadgeService::holdingReferralCommissionsCount()
             : ReferralCommission::query()->where('status', ReferralCommission::STATUS_HOLDING)->count();
 
-        return $holdingCount > 0 ? (string) $holdingCount : null;
+        return $holdingCount > 0 ? "{$holdingCount} khoản" : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        $holdingCount = method_exists(AdminNavigationBadgeService::class, 'holdingReferralCommissionsCount')
+            ? (int) AdminNavigationBadgeService::holdingReferralCommissionsCount()
+            : ReferralCommission::query()->where('status', ReferralCommission::STATUS_HOLDING)->count();
+
+        return $holdingCount > 0 ? "{$holdingCount} khoản hoa hồng giới thiệu đang tạm giữ" : 'Không có khoản hoa hồng giới thiệu tạm giữ';
     }
 
     public static function getNavigationBadgeColor(): ?string

@@ -25,7 +25,7 @@ class MissionForm
             ->components([
                 Section::make('Thông tin nhiệm vụ')
                     ->description('Cấu hình các nhiệm vụ có mục tiêu rõ ràng để thúc đẩy thành viên liên kết Telegram, mua đơn đầu tiên hoặc mời bạn bè.')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('title')
                             ->label('Tên nhiệm vụ')
@@ -56,7 +56,7 @@ class MissionForm
                     ]),
 
                 Section::make('Điều kiện hoàn thành & Chu kỳ')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         Select::make('mission_type')
                             ->label('Loại nhiệm vụ')
@@ -112,7 +112,7 @@ class MissionForm
                     ]),
 
                 Section::make('Phần thưởng nhiệm vụ')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         Select::make('reward_type')
                             ->label('Loại phần thưởng')

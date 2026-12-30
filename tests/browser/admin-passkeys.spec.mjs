@@ -196,7 +196,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
         await expect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible();
         await expect(page.locator('[data-passkey-status]')).toContainText('không tìm thấy passkey');
         await expect(passwordInput).toHaveCount(0);
-        await page.getByRole('button', { name: 'Thử cách khác' }).click();
+        await page.getByRole('button', { name: 'Dùng mật khẩu để đăng nhập' }).click();
         await expect(page.getByText(email, { exact: true })).toBeVisible();
         await signInWithPassword();
         await page.goto(adminPage('/passkeys'));

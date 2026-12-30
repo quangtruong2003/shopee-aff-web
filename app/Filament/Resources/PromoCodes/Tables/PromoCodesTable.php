@@ -110,6 +110,7 @@ class PromoCodesTable
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('Không giới hạn')
                     ->sortable()
+                    ->visibleFrom('lg')
                     ->toggleable(),
             ])
             ->filters([

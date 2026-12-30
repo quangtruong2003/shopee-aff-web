@@ -20,12 +20,13 @@ class ArticleForm
         return $schema->components([
             Section::make('Nội dung bài viết')
                 ->description('Soạn thảo nội dung hướng dẫn, chia sẻ kinh nghiệm săn deal và hoàn tiền bằng định dạng Markdown.')
-                ->columns(2)
+                ->columns(['default' => 1, 'sm' => 2])
                 ->schema([
                     TextInput::make('title')
                         ->label('Tiêu đề bài viết')
                         ->required()
                         ->maxLength(180)
+                        ->columnSpanFull()
                         ->live(onBlur: true)
                         ->afterStateUpdated(function (string $operation, ?string $state, Set $set, Get $get): void {
                             if ($operation === 'create' && blank($get('slug')) && filled($state)) {
@@ -54,6 +55,15 @@ class ArticleForm
                         ->placeholder('Để trống sẽ dùng tên tác giả mặc định trong Cài đặt')
                         ->maxLength(120),
 
+                    Textarea::make('body')
+                        ->label('Nội dung Markdown')
+                        ->required()
+                        ->rows(24)
+                        ->maxLength(100000)
+                        ->columnSpanFull()
+                        ->extraInputAttributes(['style' => 'min-height: 30rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.6;'])
+                        ->helperText('Hỗ trợ cú pháp Markdown (tiêu đề ##, danh sách, bảng). HTML thô sẽ tự động bị loại bỏ khi hiển thị.'),
+
                     Textarea::make('summary')
                         ->label('Tóm tắt ngắn')
                         ->helperText('Hiển thị ở danh sách bài viết và phần mở đầu.')
@@ -61,19 +71,11 @@ class ArticleForm
                         ->required()
                         ->maxLength(1000)
                         ->columnSpanFull(),
-
-                    Textarea::make('body')
-                        ->label('Nội dung Markdown')
-                        ->required()
-                        ->rows(18)
-                        ->maxLength(100000)
-                        ->columnSpanFull()
-                        ->helperText('Hỗ trợ cú pháp Markdown (tiêu đề ##, danh sách, bảng). HTML thô sẽ tự động bị loại bỏ khi hiển thị.'),
                 ]),
 
             Section::make('Xuất bản & Kiểm duyệt')
                 ->description('Bài viết chỉ hiển thị công khai khi đã chọn trạng thái Xuất bản/Lên lịch, có thời gian xuất bản và được đánh dấu đã kiểm duyệt.')
-                ->columns(2)
+                ->columns(['default' => 1, 'sm' => 2])
                 ->schema([
                     Select::make('status')
                         ->label('Trạng thái')

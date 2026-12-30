@@ -7,7 +7,6 @@ use App\Filament\Support\AdminTable;
 use App\Models\LegalDocument;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Repeater;
@@ -217,12 +216,6 @@ class LegalDocumentResource extends Resource
             'Chưa có tài liệu pháp lý nào',
             'Tạo bản nháp Điều khoản sử dụng hoặc Chính sách bảo mật và xuất bản khi đã kiểm duyệt xong.',
             Heroicon::OutlinedDocumentText,
-            [
-                CreateAction::make('createEmpty')
-                    ->label('Tạo tài liệu pháp lý')
-                    ->icon(Heroicon::OutlinedPlus)
-                    ->visible(fn (): bool => self::canCreate()),
-            ],
         );
     }
 

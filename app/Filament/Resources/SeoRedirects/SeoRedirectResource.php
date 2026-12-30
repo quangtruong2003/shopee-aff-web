@@ -7,7 +7,6 @@ use App\Filament\Support\AdminTable;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoRedirect;
 use BackedEnum;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -71,7 +70,7 @@ class SeoRedirectResource extends Resource
                 TextColumn::make('target_route')
                     ->label('Trang đích')
                     ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
-                    ->description(fn (SeoRedirect $record): ?string => SeoPageOptions::pagePath($record->target_route))
+                    ->description(fn (SeoRedirect $record): string => '→ '.SeoPageOptions::pagePath($record->target_route).' · 301 vĩnh viễn'.($record->updated_at ? ' · Cập nhật '.$record->updated_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : ''))
                     ->searchable(),
             ])
             ->recordActions([EditAction::make(), DeleteAction::make()]);
@@ -81,12 +80,6 @@ class SeoRedirectResource extends Resource
             'Chưa có quy tắc chuyển hướng 301 nào',
             'Thiết lập chuyển hướng 301 để giữ thứ hạng SEO khi thay đổi đường dẫn cũ sang trang mới.',
             Heroicon::OutlinedArrowRightCircle,
-            [
-                CreateAction::make('createEmpty')
-                    ->label('Tạo chuyển hướng 301')
-                    ->icon(Heroicon::OutlinedPlus)
-                    ->visible(fn (): bool => self::canCreate()),
-            ],
         );
     }
 

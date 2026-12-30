@@ -144,8 +144,18 @@
             return document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || this.fallbackCsrf
         },
         normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') },
+        navScore(entry, query, words) {
+            const label = this.normalize(entry.label)
+            const haystack = label + ' ' + this.normalize((entry.group || '') + ' ' + (entry.url || '') + ' ' + (entry.keywords || ''))
+            if (!words.every(word => haystack.includes(word))) return 0
+            if (label === query) return 100
+            if (label.startsWith(query)) return 60
+            if (words.every(word => label.includes(word))) return 30
+            return label.includes(query) ? 10 : 1
+        },
         get results() {
-            const words = this.normalize(this.query).trim().split(/\s+/).filter(Boolean)
+            const query = this.normalize(this.query).trim()
+            const words = query.split(/\s+/).filter(Boolean)
             if (!words.length) {
                 const recentItems = this.recent.map(recent => {
                     const localNav = recent.kind === 'record' ? null : this.entries.find(entry => entry.url === recent.url)
@@ -157,8 +167,11 @@
                 const recentUrls = new Set(recentItems.map(item => item.url))
                 return [...recentItems, ...this.entries.filter(entry => !recentUrls.has(entry.url)).map(entry => ({ ...entry, kind: 'nav', section: entry.group }))]
             }
-            const nav = this.entries.filter(entry => words.every(word => this.normalize(entry.label + ' ' + entry.group + ' ' + entry.url + ' ' + (entry.keywords || '')).includes(word)))
-                .map(entry => ({ ...entry, kind: 'nav', section: entry.group }))
+            const nav = this.entries
+                .map(entry => ({ entry, score: this.navScore(entry, query, words) }))
+                .filter(item => item.score > 0)
+                .sort((a, b) => b.score - a.score || this.normalize(a.entry.label).localeCompare(this.normalize(b.entry.label), 'vi'))
+                .map(({ entry }) => ({ ...entry, kind: 'nav', section: entry.group }))
             return [...nav, ...this.records.map(record => ({ ...record, kind: 'record', label: record.title, group: this.typeLabel(record.type), section: this.typeLabel(record.type) }))]
         },
         get announcement() {
@@ -391,7 +404,6 @@
                                     <small class="admin-command-row-sub" x-show="entry.kind === 'record' && entry.subtitle" x-text="entry.subtitle"></small>
                                 </span>
                                 <span class="admin-command-badge" x-bind:data-tone="entry.badgeColor || 'neutral'" x-bind:title="entry.badgeTooltip" x-show="entry.badge || (entry.kind === 'record' && entry.status)" x-text="entry.badge || entry.status"></span>
-                                <small x-show="entry.kind !== 'record'" x-text="entry.group"></small>
                                 <span aria-hidden="true">↵</span>
                             </div>
                         </div>

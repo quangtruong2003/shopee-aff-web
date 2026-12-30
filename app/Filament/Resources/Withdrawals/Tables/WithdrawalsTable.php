@@ -14,6 +14,7 @@ use App\Services\ReferralService;
 use App\Support\VietnamBanks;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -27,7 +28,6 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\AbstractPaginator;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use PDOException;
@@ -54,71 +54,44 @@ class WithdrawalsTable
             ->searchPlaceholder('Tìm mã CK, thành viên, ngân hàng, STK, chủ TK...')
             ->columns([
                 TextColumn::make('transfer_code')
-                    ->label('Mã CK')
+                    ->label('Mã lệnh · thời gian')
                     ->searchable()
                     ->copyable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->width('8.5rem')
+                    ->description(fn (Withdrawal $record): string => $record->created_at
+                        ?->timezone('Asia/Ho_Chi_Minh')
+                        ->format('d/m/Y H:i') ?? '—'),
 
                 TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
-                    ->description(fn (Withdrawal $record): ?HtmlString => self::hasPriorityVip($record)
-                        ? new HtmlString('<span style="display:inline-flex;align-items:center;padding:0.1rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:600;border:1px solid var(--shopee-warning-line);background:var(--shopee-warning-surface);color:var(--shopee-warning-ink);">VIP ưu tiên</span>')
-                        : null)
+                    ->label('Thành viên / ngân hàng')
+                    ->wrap()
+                    ->width('10.5rem')
+                    ->formatStateUsing(fn (?string $state, Withdrawal $record): string => AdminTable::memberLabel($record->user, $record->user_id))
+                    ->description(fn (Withdrawal $record): string => self::memberBankSummary($record))
                     ->searchable(),
 
-                AdminTable::vndColumn('amount_vnd', 'Số tiền rút')
-                    ->sortable(),
-
-                AdminTable::vndColumn('fee_vnd', 'Phí')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                AdminTable::vndColumn('net_amount_vnd', 'Thực chuyển')
-                    ->color('success')
-                    ->weight('bold')
-                    ->sortable(),
-
                 TextColumn::make('bank_code')
-                    ->label('Ngân hàng thụ hưởng')
+                    ->label('Ngân hàng')
                     ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
-                    ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return self::applyBankSearch($query, $search);
                     }),
 
-                TextColumn::make('risk_badges')
-                    ->label('Cảnh báo rủi ro')
-                    ->badge()
-                    ->getStateUsing(function (Withdrawal $record, TextColumn $column): string {
-                        $summary = self::riskSummaryFor($record, $column->getTable());
-
-                        return match ($summary['level']) {
-                            'high' => "Rủi ro cao ({$summary['score']})",
-                            'medium' => "Rủi ro TB ({$summary['score']})",
-                            default => '—',
-                        };
-                    })
-                    ->color(fn (Withdrawal $record, TextColumn $column): string => match (self::riskSummaryFor($record, $column->getTable())['level']) {
-                        'high' => 'danger',
-                        'medium' => 'warning',
-                        default => 'gray',
-                    })
-                    ->description(function (Withdrawal $record, TextColumn $column): ?string {
-                        $summary = self::riskSummaryFor($record, $column->getTable());
-                        if ($summary['level'] === 'low' || $summary['badges'] === []) {
-                            return null;
-                        }
-
-                        return implode(' · ', array_slice($summary['badges'], 0, 2));
-                    })
-                    ->tooltip(function (Withdrawal $record, TextColumn $column): ?string {
-                        $badges = self::riskSummaryFor($record, $column->getTable())['badges'];
-
-                        return $badges !== [] ? implode("\n", $badges) : null;
-                    }),
+                TextColumn::make('net_amount_vnd')
+                    ->label('Thực chuyển')
+                    ->sortable()
+                    ->width('8rem')
+                    ->alignEnd()
+                    ->weight('bold')
+                    ->formatStateUsing(fn ($state): string => AdminTable::money($state))
+                    ->description(fn (Withdrawal $record): string => self::amountBreakdown($record)),
 
                 TextColumn::make('status')
-                    ->label('Trạng thái')
+                    ->label('Trạng thái & rủi ro')
+                    ->wrap()
+                    ->width('10rem')
                     ->badge()
                     ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
                     ->color(fn (string $state): string => match ($state) {
@@ -126,11 +99,26 @@ class WithdrawalsTable
                         Withdrawal::STATUS_PAID => 'success',
                         Withdrawal::STATUS_REJECTED => 'danger',
                         default => 'gray',
+                    })
+                    ->description(function (Withdrawal $record, TextColumn $column): ?string {
+                        $summary = self::riskSummaryFor($record, $column->getTable());
+                        if ($summary['badges'] === []) {
+                            return null;
+                        }
+
+                        $level = match ($summary['level']) {
+                            'high' => 'Rủi ro cao',
+                            'medium' => 'Rủi ro trung bình',
+                            default => null,
+                        };
+
+                        return trim(($level !== null ? "{$level} ({$summary['score']}) · " : '').implode(' · ', array_slice($summary['badges'], 0, 2)));
                     }),
 
                 TextColumn::make('created_at')
                     ->label('Ngày tạo')
                     ->dateTime('d/m/Y H:i')
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->sortable(),
 
                 TextColumn::make('processed_at')
@@ -141,18 +129,21 @@ class WithdrawalsTable
             ])
             ->filters([
                 SelectFilter::make('status')
-                    ->label('Trạng thái')
+                    ->label('Trạng thái (khi xem Tất cả)')
                     ->options([
                         Withdrawal::STATUS_PENDING => 'Chờ duyệt',
                         Withdrawal::STATUS_PAID => 'Đã chuyển khoản',
                         Withdrawal::STATUS_REJECTED => 'Đã từ chối',
                     ]),
             ])
+            ->recordUrl(fn (Withdrawal $record): string => WithdrawalResource::getUrl('view', ['record' => $record]))
             ->recordActions([
-                WithdrawalResource::makeVietQrApproveAction(),
-                WithdrawalResource::makeRejectAction(),
-                self::makeToggleFreezeReferrerAction(),
-                ViewAction::make(),
+                ActionGroup::make([
+                    WithdrawalResource::makeVietQrApproveAction(),
+                    WithdrawalResource::makeRejectAction(),
+                    self::makeToggleFreezeReferrerAction(),
+                    ViewAction::make()->label('Xem hồ sơ'),
+                ])->label('Xử lý')->button(),
             ]);
 
         return AdminTable::applyEmptyState(
@@ -258,6 +249,32 @@ class WithdrawalsTable
                     $action->halt();
                 }
             });
+    }
+
+    private static function memberBankSummary(Withdrawal $record): string
+    {
+        $parts = [$record->bankName()];
+        $account = (string) $record->bank_account_number;
+
+        if ($account !== '') {
+            $parts[] = '••••'.mb_substr($account, -4);
+        }
+
+        if (self::hasPriorityVip($record)) {
+            $parts[] = 'VIP ưu tiên';
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    private static function amountBreakdown(Withdrawal $record): string
+    {
+        $parts = ['Yêu cầu '.AdminTable::money($record->amount_vnd)];
+        $parts[] = (int) $record->fee_vnd > 0
+            ? 'Phí '.AdminTable::money($record->fee_vnd)
+            : 'Không thu phí';
+
+        return implode(' · ', $parts);
     }
 
     private static function hasPriorityVip(Withdrawal $record): bool

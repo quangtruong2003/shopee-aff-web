@@ -139,7 +139,11 @@ class AdminLogin extends Login
     public function authenticate(): ?LoginResponse
     {
         if ($this->stage === 'identifier') {
-            $this->validate(['data.email' => ['required', 'email', 'max:254']]);
+            $this->validate(['data.email' => ['required', 'email', 'max:254']], [
+                'data.email.required' => 'Vui lòng nhập email quản trị.',
+                'data.email.email' => 'Email quản trị không đúng định dạng.',
+                'data.email.max' => 'Email quản trị quá dài.',
+            ]);
 
             $this->selectedEmail = trim((string) $this->data['email']);
             $ip = (string) request()->ip();

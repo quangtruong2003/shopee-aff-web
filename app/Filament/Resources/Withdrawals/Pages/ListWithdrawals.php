@@ -43,6 +43,13 @@ class ListWithdrawals extends AdminListRecords
         parent::updatedTableFilters();
     }
 
+    public function updatedActiveTab(): void
+    {
+        if ($this->activeTab !== 'all' && is_array($this->tableFilters ?? null)) {
+            unset($this->tableFilters['status']);
+        }
+    }
+
     /**
      * @return array<string, Tab>
      */
@@ -53,18 +60,18 @@ class ListWithdrawals extends AdminListRecords
         return [
             'pending' => Tab::make('Chờ duyệt')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PENDING))
-                ->badge($counts['pending'] > 0 ? (string) $counts['pending'] : null)
+                ->badge($counts['pending'].' lệnh')
                 ->badgeColor('warning'),
             'paid' => Tab::make('Đã chuyển khoản')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PAID))
-                ->badge($counts['paid'] > 0 ? (string) $counts['paid'] : null)
+                ->badge($counts['paid'].' lệnh')
                 ->badgeColor('success'),
             'rejected' => Tab::make('Đã từ chối')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_REJECTED))
-                ->badge($counts['rejected'] > 0 ? (string) $counts['rejected'] : null)
+                ->badge($counts['rejected'].' lệnh')
                 ->badgeColor('danger'),
             'all' => Tab::make('Tất cả')
-                ->badge($counts['all'] > 0 ? (string) $counts['all'] : null)
+                ->badge($counts['all'].' lệnh')
                 ->badgeColor('gray'),
         ];
     }

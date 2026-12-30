@@ -7,6 +7,7 @@ use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
 use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
+use App\Filament\Support\AdminTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
@@ -70,7 +71,16 @@ class CashbackOrderResource extends Resource
     {
         $readyCount = AdminNavigationBadgeService::readyCashbackOrdersCount();
 
-        return $readyCount > 0 ? (string) $readyCount : null;
+        return $readyCount > 0 ? "{$readyCount} nhóm" : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        $readyCount = AdminNavigationBadgeService::readyCashbackOrdersCount();
+
+        return $readyCount > 0
+            ? "{$readyCount} nhóm đơn (theo chủ sở hữu + mã đơn) chờ xác nhận hoa hồng"
+            : 'Không có nhóm đơn chờ xác nhận hoa hồng';
     }
 
     public static function getNavigationBadgeColor(): ?string
@@ -180,9 +190,15 @@ class CashbackOrderResource extends Resource
             ->modalDescription(function (CashbackOrder $record): string {
                 $items = self::eligibleUnlockItems($record);
                 $remaining = (int) $items->sum(fn (CashbackOrder $item): int => (int) app(OrderUnlockEligibilityService::class)->evaluate($item)['remaining_vnd']);
-                $amtFmt = number_format($remaining, 0, ',', '.').'đ';
-                $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}";
-                $description = "Chuyển {$amtFmt} từ {$items->count()} sản phẩm đủ điều kiện của đơn #{$record->order_id} sang ví Khả dụng cho {$member}?";
+                $amtFmt = AdminTable::money($remaining);
+                $member = $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Chưa xác định thành viên';
+                $names = $items
+                    ->map(fn (CashbackOrder $item): string => trim((string) $item->item_name) ?: 'SP #'.$item->item_id)
+                    ->take(3)
+                    ->implode(', ');
+                $more = $items->count() > 3 ? ' (+'.($items->count() - 3).' sản phẩm khác)' : '';
+                $description = "Chỉ áp dụng {$items->count()} sản phẩm đủ điều kiện trong nhóm đơn #{$record->order_id} ({$names}{$more}). "
+                    .'Chuyển '.$amtFmt." sang ví Khả dụng cho {$member}; các dòng chưa đủ điều kiện không bị tác động.";
 
                 return $description.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
             })
@@ -259,12 +275,26 @@ class CashbackOrderResource extends Resource
             ->icon(Heroicon::OutlinedUserPlus)
             ->color('warning')
             ->visible(fn (CashbackOrder $record): bool => $record->attribution_review && $record->user_id === null)
+            ->modalHeading(fn (CashbackOrder $record): string => 'Xác minh người nhận — đơn #'.$record->order_id)
+            ->modalDescription(function (CashbackOrder $record): string {
+                $items = self::groupItems($record);
+                $names = $items
+                    ->map(fn (CashbackOrder $item): string => trim((string) $item->item_name) ?: 'SP #'.$item->item_id)
+                    ->take(3)
+                    ->implode(', ');
+                $more = $items->count() > 3 ? ' (+'.($items->count() - 3).' sản phẩm khác)' : '';
+                $owner = $record->user ? "{$record->user->name} (u{$record->user_id})" : 'chưa gắn thành viên';
+                $amount = AdminTable::money((int) $items->sum('cashback_amount_vnd'));
+                $description = "Đơn #{$record->order_id} · chủ hiện tại: {$owner} · {$items->count()} sản phẩm: {$names}{$more} · tiền hoàn {$amount}. "
+                    .'Nhập đúng ID thành viên đã xác minh và ghi rõ bằng chứng; chỉ sau khi xác nhận hệ thống mới gán người nhận.';
+
+                return $description.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
+            })
             ->schema([
                 AdminStepUp::operationalPasswordField(),
                 TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
                 Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
             ])
-            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
             ->requiresConfirmation()
             ->action(function (CashbackOrder $record, array $data, Action $action): void {
                 /** @var User $admin */

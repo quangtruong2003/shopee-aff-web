@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WalletTransactions\Tables;
 
+use App\Filament\Resources\WalletTransactions\Schemas\WalletTransactionInfolist;
 use App\Filament\Support\AdminTable;
 use App\Models\WalletTransaction;
 use Carbon\Carbon;
@@ -24,22 +25,9 @@ class WalletTransactionsTable
             ->deferFilters(true)
             ->searchPlaceholder('Tìm thành viên, ghi chú giao dịch...')
             ->columns([
-                TextColumn::make('id')
-                    ->label('#')
-                    ->sortable(),
-
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i:s')
-                    ->sortable(),
-
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
-                    ->searchable(),
-
                 TextColumn::make('type')
                     ->label('Nghiệp vụ')
+                    ->wrap()
                     ->badge()
                     ->formatStateUsing(fn (string $state, WalletTransaction $record): string => $record->typeLabel())
                     ->color(fn (string $state): string => match ($state) {
@@ -57,24 +45,56 @@ class WalletTransactionsTable
                     ->formatStateUsing(fn (string $state): string => $state === WalletTransaction::BUCKET_PENDING ? 'Chờ duyệt' : 'Khả dụng')
                     ->color(fn (string $state): string => $state === WalletTransaction::BUCKET_PENDING ? 'warning' : 'info'),
 
-                AdminTable::vndColumn('amount_vnd', 'Biến động')
-                    ->formatStateUsing(fn (int $state): string => ($state > 0 ? '+' : '').number_format($state, 0, ',', '.').' đ')
+                TextColumn::make('amount_vnd')
+                    ->label('Biến động')
+                    ->alignEnd()
+                    ->weight('bold')
+                    ->formatStateUsing(fn (int $state): string => AdminTable::money($state, signed: true))
                     ->color(fn (int $state): string => $state > 0 ? 'success' : 'danger')
+                    ->sortable(),
+
+                TextColumn::make('balance_after')
+                    ->label('Số dư sau GD')
+                    ->alignEnd()
+                    ->formatStateUsing(fn (int $state): string => AdminTable::money($state))
                     ->weight('bold')
                     ->sortable(),
 
-                AdminTable::vndColumn('balance_before', 'Trước GD')
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->wrap()
+                    ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => AdminTable::memberLabel($record->user, $record->user_id))
+                    ->searchable(),
+
+                TextColumn::make('reference_type')
+                    ->label('Tham chiếu')
+                    ->wrap()
+                    ->formatStateUsing(fn (?string $state, WalletTransaction $record): string => WalletTransactionInfolist::formatReferenceLabel($state, $record->reference_id))
+                    ->url(fn (WalletTransaction $record): ?string => WalletTransactionInfolist::resolveReferenceUrl($record))
+                    ->color(fn (WalletTransaction $record): ?string => WalletTransactionInfolist::resolveReferenceUrl($record) !== null ? 'primary' : null)
+                    ->placeholder('—'),
+
+                TextColumn::make('created_at')
+                    ->label('Thời gian')
+                    ->dateTime('d/m/Y H:i:s')
+                    ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('balance_after', 'Sau GD')
-                    ->sortable(),
+                TextColumn::make('id')
+                    ->label('#')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                AdminTable::vndColumn('balance_before', 'Trước GD')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('note')
                     ->label('Ghi chú')
                     ->limit(45)
                     ->tooltip(fn (WalletTransaction $record): ?string => $record->note)
                     ->placeholder('—')
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('creator.name')
                     ->label('Thực hiện bởi')

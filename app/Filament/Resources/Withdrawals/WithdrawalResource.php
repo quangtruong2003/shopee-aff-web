@@ -68,7 +68,14 @@ class WithdrawalResource extends Resource
     {
         $pendingCount = AdminNavigationBadgeService::pendingWithdrawalsCount();
 
-        return $pendingCount > 0 ? (string) $pendingCount : null;
+        return $pendingCount > 0 ? "{$pendingCount} lệnh" : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        $pendingCount = AdminNavigationBadgeService::pendingWithdrawalsCount();
+
+        return $pendingCount > 0 ? "{$pendingCount} lệnh rút đang chờ duyệt" : 'Không có lệnh rút chờ duyệt';
     }
 
     public static function getNavigationBadgeColor(): ?string
@@ -82,7 +89,7 @@ class WithdrawalResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with([
-            'user:id,name',
+            'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked,referred_by_user_id',
             'processor:id,name',
         ]);
     }
@@ -100,15 +107,15 @@ class WithdrawalResource extends Resource
     public static function makeVietQrApproveAction(): Action
     {
         return Action::make('vietqrApprove')
-            ->label('VietQR & Duyệt')
+            ->label('Đánh dấu đã chuyển')
             ->icon(Heroicon::OutlinedQrCode)
             ->color('success')
             ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
-            ->modalHeading(fn (Withdrawal $record): string => "VietQR & Duyệt lệnh {$record->transfer_code}")
-            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->modalHeading(fn (Withdrawal $record): string => "Đánh dấu đã chuyển — {$record->transfer_code}")
+            ->modalDescription(fn (Withdrawal $record): string => self::approveDescription($record))
             ->modalWidth('3xl')
             ->modalContent(fn (Withdrawal $record): View => view('filament.partials.vietqr-preview', ['record' => $record]))
-            ->modalSubmitActionLabel('Đã chuyển khoản')
+            ->modalSubmitActionLabel('Xác nhận đã chuyển')
             ->schema([
                 AdminStepUp::operationalPasswordField(),
                 Textarea::make('admin_note')
@@ -124,13 +131,15 @@ class WithdrawalResource extends Resource
     public static function makeApproveAction(): Action
     {
         return Action::make('approve')
-            ->label('Đã chuyển khoản')
+            ->label('Đánh dấu đã chuyển')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
             ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
-            ->modalHeading(fn (Withdrawal $record): string => "Xác nhận đã chuyển khoản — {$record->transfer_code}")
-            ->modalDescription(fn (Withdrawal $record): string => 'Xác nhận bạn đã chuyển '.number_format((int) $record->net_amount_vnd, 0, ',', '.')."đ tới {$record->bankName()} — {$record->bank_account_number} ({$record->bank_account_name}). Hệ thống sẽ gửi thông báo Telegram tới thành viên nếu đã liên kết.".(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
-            ->modalSubmitActionLabel('Xác nhận đã chuyển khoản')
+            ->modalHeading(fn (Withdrawal $record): string => "Đánh dấu đã chuyển — {$record->transfer_code}")
+            ->modalDescription(fn (Withdrawal $record): string => self::approveDescription($record))
+            ->modalWidth('3xl')
+            ->modalContent(fn (Withdrawal $record): View => view('filament.partials.vietqr-preview', ['record' => $record]))
+            ->modalSubmitActionLabel('Xác nhận đã chuyển')
             ->schema([
                 AdminStepUp::operationalPasswordField(),
                 Textarea::make('admin_note')
@@ -143,6 +152,18 @@ class WithdrawalResource extends Resource
             });
     }
 
+    private static function approveDescription(Withdrawal $record): string
+    {
+        $notice = AdminStepUp::operationalGraceNotice();
+
+        return 'Xác nhận bạn đã thực hiện chuyển khoản bên ngoài ngân hàng tới '
+            .$record->bankName().' — '.$record->bank_account_number.' ('.$record->bank_account_name.'). '
+            .'Thao tác này chỉ ghi nhận lệnh đã chuyển với số thực chuyển '
+            .number_format((int) $record->net_amount_vnd, 0, ',', '.').'đ; hệ thống không tự chuyển tiền. '
+            .'Hồ sơ sẽ chuyển sang trạng thái Đã chuyển khoản và gửi thông báo Telegram tới thành viên nếu đã liên kết.'
+            .($notice ? ' '.$notice : '');
+    }
+
     public static function makeRejectAction(): Action
     {
         return Action::make('reject')
@@ -151,8 +172,8 @@ class WithdrawalResource extends Resource
             ->color('danger')
             ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
             ->modalHeading(fn (Withdrawal $record): string => "Từ chối lệnh rút {$record->transfer_code}")
-            ->modalDescription(fn (Withdrawal $record): string => 'Hệ thống sẽ tự động hoàn lại '.number_format((int) $record->amount_vnd, 0, ',', '.').'đ về ví Khả dụng của thành viên và ghi nhận vào sổ cái bất biến.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
-            ->modalSubmitActionLabel('Xác nhận từ chối & Hoàn tiền')
+            ->modalDescription(fn (Withdrawal $record): string => 'Hệ thống sẽ chuyển lệnh sang trạng thái Đã từ chối, tự động hoàn lại '.number_format((int) $record->amount_vnd, 0, ',', '.').'đ về ví Khả dụng của thành viên, ghi nhận vào sổ cái bất biến và gửi thông báo Telegram nếu thành viên đã liên kết.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
+            ->modalSubmitActionLabel('Xác nhận từ chối & hoàn ví')
             ->schema([
                 AdminStepUp::operationalPasswordField(),
                 Textarea::make('reason')
@@ -168,6 +189,19 @@ class WithdrawalResource extends Resource
                 abort_unless($admin instanceof User && $admin->is_admin, 403);
 
                 AdminStepUp::confirmOperation($admin, $data['confirmation_password'] ?? null);
+
+                $record->refresh();
+                if ($record->status !== Withdrawal::STATUS_PENDING) {
+                    Notification::make()
+                        ->title('Lệnh rút đã được xử lý trước đó')
+                        ->body('Trạng thái hiện tại: '.$record->statusLabel().'. Tải lại danh sách để xem dữ liệu mới nhất.')
+                        ->warning()
+                        ->send();
+
+                    $action->halt();
+
+                    return;
+                }
 
                 $previousStatus = $record->status;
 
@@ -199,6 +233,7 @@ class WithdrawalResource extends Resource
                         ->success()
                         ->send();
                 } catch (DomainException|ValidationException $e) {
+                    $record->refresh();
                     Notification::make()
                         ->title('Không thể từ chối lệnh rút')
                         ->body($e->getMessage())
@@ -226,6 +261,19 @@ class WithdrawalResource extends Resource
         abort_unless($admin instanceof User && $admin->is_admin, 403);
 
         AdminStepUp::confirmOperation($admin, $password);
+
+        $record->refresh();
+        if ($record->status !== Withdrawal::STATUS_PENDING) {
+            Notification::make()
+                ->title('Lệnh rút đã được xử lý trước đó')
+                ->body('Trạng thái hiện tại: '.$record->statusLabel().'. Tải lại danh sách để xem dữ liệu mới nhất.')
+                ->warning()
+                ->send();
+
+            $action->halt();
+
+            return;
+        }
 
         $previousStatus = $record->status;
 
@@ -259,6 +307,7 @@ class WithdrawalResource extends Resource
                 ->success()
                 ->send();
         } catch (DomainException|ValidationException $e) {
+            $record->refresh();
             Notification::make()
                 ->title('Không thể duyệt lệnh rút')
                 ->body($e->getMessage())
@@ -267,6 +316,7 @@ class WithdrawalResource extends Resource
 
             $action->halt();
         } catch (Throwable $e) {
+            $record->refresh();
             report($e);
 
             Notification::make()

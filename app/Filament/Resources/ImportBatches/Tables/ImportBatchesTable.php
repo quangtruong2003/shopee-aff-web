@@ -20,66 +20,84 @@ class ImportBatchesTable
             ->searchPlaceholder('Tìm tên tệp báo cáo, người tải lên...')
             ->columns([
                 TextColumn::make('id')
-                    ->label('#')
-                    ->sortable(),
-
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i')
+                    ->label('Đợt · thời gian')
+                    ->formatStateUsing(fn (int $state): string => "#{$state}")
+                    ->description(fn (ImportBatch $record): string => $record->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') ?? '—')
                     ->sortable(),
 
                 TextColumn::make('filename')
-                    ->label('Tên tệp')
-                    ->limit(38)
+                    ->label('Nguồn · tệp')
+                    ->limit(28)
+                    ->wrap()
                     ->tooltip(fn (ImportBatch $record): string => $record->filename)
+                    ->description(fn (ImportBatch $record): string => $record->sourceLabel())
                     ->searchable(),
 
                 TextColumn::make('uploader.name')
-                    ->label('Người tải lên')
+                    ->label('Người thực hiện')
                     ->placeholder('Hệ thống')
+                    ->wrap()
                     ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->visibleFrom('lg'),
 
                 TextColumn::make('total_rows')
-                    ->label('Tổng dòng')
-                    ->alignEnd()
+                    ->label('Kết quả theo dòng')
+                    ->wrap()
+                    ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' dòng')
+                    ->description(function (ImportBatch $record): string {
+                        $parts = [
+                            'Mới '.number_format($record->inserted_rows, 0, ',', '.'),
+                            'Cập nhật '.number_format($record->updated_rows, 0, ',', '.'),
+                            'Hủy '.number_format($record->cancelled_rows, 0, ',', '.'),
+                            'Truy thu '.number_format($record->clawback_rows, 0, ',', '.'),
+                        ];
+                        if ($record->skipped_rows > 0) {
+                            $parts[] = 'Bỏ qua '.number_format($record->skipped_rows, 0, ',', '.');
+                        }
+
+                        return implode(' · ', $parts);
+                    })
+                    ->sortable(),
+
+                TextColumn::make('error_rows')
+                    ->label('Lỗi dòng')
+                    ->badge()
+                    ->getStateUsing(fn (ImportBatch $record): string => $record->errorRowCount() > 0
+                        ? number_format($record->errorRowCount(), 0, ',', '.').' lỗi'
+                        : 'Không lỗi')
+                    ->color(fn (ImportBatch $record): string => $record->errorRowCount() > 0 ? 'danger' : 'success'),
+
+                AdminTable::vndColumn('total_delta_vnd', 'Biến động hoàn')
+                    ->wrap()
+                    ->formatStateUsing(fn (int $state): string => AdminTable::money($state, signed: true))
+                    ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
+                    ->weight('bold')
                     ->sortable(),
 
                 TextColumn::make('inserted_rows')
                     ->label('Mới')
-                    ->badge()
-                    ->color('success')
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('updated_rows')
                     ->label('Cập nhật')
-                    ->badge()
-                    ->color('info')
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('cancelled_rows')
                     ->label('Hủy')
-                    ->badge()
-                    ->color('gray')
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('clawback_rows')
                     ->label('Truy thu')
-                    ->badge()
-                    ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray')
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('skipped_rows')
                     ->label('Bỏ qua')
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                AdminTable::vndColumn('total_delta_vnd', 'Biến động hoàn')
-                    ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').' đ')
-                    ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
-                    ->weight('bold')
-                    ->sortable(),
             ])
             ->recordActions([
                 ViewAction::make(),
