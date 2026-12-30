@@ -141,8 +141,9 @@ class ShopeePortalShortlinkClient
 
                 // Read-only lookup: use an existing token, never refresh/navigate the operator's browser.
                 $csrf = Cache::get(self::CSRF_CACHE_KEY) ?: ($this->parseHeaderToMap($cookie)['csrftoken'] ?? null);
-                $request = $this->portalHttp($cookie, is_string($csrf) ? $csrf : null, 3)
-                    ->withHeaders(['Referer' => self::PORTAL_ORIGIN.'/offer/product_offer']);
+                // Identify this as an application HTTP request, never as a browser or a human.
+                $request = Http::acceptJson()->withoutRedirecting()->withUserAgent('ShopeeAffiliateWeb/1.0')
+                    ->withHeaders(array_filter(['Cookie' => $cookie, 'CSRF-token' => is_string($csrf) ? $csrf : null]));
                 $remaining = ($deadlineNs - hrtime(true)) / 1_000_000_000;
                 if ($remaining <= 0.05) {
                     return null;

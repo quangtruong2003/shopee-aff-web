@@ -130,7 +130,10 @@ class ShopeeProductOfferTransportTest extends TestCase
         Http::fake([self::PORTAL => Http::response(['code' => 0, 'data' => $detail])]);
         $this->assertSame(['source' => 'portal_cookie', 'offer' => $detail], $this->offer());
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => $request->method() === 'GET' && $request->hasHeader('CSRF-token', 'fixture'));
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && $request->hasHeader('CSRF-token', 'fixture')
+            && $request->hasHeader('User-Agent', 'ShopeeAffiliateWeb/1.0')
+            && ! $request->hasHeader('Sec-Fetch-Mode') && ! $request->hasHeader('Sec-CH-UA'));
         Http::assertNotSent(fn ($request) => $request->hasHeader('Authorization'));
     }
 

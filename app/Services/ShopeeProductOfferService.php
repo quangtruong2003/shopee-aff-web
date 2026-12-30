@@ -76,11 +76,11 @@ class ShopeeProductOfferService
         }
     }
 
-    /** @return array{items: list<array<string, mixed>>, has_more: bool, partial: bool}|null */
+    /** @return array{items: list<array<string, mixed>>, has_more: bool, partial: bool, baseline_cashback_vnd: int}|null */
     public function compare(AppSetting $settings, string $shopId, string $itemId, int $rate, int $page): ?array
     {
         if ($rate === 0) {
-            return ['items' => [], 'has_more' => false, 'partial' => false];
+            return ['items' => [], 'has_more' => false, 'partial' => false, 'baseline_cashback_vnd' => 0];
         }
         $deadline = hrtime(true) + 7_000_000_000;
         $original = $this->find($settings, $shopId, $itemId, $deadline);
@@ -88,17 +88,17 @@ class ShopeeProductOfferService
             return null;
         }
 
+        $baseline = intdiv($original['estimated_commission_vnd'] * $rate, 100);
         $revision = hash('sha256', serialize([$original['estimated_commission_vnd'], $original['similar'], $original['list_partial']]));
         $key = "shopee.comparison.v2.{$original['account']}.{$shopId}.{$itemId}.{$rate}.{$revision}";
         try {
             $snapshot = Cache::get($key);
             if (! is_array($snapshot)) {
-                $snapshot = Cache::lock($key.'.lock', 25)->get(function () use ($settings, $original, $rate, $key, $deadline): array {
+                $snapshot = Cache::lock($key.'.lock', 25)->get(function () use ($settings, $original, $rate, $key, $deadline, $baseline): array {
                     $cached = Cache::get($key);
                     if (is_array($cached)) {
                         return $cached;
                     }
-                    $baseline = intdiv($original['estimated_commission_vnd'] * $rate, 100);
                     $cards = array_values($original['similar']);
                     // Card totals only prioritize verification. They are never money shown to a customer.
                     usort($cards, static fn (array $a, array $b): int => $b['estimated_commission_vnd'] <=> $a['estimated_commission_vnd']);
@@ -144,7 +144,7 @@ class ShopeeProductOfferService
             }
 
             return ['items' => array_slice($snapshot['items'], ($page - 1) * 3, 3),
-                'has_more' => count($snapshot['items']) > $page * 3, 'partial' => $snapshot['partial']];
+                'baseline_cashback_vnd' => $baseline, 'has_more' => count($snapshot['items']) > $page * 3, 'partial' => $snapshot['partial']];
         } catch (Exception) {
             return null;
         }

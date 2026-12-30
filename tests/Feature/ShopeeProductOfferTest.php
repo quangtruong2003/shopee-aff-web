@@ -137,7 +137,7 @@ class ShopeeProductOfferTest extends TestCase
         Http::fake($responses);
         $params = ['shop_id' => '789', 'item_id' => '123', 'cashback_rate_percent' => 99];
         $this->postJson(route('converter.compare'), $params)
-            ->assertOk()->assertJsonCount(3, 'items')->assertJsonPath('has_more', true)->assertJsonPath('partial', false)
+            ->assertOk()->assertJsonCount(3, 'items')->assertJsonPath('has_more', true)->assertJsonPath('partial', false)->assertJsonPath('baseline_cashback_vnd', 61200)
             ->assertJsonPath('items.0.url', 'https://shopee.vn/product/789/128')
             ->assertJsonPath('items.0.cashback_vnd', 85680)
             ->assertJsonMissingPath('items.0.estimated_commission_rate');
@@ -154,7 +154,7 @@ class ShopeeProductOfferTest extends TestCase
         AppSetting::current()->update(['default_cashback_rate' => 0]);
         Http::fake([self::PORTAL.'?item_id=123' => Http::response(['code' => 0, 'data' => $this->offer('123')])]);
         $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '123'])
-            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => false]);
+            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => false, 'baseline_cashback_vnd' => 0]);
         Http::assertNothingSent();
         $this->postJson(route('converter.preview'), ['input' => 'https://shopee.vn/product/789/123'])
             ->assertOk()->assertJsonPath('estimated_cashback_vnd', 0);
@@ -219,7 +219,7 @@ class ShopeeProductOfferTest extends TestCase
             self::PORTAL.'?item_id=201' => Http::response([], 403),
         ]);
         $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '200'])
-            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true]);
+            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true, 'baseline_cashback_vnd' => 61200]);
         Http::assertSentCount(2);
         $this->assertDatabaseCount('converted_links', 0);
     }
@@ -235,7 +235,7 @@ class ShopeeProductOfferTest extends TestCase
         ]);
         foreach (['203' => false, '204' => true] as $id => $partial) {
             $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => (string) $id])
-                ->assertOk()->assertExactJson(['items' => [], 'partial' => $partial, 'has_more' => false]);
+                ->assertOk()->assertExactJson(['items' => [], 'partial' => $partial, 'has_more' => false, 'baseline_cashback_vnd' => 61200]);
         }
     }
 
@@ -251,7 +251,7 @@ class ShopeeProductOfferTest extends TestCase
             self::PORTAL.'?item_id=211' => Http::response(['code' => 0, 'data' => $candidate]),
         ]);
         $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '210'])
-            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true]);
+            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true, 'baseline_cashback_vnd' => 61200]);
         Http::assertSentCount(2);
     }
 
