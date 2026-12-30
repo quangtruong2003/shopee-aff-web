@@ -97,6 +97,11 @@
                     @endif
                 </dl>
 
+                @if ($isCashback && $result['cashback'] !== null && in_array($result['metadata_source'] ?? null, ['portal_cookie', 'lg_worker'], true))
+                    <p class="field-hint">Ước tính theo ưu đãi đã đối chiếu trên tài khoản liên kết.</p>
+                @elseif ($isCashback && $result['cashback'] !== null && ($result['warning'] ?? null) !== 'Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.')
+                    <p class="field-hint">Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.</p>
+                @endif
                 @if ($result['warning'])<p class="field-hint">{{ $result['warning'] }}</p>@endif
                 <p class="field-hint">Giá và tiền hoàn có thể thay đổi theo phân loại, voucher, điều kiện tài khoản và đối soát đơn hàng.</p>
                 <div class="flex flex-wrap gap-2.5">
@@ -107,6 +112,13 @@
                     <a class="btn btn-secondary" href="{{ route($isCashback ? 'seo.check-price' : 'seo.check-cashback', ['product' => $result['url']]) }}">{{ $isCashback ? 'Check giá' : 'Check hoàn tiền' }}</a>
                     <a class="btn btn-secondary" href="{{ route('vouchers.index') }}">Tìm voucher</a>
                 </div>
+                @if ($isCashback && ! empty($result['shop_id']) && ! empty($result['item_id']) && strtolower($result['country'] ?? '') === 'vn')
+                    @include('partials.offer-comparison', ['shopId' => $result['shop_id'], 'itemId' => $result['item_id'], 'country' => $result['country']])
+                    <form action="{{ route('converter.convert') }}" method="post" data-offer-convert hidden>
+                        @csrf
+                        <input type="hidden" name="input">
+                    </form>
+                @endif
             </section>
         @endif
     </section>

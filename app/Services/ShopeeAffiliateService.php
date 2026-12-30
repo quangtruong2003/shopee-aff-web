@@ -688,6 +688,7 @@ class ShopeeAffiliateService
             slugName: $resolved['product_slug_name'] ?? null,
             rawInput: $input,
             userCashbackRate: $rateSnapshot,
+            cachedAccountOfferOnly: true,
         );
 
         $preliminary = $this->buildAffiliateLink(

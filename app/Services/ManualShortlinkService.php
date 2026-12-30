@@ -55,6 +55,7 @@ class ManualShortlinkService
             slugName: $canonical['product_slug_name'],
             rawInput: $rawInput,
             userCashbackRate: $rateSnapshot,
+            cachedAccountOfferOnly: true,
         );
 
         return [
@@ -247,6 +248,7 @@ class ManualShortlinkService
             slugName: $canonical['product_slug_name'],
             rawInput: $rawInput,
             userCashbackRate: $rateSnapshot,
+            cachedAccountOfferOnly: true,
         );
 
         $productName = $metadata['product_name'];

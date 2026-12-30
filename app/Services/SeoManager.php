@@ -304,7 +304,7 @@ class SeoManager
         $clean = preg_replace('/\bShopee\b/iu', '', $value) ?? $value;
         $clean = preg_replace('/\s{2,}/u', ' ', $clean) ?? $clean;
 
-        return trim($clean, " \t\n\r\0\x0B-–—|");
+        return mb_trim($clean, " \t\n\r\0\x0B-–—|");
 
     }
 

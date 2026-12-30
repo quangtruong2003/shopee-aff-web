@@ -5,6 +5,7 @@
     $image = $serverResult['product_image'] ?? null;
     $price = (int) ($serverResult['product_price_vnd'] ?? 0);
     $estimate = isset($serverResult['estimated_cashback_vnd']) ? (int) $serverResult['estimated_cashback_vnd'] : null;
+    $accountOffer = in_array($serverResult['metadata_source'] ?? null, ['portal_cookie', 'lg_worker'], true);
     $shop = $serverResult['shop_name'] ?? null;
     $category = $serverResult['category_name'] ?? null;
     $isXtra = (bool) ($serverResult['is_xtra'] ?? false);
@@ -108,10 +109,15 @@
                 </div>
             </div>
 
-            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate > 0 ? '' : 'hidden' }}">Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn.</p>
+            <p id="resultEstimateNote" class="result-estimate-note {{ $estimate !== null ? '' : 'hidden' }}">{{ $accountOffer ? 'Theo ưu đãi của tài khoản liên kết.' : 'Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.' }} Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn.</p>
 
             @if ($isAdmin)
                 <p id="resultCommissionBreakdown" class="result-breakdown num-tabular {{ $breakdownText !== '' ? '' : 'hidden' }}">{{ $breakdownText }}</p>
+                <p id="resultRetained" class="result-breakdown num-tabular {{ isset($serverResult['estimated_retained_vnd']) ? '' : 'hidden' }}">
+                    @isset($serverResult['estimated_retained_vnd'])
+                        Tổng dự kiến {{ number_format($serverResult['estimated_commission_vnd'], 0, ',', '.') }}đ · Còn lại trước chi phí {{ number_format($serverResult['estimated_retained_vnd'], 0, ',', '.') }}đ
+                    @endisset
+                </p>
             @endif
             <p id="resultMetadataNotice" class="{{ $missingMetadata ? '' : 'hidden' }}">
                 @if ($missingMetadata) Chưa có {{ implode(' và ', $missingMetadata) }} của sản phẩm. @endif
@@ -138,6 +144,8 @@
                 <a class="text-link" href="{{ route('vouchers.index') }}">Xem voucher <x-ui-icon name="arrow" /></a>
             </div>
         </div>
+
+        @include('partials.offer-comparison', ['shopId' => $serverResult['shop_id'] ?? '', 'itemId' => $itemId, 'country' => $country])
 
         <div id="resultHistoryWrap" class="result-col-history result-history-wrap {{ $historyAvailable ? '' : 'hidden' }}">
             <button type="button" id="historyToggleBtn" class="result-history-toggle" aria-expanded="true" aria-controls="resultHistoryPanel">

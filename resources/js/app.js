@@ -2362,10 +2362,180 @@ function initLegalToc() {
     update();
 }
 
+function initOfferComparison(comparison, form, onChoose) {
+    const compareButton = comparison.querySelector('[data-offer-load]');
+    const baselineNote = comparison.querySelector('[data-offer-baseline]');
+    const retryButton = comparison.querySelector('[data-offer-retry]');
+    const offers = comparison.querySelector('.offer-list');
+    const comparisonStatus = comparison.querySelector('[role="status"]');
+    const comparisonHint = comparisonStatus.textContent;
+    let compareRequest;
+    let comparePage = 1;
+    let baseline = null;
+    let partialTimer = 0;
+    let retriedPartial = false;
+    const retryDelayMs = 45000; // Partial comparisons are cached for 45 seconds.
+
+    const seen = new Set();
+    compareButton.hidden = false;
+    pageLifecycle.signal.addEventListener('abort', () => {
+        compareRequest?.abort();
+        clearTimeout(partialTimer);
+    }, { once: true });
+
+    function resetComparison(data) {
+        compareRequest?.abort();
+        compareRequest = null;
+        comparePage = 1;
+        clearTimeout(partialTimer);
+        retryButton.hidden = true;
+        retriedPartial = false;
+        baseline = null;
+        baselineNote.hidden = true;
+        baselineNote.textContent = '';
+        seen.clear();
+        offers.replaceChildren();
+        comparison.hidden = !data?.item_id || !data.shop_id || data.country?.toLowerCase() !== 'vn';
+        comparison.dataset.shop = data?.shop_id || '';
+        comparison.dataset.item = data?.item_id || '';
+        comparisonStatus.textContent = comparisonHint;
+        compareButton.hidden = false;
+        compareButton.removeAttribute('aria-disabled');
+        retryButton.removeAttribute('aria-disabled');
+        compareButton.textContent = 'Tìm sản phẩm hoàn cao hơn';
+    }
+
+    async function loadPage(event) {
+        if (compareRequest) return;
+        const trigger = event.currentTarget;
+        const retrying = trigger === retryButton;
+        if (retrying && (retriedPartial || retryButton.hidden)) return;
+        const focusResults = event.detail === 0 && document.activeElement === trigger;
+        const requestedPage = retrying ? 1 : comparePage;
+        if (retrying) retriedPartial = true;
+        let focusTarget;
+        const controller = new AbortController();
+        compareRequest = controller;
+        trigger.setAttribute('aria-disabled', 'true');
+        comparisonStatus.textContent = 'Đang so sánh ưu đãi trên sàn…';
+        try {
+            const response = await fetch(comparison.dataset.url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+                },
+                signal: controller.signal,
+                body: JSON.stringify({ shop_id: comparison.dataset.shop, item_id: comparison.dataset.item, page: requestedPage }),
+            });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (compareRequest !== controller) return;
+            if (!Number.isSafeInteger(data.baseline_cashback_vnd) || data.baseline_cashback_vnd < 0 || !Array.isArray(data.items)) throw new Error();
+            if (requestedPage > 1 && baseline !== data.baseline_cashback_vnd) {
+                // Never mix offers calculated against two different cashback amounts.
+                seen.clear();
+                offers.replaceChildren();
+                comparePage = 1;
+                baseline = null;
+                baselineNote.hidden = true;
+                comparisonStatus.textContent = 'Mức hoàn của sản phẩm gốc đã thay đổi. Hãy so sánh lại để xem ưu đãi mới.';
+                compareButton.textContent = 'So sánh lại';
+                return;
+            }
+            if (retrying) {
+                seen.clear();
+                offers.replaceChildren();
+            }
+            baseline = data.baseline_cashback_vnd;
+            baselineNote.textContent = 'Mốc so sánh: tiền hoàn dự kiến của sản phẩm gốc là ' + formatVnd(baseline) + '.';
+            baselineNote.hidden = false;
+            for (const product of data.items) {
+                if (!product.url || seen.has(product.url)) continue;
+                seen.add(product.url);
+                const card = document.createElement('article');
+                card.className = 'offer-card';
+                if (product.image) {
+                    const image = document.createElement('img');
+                    image.alt = '';
+                    image.loading = 'lazy';
+                    image.width = image.height = 80;
+                    image.decoding = 'async';
+                    image.referrerPolicy = 'no-referrer';
+                    image.src = product.image;
+                    card.append(image);
+                }
+                const name = document.createElement('h4');
+                name.textContent = product.name;
+                const price = document.createElement('span');
+                price.textContent = 'Giá ' + formatVnd(product.price_vnd);
+                const amount = document.createElement('strong');
+                amount.textContent = 'Hoàn ~' + formatVnd(product.cashback_vnd);
+                const net = document.createElement('span');
+                net.textContent = 'Sau hoàn ~' + formatVnd(product.price_vnd - product.cashback_vnd);
+                const choose = document.createElement('button');
+                choose.type = 'button';
+                choose.className = 'btn btn-secondary btn-sm';
+                choose.textContent = 'Tạo link';
+                choose.setAttribute('aria-label', 'Tạo link cho ' + product.name);
+                choose.addEventListener('click', () => onChoose(product.url));
+                card.append(name, price, amount, net, choose);
+                offers.append(card);
+                focusTarget ??= choose;
+            }
+            comparisonStatus.textContent = offers.childElementCount
+                ? `${offers.childElementCount} sản phẩm có tiền hoàn dự kiến cao hơn. Hãy kiểm tra giá và phân loại trước khi mua.`
+                : 'Chưa tìm thấy sản phẩm có tiền hoàn cao hơn trong các ưu đãi đã kiểm tra.';
+            if (data.partial) comparisonStatus.textContent += ' Một số ưu đãi chưa xác minh được, nên không xuất hiện ở đây.';
+            if (data.partial && !data.has_more && !retriedPartial) {
+                comparisonStatus.textContent += ' Bạn có thể kiểm tra lại sau 45 giây.';
+                clearTimeout(partialTimer);
+                partialTimer = setTimeout(() => { retryButton.hidden = false; }, retryDelayMs);
+            }
+            const restoreFocus = focusResults && document.activeElement === trigger;
+            compareButton.hidden = !data.has_more;
+            retryButton.hidden = true;
+            compareButton.textContent = 'Xem thêm';
+            comparePage = requestedPage + 1;
+            if (restoreFocus) (focusTarget || comparisonStatus).focus();
+        } catch {
+            if (!controller.signal.aborted) {
+                comparisonStatus.textContent = 'Chưa lấy được ưu đãi từ sàn. Vui lòng thử lại sau.';
+                if (retrying) {
+                    // Keep earlier verified results intact; do not poll the upstream service.
+                    retryButton.hidden = true;
+                    if (focusResults && document.activeElement === document.body) comparisonStatus.focus();
+                } else {
+                    compareButton.textContent = 'Thử lại';
+                }
+            }
+        } finally {
+            if (compareRequest === controller) {
+                compareRequest = null;
+                trigger.removeAttribute('aria-disabled');
+            }
+        }
+    }
+    compareButton.addEventListener('click', loadPage);
+    retryButton.addEventListener('click', loadPage);
+    return resetComparison;
+}
+
 function initLookupForms() {
     for (const form of document.querySelectorAll('[data-lookup-form]')) {
         if (form.dataset.lookupInit === '1') continue;
         form.dataset.lookupInit = '1';
+        const result = form.closest('.sp-conv-card');
+        const selectionForm = result?.querySelector('[data-offer-convert]');
+        const comparison = result?.querySelector('#offerComparison');
+        if (comparison && selectionForm) {
+            const reset = initOfferComparison(comparison, selectionForm, url => {
+                selectionForm.elements.namedItem('input').value = url;
+                selectionForm.requestSubmit();
+            });
+            form.elements.namedItem('input')?.addEventListener('input', () => reset(null), { once: true });
+        }
 
         const pasteBtn = form.querySelector('[data-paste-target]');
         if (pasteBtn) {
@@ -2399,7 +2569,7 @@ function initLookupForms() {
                 target.addEventListener('input', syncClear);
                 clearBtn.addEventListener('click', () => {
                     target.value = '';
-                    syncClear();
+                    target.dispatchEvent(new Event('input', { bubbles: true }));
                     target.focus();
                 });
             }
@@ -2937,6 +3107,7 @@ function initConverter() {
     let pasteTimer;
     let shimmerTimer;
     let hasResult = !result.classList.contains('hidden');
+    let currentLookup = null;
     const cashbackDialog = field('converterCashbackDialog');
     const resumeKey = 'converter.pending-product-link';
     let guestAction = null;
@@ -3039,6 +3210,8 @@ function initConverter() {
 
     function cancel() {
         clearTimeout(pasteTimer);
+        currentLookup?.abort();
+        currentLookup = null;
         if (pending) {
             pending.abort();
             pending = null;
@@ -3048,6 +3221,7 @@ function initConverter() {
 
     function changed() {
         cancel();
+        resetComparison();
         hasResult = false;
         clear.hidden = !input.value;
         picker.hidden = true;
@@ -3071,6 +3245,13 @@ function initConverter() {
         const element = field(id);
         if (element) element.classList.toggle('hidden', !show);
     };
+
+    const resetComparison = initOfferComparison(field('offerComparison'), form, url => {
+        input.value = url;
+        changed();
+        input.focus();
+        convert();
+    });
 
     // Price & Commission History panel state (lazy loaded per item_id)
     const historyWrap = field('resultHistoryWrap');
@@ -3252,7 +3433,24 @@ function initConverter() {
         return `${num.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
     }
 
-    function render(data, { preview = false } = {}) {
+    const accountEstimate = data => ['portal_cookie', 'lg_worker'].includes(data?.metadata_source)
+        && data.estimated_cashback_vnd != null;
+    function mergeVerifiedOffer(final, preview) {
+        if (!accountEstimate(preview) || accountEstimate(final) || !preview.shop_id || !preview.item_id
+            || String(preview.item_id) !== String(final.item_id) || String(preview.shop_id) !== String(final.shop_id)
+            || preview.country !== final.country || preview.affiliate_id !== final.affiliate_id) return final;
+        // Preview is never the source for destination, link ID, sub IDs or customer identity.
+        const merged = { ...final, data_warning: preview.data_warning ?? null };
+        for (const key of ['product_name', 'product_price_vnd', 'product_image', 'shop_name', 'product_rating',
+            'product_sales', 'category_name', 'is_xtra', 'metadata_source', 'estimated_cashback_vnd',
+            'estimated_commission_rate', 'estimated_commission_vnd', 'estimated_retained_vnd', 'shopee_rate_percent',
+            'seller_rate_percent', 'shopee_com_vnd', 'seller_com_vnd', 'is_capped']) {
+            if (preview[key] != null) merged[key] = preview[key];
+        }
+        return merged;
+    }
+
+    function render(data, { preview = false, refreshOffer = false } = {}) {
         const isAdmin = result.dataset.canViewCommission === '1';
         const title = data.product_name || (data.item_id ? 'Sản phẩm #' + data.item_id : 'Sản phẩm');
         const rate = data.cashback_rate_percent ?? form.dataset.cashbackRate;
@@ -3298,7 +3496,10 @@ function initConverter() {
         text('resultProductPrice', hasPrice ? formatVnd(data.product_price_vnd) : 'Chưa có dữ liệu');
         toggleEl('resultCashbackBlock', true);
         text('resultEstCashback', hasEst ? formatVnd(data.estimated_cashback_vnd) : 'Chưa xác định');
-        toggleEl('resultEstimateNote', hasEst);
+        if (!refreshOffer) resetComparison(preview ? null : data);
+        const accountOffer = ['portal_cookie', 'lg_worker'].includes(data.metadata_source);
+        text('resultEstimateNote', (accountOffer ? 'Theo ưu đãi của tài khoản liên kết.' : 'Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.')
+            + ' Tiền hoàn thực tế phụ thuộc kết quả đối soát của sàn.', hasEst);
 
         if (isAdmin) {
             const breakdownParts = [];
@@ -3314,6 +3515,9 @@ function initConverter() {
                 ? `Hoa hồng ${formatPctShort(data.estimated_commission_rate)} · ${breakdownParts.join(' + ')}`
                 : '';
             text('resultCommissionBreakdown', breakdownText, Boolean(breakdownText));
+            const provider = { portal_cookie: 'Portal Cookie', lg_worker: 'LG Worker', data_api: 'AddLiveTag', open_api: 'Open API' }[data.metadata_source];
+            text('resultRetained', [provider, 'Tổng dự kiến ' + formatVnd(data.estimated_commission_vnd),
+                'Còn lại trước chi phí ' + formatVnd(data.estimated_retained_vnd)].filter(Boolean).join(' · '), data.estimated_retained_vnd != null);
             text('metaInfo', data.sub_id ? 'Sub ID · ' + data.sub_id : '', Boolean(data.sub_id));
         } else {
             text('resultCommissionBreakdown', '', false);
@@ -3343,7 +3547,7 @@ function initConverter() {
 
         const firstShow = result.classList.contains('hidden');
         result.classList.remove('hidden');
-        resetHistoryPanel(data.item_id || '', true);
+        if (!refreshOffer) resetHistoryPanel(data.item_id || '', true);
         if (firstShow) reveal(result);
         status.textContent = preview ? 'Đang tạo link rút gọn...' : 'Link hoàn tiền đã sẵn sàng.';
         // Keep the viewport where the user left it while the asynchronous result loads.
@@ -3394,7 +3598,7 @@ function initConverter() {
         clear.hidden = false;
         clearError();
         const controller = new AbortController();
-        pending = controller;
+        pending = currentLookup = controller;
         const payload = { input: input.value.trim() };
         if (subInputs.length) payload.sub_ids = subInputs.map((item) => item.value.trim());
         if (affiliate) {
@@ -3404,6 +3608,8 @@ function initConverter() {
         loading(true);
         NavProgress.start();
         let previewShown = false;
+        let previewOffer = null;
+        let finalOffer = null;
 
         try {
             const requestBase = {
@@ -3429,7 +3635,8 @@ function initConverter() {
 
             if (form.dataset.previewUrl) {
                 previewController = new AbortController();
-                previewTimeout = setTimeout(() => previewController.abort(), 1800);
+                // Optional enrichment may finish after creation, but never blocks access to the link.
+                previewTimeout = setTimeout(() => previewController.abort(), 12000);
                 parentAbort = () => previewController.abort();
                 controller.signal.addEventListener('abort', parentAbort, { once: true });
 
@@ -3440,8 +3647,13 @@ function initConverter() {
                 })
                     .then(async (previewResponse) => {
                         const previewData = await previewResponse.json().catch(() => ({}));
-                        if (convertDone || pending !== controller) return;
-                        if (previewResponse.ok && previewData.ok && (previewData.product_name || previewData.item_id)) {
+                        if (currentLookup !== controller || controller.signal.aborted || !form.isConnected
+                            || !previewResponse.ok || !previewData.ok || !(previewData.product_name || previewData.item_id)) return;
+                        previewOffer = previewData;
+                        if (finalOffer) {
+                            const improved = mergeVerifiedOffer(finalOffer, previewData);
+                            if (improved !== finalOffer) render(improved, { refreshOffer: true });
+                        } else if (!convertDone) {
                             previewShown = true;
                             render(previewData, { preview: true });
                             clearTimeout(shimmerTimer);
@@ -3459,14 +3671,10 @@ function initConverter() {
 
             const response = await convertPromise;
             convertDone = true;
-            if (previewController) {
-                clearTimeout(previewTimeout);
-                previewController.abort();
-                controller.signal.removeEventListener('abort', parentAbort);
-            }
             const data = await response.json().catch(() => ({}));
             if (pending !== controller) return;
             if (!response.ok || !data.ok || !data.affiliate_link) {
+                previewController?.abort();
                 if (previewShown) toggleEl('resultLinkPending', false);
                 const message = data.error || Object.values(data.errors || {})[0]?.[0];
                 const fallback = {
@@ -3477,10 +3685,13 @@ function initConverter() {
                 return;
             }
             hasResult = true;
-            render(data);
+            finalOffer = data;
+            if (accountEstimate(data)) previewController?.abort();
+            render(mergeVerifiedOffer(data, previewOffer));
             if (form.dataset.recentLinksUrl) loadAjaxContainer('recent-links', form.dataset.recentLinksUrl);
         } catch {
             if (pending === controller) {
+                controller.abort();
                 if (previewShown) toggleEl('resultLinkPending', false);
                 showError('Kết nối bị gián đoạn. Link bạn nhập vẫn được giữ để thử lại.');
             }

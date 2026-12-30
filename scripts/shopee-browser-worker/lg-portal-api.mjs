@@ -643,7 +643,7 @@ export async function createPortalShortLinksInPage(
     browser,
     rawPage,
     rawJob,
-    { fallbackAutoUi = null, waitHookMs = 3500 } = {},
+    { fallbackAutoUi = null, waitHookMs = 3500, strictCurrentSession = false } = {},
 ) {
     const job = validatePortalShortLinkJob(rawJob);
 
@@ -658,25 +658,36 @@ export async function createPortalShortLinksInPage(
     }
 
     let reloaded = needsReload;
-    if (job.cookie_header && needsReload) {
-        await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
-    }
-
-    try {
-        await ensureAffiliatePortalReady(rawPage, { forceReload: needsReload, waitHookMs });
-    } catch (firstReadyErr) {
-        if (job.cookie_header && ['cookie_expired', 'verification_required'].includes(firstReadyErr?.status)) {
-            clearCachedCsrfToken(rawPage);
+    if (strictCurrentSession) {
+        // A queued writer may use only the normally authenticated page already verified by its preceding read.
+        // A missing/denied session must be resolved by the operator; never import cookies or navigate/reload.
+        if (needsReload) {
+            const issue = isLoginOrVerifyUrl(rawPage.url()) || 'operator_required';
+            throw makeError(issue, 'Phiên hiện tại cần được xác minh lại.', issue);
+        }
+    } else {
+        if (job.cookie_header && needsReload) {
             await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
-            await ensureAffiliatePortalReady(rawPage, { forceReload: true, waitHookMs });
-            reloaded = true;
-        } else {
-            throw firstReadyErr;
+        }
+
+        try {
+            await ensureAffiliatePortalReady(rawPage, { forceReload: needsReload, waitHookMs });
+        } catch (firstReadyErr) {
+            if (job.cookie_header && ['cookie_expired', 'verification_required'].includes(firstReadyErr?.status)) {
+                clearCachedCsrfToken(rawPage);
+                await syncPortalCookiesToBrowser(browser, rawPage, job.cookie_header);
+                await ensureAffiliatePortalReady(rawPage, { forceReload: true, waitHookMs });
+                reloaded = true;
+            } else {
+                throw firstReadyErr;
+            }
         }
     }
 
     const attemptBatchGql = async (forceCsrfRefresh = false) => {
-        const csrfToken = await fetchCsrfTokenInPage(rawPage, { forceRefresh: forceCsrfRefresh });
+        const csrfToken = strictCurrentSession
+            ? getCachedCsrfToken(rawPage)
+            : await fetchCsrfTokenInPage(rawPage, { forceRefresh: forceCsrfRefresh });
         const advancedLinkParams = {
             subId1: job.sub_ids[0],
             subId2: job.sub_ids[1],
@@ -697,6 +708,7 @@ export async function createPortalShortLinksInPage(
         const resp = await inPageJsonFetch(rawPage, GQL_BATCH_CUSTOM_PATH, {
             method: 'POST',
             headers,
+            timeoutMs: strictCurrentSession ? 8000 : undefined,
             body: JSON.stringify({
                 operationName: 'batchGetCustomLink',
                 query: GQL_BATCH_CUSTOM_LINK_QUERY,
@@ -707,7 +719,7 @@ export async function createPortalShortLinksInPage(
             }),
         });
 
-        if (resp.csrfToken) {
+        if (!strictCurrentSession && resp.csrfToken) {
             setCachedCsrfToken(rawPage, resp.csrfToken);
         }
 
@@ -878,6 +890,22 @@ export async function createPortalShortLinksInPage(
     };
 
     let result = await attemptBatchGql();
+
+    if (strictCurrentSession) {
+        // One attempt only. Do not switch routes, recover authentication, or return session material.
+        if (result.ok) {
+            return { ...result, csrf_token: '', cookie_header: '' };
+        }
+        return {
+            ok: false,
+            status: result.status || 'error',
+            affiliate_id: job.affiliate_id,
+            endpoint_used: null,
+            error_code: result.error_code || 'lg_portal_failed',
+            error: 'Không tạo được short link từ phiên trình duyệt hiện tại.',
+            items: [],
+        };
+    }
 
     // If cookies were out of sync or sz-sdk/CSRF was stale, sync cookies + reload once and retry.
     if (!result.ok && ['verification_required', 'cookie_expired'].includes(result.status)) {
