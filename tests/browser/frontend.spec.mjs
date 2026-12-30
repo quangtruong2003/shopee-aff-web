@@ -780,6 +780,140 @@ test('converts a verified Shopee URL and prompts guests before leaving', async (
     await expect(cashback).toBeHidden();
 });
 
+test('converter compares three offers at a time and converts the selected alternative', async ({ page }) => {
+    const selected = 'https://shopee.vn/product/789/403';
+    const product = { ...mockedResult, country: 'vn', shop_id: '1806348695', estimated_cashback_vnd: 1000, metadata_source: 'lg_worker' };
+    await page.route('**/convert', route => route.fulfill({ json: product }));
+    await page.route('**/convert/compare', route => {
+        const number = route.request().postDataJSON().page;
+        const items = Array.from({ length: 3 }, (_, i) => ({
+            name: 'Bình giữ nhiệt ' + ((number - 1) * 3 + i + 1),
+            price_vnd: 120000, cashback_vnd: 12000, url: 'https://shopee.vn/product/789/' + (400 + (number - 1) * 3 + i),
+        }));
+        return route.fulfill({ json: { items, has_more: number === 1 } });
+    });
+    await page.goto('/');
+    await page.locator('#shopeeInput').fill(inputUrl);
+    await page.locator('#submitBtn').click();
+    await page.getByRole('button', { name: 'Tìm sản phẩm hoàn cao hơn' }).click();
+    const panel = page.locator('#offerComparison');
+    await expect(panel.locator('article')).toHaveCount(3);
+    await expect(panel.locator('article').first()).toContainText('Sau hoàn ~108.000đ');
+    await panel.getByRole('button', { name: 'Xem thêm' }).click();
+    await expect(panel.locator('article')).toHaveCount(6);
+    await expect(panel.getByRole('button', { name: 'Xem thêm' })).toHaveCount(0);
+    const nextLink = page.waitForRequest(request => request.url().endsWith('/convert'));
+    await panel.getByRole('button', { name: 'Tạo link cho Bình giữ nhiệt 4' }).click();
+    expect((await nextLink).postDataJSON().input).toBe(selected);
+    await expect(panel.locator('article')).toHaveCount(0);
+});
+
+for (const first of ['preview', 'convert']) {
+    test(`account preview preserves tracking and verified cashback when ${first} arrives first`, async ({ page }) => {
+        const persisted = 'https://s.shopee.vn/an_redir?test=persisted';
+        const base = { ...mockedResult, country: 'vn', shop_id: '1806348695', item_id: '45364504028', affiliate_id: '123456789' };
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        await page.route('**/convert/preview', async route => {
+            if (first === 'convert') await gate;
+            await route.fulfill({ json: { ...base, metadata_source: 'portal_cookie', estimated_cashback_vnd: 15000,
+                share_link: 'https://s.shopee.vn/preview-must-not-be-used', converted_link_id: 999 } });
+        });
+        await page.route('**/convert', async route => {
+            if (first === 'preview') await gate;
+            await route.fulfill({ json: { ...base, affiliate_link: persisted, share_link: persisted, converted_link_id: 17,
+                metadata_source: 'data_api', estimated_cashback_vnd: 2000 } });
+        });
+        await page.route('**/convert/compare', route => route.fulfill({
+            json: { items: [{ name: 'Bình kiểm thử', url: 'https://shopee.vn/product/12/34', price_vnd: 50000, cashback_vnd: 20000 }], has_more: false },
+        }));
+        await page.goto('/');
+        await page.locator('#shopeeInput').fill(inputUrl);
+        await page.locator('#submitBtn').click();
+        if (first === 'convert') {
+            await expect(page.locator('#outputUrl')).toHaveValue(persisted);
+            await expect(page.locator('#resultEstCashback')).toHaveText('2.000đ');
+            await page.locator('[data-offer-load]').click();
+            await expect(page.locator('.offer-card')).toHaveCount(1);
+        } else {
+            await expect(page.locator('#resultEstCashback')).toHaveText('15.000đ');
+            await expect(page.locator('#outputUrl')).toBeHidden();
+        }
+        release();
+        await expect(page.locator('#outputUrl')).toHaveValue(persisted);
+        await expect(page.locator('#resultEstCashback')).toHaveText('15.000đ');
+        await expect(page.locator('#resultEstimateNote')).toContainText('Theo ưu đãi của tài khoản');
+        await expect(page.locator('#openLink')).toHaveAttribute('data-analytics-link-id', '17');
+        if (first === 'convert') await expect(page.locator('.offer-card')).toHaveCount(1);
+    });
+}
+
+test('cashback lookup compares in dark mode and creates a fresh tracked link only on selection', async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await signIn(page, testInfo.project.name);
+    const selected = 'https://shopee.vn/product/789/401';
+    let attempts = 0;
+    const conversions = [];
+    page.on('request', request => {
+        if (new URL(request.url()).pathname === '/convert' && request.method() === 'POST') {
+            conversions.push(new URLSearchParams(request.postData()).get('input'));
+        }
+    });
+    await page.route('**/convert/compare', route => {
+        expect(route.request().postDataJSON()).toEqual({ shop_id: '1806348695', item_id: '45364504028', page: 1 });
+        if (++attempts === 1) return route.fulfill({ status: 503, json: { ok: false } });
+        return route.fulfill({ json: { items: [{ url: selected, name: 'Bình màu xanh', price_vnd: 90000, cashback_vnd: 10000 }],
+            has_more: false, partial: true } });
+    });
+    await page.goto('/check-hoan-tien');
+    await page.getByLabel('Link sản phẩm', { exact: true }).fill(inputUrl);
+    await page.getByRole('button', { name: 'Check hoàn tiền', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'So sánh tiền hoàn' });
+    await expect(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'Tìm sản phẩm hoàn cao hơn' }).click();
+    await panel.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(panel.getByRole('status')).toContainText('chưa xác minh');
+    await expect(panel.locator('article')).toContainText('Sau hoàn ~80.000đ');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    expect(conversions).toEqual([]);
+    await panel.getByRole('button', { name: 'Tạo link cho Bình màu xanh' }).click();
+    await expect(page.locator('#resultBox')).toBeVisible();
+    expect(conversions).toEqual([selected]);
+    await expect(page.locator('#shopeeInput')).toHaveValue(selected);
+    const short = new URL(await page.locator('#outputUrl').inputValue());
+    expect(short.origin).toBe(new URL(page.url()).origin);
+    expect(short.pathname).toMatch(/^\/go\/[a-z0-9]{10}$/);
+    const redirect = await page.request.get(short.href, { maxRedirects: 0 });
+    expect(redirect.status()).toBe(302);
+    const tracked = new URL(redirect.headers().location);
+    expect(tracked.searchParams.get('affiliate_id')).toBe('17335480149');
+    expect(tracked.searchParams.get('origin_link')).toMatch(/(?:[./-])789[./-]401$/);
+    const sub = tracked.searchParams.get('sub_id');
+    expect(sub?.split('-')[0]).toBeTruthy();
+    expect(sub.split('-')[0]).not.toBe('guest');
+    expect(sub.split('-')[3]).toBeTruthy();
+});
+
+test('lookup shows uncertainty for empty partial results and never compares on price-only pages', async ({ page }) => {
+    await page.route('**/convert/compare', route => route.fulfill({ json: { items: [], has_more: false, partial: true } }));
+    await page.goto('/check-hoan-tien');
+    await page.locator('#lookup-input').fill(inputUrl);
+    await page.getByRole('button', { name: 'Check hoàn tiền', exact: true }).click();
+    const panel = page.locator('#offerComparison');
+    await panel.getByRole('button', { name: 'Tìm sản phẩm hoàn cao hơn' }).click();
+    await expect(panel.locator('article')).toHaveCount(0);
+    await expect(panel.getByRole('status')).toContainText('chưa xác minh');
+    await expect(panel.locator('[data-offer-load]')).toBeHidden();
+    await page.getByRole('button', { name: 'Xóa liên kết' }).click();
+    await expect(panel).toBeHidden();
+
+    await page.goto('/check-gia');
+    await page.locator('#lookup-input').fill(inputUrl);
+    await page.getByRole('button', { name: 'Check giá', exact: true }).click();
+    await expect(page.locator('#lookup-result')).toBeVisible();
+    await expect(page.locator('#offerComparison')).toHaveCount(0);
+});
+
 test('guest cashback dialog restores the original URL and creates a fresh member link after login', async ({ page }, testInfo) => {
     await page.goto('/');
     const input = page.locator('#shopeeInput');

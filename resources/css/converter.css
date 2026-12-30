@@ -582,6 +582,23 @@
    Shared Price & Commission History Chart (Converter, Deals Preview, Price Hub)
    ========================================================================== */
 .result-history-wrap { display: flex; flex-direction: column; }
+.offer-list:not(:empty) { margin-top: 12px; }
+.offer-card {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+}
+.offer-card img { width: 72px; height: 72px; border-radius: var(--radius-md); object-fit: cover; }
+.offer-card h4 { overflow-wrap: anywhere; line-height: 1.45; margin-bottom: auto; padding-bottom: 6px; }
+.offer-card strong { color: var(--success); font-size: .9375rem; }
+.offer-card .btn { margin-top: 6px; width: 100%; }
 .result-history-toggle {
     display: flex;
     width: calc(100% + 20px);
