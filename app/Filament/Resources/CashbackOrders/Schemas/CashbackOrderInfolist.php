@@ -185,6 +185,12 @@ class CashbackOrderInfolist
                             ->color('success')
                             ->weight('bold'),
 
+                        TextEntry::make('retained_after_cashback')
+                            ->label('Còn lại sau hoàn và Boost')
+                            ->state(fn (CashbackOrder $record): int => $record->net_commission_vnd - $record->cashback_amount_vnd - $record->boost_amount_vnd)
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->helperText('Chưa trừ hoa hồng giới thiệu và các chi phí khác.'),
+
                         TextEntry::make('boost_amount_vnd')
                             ->label('Thưởng tăng hoàn tiền (Boost)')
                             ->formatStateUsing(fn (?int $state): string => number_format((int) ($state ?? 0), 0, ',', '.').'đ')

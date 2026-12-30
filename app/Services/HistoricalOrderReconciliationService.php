@@ -225,7 +225,6 @@ class HistoricalOrderReconciliationService
         $rows = [];
 
         CashbackOrder::query()
-            ->whereNotNull('user_id')
             ->whereNotNull('raw_row_json')
             ->whereIn('payout_status', [
                 CashbackOrder::PAYOUT_PENDING,
@@ -392,7 +391,6 @@ class HistoricalOrderReconciliationService
         $imageCutoff = now()->subDays(self::IMAGE_RECHECK_DAYS);
 
         $base = CashbackOrder::query()
-            ->whereNotNull('user_id')
             ->whereNotNull('ordered_at')
             ->whereIn('payout_status', [
                 CashbackOrder::PAYOUT_PENDING,
@@ -459,7 +457,6 @@ class HistoricalOrderReconciliationService
         $end = Carbon::createFromFormat('!Y-m-d', $to, $tz)->addDay()->startOfDay()->timezone($dbTz);
 
         CashbackOrder::query()
-            ->whereNotNull('user_id')
             ->whereIn('payout_status', [
                 CashbackOrder::PAYOUT_PENDING,
                 CashbackOrder::PAYOUT_READY,

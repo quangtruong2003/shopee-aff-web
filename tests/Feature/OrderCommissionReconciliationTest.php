@@ -385,6 +385,34 @@ class OrderCommissionReconciliationTest extends TestCase
         $this->assertSame(CashbackOrder::CERTAINTY_CONFIRMED, $graph['commission_certainty']);
     }
 
+    public function test_guest_xtra_only_order_is_reconciled_without_attribution_or_wallet_credit(): void
+    {
+        $item = ['item_id' => '100003', 'model_id' => '200003', 'actual_amount' => 8960000000,
+            'item_commission' => 0, 'capped_brand_commission' => 89600000, 'affiliate_item_status' => 2,
+            'is_fraud' => 0, 'fraud_status' => 2, 'qty' => 1];
+        $order = ['order_sn' => 'GUEST', 'display_order_status' => 2, 'fraud_complete_time' => 1761200500, 'items' => [$item]];
+        $conversion = ['conversion_status' => 2, 'gross_commission' => 0, 'capped_commission' => 0,
+            'total_brand_commission' => 89600000, 'affiliate_net_commission' => '89600000', 'orders' => [$order]];
+        $record = CashbackOrder::create([
+            'unique_item_key' => 'GUEST:100003:200003', 'order_id' => 'GUEST', 'item_id' => '100003',
+            'model_id' => '200003', 'shopee_status' => 'Completed', 'payout_status' => CashbackOrder::PAYOUT_READY,
+            'order_amount_vnd' => 89600, 'net_commission_vnd' => 0, 'cashback_rate_percent' => 0,
+            'ordered_at' => now()->subDays(100), 'completed_at' => now()->subDays(95),
+            'raw_row_json' => compact('conversion', 'order', 'item'),
+        ]);
+
+        $service = app(HistoricalOrderReconciliationService::class);
+        $service->run(dryRun: true, includeNetwork: false);
+        $this->assertSame(0, $record->refresh()->net_commission_vnd);
+        $service->run(includeNetwork: false);
+        $service->run(includeNetwork: false);
+        $this->assertSame(896, $record->refresh()->net_commission_vnd);
+        $this->assertSame(896, $record->xtra_commission_vnd);
+        $this->assertNull($record->user_id);
+        $this->assertSame(0, $record->cashback_amount_vnd);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_historical_reconciliation_updates_old_ready_order_and_auto_unlocks_with_ledger_checks(): void
     {
         Queue::fake();
