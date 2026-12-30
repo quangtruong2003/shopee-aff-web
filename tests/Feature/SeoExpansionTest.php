@@ -322,7 +322,7 @@ class SeoExpansionTest extends TestCase
         $product = ProductSeoSnapshot::factory()->create([
             'item_id' => '234567890',
             'slug' => 'tai-nghe-bluetooth',
-            'name' => 'Tai nghe Bluetooth không dây',
+            'name' => '✅ Tai nghe Bluetooth không dây',
             'price_points' => [
                 now()->subDays(5)->toDateString() => 220000,
                 now()->subDays(2)->toDateString() => 150000,
@@ -336,6 +336,7 @@ class SeoExpansionTest extends TestCase
         $nodes = collect($schema['@graph'])->keyBy('@type');
 
         $this->assertSame('234567890', $nodes['Product']['sku']);
+        $this->assertStringContainsString('✅ Tai nghe', $nodes['Product']['name']);
         $this->assertSame('AggregateOffer', $nodes['Product']['offers']['@type']);
         $this->assertSame('VND', $nodes['Product']['offers']['priceCurrency']);
         $this->assertSame(150000, $nodes['Product']['offers']['lowPrice']);
