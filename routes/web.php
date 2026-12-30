@@ -84,6 +84,9 @@ Route::post('/convert', [LinkConverterController::class, 'convert'])
 Route::post('/convert/preview', [LinkConverterController::class, 'preview'])
     ->middleware('throttle:120,1,converter-preview')
     ->name('converter.preview');
+Route::post('/convert/compare', [LinkConverterController::class, 'compare'])
+    ->middleware('throttle:15,1,converter-compare')
+    ->name('converter.compare');
 Route::get('/product-history/{itemId}', [ProductHistoryController::class, 'show'])
     ->where('itemId', '[0-9]{5,20}')
     ->middleware('throttle:30,1,product-history')

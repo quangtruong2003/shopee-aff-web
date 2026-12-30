@@ -12,6 +12,7 @@ class ShopeeProductMetadataService
 {
     public function __construct(
         private readonly AddLiveTagClient $addLiveTag,
+        private readonly ShopeeProductOfferService $offers,
     ) {}
 
     /**
@@ -135,6 +136,13 @@ class ShopeeProductMetadataService
 
         $settings = AppSetting::current();
         $apiFailure = null;
+
+        if ($country === 'vn') {
+            $offer = $this->offers->find($settings, $shopId, $itemId);
+            if ($offer !== null) {
+                return $this->buildResolvedPayload($offer + $base, $fallbackName, $userCashbackRate, $offer['data_source']);
+            }
+        }
 
         if ($settings->isShopeeOpenApiConfigured()) {
             $openApiData = $this->fetchFromOpenApi($country, $itemId, $settings);
@@ -359,8 +367,8 @@ class ShopeeProductMetadataService
 
         $estimatedCashback = null;
         if ($userCashbackRate > 0) {
-            if ($commVnd !== null && $commVnd > 0) {
-                $estimatedCashback = (int) floor($commVnd * ($userCashbackRate / 100));
+            if ($commVnd !== null && $commVnd >= 0) {
+                $estimatedCashback = (int) floor($commVnd * $userCashbackRate / 100);
             } elseif ($priceVnd !== null && $priceVnd > 0 && $commRate !== null && $commRate > 0) {
                 $estimatedCashback = (int) floor($priceVnd * ($commRate / 100) * ($userCashbackRate / 100));
             }
@@ -393,7 +401,6 @@ class ShopeeProductMetadataService
 
     /**
      * Calls official Shopee Affiliate GraphQL Open API `productOfferV2` with SHA256 signature.
-     * Kept as priority #1 so the site can upgrade seamlessly once Shopee Open API is approved.
      *
      * @return array<string, mixed>|null
      */

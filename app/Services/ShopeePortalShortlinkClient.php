@@ -112,6 +112,84 @@ class ShopeePortalShortlinkClient
         return true;
     }
 
+    /** @return array{source: string, offer: array<string, mixed>}|null */
+    public function productOffer(AppSetting $settings, string $affiliateId, string $itemId): ?array
+    {
+        if (! preg_match(self::AFFILIATE_ID_PATTERN, $affiliateId) || ! preg_match('/^[1-9]\d{0,19}$/D', $itemId)) {
+            return null;
+        }
+
+        $cooldown = 'shopee.offers.transport.cooldown.'.$affiliateId;
+        if ($this->cooldownRemainingSeconds() > 0 || Cache::has($cooldown)) {
+            return null;
+        }
+
+        // Select one authenticated session; a rejection is never a reason to switch identity or transport.
+        $direct = $this->configured($settings);
+        $meta = $settings->shopeePortalCookieMeta();
+        if ($direct && ($meta['affiliate_id'] !== $affiliateId || $meta['status'] !== 'ready' || ! $this->enabled($settings))) {
+            return null;
+        }
+
+        try {
+            if ($direct) {
+                $cookie = $settings->decryptedShopeePortalCookie();
+                if ($cookie === '') {
+                    return null;
+                }
+
+                // Read-only lookup: use an existing token, never refresh/navigate the operator's browser.
+                $csrf = Cache::get(self::CSRF_CACHE_KEY) ?: ($this->parseHeaderToMap($cookie)['csrftoken'] ?? null);
+                $response = $this->portalHttp($cookie, is_string($csrf) ? $csrf : null, 3)
+                    ->withHeaders(['Referer' => self::PORTAL_ORIGIN.'/offer/product_offer'])
+                    ->get(self::PORTAL_ORIGIN.'/api/v3/offer/product', ['item_id' => $itemId]);
+                $status = $this->classifyShopeeResponseError($response)['status'] ?? null;
+                $ok = $response->successful() && $status === null && in_array($response->json('code'), [0, '0'], true);
+                $offer = $response->json('data');
+            } else {
+                $token = $this->lgBridgeToken();
+                if ($meta['status'] !== 'unconfigured' || $token === '') {
+                    return null;
+                }
+                $response = Http::acceptJson()->withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(10)
+                    ->post(self::LG_PORTAL_BASE_URL.'/v1/product-offers', ['affiliate_id' => $affiliateId, 'item_ids' => [$itemId]]);
+                $status = $response->json('error_code') ?? $response->json('status');
+                $ok = $response->successful() && $response->json('ok') === true && $status === null
+                    && $response->json('affiliate_id') === $affiliateId;
+                $offer = $response->json('offers.0');
+            }
+
+            if ($ok && is_array($offer) && (is_int($offer['item_id'] ?? null) || is_string($offer['item_id'] ?? null))
+                && (string) $offer['item_id'] === $itemId && is_array($offer['commission_rate_detail'] ?? null)) {
+                return ['source' => $direct ? 'portal_cookie' : 'lg_worker', 'offer' => $offer];
+            }
+
+            $seconds = match (true) {
+                $response->status() === 429, $status === 'rate_limited' => 60,
+                in_array($status, ['verification_required', 'cookie_expired', 'login_required', 'account_mismatch', 'operator_required'], true),
+                in_array($response->status(), [401, 403], true), $response->redirect(),
+                $response->json('code') === 90309999, $response->json('code') === '90309999' => 300,
+                in_array($status, ['busy', 'connecting'], true) => 2,
+                $response->serverError(), $response->json() === null => 15,
+                default => 0,
+            };
+            $retry = trim((string) $response->header('Retry-After'));
+            if ($retry !== '') {
+                $seconds = max($seconds, ctype_digit($retry) ? (int) $retry : (int) strtotime($retry) - now()->timestamp);
+            }
+            if ($seconds > 31536000) {
+                // Beyond cache TTL portability: fail closed rather than retry before the provider allows it.
+                Cache::forever($cooldown, true);
+            } elseif ($seconds > 0) {
+                Cache::put($cooldown, true, $seconds);
+            }
+        } catch (Throwable) {
+            Cache::put($cooldown, true, 15);
+        }
+
+        return null;
+    }
+
     public function cooldownRemainingSeconds(): int
     {
         $rateUntil = (int) Cache::get(self::RATE_LIMIT_COOLDOWN_KEY, 0);

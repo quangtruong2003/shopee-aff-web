@@ -46,13 +46,17 @@ class PublicPriceController extends Controller
                     'name' => $data['product_name'] ?? null,
                     'price' => $data['product_price_vnd'] ?? null,
                     'cashback' => $data['estimated_cashback_vnd'] ?? null,
-                    'commission_rate' => $data['estimated_commission_rate'] ?? null,
+                    'shop_id' => $product['shop_id'],
+                    'country' => $product['country'],
+                    'metadata_source' => $data['metadata_source'] ?? null,
                     'image' => $data['product_image'] ?? null,
                     'shop_name' => $data['shop_name'] ?? null,
                     'rating' => $data['product_rating'] ?? null,
                     'sales' => $data['product_sales'] ?? null,
                     'item_id' => $product['item_id'] ?? null,
-                    'warning' => $data['data_warning'] ?? null,
+                    'warning' => $data['data_warning'] ?? (isset($data['estimated_cashback_vnd'])
+                        && ! in_array($data['metadata_source'] ?? null, ['portal_cookie', 'lg_worker'], true)
+                        ? 'Ước tính tham khảo, chưa xác minh được ưu đãi từ tài khoản liên kết.' : null),
                     'url' => $product['clean_landing_url'],
                 ];
             } catch (ShopeeLinkException $e) {

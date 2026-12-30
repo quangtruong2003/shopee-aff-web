@@ -11,6 +11,7 @@ use App\Services\SeoConversionTracker;
 use App\Services\SeoProductCandidates;
 use App\Services\ShopeeAffiliateService;
 use App\Services\ShopeeProductMetadataService;
+use App\Services\ShopeeProductOfferService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -244,6 +245,22 @@ class LinkConverterController extends Controller
         ]);
     }
 
+    public function compare(Request $request, ShopeeProductOfferService $offers): JsonResponse
+    {
+        $data = $request->validate([
+            'shop_id' => ['required', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'],
+            'item_id' => ['required', 'string', 'regex:/^[1-9][0-9]{0,19}$/D'],
+            'page' => ['sometimes', 'integer', 'between:1,10'],
+        ]);
+        $settings = AppSetting::current();
+        $rate = $request->user()?->effectiveCashbackRate($settings) ?? (int) $settings->default_cashback_rate;
+        $result = $offers->compare($settings, $data['shop_id'], $data['item_id'], $rate, (int) ($data['page'] ?? 1));
+
+        return $result === null
+            ? response()->json(['ok' => false], 503)->header('Cache-Control', 'private, no-store')
+            : response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+
     /**
      * @param  array<string, mixed>  $result
      * @return array<string, mixed>
@@ -280,6 +297,8 @@ class LinkConverterController extends Controller
             $publicResult['cashback_rate_percent'] = (int) ($result['cashback_rate_snapshot'] ?? AppSetting::current()->default_cashback_rate);
             $publicResult['estimated_commission_rate'] = $result['estimated_commission_rate'] ?? null;
             $publicResult['estimated_commission_vnd'] = $result['estimated_commission_vnd'] ?? null;
+            $publicResult['estimated_retained_vnd'] = isset($result['estimated_commission_vnd'], $result['estimated_cashback_vnd'])
+                ? $result['estimated_commission_vnd'] - $result['estimated_cashback_vnd'] : null;
             $publicResult['seller_rate_percent'] = $result['seller_rate_percent'] ?? null;
             $publicResult['shopee_rate_percent'] = $result['shopee_rate_percent'] ?? null;
             $publicResult['seller_com_vnd'] = $result['seller_com_vnd'] ?? null;
