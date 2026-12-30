@@ -1775,22 +1775,21 @@ class ShopeePortalShortlinkClient
     }
 
     /**
-     * @return array<int, mixed>
+     * @return array<string, mixed>
      */
-    private function fastCurlOptions(): array
+    private function fastHttpOptions(): array
     {
-        $curl = [];
-        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
-            $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        $options = [
+            'force_ip_resolve' => 'v4',
+        ];
+        if (defined('CURL_HTTP_VERSION_2_0')) {
+            $options['version'] = '2.0';
         }
         if (defined('CURLOPT_TCP_KEEPALIVE')) {
-            $curl[CURLOPT_TCP_KEEPALIVE] = 1;
-        }
-        if (defined('CURLOPT_HTTP_VERSION') && defined('CURL_HTTP_VERSION_2_0')) {
-            $curl[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2_0;
+            $options['curl'] = [CURLOPT_TCP_KEEPALIVE => 1];
         }
 
-        return $curl;
+        return $options;
     }
 
     private function portalHttp(string $cookieHeader, ?string $csrfToken = null, int $timeout = 8): PendingRequest
@@ -1818,7 +1817,7 @@ class ShopeePortalShortlinkClient
         return Http::connectTimeout(2)
             ->timeout($timeout)
             ->withoutRedirecting()
-            ->withOptions(['curl' => $this->fastCurlOptions()])
+            ->withOptions($this->fastHttpOptions())
             ->withHeaders($headers);
     }
 
@@ -1852,7 +1851,7 @@ class ShopeePortalShortlinkClient
         return Http::connectTimeout(2)
             ->timeout($timeout)
             ->withoutRedirecting()
-            ->withOptions(['curl' => $this->fastCurlOptions()])
+            ->withOptions($this->fastHttpOptions())
             ->withHeaders($headers);
     }
 
