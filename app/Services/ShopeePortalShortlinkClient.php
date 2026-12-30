@@ -5,6 +5,10 @@ namespace App\Services;
 use App\Exceptions\ShopeeLinkException;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
+use App\Support\ShopeeOfferDiagnostics;
+use App\Support\ShopeeOfferMissReason as Miss;
+use App\Support\ShopeeOfferMissStage as Stage;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -117,11 +121,15 @@ class ShopeePortalShortlinkClient
     {
         $deadlineNs ??= hrtime(true) + 7_000_000_000;
         if (! preg_match(self::AFFILIATE_ID_PATTERN, $affiliateId) || ! preg_match('/^[1-9]\d{0,19}$/D', $itemId)) {
+            ShopeeOfferDiagnostics::record(Stage::Transport, Miss::InvalidInput);
+
             return null;
         }
 
         $cooldown = 'shopee.offers.transport.cooldown.'.$affiliateId;
         if ($this->cooldownRemainingSeconds() > 0 || Cache::has($cooldown)) {
+            ShopeeOfferDiagnostics::record(Stage::Transport, Miss::Cooldown);
+
             return null;
         }
 
@@ -129,13 +137,19 @@ class ShopeePortalShortlinkClient
         $direct = $this->configured($settings);
         $meta = $settings->shopeePortalCookieMeta();
         if ($direct && ($meta['affiliate_id'] !== $affiliateId || $meta['status'] !== 'ready' || ! $this->enabled($settings))) {
+            ShopeeOfferDiagnostics::record(Stage::Direct, $this->offerSessionMissReason($meta['status'], $meta['affiliate_id'] !== null && $meta['affiliate_id'] !== $affiliateId));
+
             return null;
         }
 
+        $stage = $direct ? Stage::Direct : Stage::Worker;
+        $directErrorCode = null;
         try {
             if ($direct) {
                 $cookie = $settings->decryptedShopeePortalCookie();
                 if ($cookie === '') {
+                    ShopeeOfferDiagnostics::record($stage, Miss::CookieUnavailable);
+
                     return null;
                 }
 
@@ -146,21 +160,30 @@ class ShopeePortalShortlinkClient
                     ->withHeaders(array_filter(['Cookie' => $cookie, 'CSRF-token' => is_string($csrf) ? $csrf : null]));
                 $remaining = ($deadlineNs - hrtime(true)) / 1_000_000_000;
                 if ($remaining <= 0.05) {
+                    ShopeeOfferDiagnostics::record($stage, Miss::DeadlineExhausted);
+
                     return null;
                 }
                 $response = $request->connectTimeout(min(2, $remaining))->timeout(min(3, $remaining))
                     ->get(self::PORTAL_ORIGIN.'/api/v3/offer/product', ['item_id' => $itemId]);
-                $status = $this->classifyShopeeResponseError($response)['status'] ?? null;
+                $classification = $this->classifyShopeeResponseError($response);
+                $status = $classification['status'] ?? null;
+                $directErrorCode = $classification['error_code'] ?? null;
                 $ok = $response->successful() && $status === null && in_array($response->json('code'), [0, '0'], true);
                 $offer = $response->json('data');
             } else {
                 $token = $this->lgBridgeToken();
                 if ($meta['status'] !== 'unconfigured' || $token === '') {
+                    ShopeeOfferDiagnostics::record($stage, $meta['status'] !== 'unconfigured'
+                        ? $this->offerSessionMissReason($meta['status'], false) : Miss::BridgeUnconfigured);
+
                     return null;
                 }
                 $request = Http::acceptJson()->withToken($token)->withoutRedirecting();
                 $remaining = ($deadlineNs - hrtime(true)) / 1_000_000_000;
                 if ($remaining <= 0.05) {
+                    ShopeeOfferDiagnostics::record($stage, Miss::DeadlineExhausted);
+
                     return null;
                 }
                 $response = $request->connectTimeout(min(1, $remaining))->timeout(min(10, $remaining))
@@ -195,11 +218,62 @@ class ShopeePortalShortlinkClient
             } elseif ($seconds > 0) {
                 Cache::put($cooldown, true, $seconds);
             }
-        } catch (Throwable) {
+            $this->recordOfferResponseMiss($stage, $response, $status, $directErrorCode, $ok, $offer, $affiliateId, $itemId);
+        } catch (Throwable $exception) {
             Cache::put($cooldown, true, 15);
+            ShopeeOfferDiagnostics::record($stage, $exception instanceof ConnectionException ? Miss::ConnectionFailure : Miss::TransportException);
         }
 
         return null;
+    }
+
+    private function offerSessionMissReason(string $status, bool $accountMismatch): Miss
+    {
+        return match (true) {
+            $accountMismatch, $status === 'account_mismatch' => Miss::AccountMismatch,
+            in_array($status, ['cookie_expired', 'login_required'], true) => Miss::AuthenticationRequired,
+            $status === 'verification_required' => Miss::VerificationRequired,
+            $status === 'rate_limited' => Miss::RateLimited,
+            $status === 'operator_required' => Miss::OperatorRequired,
+            default => Miss::SessionUnverified,
+        };
+    }
+
+    /**
+     * Categorize only an already-rejected response. This method cannot affect the existing rejection/cooldown.
+     * Only enum values reach the diagnostic sink; provider responses and requested identifiers stay local.
+     */
+    private function recordOfferResponseMiss(Stage $stage, Response $response, mixed $status, ?string $directErrorCode, bool $ok, mixed $offer, string $affiliateId, string $itemId): void
+    {
+        try {
+            $reason = match (true) {
+                $response->status() === 429, $status === 'rate_limited' => Miss::RateLimited,
+                $directErrorCode === 'csrf_invalid', $status === 'csrf_invalid' => Miss::CsrfRejected,
+                $response->status() === 403, $status === 'verification_required', in_array($response->json('code'), [90309999, '90309999'], true) => Miss::VerificationRequired,
+                $response->status() === 401, in_array($status, ['cookie_expired', 'login_required'], true) => Miss::AuthenticationRequired,
+                $status === 'account_mismatch' => Miss::AccountMismatch,
+                $status === 'operator_required' => Miss::OperatorRequired,
+                $status === 'offer_session_changed' => Miss::SessionChanged,
+                $status === 'busy' => Miss::WorkerBusy,
+                $status === 'connecting' => Miss::WorkerConnecting,
+                $status === 'no_offer' => Miss::NoOffer,
+                $status === 'invalid_job' => Miss::InvalidJob,
+                $response->redirect() => Miss::HttpRedirect,
+                $response->clientError() => Miss::HttpClientError,
+                $response->serverError() => Miss::HttpServerError,
+                ! is_array($response->json()) => Miss::MalformedEnvelope,
+                $stage === Stage::Worker && $response->json('ok') === true && $response->json('affiliate_id') !== $affiliateId => Miss::AccountMismatch,
+                ! $ok => Miss::ProviderRejected,
+                ! is_array($offer), ! (is_int($offer['item_id'] ?? null) || is_string($offer['item_id'] ?? null)),
+                ! preg_match('/^[1-9]\d{0,19}$/D', (string) ($offer['item_id'] ?? '')) => Miss::MalformedOffer,
+                (string) $offer['item_id'] !== $itemId => Miss::ItemMismatch,
+                ! is_array($offer['commission_rate_detail'] ?? null) => Miss::CommissionDetailMissing,
+                default => Miss::MalformedOffer,
+            };
+            ShopeeOfferDiagnostics::record($stage, $reason);
+        } catch (Throwable) {
+            // Diagnostics must not change transport semantics even for a malformed response.
+        }
     }
 
     public function cooldownRemainingSeconds(): int

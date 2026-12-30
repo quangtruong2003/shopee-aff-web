@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Support\ShopeeOfferDiagnostics;
+use App\Support\ShopeeOfferMissReason as Miss;
+use App\Support\ShopeeOfferMissStage as Stage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -148,6 +151,10 @@ class ShopeeProductMetadataService
         if ($settings->isShopeeOpenApiConfigured()) {
             $openApiData = $this->fetchFromOpenApi($country, $itemId, $settings);
             if ($openApiData !== null) {
+                if ($country === 'vn' && ! $cachedAccountOfferOnly) {
+                    ShopeeOfferDiagnostics::record(Stage::Metadata, Miss::ReferenceOpenApi);
+                }
+
                 return $this->buildResolvedPayload($openApiData + $base, $fallbackName, $userCashbackRate, 'open_api');
             }
             $apiFailure = ['provider' => 'open_api', 'http_status' => null];
@@ -156,6 +163,10 @@ class ShopeeProductMetadataService
         if ($settings->isShopeeDataApiConfigured() && $this->supportsDataApiForCountry($country, $settings)) {
             $dataApiResult = $this->addLiveTag->getProductData($itemId, $settings);
             if ($dataApiResult['ok'] && is_array($dataApiResult['data'])) {
+                if ($country === 'vn' && ! $cachedAccountOfferOnly) {
+                    ShopeeOfferDiagnostics::record(Stage::Metadata, Miss::ReferenceDataApi);
+                }
+
                 return $this->buildResolvedPayload(
                     $this->mapAddLiveTagData($dataApiResult['data']) + $base,
                     $fallbackName,
@@ -177,6 +188,10 @@ class ShopeeProductMetadataService
                 ...$apiFailure,
             ]);
             $base['data_warning'] = 'Tạm thời chưa lấy được dữ liệu giá, vui lòng thử lại sau ít phút.';
+        }
+
+        if ($country === 'vn' && ! $cachedAccountOfferOnly) {
+            ShopeeOfferDiagnostics::record(Stage::Metadata, Miss::ReferenceUnavailable);
         }
 
         return $this->buildResolvedPayload($base, $fallbackName, $userCashbackRate, $base['metadata_source']);
