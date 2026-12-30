@@ -326,7 +326,7 @@ class ShopeeBrowserWorker extends Page
         }
         RateLimiter::hit($rateLimitKey, 60);
 
-        $result = app(ShopeePortalShortlinkClient::class)->saveAndVerifyCookie($this->portalCookieInput, $runDiagnostic);
+        $result = app(ShopeePortalShortlinkClient::class)->saveAndVerifyCookie($this->portalCookieInput, $runDiagnostic, syncLg: true);
 
         if ($result['error_code'] !== 'invalid_cookie_format') {
             $this->portalCookieInput = '';
@@ -373,7 +373,7 @@ class ShopeeBrowserWorker extends Page
         }
         RateLimiter::hit($rateLimitKey, 60);
 
-        $result = app(ShopeePortalShortlinkClient::class)->refreshSession(runDiagnostic: $runDiagnostic);
+        $result = app(ShopeePortalShortlinkClient::class)->refreshSession(runDiagnostic: $runDiagnostic, syncLg: true);
         $this->portalDiagnosticLink = $result['diagnostic_link'];
         unset($this->portalCookieSummary, $this->fallbackChainRows);
 

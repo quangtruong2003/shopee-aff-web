@@ -182,6 +182,10 @@ class ShopeePortalShortlinkTest extends TestCase
             'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::sequence()
                 ->push(['0' => 2, '1' => 'trk-123', '2' => false, '3' => 90309999, 'error' => 90309999, '9' => true], 200)
                 ->push(['code' => 0, 'data' => ['link' => self::SHORT, 'long_link' => self::PRODUCT]], 200),
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response(
+                ['error' => 90309999, 'action_type' => 2, 'redirect_to_error_page' => true],
+                403,
+            ),
             'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response(
                 ['error' => 90309999, 'action_type' => 2, 'redirect_to_error_page' => true],
                 403,
@@ -219,6 +223,10 @@ class ShopeePortalShortlinkTest extends TestCase
         Http::fake([
             'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::response(
                 ['error' => 90309999, 'action_type' => 2, 'tracking_id' => 'trk-verify', 'redirect_to_error_page' => true],
+                403,
+            ),
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response(
+                ['error' => 90309999, 'action_type' => 2, 'redirect_to_error_page' => true],
                 403,
             ),
             'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response(
@@ -512,5 +520,244 @@ class ShopeePortalShortlinkTest extends TestCase
         $this->assertTrue($expired['terminal']);
         $this->assertSame('EXPIRED', $expired['status']);
         $this->assertFalse(AppSetting::current(fresh: true)->hasShopeePortalCookie());
+    }
+
+    public function test_v3_conversion_retries_an_redir_long_link_and_falls_back_to_non_sap_gen_by_item(): void
+    {
+        AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec; SPC_ST=valid_st', [
+            'status' => 'ready',
+            'affiliate_id' => self::ACCOUNT,
+            'cookie_names' => ['SPC_EC', 'SPC_ST'],
+        ]);
+        Cache::put(ShopeePortalShortlinkClient::CSRF_CACHE_KEY, 'csrf-nonsap', 600);
+
+        $slots = ['u7', 'camp', 'zalo', 'l1', ''];
+        $expectedAnRedir = 'https://s.shopee.vn/an_redir?'.http_build_query([
+            'origin_link' => self::PRODUCT,
+            'affiliate_id' => self::ACCOUNT,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        // Case 1: /api/v3/link/conversion rejects raw product URL, succeeds on an_redir long_link.
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::sequence()
+                ->push(['code' => 10001, 'msg' => 'invalid link'], 200)
+                ->push(['code' => 0, 'data' => ['link' => self::SHORT, 'long_link' => $expectedAnRedir]], 200),
+            self::SHORT => Http::response('', 302, [
+                'Location' => self::PRODUCT.'?'.http_build_query([
+                    'utm_source' => 'an_'.self::ACCOUNT,
+                    'utm_content' => implode('-', $slots),
+                ]),
+            ]),
+        ]);
+
+        $client = app(ShopeePortalShortlinkClient::class);
+        $fromAnRedir = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($fromAnRedir['ok']);
+        $this->assertSame(ShopeePortalShortlinkClient::CONVERSION_PATH, $fromAnRedir['endpoint_used']);
+        $this->assertSame(self::SHORT, $fromAnRedir['items'][0]['shortLink']);
+        Http::assertSent(fn ($r) => $r->url() === 'https://affiliate.shopee.vn/api/v3/link/conversion'
+            && $r['link'] === $expectedAnRedir);
+
+        // Case 2: /api/v3/link/conversion fails for both shapes -> non-SAP /api/v1/link/gen_by_item succeeds without touching GQL.
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::response(['code' => 10001, 'msg' => 'unsupported'], 200),
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response([
+                'code' => 0,
+                'data' => ['short_link' => self::SHORT, 'long_link' => $expectedAnRedir],
+            ], 200),
+            self::SHORT => Http::response('', 302, [
+                'Location' => self::PRODUCT.'?'.http_build_query([
+                    'utm_source' => 'an_'.self::ACCOUNT,
+                    'utm_content' => implode('-', $slots),
+                ]),
+            ]),
+        ]);
+
+        $fromItem = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($fromItem['ok']);
+        $this->assertSame(ShopeePortalShortlinkClient::LEGACY_ITEM_PATH, $fromItem['endpoint_used']);
+        $this->assertSame(self::SHORT, $fromItem['items'][0]['shortLink']);
+
+        Http::assertSent(fn ($r) => $r->url() === 'https://affiliate.shopee.vn/api/v1/link/gen_by_item'
+            && $r['shop_id'] === 1608621545
+            && $r['item_id'] === 43363310862
+            && $r['link_source'] === 4
+            && ($r['advanced']['sub_id1'] ?? null) === 'u7'
+            && ($r['advanced']['sub_id3'] ?? null) === 'zalo');
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), '/api/v3/gql'));
+    }
+
+    public function test_portal_client_uses_lg_chromium_bridge_to_recover_from_90309999_on_session_and_shortlink(): void
+    {
+        $lgToken = str_repeat('a', 64);
+        $tokenPath = tempnam(sys_get_temp_dir(), 'lg-portal-tok-');
+        $this->assertIsString($tokenPath);
+        file_put_contents($tokenPath, $lgToken);
+        config(['shopee.browser_shortlink.lg_token_path' => $tokenPath]);
+
+        try {
+            $slots = ['u3', 'camp', 'facebook', 'c9', ''];
+
+            AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec; SPC_ST=valid_st', [
+                'status' => 'unverified',
+                'cookie_names' => ['SPC_EC', 'SPC_ST'],
+            ]);
+
+            Http::fake([
+                'https://affiliate.shopee.vn/api/v3/config/website' => Http::response(['code' => 0, 'data' => []], 200),
+                'https://affiliate.shopee.vn/api/v3/user/profile' => Http::response(
+                    ['error' => 90309999, 'action_type' => 2, 'tracking_id' => 'trk-profile', 'redirect_to_error_page' => true],
+                    403,
+                ),
+                'http://127.0.0.1:8767/v1/portal-session' => Http::response([
+                    'ok' => true,
+                    'status' => 'ready',
+                    'affiliate_id' => self::ACCOUNT,
+                    'user_name' => 'lg_owner',
+                    'csrf_token' => 'csrf-from-lg',
+                    'cookie_header' => 'SPC_EC=valid_ec; SPC_ST=valid_st; SPC_F=lg_rotated',
+                ], 200),
+                'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'http://127.0.0.1:8767/v1/portal-short-links' => Http::sequence()
+                    ->push(['ok' => false, 'status' => 'busy'], 503)
+                    ->push([
+                        'ok' => true,
+                        'status' => 'ready',
+                        'affiliate_id' => self::ACCOUNT,
+                        'endpoint_used' => 'lg_chromium:/api/v3/gql?q=batchCustomLink',
+                        'csrf_token' => 'csrf-from-lg-2',
+                        'cookie_header' => 'SPC_EC=valid_ec; SPC_ST=valid_st; SPC_F=lg_rotated_2',
+                        'items' => [[
+                            'originalLink' => self::PRODUCT,
+                            'shortLink' => self::SHORT,
+                            'longLink' => self::PRODUCT,
+                            'failCode' => 0,
+                            'error' => null,
+                        ]],
+                    ], 200),
+                self::SHORT => Http::response('', 302, [
+                    'Location' => self::PRODUCT.'?'.http_build_query([
+                        'utm_source' => 'an_'.self::ACCOUNT,
+                        'utm_content' => implode('-', $slots),
+                    ]),
+                ]),
+            ]);
+
+            $client = app(ShopeePortalShortlinkClient::class);
+
+            // 1. Session verification recovers seamlessly via LG Chromium when direct PHP hits 90309999.
+            $refreshed = $client->refreshSession(runDiagnostic: false, syncLg: true);
+            $this->assertTrue($refreshed['ok']);
+            $this->assertSame('ready', $refreshed['status']);
+            $this->assertSame(self::ACCOUNT, $refreshed['affiliate_id']);
+            $this->assertSame('lg_owner', $refreshed['user_name']);
+            $this->assertSame('csrf-from-lg', Cache::get(ShopeePortalShortlinkClient::CSRF_CACHE_KEY));
+            $this->assertStringContainsString('SPC_F=lg_rotated', AppSetting::current(fresh: true)->decryptedShopeePortalCookie());
+
+            // 2. Shortlink creation delegates batchCustomLink to LG Chromium (retrying 503 busy) and never triggers direct PHP 90309999.
+            $batch = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+            $this->assertTrue($batch['ok']);
+            $this->assertSame('lg_chromium:/api/v3/gql?q=batchCustomLink', $batch['endpoint_used']);
+            $this->assertSame(self::SHORT, $batch['items'][0]['shortLink']);
+            $this->assertSame('csrf-from-lg-2', Cache::get(ShopeePortalShortlinkClient::CSRF_CACHE_KEY));
+
+            Http::assertSent(fn ($r) => $r->url() === 'http://127.0.0.1:8767/v1/portal-short-links'
+                && $r->hasHeader('Authorization', 'Bearer '.$lgToken)
+                && $r['affiliate_id'] === self::ACCOUNT
+                && $r['product_urls'] === [self::PRODUCT]);
+            Http::assertNotSent(fn ($r) => str_contains($r->url(), 'affiliate.shopee.vn/api/v3/gql'));
+        } finally {
+            @unlink($tokenPath);
+        }
+    }
+
+    public function test_qr_login_syncs_cookies_to_lg_chromium_and_completes_diagnostic_without_90309999(): void
+    {
+        $lgToken = str_repeat('b', 64);
+        $tokenPath = tempnam(sys_get_temp_dir(), 'lg-qr-tok-');
+        $this->assertIsString($tokenPath);
+        file_put_contents($tokenPath, $lgToken);
+        config([
+            'shopee.browser_shortlink.lg_token_path' => $tokenPath,
+            'shopee.browser_shortlink.diagnostic_product_url' => self::PRODUCT,
+        ]);
+
+        try {
+            $capturedSubIds = [];
+            Http::fake([
+                'https://shopee.vn/api/v2/authentication/gen_qrcode' => Http::response(
+                    ['error' => 0, 'data' => ['qrcode_id' => 'QR_LG_1', 'qrcode_base64' => base64_encode('png')]],
+                    200,
+                    ['Set-Cookie' => ['SPC_F=qr_f; Path=/; Secure']],
+                ),
+                'https://shopee.vn/api/v2/authentication/qrcode_status*' => Http::response(
+                    ['error' => 0, 'data' => ['status' => 'CONFIRMED', 'qrcode_token' => 'QR_TOK_LG']],
+                    200,
+                ),
+                'https://shopee.vn/api/v2/authentication/qrcode_login' => Http::response(
+                    ['error' => 0, 'data' => ['userid' => 777]],
+                    200,
+                    ['Set-Cookie' => ['SPC_EC=qr_ec_lg; Path=/; HttpOnly', 'SPC_ST=qr_st_lg; Path=/; HttpOnly']],
+                ),
+                'https://affiliate.shopee.vn/api/v3/config/website' => Http::response(['code' => 0, 'data' => []], 200, ['csrf-token' => 'csrf-qr']),
+                'https://affiliate.shopee.vn/api/v3/user/profile' => Http::response(['code' => 0, 'data' => ['shopee_user_name' => 'qr_lg_owner']], 200),
+                'https://affiliate.shopee.vn/api/v3/user/status' => Http::response(['code' => 0, 'data' => ['affiliate_id' => self::ACCOUNT]], 200),
+                'http://127.0.0.1:8767/v1/portal-session' => Http::response([
+                    'ok' => true,
+                    'status' => 'ready',
+                    'affiliate_id' => self::ACCOUNT,
+                    'user_name' => 'qr_lg_owner',
+                    'csrf_token' => 'csrf-lg-synced',
+                    'cookie_header' => 'SPC_EC=qr_ec_lg; SPC_ST=qr_st_lg; SPC_F=qr_f',
+                ], 200),
+                'https://affiliate.shopee.vn/api/v3/link/conversion' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response(['code' => 10001, 'msg' => 'not_supported'], 200),
+                'http://127.0.0.1:8767/v1/portal-short-links' => function ($request) use (&$capturedSubIds) {
+                    $capturedSubIds = $request['sub_ids'];
+
+                    return Http::response([
+                        'ok' => true,
+                        'status' => 'ready',
+                        'affiliate_id' => self::ACCOUNT,
+                        'endpoint_used' => 'lg_chromium:/api/v3/gql?q=batchCustomLink',
+                        'items' => [[
+                            'originalLink' => self::PRODUCT,
+                            'shortLink' => self::SHORT,
+                            'longLink' => self::PRODUCT,
+                            'failCode' => 0,
+                            'error' => null,
+                        ]],
+                    ], 200);
+                },
+                self::SHORT => function () use (&$capturedSubIds) {
+                    return Http::response('', 302, [
+                        'Location' => self::PRODUCT.'?'.http_build_query([
+                            'utm_source' => 'an_'.self::ACCOUNT,
+                            'utm_content' => implode('-', $capturedSubIds),
+                        ]),
+                    ]);
+                },
+            ]);
+
+            $admin = User::factory()->create(['is_admin' => true]);
+            $client = app(ShopeePortalShortlinkClient::class);
+            $started = $client->startQrLogin($admin->id);
+            $this->assertTrue($started['ok']);
+
+            $polled = $client->pollQrLogin((string) $started['qr_session_id'], $admin->id, runDiagnostic: true);
+            $this->assertTrue($polled['ok']);
+            $this->assertTrue($polled['completed']);
+            $this->assertSame(self::ACCOUNT, $polled['affiliate_id']);
+            $this->assertSame(self::SHORT, $polled['diagnostic_link']);
+
+            Http::assertSent(fn ($r) => $r->url() === 'http://127.0.0.1:8767/v1/portal-session'
+                && str_contains((string) $r['cookie_header'], 'SPC_EC=qr_ec_lg'));
+            Http::assertSent(fn ($r) => $r->url() === 'http://127.0.0.1:8767/v1/portal-short-links');
+        } finally {
+            @unlink($tokenPath);
+        }
     }
 }

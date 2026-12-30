@@ -35,6 +35,7 @@ jobs:
           node --check scripts/shopee-browser-worker/lg-page.mjs
           node --check scripts/shopee-browser-worker/lg-console.mjs
           node --check scripts/shopee-browser-worker/lg-conversions.mjs
+          node --check scripts/shopee-browser-worker/lg-portal-api.mjs
       - name: Static quality checks
         run: |
           vendor/bin/pint --test

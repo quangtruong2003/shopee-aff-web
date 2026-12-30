@@ -32,9 +32,13 @@ class ShopeePortalShortlinkClient
 
     public const CONVERSION_PATH = '/api/v3/link/conversion';
 
+    public const LEGACY_ITEM_PATH = '/api/v1/link/gen_by_item';
+
     public const LEGACY_CUSTOM_PATH = '/api/v1/link/gen_by_custom';
 
     public const GQL_BATCH_CUSTOM_PATH = '/api/v3/gql?q=batchCustomLink';
+
+    private const LG_PORTAL_BASE_URL = 'http://127.0.0.1:8767';
 
     public const CSRF_CACHE_KEY = 'shopee.portal_cookie.csrf_token.v1';
 
@@ -239,7 +243,7 @@ class ShopeePortalShortlinkClient
      *     message: string
      * }
      */
-    public function saveAndVerifyCookie(string $rawCookieInput, bool $runDiagnostic = false): array
+    public function saveAndVerifyCookie(string $rawCookieInput, bool $runDiagnostic = false, bool $syncLg = false): array
     {
         $parsed = $this->parseCookieInput($rawCookieInput);
         if (! $parsed['ok']) {
@@ -264,12 +268,13 @@ class ShopeePortalShortlinkClient
 
         $this->clearTransientCaches();
 
-        return $this->refreshSession(runDiagnostic: $runDiagnostic, settings: $settings);
+        return $this->refreshSession(runDiagnostic: $runDiagnostic, settings: $settings, syncLg: $syncLg);
     }
 
     /**
      * Clears transient verification/rate-limit lockouts and CSRF cache, re-bootstraps CSRF token
-     * and session identity via Shopee Portal v3 endpoints, merges rotated Set-Cookie values,
+     * and session identity via Shopee Portal v3 endpoints (with automatic LG Chromium in-page fallback
+     * when Shopee's SGW flags direct PHP HTTP calls with 90309999), merges rotated Set-Cookie values,
      * and optionally runs a live fail-closed diagnostic short-link check.
      *
      * @return array{
@@ -283,11 +288,10 @@ class ShopeePortalShortlinkClient
      *     message: string
      * }
      */
-    public function refreshSession(bool $runDiagnostic = false, ?AppSetting $settings = null): array
+    public function refreshSession(bool $runDiagnostic = false, ?AppSetting $settings = null, bool $syncLg = false): array
     {
         $settings = $settings ?? AppSetting::current(fresh: true);
         $cookieHeader = $settings->decryptedShopeePortalCookie();
-        $meta = $settings->shopeePortalCookieMeta();
 
         if ($cookieHeader === '') {
             return [
@@ -307,6 +311,13 @@ class ShopeePortalShortlinkClient
         $pairs = $this->parseHeaderToMap($cookieHeader);
         $csrfToken = null;
         $nowIso = now()->toIso8601String();
+        $activeAccount = AffiliateAccount::active();
+        $expectedAffiliateId = $activeAccount !== null ? (string) $activeAccount->affiliate_id : null;
+
+        $affiliateId = null;
+        $userName = null;
+        $verifiedViaLg = false;
+        $directFailure = null;
 
         // Step 1: Warm config/website to pick up fresh CSRF-token header & any rotated Set-Cookie.
         try {
@@ -320,78 +331,112 @@ class ShopeePortalShortlinkClient
         }
 
         // Step 2: Check /api/v3/user/profile for active login + fresh CSRF token.
+        $profileData = [];
         try {
             $profileResp = $this->portalHttp($this->formatCookiePairs($pairs), timeout: 8)
                 ->get(self::PORTAL_ORIGIN.self::PROFILE_PATH);
+
+            $csrfToken = $this->extractCsrfToken($profileResp) ?? $csrfToken;
+            $pairs = $this->mergeSetCookieHeaders($pairs, $profileResp);
+            $profileIssue = $this->classifyShopeeResponseError($profileResp);
+
+            if ($profileIssue !== null) {
+                $directFailure = $profileIssue;
+            } else {
+                $profileData = is_array($profileResp->json('data')) ? $profileResp->json('data') : [];
+                $userName = $this->firstNonEmptyString([
+                    $profileData['shopee_user_name'] ?? null,
+                    $profileData['affiliate_name'] ?? null,
+                    $profileData['user_name'] ?? null,
+                    $profileData['name'] ?? null,
+                ]);
+            }
         } catch (Throwable) {
-            return $this->recordSessionFailure(
-                $settings,
-                'error',
-                'network_error',
-                'Không kết nối được tới affiliate.shopee.vn để làm mới phiên Cookie.',
-                array_keys($pairs),
-            );
+            $directFailure = [
+                'status' => 'error',
+                'error_code' => 'network_error',
+                'message' => 'Không kết nối được tới affiliate.shopee.vn để làm mới phiên Cookie.',
+            ];
         }
-
-        $csrfToken = $this->extractCsrfToken($profileResp) ?? $csrfToken;
-        $pairs = $this->mergeSetCookieHeaders($pairs, $profileResp);
-
-        $profileIssue = $this->classifyShopeeResponseError($profileResp);
-        if ($profileIssue !== null) {
-            return $this->recordSessionFailure(
-                $settings,
-                $profileIssue['status'],
-                $profileIssue['error_code'],
-                $profileIssue['message'],
-                array_keys($pairs),
-                $profileIssue['retry_after'] ?? null,
-            );
-        }
-
-        $profileData = is_array($profileResp->json('data')) ? $profileResp->json('data') : [];
-        $userName = $this->firstNonEmptyString([
-            $profileData['shopee_user_name'] ?? null,
-            $profileData['affiliate_name'] ?? null,
-            $profileData['user_name'] ?? null,
-            $profileData['name'] ?? null,
-        ]);
 
         // Step 3: Check /api/v3/user/status for authoritative affiliate_id.
-        try {
-            $statusResp = $this->portalHttp($this->formatCookiePairs($pairs), timeout: 8)
-                ->get(self::PORTAL_ORIGIN.self::STATUS_PATH);
-        } catch (Throwable) {
+        if ($directFailure === null) {
+            try {
+                $statusResp = $this->portalHttp($this->formatCookiePairs($pairs), timeout: 8)
+                    ->get(self::PORTAL_ORIGIN.self::STATUS_PATH);
+
+                $csrfToken = $this->extractCsrfToken($statusResp) ?? $csrfToken;
+                $pairs = $this->mergeSetCookieHeaders($pairs, $statusResp);
+                $statusIssue = $this->classifyShopeeResponseError($statusResp);
+
+                if ($statusIssue !== null) {
+                    $directFailure = $statusIssue;
+                } else {
+                    $statusData = is_array($statusResp->json('data')) ? $statusResp->json('data') : [];
+                    $affiliateId = $this->extractAffiliateId($statusData, $profileData);
+                    if ($userName === null) {
+                        $userName = $this->firstNonEmptyString([
+                            $statusData['user_name'] ?? null,
+                            $statusData['affiliate_name'] ?? null,
+                        ]);
+                    }
+                }
+            } catch (Throwable) {
+                $directFailure = [
+                    'status' => 'error',
+                    'error_code' => 'network_error',
+                    'message' => 'Không đọc được trạng thái tài khoản từ affiliate.shopee.vn.',
+                ];
+            }
+        }
+
+        // If direct PHP hit SGW 90309999 / verification or network issue, recover via local LG Chromium session.
+        if ($directFailure !== null && $directFailure['status'] === 'verification_required' && $this->lgBridgeAvailable()) {
+            $lgSession = $this->requestLgPortalSession(
+                $this->formatCookiePairs($pairs),
+                $expectedAffiliateId,
+                forceReload: true,
+            );
+            if ($lgSession !== null && $lgSession['ok']) {
+                $verifiedViaLg = true;
+                $directFailure = null;
+                $affiliateId = $lgSession['affiliate_id'];
+                $userName = $lgSession['user_name'] ?? $userName;
+                if ($lgSession['csrf_token'] !== null && $lgSession['csrf_token'] !== '') {
+                    $csrfToken = $lgSession['csrf_token'];
+                }
+                if ($lgSession['cookie_header'] !== '') {
+                    $pairs = $this->mergeCookieHeaderString($pairs, $lgSession['cookie_header']);
+                }
+            }
+        }
+
+        if ($directFailure !== null) {
             return $this->recordSessionFailure(
                 $settings,
-                'error',
-                'network_error',
-                'Không đọc được trạng thái tài khoản từ affiliate.shopee.vn.',
+                $directFailure['status'],
+                $directFailure['error_code'],
+                $directFailure['message'],
                 array_keys($pairs),
+                $directFailure['retry_after'] ?? null,
             );
         }
 
-        $csrfToken = $this->extractCsrfToken($statusResp) ?? $csrfToken;
-        $pairs = $this->mergeSetCookieHeaders($pairs, $statusResp);
-
-        $statusIssue = $this->classifyShopeeResponseError($statusResp);
-        if ($statusIssue !== null) {
-            return $this->recordSessionFailure(
-                $settings,
-                $statusIssue['status'],
-                $statusIssue['error_code'],
-                $statusIssue['message'],
-                array_keys($pairs),
-                $statusIssue['retry_after'] ?? null,
+        // Sync newly verified QR/manual cookies into LG Chromium so its real sz-sdk session stays warm.
+        if ($syncLg && ! $verifiedViaLg && $affiliateId !== null && $this->lgBridgeAvailable()) {
+            $lgSync = $this->requestLgPortalSession(
+                $this->formatCookiePairs($pairs),
+                $expectedAffiliateId ?? $affiliateId,
+                forceReload: true,
             );
-        }
-
-        $statusData = is_array($statusResp->json('data')) ? $statusResp->json('data') : [];
-        $affiliateId = $this->extractAffiliateId($statusData, $profileData);
-        if ($userName === null) {
-            $userName = $this->firstNonEmptyString([
-                $statusData['user_name'] ?? null,
-                $statusData['affiliate_name'] ?? null,
-            ]);
+            if ($lgSync !== null && $lgSync['ok']) {
+                if ($lgSync['csrf_token'] !== null && $lgSync['csrf_token'] !== '') {
+                    $csrfToken = $lgSync['csrf_token'];
+                }
+                if ($lgSync['cookie_header'] !== '') {
+                    $pairs = $this->mergeCookieHeaderString($pairs, $lgSync['cookie_header']);
+                }
+            }
         }
 
         $updatedCookieHeader = $this->formatCookiePairs($pairs);
@@ -401,7 +446,6 @@ class ShopeePortalShortlinkClient
             Cache::put(self::CSRF_CACHE_KEY, $csrfToken, now()->addMinutes(10));
         }
 
-        $activeAccount = AffiliateAccount::active();
         if ($affiliateId === null) {
             $settings->saveShopeePortalCookie($updatedCookieHeader, [
                 'status' => 'cookie_expired',
@@ -743,7 +787,7 @@ class ShopeePortalShortlinkClient
                 );
             }
 
-            $saved = $this->saveAndVerifyCookie($this->formatCookiePairs($cookies), runDiagnostic: $runDiagnostic);
+            $saved = $this->saveAndVerifyCookie($this->formatCookiePairs($cookies), runDiagnostic: $runDiagnostic, syncLg: true);
 
             return [
                 'ok' => $saved['ok'],
@@ -893,9 +937,9 @@ class ShopeePortalShortlinkClient
         $csrfToken = $this->resolveCsrfToken($cookieHeader);
         $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
 
-        // If Shopee returned a transient verification / CSRF error, auto-refresh CSRF + session once and retry.
+        // If Shopee returned a transient verification / CSRF error, auto-refresh CSRF + session (and sync LG) once and retry.
         if (! $attempt['ok'] && $allowAutoRefresh && in_array($attempt['error_code'], ['verification_required', '90309999', 'csrf_invalid'], true)) {
-            $refreshed = $this->refreshSession(runDiagnostic: false);
+            $refreshed = $this->refreshSession(runDiagnostic: false, syncLg: true);
             if ($refreshed['ok']) {
                 $freshSettings = AppSetting::current(fresh: true);
                 $freshCookie = $freshSettings->decryptedShopeePortalCookie();
@@ -966,25 +1010,54 @@ class ShopeePortalShortlinkClient
         string $cookieHeader,
         string $csrfToken,
     ): array {
-        // Strategy 1: Non-SAP v3 REST endpoint (/api/v3/link/conversion) — proven in Shopee bundle 5870.
+        // Strategy 1: Non-SAP v3 REST endpoint (/api/v3/link/conversion — tries canonical product URL and an_redir long_link).
         $v3Result = $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
         if ($v3Result['ok'] || in_array($v3Result['status'], ['cookie_expired', 'rate_limited'], true)) {
             return $v3Result;
         }
 
-        // Strategy 2: Non-SAP v1 custom link endpoint (/api/v1/link/gen_by_custom).
-        $v1Result = $this->tryV1GenByCustom($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($v1Result['ok'] || in_array($v1Result['status'], ['cookie_expired', 'rate_limited'], true)) {
-            return $v1Result;
+        // Strategy 2: Non-SAP v1 item endpoint (/api/v1/link/gen_by_item — NOT in Shopee sapPolicies).
+        $v1ItemResult = $this->tryV1GenByItem($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
+        if ($v1ItemResult['ok'] || in_array($v1ItemResult['status'], ['cookie_expired', 'rate_limited'], true)) {
+            return $v1ItemResult;
         }
 
-        // Strategy 3: Portal GraphQL batchCustomLink (/api/v3/gql?q=batchCustomLink).
+        // Strategy 3: Non-SAP v1 custom link endpoint (/api/v1/link/gen_by_custom — NOT in Shopee sapPolicies).
+        $v1CustomResult = $this->tryV1GenByCustom($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
+        if ($v1CustomResult['ok'] || in_array($v1CustomResult['status'], ['cookie_expired', 'rate_limited'], true)) {
+            return $v1CustomResult;
+        }
+
+        // Strategy 4: Real LG Chromium in-page batchCustomLink (uses Shopee's official browser sz-sdk natively, avoiding 90309999).
+        if ($this->lgBridgeAvailable()) {
+            $lgResult = $this->tryLgChromiumBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader);
+            if ($lgResult !== null) {
+                if ($lgResult['ok'] || in_array($lgResult['status'], ['cookie_expired', 'rate_limited', 'verification_required'], true)) {
+                    return $lgResult;
+                }
+            }
+        }
+
+        // Strategy 5: Direct PHP GraphQL batchCustomLink fallback (only when LG Chromium bridge is unavailable).
         $gqlResult = $this->tryGqlBatchCustomLink($cleanUrls, $affiliateId, $slots, $cookieHeader, $csrfToken);
-        if ($gqlResult['ok'] || in_array($gqlResult['status'], ['cookie_expired', 'rate_limited', 'verification_required'], true)) {
+        if ($gqlResult['ok'] || in_array($gqlResult['status'], ['cookie_expired', 'rate_limited'], true)) {
             return $gqlResult;
         }
 
-        // Prefer the most informative error from v3 -> v1 -> gql.
+        // Avoid masking concrete non-SAP errors behind an expected SAP 90309999 from direct PHP GQL.
+        if ($gqlResult['status'] === 'verification_required') {
+            $nonSapSummary = $this->summarizeNonSapErrors([
+                'v3/conversion' => $v3Result,
+                'v1/gen_by_item' => $v1ItemResult,
+                'v1/gen_by_custom' => $v1CustomResult,
+            ]);
+            if ($nonSapSummary !== '') {
+                $gqlResult['error'] = ($gqlResult['error'] ?? '')." [Chi tiết non-SAP: {$nonSapSummary}]";
+            }
+
+            return $gqlResult;
+        }
+
         return $v3Result['error_code'] !== null ? $v3Result : $gqlResult;
     }
 
@@ -1004,34 +1077,61 @@ class ShopeePortalShortlinkClient
         $allVerified = true;
 
         foreach ($cleanUrls as $productUrl) {
-            try {
-                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
-                    ->post(self::PORTAL_ORIGIN.self::CONVERSION_PATH, [
-                        'link' => $productUrl,
-                        'sub_ids' => $slots,
-                        'sub_client_channel' => 'website',
-                    ]);
-            } catch (Throwable) {
-                return $this->batchFailure('error', $affiliateId, 'network_error', 'Không kết nối được tới Shopee /api/v3/link/conversion.', needsRefresh: true);
+            $candidateLinks = [
+                $productUrl,
+                $this->buildAnRedirLongLink($productUrl, $affiliateId),
+            ];
+            $lastIssue = null;
+            $shortLink = '';
+            $longLink = null;
+
+            foreach ($candidateLinks as $index => $candidateLink) {
+                try {
+                    $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
+                        ->post(self::PORTAL_ORIGIN.self::CONVERSION_PATH, [
+                            'link' => $candidateLink,
+                            'sub_ids' => $slots,
+                            'sub_client_channel' => 'website',
+                        ]);
+                } catch (Throwable) {
+                    return $this->batchFailure('error', $affiliateId, 'network_error', 'Không kết nối được tới Shopee /api/v3/link/conversion.', needsRefresh: true);
+                }
+
+                $freshCsrf = $this->extractCsrfToken($response);
+                if ($freshCsrf !== null) {
+                    $csrfToken = $freshCsrf;
+                    Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(10));
+                }
+
+                $issue = $this->classifyShopeeResponseError($response);
+                if ($issue !== null) {
+                    $lastIssue = $issue;
+                    // Stop immediately on auth/rate-limit/verification errors instead of retrying another link shape.
+                    if (in_array($issue['status'], ['cookie_expired', 'rate_limited', 'verification_required'], true) || $index === count($candidateLinks) - 1) {
+                        return [
+                            ...$this->batchFailure($issue['status'], $affiliateId, $issue['error_code'], $issue['message'], needsRefresh: true),
+                            ...(isset($issue['retry_after']) ? ['retry_after' => $issue['retry_after']] : []),
+                        ];
+                    }
+
+                    continue;
+                }
+
+                $data = $response->json('data');
+                $shortLink = is_array($data) && is_string($data['link'] ?? null) ? trim($data['link']) : '';
+                $longLink = is_array($data) && is_string($data['long_link'] ?? null) ? trim($data['long_link']) : null;
+                if ($shortLink !== '') {
+                    $lastIssue = null;
+                    break;
+                }
             }
 
-            $freshCsrf = $this->extractCsrfToken($response);
-            if ($freshCsrf !== null) {
-                $csrfToken = $freshCsrf;
-                Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(10));
-            }
-
-            $issue = $this->classifyShopeeResponseError($response);
-            if ($issue !== null) {
+            if ($lastIssue !== null) {
                 return [
-                    ...$this->batchFailure($issue['status'], $affiliateId, $issue['error_code'], $issue['message'], needsRefresh: true),
-                    ...(isset($issue['retry_after']) ? ['retry_after' => $issue['retry_after']] : []),
+                    ...$this->batchFailure($lastIssue['status'], $affiliateId, $lastIssue['error_code'], $lastIssue['message'], needsRefresh: true),
+                    ...(isset($lastIssue['retry_after']) ? ['retry_after' => $lastIssue['retry_after']] : []),
                 ];
             }
-
-            $data = $response->json('data');
-            $shortLink = is_array($data) && is_string($data['link'] ?? null) ? trim($data['link']) : '';
-            $longLink = is_array($data) && is_string($data['long_link'] ?? null) ? trim($data['long_link']) : null;
 
             $verified = $shortLink !== ''
                 ? $this->redirectVerifier->verifyOfficialShortLink($shortLink, $productUrl, $affiliateId, $slots)
@@ -1085,6 +1185,113 @@ class ShopeePortalShortlinkClient
     }
 
     /**
+     * Non-SAP Shopee v1 product link generator (`/api/v1/link/gen_by_item`), matching Shopee bundle 5870.
+     *
+     * @param  list<string>  $cleanUrls
+     * @param  list<string>  $slots
+     * @return array<string, mixed>
+     */
+    private function tryV1GenByItem(
+        array $cleanUrls,
+        string $affiliateId,
+        array $slots,
+        string $cookieHeader,
+        string $csrfToken,
+    ): array {
+        $items = [];
+        $allVerified = true;
+
+        foreach ($cleanUrls as $productUrl) {
+            if (preg_match('~^https://shopee\.vn/product/([0-9]+)/([0-9]+)$~D', $productUrl, $matches) !== 1) {
+                return $this->batchFailure('invalid_input', $affiliateId, 'invalid_product_url', 'URL sản phẩm không hợp lệ.');
+            }
+
+            try {
+                $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
+                    ->post(self::PORTAL_ORIGIN.self::LEGACY_ITEM_PATH, [
+                        'shop_id' => (int) $matches[1],
+                        'item_id' => (int) $matches[2],
+                        'link_source' => 4,
+                        'advanced' => [
+                            'sub_id1' => $slots[0],
+                            'sub_id2' => $slots[1],
+                            'sub_id3' => $slots[2],
+                            'sub_id4' => $slots[3],
+                            'sub_id5' => $slots[4],
+                        ],
+                    ]);
+            } catch (Throwable) {
+                return $this->batchFailure('error', $affiliateId, 'network_error', 'Không kết nối được tới Shopee /api/v1/link/gen_by_item.', needsRefresh: true);
+            }
+
+            $issue = $this->classifyShopeeResponseError($response);
+            if ($issue !== null) {
+                return [
+                    ...$this->batchFailure($issue['status'], $affiliateId, $issue['error_code'], $issue['message'], needsRefresh: true),
+                    ...(isset($issue['retry_after']) ? ['retry_after' => $issue['retry_after']] : []),
+                ];
+            }
+
+            $data = $response->json('data');
+            $shortLink = is_array($data)
+                ? trim((string) ($data['short_link'] ?? $data['link'] ?? $data['shortLink'] ?? ''))
+                : '';
+            $longLink = is_array($data) && is_string($data['long_link'] ?? $data['longLink'] ?? null)
+                ? trim((string) ($data['long_link'] ?? $data['longLink']))
+                : null;
+
+            $verified = $shortLink !== ''
+                ? $this->redirectVerifier->verifyOfficialShortLink($shortLink, $productUrl, $affiliateId, $slots)
+                : ['ok' => false, 'reason' => 'missing_short_link', 'message' => 'Shopee v1/gen_by_item không trả về short_link.'];
+
+            if (! $verified['ok']) {
+                $allVerified = false;
+                $items[] = [
+                    'originalLink' => $productUrl,
+                    'shortLink' => null,
+                    'longLink' => $longLink,
+                    'failCode' => 1,
+                    'error' => $verified['message'] ?? 'Không xác minh được chuyển hướng link rút gọn.',
+                ];
+
+                continue;
+            }
+
+            $items[] = [
+                'originalLink' => $productUrl,
+                'shortLink' => $shortLink,
+                'longLink' => $longLink,
+                'failCode' => 0,
+                'error' => null,
+            ];
+        }
+
+        if (! $allVerified) {
+            return [
+                'ok' => false,
+                'status' => 'error',
+                'affiliate_id' => $affiliateId,
+                'endpoint_used' => self::LEGACY_ITEM_PATH,
+                'needs_refresh' => true,
+                'error_code' => 'unverified_short_link',
+                'error' => $items[0]['error'] ?? 'Link trả về từ Shopee v1/gen_by_item không khớp xác minh redirect.',
+                'items' => $items,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'status' => 'ready',
+            'affiliate_id' => $affiliateId,
+            'endpoint_used' => self::LEGACY_ITEM_PATH,
+            'needs_refresh' => false,
+            'error_code' => null,
+            'error' => null,
+            'items' => $items,
+        ];
+    }
+
+    /**
      * @param  list<string>  $cleanUrls
      * @param  list<string>  $slots
      * @return array<string, mixed>
@@ -1104,6 +1311,13 @@ class ShopeePortalShortlinkClient
                 $response = $this->portalHttp($cookieHeader, $csrfToken, timeout: 8)
                     ->post(self::PORTAL_ORIGIN.self::LEGACY_CUSTOM_PATH, [
                         'original_link' => $productUrl,
+                        'advanced' => [
+                            'sub_id1' => $slots[0],
+                            'sub_id2' => $slots[1],
+                            'sub_id3' => $slots[2],
+                            'sub_id4' => $slots[3],
+                            'sub_id5' => $slots[4],
+                        ],
                         'sub_id1' => $slots[0],
                         'sub_id2' => $slots[1],
                         'sub_id3' => $slots[2],
@@ -1174,6 +1388,154 @@ class ShopeePortalShortlinkClient
             'status' => 'ready',
             'affiliate_id' => $affiliateId,
             'endpoint_used' => self::LEGACY_CUSTOM_PATH,
+            'needs_refresh' => false,
+            'error_code' => null,
+            'error' => null,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Delegates `batchCustomLink` execution to the loopback LG Chromium worker (`127.0.0.1:8767`)
+     * so Shopee's official browser `sz-sdk` (`window.__fu_hook`) signs the request natively.
+     *
+     * @param  list<string>  $cleanUrls
+     * @param  list<string>  $slots
+     * @return array<string, mixed>|null
+     */
+    private function tryLgChromiumBatchCustomLink(
+        array $cleanUrls,
+        string $affiliateId,
+        array $slots,
+        string $cookieHeader,
+    ): ?array {
+        $token = $this->lgBridgeToken();
+        if ($token === '') {
+            return null;
+        }
+
+        $response = null;
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            try {
+                $response = Http::acceptJson()
+                    ->withToken($token)
+                    ->withoutRedirecting()
+                    ->connectTimeout(2)
+                    ->timeout(25)
+                    ->post(self::LG_PORTAL_BASE_URL.'/v1/portal-short-links', [
+                        'affiliate_id' => $affiliateId,
+                        'product_urls' => $cleanUrls,
+                        'sub_ids' => $slots,
+                        'cookie_header' => $cookieHeader,
+                    ]);
+            } catch (Throwable) {
+                return null;
+            }
+
+            if ($response->status() === 503 && in_array((string) $response->json('status'), ['busy', 'connecting'], true) && $attempt < 3) {
+                usleep(400_000);
+
+                continue;
+            }
+
+            break;
+        }
+
+        if ($response === null) {
+            return null;
+        }
+
+        $data = $response->json();
+        if (! is_array($data)) {
+            return null;
+        }
+
+        $csrf = is_string($data['csrf_token'] ?? null) ? trim($data['csrf_token']) : '';
+        if ($csrf !== '') {
+            Cache::put(self::CSRF_CACHE_KEY, $csrf, now()->addMinutes(10));
+        }
+
+        $rotatedCookies = is_string($data['cookie_header'] ?? null) ? trim($data['cookie_header']) : '';
+        if ($rotatedCookies !== '') {
+            $this->persistRotatedCookies($rotatedCookies);
+        }
+
+        if (! $response->successful() || ($data['ok'] ?? false) !== true) {
+            $status = is_string($data['status'] ?? null) ? trim($data['status']) : 'error';
+            if (in_array($status, ['busy', 'connecting'], true)) {
+                return null;
+            }
+
+            return $this->batchFailure(
+                in_array($status, ['cookie_expired', 'verification_required', 'rate_limited', 'error'], true) ? $status : 'error',
+                $affiliateId,
+                is_string($data['error_code'] ?? null) && $data['error_code'] !== '' ? $data['error_code'] : 'lg_portal_failed',
+                is_string($data['error'] ?? null) && $data['error'] !== '' ? $data['error'] : 'Phiên Chromium LG không tạo được short link.',
+                needsRefresh: true,
+            );
+        }
+
+        $rows = is_array($data['items'] ?? null) ? $data['items'] : [];
+        if (count($rows) !== count($cleanUrls)) {
+            return $this->batchFailure('error', $affiliateId, 'invalid_lg_response', 'Phản hồi short link từ Chromium LG không đầy đủ.', needsRefresh: true);
+        }
+
+        $items = [];
+        $allVerified = true;
+        foreach ($cleanUrls as $index => $productUrl) {
+            $row = is_array($rows[$index] ?? null) ? $rows[$index] : [];
+            $shortLink = is_string($row['shortLink'] ?? null) ? trim($row['shortLink']) : '';
+            $longLink = is_string($row['longLink'] ?? null) ? trim($row['longLink']) : null;
+            $failCode = is_numeric($row['failCode'] ?? null) ? (int) $row['failCode'] : 0;
+
+            $verified = ($failCode === 0 && $shortLink !== '')
+                ? $this->redirectVerifier->verifyOfficialShortLink($shortLink, $productUrl, $affiliateId, $slots)
+                : ['ok' => false, 'reason' => 'missing_short_link', 'message' => (string) ($row['error'] ?? 'Chromium LG không trả về shortLink hợp lệ.')];
+
+            if (! $verified['ok']) {
+                $allVerified = false;
+                $items[] = [
+                    'originalLink' => $productUrl,
+                    'shortLink' => null,
+                    'longLink' => $longLink,
+                    'failCode' => $failCode !== 0 ? $failCode : 1,
+                    'error' => $verified['message'] ?? 'Không xác minh được chuyển hướng link rút gọn.',
+                ];
+
+                continue;
+            }
+
+            $items[] = [
+                'originalLink' => $productUrl,
+                'shortLink' => $shortLink,
+                'longLink' => $longLink,
+                'failCode' => 0,
+                'error' => null,
+            ];
+        }
+
+        $endpointUsed = is_string($data['endpoint_used'] ?? null) && trim($data['endpoint_used']) !== ''
+            ? trim($data['endpoint_used'])
+            : 'lg_chromium:'.self::GQL_BATCH_CUSTOM_PATH;
+
+        if (! $allVerified) {
+            return [
+                'ok' => false,
+                'status' => 'error',
+                'affiliate_id' => $affiliateId,
+                'endpoint_used' => $endpointUsed,
+                'needs_refresh' => true,
+                'error_code' => 'unverified_short_link',
+                'error' => $items[0]['error'] ?? 'Một hoặc nhiều link từ Chromium LG không vượt qua xác minh 3xx.',
+                'items' => $items,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'status' => 'ready',
+            'affiliate_id' => $affiliateId,
+            'endpoint_used' => $endpointUsed,
             'needs_refresh' => false,
             'error_code' => null,
             'error' => null,
@@ -1339,10 +1701,17 @@ class ShopeePortalShortlinkClient
     {
         $headers = [
             'Accept' => 'application/json, text/plain, */*',
+            'Accept-Language' => 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
             'Affiliate-Program-Type' => '1',
             'Cookie' => $cookieHeader,
             'Origin' => self::PORTAL_ORIGIN,
             'Referer' => self::PORTAL_ORIGIN.'/offer/custom_link',
+            'Sec-Ch-Ua' => '"Chromium";v="140", "Not=A?Brand";v="24", "Google Chrome";v="140"',
+            'Sec-Ch-Ua-Mobile' => '?0',
+            'Sec-Ch-Ua-Platform' => '"Windows"',
+            'Sec-Fetch-Dest' => 'empty',
+            'Sec-Fetch-Mode' => 'cors',
+            'Sec-Fetch-Site' => 'same-origin',
             'User-Agent' => self::USER_AGENT,
         ];
 
@@ -1360,8 +1729,15 @@ class ShopeePortalShortlinkClient
     {
         $headers = [
             'Accept' => 'application/json',
+            'Accept-Language' => 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
             'Origin' => self::SHOPEE_ORIGIN,
             'Referer' => self::SHOPEE_ORIGIN.'/buyer/login?next='.rawurlencode(self::PORTAL_ORIGIN.'/offer/custom_link'),
+            'Sec-Ch-Ua' => '"Chromium";v="140", "Not=A?Brand";v="24", "Google Chrome";v="140"',
+            'Sec-Ch-Ua-Mobile' => '?0',
+            'Sec-Ch-Ua-Platform' => '"Windows"',
+            'Sec-Fetch-Dest' => 'empty',
+            'Sec-Fetch-Mode' => 'cors',
+            'Sec-Fetch-Site' => 'same-origin',
             'User-Agent' => self::USER_AGENT,
             'X-Api-Source' => 'pc',
             'X-Requested-With' => 'XMLHttpRequest',
@@ -1380,6 +1756,138 @@ class ShopeePortalShortlinkClient
             ->timeout($timeout)
             ->withoutRedirecting()
             ->withHeaders($headers);
+    }
+
+    private function lgBridgeAvailable(): bool
+    {
+        return $this->lgBridgeToken() !== '';
+    }
+
+    private function lgBridgeToken(): string
+    {
+        return $this->redirectVerifier->localLgConsoleToken();
+    }
+
+    /**
+     * Verifies or syncs the portal cookie session inside the local LG Chromium worker (`127.0.0.1:8767`).
+     *
+     * @return array{ok: bool, affiliate_id: ?string, user_name: ?string, csrf_token: ?string, cookie_header: string}|null
+     */
+    private function requestLgPortalSession(string $cookieHeader, ?string $expectedAffiliateId, bool $forceReload): ?array
+    {
+        $token = $this->lgBridgeToken();
+        if ($token === '') {
+            return null;
+        }
+
+        $response = null;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            try {
+                $response = Http::acceptJson()
+                    ->withToken($token)
+                    ->withoutRedirecting()
+                    ->connectTimeout(2)
+                    ->timeout(25)
+                    ->post(self::LG_PORTAL_BASE_URL.'/v1/portal-session', [
+                        'cookie_header' => $cookieHeader,
+                        'expected_affiliate_id' => $expectedAffiliateId ?? '',
+                        'force_reload' => $forceReload,
+                    ]);
+            } catch (Throwable) {
+                return null;
+            }
+
+            if ($response->status() === 503 && in_array((string) $response->json('status'), ['busy', 'connecting'], true) && $attempt < 2) {
+                usleep(400_000);
+
+                continue;
+            }
+
+            break;
+        }
+
+        if ($response === null || ! $response->successful()) {
+            return null;
+        }
+
+        $data = $response->json();
+        if (! is_array($data) || ($data['ok'] ?? false) !== true) {
+            return null;
+        }
+
+        $affiliateId = is_string($data['affiliate_id'] ?? null) && preg_match(self::AFFILIATE_ID_PATTERN, trim($data['affiliate_id'])) === 1
+            ? trim($data['affiliate_id'])
+            : null;
+        $userName = is_string($data['user_name'] ?? null) && trim($data['user_name']) !== ''
+            ? mb_substr(trim($data['user_name']), 0, 120)
+            : null;
+        $csrf = is_string($data['csrf_token'] ?? null) && trim($data['csrf_token']) !== ''
+            ? trim($data['csrf_token'])
+            : null;
+        $returnedCookie = is_string($data['cookie_header'] ?? null) ? trim($data['cookie_header']) : '';
+
+        return [
+            'ok' => $affiliateId !== null,
+            'affiliate_id' => $affiliateId,
+            'user_name' => $userName,
+            'csrf_token' => $csrf,
+            'cookie_header' => $returnedCookie,
+        ];
+    }
+
+    private function buildAnRedirLongLink(string $productUrl, string $affiliateId): string
+    {
+        return 'https://s.shopee.vn/an_redir?'.http_build_query([
+            'origin_link' => $productUrl,
+            'affiliate_id' => $affiliateId,
+        ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $results
+     */
+    private function summarizeNonSapErrors(array $results): string
+    {
+        $parts = [];
+        foreach ($results as $label => $result) {
+            $code = is_string($result['error_code'] ?? null) ? trim($result['error_code']) : '';
+            if ($code !== '' && ! in_array($code, ['90309999', 'http_403_verification', 'verification_required'], true)) {
+                $parts[] = "{$label}:{$code}";
+            }
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * @param  array<string, string>  $pairs
+     * @return array<string, string>
+     */
+    private function mergeCookieHeaderString(array $pairs, string $rawHeader): array
+    {
+        $incoming = $this->parseHeaderToMap($rawHeader);
+        foreach ($incoming as $name => $value) {
+            $pairs[$name] = $value;
+        }
+
+        return $pairs;
+    }
+
+    private function persistRotatedCookies(string $rotatedHeader): void
+    {
+        $settings = AppSetting::current(fresh: true);
+        $currentHeader = $settings->decryptedShopeePortalCookie();
+        if ($currentHeader === '') {
+            return;
+        }
+
+        $merged = $this->mergeCookieHeaderString($this->parseHeaderToMap($currentHeader), $rotatedHeader);
+        $formatted = $this->formatCookiePairs($merged);
+        if ($formatted !== '' && $formatted !== $currentHeader && strlen($formatted) <= self::MAX_COOKIE_HEADER_BYTES) {
+            $settings->saveShopeePortalCookie($formatted, [
+                'cookie_names' => array_keys($merged),
+            ]);
+        }
     }
 
     /**

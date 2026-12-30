@@ -1516,3 +1516,194 @@ test('mixed-status multi-item orders, conversion-only Xtra unallocatable guard, 
     assert.equal(rows[5].net_commission_vnd,18900);
     assert.equal(rows[5].commission_certainty,'confirmed');
 });
+
+import {
+    parseCookieHeaderPairs,
+    validatePortalShortLinkJob,
+    fetchPortalSessionInPage,
+    createPortalShortLinksInPage,
+} from './lg-portal-api.mjs';
+
+test('LG portal API cookie parser and job validator enforce strict Shopee contracts', () => {
+    const pairs = parseCookieHeaderPairs('SPC_EC=abc123; Path=/; HttpOnly; SPC_ST=def456; bad name=x; SPC_U=999');
+    assert.deepEqual(pairs, [
+        { name: 'SPC_EC', value: 'abc123' },
+        { name: 'SPC_ST', value: 'def456' },
+        { name: 'SPC_U', value: '999' },
+    ]);
+    assert.deepEqual(parseCookieHeaderPairs(''), []);
+
+    const valid = validatePortalShortLinkJob({
+        affiliate_id: '12345678901',
+        product_urls: ['https://shopee.vn/product/123/456'],
+        sub_ids: ['u1', '', 'web'],
+        cookie_header: 'SPC_EC=abc',
+    });
+    assert.deepEqual(valid.sub_ids, ['u1', '', 'web', '', '']);
+
+    assert.throws(() => validatePortalShortLinkJob({ affiliate_id: 'bad', product_urls: ['https://shopee.vn/product/1/2'], sub_ids: [] }), /Affiliate ID/);
+    assert.throws(() => validatePortalShortLinkJob({ affiliate_id: '12345678901', product_urls: ['https://evil.example/p/1/2'], sub_ids: [] }), /canonical/);
+    assert.throws(() => validatePortalShortLinkJob({ affiliate_id: '12345678901', product_urls: ['https://shopee.vn/product/1/2'], sub_ids: ['bad-slot'] }), /Sub ID/);
+});
+
+test('real Chromium: LG portal API syncs cookies, recovers from 90309999 after reload, and executes batchCustomLink in-page', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+        const page = await browser.newPage();
+        let gqlCalls = 0;
+        let profileCalls = 0;
+        let lastCsrfHeader = '';
+        let lastBody = null;
+
+        await page.route('https://affiliate.shopee.vn/**', async route => {
+            const req = route.request();
+            const u = new URL(req.url());
+            if (u.pathname === '/offer/custom_link') {
+                return route.fulfill({
+                    contentType: 'text/html',
+                    body: '<html><body><script>window.__fu_hook = true;</script>Custom Link</body></html>',
+                });
+            }
+            if (u.pathname === '/api/v3/config/website') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    headers: { 'csrf-token': 'csrf-browser-1' },
+                    body: JSON.stringify({ code: 0, msg: 'success', data: {} }),
+                });
+            }
+            if (u.pathname === '/api/v3/user/profile') {
+                profileCalls++;
+                if (profileCalls === 1) {
+                    return route.fulfill({
+                        status: 403,
+                        contentType: 'application/json',
+                        body: JSON.stringify({ error: 90309999, action_type: 2, tracking_id: 'trk-1', redirect_to_error_page: true }),
+                    });
+                }
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    headers: { 'csrf-token': 'csrf-browser-2' },
+                    body: JSON.stringify({ code: 0, data: { shopee_user_name: 'lg_aff_user' } }),
+                });
+            }
+            if (u.pathname === '/api/v3/user/status') {
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ code: 0, data: { affiliate_id: '12345678901' } }),
+                });
+            }
+            if (u.pathname === '/api/v3/gql' && u.searchParams.get('q') === 'batchCustomLink') {
+                gqlCalls++;
+                lastCsrfHeader = req.headers()['csrf-token'] || '';
+                lastBody = JSON.parse(req.postData() || '{}');
+                if (gqlCalls === 1) {
+                    return route.fulfill({
+                        status: 403,
+                        contentType: 'application/json',
+                        body: JSON.stringify({ error: 90309999, action_type: 2, tracking_id: 'trk-gql-1', redirect_to_error_page: true }),
+                    });
+                }
+                return route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        data: {
+                            batchCustomLink: [{
+                                shortLink: 'https://s.shopee.vn/LgGqlOk9',
+                                longLink: 'https://shopee.vn/product/123/456?utm_source=an_12345678901',
+                                failCode: 0,
+                            }],
+                        },
+                    }),
+                });
+            }
+            return route.fulfill({ status: 404, body: '{}' });
+        });
+
+        const session = await fetchPortalSessionInPage(null, page, {
+            cookieHeader: 'SPC_EC=qr_cookie_val; SPC_ST=qr_st_val',
+            waitHookMs: 200,
+        });
+        assert.equal(session.ok, true);
+        assert.equal(session.affiliate_id, '12345678901');
+        assert.equal(session.user_name, 'lg_aff_user');
+        assert.equal(session.csrf_token, 'csrf-browser-2');
+        assert.ok(session.cookie_header.includes('SPC_EC=qr_cookie_val'));
+        assert.equal(profileCalls, 2);
+
+        const created = await createPortalShortLinksInPage(null, page, {
+            affiliate_id: '12345678901',
+            product_urls: ['https://shopee.vn/product/123/456'],
+            sub_ids: ['u1', 'camp', 'zalo', 'l9', ''],
+            cookie_header: 'SPC_EC=qr_cookie_val; SPC_ST=qr_st_val',
+        }, { waitHookMs: 200 });
+        assert.equal(created.ok, true);
+        assert.equal(created.endpoint_used, 'lg_chromium:/api/v3/gql?q=batchCustomLink');
+        assert.equal(created.items[0].shortLink, 'https://s.shopee.vn/LgGqlOk9');
+        assert.equal(lastCsrfHeader, 'csrf-browser-1');
+        assert.equal(lastBody.variables.sourceCaller, 'CUSTOM_LINK_CALLER');
+        assert.equal(lastBody.variables.linkParams[0].advancedLinkParams.subId3, 'zalo');
+        assert.equal(gqlCalls, 2);
+    } finally {
+        await browser.close();
+    }
+});
+
+test('real Chromium: LG portal API falls back to in-page gen_by_item and auto-UI when batchCustomLink fails', async () => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+        const page = await browser.newPage();
+        let genByItemShouldWork = true;
+
+        await page.route('https://affiliate.shopee.vn/**', async route => {
+            const u = new URL(route.request().url());
+            if (u.pathname === '/offer/custom_link') {
+                return route.fulfill({ contentType: 'text/html', body: '<html><body>Custom Link</body></html>' });
+            }
+            if (u.pathname === '/api/v3/config/website') {
+                return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'csrf-token': 'c1' }, body: '{"code":0,"data":{}}' });
+            }
+            if (u.pathname === '/api/v3/gql') {
+                return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":90309999,"action_type":2,"redirect_to_error_page":true}' });
+            }
+            if (u.pathname === '/api/v1/link/gen_by_item') {
+                if (!genByItemShouldWork) {
+                    return route.fulfill({ status: 200, contentType: 'application/json', body: '{"code":10001,"msg":"disabled"}' });
+                }
+                return route.fulfill({ status: 200, contentType: 'application/json', body: '{"code":0,"data":{"short_link":"https://s.shopee.vn/ItemOk88","long_link":"https://shopee.vn/product/123/456"}}' });
+            }
+            if (u.pathname === '/api/v3/link/conversion') {
+                return route.fulfill({ status: 200, contentType: 'application/json', body: '{"code":10001,"msg":"disabled"}' });
+            }
+            return route.fulfill({ status: 404, body: '{}' });
+        });
+
+        await page.goto('https://affiliate.shopee.vn/offer/custom_link');
+        const viaItem = await createPortalShortLinksInPage(null, page, {
+            affiliate_id: '12345678901',
+            product_urls: ['https://shopee.vn/product/123/456'],
+            sub_ids: ['u1', '', '', '', ''],
+        }, { waitHookMs: 100 });
+        assert.equal(viaItem.ok, true);
+        assert.equal(viaItem.endpoint_used, 'lg_chromium:/api/v1/link/gen_by_item');
+        assert.equal(viaItem.items[0].shortLink, 'https://s.shopee.vn/ItemOk88');
+
+        genByItemShouldWork = false;
+        const viaUi = await createPortalShortLinksInPage(null, page, {
+            affiliate_id: '12345678901',
+            product_urls: ['https://shopee.vn/product/123/456'],
+            sub_ids: ['u1', '', '', '', ''],
+        }, {
+            waitHookMs: 100,
+            fallbackAutoUi: async () => 'https://s.shopee.vn/UiFallback7',
+        });
+        assert.equal(viaUi.ok, true);
+        assert.equal(viaUi.endpoint_used, 'lg_chromium:custom_link_ui');
+        assert.equal(viaUi.items[0].shortLink, 'https://s.shopee.vn/UiFallback7');
+    } finally {
+        await browser.close();
+    }
+});
