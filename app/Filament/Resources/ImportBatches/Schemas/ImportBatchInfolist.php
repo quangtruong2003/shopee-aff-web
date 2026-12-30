@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ImportBatches\Schemas;
 
+use App\Filament\Support\AdminTable;
 use App\Models\ImportBatch;
 use Filament\Infolists\Components\KeyValueEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -26,6 +27,10 @@ class ImportBatchInfolist
                             ->label('Tên tệp')
                             ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 2]),
 
+                        TextEntry::make('source')
+                            ->label('Nguồn dữ liệu')
+                            ->state(fn (ImportBatch $record): string => $record->sourceLabel()),
+
                         TextEntry::make('uploader.name')
                             ->label('Người thực hiện')
                             ->placeholder('Hệ thống'),
@@ -34,9 +39,17 @@ class ImportBatchInfolist
                             ->label('Thời điểm import')
                             ->dateTime('d/m/Y H:i:s'),
 
+                        TextEntry::make('error_row_count')
+                            ->label('Lỗi dòng')
+                            ->state(fn (ImportBatch $record): string => $record->errorRowCount() > 0
+                                ? number_format($record->errorRowCount(), 0, ',', '.').' dòng lỗi'
+                                : 'Không có lỗi')
+                            ->badge()
+                            ->color(fn (ImportBatch $record): string => $record->errorRowCount() > 0 ? 'danger' : 'success'),
+
                         TextEntry::make('total_delta_vnd')
                             ->label('Tổng biến động tiền hoàn')
-                            ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
+                            ->formatStateUsing(fn (int $state): string => AdminTable::money($state, signed: true))
                             ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
                             ->weight('bold'),
                     ]),

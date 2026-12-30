@@ -13,6 +13,8 @@ use App\Models\AppSetting;
 use App\Models\CashbackOrder;
 use App\Models\PrivacyRequest;
 use App\Models\User;
+use App\Models\Withdrawal;
+use App\Services\AdminNavigationBadgeService;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,19 +173,37 @@ class AdminNavBadgeTest extends TestCase
         }
     }
 
-    public function test_sidebar_shows_totals_including_empty_lists_but_skips_tools(): void
+    public function test_sidebar_shows_only_meaningful_queue_badges_and_skips_record_totals(): void
     {
-        $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
+        $member = User::factory()->create();
         User::factory()->count(2)->create();
+        Withdrawal::query()->create([
+            'user_id' => $member->id,
+            'idempotency_key' => 'badge-withdrawal-pending',
+            'amount_vnd' => 50000,
+            'fee_vnd' => 0,
+            'net_amount_vnd' => 50000,
+            'bank_code' => 'VCB',
+            'bank_account_number' => '123400001234',
+            'bank_account_name' => 'NGUYEN VAN A',
+            'transfer_code' => 'BADGEWD01',
+            'status' => Withdrawal::STATUS_PENDING,
+        ]);
+        AdminNavigationBadgeService::flush();
+        $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
 
         $items = collect(Filament::getNavigation())
             ->flatMap(fn ($group) => $group->getItems())
             ->keyBy(fn ($item) => $item->getLabel());
 
-        $this->assertSame('3', $items['Thành viên']->getBadge());
-        $this->assertSame('0', $items['Bài viết']->getBadge());
-        $this->assertSame('gray', $items['Bài viết']->getBadgeColor());
+        // Record totals are intentionally not injected as badges.
+        $this->assertNull($items['Thành viên']->getBadge());
+        $this->assertNull($items['Bài viết']->getBadge());
         $this->assertNull($items['Công cụ AddLiveTag']->getBadge());
+
+        // Queue badges carry their unit in plain text for touch/screen-reader users.
+        $this->assertSame('1 lệnh', $items['Lệnh rút tiền']->getBadge());
+        $this->assertStringContainsString('1 lệnh rút đang chờ duyệt', (string) $items['Lệnh rút tiền']->getBadgeTooltip());
     }
 
     public function test_privacy_badge_counts_open_requests_and_flags_overdue(): void
@@ -221,7 +241,7 @@ class AdminNavBadgeTest extends TestCase
 
         $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
 
-        $this->assertSame('3', PrivacyRequestResource::getNavigationBadge());
+        $this->assertSame('3 yêu cầu', PrivacyRequestResource::getNavigationBadge());
         $this->assertSame('danger', PrivacyRequestResource::getNavigationBadgeColor());
     }
 
@@ -267,7 +287,7 @@ class AdminNavBadgeTest extends TestCase
 
         $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
 
-        $this->assertSame('1', PrivacyRequestResource::getNavigationBadge());
+        $this->assertSame('1 yêu cầu', PrivacyRequestResource::getNavigationBadge());
         $this->assertSame('warning', PrivacyRequestResource::getNavigationBadgeColor());
     }
 
@@ -298,13 +318,13 @@ class AdminNavBadgeTest extends TestCase
 
         $this->actingAs(User::factory()->create(['is_admin' => true]), 'admin');
 
-        $this->assertSame('2', CashbackOrderResource::getNavigationBadge());
+        $this->assertSame('2 nhóm', CashbackOrderResource::getNavigationBadge());
         $this->assertSame('info', CashbackOrderResource::getNavigationBadgeColor());
 
         $orders = collect(Filament::getNavigation())->first(fn ($group) => $group->getLabel() === 'Đơn hàng & Hoàn tiền');
         $item = collect($orders->getItems())->first();
-        $this->assertSame('3', $item->getBadge());
+        $this->assertSame('2 nhóm', $item->getBadge());
         $this->assertSame('info', $item->getBadgeColor());
-        $this->assertStringContainsString('2', $item->getBadgeTooltip());
+        $this->assertStringContainsString('2 nhóm', $item->getBadgeTooltip());
     }
 }

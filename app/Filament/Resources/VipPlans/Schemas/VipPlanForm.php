@@ -24,7 +24,7 @@ class VipPlanForm
             ->components([
                 Section::make('Thông tin gói VIP')
                     ->description('Cấu hình tên gói, thời hạn và giá hiển thị trên trang nâng cấp VIP.')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('name')
                             ->label('Tên gói VIP')
@@ -100,7 +100,7 @@ class VipPlanForm
 
                 Section::make('Quyền lợi hoàn tiền & Rút tiền')
                     ->description('Mức tăng thưởng hoàn tiền luôn bị giới hạn bởi trần thưởng cộng thêm tối đa cho người mua và biên lợi nhuận tối thiểu trong Cài đặt.')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextInput::make('cashback_boost_percent')
                             ->label('Tăng tỷ lệ hoàn tiền')

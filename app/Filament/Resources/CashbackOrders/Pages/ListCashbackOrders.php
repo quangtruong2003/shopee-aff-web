@@ -37,18 +37,18 @@ class ListCashbackOrders extends AdminListRecords
 
         return [
             'all' => Tab::make('Tất cả')
-                ->badge($counts['all'] > 0 ? (string) $counts['all'] : null),
+                ->badge($counts['all'].' nhóm'),
             'ready' => Tab::make('Chờ xác nhận hoa hồng')
                 ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupPayoutFilter($query, CashbackOrder::PAYOUT_READY))
-                ->badge($counts['ready'] > 0 ? (string) $counts['ready'] : null)
+                ->badge($counts['ready'].' nhóm')
                 ->badgeColor('info'),
             'review' => Tab::make('Cần đối soát')
                 ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupReviewFilter($query))
-                ->badge($counts['review'] > 0 ? (string) $counts['review'] : null)
+                ->badge($counts['review'].' nhóm')
                 ->badgeColor('warning'),
             'clawback' => Tab::make('Có truy thu')
                 ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupClawbackFilter($query))
-                ->badge($counts['clawback'] > 0 ? (string) $counts['clawback'] : null)
+                ->badge($counts['clawback'].' nhóm')
                 ->badgeColor('danger'),
         ];
     }

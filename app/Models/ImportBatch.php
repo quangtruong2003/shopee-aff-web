@@ -40,6 +40,29 @@ class ImportBatch extends Model
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
+    public function sourceLabel(): string
+    {
+        $filename = strtolower((string) $this->filename);
+
+        return match (true) {
+            str_starts_with($filename, 'lg-worker') => 'LG Shopee Worker (API)',
+            str_starts_with($filename, 'addlivetag-api') => 'AddLiveTag API',
+            str_starts_with($filename, 'shopee-open-api') => 'Shopee Open API',
+            default => 'Tệp tải lên',
+        };
+    }
+
+    public function errorRowCount(): int
+    {
+        $summary = is_array($this->summary_json) ? $this->summary_json : [];
+
+        if (isset($summary['error_rows']) && is_numeric($summary['error_rows'])) {
+            return (int) $summary['error_rows'];
+        }
+
+        return is_array($summary['errors'] ?? null) ? count($summary['errors']) : 0;
+    }
+
     public function cashbackOrders(): HasMany
     {
         return $this->hasMany(CashbackOrder::class);

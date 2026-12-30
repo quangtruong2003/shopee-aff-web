@@ -49,16 +49,33 @@ class AdminRecordSearchController extends Controller
         if ($user->can('viewAny', CashbackOrder::class)) {
             $orders = CashbackOrder::query()
                 ->with('user:id,name,email')
-                ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q->whereRaw("order_id LIKE ? ESCAPE '!'", [$escaped.'%']))
-                ->limit(5)
-                ->get();
+                ->when(
+                    $isNumeric,
+                    fn ($q) => $q->whereKey((int) $query),
+                    fn ($q) => $q->where(function ($match) use ($escaped): void {
+                        $match->whereRaw("order_id LIKE ? ESCAPE '!'", [$escaped.'%'])
+                            ->orWhereRaw("item_id LIKE ? ESCAPE '!'", [$escaped.'%'])
+                            ->orWhereRaw("LOWER(item_name) LIKE ? ESCAPE '!'", ['%'.mb_strtolower($escaped).'%']);
+                    }),
+                )
+                ->orderBy('id', 'desc')
+                ->limit(12)
+                ->get()
+                ->filter(fn (CashbackOrder $order): bool => $user->can('view', $order));
 
             foreach ($orders as $order) {
+                $owner = $order->user
+                    ? trim($order->user->name.' (u'.$order->user_id.')')
+                    : 'Khách vãng lai';
+                $itemName = trim((string) $order->item_name);
                 $results[] = [
                     'type' => 'cashback_order',
                     'id' => $order->id,
-                    'title' => $order->order_id ?? '#'.$order->id,
-                    'subtitle' => $order->user ? trim($order->user->name.' · '.$order->user->email, ' ·') : null,
+                    'title' => ($order->order_id ?? '#'.$order->id).($itemName !== '' ? ' · '.$itemName : ''),
+                    'subtitle' => $owner.' · '.implode(' · ', array_filter([
+                        $order->item_id ? 'SP #'.$order->item_id : null,
+                        'dòng #'.$order->id,
+                    ])),
                     'status' => $order->payoutStatusLabel(),
                     'url' => CashbackOrderResource::getUrl('view', ['record' => $order->id]),
                 ];
@@ -74,13 +91,17 @@ class AdminRecordSearchController extends Controller
                         ->orWhere('referral_code', mb_strtoupper($query, 'UTF-8'))),
                     fn ($q) => $q->where(fn ($w) => $w
                         ->whereRaw("email LIKE ? ESCAPE '!'", [$escaped.'%'])
-                        ->orWhereRaw("name LIKE ? ESCAPE '!'", [$escaped.'%'])
+                        ->orWhereRaw($this->normalizedNameExpression('name')." LIKE ? ESCAPE '!'", [$this->normalizeSearchNeedle($query).'%'])
                         ->orWhereRaw("referral_code LIKE ? ESCAPE '!'", [$escapedUpper.'%'])),
                 )
                 ->limit(5)
                 ->get();
 
             foreach ($users as $found) {
+                if (! $user->can('view', $found)) {
+                    continue;
+                }
+
                 $results[] = [
                     'type' => 'user',
                     'id' => $found->id,
@@ -97,7 +118,8 @@ class AdminRecordSearchController extends Controller
                 ->with('user:id,name')
                 ->when($isNumeric, fn ($q) => $q->whereKey((int) $query), fn ($q) => $q->whereRaw("transfer_code LIKE ? ESCAPE '!'", [$escaped.'%']))
                 ->limit(5)
-                ->get();
+                ->get()
+                ->filter(fn (Withdrawal $withdrawal): bool => $user->can('view', $withdrawal));
 
             foreach ($withdrawals as $withdrawal) {
                 $amount = number_format((int) $withdrawal->net_amount_vnd, 0, ',', '.').'đ';
@@ -126,7 +148,8 @@ class AdminRecordSearchController extends Controller
                         ->whereRaw("transfer_code LIKE ? ESCAPE '!'", [$escapedUpper.'%']),
                 )
                 ->limit(5)
-                ->get();
+                ->get()
+                ->filter(fn (VipSubscription $subscription): bool => $user->can('view', $subscription));
 
             foreach ($vipSubscriptions as $subscription) {
                 $amount = number_format((int) $subscription->paid_amount_vnd, 0, ',', '.').'đ';
@@ -151,7 +174,8 @@ class AdminRecordSearchController extends Controller
             $transactions = WalletTransaction::query()
                 ->whereKey((int) $query)
                 ->limit(5)
-                ->get();
+                ->get()
+                ->filter(fn (WalletTransaction $transaction): bool => $user->can('view', $transaction));
 
             foreach ($transactions as $transaction) {
                 $results[] = [
@@ -166,6 +190,53 @@ class AdminRecordSearchController extends Controller
         }
 
         return $this->respond($results);
+    }
+
+    private function normalizeSearchNeedle(string $value): string
+    {
+        $value = mb_strtolower(str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value), 'UTF-8');
+
+        return strtr($value, [
+            'à' => 'a', 'á' => 'a', 'ạ' => 'a', 'ả' => 'a', 'ã' => 'a',
+            'ă' => 'a', 'ằ' => 'a', 'ắ' => 'a', 'ặ' => 'a', 'ẳ' => 'a', 'ẵ' => 'a',
+            'â' => 'a', 'ầ' => 'a', 'ấ' => 'a', 'ậ' => 'a', 'ẩ' => 'a', 'ẫ' => 'a',
+            'è' => 'e', 'é' => 'e', 'ẹ' => 'e', 'ẻ' => 'e', 'ẽ' => 'e',
+            'ê' => 'e', 'ề' => 'e', 'ế' => 'e', 'ệ' => 'e', 'ể' => 'e', 'ễ' => 'e',
+            'ì' => 'i', 'í' => 'i', 'ị' => 'i', 'ỉ' => 'i', 'ĩ' => 'i',
+            'ò' => 'o', 'ó' => 'o', 'ọ' => 'o', 'ỏ' => 'o', 'õ' => 'o',
+            'ô' => 'o', 'ồ' => 'o', 'ố' => 'o', 'ộ' => 'o', 'ổ' => 'o', 'ỗ' => 'o',
+            'ơ' => 'o', 'ờ' => 'o', 'ớ' => 'o', 'ợ' => 'o', 'ở' => 'o', 'ỡ' => 'o',
+            'ù' => 'u', 'ú' => 'u', 'ụ' => 'u', 'ủ' => 'u', 'ũ' => 'u',
+            'ư' => 'u', 'ừ' => 'u', 'ứ' => 'u', 'ự' => 'u', 'ử' => 'u', 'ữ' => 'u',
+            'ỳ' => 'y', 'ý' => 'y', 'ỵ' => 'y', 'ỷ' => 'y', 'ỹ' => 'y',
+            'đ' => 'd',
+        ]);
+    }
+
+    private function normalizedNameExpression(string $column): string
+    {
+        $expression = "LOWER({$column})";
+        $pairs = [
+            'à' => 'a', 'á' => 'a', 'ạ' => 'a', 'ả' => 'a', 'ã' => 'a',
+            'ă' => 'a', 'ằ' => 'a', 'ắ' => 'a', 'ặ' => 'a', 'ẳ' => 'a', 'ẵ' => 'a',
+            'â' => 'a', 'ầ' => 'a', 'ấ' => 'a', 'ậ' => 'a', 'ẩ' => 'a', 'ẫ' => 'a',
+            'è' => 'e', 'é' => 'e', 'ẹ' => 'e', 'ẻ' => 'e', 'ẽ' => 'e',
+            'ê' => 'e', 'ề' => 'e', 'ế' => 'e', 'ệ' => 'e', 'ể' => 'e', 'ễ' => 'e',
+            'ì' => 'i', 'í' => 'i', 'ị' => 'i', 'ỉ' => 'i', 'ĩ' => 'i',
+            'ò' => 'o', 'ó' => 'o', 'ọ' => 'o', 'ỏ' => 'o', 'õ' => 'o',
+            'ô' => 'o', 'ồ' => 'o', 'ố' => 'o', 'ộ' => 'o', 'ổ' => 'o', 'ỗ' => 'o',
+            'ơ' => 'o', 'ờ' => 'o', 'ớ' => 'o', 'ợ' => 'o', 'ở' => 'o', 'ỡ' => 'o',
+            'ù' => 'u', 'ú' => 'u', 'ụ' => 'u', 'ủ' => 'u', 'ũ' => 'u',
+            'ư' => 'u', 'ừ' => 'u', 'ứ' => 'u', 'ự' => 'u', 'ử' => 'u', 'ữ' => 'u',
+            'ỳ' => 'y', 'ý' => 'y', 'ỵ' => 'y', 'ỷ' => 'y', 'ỹ' => 'y',
+            'đ' => 'd',
+        ];
+
+        foreach ($pairs as $accented => $plain) {
+            $expression = "REPLACE({$expression}, '{$accented}', '{$plain}')";
+        }
+
+        return $expression;
     }
 
     private function isExactIdQuery(string $query): bool

@@ -36,22 +36,27 @@ class ManagePrivacyRequests extends AdminManageRecords
 
         return [
             'all' => Tab::make('Tất cả')
-                ->badge($counts['all'] > 0 ? (string) $counts['all'] : null)
+                ->badge($counts['all'].' yêu cầu')
                 ->badgeColor('gray'),
             'open' => Tab::make('Đang mở')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('status', ['received', 'reviewing']))
-                ->badge($counts['open'] > 0 ? (string) $counts['open'] : null)
+                ->badge($counts['open'].' yêu cầu')
                 ->badgeColor('warning'),
             'overdue' => Tab::make('Quá hạn')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query
                     ->whereIn('status', ['received', 'reviewing'])
-                    ->whereNotNull('response_due_at')
-                    ->where('response_due_at', '<', now()))
-                ->badge($counts['overdue'] > 0 ? (string) $counts['overdue'] : null)
+                    ->where(fn (Builder $inner): Builder => $inner
+                        ->where(fn (Builder $response): Builder => $response
+                            ->whereNotNull('response_due_at')
+                            ->where('response_due_at', '<', now()))
+                        ->orWhere(fn (Builder $completion): Builder => $completion
+                            ->whereNotNull('completion_due_at')
+                            ->where('completion_due_at', '<', now()))))
+                ->badge($counts['overdue'].' yêu cầu')
                 ->badgeColor('danger'),
             'closed' => Tab::make('Đã đóng')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereIn('status', ['responded', 'closed']))
-                ->badge($counts['closed'] > 0 ? (string) $counts['closed'] : null)
+                ->badge($counts['closed'].' yêu cầu')
                 ->badgeColor('success'),
         ];
     }

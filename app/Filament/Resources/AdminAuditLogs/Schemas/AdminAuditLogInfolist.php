@@ -31,7 +31,9 @@ class AdminAuditLogInfolist
 
                         TextEntry::make('admin.name')
                             ->label('Quản trị viên thực hiện')
-                            ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => AdminTable::memberLabel($record->admin, $record->admin_id))
+                            ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => $record->admin_id === null
+                                ? 'Hệ thống'
+                                : AdminTable::memberLabel($record->admin, $record->admin_id))
                             ->url(static fn (AdminAuditLog $record): ?string => self::resolveAdminUrl($record))
                             ->color(static fn (AdminAuditLog $record): ?string => self::resolveAdminUrl($record) !== null ? 'primary' : null)
                             ->icon(static fn (AdminAuditLog $record): ?Heroicon => self::resolveAdminUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)

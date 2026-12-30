@@ -72,7 +72,7 @@ class AdminPaletteSearchTest extends TestCase
 
         // Pending withdrawal count surfaces as the withdrawals badge.
         $decoded = str_replace(['\\u0022', '\\\\/', '\\/'], ['"', '/', '/'], html_entity_decode($html, ENT_QUOTES, 'UTF-8'));
-        $this->assertMatchesRegularExpression('/"badge"\s*:\s*"1"/', $decoded);
+        $this->assertMatchesRegularExpression('/"badge"\s*:\s*"1 lệnh"/u', $decoded);
 
         // Enum icons (Heroicon::OutlinedBanknotes) normalize to a string icon name.
         $this->assertMatchesRegularExpression('/"label"\s*:\s*"[^"]*rút[^"]*","group"\s*:\s*"[^"]*","url"\s*:\s*"[^"]*withdrawals[^"]*","icon"\s*:\s*"heroicon-o-banknotes"/i', $decoded);
@@ -151,7 +151,7 @@ class AdminPaletteSearchTest extends TestCase
             ->assertJsonPath('results.0.type', 'cashback_order')
             ->assertJsonPath('results.0.id', $order->id)
             ->assertJsonPath('results.0.title', 'SHOPEE-8842')
-            ->assertJsonPath('results.0.subtitle', 'Nguyen Van A · member@example.test')
+            ->assertJsonPath('results.0.subtitle', 'Nguyen Van A (u2) · SP #1 · dòng #'.$order->id)
             ->assertJsonPath('results.0.status', 'Chờ xác nhận hoa hồng');
 
         // numeric query → exact internal ID

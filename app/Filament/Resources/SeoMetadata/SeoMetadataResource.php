@@ -7,7 +7,6 @@ use App\Filament\Support\AdminTable;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoMetadata;
 use BackedEnum;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -89,6 +88,7 @@ class SeoMetadataResource extends Resource
                     ->label('Tiêu đề SEO')
                     ->limit(60)
                     ->placeholder('Dùng mặc định')
+                    ->description(fn (SeoMetadata $record): string => 'Ghi đè riêng trang '.SeoPageOptions::pagePath($record->route_name).($record->updated_at ? ' · Cập nhật '.$record->updated_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : ''))
                     ->searchable(),
                 TextColumn::make('description')
                     ->label('Mô tả SEO')
@@ -122,12 +122,6 @@ class SeoMetadataResource extends Resource
             'Chưa có bản ghi đè Metadata SEO nào',
             'Thêm bản ghi để tùy chỉnh tiêu đề, mô tả hoặc cấu hình noindex cho từng trang công khai.',
             Heroicon::OutlinedTag,
-            [
-                CreateAction::make('createEmpty')
-                    ->label('Tạo Metadata SEO')
-                    ->icon(Heroicon::OutlinedPlus)
-                    ->visible(fn (): bool => self::canCreate()),
-            ],
         );
     }
 

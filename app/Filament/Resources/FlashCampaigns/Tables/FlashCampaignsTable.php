@@ -104,12 +104,15 @@ class FlashCampaignsTable
                 TextColumn::make('starts_at')
                     ->label('Bắt đầu')
                     ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('ends_at')
                     ->label('Kết thúc')
                     ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->description(fn (FlashCampaign $record): ?string => $record->starts_at ? 'Bắt đầu: '.$record->starts_at->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null)
+                    ->sortable()
+                    ->visibleFrom('lg'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')

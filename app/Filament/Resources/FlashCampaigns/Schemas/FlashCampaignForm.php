@@ -23,7 +23,7 @@ class FlashCampaignForm
             ->components([
                 Section::make('Nội dung chiến dịch Flash Boost')
                     ->description('Chiến dịch đang chạy sẽ hiển thị thông báo trên trang săn deal và tự động cộng thưởng hoàn tiền cho đơn hàng đặt trong khung giờ ưu đãi.')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextInput::make('title')
                             ->label('Tiêu đề chiến dịch')
@@ -69,7 +69,7 @@ class FlashCampaignForm
                     ]),
 
                 Section::make('Mức thưởng, Giới hạn & Khung giờ')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextInput::make('boost_percent')
                             ->label('Tăng tỷ lệ hoàn tiền')

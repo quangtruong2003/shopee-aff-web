@@ -6,7 +6,6 @@ use App\Filament\Resources\ArticleCategories\Pages\ManageArticleCategories;
 use App\Filament\Support\AdminTable;
 use App\Models\ArticleCategory;
 use BackedEnum;
-use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -96,12 +95,6 @@ class ArticleCategoryResource extends Resource
             'Chưa có danh mục bài viết nào',
             'Tạo danh mục để nhóm các bài viết hướng dẫn và chia sẻ kinh nghiệm theo chủ đề.',
             Heroicon::OutlinedFolder,
-            [
-                CreateAction::make('createEmpty')
-                    ->label('Tạo danh mục bài viết')
-                    ->icon(Heroicon::OutlinedPlus)
-                    ->visible(fn (): bool => self::canCreate()),
-            ],
         );
     }
 

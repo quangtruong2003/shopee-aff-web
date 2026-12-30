@@ -246,7 +246,11 @@ class Analytics extends Page
         try {
             $report = $analytics->report($from, $to);
             $previous = $analytics->report($from->subDays($length), $from->subDay());
-            $archive = $analytics->monthlyReport();
+            $archive = $analytics->monthlyReport()->filter(function ($rows, $period) use ($from, $to): bool {
+                $month = CarbonImmutable::createFromFormat('Y-m', (string) $period)?->startOfMonth();
+
+                return $month !== null && $month->lte($to) && $month->endOfMonth()->gte($from);
+            });
         } catch (Throwable $exception) {
             report($exception);
             $loadError = 'Không thể tải dữ liệu thống kê lúc này. Vui lòng thử lại.';
@@ -272,6 +276,7 @@ class Analytics extends Page
             'hasChartActivity' => $hasChartActivity,
             'hasAnyActivity' => $hasAnyActivity,
             'chart' => $chart,
+            'generatedAt' => now('Asia/Ho_Chi_Minh')->format('d/m/Y H:i'),
         ];
     }
 

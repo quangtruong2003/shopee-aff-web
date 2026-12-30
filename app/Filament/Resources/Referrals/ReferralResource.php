@@ -78,7 +78,16 @@ class ReferralResource extends Resource
             ? (int) AdminNavigationBadgeService::flaggedReferralsCount()
             : Referral::query()->where('fraud_status', Referral::FRAUD_FLAGGED)->count();
 
-        return $flaggedCount > 0 ? (string) $flaggedCount : null;
+        return $flaggedCount > 0 ? "{$flaggedCount} hồ sơ" : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        $flaggedCount = method_exists(AdminNavigationBadgeService::class, 'flaggedReferralsCount')
+            ? (int) AdminNavigationBadgeService::flaggedReferralsCount()
+            : Referral::query()->where('fraud_status', Referral::FRAUD_FLAGGED)->count();
+
+        return $flaggedCount > 0 ? "{$flaggedCount} hồ sơ giới thiệu cần kiểm duyệt" : 'Không có hồ sơ giới thiệu cần kiểm duyệt';
     }
 
     public static function getNavigationBadgeColor(): ?string

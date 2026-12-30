@@ -25,17 +25,30 @@ class CashbackOrderInfolist
     {
         return $schema
             ->components([
-                Section::make('Sản phẩm trong đơn')
-                    ->description(fn (CashbackOrder $record): string => 'Một đơn có thể gồm nhiều sản phẩm/phân loại; mỗi dòng giữ dữ liệu hoa hồng và ảnh riêng.')
+                ViewEntry::make('group_summary')
+                    ->hiddenLabel()
+                    ->view('filament.partials.cashback-order-summary')
+                    ->viewData(fn (CashbackOrder $record): array => [
+                        'items' => CashbackOrderResource::groupItems($record),
+                        'currentId' => (int) $record->getKey(),
+                    ])
+                    ->columnSpanFull(),
+
+                Section::make('Sản phẩm trong đơn (nhóm)')
+                    ->description(fn (CashbackOrder $record): string => 'Nhóm gồm các dòng cùng mã đơn và cùng chủ sở hữu. Dòng đang xem được đánh dấu; mỗi dòng giữ hoa hồng, trạng thái và lịch sử riêng.')
                     ->schema([
                         ViewEntry::make('group_items')
                             ->hiddenLabel()
                             ->view('filament.partials.cashback-order-items')
-                            ->viewData(fn (CashbackOrder $record): array => ['items' => self::loadGroupItems($record)])
+                            ->viewData(fn (CashbackOrder $record): array => [
+                                'items' => self::loadGroupItems($record),
+                                'currentId' => (int) $record->getKey(),
+                            ])
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Thông tin đơn hàng Shopee')
+                Section::make('Dòng đang xem — Thông tin Shopee')
+                    ->description('Các trường dưới đây thuộc đúng dòng sản phẩm đang xem, không phải tổng cả nhóm.')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('order_id')
@@ -115,7 +128,8 @@ class CashbackOrderInfolist
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Kế toán hoa hồng & Hoàn tiền')
+                Section::make('Dòng đang xem — Kế toán hoa hồng & Hoàn tiền')
+                    ->description('Số liệu của riêng dòng đang xem. Tổng cả nhóm nằm ở phần tóm tắt phía trên.')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('order_amount_vnd')
@@ -256,8 +270,8 @@ class CashbackOrderInfolist
                             ->placeholder('—'),
                     ]),
 
-                Section::make('Lịch sử trạng thái & biến động hoa hồng')
-                    ->description('Nhật ký tự động ghi nhận từng lần đồng bộ, đổi trạng thái đơn/sản phẩm, biến động hoa hồng (gộp/MCN/ròng), thưởng Boost và mở khóa ví.')
+                Section::make('Dòng đang xem — Lịch sử trạng thái & biến động hoa hồng')
+                    ->description('Nhật ký tự động ghi nhận từng lần đồng bộ, đổi trạng thái đơn/sản phẩm, biến động hoa hồng (gộp/MCN/ròng), thưởng Boost và mở khóa ví của dòng đang xem.')
                     ->schema([
                         ViewEntry::make('events_timeline')
                             ->hiddenLabel()
@@ -314,8 +328,10 @@ class CashbackOrderInfolist
 
         return $items->map(function (CashbackOrder $item) use ($images): array {
             return [
+                'id' => (int) $item->getKey(),
                 'item_image_url' => $images[(int) $item->getKey()] ?? null,
                 'item_id' => $item->item_id,
+                'model_id' => $item->model_id,
                 'item_name' => $item->item_name,
                 'quantity' => $item->quantity,
                 'payout_label' => $item->buyerPayoutLabel(),

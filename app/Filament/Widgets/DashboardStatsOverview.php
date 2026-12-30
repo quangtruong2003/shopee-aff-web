@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Filament\Support\AdminTable;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Models\Withdrawal;
@@ -37,24 +38,24 @@ class DashboardStatsOverview extends StatsOverviewWidget
             ->selectRaw('COUNT(*) as total, COALESCE(SUM(CASE WHEN cashback_amount_vnd > unlocked_amount_vnd THEN cashback_amount_vnd - unlocked_amount_vnd ELSE 0 END), 0) as amount')
             ->first();
         $available = User::query()->where('is_admin', false)->sum('available_balance');
-        $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
-        $money = static fn (mixed $amount): string => number_format((int) $amount, 0, ',', '.').' ₫';
+        $pendingUrl = WithdrawalResource::getUrl('index', ['tab' => 'pending']);
+        $money = static fn (mixed $amount): string => AdminTable::money($amount);
 
         return [
             Stat::make('Lệnh rút chờ duyệt', (int) $withdrawals->total.' lệnh')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
-                ->description('Mở danh sách chờ xử lý')
+                ->description('Mở danh sách lệnh đang chờ duyệt')
                 ->color($withdrawals->total ? 'warning' : 'gray')
                 ->url($pendingUrl)
                 ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Đang tạm giữ', $money($withdrawals->amount))
                 ->icon(Heroicon::OutlinedLockClosed)
-                ->description('Tiền đã giữ cho lệnh rút đang chờ')
+                ->description('Tổng tiền các lệnh rút đang chờ duyệt')
                 ->url($pendingUrl)
                 ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Tiền hoàn chờ đối soát', $money($cashback->amount))
                 ->icon(Heroicon::OutlinedArrowsRightLeft)
-                ->description((int) $cashback->total.' đơn chờ duyệt hoặc cộng ví')
+                ->description((int) $cashback->total.' sản phẩm chờ duyệt hoặc cộng ví')
                 ->url(CashbackOrderResource::getUrl('index'))
                 ->extraAttributes(['class' => 'admin-shimmer-fade-in']),
             Stat::make('Số dư khả dụng của khách', $money($available))

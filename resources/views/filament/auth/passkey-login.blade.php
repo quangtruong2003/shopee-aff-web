@@ -23,6 +23,7 @@
                 <p class="admin-security-muted">Dùng vân tay, khuôn mặt, PIN thiết bị hoặc khóa bảo mật khi hộp xác minh xuất hiện.</p>
             </div>
             <p role="status" aria-live="polite" data-passkey-status class="admin-security-status">Đang chuẩn bị xác minh…</p>
+            <p class="admin-security-muted">Không dùng được vân tay/khoá bảo mật hoặc đã huỷ hộp xác minh? Chọn “Dùng mật khẩu để đăng nhập”.</p>
             <div data-passkey-retry hidden>
                 <x-filament::button type="submit" class="w-full admin-btn-inline">
                     <span class="admin-btn-inline__label">Thử lại</span>
@@ -30,7 +31,7 @@
                 </x-filament::button>
             </div>
             <x-filament::button type="button" color="gray" outlined data-passkey-exit
-                wire:click="usePassword" wire:loading.attr="disabled">Thử cách khác</x-filament::button>
+                wire:click="usePassword" wire:loading.attr="disabled">Dùng mật khẩu để đăng nhập</x-filament::button>
         </form>
     @elseif ($stage === 'password' && ! $challenging)
         @if ($passkeyUnavailable)
