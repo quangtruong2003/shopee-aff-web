@@ -1522,7 +1522,36 @@ import {
     validatePortalShortLinkJob,
     fetchPortalSessionInPage,
     createPortalShortLinksInPage,
+    fetchProductOffersInPage,
 } from './lg-portal-api.mjs';
+
+test('LG offers only reads fixed portal routes for a verified affiliate and keeps session data private', async () => {
+    const calls = [];
+    const page = {
+        url: () => 'https://affiliate.shopee.vn/offer/custom_link',
+        evaluate: async (_, { path }) => {
+            calls.push(path);
+            const data = path.endsWith('/status') ? { affiliate_id: 123456 } : { item_id: 123 };
+            return { status: 200, ok: true, csrfToken: 'private', json: { code: 0, data } };
+        },
+    };
+    const job = { affiliate_id: '123456', item_ids: ['123'] };
+    for (const invalid of [{ item_ids: ['x'] }, { item_ids: Array(7).fill('1') }, { keyword: '    ' }]) {
+        await assert.rejects(fetchProductOffersInPage(page, { ...invalid, affiliate_id: '123456' }, '123456'), { code: 'invalid_job' });
+    }
+    assert.equal(calls.length, 0);
+    await assert.rejects(fetchProductOffersInPage(page, { ...job, affiliate_id: '999999' }, '999999'), { code: 'account_mismatch' });
+    assert.deepEqual(calls, ['/api/v3/user/status']);
+    const result = await fetchProductOffersInPage(page, job, '123456');
+    assert.deepEqual(result, { ok: true, affiliate_id: '123456', offers: [{ item_id: 123 }] });
+    assert.equal(calls.at(-1), '/api/v3/offer/product?item_id=123');
+    await fetchProductOffersInPage(page, { affiliate_id: '123456', keyword: 'sách & vở' }, '123456');
+    const url = new URL(calls.at(-1), page.url());
+    assert.equal(url.pathname, '/api/v3/offer/product/list');
+    assert.equal(url.searchParams.get('keyword'), 'sách & vở');
+    page.evaluate = async () => ({ ok: false, status: 403 });
+    await assert.rejects(fetchProductOffersInPage(page, job, '123456'), { code: 'verification_required' });
+});
 
 test('LG portal API cookie parser and job validator enforce strict Shopee contracts', () => {
     const pairs = parseCookieHeaderPairs('SPC_EC=abc123; Path=/; HttpOnly; SPC_ST=def456; bad name=x; SPC_U=999');
