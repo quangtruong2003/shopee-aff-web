@@ -83,7 +83,7 @@ class PrivacyRequestResource extends Resource
                     ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state)
                     ->description(fn (PrivacyRequest $record): string => $record->user ? "Thành viên: {$record->user->name} (u{$record->user_id})" : 'Thành viên #'.$record->user_id)
                     ->wrap()
-                    ->width('14rem'),
+                    ->width('10rem'),
                 TextColumn::make('status')
                     ->label('Trạng thái')
                     ->wrap()

@@ -179,7 +179,7 @@ class AdminNavBadgeTest extends TestCase
         User::factory()->count(2)->create();
         Withdrawal::query()->create([
             'user_id' => $member->id,
-            'idempotency_key' => 'badge-withdrawal-pending',
+            'idempotency_key' => (string) Str::uuid(),
             'amount_vnd' => 50000,
             'fee_vnd' => 0,
             'net_amount_vnd' => 50000,

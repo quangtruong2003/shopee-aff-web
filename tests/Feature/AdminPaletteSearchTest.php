@@ -151,7 +151,7 @@ class AdminPaletteSearchTest extends TestCase
             ->assertJsonPath('results.0.type', 'cashback_order')
             ->assertJsonPath('results.0.id', $order->id)
             ->assertJsonPath('results.0.title', 'SHOPEE-8842')
-            ->assertJsonPath('results.0.subtitle', 'Nguyen Van A (u2) · SP #1 · dòng #'.$order->id)
+            ->assertJsonPath('results.0.subtitle', 'Nguyen Van A (u'.$this->member->id.') · SP #1 · dòng #'.$order->id)
             ->assertJsonPath('results.0.status', 'Chờ xác nhận hoa hồng');
 
         // numeric query → exact internal ID

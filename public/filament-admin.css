@@ -3702,13 +3702,21 @@ html.dark .admin-livewire-error-toast {
     }
 }
 @media (min-width: 641px) and (max-width: 1023px) {
+    .fi-panel-admin .shopee-tablet-optional {
+        display: none !important;
+    }
     .fi-panel-admin .fi-ta-table > tbody > tr > .fi-ta-cell,
     .fi-panel-admin .fi-ta-table > thead > tr > .fi-ta-header-cell {
-        padding-inline: 0.4rem;
+        padding-inline: 0.3rem;
+    }
+    .fi-panel-admin .fi-ta-table > tbody .fi-ta-text,
+    .fi-panel-admin .fi-ta-table > tbody .fi-ta-text-description,
+    .fi-panel-admin .fi-ta-table > thead .fi-ta-header-cell {
+        font-size: 0.78rem;
     }
     .fi-panel-admin .fi-ta-actions .fi-btn {
-        padding-inline: 0.45rem;
-        font-size: 0.78rem;
+        padding-inline: 0.35rem;
+        font-size: 0.74rem;
     }
     .fi-panel-admin .fi-ta-table > tbody > tr > .fi-ta-cell:first-child,
     .fi-panel-admin .fi-ta-table > thead > tr > .fi-ta-header-cell:first-child {

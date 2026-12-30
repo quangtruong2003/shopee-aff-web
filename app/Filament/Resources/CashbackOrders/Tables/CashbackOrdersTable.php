@@ -66,6 +66,8 @@ class CashbackOrdersTable
                     ->label('Sản phẩm')
                     ->limit(30)
                     ->wrap()
+                    ->extraCellAttributes(['class' => 'shopee-tablet-optional'])
+                    ->extraHeaderAttributes(['class' => 'shopee-tablet-optional'])
                     ->tooltip(fn (CashbackOrder $record): ?string => $record->item_name)
                     ->placeholder('—')
                     ->description(function (CashbackOrder $record): ?string {
