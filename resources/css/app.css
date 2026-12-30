@@ -665,6 +665,31 @@ html:has(.site-menu[data-open]) { overflow: hidden; }
     transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 .site-menu-secondary .site-menu-logout { color: var(--destructive); }
+
+html:not([data-install-available]) :is(.site-menu-secondary [data-install-open], .install-invite),
+body:not(:has(#convertForm)) .install-invite,
+body:has(.site-menu[data-open], dialog[open], [data-analytics-consent]:not([hidden]), #convertForm:focus-within, #resultBox:not(.hidden)) .install-invite {
+    display: none;
+}
+.install-invite {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    margin-inline: auto;
+    width: min(420px, calc(100% - 20px));
+    z-index: var(--z-consent);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 4px 12px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-card);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-lg);
+}
+@media (max-width: 359px) {
+    .install-invite > span { display: none; }
+}
 .site-menu-fallback { padding-block: 8px 16px; }
 .site-menu-fallback summary { min-height: 44px; padding-block: 10px; }
 .site-menu-fallback .site-menu-nav a { display: flex; min-height: 44px; font-size: 1rem; letter-spacing: 0; }
