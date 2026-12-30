@@ -54,8 +54,7 @@ class ConvertedLinksTable
                     ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')
                     ->placeholder('—')
                     ->alignEnd()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->sortable(),
                 TextColumn::make('country')
                     ->label('Quốc gia')
                     ->badge()
@@ -68,14 +67,13 @@ class ConvertedLinksTable
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('item_id')
                     ->label('Mã sản phẩm')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->searchable(),
                 TextColumn::make('product_name')
                     ->label('Sản phẩm')
-                    ->limit(40)
+                    ->limit(36)
                     ->placeholder('—')
-                    ->description(fn (ConvertedLink $record): string => trim('SP #'.$record->item_id.($record->category_name ? ' · '.$record->category_name : '')))
-                    ->searchable(),
+                    ->searchable()
+                    ->toggleable(),
                 TextColumn::make('category_name')
                     ->label('Danh mục')
                     ->placeholder('—')
@@ -97,10 +95,7 @@ class ConvertedLinksTable
                     ->label('Phương thức')
                     ->badge()
                     ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
-                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor())
-                    ->description(static fn (ConvertedLink $record): string => $record->hasExternalShortLink()
-                        ? 'Chính thức s.shopee.vn'
-                        : ($record->shortUrl() !== null ? 'Nội bộ /go' : 'Link an_redir')),
+                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor()),
                 TextColumn::make('short_link_type')
                     ->label('Loại link ngắn')
                     ->badge()
@@ -133,8 +128,7 @@ class ConvertedLinksTable
 
                         return Heroicon::OutlinedLink;
                     })
-                    ->description(static fn (ConvertedLink $record): ?string => $record->short_code ? '/go/'.$record->short_code : null)
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->description(static fn (ConvertedLink $record): ?string => $record->short_code ? '/go/'.$record->short_code : null),
                 TextColumn::make('affiliate_link')
                     ->label('Link Affiliate')
                     ->limit(36)

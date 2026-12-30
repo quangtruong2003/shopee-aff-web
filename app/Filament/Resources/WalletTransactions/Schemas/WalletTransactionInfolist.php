@@ -102,7 +102,7 @@ class WalletTransactionInfolist
         return UserResource::getUrl('edit', ['record' => $record->user_id]);
     }
 
-    public static function formatReferenceLabel(?string $referenceType, mixed $referenceId): string
+    private static function formatReferenceLabel(?string $referenceType, mixed $referenceId): string
     {
         if (blank($referenceType) || blank($referenceId)) {
             return '—';
@@ -118,7 +118,7 @@ class WalletTransactionInfolist
         return "{$label} #{$referenceId}";
     }
 
-    public static function resolveReferenceUrl(WalletTransaction $record): ?string
+    private static function resolveReferenceUrl(WalletTransaction $record): ?string
     {
         if (blank($record->reference_type) || blank($record->reference_id)) {
             return null;

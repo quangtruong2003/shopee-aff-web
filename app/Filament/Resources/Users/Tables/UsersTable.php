@@ -6,7 +6,6 @@ use App\Filament\Resources\Users\UserResource;
 use App\Filament\Support\AdminTable;
 use App\Models\ReferralCommission;
 use App\Models\User;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -43,14 +42,13 @@ class UsersTable
                 TextColumn::make('name')
                     ->label('Họ tên')
                     ->searchable()
-                    ->sortable()
-                    ->wrap(),
+                    ->sortable(),
 
                 TextColumn::make('email')
                     ->label('Email')
                     ->placeholder('—')
                     ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('referral_code')
                     ->label('Mã GT')
@@ -138,11 +136,11 @@ class UsersTable
                     ->color('warning')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('withdrawal_locked')
+                IconColumn::make('withdrawal_locked')
                     ->label('Khóa rút')
-                    ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Đang khóa' : 'Cho rút')
-                    ->color(fn (bool $state): string => $state ? 'danger' : 'gray')
+                    ->boolean()
+                    ->trueColor('danger')
+                    ->falseColor('gray')
                     ->toggleable(),
 
                 IconColumn::make('is_admin')
@@ -179,10 +177,8 @@ class UsersTable
                     ),
             ])
             ->recordActions([
-                ActionGroup::make([
-                    UserResource::makeAdjustWalletAction(),
-                    EditAction::make(),
-                ])->label('Thao tác')->button(),
+                UserResource::makeAdjustWalletAction(),
+                EditAction::make(),
             ]);
 
         return AdminTable::applyEmptyState(

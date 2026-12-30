@@ -64,48 +64,8 @@ class ImportShopeeReport extends Page
         abort_unless(static::canAccess(), 403);
 
         if (in_array($mode, ['file', 'api'], true)) {
-            $changed = $mode !== $this->activeMode;
             $this->activeMode = $mode;
-
-            if ($changed && $this->preview !== null) {
-                $this->invalidatePreviewForInputChange();
-            }
         }
-    }
-
-    /**
-     * Any change to the chosen file or API filters makes the old preview stale.
-     * Invalidate it immediately so the commit button cannot apply old data.
-     */
-    public function updated(string $property, mixed $value): void
-    {
-        if ($this->preview === null) {
-            return;
-        }
-
-        $fileInputChanged = str_starts_with($property, 'data.report_file')
-            || str_starts_with($property, 'data.report_original_name');
-        $apiInputChanged = $this->previewSource === 'api'
-            && in_array($property, ['syncFrom', 'syncTo', 'syncStatus', 'syncSubId', 'syncOrderId', 'syncAllTime'], true);
-
-        if ($fileInputChanged || $apiInputChanged) {
-            $this->invalidatePreviewForInputChange();
-        }
-    }
-
-    private function invalidatePreviewForInputChange(): void
-    {
-        if ($this->isValidImportPath($this->stagedRelativePath) && Storage::disk('local')->exists($this->stagedRelativePath)) {
-            Storage::disk('local')->delete($this->stagedRelativePath);
-        }
-
-        $this->resetStagedState();
-
-        Notification::make()
-            ->title('Bản xem trước cũ đã được hủy')
-            ->body('Đầu vào đã thay đổi. Hãy chạy lại đối soát thử trước khi ghi dữ liệu.')
-            ->info()
-            ->send();
     }
 
     public static function canAccess(): bool
@@ -477,19 +437,8 @@ class ImportShopeeReport extends Page
             ->modalHeading('Ghi dữ liệu đã xem trước?')
             ->modalDescription(function (): string {
                 $notice = AdminStepUp::operationalGraceNotice();
-                $preview = $this->preview ?? [];
-                $summary = sprintf(
-                    'Bản xem trước: %s dòng (Mới %s · Cập nhật %s · Hủy %s · Truy thu %s), biến động tiền hoàn %s%s',
-                    number_format((int) ($preview['total_rows'] ?? 0)),
-                    number_format((int) ($preview['inserted_rows'] ?? 0)),
-                    number_format((int) ($preview['updated_rows'] ?? 0)),
-                    number_format((int) ($preview['cancelled_rows'] ?? 0)),
-                    number_format((int) ($preview['clawback_rows'] ?? 0)),
-                    ((int) ($preview['total_delta_vnd'] ?? 0) > 0 ? '+' : '').number_format((int) ($preview['total_delta_vnd'] ?? 0), 0, ',', '.').'đ',
-                    ($this->previewSource === 'api' ? ' · Nguồn API Shopee' : ' · Nguồn tệp '.($preview['filename'] ?? '')),
-                );
 
-                return $summary.'. Ghi đúng dữ liệu đã xem trước; mọi thay đổi so với bản xem trước sẽ bị từ chối.'.($notice ? ' '.$notice : '');
+                return 'Dữ liệu ghi sẽ là đúng bản xem trước. Mọi thay đổi so với bản xem trước sẽ bị từ chối.'.($notice ? ' '.$notice : '');
             })
             ->modalSubmitActionLabel('Xác nhận ghi vào hệ thống')
             ->schema([AdminStepUp::operationalPasswordField()])

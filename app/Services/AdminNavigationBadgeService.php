@@ -159,10 +159,10 @@ class AdminNavigationBadgeService
             ->selectRaw(
                 'COUNT(*) AS total_count, '
                 ."SUM(CASE WHEN status IN ('received', 'reviewing') THEN 1 ELSE 0 END) AS open_count, "
-                ."SUM(CASE WHEN status IN ('received', 'reviewing') AND ((response_due_at IS NOT NULL AND response_due_at < ?) OR (completion_due_at IS NOT NULL AND completion_due_at < ?)) THEN 1 ELSE 0 END) AS overdue_count, "
+                ."SUM(CASE WHEN status IN ('received', 'reviewing') AND response_due_at IS NOT NULL AND response_due_at < ? THEN 1 ELSE 0 END) AS overdue_count, "
                 ."SUM(CASE WHEN status IN ('responded', 'closed') THEN 1 ELSE 0 END) AS closed_count, "
-                ."MIN(CASE WHEN status IN ('received', 'reviewing') THEN CASE WHEN response_due_at IS NULL THEN completion_due_at WHEN completion_due_at IS NULL THEN response_due_at WHEN response_due_at < completion_due_at THEN response_due_at ELSE completion_due_at END ELSE NULL END) AS earliest_due_at",
-                [$now, $now],
+                ."MIN(CASE WHEN status IN ('received', 'reviewing') THEN response_due_at ELSE NULL END) AS earliest_due_at",
+                [$now],
             )
             ->first();
 

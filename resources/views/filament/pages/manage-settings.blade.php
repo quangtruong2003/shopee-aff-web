@@ -14,9 +14,6 @@
                 @if (! empty($sectionStatusBanner['error']))
                     <div class="shopee-admin-settings__error">{{ $sectionStatusBanner['error'] }}</div>
                 @endif
-                @if (! empty($sectionStatusBanner['fix_field']))
-                    <a href="#{{ $sectionStatusBanner['fix_field'] }}" class="shopee-admin-settings__fix">Điền thông tin ngay ↓</a>
-                @endif
             </div>
         @endif
 
@@ -60,48 +57,10 @@
         <form
             wire:submit="requestSave"
             class="shopee-admin-settings__form"
-            x-data="{
-                dirty: false,
-                saveState: 'idle',
-                savedMessage: '',
-                observer: null,
-                saveAttempted: false,
-                init() {
-                    this.observer = new MutationObserver(() => {
-                        if (this.saveAttempted) this.revealFirstError();
-                    });
-                    this.observer.observe(this.$el, { childList: true, subtree: true });
-                },
-                destroy() { this.observer?.disconnect(); },
-                prepareSave() {
-                    this.saveAttempted = true;
-                    this.$nextTick(() => this.revealFirstError());
-                },
-                revealFirstError() {
-                    const error = this.$el.querySelector('[data-validation-error], .fi-fo-field-wrp-error-message');
-                    if (!error) return;
-                    this.saveAttempted = false;
-                    const field = error.closest('.fi-fo-field-wrp') || error.closest('[data-field-wrapper]');
-                    const details = error.closest('details');
-                    if (details && !details.open) details.open = true;
-                    const collapsedHeader = error.closest('.fi-section')?.querySelector('.fi-section-collapse-btn[aria-expanded=false]');
-                    const reveal = () => {
-                        const wrapper = field || error;
-                        wrapper.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-                        const control = field?.querySelector('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
-                        if (control) control.focus({ preventScroll: true });
-                    };
-                    if (collapsedHeader) {
-                        collapsedHeader.click();
-                        window.setTimeout(reveal, 120);
-                    } else {
-                        reveal();
-                    }
-                },
-            }"
-            x-on:input.capture="dirty = true; saveState = 'idle'"
-            x-on:change.capture="dirty = true; saveState = 'idle'"
-            x-on:settings-saved.window="dirty = false; saveAttempted = false; saveState = 'saved'; savedMessage = $event.detail?.message || 'Đã lưu thay đổi';"
+            x-data="{ dirty: false }"
+            x-on:input.capture="dirty = true"
+            x-on:change.capture="dirty = true"
+            x-on:settings-saved.window="dirty = false"
         >
             {{ $this->form }}
 
@@ -110,19 +69,8 @@
                     <span x-show="dirty" x-cloak class="shopee-admin-settings__dirty-pill" role="status" aria-live="polite">
                         Có thay đổi chưa lưu
                     </span>
-                    <span x-show="!dirty && saveState === 'saved'" x-cloak class="shopee-admin-settings__saved-pill" role="status" aria-live="polite">
-                        <span x-text="savedMessage || 'Đã lưu thay đổi'"></span>
-                    </span>
-                    <span x-show="!dirty && saveState !== 'saved'" class="shopee-admin-settings__saved-pill">
-                        Không có thay đổi chưa lưu
-                    </span>
-                    <span
-                        wire:loading.flex
-                        wire:target="requestSave,save,confirmSettings"
-                        class="shopee-admin-settings__dirty-pill"
-                        role="status"
-                    >
-                        Đang kiểm tra &amp; lưu…
+                    <span x-show="!dirty" class="shopee-admin-settings__saved-pill">
+                        Đang hiển thị cấu hình hiện tại
                     </span>
                     <x-filament::button
                         type="button"
@@ -144,7 +92,6 @@
                         size="lg"
                         icon="heroicon-o-check-circle"
                         :loading-indicator="false"
-                        x-on:click="prepareSave()"
                         wire:click="requestSave"
                         wire:loading.attr="disabled"
                         wire:target="requestSave"

@@ -6,7 +6,6 @@ use App\Filament\Resources\Referrals\ReferralResource;
 use App\Filament\Support\AdminTable;
 use App\Models\Referral;
 use App\Models\ReferralCommission;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -23,7 +22,6 @@ class ReferralsTable
             ->columns([
                 TextColumn::make('referrer.name')
                     ->label('Người mời')
-                    ->wrap()
                     ->formatStateUsing(fn (?string $state, Referral $record): string => AdminTable::memberLabel($record->referrer, $record->referrer_id))
                     ->description(function (Referral $record): ?string {
                         $referrer = $record->referrer;
@@ -42,7 +40,6 @@ class ReferralsTable
 
                 TextColumn::make('referredUser.name')
                     ->label('Người được mời')
-                    ->wrap()
                     ->formatStateUsing(fn (?string $state, Referral $record): string => AdminTable::memberLabel($record->referredUser, $record->referred_user_id))
                     ->searchable(),
 
@@ -62,8 +59,7 @@ class ReferralsTable
                         'google' => 'primary',
                         'manual' => 'warning',
                         default => 'gray',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    }),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
@@ -80,7 +76,6 @@ class ReferralsTable
 
                 TextColumn::make('fraud_status')
                     ->label('Kiểm duyệt rủi ro')
-                    ->wrap()
                     ->badge()
                     ->formatStateUsing(fn (string $state, Referral $record): string => $record->fraudStatusLabel())
                     ->description(fn (Referral $record): ?string => ReferralResource::formatRiskFlags($record->risk_flags_json))
@@ -98,21 +93,19 @@ class ReferralsTable
                     ->numeric()
                     ->alignEnd()
                     ->color(fn (int $state): string => $state >= 50 ? 'danger' : ($state >= 25 ? 'warning' : 'gray'))
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->sortable(),
 
                 TextColumn::make('qualified_at')
                     ->label('Đủ điều kiện')
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—')
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('created_at')
                     ->label('Ngày đăng ký')
                     ->dateTime('d/m/Y H:i')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -132,15 +125,6 @@ class ReferralsTable
                         Referral::FRAUD_BLOCKED => 'Đã chặn',
                     ]),
 
-                SelectFilter::make('needs_review')
-                    ->label('Cần kiểm duyệt')
-                    ->options(['1' => 'Đang gắn cờ hoặc chờ kiểm duyệt'])
-                    ->query(fn ($query, array $data): mixed => filled($data['value'] ?? null)
-                        ? $query->where(fn ($inner) => $inner
-                            ->where('fraud_status', Referral::FRAUD_FLAGGED)
-                            ->orWhere('status', Referral::STATUS_FLAGGED))
-                        : $query),
-
                 SelectFilter::make('source')
                     ->label('Nguồn gắn mã')
                     ->options([
@@ -151,12 +135,10 @@ class ReferralsTable
                     ]),
             ])
             ->recordActions([
-                ActionGroup::make([
-                    ReferralResource::makeApproveFlaggedAction(),
-                    ReferralResource::makeRejectFraudAction(),
-                    ReferralResource::makeToggleFreezeReferrerAction(),
-                    ViewAction::make()->label('Xem hồ sơ'),
-                ])->label('Xử lý')->button(),
+                ReferralResource::makeApproveFlaggedAction(),
+                ReferralResource::makeRejectFraudAction(),
+                ReferralResource::makeToggleFreezeReferrerAction(),
+                ViewAction::make(),
             ]);
 
         return AdminTable::applyEmptyState(

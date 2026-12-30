@@ -37,7 +37,6 @@ class MissionsTable
 
                 TextColumn::make('mission_type')
                     ->label('Loại nhiệm vụ')
-                    ->visibleFrom('lg')
                     ->badge()
                     ->color('info')
                     ->formatStateUsing(fn (string $state, Mission $record): string => $record->missionTypeLabel()),
@@ -73,7 +72,6 @@ class MissionsTable
 
                 TextColumn::make('period')
                     ->label('Chu kỳ')
-                    ->visibleFrom('lg')
                     ->badge()
                     ->color('gray')
                     ->formatStateUsing(fn (string $state, Mission $record): string => $record->periodLabel()),

@@ -270,7 +270,9 @@ class ManageSettings extends Page
     public function getBreadcrumbs(): array
     {
         return [
+            'Cài đặt & Hệ thống',
             static::getUrl() => 'Cài đặt hệ thống',
+            $this->getTitle(),
         ];
     }
 
@@ -310,20 +312,17 @@ class ManageSettings extends Page
                     ? 'Bot Telegram đã sẵn sàng'.($setting->effectiveTelegramBotUsername() ? ' (@'.$setting->effectiveTelegramBotUsername().')' : '')
                     : 'Chưa cấu hình Bot Telegram',
                 'detail' => 'Webhook mặc định: '.$setting->effectiveTelegramWebhookUrl(),
-                'fix_field' => $setting->isTelegramConfigured() ? null : 'form.telegram_bot_token',
             ],
             'google' => [
                 'tone' => $setting->isGoogleConfigured() ? 'success' : 'neutral',
                 'title' => $setting->isGoogleConfigured() ? 'Đăng nhập Google OAuth đang hoạt động' : 'Google OAuth chưa được kích hoạt',
                 'detail' => 'Callback URI: '.$setting->effectiveGoogleRedirectUri(),
-                'fix_field' => $setting->isGoogleConfigured() ? null : 'form.google_client_id',
             ],
             'vouchers' => [
                 'tone' => ($setting->effectiveAccessTradeToken() !== '' || $setting->effectiveAddLiveTagVouchersEnabled()) ? 'success' : 'neutral',
                 'title' => 'Trạng thái nguồn kho Voucher',
                 'detail' => 'ACCESSTRADE: '.($setting->effectiveAccessTradeToken() !== '' ? 'Đã có token' : 'Chưa cấu hình')
                     .' · AddLiveTag Voucher: '.($setting->effectiveAddLiveTagVouchersEnabled() ? 'Đang bật' : 'Đang tắt'),
-                'fix_field' => ($setting->effectiveAccessTradeToken() === '' && ! $setting->effectiveAddLiveTagVouchersEnabled()) ? 'form.accesstrade_api_token' : null,
             ],
             'ai' => [
                 'tone' => $setting->isOpenRouterConfigured() ? 'success' : 'neutral',
@@ -331,7 +330,6 @@ class ManageSettings extends Page
                     ? 'OpenRouter AI sẵn sàng · Model: '.$setting->effectiveOpenRouterModel()
                     : 'Chưa cấu hình OpenRouter AI',
                 'detail' => 'Giới hạn hiện tại: '.$setting->effectiveOpenRouterDailyLimit().' bài nháp / 24 giờ · tối đa '.number_format($setting->effectiveOpenRouterMaxTokens(), 0, ',', '.').' tokens.',
-                'fix_field' => $setting->isOpenRouterConfigured() ? null : 'form.seo_openrouter_key',
             ],
             'margin_guardrails' => [
                 'tone' => ((int) $setting->default_cashback_rate <= (100 - $setting->effectiveMinPlatformMarginPercent())) ? 'success' : 'error',
@@ -525,14 +523,11 @@ class ManageSettings extends Page
             ->button()
             ->outlined()
             ->size('xs')
-            ->visible(fn (): bool => $this->hasStoredSecret($field))
             ->requiresConfirmation()
             ->modalHeading('Xoá key đã lưu khỏi admin?')
             ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
             ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
             ->action(function () use ($field): void {
-                abort_unless(static::canAccess(), 403);
-
                 $setting = AppSetting::current(fresh: true);
                 $setting->forceFill([$field => null])->save();
                 $fresh = AppSetting::current(fresh: true);
@@ -547,17 +542,6 @@ class ManageSettings extends Page
                 Notification::make()->title('Đã xoá key đã lưu.')->success()->send();
                 Log::notice('admin.secret.cleared', ['field' => $field, 'admin_id' => auth()->id()]);
             });
-    }
-
-    private function hasStoredSecret(string $field): bool
-    {
-        if ($field === 'shopee_data_api_extra_keys') {
-            return AppSetting::current()->configuredExtraApiKeyCount() > 0;
-        }
-
-        $source = AppSetting::current()->secretSource($field);
-
-        return $source !== null && trim((string) $source['db']) !== '';
     }
 
     /**
@@ -588,7 +572,6 @@ class ManageSettings extends Page
                 ->button()
                 ->outlined()
                 ->size('xs')
-                ->visible(fn (): bool => AppSetting::current()->hasVipReceivingBankAccount())
                 ->requiresConfirmation()
                 ->modalHeading('Xoá số tài khoản nhận VIP đã lưu?')
                 ->modalDescription('Số tài khoản ngân hàng nhận VietQR VIP sẽ bị xoá khỏi cơ sở dữ liệu. Thanh toán VietQR VIP sẽ tạm dừng cho đến khi bạn nhập số tài khoản mới.')
@@ -619,7 +602,7 @@ class ManageSettings extends Page
     private function generateWebhookSecretAction(): Action
     {
         return Action::make('generateWebhookSecret')
-            ->label('Tạo secret mới')
+            ->label('Tạo mã')
             ->icon(Heroicon::OutlinedSparkles)
             ->button()
             ->outlined()
@@ -641,7 +624,7 @@ class ManageSettings extends Page
     private function openRouterTestAction(): Action
     {
         return Action::make('testOpenRouterKey')
-            ->label('Kiểm tra key (không lưu)')
+            ->label('Kiểm tra')
             ->icon(Heroicon::OutlinedSignal)
             ->color('gray')
             ->button()
@@ -708,7 +691,7 @@ class ManageSettings extends Page
                 );
 
                 $this->fillFormFromSetting($fresh);
-                $this->dispatch('settings-saved', message: 'Đã khôi phục mặc định · '.$this->getTitle());
+                $this->dispatch('settings-saved');
 
                 Notification::make()
                     ->title('Đã khôi phục mặc định mục '.$this->getTitle())
@@ -838,7 +821,7 @@ class ManageSettings extends Page
     private function dataKeyTestAction(): Action
     {
         return Action::make('testDataKey')
-            ->label('Kiểm tra kết nối (không lưu)')
+            ->label('Kiểm tra')
             ->icon(Heroicon::OutlinedSignal)
             ->color('gray')
             ->button()
@@ -953,7 +936,7 @@ class ManageSettings extends Page
             $this->data['confirmation_password'] = null;
         }
         $this->fillFormFromSetting($setting);
-        $this->dispatch('settings-saved', message: 'Đã lưu cấu hình · '.$this->getTitle());
+        $this->dispatch('settings-saved');
 
         Notification::make()
             ->title('Đã lưu '.$this->getTitle())

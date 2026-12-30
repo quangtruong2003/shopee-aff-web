@@ -5,7 +5,6 @@ namespace App\Filament\Resources\VipSubscriptions\Tables;
 use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Support\AdminTable;
 use App\Models\VipSubscription;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -22,13 +21,11 @@ class VipSubscriptionsTable
             ->columns([
                 TextColumn::make('user.name')
                     ->label('Thành viên')
-                    ->wrap()
                     ->formatStateUsing(fn (?string $state, VipSubscription $record): string => AdminTable::memberLabel($record->user, $record->user_id))
                     ->searchable(),
 
                 TextColumn::make('plan.name')
                     ->label('Gói VIP')
-                    ->wrap()
                     ->weight('medium')
                     ->description(fn (VipSubscription $record): ?string => $record->promoCode !== null ? "Mã KM: {$record->promoCode->code}" : null)
                     ->searchable(),
@@ -47,7 +44,6 @@ class VipSubscriptionsTable
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
-                    ->wrap()
                     ->badge()
                     ->icon(fn (string $state): ?Heroicon => $state === VipSubscription::STATUS_PENDING_PAYMENT ? Heroicon::OutlinedClock : null)
                     ->formatStateUsing(fn (string $state, VipSubscription $record): string => $record->statusLabel())
@@ -71,36 +67,32 @@ class VipSubscriptionsTable
                     ->label('Mã CK')
                     ->copyable()
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->searchable(),
 
                 TextColumn::make('cashback_boost_percent_snapshot')
                     ->label('Thưởng %')
                     ->badge()
                     ->color('primary')
-                    ->formatStateUsing(fn (int $state): string => "+{$state}%")
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->formatStateUsing(fn (int $state): string => "+{$state}%"),
 
                 TextColumn::make('boost_used_this_month_vnd')
                     ->label('Đã dùng / Trần tháng')
                     ->formatStateUsing(fn (int $state, VipSubscription $record): string => number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->monthly_boost_cap_vnd_snapshot, 0, ',', '.').'đ')
                     ->description(fn (VipSubscription $record): ?string => $record->boost_month_key ? "Kỳ {$record->boost_month_key}" : null)
-                    ->alignEnd()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->alignEnd(),
 
                 TextColumn::make('starts_at')
                     ->label('Bắt đầu')
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—')
                     ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('ends_at')
                     ->label('Hết hạn')
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—')
-                    ->sortable()
-                    ->visibleFrom('lg'),
+                    ->sortable(),
 
                 TextColumn::make('created_at')
                     ->label('Ngày tạo')
@@ -129,11 +121,9 @@ class VipSubscriptionsTable
                     ]),
             ])
             ->recordActions([
-                ActionGroup::make([
-                    VipSubscriptionResource::makeApproveVietQrAction(),
-                    VipSubscriptionResource::makeRejectVietQrAction(),
-                    ViewAction::make()->label('Xem hồ sơ'),
-                ])->label('Xử lý')->button(),
+                VipSubscriptionResource::makeApproveVietQrAction(),
+                VipSubscriptionResource::makeRejectVietQrAction(),
+                ViewAction::make(),
             ]);
 
         return AdminTable::applyEmptyState(

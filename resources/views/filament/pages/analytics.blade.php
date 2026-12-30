@@ -116,7 +116,7 @@
                 @endif
             </form>
             <p class="shopee-admin-analytics__note" aria-live="polite">
-                Múi giờ Việt Nam · {{ $appliedFrom }} đến {{ $appliedTo }} · Nguồn: bộ đếm nội bộ ({{ $enabled ? 'đang bật' : 'đã tắt' }}) · Cập nhật {{ $generatedAt ?? '—' }}
+                Múi giờ Việt Nam · {{ $appliedFrom }} đến {{ $appliedTo }} · Bộ đếm nội bộ <strong>{{ $enabled ? 'đang bật' : 'đã tắt' }}</strong>
                 · <a href="{{ $settingsUrl }}" wire:navigate class="alt-link">Cấu hình đo lường →</a>
             </p>
         </x-filament::section>
@@ -263,7 +263,6 @@
                 </div>
             </div>
 
-            @if (! $loadError)
             <div wire:loading.remove.delay.short wire:target="preset,applyRange">
                 <div class="shopee-admin-analytics admin-shimmer-fade-in">
                     <div class="shopee-admin-analytics__metrics">
@@ -271,8 +270,7 @@
                             @php
                                 $currVal = (int) ($report[$key] ?? 0);
                                 $prevVal = (int) ($previous[$key] ?? 0);
-                                $deltaApplicable = $prevVal > 0;
-                                $deltaPct = $deltaApplicable ? round((($currVal - $prevVal) / $prevVal) * 100, 1) : 0.0;
+                                $deltaPct = $prevVal > 0 ? round((($currVal - $prevVal) / $prevVal) * 100, 1) : ($currVal > 0 ? 100.0 : 0.0);
                                 $deltaTone = $currVal > $prevVal ? 'up' : ($currVal < $prevVal ? 'down' : 'flat');
                                 $deltaSign = $deltaPct > 0 ? '+' : '';
                             @endphp
@@ -281,13 +279,9 @@
                                 <p class="shopee-admin-analytics__metric-value">{{ number_format($currVal, 0, ',', '.') }}</p>
                                 <p class="shopee-admin-analytics__metric-previous">
                                     Kỳ trước: {{ number_format($prevVal, 0, ',', '.') }}
-                                    @if ($deltaApplicable)
-                                        <span class="shopee-admin-analytics__delta shopee-admin-analytics__delta--{{ $deltaTone }}">
-                                            {{ $deltaSign }}{{ number_format($deltaPct, 1, ',', '.') }}%
-                                        </span>
-                                    @else
-                                        <span class="shopee-admin-analytics__delta shopee-admin-analytics__delta--flat" title="Kỳ trước không có số liệu nên không tính tỷ lệ thay đổi">Không áp dụng %</span>
-                                    @endif
+                                    <span class="shopee-admin-analytics__delta shopee-admin-analytics__delta--{{ $deltaTone }}">
+                                        {{ $deltaSign }}{{ number_format($deltaPct, 1, ',', '.') }}%
+                                    </span>
                                 </p>
                             </x-filament::section>
                         @endforeach
@@ -523,7 +517,6 @@
                     </x-filament::section>
                 </div>
             </div>
-            @endif
         @endif
     </div>
 </x-filament-panels::page>
