@@ -6,6 +6,7 @@ use App\Models\AppSetting;
 use App\Support\ShopeeOfferDiagnostics;
 use App\Support\ShopeeOfferMissReason as Miss;
 use App\Support\ShopeeOfferMissStage as Stage;
+use App\Support\ShopeeOfferObservation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -111,6 +112,7 @@ class ShopeeProductMetadataService
         ?string $rawInput = null,
         int $userCashbackRate = 70,
         bool $cachedAccountOfferOnly = false,
+        ?ShopeeOfferObservation $observation = null,
     ): array {
         $fallbackName = $slugName ?: $this->extractNameFromShareText($rawInput);
 
@@ -142,8 +144,16 @@ class ShopeeProductMetadataService
         $apiFailure = null;
 
         if ($country === 'vn') {
-            $offer = $this->offers->find($settings, $shopId, $itemId, cacheOnly: $cachedAccountOfferOnly);
+            $offer = $observation === null
+                ? $this->offers->find($settings, $shopId, $itemId, cacheOnly: $cachedAccountOfferOnly)
+                : $this->offers->find($settings, $shopId, $itemId, cacheOnly: $cachedAccountOfferOnly, observation: $observation);
             if ($offer !== null) {
+                if ($observation !== null) {
+                    $observation->verified = true;
+                    $observation->capVnd = $offer['cap_vnd'] ?? null;
+                    $observation->affiliateMasked = ShopeeOfferObservation::maskAffiliateId($offer['account'] ?? null);
+                }
+
                 return $this->buildResolvedPayload($offer + $base, $fallbackName, $userCashbackRate, $offer['data_source']);
             }
         }
@@ -182,11 +192,13 @@ class ShopeeProductMetadataService
         }
 
         if ($apiFailure !== null) {
-            Log::warning('Shopee product metadata API unavailable.', [
-                'country' => $country,
-                'item_id' => $itemId,
-                ...$apiFailure,
-            ]);
+            if ($observation === null) {
+                Log::warning('Shopee product metadata API unavailable.', [
+                    'country' => $country,
+                    'item_id' => $itemId,
+                    ...$apiFailure,
+                ]);
+            }
             $base['data_warning'] = 'Tạm thời chưa lấy được dữ liệu giá, vui lòng thử lại sau ít phút.';
         }
 

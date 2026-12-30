@@ -44,6 +44,18 @@
     >
         <span class="fi-sr-only" role="status" aria-live="polite" x-text="copyStatus"></span>
 
+        <x-filament::section icon="heroicon-o-calculator" icon-color="primary">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h2 class="text-base font-semibold text-gray-950 dark:text-white">Kiểm tra hoa hồng sản phẩm</h2>
+                    <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-300">Đối chiếu giá, tỷ lệ, trần hoa hồng Shopee và phần XTRA theo tài khoản Affiliate. Không cần tạo link để kiểm tra.</p>
+                </div>
+                <x-filament::button tag="a" :href="\App\Filament\Pages\ShopeeCommissionCheck::getUrl()" icon="heroicon-o-arrow-right" icon-position="after">
+                    Mở công cụ kiểm tra hoa hồng
+                </x-filament::button>
+            </div>
+        </x-filament::section>
+
         {{-- 0. Direct Shopee Portal Cookie API Management --}}
         @php
             $portal = $this->portalCookieSummary;

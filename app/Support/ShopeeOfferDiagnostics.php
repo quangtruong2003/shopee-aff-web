@@ -17,9 +17,10 @@ final class ShopeeOfferDiagnostics
      * Best-effort internal diagnostics only; no request, product, account, or exception data is accepted.
      * Defer all I/O so diagnostics cannot change the lookup's deadline or transaction/lock lifetime.
      */
-    public static function record(ShopeeOfferMissStage $stage, ShopeeOfferMissReason $reason): void
+    public static function record(ShopeeOfferMissStage $stage, ShopeeOfferMissReason $reason, ?ShopeeOfferObservation $observation = null): void
     {
         try {
+            $observation?->recordMiss($stage, $reason);
             $key = "shopee.offer-miss.v1.{$stage->value}.{$reason->value}";
             defer(static function () use ($stage, $reason, $key): void {
                 try {

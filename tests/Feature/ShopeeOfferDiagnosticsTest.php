@@ -117,7 +117,12 @@ class ShopeeOfferDiagnosticsTest extends TestCase
     {
         return [
             '401' => [401, ['message' => self::SECRET], [], 'authentication_required'],
-            '403' => [403, ['tracking_id' => self::SECRET], [], 'verification_required'],
+            '403' => [403, ['tracking_id' => self::SECRET], [], 'access_refused'],
+            '403 explicit code' => [403, ['error' => 90309999], [], 'verification_required'],
+            '403 malformed challenge code' => [403, ['error' => '90309999bogus'], [], 'access_refused'],
+            'explicit action' => [200, ['action_type' => 2, 'redirect_to_error_page' => true], [], 'verification_required'],
+            'explicit redirect' => [302, [], ['Location' => '/verify/captcha?fixture='.self::SECRET], 'verification_required'],
+            'external verify-looking redirect' => [302, [], ['Location' => 'https://example.com/verify/captcha'], 'verification_or_access_refused'],
             '429' => [429, [], ['Retry-After' => '60'], 'rate_limited'],
             'verification payload' => [200, ['error' => 90309999, 'tracking_id' => self::SECRET], [], 'verification_required'],
             'expired session' => [200, ['code' => 30001, 'msg' => self::SECRET], [], 'authentication_required'],
@@ -156,7 +161,7 @@ class ShopeeOfferDiagnosticsTest extends TestCase
         return [
             'login' => [503, ['status' => 'login_required'], 'authentication_required'],
             'cookie rejected' => [502, ['error_code' => 'cookie_expired'], 'authentication_required'],
-            'verification' => [502, ['error_code' => 'verification_required'], 'verification_required'],
+            'verification' => [502, ['error_code' => 'verification_required'], 'verification_or_access_refused'],
             'rate' => [502, ['error_code' => 'rate_limited'], 'rate_limited'],
             'busy' => [503, ['status' => 'busy'], 'worker_busy'],
             'connecting' => [503, ['status' => 'connecting'], 'worker_connecting'],
@@ -349,7 +354,7 @@ class ShopeeOfferDiagnosticsTest extends TestCase
             'not verified' => ['unverified', null, 'session_unverified'],
             'wrong account' => ['ready', '76543210988', 'account_mismatch'],
             'expired' => ['cookie_expired', null, 'authentication_required'],
-            'verification' => ['verification_required', null, 'verification_required'],
+            'verification' => ['verification_required', null, 'verification_or_access_refused'],
             'unknown upstream metadata' => [self::SECRET, null, 'session_unverified'],
         ];
     }
@@ -447,7 +452,7 @@ class ShopeeOfferDiagnosticsTest extends TestCase
             ->assertJsonMissingPath('reason')->assertJsonMissingPath('stage');
 
         $this->assertSame([
-            ['stage' => 'direct', 'reason' => 'verification_required'],
+            ['stage' => 'direct', 'reason' => 'access_refused'],
             ['stage' => 'metadata', 'reason' => 'reference_'.$source],
         ], $this->categories());
         Http::assertSentCount(2);
