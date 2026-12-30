@@ -23,9 +23,7 @@ class ShopeeCommissionCheck extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
 
-    protected static ?string $navigationParentItem = 'Shopee Browser Worker';
-
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calculator';
 
@@ -53,7 +51,6 @@ class ShopeeCommissionCheck extends Page
     {
         return [
             'Affiliate & Công cụ',
-            ShopeeBrowserWorker::getUrl() => 'Shopee Browser Worker',
             $this->getTitle(),
         ];
     }
