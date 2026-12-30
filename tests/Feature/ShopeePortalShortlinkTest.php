@@ -7,11 +7,16 @@ use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
 use App\Models\ConvertedLink;
 use App\Models\User;
+use App\Services\AddLiveTagClient;
 use App\Services\ShopeePortalShortlinkClient;
+use GuzzleHttp\Handler\CurlFactory;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use Psr\Http\Message\RequestInterface;
 use Tests\TestCase;
 
 class ShopeePortalShortlinkTest extends TestCase
@@ -1012,5 +1017,102 @@ class ShopeePortalShortlinkTest extends TestCase
         $this->assertSame(1, $configCalls);
         $this->assertSame(0, $profileCalls);
         $this->assertSame('fresh-csrf-1hop', Cache::get(ShopeePortalShortlinkClient::CSRF_CACHE_KEY));
+    }
+
+    public function test_outbound_http_clients_pass_guzzle_curl_factory_validation(): void
+    {
+        $slots = ['sub1', 'sub2', '', '', ''];
+        AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=enc1; SPC_ST=st1; csrftoken=csrf1', [
+            'status' => 'ready',
+            'affiliate_id' => self::ACCOUNT,
+            'endpoint_used' => ShopeePortalShortlinkClient::LEGACY_ITEM_PATH,
+            'cookie_names' => ['SPC_EC', 'SPC_ST', 'csrftoken'],
+        ]);
+
+        $factory = new CurlFactory(2);
+        $validatedHosts = [];
+
+        Http::globalMiddleware(function () use ($factory, &$validatedHosts, $slots): callable {
+            return function (RequestInterface $request, array $options) use ($factory, &$validatedHosts, $slots) {
+                $easy = $factory->create($request, $options);
+                $factory->release($easy);
+
+                $host = $request->getUri()->getHost();
+                $path = $request->getUri()->getPath();
+                $validatedHosts[$host] = [
+                    'force_ip_resolve' => $options['force_ip_resolve'] ?? null,
+                    'protocol' => $request->getProtocolVersion(),
+                ];
+
+                if ($host === 'shopee.vn' && str_contains($path, 'gen_qrcode')) {
+                    return Create::promiseFor(new PsrResponse(
+                        200,
+                        ['Content-Type' => 'application/json'],
+                        json_encode(['error' => 0, 'data' => ['qrcode_id' => 'qr-curl-ok', 'qrcode_base64' => base64_encode('png')]], JSON_THROW_ON_ERROR),
+                    ));
+                }
+
+                if ($host === 'affiliate.shopee.vn' && str_contains($path, 'config/website')) {
+                    return Create::promiseFor(new PsrResponse(
+                        200,
+                        ['Content-Type' => 'application/json', 'csrf-token' => 'csrf-curl-ok'],
+                        json_encode(['code' => 0, 'data' => []], JSON_THROW_ON_ERROR),
+                    ));
+                }
+
+                if ($host === 'affiliate.shopee.vn' && str_contains($path, 'gen_by_item')) {
+                    return Create::promiseFor(new PsrResponse(
+                        200,
+                        ['Content-Type' => 'application/json'],
+                        json_encode(['code' => 0, 'data' => ['short_link' => self::SHORT]], JSON_THROW_ON_ERROR),
+                    ));
+                }
+
+                if ($host === 's.shopee.vn') {
+                    return Create::promiseFor(new PsrResponse(
+                        302,
+                        ['Location' => self::PRODUCT.'?'.http_build_query([
+                            'utm_source' => 'an_'.self::ACCOUNT,
+                            'utm_content' => implode('-', $slots),
+                        ])],
+                    ));
+                }
+
+                return Create::promiseFor(new PsrResponse(
+                    200,
+                    ['Content-Type' => 'application/json'],
+                    json_encode([
+                        'success' => true,
+                        'data' => [
+                            'item_id' => '43363310862',
+                            'name' => 'Demo product',
+                            'price' => 100000,
+                            'image' => 'https://cf.shopee.vn/file/demo',
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                ));
+            };
+        });
+
+        $portalClient = app(ShopeePortalShortlinkClient::class);
+        $qr = $portalClient->startQrLogin(1);
+        $this->assertTrue($qr['ok'], $qr['message']);
+
+        $links = $portalClient->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($links['ok'], $links['error'] ?? '');
+        $this->assertSame(self::SHORT, $links['items'][0]['shortLink'] ?? null);
+
+        $addLiveTag = app(AddLiveTagClient::class);
+        $product = $addLiveTag->getProductData('43363310862', onlyApiKey: 'test-api-key-123');
+        $this->assertTrue($product['ok'], (string) ($product['error'] ?? ''));
+
+        $this->assertSame('v4', $validatedHosts['shopee.vn']['force_ip_resolve'] ?? null);
+        $this->assertSame('v4', $validatedHosts['affiliate.shopee.vn']['force_ip_resolve'] ?? null);
+        $this->assertSame('v4', $validatedHosts['s.shopee.vn']['force_ip_resolve'] ?? null);
+        $this->assertSame('v4', $validatedHosts['data.addlivetag.com']['force_ip_resolve'] ?? null);
+        if (defined('CURL_HTTP_VERSION_2_0')) {
+            $this->assertSame('2.0', $validatedHosts['affiliate.shopee.vn']['protocol'] ?? null);
+            $this->assertSame('2.0', $validatedHosts['shopee.vn']['protocol'] ?? null);
+        }
     }
 }

@@ -1333,18 +1333,17 @@ class AddLiveTagClient
 
     private function httpClient(string $apiKey, int $timeout): PendingRequest
     {
-        $curl = [];
-        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
-            $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
-        }
+        $options = [
+            'force_ip_resolve' => 'v4',
+        ];
         if (defined('CURLOPT_TCP_KEEPALIVE')) {
-            $curl[CURLOPT_TCP_KEEPALIVE] = 1;
+            $options['curl'] = [CURLOPT_TCP_KEEPALIVE => 1];
         }
 
         return Http::connectTimeout(3)
             ->timeout($timeout)
             ->acceptJson()
-            ->withOptions(['curl' => $curl])
+            ->withOptions($options)
             ->withHeaders([
                 'X-API-Key' => $apiKey,
             ]);
