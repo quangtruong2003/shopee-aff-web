@@ -278,7 +278,7 @@ const server=createServer(async(req,res)=>{
             lastOfferOutcome={affiliateId:offerAffiliateId,page:offerPage,status:'ready'};
             return reply(res,200,result);
         }catch(e){
-            const known=['invalid_job','login_required','cookie_expired','verification_required','account_mismatch','rate_limited','error','no_offer'];
+            const known=['invalid_job','login_required','cookie_expired','verification_required','csrf_invalid','forbidden','account_mismatch','rate_limited','error','no_offer'];
             const code=known.includes(e?.code)?e.code:'offer_error';
             if(OFFER_SESSION_BARRIERS.has(code))offerBarrier=code;
             else if(code==='no_offer')offerBarrier=undefined;

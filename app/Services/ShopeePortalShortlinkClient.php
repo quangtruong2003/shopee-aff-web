@@ -120,7 +120,7 @@ class ShopeePortalShortlinkClient
     /** @return array{source: string, offer: array<string, mixed>}|null */
     public function productOffer(AppSetting $settings, string $affiliateId, string $itemId, ?int $deadlineNs = null, ?ShopeeOfferObservation $observation = null): ?array
     {
-        $deadlineNs ??= hrtime(true) + 7_000_000_000;
+        $deadlineNs ??= hrtime(true) + 15_000_000_000;
         if (! preg_match(self::AFFILIATE_ID_PATTERN, $affiliateId) || ! preg_match('/^[1-9]\d{0,19}$/D', $itemId)) {
             ShopeeOfferDiagnostics::record(Stage::Transport, Miss::InvalidInput, $observation);
 
@@ -135,10 +135,21 @@ class ShopeePortalShortlinkClient
         }
 
         // Select one authenticated session; a rejection is never a reason to switch identity or transport.
-        $direct = $this->configured($settings);
+        // The offer endpoint is signed by Shopee's browser SDK, so a configured LG browser session is the
+        // valid account-specific transport whenever it is the active provider. Portal Cookie REST remains
+        // the direct transport only when no LG worker is configured.
+        $directConfigured = $this->configured($settings);
+        $token = $this->lgBridgeToken();
+        $useLgWorker = $token !== '' && ($settings->shopee_browser_worker_location === 'lg' || ! $directConfigured);
+        $direct = $directConfigured && ! $useLgWorker;
         $meta = $settings->shopeePortalCookieMeta();
         if ($direct && ($meta['affiliate_id'] !== $affiliateId || $meta['status'] !== 'ready' || ! $this->enabled($settings))) {
             ShopeeOfferDiagnostics::record(Stage::Direct, $this->offerSessionMissReason($meta['status'], $meta['affiliate_id'] !== null && $meta['affiliate_id'] !== $affiliateId), $observation);
+
+            return null;
+        }
+        if ($useLgWorker && $meta['affiliate_id'] !== null && $meta['affiliate_id'] !== $affiliateId) {
+            ShopeeOfferDiagnostics::record(Stage::Worker, Miss::AccountMismatch, $observation);
 
             return null;
         }
@@ -167,16 +178,14 @@ class ShopeePortalShortlinkClient
                 }
                 $response = $request->connectTimeout(min(2, $remaining))->timeout(min(3, $remaining))
                     ->get(self::PORTAL_ORIGIN.'/api/v3/offer/product', ['item_id' => $itemId]);
-                $classification = $this->classifyShopeeResponseError($response);
+                $classification = $this->classifyOfferResponseError($response);
                 $status = $classification['status'] ?? null;
                 $directErrorCode = $classification['error_code'] ?? null;
                 $ok = $response->successful() && $status === null && in_array($response->json('code'), [0, '0'], true);
                 $offer = $response->json('data');
             } else {
-                $token = $this->lgBridgeToken();
-                if ($meta['status'] !== 'unconfigured' || $token === '') {
-                    ShopeeOfferDiagnostics::record($stage, $meta['status'] !== 'unconfigured'
-                        ? $this->offerSessionMissReason($meta['status'], false) : Miss::BridgeUnconfigured, $observation);
+                if ($token === '') {
+                    ShopeeOfferDiagnostics::record($stage, Miss::BridgeUnconfigured, $observation);
 
                     return null;
                 }
@@ -187,7 +196,7 @@ class ShopeePortalShortlinkClient
 
                     return null;
                 }
-                $response = $request->connectTimeout(min(1, $remaining))->timeout(min(10, $remaining))
+                $response = $request->connectTimeout(min(1, $remaining))->timeout(min(12, $remaining))
                     ->post(self::LG_PORTAL_BASE_URL.'/v1/product-offers', ['affiliate_id' => $affiliateId, 'item_ids' => [$itemId]]);
                 $status = $response->json('error_code') ?? $response->json('status');
                 $ok = $response->successful() && $response->json('ok') === true && $status === null
@@ -202,7 +211,8 @@ class ShopeePortalShortlinkClient
 
             $seconds = match (true) {
                 $response->status() === 429, $status === 'rate_limited' => 60,
-                in_array($status, ['verification_required', 'cookie_expired', 'login_required', 'account_mismatch', 'operator_required'], true),
+                $status === 'csrf_invalid' => 60,
+                in_array($status, ['verification_required', 'forbidden', 'cookie_expired', 'login_required', 'account_mismatch', 'operator_required'], true),
                 in_array($response->status(), [401, 403], true), $response->redirect(),
                 $response->json('code') === 90309999, $response->json('code') === '90309999' => 300,
                 in_array($status, ['busy', 'connecting'], true) => 2,
@@ -250,9 +260,11 @@ class ShopeePortalShortlinkClient
             $reason = match (true) {
                 $response->status() === 429, $status === 'rate_limited' => Miss::RateLimited,
                 $directErrorCode === 'csrf_invalid', $status === 'csrf_invalid' => Miss::CsrfRejected,
+                $status === 'forbidden' => Miss::AccessRefused,
                 $stage === Stage::Direct && $this->hasExplicitOfferVerificationSignal($response) => Miss::VerificationRequired,
-                $response->status() === 403 => Miss::AccessRefused,
-                $status === 'verification_required' => Miss::VerificationOrAccessRefused,
+                $stage === Stage::Direct && $status === 'verification_required' => Miss::VerificationOrAccessRefused,
+                $status === 'verification_required' => Miss::VerificationRequired,
+                in_array($response->json('code'), [90309999, '90309999'], true) => Miss::VerificationRequired,
                 $response->status() === 401, in_array($status, ['cookie_expired', 'login_required'], true) => Miss::AuthenticationRequired,
                 $status === 'account_mismatch' => Miss::AccountMismatch,
                 $status === 'operator_required' => Miss::OperatorRequired,
@@ -277,6 +289,55 @@ class ShopeePortalShortlinkClient
         } catch (Throwable) {
             // Diagnostics must not change transport semantics even for a malformed response.
         }
+    }
+
+    /**
+     * Classify offer responses without treating every HTTP 403 as a verification challenge.
+     *
+     * @return array{status: string, error_code: string, message: string, retry_after?: int}|null
+     */
+    private function classifyOfferResponseError(Response $response): ?array
+    {
+        $body = $response->json();
+        $body = is_array($body) ? $body : [];
+        $code = array_key_exists('code', $body) ? (int) $body['code'] : null;
+        $msg = trim((string) ($body['msg'] ?? $body['message'] ?? ''));
+        $lower = strtolower($msg);
+
+        if ($response->status() === 401
+            || ($body['is_login'] ?? null) === false
+            || in_array($code, [30001, 30002], true)
+            || str_contains($lower, 'no login')
+            || str_contains($lower, 'cookie incorrect')) {
+            return [
+                'status' => 'cookie_expired',
+                'error_code' => $code === 30001 || $code === 30002 ? (string) $code : 'cookie_expired',
+                'message' => 'Cookie Shopee Affiliate đã hết hạn hoặc không hợp lệ. Vui lòng cập nhật Cookie mới.',
+            ];
+        }
+
+        if (str_contains($lower, 'csrf')) {
+            return [
+                'status' => 'csrf_invalid',
+                'error_code' => 'csrf_invalid',
+                'message' => 'CSRF token đã hết hiệu lực. Bấm Làm mới để cấp lại token mới.',
+            ];
+        }
+
+        if ($response->status() === 403 && ! $this->hasExplicitOfferVerificationSignal($response)) {
+            return [
+                'status' => 'forbidden',
+                'error_code' => 'http_403',
+                'message' => 'Shopee từ chối truy cập API offer (HTTP 403).',
+            ];
+        }
+
+        $classification = $this->classifyShopeeResponseError($response);
+        if (($classification['error_code'] ?? null) === 'csrf_invalid') {
+            $classification['status'] = 'csrf_invalid';
+        }
+
+        return $classification;
     }
 
     /**

@@ -18,7 +18,7 @@ class ShopeeProductOfferService
     /** @return array<string, mixed>|null */
     public function find(AppSetting $settings, string $shopId, string $itemId, ?int $deadlineNs = null, bool $cacheOnly = false, ?ShopeeOfferObservation $observation = null): ?array
     {
-        $deadlineNs ??= hrtime(true) + 7_000_000_000;
+        $deadlineNs ??= hrtime(true) + 15_000_000_000;
         $account = (string) (AffiliateAccount::active()?->affiliate_id ?? $settings->effectiveShopeeFallbackAffiliateId());
         if ($observation !== null) {
             $observation->affiliateMasked = ShopeeOfferObservation::maskAffiliateId($account);
@@ -126,7 +126,7 @@ class ShopeeProductOfferService
         if ($rate === 0) {
             return ['items' => [], 'has_more' => false, 'partial' => false, 'baseline_cashback_vnd' => 0];
         }
-        $deadline = hrtime(true) + 7_000_000_000;
+        $deadline = hrtime(true) + 20_000_000_000;
         $original = $this->find($settings, $shopId, $itemId, $deadline);
         if (! $original || $rate < 0 || $rate > 100) {
             return null;
@@ -149,7 +149,9 @@ class ShopeeProductOfferService
                     $items = [];
                     $partial = $original['list_partial'];
                     foreach ($cards as $card) {
-                        if (hrtime(true) >= $deadline) {
+                        // Leave enough of the shared budget for one signed browser lookup instead of
+                        // aborting a worker request midway and triggering a transport cooldown.
+                        if (hrtime(true) + 8_000_000_000 >= $deadline) {
                             $partial = true;
                             ShopeeOfferDiagnostics::record(Stage::Comparison, Miss::DeadlineExhausted);
                             break;
@@ -266,6 +268,8 @@ class ShopeeProductOfferService
         $base = $price * (int) $platform;
         $shopee = $cap !== null ? min($base, $cap * 100000) : $base;
         $xtra = $price * (int) $seller;
+        // Shopee reports VND commission rounded to the nearest dong (e.g. 21.054,88 -> 21.055).
+        $roundVnd = static fn (int $units): int => intdiv($units + 50_000, 100_000);
 
         return [
             'item_id' => $itemId,
@@ -279,11 +283,11 @@ class ShopeeProductOfferService
             'shop_name' => is_string($card['shop_name'] ?? null) ? mb_substr($card['shop_name'], 0, 255) : null,
             'cat_id' => $this->units($card['catid'] ?? null),
             'estimated_commission_rate' => round(($platform + $seller) / 1000, 3),
-            'estimated_commission_vnd' => intdiv($shopee + $xtra, 100000),
+            'estimated_commission_vnd' => $roundVnd($shopee + $xtra),
             'shopee_rate_percent' => round($platform / 1000, 3),
             'seller_rate_percent' => round($seller / 1000, 3),
-            'shopee_com_vnd' => intdiv($shopee, 100000),
-            'seller_com_vnd' => intdiv($xtra, 100000),
+            'shopee_com_vnd' => $roundVnd($shopee),
+            'seller_com_vnd' => $roundVnd($xtra),
             'is_xtra' => $seller > 0,
             'is_capped' => $shopee < $base,
             'cap_vnd' => $cap,

@@ -1525,32 +1525,101 @@ import {
     fetchProductOffersInPage,
 } from './lg-portal-api.mjs';
 
-test('LG offers only reads fixed portal routes for a verified affiliate and keeps session data private', async () => {
+function offerPage(responses = {}) {
+    let currentUrl = 'https://affiliate.shopee.vn/offer/custom_link';
     const calls = [];
+    const gotos = [];
     const page = {
-        url: () => 'https://affiliate.shopee.vn/offer/custom_link',
-        evaluate: async (_, { path }) => {
-            calls.push(path);
-            const data = path.endsWith('/status') ? { affiliate_id: 123456 } : { item_id: 123 };
+        url: () => currentUrl,
+        goto: async url => {
+            gotos.push(url);
+            currentUrl = url;
+            return null;
+        },
+        evaluate: async (_, args) => {
+            if (!args || !args.path) {
+                return { hooked: true, hasShopeeScripts: true, readyState: 'complete', fu: true, sap: true };
+            }
+            calls.push(args.path);
+            if (Object.hasOwn(responses, args.path)) {
+                return responses[args.path];
+            }
+            const data = args.path.endsWith('/status')
+                ? { affiliate_id: 123456 }
+                : args.path.includes('/offer/product/list') ? { list: [] } : { item_id: 123 };
             return { status: 200, ok: true, csrfToken: 'private', json: { code: 0, data } };
         },
     };
+    return { page, calls, gotos, currentUrl: () => currentUrl };
+}
+
+test('LG offers read from the product-offer page route, restore the portal page, and keep session data private', async () => {
+    const fake = offerPage();
     const job = { affiliate_id: '123456', item_ids: ['123'] };
     for (const invalid of [{ item_ids: ['x'] }, { item_ids: Array(7).fill('1') }, { keyword: '    ' }]) {
-        await assert.rejects(fetchProductOffersInPage(page, { ...invalid, affiliate_id: '123456' }, '123456'), { code: 'invalid_job' });
+        await assert.rejects(fetchProductOffersInPage(fake.page, { ...invalid, affiliate_id: '123456' }, '123456'), { code: 'invalid_job' });
     }
-    assert.equal(calls.length, 0);
-    await assert.rejects(fetchProductOffersInPage(page, { ...job, affiliate_id: '999999' }, '999999'), { code: 'account_mismatch' });
-    assert.deepEqual(calls, ['/api/v3/user/status']);
-    const result = await fetchProductOffersInPage(page, job, '123456');
+    assert.equal(fake.calls.length, 0);
+    assert.equal(fake.gotos.length, 0);
+    await assert.rejects(fetchProductOffersInPage(fake.page, { ...job, affiliate_id: '999999' }, '999999'), { code: 'account_mismatch' });
+    assert.deepEqual(fake.calls, ['/api/v3/user/status']);
+    assert.equal(fake.gotos.length, 0);
+
+    const result = await fetchProductOffersInPage(fake.page, job, '123456');
     assert.deepEqual(result, { ok: true, affiliate_id: '123456', offers: [{ item_id: 123 }] });
-    assert.equal(calls.at(-1), '/api/v3/offer/product?item_id=123');
-    await fetchProductOffersInPage(page, { affiliate_id: '123456', keyword: 'sách & vở' }, '123456');
-    const url = new URL(calls.at(-1), page.url());
+    assert.deepEqual(fake.gotos, [
+        'https://affiliate.shopee.vn/offer/product_offer/123',
+        'https://affiliate.shopee.vn/offer/custom_link',
+    ]);
+    assert.equal(fake.currentUrl(), 'https://affiliate.shopee.vn/offer/custom_link');
+    assert.equal(fake.calls.at(-1), '/api/v3/offer/product?item_id=123');
+
+    await fetchProductOffersInPage(fake.page, { affiliate_id: '123456', keyword: 'sách & vở' }, '123456');
+    assert.deepEqual(fake.gotos.slice(-2), [
+        'https://affiliate.shopee.vn/offer/product_offer',
+        'https://affiliate.shopee.vn/offer/custom_link',
+    ]);
+    const url = new URL(fake.calls.at(-1), fake.page.url());
     assert.equal(url.pathname, '/api/v3/offer/product/list');
     assert.equal(url.searchParams.get('keyword'), 'sách & vở');
-    page.evaluate = async () => ({ ok: false, status: 403 });
-    await assert.rejects(fetchProductOffersInPage(page, job, '123456'), { code: 'verification_required' });
+});
+
+test('LG offer detail prefers the official product-offer page response and avoids a duplicate request', async () => {
+    const fake = offerPage();
+    const capturedUrl = 'https://affiliate.shopee.vn/api/v3/offer/product?item_id=123';
+    fake.page.waitForResponse = async predicate => {
+        assert.equal(predicate({ url: () => capturedUrl }), true);
+        return {
+            url: () => capturedUrl,
+            status: () => 200,
+            json: async () => ({ code: 0, data: { item_id: '123', commission_rate_detail: [] } }),
+        };
+    };
+    const result = await fetchProductOffersInPage(fake.page, { affiliate_id: '123456', item_ids: ['123'] }, '123456');
+    assert.deepEqual(result, { ok: true, affiliate_id: '123456', offers: [{ item_id: '123', commission_rate_detail: [] }] });
+    assert.deepEqual(fake.calls, ['/api/v3/user/status']);
+    assert.deepEqual(fake.gotos, [
+        'https://affiliate.shopee.vn/offer/product_offer/123',
+        'https://affiliate.shopee.vn/offer/custom_link',
+    ]);
+});
+
+test('LG offer errors distinguish verification challenges, CSRF, session loss, and generic HTTP 403', async () => {
+    const job = { affiliate_id: '123456', item_ids: ['123'] };
+    const offerPath = '/api/v3/offer/product?item_id=123';
+    const cases = [
+        [{ status: 403, ok: false, json: { error: 90309999, is_login: true } }, 'verification_required'],
+        [{ status: 200, ok: true, json: { 3: 90309999, 2: true } }, 'verification_required'],
+        [{ status: 403, ok: false, json: { code: 9, msg: 'csrf token invalid' } }, 'csrf_invalid'],
+        [{ status: 401, ok: false, json: null }, 'cookie_expired'],
+        [{ status: 200, ok: true, json: { is_login: false } }, 'cookie_expired'],
+        [{ status: 403, ok: false, json: {} }, 'forbidden'],
+    ];
+    for (const [response, expected] of cases) {
+        const fake = offerPage({ [offerPath]: response });
+        await assert.rejects(fetchProductOffersInPage(fake.page, job, '123456'), { code: expected });
+        assert.equal(fake.currentUrl(), 'https://affiliate.shopee.vn/offer/custom_link');
+    }
 });
 
 test('LG portal API cookie parser and job validator enforce strict Shopee contracts', () => {
