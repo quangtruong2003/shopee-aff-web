@@ -11,6 +11,7 @@ use App\Services\AddLiveTagClient;
 use App\Services\InternalAnalyticsService;
 use App\Services\SeoConversionTracker;
 use App\Services\ShopeeAffiliateService;
+use App\Services\ShopeePortalApiClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -259,7 +260,7 @@ class DealsController extends Controller
         $ratingMin = $this->parseOptionalPositiveFloat($request->query('rating_min'), 5.0);
         $cashbackMin = $user?->is_admin ? $this->parseOptionalPositiveFloat($request->query('cashback_min'), 100.0) : null;
 
-        $isConfigured = $settings->isShopeeDataApiConfigured();
+        $isConfigured = $settings->isShopeeDataApiConfigured() || app(ShopeePortalApiClient::class)->available($settings);
 
         $effectiveKind = match (true) {
             $tab === 'shops' && $shopId > 0 => 'shop_products',

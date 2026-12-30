@@ -1,0 +1,428 @@
+<x-filament-panels::page>
+    @php
+        $session = $this->sessionContext;
+        $tabs = [
+            'offers' => 'Offer',
+            'reports' => 'Báo cáo',
+            'feeds' => 'Product Feeds',
+            'shortlinks' => 'Shortlink',
+        ];
+        $portalLabels = [
+            'ready' => 'Portal Cookie sẵn sàng',
+            'verified' => 'Portal Cookie sẵn sàng',
+            'unconfigured' => 'Chưa cấu hình Portal Cookie',
+            'unverified' => 'Portal Cookie chưa xác minh',
+            'cookie_expired' => 'Portal Cookie hết hạn',
+            'verification_required' => 'Portal Cookie cần xác minh',
+            'rate_limited' => 'Portal Cookie đang bị giới hạn',
+            'account_mismatch' => 'Tài khoản Portal Cookie không khớp',
+        ];
+        $offerLabels = ['shop' => 'Shop offers (shopOfferV2)', 'shopee' => 'Shopee campaign offers (shopeeOfferV2)', 'product' => 'Product offers (productOfferV2)'];
+        $money = static fn ($value) => $value === null ? '—' : number_format((int) $value, 0, ',', '.').' đ';
+        $percent = static fn ($value) => $value === null ? '—' : rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',').'%';
+        $cell = static function (mixed $value): string {
+            if ($value === null) {
+                return '—';
+            }
+            if (is_bool($value)) {
+                return $value ? 'true' : 'false';
+            }
+            if (is_scalar($value)) {
+                return mb_strimwidth((string) $value, 0, 120, '…');
+            }
+
+            return mb_strimwidth((string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 120, '…');
+        };
+    @endphp
+
+    <div class="space-y-6">
+        <x-filament::section icon="heroicon-o-circle-stack" icon-color="primary">
+            <x-slot name="heading">API &amp; Dữ liệu Shopee</x-slot>
+            <x-slot name="description">Tra cứu dữ liệu trực tiếp từ Shopee Affiliate. Portal Cookie dùng cho endpoint thường; LG Chromium chỉ dùng cho offer sản phẩm cần chữ ký SDK.</x-slot>
+
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="space-y-2">
+                    <p class="text-sm font-medium text-gray-950 dark:text-white">
+                        Tài khoản: {{ $session['affiliate_masked'] ?? 'Chưa xác định' }}
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-filament::badge :color="$session['portal_available'] ? 'success' : 'warning'">
+                            {{ $portalLabels[$session['portal_status']] ?? 'Trạng thái Portal: '.$session['portal_status'] }}
+                        </x-filament::badge>
+                        <x-filament::badge :color="$session['worker_available'] ? 'success' : 'gray'">
+                            {{ $session['worker_available'] ? 'LG Worker đã cấu hình' : 'LG Worker chưa cấu hình' }}
+                        </x-filament::badge>
+                        @if ($session['last_checked_at'])
+                            <span class="text-xs text-gray-600 dark:text-gray-300">Kiểm tra lần trước: {{ $session['last_checked_at'] }}</span>
+                        @endif
+                    </div>
+                    <p class="max-w-3xl text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                        Mỗi tab chỉ gọi Shopee khi bạn bấm nút. Kết quả hiển thị tối đa 50 dòng để tránh quá tải giao diện.
+                    </p>
+                </div>
+                <x-filament::link icon="heroicon-o-arrow-right" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">
+                    Quản lý kết nối Shopee
+                </x-filament::link>
+            </div>
+        </x-filament::section>
+
+        <div class="alt-tabs" role="tablist" aria-label="API Shopee">
+            @foreach ($tabs as $tabKey => $tabLabel)
+                <button
+                    type="button"
+                    role="tab"
+                    id="api-tab-{{ $tabKey }}"
+                    aria-controls="api-tabpanel"
+                    aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
+                    tabindex="{{ $activeTab === $tabKey ? '0' : '-1' }}"
+                    wire:click="setTab('{{ $tabKey }}')"
+                    wire:loading.attr="disabled"
+                    wire:target="setTab"
+                    class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
+                >
+                    {{ $tabLabel }}
+                </button>
+            @endforeach
+        </div>
+
+        <div role="tabpanel" id="api-tabpanel" aria-labelledby="api-tab-{{ $activeTab }}">
+            @if ($activeTab === 'offers')
+                <x-filament::section heading="Truy vấn offer" description="Shop offers, Shopee campaign offers hoặc product offers. Product offers cần LG Chromium để ký SDK.">
+                    <form wire:submit="runOffers" class="alt-form">
+                        <div class="alt-filter-grid">
+                            <label class="alt-field">
+                                <span>Loại offer</span>
+                                <select wire:model="offerType" class="alt-input">
+                                    @foreach ($offerLabels as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="alt-field">
+                                <span>Từ khóa</span>
+                                <input type="text" wire:model="offerKeyword" maxlength="120" class="alt-input" placeholder="VD: iphone, áo dài...">
+                            </label>
+                            <label class="alt-field">
+                                <span>Shop ID (tùy chọn)</span>
+                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="Lọc product offers theo shop">
+                            </label>
+                            <label class="alt-field">
+                                <span>Trang</span>
+                                <input type="number" wire:model.number="offerPage" min="1" max="100" class="alt-input">
+                            </label>
+                            <label class="alt-field">
+                                <span>Số dòng / trang</span>
+                                <input type="number" wire:model.number="offerLimit" min="1" max="50" class="alt-input">
+                            </label>
+                        </div>
+                        @error('offerType') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        @error('offerKeyword') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        @error('offerShopId') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        @error('offerPage') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        @error('offerLimit') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="runOffers">
+                            Lấy danh sách offer
+                        </x-filament::button>
+                    </form>
+
+                    <div wire:loading wire:target="runOffers" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                        <x-filament::loading-indicator class="h-5 w-5" /> Đang truy vấn Shopee…
+                    </div>
+
+                    <div wire:loading.remove wire:target="runOffers" class="mt-4 space-y-3">
+                        @if ($offerError)
+                            <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $offerError }}</div>
+                        @elseif ($offerResult)
+                            <p class="text-sm text-gray-700 dark:text-gray-200">
+                                {{ $offerLabels[$offerResult['type']] ?? 'Offer' }} · Trang {{ $offerResult['page'] }} · {{ count($offerResult['items']) }} dòng
+                                @if ($offerResult['has_next_page']) · còn trang sau @endif
+                                · {{ $offerResult['checked_at'] }}
+                            </p>
+                            @if ($offerResult['items'] === [])
+                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Shopee không trả về dữ liệu phù hợp.</p>
+                            @else
+                                <div class="alt-table-wrap overflow-x-auto">
+                                    <table class="alt-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Tên / Sản phẩm</th>
+                                                <th scope="col">ID</th>
+                                                <th scope="col" class="num">Giá</th>
+                                                <th scope="col" class="num">Hoa hồng</th>
+                                                <th scope="col">Link</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($offerResult['items'] as $item)
+                                                <tr>
+                                                    <td>
+                                                        <div class="flex items-center gap-2">
+                                                            @if (! empty($item['image']))
+                                                                <img src="{{ $item['image'] }}" alt="" width="36" height="36" loading="lazy" class="rounded-md object-cover">
+                                                            @endif
+                                                            <span>{{ $item['name'] ?? '—' }}</span>
+                                                        </div>
+                                                        @if (! empty($item['shop_name']))
+                                                            <div class="text-xs text-gray-600 dark:text-gray-300">{{ $item['shop_name'] }}</div>
+                                                        @endif
+                                                    </td>
+                                                    <td class="text-xs">
+                                                        @if (! empty($item['item_id'])) SP: {{ $item['item_id'] }}<br>@endif
+                                                        @if (! empty($item['shop_id'])) Shop: {{ $item['shop_id'] }}@endif
+                                                    </td>
+                                                    <td class="num">{{ $money($item['price_vnd'] ?? null) }}</td>
+                                                    <td class="num">{{ $percent($item['commission_rate'] ?? null) }}</td>
+                                                    <td>
+                                                        @if (! empty($item['link']))
+                                                            <a href="{{ $item['link'] }}" target="_blank" rel="noopener noreferrer" class="alt-link">Mở ↗</a>
+                                                        @else
+                                                            —
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        @else
+                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn loại offer rồi bấm truy vấn.</p>
+                        @endif
+                    </div>
+                </x-filament::section>
+            @elseif ($activeTab === 'reports')
+                <x-filament::section heading="Báo cáo chuyển đổi" description="Conversion report hoặc validated report theo khoảng ngày. Dữ liệu hiển thị tối đa 100 dòng đầu.">
+                    <form wire:submit="runReport" class="alt-form">
+                        <div class="alt-filter-grid">
+                            <label class="alt-field">
+                                <span>Loại báo cáo</span>
+                                <select wire:model="reportType" class="alt-input">
+                                    <option value="conversion">Conversion report (conversionReport)</option>
+                                    <option value="validated">Validated report (validatedReport)</option>
+                                </select>
+                            </label>
+                            <label class="alt-field">
+                                <span>Từ ngày</span>
+                                <input type="date" wire:model="reportFrom" class="alt-input">
+                            </label>
+                            <label class="alt-field">
+                                <span>Đến ngày</span>
+                                <input type="date" wire:model="reportTo" class="alt-input">
+                            </label>
+                            <label class="alt-field">
+                                <span>Trang</span>
+                                <input type="number" wire:model.number="reportPage" min="1" max="100" class="alt-input">
+                            </label>
+                            <label class="alt-field">
+                                <span>Số dòng / trang</span>
+                                <input type="number" wire:model.number="reportSize" min="1" max="100" class="alt-input">
+                            </label>
+                        </div>
+                        @foreach (['reportType', 'reportFrom', 'reportTo', 'reportPage', 'reportSize'] as $field)
+                            @error($field) <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                        @endforeach
+                        <x-filament::button type="submit" icon="heroicon-o-document-chart-bar" wire:loading.attr="disabled" wire:target="runReport">
+                            Lấy báo cáo
+                        </x-filament::button>
+                    </form>
+
+                    <div wire:loading wire:target="runReport" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                        <x-filament::loading-indicator class="h-5 w-5" /> Đang tải báo cáo…
+                    </div>
+
+                    <div wire:loading.remove wire:target="runReport" class="mt-4 space-y-3">
+                        @if ($reportError)
+                            <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $reportError }}</div>
+                        @elseif ($reportResult)
+                            <p class="text-sm text-gray-700 dark:text-gray-200">
+                                {{ $reportResult['type'] === 'validated' ? 'Validated report' : 'Conversion report' }} · Tổng {{ number_format((int) $reportResult['total']) }} dòng · hiển thị {{ count($reportResult['rows']) }} · {{ $reportResult['checked_at'] }}
+                            </p>
+                            @if ($reportResult['rows'] === [])
+                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Không có dữ liệu trong khoảng ngày này.</p>
+                            @else
+                                @php $reportKeys = array_slice(array_keys($reportResult['rows'][0]), 0, 10); @endphp
+                                <div class="alt-table-wrap overflow-x-auto">
+                                    <table class="alt-table">
+                                        <thead>
+                                            <tr>
+                                                @foreach ($reportKeys as $key)<th scope="col">{{ $key }}</th>@endforeach
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($reportResult['rows'] as $row)
+                                                <tr>
+                                                    @foreach ($reportKeys as $key)<td class="text-xs">{{ $cell($row[$key] ?? null) }}</td>@endforeach
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        @else
+                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn khoảng ngày rồi bấm lấy báo cáo.</p>
+                        @endif
+                    </div>
+                </x-filament::section>
+            @elseif ($activeTab === 'feeds')
+                <div class="space-y-6">
+                    <x-filament::section heading="Danh sách Product Feed" description="Liệt kê các feed sản phẩm hiện có (listItemFeeds).">
+                        <form wire:submit="runFeeds" class="alt-form">
+                            <div class="alt-filter-grid">
+                                <label class="alt-field"><span>Trang</span><input type="number" wire:model.number="feedPage" min="1" max="100" class="alt-input"></label>
+                                <label class="alt-field"><span>Số dòng / trang</span><input type="number" wire:model.number="feedSize" min="1" max="100" class="alt-input"></label>
+                            </div>
+                            @foreach (['feedPage', 'feedSize'] as $field)
+                                @error($field) <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            @endforeach
+                            <x-filament::button type="submit" icon="heroicon-o-queue-list" wire:loading.attr="disabled" wire:target="runFeeds">Lấy danh sách feed</x-filament::button>
+                        </form>
+                        <div wire:loading wire:target="runFeeds" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <x-filament::loading-indicator class="h-5 w-5" /> Đang tải danh sách feed…
+                        </div>
+                        <div wire:loading.remove wire:target="runFeeds" class="mt-4 space-y-3">
+                            @if ($feedError)
+                                <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $feedError }}</div>
+                            @elseif ($feedResult)
+                                <p class="text-sm text-gray-700 dark:text-gray-200">Tổng {{ number_format((int) $feedResult['total']) }} feed · hiển thị {{ count($feedResult['rows']) }} · {{ $feedResult['checked_at'] }}</p>
+                                @if ($feedResult['rows'] === [])
+                                    <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Tài khoản chưa có Product Feed nào.</p>
+                                @else
+                                    @php $feedKeys = array_slice(array_keys($feedResult['rows'][0]), 0, 10); @endphp
+                                    <div class="alt-table-wrap overflow-x-auto">
+                                        <table class="alt-table">
+                                            <thead><tr>@foreach ($feedKeys as $key)<th scope="col">{{ $key }}</th>@endforeach</tr></thead>
+                                            <tbody>
+                                                @foreach ($feedResult['rows'] as $row)
+                                                    <tr>@foreach ($feedKeys as $key)<td class="text-xs">{{ $cell($row[$key] ?? null) }}</td>@endforeach</tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @endif
+                            @else
+                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa tải danh sách feed.</p>
+                            @endif
+                        </div>
+                    </x-filament::section>
+
+                    <x-filament::section heading="Link tải dữ liệu feed" description="Lấy link CSV của một feed theo Datafeed ID (getItemFeedData).">
+                        <form wire:submit="runFeedData" class="alt-form">
+                            <label class="alt-field">
+                                <span>Datafeed ID</span>
+                                <input type="text" wire:model="datafeedId" maxlength="160" class="alt-input" placeholder="VD: 12345_FULL_20260205">
+                            </label>
+                            @error('datafeedId') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            <x-filament::button type="submit" icon="heroicon-o-arrow-down-tray" wire:loading.attr="disabled" wire:target="runFeedData">Lấy link dữ liệu</x-filament::button>
+                        </form>
+                        <div wire:loading wire:target="runFeedData" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <x-filament::loading-indicator class="h-5 w-5" /> Đang lấy link dữ liệu…
+                        </div>
+                        <div wire:loading.remove wire:target="runFeedData" class="mt-4 space-y-3">
+                            @if ($feedError)
+                                <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $feedError }}</div>
+                            @elseif ($feedDataResult)
+                                <p class="text-sm text-gray-700 dark:text-gray-200">Datafeed {{ $feedDataResult['datafeed_id'] }} · {{ count($feedDataResult['links']) }} link · {{ $feedDataResult['checked_at'] }}</p>
+                                @if ($feedDataResult['links'] === [])
+                                    <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Không có link tải cho feed này.</p>
+                                @else
+                                    <ul class="space-y-2 text-sm">
+                                        @foreach ($feedDataResult['links'] as $link)
+                                            <li class="break-all rounded-lg border border-gray-200 p-3 dark:border-white/10">
+                                                <a href="{{ $link }}" target="_blank" rel="noopener noreferrer" class="alt-link">{{ $link }}</a>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            @else
+                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa tra cứu feed nào.</p>
+                            @endif
+                        </div>
+                    </x-filament::section>
+                </div>
+            @else
+                <div class="space-y-6">
+                    <x-filament::section heading="Sub ID dùng chung" description="Tối đa 5 vị trí, chỉ gồm chữ không dấu, số và dấu gạch dưới.">
+                        <div class="alt-filter-grid">
+                            @for ($i = 0; $i < 5; $i++)
+                                <label class="alt-field">
+                                    <span>Sub ID {{ $i + 1 }}</span>
+                                    <input type="text" wire:model="subIds.{{ $i }}" maxlength="50" class="alt-input" autocomplete="off">
+                                </label>
+                            @endfor
+                        </div>
+                        @error('subIds.*') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                    </x-filament::section>
+
+                    <x-filament::section heading="Tạo shortlink" description="Tạo một link affiliate rút gọn (generateShortLink).">
+                        <form wire:submit="runShortLink" class="alt-form">
+                            <label class="alt-field">
+                                <span>URL Shopee</span>
+                                <input type="url" wire:model="shortUrl" maxlength="2048" class="alt-input" placeholder="https://shopee.vn/product/...">
+                            </label>
+                            @error('shortUrl') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            <x-filament::button type="submit" icon="heroicon-o-link" wire:loading.attr="disabled" wire:target="runShortLink">Tạo link</x-filament::button>
+                        </form>
+                        <div wire:loading wire:target="runShortLink" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <x-filament::loading-indicator class="h-5 w-5" /> Đang tạo shortlink…
+                        </div>
+                        <div wire:loading.remove wire:target="runShortLink" class="mt-4 space-y-3">
+                            @if ($shortError)
+                                <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $shortError }}</div>
+                            @elseif ($shortResult)
+                                <div class="rounded-xl border border-success-300 bg-success-50 p-4 dark:border-success-500/40 dark:bg-success-500/10">
+                                    <p class="text-sm font-medium text-gray-950 dark:text-white">Shortlink: <a href="{{ $shortResult['short_link'] }}" target="_blank" rel="noopener noreferrer" class="alt-link break-all">{{ $shortResult['short_link'] }}</a></p>
+                                    @if (! empty($shortResult['long_link']))
+                                        <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">Long link: {{ $shortResult['long_link'] }}</p>
+                                    @endif
+                                    <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">{{ $shortResult['checked_at'] }}</p>
+                                </div>
+                            @else
+                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa tạo shortlink nào.</p>
+                            @endif
+                        </div>
+                    </x-filament::section>
+
+                    <x-filament::section heading="Tạo shortlink hàng loạt" description="Mỗi dòng một URL Shopee, tối đa 20 URL (generateBatchShortLink).">
+                        <form wire:submit="runBatchShortLink" class="alt-form">
+                            <label class="alt-field">
+                                <span>Danh sách URL Shopee</span>
+                                <textarea wire:model="batchUrls" rows="5" maxlength="20000" class="alt-input" placeholder="https://shopee.vn/product/...&#10;https://shopee.vn/product/..."></textarea>
+                            </label>
+                            @error('batchUrls') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            <x-filament::button type="submit" icon="heroicon-o-rectangle-stack" wire:loading.attr="disabled" wire:target="runBatchShortLink">Tạo shortlink hàng loạt</x-filament::button>
+                        </form>
+                        <div wire:loading wire:target="runBatchShortLink" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <x-filament::loading-indicator class="h-5 w-5" /> Đang tạo danh sách shortlink…
+                        </div>
+                        <div wire:loading.remove wire:target="runBatchShortLink" class="mt-4 space-y-3">
+                            @if ($batchError)
+                                <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $batchError }}</div>
+                            @elseif ($batchResult)
+                                <p class="text-sm text-gray-700 dark:text-gray-200">Đã tạo {{ count(array_filter($batchResult['items'], fn ($item) => ! empty($item['short_url']))) }}/{{ count($batchResult['items']) }} link · {{ $batchResult['checked_at'] }}</p>
+                                <div class="alt-table-wrap overflow-x-auto">
+                                    <table class="alt-table">
+                                        <thead><tr><th scope="col">URL gốc</th><th scope="col">Shortlink</th></tr></thead>
+                                        <tbody>
+                                            @foreach ($batchResult['items'] as $item)
+                                                <tr>
+                                                    <td class="break-all text-xs">{{ $item['original_url'] ?? '—' }}</td>
+                                                    <td class="break-all text-xs">
+                                                        @if (! empty($item['short_url']))
+                                                            <a href="{{ $item['short_url'] }}" target="_blank" rel="noopener noreferrer" class="alt-link">{{ $item['short_url'] }}</a>
+                                                        @else
+                                                            <span class="text-danger-600 dark:text-danger-400">{{ $item['error'] ?? 'Không tạo được' }}</span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        </div>
+                    </x-filament::section>
+                </div>
+            @endif
+        </div>
+    </div>
+</x-filament-panels::page>

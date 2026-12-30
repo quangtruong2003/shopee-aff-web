@@ -448,8 +448,29 @@ export async function fetchProductOffersInPage(rawPage, job, accountId) {
     const keyword = typeof job?.keyword === 'string' ? job.keyword.trim() : '';
     const detail = Array.isArray(ids) && ids.length > 0 && ids.length <= 6
         && ids.every(id => typeof id === 'string' && /^[1-9]\d{0,19}$/.test(id));
+    const integerInRange = (value, min, max, fallback) => {
+        if (value === undefined || value === null) return fallback;
+        const number = Number(value);
+        return Number.isInteger(number) && number >= min && number <= max ? number : null;
+    };
+    const listType = integerInRange(job?.list_type, 0, 20, 0);
+    const sortType = integerInRange(job?.sort_type, 1, 20, 1);
+    const pageOffset = integerInRange(job?.page_offset, 0, 100000, 0);
+    const pageLimit = integerInRange(job?.page_limit, 1, 50, 30);
+    const matchType = integerInRange(job?.match_type, 1, 3, null);
+    const matchId = typeof job?.match_id === 'string' ? job.match_id.trim() : '';
+    const filterTypes = Array.isArray(job?.filter_types)
+        ? job.filter_types.filter(value => typeof value === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(value)).slice(0, 20)
+        : [];
+    const filterShopTypes = Array.isArray(job?.filter_shop_types)
+        ? job.filter_shop_types.filter(value => typeof value === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(value)).slice(0, 20)
+        : [];
+    const searchValid = listType !== null && sortType !== null && pageOffset !== null && pageLimit !== null
+        && keyword.length <= 120
+        && (matchType === null ? matchId === '' : /^[1-9][0-9]{0,19}$/.test(matchId))
+        && (keyword.length > 0 || job?.list_type !== undefined || matchType !== null || filterTypes.length > 0);
     if (!AFFILIATE_ID_RE.test(accountId) || job?.affiliate_id !== accountId ||
-        !(detail ? !keyword : ids === undefined && keyword.length > 0 && keyword.length <= 120)) {
+        !(detail ? !keyword && !matchId : ids === undefined && searchValid)) {
         throw makeError('invalid_job');
     }
     if (new URL(rawPage.url()).origin !== PORTAL_ORIGIN || isLoginOrVerifyUrl(rawPage.url())) {
@@ -497,7 +518,20 @@ export async function fetchProductOffersInPage(rawPage, job, accountId) {
         await navigateToOfferPage(rawPage, `${PORTAL_ORIGIN}/offer/product_offer`);
         const hookIssue = await waitForOfferSdkReady(rawPage);
         if (hookIssue) throw offerPageError(hookIssue);
-        const params = new URLSearchParams({ list_type: 0, keyword, sort_type: 1, page_offset: 0, page_limit: 30, client_type: 1 });
+        const params = new URLSearchParams({
+            list_type: String(listType),
+            sort_type: String(sortType),
+            page_offset: String(pageOffset),
+            page_limit: String(pageLimit),
+            client_type: '1',
+        });
+        if (keyword) params.set('keyword', keyword);
+        if (matchType !== null) {
+            params.set('match_type', String(matchType));
+            params.set('match_id', matchId);
+        }
+        for (const value of filterTypes) params.append('filter_types', value);
+        for (const value of filterShopTypes) params.append('filter_shop_types', value);
         return { ok: true, affiliate_id: actual, search: await read(base + '/list?' + params) };
     } finally {
         await restore();

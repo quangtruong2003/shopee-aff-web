@@ -18,7 +18,7 @@ class ShopeeBrowserShortlinkClient
 
     public const DIAGNOSTIC_KEY = 'shopee.browser.worker.connection_diagnostic';
 
-    public const OFFICIAL_SHORT_LINK_PATTERN = '~^https://(?:s\.shopee\.vn|shope\.ee|shopee\.ee|vn\.shp\.ee)/[A-Za-z0-9]+$~D';
+    public const OFFICIAL_SHORT_LINK_PATTERN = '~^https://(?:s\.shopee\.vn|shp\.ee|shope\.ee|shopee\.ee|vn\.shp\.ee)/[A-Za-z0-9]+$~D';
 
     private const PRODUCT_URL_PATTERN = '~^https://shopee\.vn/product/[0-9]+/[0-9]+$~D';
 

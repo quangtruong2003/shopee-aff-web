@@ -217,6 +217,9 @@ class ShopeeProductMetadataService
     public function prewarmBatchCache(array $itemIds, ?AppSetting $settings = null): void
     {
         $settings ??= AppSetting::current();
+        if (app(ShopeePortalApiClient::class)->available($settings)) {
+            return;
+        }
         if (! $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured()) {
             return;
         }

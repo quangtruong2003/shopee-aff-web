@@ -88,10 +88,12 @@ class ShopeeCommissionInspectionTest extends TestCase
             ->assertOk()->assertSee('Kiểm tra hoa hồng')->assertSee('••••0987')
             ->assertDontSee(self::ACCOUNT)->assertDontSee(self::SECRET);
 
-        $items = collect(Filament::getNavigation())->flatMap(fn ($group) => collect($group->getItems()))->values();
-        $worker = $items->first(fn ($item) => $item->getLabel() === 'Shopee Browser Worker');
-        $this->assertNotNull($worker);
-        $this->assertContains('Kiểm tra hoa hồng', collect($worker->getChildItems())->map(fn ($item) => $item->getLabel())->all());
+        $groups = collect(Filament::getNavigation());
+        $group = $groups->first(fn ($group) => $group->getLabel() === 'Shopee');
+        $this->assertNotNull($group);
+        $items = collect($group->getItems());
+        $this->assertNotNull($items->first(fn ($item) => $item->getLabel() === 'Shopee Browser Worker'));
+        $this->assertTrue($items->contains(fn ($item) => $item->getLabel() === 'Kiểm tra hoa hồng'));
         Http::assertNothingSent();
     }
 

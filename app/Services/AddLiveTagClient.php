@@ -50,6 +50,13 @@ class AddLiveTagClient
         return max(0, $until - time());
     }
 
+    public function __construct(private readonly ?ShopeePortalApiClient $portalApi = null) {}
+
+    private function portalApi(): ShopeePortalApiClient
+    {
+        return $this->portalApi ?? app(ShopeePortalApiClient::class);
+    }
+
     /**
      * Fetches rich single-product metadata from `product-data.php` (or custom configured Data API URL).
      *
@@ -73,13 +80,58 @@ class AddLiveTagClient
             $onlyApiKey = trim($onlyApiKey);
         }
 
-        if ($onlyApiKey === '' || ($onlyApiKey === null && ! $settings->isShopeeDataApiConfigured())) {
-            return $this->errorResult('Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.');
-        }
-
         $cleanItemId = preg_replace('/\D+/', '', $itemId) ?? '';
         if ($cleanItemId === '') {
             return $this->errorResult('Mã sản phẩm (item_id) không hợp lệ.');
+        }
+
+        $portal = $this->portalApi();
+        if ($onlyApiKey === null && $portal->available($settings) && $portal->workerAvailable()) {
+            $result = $portal->productOffer($cleanItemId);
+            $item = $result['ok'] && is_array($result['item'] ?? null) ? $result['item'] : null;
+            if ($item === null) {
+                return [
+                    'ok' => false,
+                    'json' => [],
+                    'data' => null,
+                    'warning' => null,
+                    'error' => (string) ($result['error'] ?? 'Không lấy được dữ liệu sản phẩm từ Shopee Affiliate.'),
+                    'http_status' => $result['http_status'] ?? null,
+                ];
+            }
+
+            $data = [
+                'product_name' => $item['name'] ?? null,
+                'product_image' => $item['image'] ?? null,
+                'product_price_vnd' => $item['price_vnd'] ?? null,
+                'product_rating' => $item['rating'] ?? null,
+                'product_sales' => $item['sales'] ?? null,
+                'shop_name' => $item['shop_name'] ?? null,
+                'estimated_commission_rate' => $item['estimated_commission_rate'] ?? $item['commission_rate'] ?? null,
+                'estimated_commission_vnd' => $item['estimated_commission_vnd'] ?? null,
+                'seller_rate_percent' => $item['seller_rate_percent'] ?? null,
+                'shopee_rate_percent' => $item['shopee_rate_percent'] ?? null,
+                'seller_com_vnd' => $item['seller_com_vnd'] ?? null,
+                'shopee_com_vnd' => $item['shopee_com_vnd'] ?? null,
+                'is_xtra' => (bool) ($item['is_xtra'] ?? false),
+                'is_capped' => (bool) ($item['is_capped'] ?? false),
+                'data_source' => 'shopee_portal',
+                'item_id' => $cleanItemId,
+                'shop_id' => $item['shop_id'] ?? null,
+            ];
+
+            return [
+                'ok' => true,
+                'json' => ['data' => $data],
+                'data' => $data,
+                'warning' => null,
+                'error' => null,
+                'http_status' => $result['http_status'] ?? null,
+            ];
+        }
+
+        if ($onlyApiKey === '' || ($onlyApiKey === null && ! $settings->isShopeeDataApiConfigured())) {
+            return $this->errorResult('Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.');
         }
 
         $endpoint = $settings->effectiveShopeeDataApiUrl();
@@ -538,9 +590,6 @@ class AddLiveTagClient
         bool $cacheOnly = false,
     ): array {
         $settings ??= AppSetting::current();
-        if (! $settings->isShopeeDataApiConfigured()) {
-            return $this->emptyOffersResult('Chưa cấu hình AddLiveTag API Key trong Cài đặt hệ thống.');
-        }
 
         $page = max(1, (int) ($params['page'] ?? 1));
         $limit = max(1, min(50, (int) ($params['limit'] ?? 18)));
@@ -549,6 +598,39 @@ class AddLiveTagClient
         $shopId = isset($params['shopId']) ? (int) $params['shopId'] : null;
 
         $offersTtl = $settings->effectiveShopeeOffersCacheTtlSeconds();
+        if ($kind === 'shop_products' && ($shopId === null || $shopId <= 0)) {
+            return $this->emptyOffersResult('Thiếu mã Shop (shopId) hợp lệ.');
+        }
+
+        $portal = $this->portalApi();
+        if ($portal->available($settings)) {
+            $portalCacheKey = 'shopee.portal.offers.v1.'.$kind.'|'.md5(json_encode([$page, $limit, $sortType, $keyword, $shopId]));
+            $cachedPortal = Cache::get($portalCacheKey);
+            if (is_array($cachedPortal)) {
+                return $cachedPortal;
+            }
+            if ($cacheOnly) {
+                return $this->emptyOffersResult('Chưa có dữ liệu ưu đãi trong bộ nhớ đệm.');
+            }
+
+            $result = $portal->offersFeed($kind, [
+                'page' => $page,
+                'limit' => $limit,
+                'sortType' => $sortType,
+                'keyword' => $keyword,
+                ...($shopId !== null ? ['shopId' => $shopId] : []),
+            ]);
+            if ($result['ok']) {
+                Cache::put($portalCacheKey, $result, $kind === 'shop_products' ? min($offersTtl, 600) : $offersTtl);
+            }
+
+            return $result;
+        }
+
+        if (! $settings->isShopeeDataApiConfigured()) {
+            return $this->emptyOffersResult('Chưa cấu hình AddLiveTag API Key trong Cài đặt hệ thống.');
+        }
+
         [$path, $listKey, $ttl] = match ($kind) {
             'shopee' => ['/offers/shopee-offer.php', 'offers', $offersTtl],
             'shop' => ['/offers/shop-offer.php', 'shops', $offersTtl],
@@ -563,9 +645,6 @@ class AddLiveTagClient
         ];
 
         if ($kind === 'shop_products') {
-            if ($shopId === null || $shopId <= 0) {
-                return $this->emptyOffersResult('Thiếu mã Shop (shopId) hợp lệ.');
-            }
             $query['shopId'] = $shopId;
         } elseif ($keyword !== '') {
             $query['keyword'] = mb_substr($keyword, 0, 120);
@@ -641,13 +720,18 @@ class AddLiveTagClient
     public function searchMarket(string $keyword, array $filters = [], ?AppSetting $settings = null): array
     {
         $settings ??= AppSetting::current();
-        if (! $settings->isShopeeDataApiConfigured()) {
-            return ['ok' => false, 'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.', 'http_status' => null];
-        }
-
         $q = trim($keyword);
         if ($q === '') {
             return ['ok' => false, 'error' => 'Vui lòng nhập từ khóa cần phân tích thị trường.', 'http_status' => null];
+        }
+
+        $portal = $this->portalApi();
+        if ($portal->available($settings)) {
+            return $this->portalMarketResult($portal, $q, $filters);
+        }
+
+        if (! $settings->isShopeeDataApiConfigured()) {
+            return ['ok' => false, 'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.', 'http_status' => null];
         }
 
         $query = ['q' => mb_substr($q, 0, 200)];
@@ -725,6 +809,11 @@ class AddLiveTagClient
     public function suggestLiveCart(array $filters = [], ?AppSetting $settings = null): array
     {
         $settings ??= AppSetting::current();
+        $portal = $this->portalApi();
+        if ($portal->available($settings)) {
+            return $this->portalLiveCartResult($portal, $filters);
+        }
+
         if (! $settings->isShopeeDataApiConfigured()) {
             return ['ok' => false, 'error' => 'Chưa nhập AddLiveTag API Key trong Cài đặt hệ thống.', 'http_status' => null];
         }
@@ -816,15 +905,6 @@ class AddLiveTagClient
         ?AppSetting $settings = null,
     ): array {
         $settings ??= AppSetting::current();
-        $apiKey = $settings->effectiveShopeeDataApiKey();
-        if ($apiKey === '') {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Chưa cấu hình AddLiveTag API Key chính.', 'http_status' => null];
-        }
-
-        if ($this->shortlinkCooldownRemainingSeconds() > 0) {
-            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'API rút gọn link đang tạm giãn nhịp do giới hạn 429.', 'http_status' => 429];
-        }
-
         $cleanUrls = array_values(array_slice(array_filter(array_map('trim', $urls)), 0, 5));
         if ($cleanUrls === []) {
             return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Thiếu URL cần rút gọn.', 'http_status' => null];
@@ -859,6 +939,52 @@ class AddLiveTagClient
                 ];
             }
             $payload['sub'.($index + 1)] = $slot;
+        }
+
+        $portal = $this->portalApi();
+        if ($portal->available($settings)) {
+            $result = $portal->generateBatchShortLink($cleanUrls, $slots);
+            if (! $result['ok']) {
+                return [
+                    'ok' => false,
+                    'account' => null,
+                    'data' => [],
+                    'error' => (string) ($result['error'] ?? 'Không tạo được link rút gọn từ Shopee Affiliate.'),
+                    'http_status' => $result['http_status'] ?? null,
+                ];
+            }
+
+            $rows = is_array($result['items'] ?? null) ? $result['items'] : [];
+            $items = [];
+            foreach ($cleanUrls as $index => $url) {
+                $row = collect($rows)->first(fn (array $item): bool => ($item['index'] ?? null) === $index)
+                    ?? collect($rows)->first(fn (array $item): bool => ($item['original_url'] ?? null) === $url);
+                $short = is_array($row) ? trim((string) ($row['short_url'] ?? '')) : '';
+                $items[] = [
+                    'input' => $url,
+                    'ok' => $short !== '',
+                    'short_link' => $short !== '' ? $short : null,
+                    'long_link' => is_array($row) && is_string($row['original_url'] ?? null) ? $row['original_url'] : $url,
+                    'error' => $short === '' ? 'Shopee Affiliate không trả về link cho URL này.' : '',
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'account' => ['aff_id' => $affiliateId],
+                'data' => $items,
+                'error' => null,
+                'http_status' => $result['http_status'] ?? null,
+            ];
+        }
+
+        $apiKey = $settings->effectiveShopeeDataApiKey();
+        if ($apiKey === '') {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'Chưa cấu hình AddLiveTag API Key chính.', 'http_status' => null];
+        }
+
+        if ($this->shortlinkCooldownRemainingSeconds() > 0) {
+            return ['ok' => false, 'account' => null, 'data' => [], 'error' => 'API rút gọn link đang tạm giãn nhịp do giới hạn 429.', 'http_status' => 429];
         }
 
         $endpoint = $this->apiBaseUrl().'/shopee-link.php';
@@ -1512,6 +1638,199 @@ class AddLiveTagClient
      * @param  array<string, mixed>  $item
      * @return array<string, mixed>
      */
+    private function portalMarketResult(ShopeePortalApiClient $portal, string $keyword, array $filters): array
+    {
+        $sort = (string) ($filters['sort'] ?? 'revenue_all');
+        $sortType = in_array($sort, ['comm_rate'], true) ? 5 : (in_array($sort, ['sales', 'sold_30d'], true) ? 2 : 1);
+        $limit = max(1, min(50, (int) ($filters['limit'] ?? 50)));
+        $offset = max(0, (int) ($filters['offset'] ?? 0));
+        $page = intdiv($offset, $limit) + 1;
+
+        $feed = $portal->offersFeed('product', [
+            'keyword' => $keyword,
+            'page' => $page,
+            'limit' => $limit,
+            'sortType' => $sortType,
+        ]);
+        if (! $feed['ok']) {
+            return [
+                'ok' => false,
+                'error' => (string) ($feed['error'] ?? 'Không tải được dữ liệu phân tích thị trường. Vui lòng thử lại sau.'),
+                'http_status' => $feed['http_status'] ?? null,
+            ];
+        }
+
+        $priceMin = isset($filters['price_min']) && is_numeric($filters['price_min']) ? (int) $filters['price_min'] : null;
+        $priceMax = isset($filters['price_max']) && is_numeric($filters['price_max']) ? (int) $filters['price_max'] : null;
+        $salesMin = isset($filters['sales_min']) && is_numeric($filters['sales_min']) ? (int) $filters['sales_min'] : null;
+        $commissionMin = null;
+        if (isset($filters['commission_min']) && is_numeric($filters['commission_min']) && (float) $filters['commission_min'] > 0) {
+            $value = (float) $filters['commission_min'];
+            $commissionMin = $value > 1 ? $value : $value * 100;
+        }
+
+        $products = [];
+        $prices = [];
+        $rates = [];
+        $shops = [];
+        $totalRevenue = 0;
+        $totalSold = 0;
+        foreach ($feed['items'] as $item) {
+            $price = (int) ($item['price_vnd'] ?? 0);
+            $rate = (float) ($item['commission_rate'] ?? 0);
+            $sales = (int) ($item['sales'] ?? 0);
+            if ($priceMin !== null && $price < $priceMin) {
+                continue;
+            }
+            if ($priceMax !== null && $price > $priceMax) {
+                continue;
+            }
+            if ($salesMin !== null && $sales < $salesMin) {
+                continue;
+            }
+            if ($commissionMin !== null && $rate < $commissionMin) {
+                continue;
+            }
+
+            $shopId = $item['shop_id'] ?? null;
+            if ($shopId !== null) {
+                $shops[(string) $shopId] = true;
+            }
+            $prices[] = $price;
+            $rates[] = $rate;
+            $totalRevenue += $price * max(0, $sales);
+            $totalSold += max(0, $sales);
+            $products[] = [
+                'productName' => $item['name'] ?? null,
+                'shopName' => $item['shop_name'] ?? null,
+                'imageUrl' => $item['image'] ?? null,
+                'price' => $price,
+                'commissionRate' => $rate / 100,
+                'sold7d' => 0,
+                'sold30d' => $sales,
+                'growth' => 1.0,
+                'revenue30d' => $price * max(0, $sales),
+                'revenueAll' => $price * max(0, $sales),
+                'productLink' => $item['link'] ?? null,
+                'rating' => $item['rating'] ?? null,
+                'itemId' => $item['item_id'] ?? null,
+                'shopId' => $shopId,
+            ];
+        }
+
+        $count = count($products);
+
+        return [
+            'ok' => true,
+            'query' => ['raw' => $keyword, 'keyword' => $keyword],
+            'market' => [
+                'totalProducts' => $count,
+                'totalShops' => count($shops),
+                'sellThroughRate' => 0,
+                'totalRevenue' => $totalRevenue,
+                'totalSold' => $totalSold,
+                'avgPrice' => $prices !== [] ? array_sum($prices) / $count : 0,
+                'minPrice' => $prices !== [] ? min($prices) : 0,
+                'maxPrice' => $prices !== [] ? max($prices) : 0,
+                'avgCommissionRate' => $rates !== [] ? (array_sum($rates) / $count) / 100 : 0,
+                'maxCommissionRate' => $rates !== [] ? max($rates) / 100 : 0,
+                'hhi' => 0,
+                'blueOceanScore' => 0,
+            ],
+            'last30Days' => [],
+            'giftsExcluded' => [],
+            'topShops' => [],
+            'products' => $products,
+            'paging' => ['limit' => $limit, 'offset' => $offset, 'returned' => $count],
+            'cached' => false,
+            'tookMs' => null,
+            'error' => null,
+            'http_status' => $feed['http_status'] ?? null,
+        ];
+    }
+
+    private function portalLiveCartResult(ShopeePortalApiClient $portal, array $filters): array
+    {
+        $allowedModes = ['hot', 'rising', 'commission', 'live_hot', 'social_gap'];
+        $mode = in_array($filters['mode'] ?? 'hot', $allowedModes, true) ? (string) $filters['mode'] : 'hot';
+        $keyword = mb_substr(trim((string) ($filters['q'] ?? '')), 0, 200);
+        $limit = max(1, min(50, (int) ($filters['limit'] ?? 50)));
+        $maxPerShop = max(1, min(20, (int) ($filters['max_per_shop'] ?? 3)));
+        $priceMin = isset($filters['price_min']) && is_numeric($filters['price_min']) ? (int) $filters['price_min'] : null;
+        $priceMax = isset($filters['price_max']) && is_numeric($filters['price_max']) ? (int) $filters['price_max'] : null;
+        $salesMin = isset($filters['sales_min']) && is_numeric($filters['sales_min']) ? (int) $filters['sales_min'] : null;
+        $commissionMin = null;
+        if (isset($filters['commission_min']) && is_numeric($filters['commission_min']) && (float) $filters['commission_min'] > 0) {
+            $value = (float) $filters['commission_min'];
+            $commissionMin = $value > 1 ? $value : $value * 100;
+        }
+
+        $feed = $portal->offersFeed('product', [
+            'keyword' => $keyword,
+            'page' => 1,
+            'limit' => min(50, max($limit, 25)),
+            'sortType' => $mode === 'commission' ? 5 : 2,
+        ]);
+        if (! $feed['ok']) {
+            return [
+                'ok' => false,
+                'error' => (string) ($feed['error'] ?? 'Không tải được dữ liệu gợi ý giỏ Live. Vui lòng thử lại sau.'),
+                'http_status' => $feed['http_status'] ?? null,
+            ];
+        }
+
+        $items = [];
+        $shops = [];
+        $poolSize = count($feed['items']);
+        foreach ($feed['items'] as $item) {
+            $price = (int) ($item['price_vnd'] ?? 0);
+            $rate = (float) ($item['commission_rate'] ?? 0);
+            $sales = (int) ($item['sales'] ?? 0);
+            $shopKey = (string) ($item['shop_id'] ?? '');
+            if ($price <= 0 || ($priceMin !== null && $price < $priceMin) || ($priceMax !== null && $price > $priceMax)
+                || ($salesMin !== null && $sales < $salesMin) || ($commissionMin !== null && $rate < $commissionMin)) {
+                continue;
+            }
+            $shops[$shopKey] = ($shops[$shopKey] ?? 0) + 1;
+            if ($shops[$shopKey] > $maxPerShop) {
+                continue;
+            }
+            $items[] = [
+                'name' => $item['name'] ?? null,
+                'itemId' => $item['item_id'] ?? null,
+                'shopId' => $item['shop_id'] ?? null,
+                'image' => $item['image'] ?? null,
+                'price' => $price,
+                'commissionRate' => $rate / 100,
+                'estCommission' => (int) round($price * $rate / 100),
+                'sold7d' => 0,
+                'sold30d' => $sales,
+                'score' => round($rate + $sales / 1000, 1),
+                'link' => $item['link'] ?? null,
+            ];
+            if (count($items) >= $limit) {
+                break;
+            }
+        }
+
+        return [
+            'ok' => true,
+            'mode' => $mode,
+            'count' => count($items),
+            'shops' => count(array_filter($shops, static fn (int $count): bool => $count > 0)),
+            'poolSize' => $poolSize,
+            'coverage' => null,
+            'dataAsOf' => now()->toIso8601String(),
+            'generatedAt' => now()->toIso8601String(),
+            'cached' => false,
+            'tookMs' => null,
+            'items' => $items,
+            'chunks' => [],
+            'error' => null,
+            'http_status' => $feed['http_status'] ?? null,
+        ];
+    }
+
     private function normalizeOfferItem(string $kind, array $item): array
     {
         $commRate = null;

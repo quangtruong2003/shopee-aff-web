@@ -99,8 +99,6 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const settingsMenu = page.locator('.fi-sidebar-group').filter({ has: page.getByRole('button', { name: 'Cài đặt & Hệ thống', exact: true }) });
     if (testInfo.project.name === 'desktop') {
         const parent = settingsMenu.getByRole('button', { name: 'Cài đặt & Hệ thống', exact: true });
-        await expect(parent).toHaveAttribute('aria-expanded', 'false');
-        await parent.click();
         await expect(parent).toHaveAttribute('aria-expanded', 'true');
         await expect(page).toHaveURL(adminPage(''));
         await expect(settingsMenu.getByRole('link', { name: 'Cài đặt hệ thống', exact: true })).toBeVisible();

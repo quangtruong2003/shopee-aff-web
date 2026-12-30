@@ -17,38 +17,25 @@
             }
         };
 
-        const collapseOthers = (current) => {
+        const openAllGroups = () => {
             const store = window.Alpine?.store('sidebar');
             if (! store) {
                 return;
             }
 
             mainGroups().forEach((group) => {
-                if (group !== current) {
-                    store.collapseGroup(group.dataset.groupLabel);
+                if (store.groupIsCollapsed(group.dataset.groupLabel)) {
+                    store.toggleCollapsedGroup(group.dataset.groupLabel);
                 }
             });
         };
 
         const syncSidebarHierarchy = () => {
             preserveDarkMode();
-            const active = document.querySelector('.fi-main-sidebar .fi-sidebar-group.fi-active[data-group-label]:not([data-group-label=""])');
-            collapseOthers(active);
-
-            const store = window.Alpine?.store('sidebar');
-            if (active && store?.groupIsCollapsed(active.dataset.groupLabel)) {
-                store.toggleCollapsedGroup(active.dataset.groupLabel);
-            }
+            openAllGroups();
         };
 
         window.__shopeeSyncSidebarHierarchy = syncSidebarHierarchy;
-
-        document.addEventListener('click', (event) => {
-            const button = event.target.closest('.fi-main-sidebar .fi-collapsible > .fi-sidebar-group-btn');
-            if (button) {
-                collapseOthers(button.parentElement);
-            }
-        }, true);
 
         document.addEventListener('alpine:initialized', syncSidebarHierarchy, { once: true });
         document.addEventListener('livewire:navigating', preserveDarkMode);

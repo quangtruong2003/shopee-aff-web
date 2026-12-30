@@ -21,11 +21,9 @@ class ShopeeCommissionCheck extends Page
 {
     protected string $view = 'filament.pages.shopee-commission-check';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
+    protected static string|UnitEnum|null $navigationGroup = 'Shopee';
 
-    protected static ?string $navigationParentItem = 'Shopee Browser Worker';
-
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calculator';
 
@@ -52,8 +50,7 @@ class ShopeeCommissionCheck extends Page
     public function getBreadcrumbs(): array
     {
         return [
-            'Affiliate & Công cụ',
-            ShopeeBrowserWorker::getUrl() => 'Shopee Browser Worker',
+            'Shopee',
             $this->getTitle(),
         ];
     }
