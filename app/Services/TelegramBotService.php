@@ -1764,10 +1764,10 @@ class TelegramBotService
     private function handleDeals(int|string $chatId, User $user, string $args): void
     {
         $settings = AppSetting::current();
-        if (! $settings->isShopeeDataApiConfigured()) {
+        if (! $settings->isShopeeDataApiConfigured() && ! app(ShopeePortalApiClient::class)->available($settings)) {
             $this->sendMessage(
                 $chatId,
-                "⚠️ <b>Tính năng Săn deal chưa sẵn sàng</b>\n\nAdmin chưa cấu hình AddLiveTag API Key trong hệ thống."
+                "⚠️ <b>Tính năng Săn deal chưa sẵn sàng</b>\n\nAdmin chưa cấu hình nguồn dữ liệu Shopee."
             );
 
             return;
@@ -2053,7 +2053,7 @@ class TelegramBotService
         }
 
         $this->sendMessage($chatId, implode("\n", $lines), [
-            [['text' => '🛠️ Mở Công cụ AddLiveTag', 'url' => $this->appUrl('/admin/addlivetag-tools')]],
+            [['text' => '🛠️ Mở Công cụ Shopee', 'url' => $this->appUrl('/admin/addlivetag-tools')]],
         ]);
     }
 

@@ -238,6 +238,114 @@ class ShopeePortalShortlinkClient
         return null;
     }
 
+    /**
+     * Executes one fixed-path request against the authenticated Shopee Affiliate portal API.
+     * Used by the first-party portal data client; never accepts absolute URLs or arbitrary hosts.
+     *
+     * @return array{ok: bool, status: string, http_status: ?int, code: ?int, data: ?array<string, mixed>, error: ?string, error_code: ?string}
+     */
+    public function portalApiRequest(
+        string $method,
+        string $path,
+        array $payload = [],
+        string $refererPath = '/offer/custom_link',
+        ?int $timeout = 12,
+    ): array {
+        $settings = AppSetting::current();
+        if (! $this->configured($settings)) {
+            return $this->portalApiFailure('unconfigured', 'Chưa có phiên Cookie Shopee Affiliate.');
+        }
+        if (! $this->enabled($settings)) {
+            return $this->portalApiFailure('cookie_expired', 'Cookie Shopee Affiliate đã hết hạn hoặc không hợp lệ.');
+        }
+
+        $method = strtoupper($method);
+        if (! in_array($method, ['GET', 'POST'], true)
+            || preg_match('~^/api/v[0-9]+/[A-Za-z0-9_\-/]+$~D', $path) !== 1
+            || preg_match('~^/[A-Za-z0-9_\-/]*$~D', $refererPath) !== 1) {
+            return $this->portalApiFailure('invalid_input', 'Đường dẫn API Shopee không hợp lệ.');
+        }
+
+        $cookie = $settings->decryptedShopeePortalCookie();
+        if ($cookie === '') {
+            return $this->portalApiFailure('cookie_unavailable', 'Không đọc được phiên Cookie Shopee Affiliate.');
+        }
+
+        $csrf = $this->resolveCsrfToken($cookie);
+        $timeout = max(2, min(30, $timeout ?? 12));
+
+        try {
+            $request = $this->portalHttp($cookie, $csrf, $timeout)
+                ->withHeaders(['Referer' => self::PORTAL_ORIGIN.$refererPath]);
+            $response = $method === 'GET'
+                ? $request->get(self::PORTAL_ORIGIN.$path, $payload)
+                : $request->post(self::PORTAL_ORIGIN.$path, $payload);
+        } catch (ConnectionException) {
+            return $this->portalApiFailure('network_error', 'Không kết nối được tới Shopee Affiliate.');
+        } catch (Throwable) {
+            return $this->portalApiFailure('transport_error', 'Lỗi gửi yêu cầu tới Shopee Affiliate.');
+        }
+
+        $classification = $this->classifyShopeeResponseError($response);
+        if ($classification !== null) {
+            return [
+                'ok' => false,
+                'status' => (string) ($classification['status'] ?? 'error'),
+                'http_status' => $response->status(),
+                'code' => null,
+                'data' => null,
+                'error' => (string) ($classification['message'] ?? 'Shopee Affiliate từ chối yêu cầu.'),
+                'error_code' => (string) ($classification['error_code'] ?? 'api_error'),
+            ];
+        }
+
+        $json = $response->json();
+        if (! $response->successful() || ! is_array($json)) {
+            return $this->portalApiFailure('error', 'Shopee Affiliate trả về phản hồi không hợp lệ.', $response->status());
+        }
+
+        $code = isset($json['code']) && is_numeric($json['code']) ? (int) $json['code'] : null;
+        if ($code !== 0) {
+            return [
+                'ok' => false,
+                'status' => 'error',
+                'http_status' => $response->status(),
+                'code' => $code,
+                'data' => null,
+                'error' => trim((string) ($json['msg'] ?? $json['message'] ?? '')),
+                'error_code' => $code !== null ? 'shopee_code_'.$code : 'api_error',
+            ];
+        }
+
+        $data = $json['data'] ?? null;
+
+        return [
+            'ok' => true,
+            'status' => 'ready',
+            'http_status' => $response->status(),
+            'code' => 0,
+            'data' => is_array($data) ? $data : null,
+            'error' => null,
+            'error_code' => null,
+        ];
+    }
+
+    /**
+     * @return array{ok: bool, status: string, http_status: ?int, code: null, data: null, error: string, error_code: string}
+     */
+    private function portalApiFailure(string $status, string $message, ?int $httpStatus = null, string $errorCode = ''): array
+    {
+        return [
+            'ok' => false,
+            'status' => $status,
+            'http_status' => $httpStatus,
+            'code' => null,
+            'data' => null,
+            'error' => $message,
+            'error_code' => $errorCode !== '' ? $errorCode : $status,
+        ];
+    }
+
     private function offerSessionMissReason(string $status, bool $accountMismatch): Miss
     {
         return match (true) {

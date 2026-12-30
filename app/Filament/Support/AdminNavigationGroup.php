@@ -16,8 +16,6 @@ final class AdminNavigationGroup extends NavigationGroup
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->collapsed();
     }
 
     public function items(array|Arrayable $items): static

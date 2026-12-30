@@ -89,7 +89,7 @@ class ShopeeCommissionInspectionTest extends TestCase
             ->assertDontSee(self::ACCOUNT)->assertDontSee(self::SECRET);
 
         $groups = collect(Filament::getNavigation());
-        $group = $groups->first(fn ($group) => $group->getLabel() === 'Affiliate & Công cụ');
+        $group = $groups->first(fn ($group) => $group->getLabel() === 'Shopee');
         $this->assertNotNull($group);
         $items = collect($group->getItems());
         $this->assertNotNull($items->first(fn ($item) => $item->getLabel() === 'Shopee Browser Worker'));

@@ -29,11 +29,11 @@ class ShopeeBrowserWorker extends Page
 {
     protected string $view = 'filament.pages.shopee-browser-worker';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
+    protected static string|UnitEnum|null $navigationGroup = 'Shopee';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-computer-desktop';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Shopee Browser Worker';
 
@@ -42,7 +42,7 @@ class ShopeeBrowserWorker extends Page
     public function getBreadcrumbs(): array
     {
         return [
-            'Affiliate & Công cụ',
+            'Shopee',
             $this->getTitle(),
         ];
     }

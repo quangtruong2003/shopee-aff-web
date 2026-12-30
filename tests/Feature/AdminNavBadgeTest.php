@@ -46,10 +46,12 @@ class AdminNavBadgeTest extends TestCase
             ['Tài chính & Thành viên', 'Sổ cái ví', 2],
             ['Tài chính & Thành viên', 'Thành viên', 3],
             ['Tài chính & Thành viên', 'Lợi nhuận & Tăng trưởng', 4],
-            ['Affiliate & Công cụ', 'Tài khoản Affiliate', 1],
-            ['Affiliate & Công cụ', 'Lịch sử đổi link', 2],
-            ['Affiliate & Công cụ', 'Công cụ AddLiveTag', 3],
-            ['Affiliate & Công cụ', 'Shopee Browser Worker', 4],
+            ['Affiliate', 'Tài khoản Affiliate', 1],
+            ['Affiliate', 'Lịch sử đổi link', 2],
+            ['Shopee', 'Shopee Browser Worker', 1],
+            ['Shopee', 'Kiểm tra hoa hồng', 2],
+            ['Shopee', 'Công cụ Shopee', 3],
+            ['Shopee', 'API & Dữ liệu Shopee', 4],
             ['Nội dung & Blog', 'Bài viết', 1],
             ['Nội dung & Blog', 'Danh mục bài viết', 2],
             ['SEO & Tăng trưởng', 'Thống kê tăng trưởng', 1],
@@ -102,10 +104,12 @@ class AdminNavBadgeTest extends TestCase
             ['Khuyến mãi & Nhiệm vụ', 'Mã khuyến mãi', 2],
             ['Khuyến mãi & Nhiệm vụ', 'Chiến dịch Flash Boost', 3],
             ['Khuyến mãi & Nhiệm vụ', 'Nhiệm vụ thành viên', 4],
-            ['Affiliate & Công cụ', 'Tài khoản Affiliate', 1],
-            ['Affiliate & Công cụ', 'Lịch sử đổi link', 2],
-            ['Affiliate & Công cụ', 'Công cụ AddLiveTag', 3],
-            ['Affiliate & Công cụ', 'Shopee Browser Worker', 4],
+            ['Affiliate', 'Tài khoản Affiliate', 1],
+            ['Affiliate', 'Lịch sử đổi link', 2],
+            ['Shopee', 'Shopee Browser Worker', 1],
+            ['Shopee', 'Kiểm tra hoa hồng', 2],
+            ['Shopee', 'Công cụ Shopee', 3],
+            ['Shopee', 'API & Dữ liệu Shopee', 4],
             ['Nội dung & Blog', 'Bài viết', 1],
             ['Nội dung & Blog', 'Danh mục bài viết', 2],
             ['SEO & Tăng trưởng', 'Thống kê tăng trưởng', 1],
@@ -142,7 +146,7 @@ class AdminNavBadgeTest extends TestCase
             $this->assertNotNull($group->getIcon(), "Parent group [{$label}] must have an icon");
             $this->assertTrue($group->isCollapsible(), "Parent group [{$label}] must be collapsible");
 
-            $this->assertTrue($group->isCollapsed(), "Parent [{$label}] should be collapsed by default");
+            $this->assertFalse($group->isCollapsed(), "Parent [{$label}] should be expanded by default");
 
             $count = count($group->getItems());
             $this->assertGreaterThanOrEqual(2, $count, "Parent group [{$label}] must not be a 1-item orphan");
@@ -183,7 +187,7 @@ class AdminNavBadgeTest extends TestCase
         $this->assertSame('3', $items['Thành viên']->getBadge());
         $this->assertSame('0', $items['Bài viết']->getBadge());
         $this->assertSame('gray', $items['Bài viết']->getBadgeColor());
-        $this->assertNull($items['Công cụ AddLiveTag']->getBadge());
+        $this->assertNull($items['Công cụ Shopee']->getBadge());
     }
 
     public function test_privacy_badge_counts_open_requests_and_flags_overdue(): void

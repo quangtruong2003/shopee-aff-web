@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\AppSetting;
 use App\Services\AddLiveTagClient;
 use App\Services\ShopeeAffiliateService;
+use App\Services\ShopeePortalApiClient;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -17,13 +18,13 @@ class AddLiveTagTools extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSparkles;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Affiliate & Công cụ';
+    protected static string|UnitEnum|null $navigationGroup = 'Shopee';
 
     protected static ?int $navigationSort = 3;
 
-    protected static ?string $navigationLabel = 'Công cụ AddLiveTag';
+    protected static ?string $navigationLabel = 'Công cụ Shopee';
 
-    protected static ?string $title = 'Công cụ AddLiveTag';
+    protected static ?string $title = 'Công cụ Shopee';
 
     protected static ?string $slug = 'addlivetag-tools';
 
@@ -37,7 +38,7 @@ class AddLiveTagTools extends Page
     public function getBreadcrumbs(): array
     {
         return [
-            'Affiliate & Công cụ',
+            'Shopee',
             $this->getTitle(),
         ];
     }
@@ -120,7 +121,8 @@ class AddLiveTagTools extends Page
             $this->activeTab = 'market';
         }
 
-        $this->isConfigured = AppSetting::current(fresh: true)->isShopeeDataApiConfigured();
+        $settings = AppSetting::current(fresh: true);
+        $this->isConfigured = $settings->isShopeeDataApiConfigured() || app(ShopeePortalApiClient::class)->available($settings);
         $this->sourceCooldownSeconds = app(AddLiveTagClient::class)->sourceCooldownRemainingSeconds();
     }
 
@@ -169,7 +171,7 @@ class AddLiveTagTools extends Page
             $this->marketError = 'Phân tích thị trường thất bại. Vui lòng thử lại sau.';
             Notification::make()
                 ->title('Phân tích thị trường thất bại')
-                ->body('Không tải được dữ liệu từ AddLiveTag. Vui lòng thử lại sau.')
+                ->body('Không tải được dữ liệu từ Shopee. Vui lòng thử lại sau.')
                 ->danger()
                 ->send();
 
@@ -178,7 +180,7 @@ class AddLiveTagTools extends Page
 
         if (! $res['ok']) {
             $this->marketResult = null;
-            $this->marketError = (string) ($res['error'] ?? 'Không tải được dữ liệu từ AddLiveTag.');
+            $this->marketError = (string) ($res['error'] ?? 'Không tải được dữ liệu từ Shopee.');
             Notification::make()
                 ->title('Phân tích thị trường thất bại')
                 ->body($this->marketError)

@@ -83,23 +83,20 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await signInAdmin(page, origin, email);
 
     const mainSidebar = page.locator('.fi-main-sidebar');
-    const expandedGroups = mainSidebar.locator('.fi-sidebar-group-collapse-btn[aria-expanded="true"]');
     const ordersGroup = mainSidebar.locator('[data-group-label="Đơn hàng & Hoàn tiền"]');
     const financeGroup = mainSidebar.locator('[data-group-label="Tài chính & Thành viên"]');
     if (isMobile) {
         await page.getByRole('button', { name: 'Mở rộng thanh bên' }).first().click();
     }
-    await expect(expandedGroups).toHaveCount(0);
-    await ordersGroup.locator('.fi-sidebar-group-label').click();
     await expect(ordersGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
+    await expect(financeGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
     await expect(ordersGroup.getByRole('link', { name: /Đơn hoàn tiền/ }).locator('.fi-badge')).toHaveText('3');
     await expect(ordersGroup.getByRole('link', { name: /Lịch sử Import/ }).locator('.fi-badge')).toHaveText('0');
     await captureShot(page, testInfo, `${testInfo.project.name}-sidebar.png`);
+    await financeGroup.locator('.fi-sidebar-group-btn').click();
+    await expect(financeGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'false');
     await financeGroup.locator('.fi-sidebar-group-collapse-btn').press('Enter');
     await expect(financeGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
-    await expect(expandedGroups).toHaveCount(1);
-    await financeGroup.locator('.fi-sidebar-group-btn').click();
-    await expect(expandedGroups).toHaveCount(0);
     if (isMobile) {
         await page.keyboard.press('Escape');
         await expect(mainSidebar).not.toBeInViewport();
@@ -277,8 +274,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
     await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
     await assertSpaAlive('palette -> cashback-orders');
-    await expect(expandedGroups).toHaveCount(1);
-    await expect(expandedGroups).toHaveAttribute('aria-label', 'Đơn hàng & Hoàn tiền');
+    await expect(ordersGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
     await assertNoHorizontalOverflow(page, `${testInfo.project.name} cashback-orders`);
 
     if (isMobile) {
@@ -371,8 +367,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
         await sidebarLink.click();
         await expect(page).toHaveURL(urlRegex);
         await expect(page.getByRole('heading', { name: headingText, level: 1 })).toBeVisible();
-        await expect(expandedGroups).toHaveCount(1);
-        await expect(expandedGroups).toHaveAttribute('aria-label', groupName);
+        await expect(sidebar.locator(`[data-group-label="${groupName}"] .fi-sidebar-group-collapse-btn`)).toHaveAttribute('aria-expanded', 'true');
         await assertSpaAlive(`sidebar -> ${headingText}`);
     };
 

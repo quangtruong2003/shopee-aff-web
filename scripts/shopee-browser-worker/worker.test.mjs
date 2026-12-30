@@ -1584,6 +1584,29 @@ test('LG offers read from the product-offer page route, restore the portal page,
     assert.equal(url.searchParams.get('keyword'), 'sách & vở');
 });
 
+test('LG product offer search forwards numeric list filters to the official product offer list API', async () => {
+    const fake = offerPage();
+    await fetchProductOffersInPage(fake.page, {
+        affiliate_id: '123456',
+        list_type: 5,
+        match_type: 1,
+        match_id: '789',
+        sort_type: 5,
+        page_offset: 10,
+        page_limit: 20,
+    }, '123456');
+    const listed = fake.calls.find(path => path.startsWith('/api/v3/offer/product/list?'));
+    assert.ok(listed);
+    const params = new URL(listed, 'https://affiliate.shopee.vn').searchParams;
+    assert.equal(params.get('list_type'), '5');
+    assert.equal(params.get('match_type'), '1');
+    assert.equal(params.get('match_id'), '789');
+    assert.equal(params.get('sort_type'), '5');
+    assert.equal(params.get('page_offset'), '10');
+    assert.equal(params.get('page_limit'), '20');
+    assert.equal(params.get('client_type'), '1');
+});
+
 test('LG offer detail prefers the official product-offer page response and avoids a duplicate request', async () => {
     const fake = offerPage();
     const capturedUrl = 'https://affiliate.shopee.vn/api/v3/offer/product?item_id=123';

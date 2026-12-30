@@ -33,7 +33,7 @@
         }
     }">
         @if (! $isConfigured)
-            <x-filament::section heading="Chưa cấu hình AddLiveTag API Key" description="Vào Cài đặt hệ thống → API Shopee & AddLiveTag để dán khóa API trước khi sử dụng bộ công cụ này.">
+            <x-filament::section heading="Chưa cấu hình nguồn dữ liệu Shopee" description="Vào Cài đặt hệ thống → API Shopee để dán khóa API hoặc kết nối phiên Shopee trước khi sử dụng bộ công cụ này.">
                 <x-filament::button tag="a" :href="\App\Filament\Pages\ManageSettings::getUrl(['section' => 'shopee'])" :spa-mode="true" color="primary">
                     Mở cài đặt API Shopee
                 </x-filament::button>
@@ -42,7 +42,7 @@
             <div
                 class="alt-tabs"
                 role="tablist"
-                aria-label="Công cụ AddLiveTag"
+                aria-label="Công cụ Shopee"
                 x-data="{
                     onTabKeydown(e) {
                         const tabs = Array.from($el.querySelectorAll('[role=tab]:not(:disabled)'));
