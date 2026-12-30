@@ -173,7 +173,7 @@ class ShopeeShortlinkApiController extends Controller
         }
 
         $runDiagnostic = $request->boolean('diagnostic', false);
-        $result = $this->portalClient->refreshSession(runDiagnostic: $runDiagnostic);
+        $result = $this->portalClient->refreshSession(runDiagnostic: $runDiagnostic, syncLg: true);
 
         return response()->json([
             'ok' => $result['ok'],

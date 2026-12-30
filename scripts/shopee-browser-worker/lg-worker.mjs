@@ -9,6 +9,7 @@ import { ACCOUNT, readCurrentAccount, verifyForm, generateAutoFast } from './aut
 import { adaptPage } from './lg-page.mjs';
 import { attachConsole } from './lg-console.mjs';
 import { fetchConversionsFromPage, buildConversionsSuccessEnvelope, buildConversionsErrorEnvelope } from './lg-conversions.mjs';
+import { fetchPortalSessionInPage, createPortalShortLinksInPage } from './lg-portal-api.mjs';
 
 const exec = promisify(execFile);
 const root = process.env.SHOPEE_LG_ROOT;
@@ -41,9 +42,9 @@ function auth(req) {
     const a=Buffer.from(req.headers.authorization||''), b=Buffer.from('Bearer '+token);
     return a.length===b.length&&timingSafeEqual(a,b);
 }
-async function body(req) {
+async function body(req, maxBytes = 4096) {
     let size=0; const chunks=[];
-    for await (const chunk of req) { size+=chunk.length; if(size>4096) throw new Error('too_large');chunks.push(chunk); }
+    for await (const chunk of req) { size+=chunk.length; if(size>maxBytes) throw new Error('too_large');chunks.push(chunk); }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 async function ensureDisplay() {
@@ -194,6 +195,77 @@ const server=createServer(async(req,res)=>{
                 return reply(res,503,buildConversionsErrorEnvelope(code,e.message,{statusField:code}));
             }
             return reply(res,502,buildConversionsErrorEnvelope(code,e?.message||'Failed to fetch conversions from Shopee Affiliate.'));
+        }finally{busy=false;}
+    }
+    if(req.method==='POST'&&req.url==='/v1/portal-session'){
+        if(busy||connecting)return reply(res,503,{ok:false,status:busy?'busy':'connecting'});
+        busy=true;
+        try{
+            let payload;
+            try{payload=await body(req,24576);}catch{return reply(res,400,{ok:false,error_code:'invalid_payload'});}
+            await ensureBrowser();
+            const result=await fetchPortalSessionInPage(browser,rawPage,{
+                cookieHeader:typeof payload?.cookie_header==='string'?payload.cookie_header:'',
+                forceReload:Boolean(payload?.force_reload),
+            });
+            if(result.ok&&validAccount(result.affiliate_id)){
+                const expected=typeof payload?.expected_affiliate_id==='string'?payload.expected_affiliate_id.trim():'';
+                if(!expected||expected===result.affiliate_id){
+                    if(accountId!==result.affiliate_id){
+                        accountId=result.affiliate_id;
+                        await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600}).catch(()=>{});
+                        await rename(accountFile+'.tmp',accountFile).catch(()=>{});
+                    }
+                    readyForm=undefined;
+                    status='ready';
+                }
+            }
+            return reply(res,result.ok?200:502,result);
+        }catch(e){
+            const code=e?.code||e?.message||'portal_session_error';
+            const errStatus=e?.status||(['cookie_expired','verification_required'].includes(code)?code:'error');
+            return reply(res,502,{ok:false,status:errStatus,error_code:code,message:e?.message||'Failed to verify Shopee session in LG Chromium.'});
+        }finally{busy=false;}
+    }
+    if(req.method==='POST'&&req.url==='/v1/portal-short-links'){
+        if(busy||connecting)return reply(res,503,{ok:false,status:busy?'busy':'connecting'});
+        busy=true;
+        try{
+            let job;
+            try{job=await body(req,24576);}catch{return reply(res,400,{ok:false,error_code:'invalid_payload'});}
+            await ensureBrowser();
+            const result=await createPortalShortLinksInPage(browser,rawPage,job,{
+                fallbackAutoUi:async singleJob=>{
+                    if(!page) throw new Error('page_unavailable');
+                    if(!readyForm) readyForm=await verifyForm(page);
+                    try{
+                        return await generateAutoFast(page,singleJob,readyForm);
+                    }catch(firstError){
+                        if(firstError.message!=='field_missing') throw firstError;
+                        readyForm=await verifyForm(page);
+                        return await generateAutoFast(page,singleJob,readyForm);
+                    }
+                },
+            });
+            if(result.ok&&validAccount(result.affiliate_id)){
+                if(!accountId){
+                    accountId=result.affiliate_id;
+                    await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600}).catch(()=>{});
+                    await rename(accountFile+'.tmp',accountFile).catch(()=>{});
+                }
+                status='ready';
+            }
+            return reply(res,result.ok?200:502,result);
+        }catch(e){
+            const code=e?.code||e?.message||'portal_shortlink_error';
+            const errStatus=e?.status||(['cookie_expired','verification_required','invalid_input'].includes(code)?code:'error');
+            return reply(res,errStatus==='invalid_input'?400:502,{
+                ok:false,
+                status:errStatus,
+                error_code:code,
+                error:e?.message||'Failed to generate short links in LG Chromium.',
+                items:[],
+            });
         }finally{busy=false;}
     }
     return reply(res,404,{ok:false});

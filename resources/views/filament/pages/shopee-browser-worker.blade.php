@@ -50,7 +50,7 @@
         @endphp
         <x-filament::section icon="heroicon-o-key" icon-color="primary">
             <x-slot name="heading">API Short Link trực tiếp bằng Cookie Shopee (Portal API)</x-slot>
-            <x-slot name="description">Gọi thẳng endpoint nội bộ của Shopee Affiliate (<code>/api/v3/link/conversion</code>, <code>/api/v1/link/gen_by_custom</code>, <code>batchCustomLink</code>) bằng Cookie lưu mã hóa trong hệ thống. Khi Shopee yêu cầu xác thực hoặc báo lỗi tạm thời, chỉ cần bấm <strong>Làm mới</strong> để khởi tạo lại CSRF &amp; phiên.</x-slot>
+            <x-slot name="description">Gọi thẳng endpoint non-SAP của Shopee Affiliate (<code>/api/v3/link/conversion</code>, <code>/api/v1/link/gen_by_item</code>, <code>/api/v1/link/gen_by_custom</code>) và tự động chuyển qua phiên Chromium LG nội bộ (<code>sz-sdk</code> chính chủ cho <code>batchCustomLink</code>) khi Shopee bật kiểm tra <code>90309999</code>.</x-slot>
 
             <div class="space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
