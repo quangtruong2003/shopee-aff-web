@@ -29,6 +29,69 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 let accountId = (await readFile(accountFile,'utf8').catch(()=> '')).trim();
 if (!/^[0-9]{5,20}$/.test(accountId)) accountId = '';
 let status='idle', busy=false, connecting=false, stopping=false, browser, page, rawPage, readyForm, x11, timer;
+// A single browser/page is shared by reads and link generation; never navigate concurrently.
+let offerReadActive=false, pendingWriter, lastOfferOutcome;
+const OFFER_SESSION_BARRIERS=new Set(['login_required','cookie_expired','account_mismatch','verification_required','rate_limited']);
+const WRITER_WAIT_MS=10000;
+function clientDisconnected(req,res){
+    return Boolean(req.aborted||(res.destroyed&&!res.writableEnded));
+}
+function writerSessionCurrent(turn){
+    return !turn.queued||(turn.affiliateId===accountId&&turn.page===rawPage&&status==='ready');
+}
+function takeWriterTurn(req,res){
+    if(clientDisconnected(req,res))return {status:'disconnected'};
+    if(!busy&&!connecting){
+        busy=true;
+        return {status:'claimed',queued:false};
+    }
+    if(!offerReadActive||pendingWriter)return {status:busy?'busy':'connecting'};
+    if(status!=='ready'||!rawPage)return {status:status==='ready'?'operator_required':status};
+    // One authenticated writer can wait for the existing reader, never run concurrently.
+    return new Promise(resolve=>{
+        const waiter={affiliateId:accountId,page:rawPage,deadline:performance.now()+WRITER_WAIT_MS};
+        const onAborted=()=>waiter.finish('disconnected');
+        const onResponseClose=()=>{
+            if(!res.writableEnded)waiter.finish('disconnected');
+        };
+        let timeout;
+        waiter.finish=(outcome)=>{
+            if(pendingWriter!==waiter)return false;
+            pendingWriter=undefined;
+            clearTimeout(timeout);
+            req.off('aborted',onAborted);
+            res.off('close',onResponseClose);
+            if(clientDisconnected(req,res))outcome='disconnected';
+            else if(outcome==='claimed'){
+                if(performance.now()>=waiter.deadline)outcome='busy';
+                else if(waiter.affiliateId!==accountId||waiter.page!==rawPage||status!=='ready'){
+                    outcome=OFFER_SESSION_BARRIERS.has(status)?status:'operator_required';
+                }
+            }
+            if(outcome==='claimed'){
+                // The reader's busy slot is reserved for this writer before resolving its promise.
+                busy=true;
+                resolve({status:outcome,queued:true,affiliateId:waiter.affiliateId,page:waiter.page});
+                return true;
+            }
+            resolve({status:outcome});
+            return false;
+        };
+        pendingWriter=waiter;
+        req.once('aborted',onAborted);
+        res.once('close',onResponseClose);
+        timeout=setTimeout(()=>waiter.finish('busy'),WRITER_WAIT_MS);
+        if(clientDisconnected(req,res))waiter.finish('disconnected');
+    });
+}
+function finishOfferRead(barrier){
+    offerReadActive=false;
+    busy=pendingWriter?.finish(barrier||'claimed')===true;
+}
+function productOffersStatus(){
+    return lastOfferOutcome?.affiliateId===accountId&&lastOfferOutcome.page===rawPage
+        ? lastOfferOutcome.status:'not_checked';
+}
 const validAccount = v => typeof v==='string' && /^[0-9]{5,20}$/.test(v);
 const validJob = job => job && validAccount(job.affiliate_id) && job.affiliate_id===accountId
     && typeof job.product_url==='string' && /^https:\/\/shopee\.vn\/product\/[0-9]+\/[0-9]+$/.test(job.product_url) && job.product_url.trim()===job.product_url
@@ -63,10 +126,7 @@ async function ensureBrowser() {
     browser=await puppeteer.launch({
         executablePath:join(prefix,'bin','chromium-browser'),
         pipe:true,headless:false,defaultViewport:null,
-        // Match the normal Chrome launch used on Windows: drop Puppeteer's automation
-        // defaults and mask the pipe-driven webdriver flag so Shopee login/verification
-        // does not hit the anti-bot "Verification can't be completed" block.
-        ignoreDefaultArgs:true,
+        // Keep ordinary Puppeteer launch defaults; provider verification remains manual.
         env:{...process.env,DISPLAY:display,XAUTHORITY:authority},
         args:[
             `--user-data-dir=${join(root,'profile')}`,
@@ -78,7 +138,6 @@ async function ensureBrowser() {
             '--kiosk',
             '--no-first-run',
             '--password-store=basic',
-            '--disable-blink-features=AutomationControlled',
         ],
         timeout:25000,
     });
@@ -137,12 +196,15 @@ const server=createServer(async(req,res)=>{
     if(!auth(req))return reply(res,401,{ok:false});
     if(req.method==='GET'&&req.url==='/health')return reply(res,status==='ready'&&!busy&&!connecting?200:503,{
         ok:status==='ready'&&!busy&&!connecting,busy:busy||connecting,status:busy?'busy':status,affiliate_id:accountId,location:'lg',
+        // The existing readiness contract is for shortlinks. Report last completed offer status independently.
+        product_offers_status:productOffersStatus(),
     });
     if(req.method==='POST'&&req.url==='/v1/connect'){
         let data;try{data=await body(req);}catch{return reply(res,400,{ok:false});}
         if(!validAccount(data.affiliate_id))return reply(res,400,{ok:false});
         if(busy||connecting)return reply(res,accountId===data.affiliate_id?202:409,{ok:accountId===data.affiliate_id,status:'connecting'});
         if(accountId!==data.affiliate_id||status!=='ready'){
+            if(accountId!==data.affiliate_id)lastOfferOutcome=undefined;
             accountId=data.affiliate_id;
             try {
                 await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600});
@@ -154,35 +216,77 @@ const server=createServer(async(req,res)=>{
         return reply(res,202,{ok:true,status});
     }
     if(req.method==='POST'&&req.url==='/v1/short-links'){
-        if(busy||connecting||status!=='ready'||!page)return reply(res,503,{ok:false,status});
-        busy=true;
+        if(status!=='ready')return reply(res,503,{ok:false,status});
+        if(!page)return reply(res,503,{ok:false,status:'operator_required'});
+        const turn=await takeWriterTurn(req,res);
+        if(turn.status==='disconnected')return;
+        if(turn.status!=='claimed')return reply(res,503,{ok:false,status:turn.status});
         try{
+            if(clientDisconnected(req,res))return;
             const job=await body(req);
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required'});
             if(!validJob(job))return reply(res,400,{ok:false});
+            if(turn.queued&&!readyForm)return reply(res,503,{ok:false,status:'operator_required'});
             if(!readyForm) readyForm=await verifyForm(page);
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required'});
             let short_link;
             try {
                 short_link=await generateAutoFast(page,job,readyForm);
             } catch (firstError) {
-                if(firstError.message!=='field_missing') throw firstError;
+                if(turn.queued||firstError.message!=='field_missing') throw firstError;
+                if(clientDisconnected(req,res))return;
+                if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required'});
                 readyForm=await verifyForm(page);
+                if(clientDisconnected(req,res))return;
+                if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required'});
                 short_link=await generateAutoFast(page,job,readyForm);
             }
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required'});
             return reply(res,200,{ok:true,product_url:job.product_url,affiliate_id:job.affiliate_id,sub_ids:job.sub_ids,short_link});
         }catch(e){
+            const code=e?.code||e?.message;
+            if(turn.queued&&OFFER_SESSION_BARRIERS.has(code)){
+                // Keep recovery manual rather than activating the existing login polling loop.
+                readyForm=undefined;status=code==='account_mismatch'?'account_mismatch':'operator_required';
+                return reply(res,503,{ok:false,status:code});
+            }
             status=['login_required','account_mismatch','unsupported_form'].includes(e.message)?e.message:'operator_required';
             return reply(res,503,{ok:false,status});
         }finally{busy=false;}
     }
     if(req.method==='POST'&&req.url==='/v1/product-offers'){
-        if(busy||connecting||status!=='ready'||!rawPage)return reply(res,503,{ok:false,status:busy?'busy':status});
-        busy=true;
+        if(status!=='ready')return reply(res,503,{ok:false,status});
+        if(busy||connecting||pendingWriter)return reply(res,503,{ok:false,status:busy||pendingWriter?'busy':'connecting'});
+        if(!rawPage)return reply(res,503,{ok:false,status:'operator_required'});
+        busy=true;offerReadActive=true;
+        const offerAffiliateId=accountId, offerPage=rawPage;
+        let offerBarrier='operator_required';
         try{
             const job=await body(req).catch(()=>null);
-            return reply(res,200,await fetchProductOffersInPage(rawPage,job,accountId));
+            const result=await fetchProductOffersInPage(offerPage,job,offerAffiliateId);
+            if(rawPage!==offerPage||accountId!==offerAffiliateId){
+                return reply(res,503,{ok:false,status:'operator_required',error_code:'offer_session_changed'});
+            }
+            if(result?.ok!==true||result.affiliate_id!==offerAffiliateId){
+                offerBarrier='account_mismatch';
+                return reply(res,502,{ok:false,status:'account_mismatch',error_code:'account_mismatch'});
+            }
+            offerBarrier=undefined;
+            lastOfferOutcome={affiliateId:offerAffiliateId,page:offerPage,status:'ready'};
+            return reply(res,200,result);
         }catch(e){
-            return reply(res,e?.code==='invalid_job'?400:502,{ok:false,error_code:e?.code||'offer_error'});
-        }finally{busy=false;}
+            const known=['invalid_job','login_required','cookie_expired','verification_required','account_mismatch','rate_limited','error','no_offer'];
+            const code=known.includes(e?.code)?e.code:'offer_error';
+            if(OFFER_SESSION_BARRIERS.has(code))offerBarrier=code;
+            else if(code==='no_offer')offerBarrier=undefined;
+            if(code!=='invalid_job'){
+                lastOfferOutcome={affiliateId:offerAffiliateId,page:offerPage,status:code};
+            }
+            return reply(res,code==='invalid_job'?400:502,{ok:false,error_code:code,status:code});
+        }finally{finishOfferRead(offerBarrier);}
     }
     if(req.method==='POST'&&req.url==='/v1/conversions'){
         if(busy||connecting||status!=='ready'||!rawPage){
@@ -222,6 +326,7 @@ const server=createServer(async(req,res)=>{
                 const expected=typeof payload?.expected_affiliate_id==='string'?payload.expected_affiliate_id.trim():'';
                 if(!expected||expected===result.affiliate_id){
                     if(accountId!==result.affiliate_id){
+                        lastOfferOutcome=undefined;
                         accountId=result.affiliate_id;
                         await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600}).catch(()=>{});
                         await rename(accountFile+'.tmp',accountFile).catch(()=>{});
@@ -238,14 +343,29 @@ const server=createServer(async(req,res)=>{
         }finally{busy=false;}
     }
     if(req.method==='POST'&&req.url==='/v1/portal-short-links'){
-        if(busy||connecting)return reply(res,503,{ok:false,status:busy?'busy':'connecting'});
-        busy=true;
+        const turn=await takeWriterTurn(req,res);
+        if(turn.status==='disconnected')return;
+        if(turn.status!=='claimed')return reply(res,503,{ok:false,status:turn.status,error_code:turn.status});
         try{
+            if(clientDisconnected(req,res))return;
             let job;
-            try{job=await body(req,24576);}catch{return reply(res,400,{ok:false,error_code:'invalid_payload'});}
-            await ensureBrowser();
-            const result=await createPortalShortLinksInPage(browser,rawPage,job,{
-                fallbackAutoUi:async singleJob=>{
+            try{job=await body(req,24576);}catch{
+                if(clientDisconnected(req,res))return;
+                return reply(res,400,{ok:false,error_code:'invalid_payload'});
+            }
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required',error_code:'operator_required'});
+            if(turn.queued&&job?.affiliate_id!==turn.affiliateId){
+                return reply(res,503,{ok:false,status:'account_mismatch',error_code:'account_mismatch'});
+            }
+            // A queued writer must remain on the exact page it waited for, not recover another session.
+            if(!turn.queued)await ensureBrowser();
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required',error_code:'operator_required'});
+            const portalJob=turn.queued?{...job,cookie_header:''}:job;
+            const result=await createPortalShortLinksInPage(browser,rawPage,portalJob,{
+                strictCurrentSession:turn.queued,
+                fallbackAutoUi:turn.queued?null:async singleJob=>{
                     if(!page) throw new Error('page_unavailable');
                     if(!readyForm) readyForm=await verifyForm(page);
                     try{
@@ -257,8 +377,14 @@ const server=createServer(async(req,res)=>{
                     }
                 },
             });
+            if(clientDisconnected(req,res))return;
+            if(!writerSessionCurrent(turn))return reply(res,503,{ok:false,status:'operator_required',error_code:'operator_required'});
+            if(turn.queued&&!result.ok&&OFFER_SESSION_BARRIERS.has(result.status)){
+                readyForm=undefined;status=result.status==='account_mismatch'?'account_mismatch':'operator_required';
+            }
             if(result.ok&&validAccount(result.affiliate_id)){
                 if(!accountId){
+                    lastOfferOutcome=undefined;
                     accountId=result.affiliate_id;
                     await writeFile(accountFile+'.tmp',accountId+'\n',{mode:0o600}).catch(()=>{});
                     await rename(accountFile+'.tmp',accountFile).catch(()=>{});
@@ -269,11 +395,14 @@ const server=createServer(async(req,res)=>{
         }catch(e){
             const code=e?.code||e?.message||'portal_shortlink_error';
             const errStatus=e?.status||(['cookie_expired','verification_required','invalid_input'].includes(code)?code:'error');
+            if(turn.queued&&OFFER_SESSION_BARRIERS.has(errStatus)){
+                readyForm=undefined;status=errStatus==='account_mismatch'?'account_mismatch':'operator_required';
+            }
             return reply(res,errStatus==='invalid_input'?400:502,{
                 ok:false,
                 status:errStatus,
                 error_code:code,
-                error:e?.message||'Failed to generate short links in LG Chromium.',
+                error:turn.queued?'Không tạo được short link từ phiên trình duyệt hiện tại.':(e?.message||'Failed to generate short links in LG Chromium.'),
                 items:[],
             });
         }finally{busy=false;}
