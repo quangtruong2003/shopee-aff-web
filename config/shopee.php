@@ -24,6 +24,10 @@ return [
         'connection_retry_ms' => (int) env('SHOPEE_BROWSER_SHORTLINK_CONNECTION_RETRY_MS', 5000),
     ],
 
+    'portal_canary' => [
+        'enabled' => env('SHOPEE_PORTAL_CANARY_ENABLED', true),
+    ],
+
     'resolve_timeout_seconds' => 8,
     'max_redirect_hops' => 8,
 

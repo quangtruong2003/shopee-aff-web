@@ -53,6 +53,7 @@
             'access_refused' => 'Truy cập bị từ chối',
             'offline' => 'Chưa kết nối',
             'cookie_expired' => 'Phiên đã hết hạn',
+            'needs_login' => 'Cần đăng nhập lại',
             'account_mismatch' => 'Tài khoản không khớp',
             'operator_required' => 'Cần kiểm tra kết nối',
         ];

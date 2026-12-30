@@ -402,7 +402,7 @@ class ShopeeApiData extends Page
         $message = trim((string) ($result['error'] ?? ''));
 
         return match ($status) {
-            'unconfigured', 'cookie_expired', 'cookie_unavailable' => 'Phiên Portal Cookie chưa sẵn sàng hoặc đã hết hạn. Hãy kiểm tra kết nối Shopee.',
+            'unconfigured', 'cookie_expired', 'cookie_unavailable', 'needs_login' => 'Phiên Portal Cookie chưa sẵn sàng hoặc đã hết hạn. Hãy kiểm tra kết nối Shopee.',
             'verification_required' => 'Shopee yêu cầu xác minh phiên. Hãy hoàn tất xác minh hợp lệ trước khi thử lại.',
             'rate_limited' => 'Shopee đang giới hạn tần suất. Vui lòng thử lại sau.',
             'worker_unconfigured', 'bridge_unconfigured' => 'LG Shopee Browser Worker chưa được cấu hình.',

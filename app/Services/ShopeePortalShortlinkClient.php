@@ -105,7 +105,7 @@ class ShopeePortalShortlinkClient
         }
 
         $meta = $settings->shopeePortalCookieMeta();
-        if (in_array($meta['status'], ['cookie_expired', 'account_mismatch'], true)) {
+        if (in_array($meta['status'], ['cookie_expired', 'account_mismatch', 'needs_login'], true)) {
             return false;
         }
 
