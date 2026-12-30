@@ -36,7 +36,7 @@ class ShopeeProductOfferTest extends TestCase
             'item_id' => $id,
             'batch_item_for_item_card_full' => [
                 'itemid' => $id, 'shopid' => 789, 'name' => 'Bình giữ nhiệt Inox '.$id,
-                'price' => 136000000000, 'image' => 'vn-11134207-testimage',
+                'price' => 136000000000, 'stock' => 7, 'image' => 'vn-11134207-testimage',
             ],
             'commission_rate_detail' => [
                 'shopee_commission_detail' => [
@@ -148,6 +148,40 @@ class ShopeeProductOfferTest extends TestCase
         $this->assertDatabaseCount('converted_links', 0);
     }
 
+    public function test_zero_user_share_is_known_zero_and_no_comparison_lookup_is_needed(): void
+    {
+        $this->configurePortal();
+        AppSetting::current()->update(['default_cashback_rate' => 0]);
+        Http::fake([self::PORTAL.'?item_id=123' => Http::response(['code' => 0, 'data' => $this->offer('123')])]);
+        $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '123'])
+            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => false]);
+        Http::assertNothingSent();
+        $this->postJson(route('converter.preview'), ['input' => 'https://shopee.vn/product/789/123'])
+            ->assertOk()->assertJsonPath('estimated_cashback_vnd', 0);
+        Http::assertSentCount(1);
+    }
+
+    public function test_one_monotonic_budget_is_shared_by_the_original_and_every_candidate(): void
+    {
+        $this->configurePortal();
+        $original = $this->offer('700');
+        $candidate = $this->offer('701', 8500);
+        $original['similar_product_offers']['list'] = [$candidate];
+        $deadlines = [];
+        $this->mock(ShopeePortalShortlinkClient::class)->shouldReceive('productOffer')->twice()
+            ->andReturnUsing(function ($settings, $account, string $item, int $deadline) use ($original, $candidate, &$deadlines): array {
+                $deadlines[] = $deadline;
+
+                return ['source' => 'portal_cookie', 'offer' => $item === '700' ? $original : $candidate];
+            });
+        $before = hrtime(true);
+        $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '700'])
+            ->assertOk()->assertJsonCount(1, 'items');
+        $this->assertSame($deadlines[0], $deadlines[1]);
+        $this->assertGreaterThan($before, $deadlines[0]);
+        $this->assertLessThanOrEqual(hrtime(true) + 7_000_000_000, $deadlines[0]);
+    }
+
     public function test_unverified_or_malformed_account_offer_is_never_presented_as_an_account_estimate(): void
     {
         $this->configurePortal();
@@ -188,6 +222,22 @@ class ShopeeProductOfferTest extends TestCase
             ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true]);
         Http::assertSentCount(2);
         $this->assertDatabaseCount('converted_links', 0);
+    }
+
+    public function test_missing_detail_stock_or_malformed_candidate_produces_partial_results_not_a_false_recommendation(): void
+    {
+        $this->configurePortal();
+        $original = $this->offer('210');
+        $candidate = $this->offer('211', 8000);
+        $original['similar_product_offers']['list'] = [$candidate, ['item_id' => []]];
+        unset($candidate['batch_item_for_item_card_full']['stock']);
+        Http::fake([
+            self::PORTAL.'?item_id=210' => Http::response(['code' => 0, 'data' => $original]),
+            self::PORTAL.'?item_id=211' => Http::response(['code' => 0, 'data' => $candidate]),
+        ]);
+        $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => '210'])
+            ->assertOk()->assertExactJson(['items' => [], 'has_more' => false, 'partial' => true]);
+        Http::assertSentCount(2);
     }
 
     public function test_comparison_rejects_invalid_product_ids_and_unbounded_pages(): void

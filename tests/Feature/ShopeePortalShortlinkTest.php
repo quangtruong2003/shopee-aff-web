@@ -133,6 +133,8 @@ class ShopeePortalShortlinkTest extends TestCase
 
         $capturedSubIds = [];
         Http::fake([
+            // On a cold cache, creating a link must not wait on the offer transport.
+            'https://affiliate.shopee.vn/api/v3/offer/product*' => Http::response([], 503),
             'https://affiliate.shopee.vn/api/v3/link/conversion' => function ($request) use (&$capturedSubIds) {
                 $capturedSubIds = $request['sub_ids'];
 
@@ -163,6 +165,7 @@ class ShopeePortalShortlinkTest extends TestCase
 
         $link = ConvertedLink::findOrFail($response->json('converted_link_id'));
         $this->assertSame(self::SHORT, $link->affiliate_link);
+        Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'https://affiliate.shopee.vn/api/v3/offer/product?'));
 
         Http::assertSent(fn ($request) => $request->url() === 'https://affiliate.shopee.vn/api/v3/link/conversion'
             && $request->hasHeader('Affiliate-Program-Type', '1')

@@ -12,8 +12,9 @@ class ShopeeProductOfferService
     public function __construct(private readonly ShopeePortalShortlinkClient $portal) {}
 
     /** @return array<string, mixed>|null */
-    public function find(AppSetting $settings, string $shopId, string $itemId): ?array
+    public function find(AppSetting $settings, string $shopId, string $itemId, ?int $deadlineNs = null, bool $cacheOnly = false): ?array
     {
+        $deadlineNs ??= hrtime(true) + 7_000_000_000;
         $account = (string) (AffiliateAccount::active()?->affiliate_id ?? $settings->effectiveShopeeFallbackAffiliateId());
         if ($account === '' || ! ctype_digit($itemId) || ! ctype_digit($shopId)) {
             return null;
@@ -25,13 +26,16 @@ class ShopeeProductOfferService
                 return $cached ?: null;
             }
 
+            if ($cacheOnly || hrtime(true) >= $deadlineNs) {
+                return null;
+            }
             // Optional metadata must not queue behind a slow account lookup.
-            $value = Cache::lock($key.'.lock', 20)->get(function () use ($key, $settings, $account, $shopId, $itemId): ?array {
+            $value = Cache::lock($key.'.lock', 20)->get(function () use ($key, $settings, $account, $shopId, $itemId, $deadlineNs): ?array {
                 $cached = Cache::get($key);
                 if ($cached !== null) {
                     return $cached ?: null;
                 }
-                $result = $this->portal->productOffer($settings, $account, $itemId);
+                $result = $this->portal->productOffer($settings, $account, $itemId, $deadlineNs);
                 $offer = $result['offer'] ?? null;
                 $product = is_array($offer) ? $this->normalize($offer) : null;
                 if (empty($offer['commission_rate_detail']) || ! is_array($offer['commission_rate_detail']) || ($product['item_id'] ?? null) !== $itemId || ($product['shop_id'] ?? null) !== $shopId) {
@@ -43,13 +47,20 @@ class ShopeeProductOfferService
                 $product['account'] = $account;
                 $product['similar'] = [];
                 $list = $offer['similar_product_offers']['list'] ?? [];
-                $product['list_truncated'] = is_array($list) && count($list) > 30;
+                $product['list_partial'] = ! is_array($list) || count($list) > 30;
                 foreach (is_array($list) ? array_slice($list, 0, 30) : [] as $row) {
                     if (! is_array($row)) {
+                        $product['list_partial'] = true;
+
                         continue;
                     }
                     $alternative = $this->normalize($row);
-                    if ($alternative && $alternative['available'] && $alternative['item_id'] !== $itemId) {
+                    if (! $alternative) {
+                        $product['list_partial'] = true;
+
+                        continue;
+                    }
+                    if ($alternative['stock'] !== 0 && $alternative['item_id'] !== $itemId) {
                         $product['similar'][$alternative['item_id']] = $alternative;
                     }
                 }
@@ -68,17 +79,21 @@ class ShopeeProductOfferService
     /** @return array{items: list<array<string, mixed>>, has_more: bool, partial: bool}|null */
     public function compare(AppSetting $settings, string $shopId, string $itemId, int $rate, int $page): ?array
     {
-        $original = $this->find($settings, $shopId, $itemId);
+        if ($rate === 0) {
+            return ['items' => [], 'has_more' => false, 'partial' => false];
+        }
+        $deadline = hrtime(true) + 7_000_000_000;
+        $original = $this->find($settings, $shopId, $itemId, $deadline);
         if (! $original || $rate < 0 || $rate > 100) {
             return null;
         }
 
-        $revision = hash('sha256', serialize([$original['estimated_commission_vnd'], $original['similar']]));
+        $revision = hash('sha256', serialize([$original['estimated_commission_vnd'], $original['similar'], $original['list_partial']]));
         $key = "shopee.comparison.v2.{$original['account']}.{$shopId}.{$itemId}.{$rate}.{$revision}";
         try {
             $snapshot = Cache::get($key);
             if (! is_array($snapshot)) {
-                $snapshot = Cache::lock($key.'.lock', 25)->get(function () use ($settings, $original, $rate, $key): array {
+                $snapshot = Cache::lock($key.'.lock', 25)->get(function () use ($settings, $original, $rate, $key, $deadline): array {
                     $cached = Cache::get($key);
                     if (is_array($cached)) {
                         return $cached;
@@ -87,22 +102,26 @@ class ShopeeProductOfferService
                     $cards = array_values($original['similar']);
                     // Card totals only prioritize verification. They are never money shown to a customer.
                     usort($cards, static fn (array $a, array $b): int => $b['estimated_commission_vnd'] <=> $a['estimated_commission_vnd']);
-                    $deadline = hrtime(true) + 7_000_000_000;
                     $items = [];
-                    $partial = $original['list_truncated'];
+                    $partial = $original['list_partial'];
                     foreach ($cards as $card) {
                         if (hrtime(true) >= $deadline) {
                             $partial = true;
                             break;
                         }
-                        $product = $this->find($settings, $card['shop_id'], $card['item_id']);
+                        $product = $this->find($settings, $card['shop_id'], $card['item_id'], $deadline);
                         if (! $product || $product['account'] !== $original['account']) {
                             // Do not fan out repeated requests if the session or source is not ready.
                             $partial = true;
                             break;
                         }
                         $cashback = intdiv($product['estimated_commission_vnd'] * $rate, 100);
-                        if ($product['available'] && $cashback > $baseline) {
+                        if ($product['stock'] === null) {
+                            $partial = true;
+
+                            continue;
+                        }
+                        if ($product['stock'] > 0 && $cashback > $baseline) {
                             $items[] = [
                                 'name' => $product['product_name'],
                                 'image' => $product['product_image'],
@@ -189,7 +208,7 @@ class ShopeeProductOfferService
             'product_name' => mb_substr($name, 0, 500),
             'product_image' => OrderImageResolver::sanitizeUrl(is_string($card['image'] ?? null) ? $card['image'] : null),
             'product_price_vnd' => $price,
-            'available' => ! array_key_exists('stock', $card) || ($this->units($card['stock']) ?? 0) > 0,
+            'stock' => $this->units($card['stock'] ?? null),
             'product_rating' => is_numeric($card['item_rating']['rating_star'] ?? null) ? round((float) $card['item_rating']['rating_star'], 2) : null,
             'product_sales' => $this->units($card['historical_sold'] ?? null),
             'shop_name' => is_string($card['shop_name'] ?? null) ? mb_substr($card['shop_name'], 0, 255) : null,

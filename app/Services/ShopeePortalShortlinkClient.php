@@ -113,8 +113,9 @@ class ShopeePortalShortlinkClient
     }
 
     /** @return array{source: string, offer: array<string, mixed>}|null */
-    public function productOffer(AppSetting $settings, string $affiliateId, string $itemId): ?array
+    public function productOffer(AppSetting $settings, string $affiliateId, string $itemId, ?int $deadlineNs = null): ?array
     {
+        $deadlineNs ??= hrtime(true) + 7_000_000_000;
         if (! preg_match(self::AFFILIATE_ID_PATTERN, $affiliateId) || ! preg_match('/^[1-9]\d{0,19}$/D', $itemId)) {
             return null;
         }
@@ -140,8 +141,13 @@ class ShopeePortalShortlinkClient
 
                 // Read-only lookup: use an existing token, never refresh/navigate the operator's browser.
                 $csrf = Cache::get(self::CSRF_CACHE_KEY) ?: ($this->parseHeaderToMap($cookie)['csrftoken'] ?? null);
-                $response = $this->portalHttp($cookie, is_string($csrf) ? $csrf : null, 3)
-                    ->withHeaders(['Referer' => self::PORTAL_ORIGIN.'/offer/product_offer'])
+                $request = $this->portalHttp($cookie, is_string($csrf) ? $csrf : null, 3)
+                    ->withHeaders(['Referer' => self::PORTAL_ORIGIN.'/offer/product_offer']);
+                $remaining = ($deadlineNs - hrtime(true)) / 1_000_000_000;
+                if ($remaining <= 0.05) {
+                    return null;
+                }
+                $response = $request->connectTimeout(min(2, $remaining))->timeout(min(3, $remaining))
                     ->get(self::PORTAL_ORIGIN.'/api/v3/offer/product', ['item_id' => $itemId]);
                 $status = $this->classifyShopeeResponseError($response)['status'] ?? null;
                 $ok = $response->successful() && $status === null && in_array($response->json('code'), [0, '0'], true);
@@ -151,7 +157,12 @@ class ShopeePortalShortlinkClient
                 if ($meta['status'] !== 'unconfigured' || $token === '') {
                     return null;
                 }
-                $response = Http::acceptJson()->withToken($token)->withoutRedirecting()->connectTimeout(1)->timeout(10)
+                $request = Http::acceptJson()->withToken($token)->withoutRedirecting();
+                $remaining = ($deadlineNs - hrtime(true)) / 1_000_000_000;
+                if ($remaining <= 0.05) {
+                    return null;
+                }
+                $response = $request->connectTimeout(min(1, $remaining))->timeout(min(10, $remaining))
                     ->post(self::LG_PORTAL_BASE_URL.'/v1/product-offers', ['affiliate_id' => $affiliateId, 'item_ids' => [$itemId]]);
                 $status = $response->json('error_code') ?? $response->json('status');
                 $ok = $response->successful() && $response->json('ok') === true && $status === null

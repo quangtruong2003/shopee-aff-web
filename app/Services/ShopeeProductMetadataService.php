@@ -107,6 +107,7 @@ class ShopeeProductMetadataService
         ?string $slugName = null,
         ?string $rawInput = null,
         int $userCashbackRate = 70,
+        bool $cachedAccountOfferOnly = false,
     ): array {
         $fallbackName = $slugName ?: $this->extractNameFromShareText($rawInput);
 
@@ -138,7 +139,7 @@ class ShopeeProductMetadataService
         $apiFailure = null;
 
         if ($country === 'vn') {
-            $offer = $this->offers->find($settings, $shopId, $itemId);
+            $offer = $this->offers->find($settings, $shopId, $itemId, cacheOnly: $cachedAccountOfferOnly);
             if ($offer !== null) {
                 return $this->buildResolvedPayload($offer + $base, $fallbackName, $userCashbackRate, $offer['data_source']);
             }
@@ -366,10 +367,10 @@ class ShopeeProductMetadataService
         }
 
         $estimatedCashback = null;
-        if ($userCashbackRate > 0) {
+        if ($userCashbackRate >= 0) {
             if ($commVnd !== null && $commVnd >= 0) {
                 $estimatedCashback = (int) floor($commVnd * $userCashbackRate / 100);
-            } elseif ($priceVnd !== null && $priceVnd > 0 && $commRate !== null && $commRate > 0) {
+            } elseif ($priceVnd !== null && $priceVnd > 0 && $commRate !== null && $commRate >= 0) {
                 $estimatedCashback = (int) floor($priceVnd * ($commRate / 100) * ($userCashbackRate / 100));
             }
         }

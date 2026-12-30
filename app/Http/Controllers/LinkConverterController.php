@@ -119,6 +119,7 @@ class LinkConverterController extends Controller
                     slugName: $slugName,
                     rawInput: $validated['input'],
                     userCashbackRate: $rateSnapshot,
+                    cachedAccountOfferOnly: true,
                 );
 
                 $finalAffiliateLink = $built['affiliate_link'];

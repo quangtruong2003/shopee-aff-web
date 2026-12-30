@@ -165,6 +165,60 @@ class ShopeeProductOfferTransportTest extends TestCase
         $this->assertSame(0, app(ShopeePortalShortlinkClient::class)->cooldownRemainingSeconds());
     }
 
+    #[DataProvider('transports')]
+    public function test_exhausted_deadline_makes_no_request_or_cooldown(bool $direct): void
+    {
+        if ($direct) {
+            $this->direct();
+        }
+        $client = app(ShopeePortalShortlinkClient::class);
+        $fixtures = ['item_id' => '123', 'commission_rate_detail' => []];
+        Http::fake([
+            self::PORTAL => Http::response(['data' => $fixtures, 'code' => 0]),
+            self::WORKER => Http::response(['ok' => true, 'affiliate_id' => '123456', 'offers' => [$fixtures]]),
+        ]);
+        $this->assertNull($client->productOffer(AppSetting::current(fresh: true), '123456', '123', hrtime(true) - 1));
+        Http::assertNothingSent();
+        $this->assertSame($direct ? 'portal_cookie' : 'lg_worker', $this->offer()['source'] ?? null);
+        Http::assertSentCount(1);
+    }
+
+    public static function transports(): array
+    {
+        return ['portal' => [true], 'lg' => [false]];
+    }
+
+    #[DataProvider('transports')]
+    public function test_transport_timeouts_are_bounded_by_the_shared_deadline(bool $direct): void
+    {
+        if ($direct) {
+            $this->direct();
+        }
+        $timeouts = [];
+        Http::globalMiddleware(function (callable $handler) use (&$timeouts) {
+            return function ($request, array $options) use ($handler, &$timeouts) {
+                $timeouts[] = [$options['timeout'], $options['connect_timeout']];
+
+                return $handler($request, $options);
+            };
+        });
+        $fixtures = ['item_id' => '123', 'commission_rate_detail' => []];
+        Http::fake([
+            self::PORTAL => Http::response(['data' => $fixtures, 'code' => 0]),
+            self::WORKER => Http::response(['ok' => true, 'affiliate_id' => '123456', 'offers' => [$fixtures]]),
+        ]);
+        $client = app(ShopeePortalShortlinkClient::class);
+        $deadline = hrtime(true) + 500_000_000;
+        $this->assertSame($direct ? 'portal_cookie' : 'lg_worker', $client->productOffer(AppSetting::current(fresh: true), '123456', '123', $deadline)['source'] ?? null);
+        Http::assertSentCount(1);
+        $this->assertCount(1, $timeouts);
+        [$total, $connect] = $timeouts[0];
+        $this->assertGreaterThan(0.05, $total);
+        $this->assertLessThanOrEqual(0.5, $total);
+        $this->assertGreaterThan(0.05, $connect);
+        $this->assertLessThanOrEqual($total, $connect);
+    }
+
     public function test_worker_cannot_substitute_an_offer_for_a_different_item(): void
     {
         Http::fake([self::WORKER => Http::response([
