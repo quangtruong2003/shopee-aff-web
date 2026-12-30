@@ -224,6 +224,21 @@ class ShopeeProductOfferTest extends TestCase
         $this->assertDatabaseCount('converted_links', 0);
     }
 
+    public function test_absent_similar_list_is_distinct_from_an_explicitly_empty_list(): void
+    {
+        $this->configurePortal();
+        $empty = $this->offer('203');
+        $empty['similar_product_offers']['list'] = [];
+        Http::fake([
+            self::PORTAL.'?item_id=203' => Http::response(['code' => 0, 'data' => $empty]),
+            self::PORTAL.'?item_id=204' => Http::response(['code' => 0, 'data' => $this->offer('204')]),
+        ]);
+        foreach (['203' => false, '204' => true] as $id => $partial) {
+            $this->postJson(route('converter.compare'), ['shop_id' => '789', 'item_id' => (string) $id])
+                ->assertOk()->assertExactJson(['items' => [], 'partial' => $partial, 'has_more' => false]);
+        }
+    }
+
     public function test_missing_detail_stock_or_malformed_candidate_produces_partial_results_not_a_false_recommendation(): void
     {
         $this->configurePortal();

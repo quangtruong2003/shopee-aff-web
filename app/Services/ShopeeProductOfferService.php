@@ -46,7 +46,7 @@ class ShopeeProductOfferService
                 $product['data_source'] = $result['source'];
                 $product['account'] = $account;
                 $product['similar'] = [];
-                $list = $offer['similar_product_offers']['list'] ?? [];
+                $list = $offer['similar_product_offers']['list'] ?? null;
                 $product['list_partial'] = ! is_array($list) || count($list) > 30;
                 foreach (is_array($list) ? array_slice($list, 0, 30) : [] as $row) {
                     if (! is_array($row)) {
