@@ -1,0 +1,233 @@
+<x-filament-panels::page>
+    @php
+        $account = $this->accountContext;
+        $result = $commissionResult;
+        $money = static fn ($value) => $value === null ? 'Chưa xác định' : number_format((int) $value, 0, ',', '.').' đ';
+        $percent = static fn ($value) => $value === null ? 'Chưa xác định' : rtrim(rtrim(number_format((float) $value, 5, ',', '.'), '0'), ',').'%';
+        $sourceLabels = [
+            'portal_cookie' => 'Shopee Affiliate · Portal Cookie',
+            'lg_worker' => 'Shopee Affiliate · LG Browser Worker',
+            'open_api' => 'API Shopee',
+            'data_api' => 'AddLiveTag',
+            'slug' => 'Thông tin từ liên kết',
+            'id_only' => 'Chưa có dữ liệu ưu đãi',
+        ];
+        $reasonLabels = [
+            'access_refused' => 'Shopee từ chối truy cập dữ liệu tài khoản. Chưa xác định nguyên nhân cụ thể.',
+            'verification_required' => 'Shopee yêu cầu xác minh phiên. Hãy hoàn tất xác minh hợp lệ trước khi kiểm tra lại.',
+            'authentication_required' => 'Cần đăng nhập hợp lệ vào tài khoản Shopee đã kết nối.',
+            'verification_or_access_refused' => 'Nguồn ghi nhận phiên cần xác minh hoặc truy cập bị từ chối. Chưa xác định trường hợp cụ thể.',
+            'csrf_rejected' => 'Phiên tài khoản chưa sẵn sàng cho truy vấn. Hãy kiểm tra lại trạng thái kết nối hợp lệ.',
+            'operator_required' => 'Cần quản trị viên kiểm tra kết nối Shopee trước khi thử lại.',
+            'session_unverified' => 'Chưa xác minh được phiên của tài khoản.',
+            'session_changed' => 'Phiên tài khoản đã thay đổi trong lúc tra cứu.',
+            'cookie_unavailable' => 'Nguồn Portal Cookie chưa sẵn sàng.',
+            'bridge_unconfigured' => 'Nguồn LG Browser Worker chưa được cấu hình.',
+            'worker_busy' => 'LG Browser Worker đang xử lý yêu cầu khác. Vui lòng thử lại sau.',
+            'worker_connecting' => 'LG Browser Worker đang kết nối. Vui lòng thử lại sau.',
+            'account_mismatch' => 'Tài khoản trả về không khớp với tài khoản Affiliate đang sử dụng.',
+            'rate_limited' => 'Shopee đang giới hạn yêu cầu. Hãy kiểm tra lại sau.',
+            'cooldown' => 'Nguồn dữ liệu đang tạm nghỉ. Hãy kiểm tra lại sau.',
+            'deadline_exhausted' => 'Chưa nhận được phản hồi trong thời gian chờ.',
+            'lock_busy' => 'Đang có truy vấn ưu đãi khác. Hãy kiểm tra lại sau.',
+            'cap_unverified' => 'Chưa có căn cứ xác minh trần áp dụng cho phần Shopee.',
+            'cap_malformed' => 'Dữ liệu trần hoa hồng không hợp lệ.',
+            'commission_detail_missing' => 'Nguồn chưa trả đủ chi tiết hoa hồng tài khoản.',
+            'invalid_rates' => 'Tỷ lệ hoa hồng trả về không hợp lệ.',
+            'no_offer' => 'Nguồn chưa trả ưu đãi cho sản phẩm này.',
+            'negative_cache' => 'Dữ liệu chưa khả dụng ở lần kiểm tra gần đây.',
+            'account_unconfigured' => 'Chưa cấu hình tài khoản Affiliate để đối chiếu.',
+            'not_configured' => 'Nguồn dữ liệu tài khoản chưa được cấu hình.',
+        ];
+        $stageLabels = ['lookup' => 'Nhận diện hoặc đối chiếu sản phẩm', 'transport' => 'Kết nối nguồn dữ liệu', 'direct' => 'Portal Cookie', 'worker' => 'LG Browser Worker'];
+        $sessionLabels = [
+            'ready' => 'Đã ghi nhận trạng thái sẵn sàng',
+            'verified' => 'Đã ghi nhận phiên hợp lệ',
+            'valid' => 'Đã ghi nhận phiên hợp lệ',
+            'unverified' => 'Chưa xác minh',
+            'unconfigured' => 'Chưa cấu hình',
+            'login_required' => 'Cần đăng nhập',
+            'verification_required' => 'Ghi nhận cần xác minh hoặc bị từ chối truy cập',
+            'rate_limited' => 'Đang giới hạn yêu cầu',
+            'cooldown' => 'Đang tạm nghỉ',
+            'access_refused' => 'Truy cập bị từ chối',
+            'offline' => 'Chưa kết nối',
+            'cookie_expired' => 'Phiên đã hết hạn',
+            'account_mismatch' => 'Tài khoản không khớp',
+            'operator_required' => 'Cần kiểm tra kết nối',
+        ];
+        $status = $result['status'] ?? null;
+        $verified = $status === 'verified' && in_array($result['source'] ?? null, ['portal_cookie', 'lg_worker'], true);
+    @endphp
+
+    <div class="space-y-6" x-data="{ dirty: false }">
+        <x-filament::section icon="heroicon-o-calculator" icon-color="primary">
+            <x-slot name="heading">Tra cứu hoa hồng sản phẩm</x-slot>
+            <x-slot name="description">Đối chiếu mức hoa hồng của đúng sản phẩm với tài khoản Shopee Affiliate đang sử dụng. Công cụ chỉ đọc dữ liệu ưu đãi, không tạo short link hay thay đổi đơn hàng.</x-slot>
+
+            <div class="space-y-4" data-commission-inspector>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-gray-950 dark:text-white">Tài khoản đối chiếu</p>
+                        <x-filament::badge color="gray">{{ $sessionLabels[$account['session_status'] ?? ''] ?? 'Chưa có trạng thái phiên' }}</x-filament::badge>
+                    </div>
+                    <p class="mt-2 break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ $account['affiliate_masked'] ?? 'Chưa xác định Affiliate ID' }}{{ ($account['account_kind'] ?? null) === 'fallback' ? ' · Tài khoản dự phòng' : '' }}</p>
+                    <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                        @if ($account['last_checked_at'] ?? null)
+                            Trạng thái lần trước: {{ $account['last_checked_at'] }}.
+                        @else
+                            Chưa ghi nhận lần xác minh gần nhất.
+                        @endif
+                        Trạng thái này không xác nhận rằng ưu đãi của sản phẩm hiện có thể truy cập.
+                    </p>
+                    <x-filament::link color="gray" icon="heroicon-o-arrow-right" class="mt-2" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">Quản lý kết nối Shopee</x-filament::link>
+                </div>
+
+                <form wire:submit="testCommission" x-on:submit="dirty = false" class="space-y-3">
+                    <div>
+                        <label for="commission-product-input" class="mb-2 block text-sm font-semibold text-gray-950 dark:text-white">Link sản phẩm Shopee</label>
+                        <x-filament::input.wrapper :valid="! $errors->has('productInput')">
+                            <x-filament::input
+                                id="commission-product-input"
+                                type="text"
+                                wire:model="productInput"
+                                wire:loading.attr="readonly"
+                                wire:target="testCommission"
+                                x-on:input="dirty = true"
+                                inputmode="url"
+                                autocomplete="off"
+                                spellcheck="false"
+                                placeholder="https://shopee.vn/product/..."
+                                maxlength="2048"
+                                aria-describedby="commission-input-hint{{ $errors->has('productInput') ? ' commission-input-error' : '' }}"
+                                :aria-invalid="$errors->has('productInput') ? 'true' : 'false'"
+                            />
+                        </x-filament::input.wrapper>
+                        <p id="commission-input-hint" class="mt-2 text-xs text-gray-600 dark:text-gray-300">Dán link đầy đủ của sản phẩm Shopee Việt Nam. Nếu đang có link rút gọn, hãy mở trên Shopee rồi sao chép địa chỉ sản phẩm đầy đủ.</p>
+                        @error('productInput')
+                            <p id="commission-input-error" role="alert" class="mt-2 text-sm font-medium text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="testCommission">
+                        Kiểm tra hoa hồng
+                    </x-filament::button>
+                </form>
+
+                <div wire:loading wire:target="testCommission" role="status" aria-live="polite" class="w-full">
+                    <div class="flex items-center gap-2 rounded-xl border border-gray-200 p-4 text-sm text-gray-700 dark:border-white/10 dark:text-gray-200">
+                        <x-filament::loading-indicator class="h-5 w-5 shrink-0 text-primary-600 dark:text-primary-400" />
+                        Đang kiểm tra ưu đãi của tài khoản. Vui lòng chờ kết quả…
+                    </div>
+                </div>
+
+                <div wire:loading.remove wire:target="testCommission">
+                    <div x-cloak x-show="dirty" role="status" class="rounded-xl border border-gray-200 p-4 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">
+                        Liên kết đã thay đổi. Chọn Kiểm tra hoa hồng để xem kết quả mới.
+                    </div>
+
+                    <div x-show="!dirty">
+                        @if ($commissionError)
+                            <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">
+                                {{ $commissionError }}
+                            </div>
+                        @elseif ($result)
+                            <div class="space-y-4" aria-label="Kết quả kiểm tra hoa hồng" role="region" data-commission-result>
+                                <div class="rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-warning-300 bg-warning-50 dark:border-warning-500/40 dark:bg-warning-500/10' }} p-4">
+                                    <div class="flex flex-wrap items-center gap-2" role="status">
+                                        <x-filament::badge :color="$verified ? 'success' : 'warning'" :icon="$verified ? 'heroicon-o-check-circle' : 'heroicon-o-information-circle'">
+                                            {{ $verified ? 'Đã đối chiếu với tài khoản' : ($status === 'reference' ? 'Dữ liệu tham khảo' : 'Chưa lấy được dữ liệu tài khoản') }}
+                                        </x-filament::badge>
+                                        @if ($result['checked_at'] ?? null)
+                                            <span class="text-xs text-gray-600 dark:text-gray-300">Kiểm tra: {{ $result['checked_at'] }}</span>
+                                        @endif
+                                    </div>
+                                    @if ($result['affiliate_masked'] ?? null)
+                                        <p class="mt-2 text-xs font-medium text-gray-700 dark:text-gray-200">Tài khoản của kết quả: {{ $result['affiliate_masked'] }}</p>
+                                    @endif
+                                    @if ($verified)
+                                        <p class="mt-2 text-sm text-gray-800 dark:text-gray-100">Nguồn: {{ $sourceLabels[$result['source']] }}. Đây là ưu đãi được ghi nhận cho tài khoản, chưa phải hoa hồng đã đối soát.</p>
+                                        @if ($result['cache_hit'] ?? false)
+                                            <p class="mt-1 text-xs text-gray-700 dark:text-gray-200">Sử dụng kết quả tài khoản đã xác minh trong bộ nhớ đệm (tối đa 2 phút), không phải truy vấn mới trực tiếp.</p>
+                                        @endif
+                                    @else
+                                        <p class="mt-2 text-sm text-gray-800 dark:text-gray-100">{{ $reasonLabels[$result['reason'] ?? ''] ?? 'Chưa xác minh được ưu đãi của tài khoản cho sản phẩm này.' }}</p>
+                                        @if (isset($stageLabels[$result['reason_stage'] ?? '']))
+                                            <p class="mt-1 text-xs text-gray-700 dark:text-gray-200">Giai đoạn: {{ $stageLabels[$result['reason_stage']] }}.</p>
+                                        @endif
+                                        @if ($result['cache_hit'] ?? false)
+                                            <p class="mt-1 text-xs text-gray-700 dark:text-gray-200">Sử dụng kết quả tra cứu tài khoản gần nhất từ bộ nhớ đệm, không gửi yêu cầu mới tới tài khoản.</p>
+                                        @endif
+                                        @if ($status === 'reference')
+                                            <p class="mt-1 text-sm text-gray-800 dark:text-gray-100">Nguồn tham khảo: {{ $sourceLabels[$result['source'] ?? ''] ?? 'Chưa xác định' }}. Không dùng số liệu này để xác nhận hoa hồng thực nhận.</p>
+                                        @endif
+                                    @endif
+                                </div>
+
+                                @if (($result['product_name'] ?? null) || ($result['item_id'] ?? null))
+                                    <div class="min-w-0">
+                                        <h3 class="break-words text-base font-semibold text-gray-950 dark:text-white">{{ $result['product_name'] ?? 'Sản phẩm đã nhận diện' }}</h3>
+                                        <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">Shop: {{ $result['shop_id'] ?? '—' }} · Sản phẩm: {{ $result['item_id'] ?? '—' }}</p>
+                                    </div>
+                                @endif
+
+                                <dl class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div class="min-w-0 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
+                                        <dt class="text-sm text-gray-600 dark:text-gray-300">Giá sản phẩm ghi nhận</dt>
+                                        <dd class="mt-2 break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">{{ $money($result['price_vnd'] ?? null) }}</dd>
+                                    </div>
+                                    <div class="min-w-0 rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-gray-200 dark:border-white/10' }} p-4">
+                                        <dt class="text-sm text-gray-600 dark:text-gray-300">{{ $verified ? 'Tổng hoa hồng dự kiến' : ($status === 'reference' ? 'Hoa hồng tham khảo' : 'Tổng hoa hồng chưa xác minh') }}</dt>
+                                        <dd class="mt-2 break-words text-xl font-semibold tabular-nums {{ $verified ? 'text-success-700 dark:text-success-300' : 'text-gray-900 dark:text-white' }}" data-commission-value="total">{{ $money(($verified || $status === 'reference') ? ($result['total_commission_vnd'] ?? null) : null) }}</dd>
+                                        @if ($verified)
+                                            <dd class="mt-1 text-xs text-gray-600 dark:text-gray-300">Tổng tỷ lệ: {{ $percent($result['total_rate_percent'] ?? null) }} trước giới hạn trần</dd>
+                                        @elseif ($status === 'reference' && ($result['total_rate_percent'] ?? null) !== null)
+                                            <dd class="mt-1 text-xs text-gray-600 dark:text-gray-300">Tỷ lệ tham khảo: {{ $percent($result['total_rate_percent']) }}</dd>
+                                        @endif
+                                    </div>
+                                </dl>
+
+                                @if ($verified)
+                                    <div class="space-y-3" data-commission-breakdown>
+                                        <h4 class="text-sm font-semibold text-gray-950 dark:text-white">Chi tiết hoa hồng tài khoản</h4>
+                                        <dl class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <div class="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
+                                                <dt class="text-sm font-medium text-gray-950 dark:text-white">Hoa hồng sàn Shopee</dt>
+                                                <dd class="break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="platform">{{ $money($result['platform_amount_vnd'] ?? null) }}</dd>
+                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Tỷ lệ: <span data-commission-value="platform-rate">{{ $percent($result['platform_rate_percent'] ?? null) }}</span></dd>
+                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Trần sàn: <span data-commission-value="cap">{{ $money($result['cap_vnd'] ?? null) }}</span></dd>
+                                                @if ($result['is_capped'] ?? false)
+                                                    <dd class="text-xs font-semibold text-warning-700 dark:text-warning-300">Đã áp dụng giới hạn trần sàn.</dd>
+                                                @endif
+                                            </div>
+                                            <div class="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
+                                                <dt class="text-sm font-medium text-gray-950 dark:text-white">Hoa hồng XTRA</dt>
+                                                <dd class="break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="seller">{{ $money($result['seller_amount_vnd'] ?? null) }}</dd>
+                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Tỷ lệ: <span data-commission-value="seller-rate">{{ $percent($result['seller_rate_percent'] ?? null) }}</span></dd>
+                                                <dd class="text-xs text-gray-600 dark:text-gray-300">Phần XTRA không áp trần hoa hồng sàn.</dd>
+                                            </div>
+                                        </dl>
+                                        <dl class="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 sm:grid-cols-2 sm:p-4 dark:border-white/10 dark:bg-white/5">
+                                            <div class="min-w-0">
+                                                <dt class="text-sm text-gray-600 dark:text-gray-300">Tiền hoàn dự kiến ({{ $percent($result['cashback_rate_percent'] ?? null) }} hoa hồng)</dt>
+                                                <dd class="mt-1 break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="cashback">{{ $money($result['cashback_vnd'] ?? null) }}</dd>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <dt class="text-sm text-gray-600 dark:text-gray-300">Phần còn lại trước giới thiệu &amp; chi phí</dt>
+                                                <dd class="mt-1 break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="retained">{{ $money($result['retained_vnd'] ?? null) }}</dd>
+                                            </div>
+                                        </dl>
+                                        <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">Đây là mô phỏng theo giá ghi nhận và tỷ lệ hoàn tiền mặc định đang cấu hình. Hoa hồng được duyệt còn phụ thuộc vào phân loại, đơn hàng đủ điều kiện và kết quả đối soát.</p>
+                                    </div>
+                                @else
+                                    <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">Chưa hiển thị phân bổ hoa hồng sàn/XTRA, trần sàn hay số tiền hoàn vì chưa có căn cứ xác nhận ưu đãi tài khoản.</p>
+                                @endif
+                            </div>
+                        @else
+                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300" role="status">Chưa kiểm tra sản phẩm nào. Hệ thống chỉ truy vấn khi chọn nút kiểm tra.</p>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </x-filament::section>
+    </div>
+</x-filament-panels::page>

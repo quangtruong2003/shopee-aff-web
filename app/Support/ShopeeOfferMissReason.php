@@ -17,7 +17,9 @@ enum ShopeeOfferMissReason: string
     case BridgeUnconfigured = 'bridge_unconfigured';
     case Cooldown = 'cooldown';
     case RateLimited = 'rate_limited';
+    case AccessRefused = 'access_refused';
     case VerificationRequired = 'verification_required';
+    case VerificationOrAccessRefused = 'verification_or_access_refused';
     case AuthenticationRequired = 'authentication_required';
     case CsrfRejected = 'csrf_rejected';
     case OperatorRequired = 'operator_required';

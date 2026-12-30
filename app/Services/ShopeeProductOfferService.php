@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Support\ShopeeOfferDiagnostics;
 use App\Support\ShopeeOfferMissReason as Miss;
 use App\Support\ShopeeOfferMissStage as Stage;
+use App\Support\ShopeeOfferObservation;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 
@@ -15,12 +16,15 @@ class ShopeeProductOfferService
     public function __construct(private readonly ShopeePortalShortlinkClient $portal) {}
 
     /** @return array<string, mixed>|null */
-    public function find(AppSetting $settings, string $shopId, string $itemId, ?int $deadlineNs = null, bool $cacheOnly = false): ?array
+    public function find(AppSetting $settings, string $shopId, string $itemId, ?int $deadlineNs = null, bool $cacheOnly = false, ?ShopeeOfferObservation $observation = null): ?array
     {
         $deadlineNs ??= hrtime(true) + 7_000_000_000;
         $account = (string) (AffiliateAccount::active()?->affiliate_id ?? $settings->effectiveShopeeFallbackAffiliateId());
+        if ($observation !== null) {
+            $observation->affiliateMasked = ShopeeOfferObservation::maskAffiliateId($account);
+        }
         if ($account === '' || ! ctype_digit($itemId) || ! ctype_digit($shopId)) {
-            ShopeeOfferDiagnostics::record(Stage::Lookup, $account === '' ? Miss::AccountUnconfigured : Miss::InvalidInput);
+            ShopeeOfferDiagnostics::record(Stage::Lookup, $account === '' ? Miss::AccountUnconfigured : Miss::InvalidInput, $observation);
 
             return null;
         }
@@ -28,29 +32,37 @@ class ShopeeProductOfferService
         try {
             $cached = Cache::get($key);
             if ($cached !== null) {
+                if ($observation !== null) {
+                    $observation->cacheHit = true;
+                }
                 if (! $cached) {
-                    ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache);
+                    ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache, $observation);
                 }
 
                 return $cached ?: null;
             }
 
             if ($cacheOnly || hrtime(true) >= $deadlineNs) {
-                ShopeeOfferDiagnostics::record(Stage::Lookup, $cacheOnly ? Miss::CacheOnlyMiss : Miss::DeadlineExhausted);
+                ShopeeOfferDiagnostics::record(Stage::Lookup, $cacheOnly ? Miss::CacheOnlyMiss : Miss::DeadlineExhausted, $observation);
 
                 return null;
             }
             // Optional metadata must not queue behind a slow account lookup.
-            $value = Cache::lock($key.'.lock', 20)->get(function () use ($key, $settings, $account, $shopId, $itemId, $deadlineNs): ?array {
+            $value = Cache::lock($key.'.lock', 20)->get(function () use ($key, $settings, $account, $shopId, $itemId, $deadlineNs, $observation): ?array {
                 $cached = Cache::get($key);
                 if ($cached !== null) {
+                    if ($observation !== null) {
+                        $observation->cacheHit = true;
+                    }
                     if (! $cached) {
-                        ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache);
+                        ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache, $observation);
                     }
 
                     return $cached ?: null;
                 }
-                $result = $this->portal->productOffer($settings, $account, $itemId, $deadlineNs);
+                $result = $observation === null
+                    ? $this->portal->productOffer($settings, $account, $itemId, $deadlineNs)
+                    : $this->portal->productOffer($settings, $account, $itemId, $deadlineNs, $observation);
                 $offer = $result['offer'] ?? null;
                 $normalizationMiss = null;
                 $product = is_array($offer) ? $this->normalize($offer, $normalizationMiss) : null;
@@ -65,7 +77,7 @@ class ShopeeProductOfferService
                             ($product['item_id'] ?? null) !== $itemId => Miss::ItemMismatch,
                             default => Miss::ShopMismatch,
                         };
-                        ShopeeOfferDiagnostics::record(Stage::Lookup, $miss);
+                        ShopeeOfferDiagnostics::record(Stage::Lookup, $miss, $observation);
                     }
 
                     return null;
@@ -96,13 +108,13 @@ class ShopeeProductOfferService
                 return $product;
             });
             if ($value === false) {
-                ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LockBusy);
+                ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LockBusy, $observation);
             }
 
             return is_array($value) ? $value : null;
         } catch (Exception) {
             // Do not expose upstream messages (which may include request details).
-            ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LookupException);
+            ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LookupException, $observation);
 
             return null;
         }
