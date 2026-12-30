@@ -348,6 +348,101 @@ async function inPageJsonFetch(rawPage, path, { method = 'GET', headers = {}, bo
     }, { path, method, headers, body, timeoutMs });
 }
 
+const OFFER_READ_BARRIERS = new Set([
+    'login_required',
+    'cookie_expired',
+    'verification_required',
+    'account_mismatch',
+    'rate_limited',
+    'forbidden',
+]);
+
+function offerPageError(issue) {
+    if (issue === 'cookie_expired') {
+        return makeError('cookie_expired', 'Cookie Shopee Affiliate đã hết hạn (chuyển hướng đăng nhập).', 'cookie_expired');
+    }
+
+    return makeError('verification_required', 'Shopee chuyển hướng sang trang xác thực (/verify/traffic).', 'verification_required');
+}
+
+async function waitForOfferSdkReady(rawPage, waitMs = 5000) {
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+        const issue = isLoginOrVerifyUrl(rawPage.url());
+        if (issue) {
+            return issue;
+        }
+        const ready = await rawPage.evaluate(() => ({
+            fu: Boolean(window.__fu_hook),
+            sap: Boolean(window.__sap_hook_fetch),
+        })).catch(() => ({ fu: false, sap: false }));
+        if (ready.fu && ready.sap) {
+            return null;
+        }
+        await sleep(150);
+    }
+
+    return isLoginOrVerifyUrl(rawPage.url());
+}
+
+/**
+ * Shopee's offer endpoint runs behind the portal's anti-bot gate. Signed headers are only
+ * accepted from the official product-offer page route, so each lookup opens that page
+ * (the same request the Shopee frontend makes) before reading the offer in-page.
+ */
+async function navigateToOfferPage(rawPage, targetUrl) {
+    await rawPage.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    const issue = isLoginOrVerifyUrl(rawPage.url());
+    if (issue) {
+        throw offerPageError(issue);
+    }
+}
+
+function isOfferResponseUrl(rawUrl, itemId) {
+    try {
+        const url = new URL(rawUrl);
+        return url.origin === PORTAL_ORIGIN
+            && url.pathname === '/api/v3/offer/product'
+            && url.searchParams.get('item_id') === itemId;
+    } catch {
+        return false;
+    }
+}
+
+async function readOfferDetailFromPage(rawPage, itemId, readInPage) {
+    const responsePromise = typeof rawPage.waitForResponse === 'function'
+        ? rawPage.waitForResponse(
+            response => isOfferResponseUrl(response.url(), itemId),
+            { timeout: 12000 },
+        ).then(async response => ({
+            status: response.status(),
+            ok: response.status() >= 200 && response.status() < 300,
+            url: response.url(),
+            json: await response.json().catch(() => null),
+        })).catch(() => null)
+        : Promise.resolve(null);
+
+    await navigateToOfferPage(rawPage, `${PORTAL_ORIGIN}/offer/product_offer/${itemId}`);
+    const captured = await responsePromise;
+    if (captured) {
+        const pageIssue = isLoginOrVerifyUrl(rawPage.url());
+        if (pageIssue) {
+            throw offerPageError(pageIssue);
+        }
+        const error = classifyOfferInPageError(captured);
+        if (error) {
+            throw makeError(error.status);
+        }
+        return captured.json?.data;
+    }
+
+    const hookIssue = await waitForOfferSdkReady(rawPage);
+    if (hookIssue) {
+        throw offerPageError(hookIssue);
+    }
+    return readInPage(`/api/v3/offer/product?item_id=${itemId}`);
+}
+
 export async function fetchProductOffersInPage(rawPage, job, accountId) {
     const ids = job?.item_ids;
     const keyword = typeof job?.keyword === 'string' ? job.keyword.trim() : '';
@@ -362,7 +457,7 @@ export async function fetchProductOffersInPage(rawPage, job, accountId) {
     }
     const read = async path => {
         const resp = await inPageJsonFetch(rawPage, path, { timeoutMs: 3000 });
-        const error = classifyInPageError(resp);
+        const error = classifyOfferInPageError(resp);
         if (error) throw makeError(error.status);
         return resp.json.data;
     };
@@ -370,14 +465,135 @@ export async function fetchProductOffersInPage(rawPage, job, accountId) {
     const actual = extractAffiliateId(status) || extractAffiliateId(status, await read(PROFILE_PATH));
     if (actual !== accountId) throw makeError('account_mismatch');
     const base = '/api/v3/offer/product';
-    if (detail) {
-        const results = await Promise.allSettled([...new Set(ids)].map(id => read(base + '?item_id=' + id)));
-        const offers = results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
-        if (!offers.length) throw results.find(r => r.status === 'rejected')?.reason || makeError('no_offer');
-        return { ok: true, affiliate_id: actual, offers };
+    const initialUrl = rawPage.url();
+    const restore = async () => {
+        try {
+            if (typeof rawPage.goto === 'function' && rawPage.url() !== initialUrl) {
+                await rawPage.goto(initialUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+            }
+        } catch {
+            // Best-effort restore; callers re-verify readiness before writing short links.
+        }
+    };
+
+    try {
+        if (detail) {
+            const offers = [];
+            let firstError = null;
+            for (const id of [...new Set(ids)]) {
+                try {
+                    const offer = await readOfferDetailFromPage(rawPage, id, read);
+                    if (offer) offers.push(offer);
+                } catch (error) {
+                    firstError ??= error;
+                    if (OFFER_READ_BARRIERS.has(error?.code)) {
+                        throw error;
+                    }
+                }
+            }
+            if (!offers.length) throw firstError || makeError('no_offer');
+            return { ok: true, affiliate_id: actual, offers };
+        }
+        await navigateToOfferPage(rawPage, `${PORTAL_ORIGIN}/offer/product_offer`);
+        const hookIssue = await waitForOfferSdkReady(rawPage);
+        if (hookIssue) throw offerPageError(hookIssue);
+        const params = new URLSearchParams({ list_type: 0, keyword, sort_type: 1, page_offset: 0, page_limit: 30, client_type: 1 });
+        return { ok: true, affiliate_id: actual, search: await read(base + '/list?' + params) };
+    } finally {
+        await restore();
     }
-    const params = new URLSearchParams({ list_type: 0, keyword, sort_type: 1, page_offset: 0, page_limit: 30, client_type: 1 });
-    return { ok: true, affiliate_id: actual, search: await read(base + '/list?' + params) };
+}
+
+function classifyOfferInPageError(resp) {
+    if (!resp || resp.status === 0) {
+        return {
+            status: 'error',
+            error_code: 'network_error',
+            message: resp?.networkError || 'Không gọi được API Shopee từ trình duyệt LG.',
+        };
+    }
+
+    const urlIssue = isLoginOrVerifyUrl(resp.url || '');
+    if (urlIssue === 'verification_required') {
+        return {
+            status: 'verification_required',
+            error_code: 'verification_required',
+            message: 'Shopee chuyển hướng sang trang xác thực (/verify/traffic).',
+        };
+    }
+    if (urlIssue === 'cookie_expired') {
+        return {
+            status: 'cookie_expired',
+            error_code: 'cookie_expired',
+            message: 'Cookie Shopee Affiliate đã hết hạn (chuyển hướng đăng nhập).',
+        };
+    }
+
+    if (resp.status === 429) {
+        return {
+            status: 'rate_limited',
+            error_code: 'rate_limited',
+            message: 'Shopee đang tạm giới hạn tần suất (HTTP 429).',
+        };
+    }
+
+    const body = resp.json && typeof resp.json === 'object' ? resp.json : {};
+    const sgwError = Number(body.error ?? body['3'] ?? body.code ?? 0);
+    const actionType = Number(body.action_type ?? body['0'] ?? 0);
+    const redirectToError = body.redirect_to_error_page ?? body['9'] ?? false;
+    if (sgwError === 90309999 || (actionType === 2 && redirectToError === true)) {
+        return {
+            status: 'verification_required',
+            error_code: sgwError === 90309999 ? '90309999' : 'verification_required',
+            message: 'Shopee yêu cầu xác thực lưu lượng.',
+        };
+    }
+
+    const code = 'code' in body ? Number(body.code) : null;
+    const msg = String(body.msg ?? body.message ?? body.error_message ?? body.error_msg ?? '').trim();
+    const lower = msg.toLowerCase();
+    if (resp.status === 401 || body.is_login === false || code === 30001 || code === 30002
+        || lower.includes('no login') || lower.includes('cookie incorrect')) {
+        return {
+            status: 'cookie_expired',
+            error_code: code === 30001 || code === 30002 ? String(code) : 'cookie_expired',
+            message: 'Phiên Cookie Shopee đã hết hạn hoặc không hợp lệ.',
+        };
+    }
+
+    if (lower.includes('csrf')) {
+        return {
+            status: 'csrf_invalid',
+            error_code: 'csrf_invalid',
+            message: 'CSRF token đã hết hiệu lực.',
+        };
+    }
+
+    if (code !== null && code !== 0) {
+        return {
+            status: 'error',
+            error_code: `shopee_code_${code}`,
+            message: msg ? `Shopee trả về lỗi (${code}): ${msg}` : `Shopee trả về mã lỗi ${code}.`,
+        };
+    }
+
+    if (resp.status === 403) {
+        return {
+            status: 'forbidden',
+            error_code: 'http_403',
+            message: 'Shopee từ chối truy cập API offer (HTTP 403).',
+        };
+    }
+
+    if (!resp.ok || !resp.json) {
+        return {
+            status: 'error',
+            error_code: `http_${resp.status}`,
+            message: `Shopee Affiliate trả về HTTP ${resp.status}.`,
+        };
+    }
+
+    return null;
 }
 
 function classifyInPageError(resp, { isGraphQl = false } = {}) {

@@ -231,4 +231,20 @@ class ShopeeProductOfferTransportTest extends TestCase
         $this->assertNull($this->offer());
         Http::assertSentCount(1);
     }
+
+    public function test_lg_provider_uses_signed_browser_offers_instead_of_unsigned_portal_rest(): void
+    {
+        $this->direct();
+        AppSetting::current()->update(['shopee_browser_worker_location' => 'lg']);
+        $detail = ['item_id' => '123', 'commission_rate_detail' => []];
+        Http::fake([
+            self::PORTAL => Http::response(['error' => 90309999], 403),
+            self::WORKER => Http::response(['ok' => true, 'affiliate_id' => '123456', 'offers' => [$detail]]),
+        ]);
+
+        $this->assertSame(['source' => 'lg_worker', 'offer' => $detail], $this->offer());
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === self::WORKER);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/api/v3/offer/product'));
+    }
 }

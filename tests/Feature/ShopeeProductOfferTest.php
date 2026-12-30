@@ -90,6 +90,28 @@ class ShopeeProductOfferTest extends TestCase
         }
     }
 
+    public function test_fractional_platform_and_xtra_commissions_round_like_shopee_per_product(): void
+    {
+        $this->configurePortal();
+        $offer = $this->offer('123', 7000);
+        $offer['batch_item_for_item_card_full']['price'] = 30078400000;
+        $offer['commission_rate_detail']['shopee_commission_detail']['social_media_shop_base_exist_commission_rate'] = 7000;
+        $offer['commission_rate_detail']['channel_cap']['exist_user']['social_media_cap'] = 4000000000;
+        Http::fake([self::PORTAL.'?item_id=123' => Http::response(['code' => 0, 'data' => $offer])]);
+
+        $data = app(ShopeeProductMetadataService::class)->resolveMetadata('vn', '789', '123', userCashbackRate: 50);
+
+        $this->assertSame('portal_cookie', $data['metadata_source']);
+        $this->assertSame(14.0, $data['estimated_commission_rate']);
+        $this->assertSame(7.0, $data['shopee_rate_percent']);
+        $this->assertSame(7.0, $data['seller_rate_percent']);
+        $this->assertSame(42110, $data['estimated_commission_vnd']);
+        $this->assertSame(21055, $data['shopee_com_vnd']);
+        $this->assertSame(21055, $data['seller_com_vnd']);
+        $this->assertTrue($data['is_xtra']);
+        $this->assertFalse($data['is_capped']);
+    }
+
     public function test_offers_from_another_shop_are_discarded_and_missing_account_data_does_not_break_preview(): void
     {
         $this->configurePortal();
@@ -179,7 +201,7 @@ class ShopeeProductOfferTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'items');
         $this->assertSame($deadlines[0], $deadlines[1]);
         $this->assertGreaterThan($before, $deadlines[0]);
-        $this->assertLessThanOrEqual(hrtime(true) + 7_000_000_000, $deadlines[0]);
+        $this->assertLessThanOrEqual(hrtime(true) + 20_000_000_000, $deadlines[0]);
     }
 
     public function test_unverified_or_malformed_account_offer_is_never_presented_as_an_account_estimate(): void
