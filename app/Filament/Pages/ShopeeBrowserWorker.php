@@ -281,6 +281,7 @@ class ShopeeBrowserWorker extends Page
                 'warning',
             ],
             'cookie_expired' => ['Cookie đã hết hạn — cần dán Cookie mới', 'danger'],
+            'needs_login' => ['Canary phát hiện phiên hết hạn — cần đăng nhập lại QR/Cookie', 'danger'],
             'account_mismatch' => ['Sai tài khoản Affiliate', 'danger'],
             'unverified' => ['Đã lưu Cookie — chưa xác minh', 'info'],
             'error' => ['Có lỗi tạm thời — bấm Làm mới', 'warning'],

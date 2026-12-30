@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\PruneShopeeImportFilesCommand;
+use App\Console\Commands\ShopeePortalCanaryCommand;
 use App\Models\AppSetting;
 use App\Services\AdminNotificationService;
 use App\Services\InternalAnalyticsService;
@@ -48,6 +49,14 @@ Schedule::call(fn () => app(InternalAnalyticsService::class)->rollup())->name('i
 
 Schedule::command(PruneShopeeImportFilesCommand::SIGNATURE)->hourly()->withoutOverlapping(15)
     ->onFailure($notifyCronFailure('scheduled-failed:shopee:prune-imports', 'Dọn tệp báo cáo Shopee tạm thất bại', 'Tác vụ shopee:prune-imports gặp lỗi.'));
+
+Schedule::command(ShopeePortalCanaryCommand::SIGNATURE)
+    ->everyThirtyMinutes()
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->environments(['production'])
+    ->withoutOverlapping(10)
+    ->when(fn (): bool => (bool) config('shopee.portal_canary.enabled', true))
+    ->onFailure($notifyCronFailure('scheduled-failed:shopee:portal-canary', 'Canary Portal Cookie Shopee gặp lỗi', 'Tác vụ shopee:portal-canary không hoàn tất. Kiểm tra nhật ký hệ thống.'));
 
 Schedule::command('referrals:release-matured')->hourly()->withoutOverlapping()
     ->onFailure($notifyCronFailure('scheduled-failed:referrals:release-matured', 'Mở khóa hoa hồng giới thiệu thất bại', 'Tác vụ referrals:release-matured không hoàn tất. Kiểm tra nhật ký hệ thống.'));

@@ -74,7 +74,7 @@ class ShopeeCommissionCheck extends Page
         if ($meta['affiliate_id'] !== null && $meta['affiliate_id'] !== $id) {
             $status = 'account_mismatch';
         }
-        if (! in_array($status, ['ready', 'unconfigured', 'unverified', 'cookie_expired', 'account_mismatch', 'verification_required', 'rate_limited', 'operator_required'], true)) {
+        if (! in_array($status, ['ready', 'unconfigured', 'unverified', 'cookie_expired', 'needs_login', 'account_mismatch', 'verification_required', 'rate_limited', 'operator_required'], true)) {
             $status = 'unknown';
         }
         $checked = null;

@@ -13,6 +13,7 @@
             'unconfigured' => 'Chưa cấu hình Portal Cookie',
             'unverified' => 'Portal Cookie chưa xác minh',
             'cookie_expired' => 'Portal Cookie hết hạn',
+            'needs_login' => 'Portal Cookie cần đăng nhập lại',
             'verification_required' => 'Portal Cookie cần xác minh',
             'rate_limited' => 'Portal Cookie đang bị giới hạn',
             'account_mismatch' => 'Tài khoản Portal Cookie không khớp',
