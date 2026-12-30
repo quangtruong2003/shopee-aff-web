@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
+use App\Support\ShopeeOfferDiagnostics;
+use App\Support\ShopeeOfferMissReason as Miss;
+use App\Support\ShopeeOfferMissStage as Stage;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 
@@ -17,29 +20,53 @@ class ShopeeProductOfferService
         $deadlineNs ??= hrtime(true) + 7_000_000_000;
         $account = (string) (AffiliateAccount::active()?->affiliate_id ?? $settings->effectiveShopeeFallbackAffiliateId());
         if ($account === '' || ! ctype_digit($itemId) || ! ctype_digit($shopId)) {
+            ShopeeOfferDiagnostics::record(Stage::Lookup, $account === '' ? Miss::AccountUnconfigured : Miss::InvalidInput);
+
             return null;
         }
         $key = "shopee.offer.v2.{$account}.{$shopId}.{$itemId}";
         try {
             $cached = Cache::get($key);
             if ($cached !== null) {
+                if (! $cached) {
+                    ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache);
+                }
+
                 return $cached ?: null;
             }
 
             if ($cacheOnly || hrtime(true) >= $deadlineNs) {
+                ShopeeOfferDiagnostics::record(Stage::Lookup, $cacheOnly ? Miss::CacheOnlyMiss : Miss::DeadlineExhausted);
+
                 return null;
             }
             // Optional metadata must not queue behind a slow account lookup.
             $value = Cache::lock($key.'.lock', 20)->get(function () use ($key, $settings, $account, $shopId, $itemId, $deadlineNs): ?array {
                 $cached = Cache::get($key);
                 if ($cached !== null) {
+                    if (! $cached) {
+                        ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::NegativeCache);
+                    }
+
                     return $cached ?: null;
                 }
                 $result = $this->portal->productOffer($settings, $account, $itemId, $deadlineNs);
                 $offer = $result['offer'] ?? null;
-                $product = is_array($offer) ? $this->normalize($offer) : null;
+                $normalizationMiss = null;
+                $product = is_array($offer) ? $this->normalize($offer, $normalizationMiss) : null;
                 if (empty($offer['commission_rate_detail']) || ! is_array($offer['commission_rate_detail']) || ($product['item_id'] ?? null) !== $itemId || ($product['shop_id'] ?? null) !== $shopId) {
                     Cache::put($key, [], 8);
+                    // The transport records its own null result; avoid obscuring it as a malformed offer.
+                    if ($result !== null) {
+                        $miss = match (true) {
+                            ! is_array($offer) => Miss::MalformedOffer,
+                            empty($offer['commission_rate_detail']), ! is_array($offer['commission_rate_detail']) => Miss::CommissionDetailMissing,
+                            $normalizationMiss !== null => $normalizationMiss,
+                            ($product['item_id'] ?? null) !== $itemId => Miss::ItemMismatch,
+                            default => Miss::ShopMismatch,
+                        };
+                        ShopeeOfferDiagnostics::record(Stage::Lookup, $miss);
+                    }
 
                     return null;
                 }
@@ -68,10 +95,15 @@ class ShopeeProductOfferService
 
                 return $product;
             });
+            if ($value === false) {
+                ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LockBusy);
+            }
 
             return is_array($value) ? $value : null;
         } catch (Exception) {
             // Do not expose upstream messages (which may include request details).
+            ShopeeOfferDiagnostics::record(Stage::Lookup, Miss::LookupException);
+
             return null;
         }
     }
@@ -107,12 +139,16 @@ class ShopeeProductOfferService
                     foreach ($cards as $card) {
                         if (hrtime(true) >= $deadline) {
                             $partial = true;
+                            ShopeeOfferDiagnostics::record(Stage::Comparison, Miss::DeadlineExhausted);
                             break;
                         }
                         $product = $this->find($settings, $card['shop_id'], $card['item_id'], $deadline);
                         if (! $product || $product['account'] !== $original['account']) {
                             // Do not fan out repeated requests if the session or source is not ready.
                             $partial = true;
+                            if ($product && $product['account'] !== $original['account']) {
+                                ShopeeOfferDiagnostics::record(Stage::Comparison, Miss::AccountMismatch);
+                            }
                             break;
                         }
                         $cashback = intdiv($product['estimated_commission_vnd'] * $rate, 100);
@@ -140,12 +176,16 @@ class ShopeeProductOfferService
                 });
             }
             if (! is_array($snapshot)) {
+                ShopeeOfferDiagnostics::record(Stage::Comparison, Miss::LockBusy);
+
                 return null;
             }
 
             return ['items' => array_slice($snapshot['items'], ($page - 1) * 3, 3),
                 'baseline_cashback_vnd' => $baseline, 'has_more' => count($snapshot['items']) > $page * 3, 'partial' => $snapshot['partial']];
         } catch (Exception) {
+            ShopeeOfferDiagnostics::record(Stage::Comparison, Miss::LookupException);
+
             return null;
         }
     }
@@ -157,23 +197,30 @@ class ShopeeProductOfferService
      * @param  array<string, mixed>  $offer
      * @return array<string, mixed>|null
      */
-    private function normalize(array $offer): ?array
+    private function normalize(array $offer, ?Miss &$miss = null): ?array
     {
         $card = $offer['batch_item_for_item_card_full'] ?? [];
         if (! is_array($card)) {
+            $miss = Miss::MalformedProduct;
+
             return null;
         }
         $itemId = $this->identifier($offer['item_id'] ?? null);
         $shopId = $this->identifier($card['shopid'] ?? null);
         $name = is_string($card['name'] ?? null) ? trim($card['name']) : '';
         $rawPrice = $this->units($card['price'] ?? null);
-        if ($itemId === null || $shopId === null || $this->identifier($card['itemid'] ?? null) !== $itemId
+        $cardItemId = $this->identifier($card['itemid'] ?? null);
+        if ($itemId === null || $shopId === null || $cardItemId !== $itemId
             || $name === '' || $rawPrice === null || ($card['currency'] ?? 'VND') !== 'VND') {
+            $miss = $itemId !== null && $cardItemId !== null && $cardItemId !== $itemId ? Miss::ItemMismatch : Miss::MalformedProduct;
+
             return null;
         }
         $price = intdiv($rawPrice, 100000);
         $rates = $offer['commission_rate_detail'] ?? [];
         if (! is_array($rates)) {
+            $miss = Miss::CommissionDetailMissing;
+
             return null;
         }
         $platform = $this->units($rates['shopee_commission_detail']['social_media_shop_base_exist_commission_rate'] ?? null);
@@ -181,10 +228,14 @@ class ShopeeProductOfferService
         $rawCap = $rates['channel_cap']['exist_user']['social_media_cap'] ?? $rates['commission_cap'] ?? null;
         $capUnits = $this->units($rawCap);
         if ($rawCap !== null && $capUnits === null) {
+            $miss = Miss::CapMalformed;
+
             return null;
         }
         // No verified convention for an absent/zero cap. Never assume unlimited platform commission.
         if ($rates !== [] && $platform > 0 && ($capUnits ?? 0) <= 0) {
+            $miss = Miss::CapUnverified;
+
             return null;
         }
         $cap = $capUnits !== null && $capUnits > 0 ? intdiv($capUnits, 100000) : null;
@@ -195,6 +246,8 @@ class ShopeeProductOfferService
         }
         if ($price <= 0 || $platform === null || $seller === null || $platform < 0 || $seller < 0
             || $platform > 100000 || $seller > 100000 || $platform + $seller > 100000) {
+            $miss = $price <= 0 ? Miss::MalformedProduct : Miss::InvalidRates;
+
             return null;
         }
 
