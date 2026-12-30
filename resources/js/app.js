@@ -1,5 +1,6 @@
 import { initAnalytics, syncAnalytics, pauseAnalytics } from './seo-analytics';
 import { initInternalAnalytics, syncInternalAnalytics } from './internal-analytics';
+import { initHomeScreenInstall } from './home-screen-install';
 
 const numberFormat = new Intl.NumberFormat('vi-VN');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -5066,6 +5067,7 @@ function boot() {
     initAnalytics();
     initInternalAnalytics();
     initSiteMenu();
+    initHomeScreenInstall(closeSiteMenu, showToast);
     initAccountMenu();
     initPageNavigation();
     NavProgress.init();
