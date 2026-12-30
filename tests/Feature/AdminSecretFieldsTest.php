@@ -355,7 +355,6 @@ class AdminSecretFieldsTest extends TestCase
             ->mountFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token');
         $this->assertStringContainsString('Sau khi xoá, tính năng này sẽ chưa được cấu hình.', (string) $page->instance()->getMountedAction()->getModalDescription());
 
-        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'db-key-to-clear']);
         $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'shopee'])
             ->mountFormComponentAction('shopee_data_api_key', 'clear_shopee_data_api_key');
         $this->assertStringContainsString('Sau khi xoá, hệ thống sẽ dùng key trong .env.', (string) $page->instance()->getMountedAction()->getModalDescription());

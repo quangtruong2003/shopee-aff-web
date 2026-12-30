@@ -2,7 +2,7 @@
     @php
         $rangeTargets = 'preset,applyRange,resetRange,fromDate,toDate,activePreset';
         $errorMessage = $loadError ?? $rangeError ?? ($errors->first('fromDate') ?: $errors->first('toDate'));
-        $fmtVnd = static fn (int $amount): string => \App\Filament\Support\AdminTable::money($amount);
+        $fmtVnd = static fn (int $amount): string => number_format($amount, 0, ',', '.').' ₫';
 
         $totalLiabilityVnd = (int) ($liability['pending_balance_vnd'] ?? 0)
             + (int) ($liability['available_balance_vnd'] ?? 0)
@@ -26,6 +26,41 @@
     @endphp
 
     <div class="shopee-admin-analytics">
+        {{-- Margin Health / Alert Banner --}}
+        @if ($pnl['margin_alert'])
+            <div class="shopee-admin-settings__status shopee-admin-settings__status--error" role="alert">
+                <div class="shopee-admin-settings__status-header">
+                    <strong>Cảnh báo biên lợi nhuận ròng thấp ({{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%)</strong>
+                    <span class="shopee-admin-settings__time">Ngưỡng cảnh báo &lt; {{ $pnl['alert_threshold_percent'] }}% · Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
+                </div>
+                <div>
+                    Biên lợi nhuận thực tế đang dưới vùng an toàn. Hãy rà soát trần Boost, mã khuyến mãi hoặc điều chỉnh tỷ lệ tại
+                    <a href="{{ $marginSettingsUrl }}" wire:navigate class="alt-link">Biên LN &amp; Ngân sách →</a>
+                </div>
+            </div>
+        @elseif ($pnl['gross_platform_revenue_vnd'] > 0)
+            <div class="shopee-admin-settings__status shopee-admin-settings__status--success" role="status">
+                <div class="shopee-admin-settings__status-header">
+                    <strong>Biên lợi nhuận ròng khỏe mạnh: {{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%</strong>
+                    <span class="shopee-admin-settings__time">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}% · Cảnh báo &lt; {{ $pnl['alert_threshold_percent'] }}%</span>
+                </div>
+                <div>
+                    Doanh thu gộp {{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }} · Lợi nhuận ròng {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}.
+                    <a href="{{ $marginSettingsUrl }}" wire:navigate class="alt-link">Quản trị ngưỡng biên lợi nhuận →</a>
+                </div>
+            </div>
+        @else
+            <div class="shopee-admin-settings__status shopee-admin-settings__status--neutral" role="status">
+                <div class="shopee-admin-settings__status-header">
+                    <strong>Chưa ghi nhận doanh thu trong kỳ {{ $appliedFrom }} → {{ $appliedTo }}</strong>
+                    <span class="shopee-admin-settings__time">Biên LN tối thiểu đang đặt: {{ $pnl['min_margin_target_percent'] }}%</span>
+                </div>
+                <div>
+                    Dữ liệu P&amp;L sẽ tự động cập nhật khi có đơn Shopee, giao dịch VIP VietQR hoặc phí rút tiền trong khoảng thời gian đã chọn.
+                </div>
+            </div>
+        @endif
+
         {{-- Date Range & Export Bar --}}
         <x-filament::section heading="Kỳ báo cáo & Xuất dữ liệu">
             <form wire:submit="applyRange" class="shopee-admin-analytics__range-form">
@@ -120,7 +155,6 @@
             </p>
         </x-filament::section>
 
-        @if (empty($loadError))
         {{-- 6 Executive P&L KPI Cards --}}
         <div
             class="admin-loading-shell"
@@ -175,7 +209,7 @@
 
                 {{-- Card 5: Total Liability & Holds --}}
                 <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">5. Tổng dư nợ &amp; Tạm giữ (hiện tại)</p>
+                    <p class="shopee-admin-analytics__metric-label">5. Tổng dư nợ &amp; Tạm giữ hiện hành</p>
                     <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($totalLiabilityVnd) }}</p>
                     <p class="shopee-admin-analytics__metric-previous">
                         Chờ duyệt: {{ $fmtVnd($liability['pending_balance_vnd']) }} · Khả dụng: {{ $fmtVnd($liability['available_balance_vnd']) }} · Rút chờ: {{ $fmtVnd($liability['pending_withdrawals_vnd']) }} · Hold GT: {{ $fmtVnd($liability['referral_holding_vnd']) }}
@@ -184,7 +218,7 @@
 
                 {{-- Card 6: Today's Promo Budget Utilization --}}
                 <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">6. Ngân sách KM hôm nay (hiện tại)</p>
+                    <p class="shopee-admin-analytics__metric-label">6. Ngân sách KM hôm nay đã dùng</p>
                     <p class="shopee-admin-analytics__metric-value">
                         {{ $fmtVnd($promoSpent) }}
                         <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ {{ $fmtVnd($promoCap) }}</span>
@@ -258,7 +292,7 @@
                             x-data="{
                                 activeIdx: null,
                                 points: @js($chart['points']),
-                                fmtVnd(n) { return Number(n || 0).toLocaleString('vi-VN') + 'đ'; },
+                                fmtVnd(n) { return Number(n || 0).toLocaleString('vi-VN') + ' ₫'; },
                                 step(delta) {
                                     if (!this.points.length) { return; }
                                     if (this.activeIdx === null) {
@@ -430,52 +464,6 @@
                 </div>
             </div>
         </x-filament::section>
-
-        {{-- Margin Health / Alert Banner (kết quả và diễn giải đặt sau bảng KPI) --}}
-        @if ($pnl['margin_alert'])
-            <div class="shopee-admin-settings__status shopee-admin-settings__status--error" role="alert">
-                <div class="shopee-admin-settings__status-header">
-                    <strong>Cảnh báo biên lợi nhuận ròng thấp ({{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%)</strong>
-                    <span class="shopee-admin-settings__time">Ngưỡng cảnh báo &lt; {{ $pnl['alert_threshold_percent'] }}% · Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
-                </div>
-                <div>
-                    Biên lợi nhuận thực tế đang dưới vùng an toàn. Hãy rà soát trần Boost, mã khuyến mãi hoặc điều chỉnh tỷ lệ tại
-                    <a href="{{ $marginSettingsUrl }}" wire:navigate class="alt-link">Biên LN &amp; Ngân sách →</a>
-                </div>
-            </div>
-        @elseif ($pnl['gross_platform_revenue_vnd'] > 0)
-            <div class="shopee-admin-settings__status shopee-admin-settings__status--success" role="status">
-                <div class="shopee-admin-settings__status-header">
-                    <strong>Biên lợi nhuận ròng khỏe mạnh: {{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%</strong>
-                    <span class="shopee-admin-settings__time">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}% · Cảnh báo &lt; {{ $pnl['alert_threshold_percent'] }}%</span>
-                </div>
-                <div>
-                    Doanh thu gộp {{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }} · Lợi nhuận ròng {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}.
-                    <a href="{{ $marginSettingsUrl }}" wire:navigate class="alt-link">Quản trị ngưỡng biên lợi nhuận →</a>
-                </div>
-            </div>
-        @elseif (($pnl['total_incentive_cost_vnd'] ?? 0) !== 0)
-            <div class="shopee-admin-settings__status shopee-admin-settings__status--error" role="status">
-                <div class="shopee-admin-settings__status-header">
-                    <strong>Có chi phí ưu đãi nhưng chưa ghi nhận doanh thu trong kỳ {{ $appliedFrom }} → {{ $appliedTo }}</strong>
-                    <span class="shopee-admin-settings__time">Lỗ vận hành {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}</span>
-                </div>
-                <div>
-                    Chi phí ưu đãi {{ $fmtVnd($pnl['total_incentive_cost_vnd']) }} · Doanh thu gộp {{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}. Biên lợi nhuận không áp dụng khi doanh thu bằng 0.
-                </div>
-            </div>
-        @else
-            <div class="shopee-admin-settings__status shopee-admin-settings__status--neutral" role="status">
-                <div class="shopee-admin-settings__status-header">
-                    <strong>Chưa ghi nhận doanh thu trong kỳ {{ $appliedFrom }} → {{ $appliedTo }}</strong>
-                    <span class="shopee-admin-settings__time">Biên LN tối thiểu đang đặt: {{ $pnl['min_margin_target_percent'] }}%</span>
-                </div>
-                <div>
-                    Dữ liệu P&amp;L sẽ tự động cập nhật khi có đơn Shopee, giao dịch VIP VietQR hoặc phí rút tiền trong khoảng thời gian đã chọn.
-                </div>
-            </div>
-        @endif
-
 
         {{-- Separated Core & Referral Funnels + P&L Waterfall Breakdown --}}
         <div class="shopee-admin-analytics__breakdown">
@@ -743,6 +731,5 @@
                 </div>
             @endif
         </x-filament::section>
-        @endif
     </div>
 </x-filament-panels::page>

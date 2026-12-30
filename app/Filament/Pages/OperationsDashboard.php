@@ -6,16 +6,17 @@ use App\Filament\Pages\ExecutiveProfit as ProfitDashboardPage;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
-use App\Filament\Resources\ReferralCommissions\ReferralCommissionResource;
 use App\Filament\Resources\Referrals\ReferralResource;
 use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Models\AppSetting;
+use App\Models\CashbackOrder;
 use App\Models\ConvertedLink;
 use App\Models\ImportBatch;
-use App\Models\ReferralCommission;
+use App\Models\Referral;
 use App\Models\VipSubscription;
 use App\Models\WalletTransaction;
+use App\Models\Withdrawal;
 use App\Services\AdminNavigationBadgeService;
 use App\Services\ExecutiveProfitService;
 use BackedEnum;
@@ -89,19 +90,18 @@ class OperationsDashboard extends Dashboard
         }
 
         $settings = AppSetting::current();
-        $badges = app(AdminNavigationBadgeService::class);
-        $cashbackCounts = AdminNavigationBadgeService::cashbackOrderTabCounts();
-        $privacyCounts = AdminNavigationBadgeService::privacyRequestTabCounts();
+        $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
+        $withdrawals = Withdrawal::query()
+            ->where('status', Withdrawal::STATUS_PENDING)
+            ->oldest()
+            ->limit(6)
+            ->get(['id', 'transfer_code', 'amount_vnd', 'net_amount_vnd', 'created_at']);
 
-        $pendingWithdrawalsCount = $badges->pendingWithdrawalsCount();
+        $badges = app(AdminNavigationBadgeService::class);
         $readyOrdersCount = $badges->readyCashbackOrdersCount();
-        $reviewOrdersCount = $cashbackCounts['review'];
-        $clawbackOrdersCount = $cashbackCounts['clawback'];
         $openPrivacyCount = $badges->openPrivacyRequestsCount();
-        $overduePrivacyCount = $privacyCounts['overdue'];
         $flaggedReferralsCount = $badges->flaggedReferralsCount();
         $pendingVipCount = $badges->pendingVipSubscriptionsCount();
-        $holdingCommissionsCount = $badges->holdingReferralCommissionsCount();
 
         $profitService = app(ExecutiveProfitService::class);
         $pnlResult = method_exists($profitService, 'pnlSummary')
@@ -114,107 +114,7 @@ class OperationsDashboard extends Dashboard
         $showMonetizationStrip = $vipEnabled
             || $referralEnabled
             || $flaggedReferralsCount > 0
-            || $pendingVipCount > 0
-            || $holdingCommissionsCount > 0;
-
-        $queue = [
-            [
-                'key' => 'withdrawals',
-                'label' => 'Lệnh rút chờ duyệt',
-                'count' => $pendingWithdrawalsCount,
-                'unit' => 'lệnh',
-                'detail' => $pendingWithdrawalsCount > 0 ? 'Cần kiểm tra thông tin nhận tiền và chuyển khoản' : 'Không có lệnh rút nào đang chờ',
-                'url' => $this->resolvePeerResourceUrl(WithdrawalResource::class, ['tab' => 'pending'], '/admin/withdrawals'),
-                'tone' => $pendingWithdrawalsCount > 0 ? 'warning' : 'neutral',
-                'risk' => null,
-            ],
-            [
-                'key' => 'privacy',
-                'label' => 'Yêu cầu dữ liệu đang mở',
-                'count' => $openPrivacyCount,
-                'unit' => 'yêu cầu',
-                'detail' => $openPrivacyCount > 0 ? 'Cần phản hồi trong mốc nội bộ' : 'Không có yêu cầu nào đang mở',
-                'url' => $this->resolvePeerResourceUrl(PrivacyRequestResource::class, ['tab' => 'open'], '/admin/privacy-requests'),
-                'tone' => $overduePrivacyCount > 0 ? 'danger' : ($openPrivacyCount > 0 ? 'warning' : 'neutral'),
-                'risk' => $overduePrivacyCount > 0 ? "{$overduePrivacyCount} quá hạn phản hồi" : null,
-                'riskUrl' => $overduePrivacyCount > 0
-                    ? $this->resolvePeerResourceUrl(PrivacyRequestResource::class, ['tab' => 'overdue'], '/admin/privacy-requests')
-                    : null,
-            ],
-            [
-                'key' => 'clawback',
-                'label' => 'Đơn có truy thu',
-                'count' => $clawbackOrdersCount,
-                'unit' => 'nhóm',
-                'detail' => $clawbackOrdersCount > 0 ? 'Cần đối chiếu phần tiền bị thu hồi' : 'Không có đơn nào bị truy thu',
-                'url' => $this->resolvePeerResourceUrl(CashbackOrderResource::class, ['tab' => 'clawback'], '/admin/cashback-orders'),
-                'tone' => $clawbackOrdersCount > 0 ? 'danger' : 'neutral',
-                'risk' => null,
-            ],
-            [
-                'key' => 'orders_ready',
-                'label' => 'Chờ xác nhận hoa hồng',
-                'count' => $readyOrdersCount,
-                'unit' => 'nhóm',
-                'detail' => $readyOrdersCount > 0 ? 'Mở khóa phần sản phẩm đủ điều kiện' : 'Không có nhóm đơn nào chờ chốt kỳ',
-                'url' => $this->resolvePeerResourceUrl(CashbackOrderResource::class, ['tab' => 'ready'], '/admin/cashback-orders'),
-                'tone' => $readyOrdersCount > 0 ? 'info' : 'neutral',
-                'risk' => null,
-            ],
-            [
-                'key' => 'orders_review',
-                'label' => 'Cần xác minh người nhận',
-                'count' => $reviewOrdersCount,
-                'unit' => 'nhóm',
-                'detail' => $reviewOrdersCount > 0 ? 'Đơn chưa gắn được thành viên hợp lệ' : 'Không có đơn nào cần xác minh',
-                'url' => $this->resolvePeerResourceUrl(CashbackOrderResource::class, ['tab' => 'review'], '/admin/cashback-orders'),
-                'tone' => $reviewOrdersCount > 0 ? 'warning' : 'neutral',
-                'risk' => null,
-            ],
-        ];
-
-        $monetizationQueue = [];
-        if ($referralEnabled || $flaggedReferralsCount > 0) {
-            $monetizationQueue[] = [
-                'key' => 'referrals',
-                'label' => 'Hồ sơ giới thiệu gắn cờ',
-                'count' => $flaggedReferralsCount,
-                'unit' => 'hồ sơ',
-                'detail' => $flaggedReferralsCount > 0 ? 'Cần kiểm duyệt gian lận trước khi mở khóa hoa hồng' : 'Không có hồ sơ giới thiệu cần kiểm duyệt',
-                'url' => $this->resolvePeerResourceUrl(ReferralResource::class, ['filters' => ['needs_review' => ['value' => '1']]], $executiveProfitUrl),
-                'tone' => $flaggedReferralsCount > 0 ? 'danger' : 'neutral',
-                'risk' => null,
-            ];
-        }
-        if ($vipEnabled || $pendingVipCount > 0) {
-            $monetizationQueue[] = [
-                'key' => 'vip',
-                'label' => 'Đơn VIP VietQR chờ xác nhận',
-                'count' => $pendingVipCount,
-                'unit' => 'đơn',
-                'detail' => $pendingVipCount > 0 ? 'Đối soát chuyển khoản trước khi kích hoạt VIP' : 'Không có đơn VIP VietQR chờ xác nhận',
-                'url' => $this->resolvePeerResourceUrl(VipSubscriptionResource::class, ['filters' => [
-                    'status' => ['value' => VipSubscription::STATUS_PENDING_PAYMENT],
-                    'payment_method' => ['value' => VipSubscription::METHOD_VIETQR],
-                ]], $executiveProfitUrl),
-                'tone' => $pendingVipCount > 0 ? 'warning' : 'neutral',
-                'risk' => null,
-            ];
-        }
-        if ($referralEnabled || $holdingCommissionsCount > 0) {
-            $monetizationQueue[] = [
-                'key' => 'referral_commissions',
-                'label' => 'Hoa hồng giới thiệu tạm giữ',
-                'count' => $holdingCommissionsCount,
-                'unit' => 'khoản',
-                'detail' => $holdingCommissionsCount > 0 ? 'Theo dõi thời hạn tạm giữ trước khi mở khóa' : 'Không có khoản hoa hồng giới thiệu tạm giữ',
-                'url' => $this->resolvePeerResourceUrl(ReferralCommissionResource::class, ['filters' => [
-                    'status' => ['value' => ReferralCommission::STATUS_HOLDING],
-                ]], $executiveProfitUrl),
-                'tone' => $holdingCommissionsCount > 0 ? 'info' : 'neutral',
-                'risk' => null,
-            ];
-        }
+            || $pendingVipCount > 0;
 
         return [
             'range' => (string) $days,
@@ -222,8 +122,17 @@ class OperationsDashboard extends Dashboard
             'maxAmount' => max(1, max(array_column($series, 'amount'))),
             'credited' => array_sum(array_column($series, 'amount')),
             'margin' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
-            'queue' => $queue,
-            'monetizationQueue' => $monetizationQueue,
+            'pendingUrl' => $pendingUrl,
+            'withdrawals' => $withdrawals,
+            'withdrawalUrls' => $withdrawals->mapWithKeys(fn (Withdrawal $withdrawal): array => [
+                $withdrawal->id => WithdrawalResource::getUrl('view', ['record' => $withdrawal]),
+            ]),
+            'clawbacks' => CashbackOrder::query()->where('has_clawback', true)->count(),
+            'clawbackUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['has_clawback' => ['value' => '1']]]),
+            'readyOrdersCount' => $readyOrdersCount,
+            'readyOrdersUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['payout_status' => ['value' => CashbackOrder::PAYOUT_READY]]]),
+            'openPrivacyCount' => $openPrivacyCount,
+            'privacyUrl' => PrivacyRequestResource::getUrl('index'),
             'linkCount' => ConvertedLink::query()->where('created_at', '>=', $start)->where('created_at', '<', $end)->count(),
             'linksUrl' => ConvertedLinkResource::getUrl('index'),
             'importUrl' => ImportShopeeReport::getUrl(),
@@ -236,7 +145,21 @@ class OperationsDashboard extends Dashboard
             'executiveNetProfit' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
             'executiveNetMargin' => (float) ($pnl['net_margin_percent'] ?? 0.0),
             'executiveMarginAlert' => (bool) ($pnl['margin_alert'] ?? false),
+            'vipEnabled' => $vipEnabled,
+            'referralEnabled' => $referralEnabled,
             'showMonetizationStrip' => $showMonetizationStrip,
+            'flaggedReferralsCount' => $flaggedReferralsCount,
+            'flaggedReferralsUrl' => $this->resolvePeerResourceUrl(
+                ReferralResource::class,
+                ['filters' => ['fraud_status' => ['value' => Referral::FRAUD_FLAGGED]]],
+                $executiveProfitUrl,
+            ),
+            'pendingVipCount' => $pendingVipCount,
+            'pendingVipUrl' => $this->resolvePeerResourceUrl(
+                VipSubscriptionResource::class,
+                ['filters' => ['status' => ['value' => VipSubscription::STATUS_PENDING_PAYMENT]]],
+                $executiveProfitUrl,
+            ),
         ];
     }
 

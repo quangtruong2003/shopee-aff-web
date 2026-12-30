@@ -10,11 +10,9 @@ use App\Models\CashbackOrder;
 use App\Models\CashbackOrderEvent;
 use App\Models\User;
 use App\Services\OrderImageResolver;
-use App\Services\OrderUnlockEligibilityService;
 use App\Services\WalletService;
 use DomainException;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
@@ -43,45 +41,52 @@ class CashbackOrdersTable
                     ->square()
                     ->imageSize(44)
                     ->extraAttributes(['class' => 'shopee-order-thumb'])
-                    ->extraImgAttributes(['onerror' => 'this.remove()'])
-                    ->visibleFrom('lg')
                     ->state(fn (CashbackOrder $record): ?string => OrderImageResolver::sanitizeUrl(
                         is_string($record->getAttribute('group_image_url')) ? $record->getAttribute('group_image_url') : (is_string($record->item_image_url) ? $record->item_image_url : null)
                     )),
 
                 TextColumn::make('order_id')
-                    ->label('Đơn · chủ sở hữu')
+                    ->label('Mã đơn')
                     ->searchable()
                     ->copyable()
-                    ->wrap()
-                    ->weight('bold')
-                    ->description(function (CashbackOrder $record): string {
-                        $owner = $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai';
-                        $count = (int) ($record->group_item_count ?? 1);
-
-                        return "{$owner} · {$count} sản phẩm";
-                    }),
+                    ->weight('medium')
+                    ->description(fn (CashbackOrder $record): ?string => self::groupCountDescription($record)),
 
                 TextColumn::make('item_name')
                     ->label('Sản phẩm')
-                    ->limit(30)
-                    ->wrap()
-                    ->extraCellAttributes(['class' => 'shopee-tablet-optional'])
-                    ->extraHeaderAttributes(['class' => 'shopee-tablet-optional'])
+                    ->limit(36)
                     ->tooltip(fn (CashbackOrder $record): ?string => $record->item_name)
                     ->placeholder('—')
-                    ->description(function (CashbackOrder $record): ?string {
-                        $parts = array_filter([
-                            filled($record->item_id) ? 'SP #'.$record->item_id : null,
-                            self::groupCountDescription($record),
-                        ]);
+                    ->searchable(),
 
-                        return $parts !== [] ? implode(' · ', $parts) : null;
-                    }),
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
+                    ->placeholder('Khách vãng lai')
+                    ->searchable(),
+
+                TextColumn::make('shopee_status')
+                    ->label('Trạng thái Shopee')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
+                        ? 'Nhiều trạng thái'
+                        : (filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—'))
+                    ->placeholder('—')
+                    ->color(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
+                        ? 'gray'
+                        : self::filamentColorForTone($record->shopeeStatusTone()))
+                    ->description(fn (CashbackOrder $record): ?string => self::groupMixedShopee($record) ? null : self::distinctItemStatusNote($record)),
+
+                TextColumn::make('shopee_item_status')
+                    ->label('Trạng thái SP')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->itemStatusLabel() ?? '—')
+                    ->placeholder('—')
+                    ->color(fn (?string $state): string => filled($state) ? self::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('payout_status')
-                    ->label('Trạng thái')
-                    ->wrap()
+                    ->label('Trạng thái hoàn')
                     ->badge()
                     ->formatStateUsing(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
                         ? 'Nhiều trạng thái'
@@ -94,42 +99,7 @@ class CashbackOrdersTable
                             CashbackOrder::PAYOUT_UNLOCKED => 'success',
                             CashbackOrder::PAYOUT_CLAWBACK => 'danger',
                             default => 'gray',
-                        })
-                    ->description(function (CashbackOrder $record): string {
-                        $parts = [];
-                        $parts[] = 'Shopee: '.(self::groupMixedShopee($record)
-                            ? 'nhiều trạng thái'
-                            : (filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—'));
-
-                        $itemLabel = $record->itemStatusLabel();
-                        if ($itemLabel !== null && $itemLabel !== $record->shopeeStatusLabel()) {
-                            $parts[] = 'SP: '.$itemLabel;
-                        }
-
-                        $parts[] = 'Xác nhận HH: '.$record->commissionCertaintyLabel();
-
-                        if ((int) ($record->group_review_count ?? 0) > 0) {
-                            $parts[] = 'Cần xác minh người nhận';
-                        }
-                        if ((int) ($record->group_clawback_count ?? 0) > 0) {
-                            $parts[] = 'Có truy thu';
-                        }
-
-                        return implode(' · ', $parts);
-                    }),
-
-                TextColumn::make('cashback_amount_vnd')
-                    ->label('Tiền hoàn (nhóm)')
-                    ->alignEnd()
-                    ->weight('bold')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
-                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total')),
-
-                TextColumn::make('net_commission_vnd')
-                    ->label('HH ròng (nhóm)')
-                    ->alignEnd()
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_net_total'))
-                    ->toggleable(isToggledHiddenByDefault: true),
+                        }),
 
                 TextColumn::make('commission_certainty')
                     ->label('Xác nhận hoa hồng')
@@ -141,36 +111,7 @@ class CashbackOrdersTable
                         CashbackOrder::CERTAINTY_CONFLICTING => 'danger',
                         default => 'gray',
                     })
-                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('shopee_item_status')
-                    ->label('Trạng thái SP')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->itemStatusLabel() ?? '—')
-                    ->placeholder('—')
-                    ->color(fn (?string $state): string => filled($state) ? self::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('shopee_status')
-                    ->label('Trạng thái Shopee')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
-                        ? 'Nhiều trạng thái'
-                        : (filled($record->shopee_status) ? $record->shopeeStatusLabel() : '—'))
-                    ->placeholder('—')
-                    ->color(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
-                        ? 'gray'
-                        : self::filamentColorForTone($record->shopeeStatusTone()))
-                    ->description(fn (CashbackOrder $record): ?string => self::groupMixedShopee($record) ? null : self::distinctItemStatusNote($record))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
-                    ->placeholder('Khách vãng lai')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record)),
 
                 TextColumn::make('sync_source')
                     ->label('Nguồn đồng bộ')
@@ -218,12 +159,22 @@ class CashbackOrdersTable
                     ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_mcn_total'))
                     ->toggleable(isToggledHiddenByDefault: true),
 
+                TextColumn::make('net_commission_vnd')
+                    ->label('Hoa hồng ròng')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_net_total')),
+
                 TextColumn::make('cashback_rate_percent')
                     ->label('Tỷ lệ hoàn')
                     ->numeric()
                     ->formatStateUsing(fn (int $state): string => "{$state}%")
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('cashback_amount_vnd')
+                    ->label('Tiền hoàn')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
+                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
+                    ->weight('bold'),
 
                 TextColumn::make('boost_amount_vnd')
                     ->label('Thưởng Boost')
@@ -251,7 +202,6 @@ class CashbackOrdersTable
                     ->placeholder('Chưa kiểm tra')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->recordUrl(fn (CashbackOrder $record): string => CashbackOrderResource::getUrl('view', ['record' => $record]))
             ->filters([
                 SelectFilter::make('payout_status')
                     ->label('Trạng thái hoàn')
@@ -328,11 +278,9 @@ class CashbackOrdersTable
                     ),
             ])
             ->recordActions([
-                ActionGroup::make([
-                    CashbackOrderResource::makeReviewAttributionAction(),
-                    CashbackOrderResource::makeUnlockOrderAction(),
-                    ViewAction::make()->label('Xem hồ sơ'),
-                ])->label('Xử lý')->button(),
+                CashbackOrderResource::makeReviewAttributionAction(),
+                CashbackOrderResource::makeUnlockOrderAction(),
+                ViewAction::make(),
             ])
             ->toolbarActions([
                 BulkAction::make('unlockOrders')
@@ -341,29 +289,7 @@ class CashbackOrdersTable
                     ->color('success')
                     ->requiresConfirmation()
                     ->modalHeading('Mở khóa tiền hoàn đủ điều kiện hàng loạt')
-                    ->modalDescription(function (Collection $records): string {
-                        $eligibility = app(OrderUnlockEligibilityService::class);
-                        $items = $records
-                            ->flatMap(fn (CashbackOrder $record): Collection => CashbackOrderResource::eligibleUnlockItems($record))
-                            ->unique(fn (CashbackOrder $item): int => (int) $item->getKey())
-                            ->values();
-                        $total = (int) $items->sum(fn (CashbackOrder $item): int => (int) $eligibility->evaluate($item)['remaining_vnd']);
-                        $owners = $records
-                            ->map(fn (CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Chưa xác định thành viên')
-                            ->unique()
-                            ->take(3)
-                            ->implode(', ');
-                        $ownerMore = $records->pluck('user_id')->unique()->count() > 3 ? '…' : '';
-                        $names = $items
-                            ->map(fn (CashbackOrder $item): string => trim((string) $item->item_name) ?: 'SP #'.$item->item_id)
-                            ->take(3)
-                            ->implode(', ');
-                        $more = $items->count() > 3 ? ' (+'.($items->count() - 3).' sản phẩm khác)' : '';
-
-                        return "Chỉ áp dụng {$items->count()} sản phẩm đủ điều kiện trong {$records->count()} nhóm đơn đã chọn ({$names}{$more}), tổng ".AdminTable::money($total).'. '
-                            ."Người nhận: {$owners}{$ownerMore}. Sản phẩm chưa đủ căn cứ được giữ nguyên."
-                            .(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : '');
-                    })
+                    ->modalDescription(fn (): string => 'Mở khóa các sản phẩm đủ điều kiện (hoàn thành, đã xác nhận hoa hồng, đúng chủ sở hữu) trong các đơn đã chọn sang ví Khả dụng. Sản phẩm chưa đủ căn cứ sẽ được giữ nguyên.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
                     ->modalSubmitActionLabel('Xác nhận mở khóa')
                     ->schema([AdminStepUp::operationalPasswordField()])
                     ->deselectRecordsAfterCompletion()

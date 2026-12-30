@@ -60,7 +60,7 @@ test('admin forms validate before opening confirmation and format VND inputs', a
     await page.goto(adminUrl('/users'));
     const memberEmail = `browser-${testInfo.project.name}@example.test`;
     await page.getByRole('searchbox', { name: 'Tìm kiếm' }).fill(memberEmail);
-    const memberRow = page.locator('.fi-ta-row').first();
+    const memberRow = page.locator('tr', { hasText: memberEmail }).first();
     await expect(memberRow).toBeVisible();
     await memberRow.locator('a[href*="/edit"]').first().click();
     await expect(page).toHaveURL(/\/admin\/users\/\d+\/edit$/);

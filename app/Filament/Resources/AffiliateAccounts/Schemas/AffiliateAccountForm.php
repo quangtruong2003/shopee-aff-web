@@ -17,7 +17,7 @@ class AffiliateAccountForm
             ->components([
                 Section::make('Thông tin tài khoản Shopee Affiliate')
                     ->description('Tài khoản đang kích hoạt sẽ được dùng mặc định để tạo link hoàn tiền cho người dùng trên website và Telegram.')
-                    ->columns(['default' => 1, 'sm' => 2])
+                    ->columns(2)
                     ->schema([
                         TextInput::make('name')
                             ->label('Tên gợi nhớ')
@@ -44,7 +44,7 @@ class AffiliateAccountForm
 
                 Section::make('Nhãn theo dõi mặc định (Sub ID)')
                     ->description('Các nhãn Sub ID đi kèm trong đường dẫn mua hàng để đối chiếu nguồn đơn trong báo cáo hoa hồng Shopee. Chỉ dùng chữ cái không dấu, chữ số hoặc dấu gạch dưới (_); không dùng dấu "-".')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->columns(3)
                     ->schema([
                         TextInput::make('default_sub1')
                             ->label('Sub1 mặc định (Người giới thiệu)')

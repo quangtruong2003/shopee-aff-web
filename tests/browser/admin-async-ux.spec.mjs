@@ -66,12 +66,6 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     origin.hostname = 'localhost';
     const email = `browser-admin-${testInfo.project.name}@example.test`;
 
-    await page.route('**/browserimage123', (route) => route.fulfill({
-        status: 200,
-        contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ee4d2d"/></svg>',
-    }));
-
     const pageErrors = [];
     const consoleErrors = [];
     let allowServerErrorLogs = false;
@@ -98,8 +92,8 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(expandedGroups).toHaveCount(0);
     await ordersGroup.locator('.fi-sidebar-group-label').click();
     await expect(ordersGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
-    await expect(ordersGroup.getByRole('link', { name: /Đơn hoàn tiền/ }).locator('.fi-badge')).toContainText('3 nhóm');
-    await expect(ordersGroup.getByRole('link', { name: /Lịch sử Import/ }).locator('.fi-badge')).toHaveCount(0);
+    await expect(ordersGroup.getByRole('link', { name: /Đơn hoàn tiền/ }).locator('.fi-badge')).toHaveText('3');
+    await expect(ordersGroup.getByRole('link', { name: /Lịch sử Import/ }).locator('.fi-badge')).toHaveText('0');
     await captureShot(page, testInfo, `${testInfo.project.name}-sidebar.png`);
     await financeGroup.locator('.fi-sidebar-group-collapse-btn').press('Enter');
     await expect(financeGroup.locator('.fi-sidebar-group-collapse-btn')).toHaveAttribute('aria-expanded', 'true');
@@ -278,7 +272,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     // Navigate via Command Palette (SPA, no full reload) to Cashback Orders.
     await searchBox.fill('don hoan tien');
     await expect(palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first()).toBeVisible();
-    await expect(palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first().locator('.admin-command-badge')).toContainText('3 nhóm');
+    await expect(palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first().locator('.admin-command-badge')).toHaveText('3');
     await palette.getByRole('option', { name: /Đơn hoàn tiền/ }).first().click();
     await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
     await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
@@ -340,7 +334,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(page.getByText('ORD-001').first()).toBeVisible();
 
     // Order detail: thumbnail renders, and browser Back from cached detail removes the SPA skeleton cleanly.
-    const orderDetailLink = page.locator('.fi-ta-row a[href*="/admin/cashback-orders/"]:visible').first();
+    const orderDetailLink = page.locator('.fi-ta-row a[href*="/admin/cashback-orders/"]').first();
     await expect(orderDetailLink).toBeVisible();
     await orderDetailLink.click();
     await expect(page).toHaveURL(/\/admin\/cashback-orders\/\d+$/);

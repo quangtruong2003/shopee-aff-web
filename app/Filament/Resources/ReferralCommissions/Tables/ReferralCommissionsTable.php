@@ -5,7 +5,6 @@ namespace App\Filament\Resources\ReferralCommissions\Tables;
 use App\Filament\Resources\ReferralCommissions\ReferralCommissionResource;
 use App\Filament\Support\AdminTable;
 use App\Models\ReferralCommission;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -23,13 +22,11 @@ class ReferralCommissionsTable
             ->columns([
                 TextColumn::make('referrer.name')
                     ->label('Người mời')
-                    ->wrap()
                     ->formatStateUsing(fn (?string $state, ReferralCommission $record): string => AdminTable::memberLabel($record->referrer, $record->referrer_id))
                     ->searchable(),
 
                 TextColumn::make('referredUser.name')
                     ->label('Người được mời')
-                    ->wrap()
                     ->formatStateUsing(fn (?string $state, ReferralCommission $record): string => AdminTable::memberLabel($record->referredUser, $record->referred_user_id))
                     ->searchable(),
 
@@ -42,8 +39,7 @@ class ReferralCommissionsTable
                         ReferralCommission::SOURCE_ACTIVATION_BONUS => 'info',
                         ReferralCommission::SOURCE_VIP_CASH => 'warning',
                         default => 'gray',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    }),
 
                 TextColumn::make('tier_key')
                     ->label('Hạng')
@@ -54,19 +50,16 @@ class ReferralCommissionsTable
                         ReferralCommission::TIER_GOLD => 'warning',
                         ReferralCommission::TIER_SILVER => 'info',
                         default => 'gray',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    }),
 
                 TextColumn::make('rate_percent')
                     ->label('Tỷ lệ')
                     ->numeric()
                     ->alignEnd()
-                    ->formatStateUsing(fn (int $state): string => "{$state}%")
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->formatStateUsing(fn (int $state): string => "{$state}%"),
 
                 AdminTable::vndColumn('base_amount_vnd', 'Giá trị gốc')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->sortable(),
 
                 AdminTable::vndColumn('commission_vnd', 'Hoa hồng')
                     ->color(fn (ReferralCommission $record): string => $record->status === ReferralCommission::STATUS_REVERSED ? 'danger' : 'success')
@@ -78,7 +71,7 @@ class ReferralCommissionsTable
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Cắt biên LN' : 'Chuẩn')
                     ->color(fn (bool $state): string => $state ? 'warning' : 'gray')
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
@@ -105,7 +98,7 @@ class ReferralCommissionsTable
                     ->tooltip(fn (ReferralCommission $record): ?string => $record->reversal_reason)
                     ->placeholder('—')
                     ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
 
                 TextColumn::make('created_at')
                     ->label('Ngày tạo')
@@ -146,11 +139,8 @@ class ReferralCommissionsTable
                     ->falseLabel('Không bị cắt giảm'),
             ])
             ->recordActions([
-                ActionGroup::make([
-                    ReferralCommissionResource::makeReverseCommissionAction(),
-                    ViewAction::make()->label('Xem hồ sơ'),
-
-                ])->label('Xử lý')->button(),
+                ReferralCommissionResource::makeReverseCommissionAction(),
+                ViewAction::make(),
             ]);
 
         return AdminTable::applyEmptyState(

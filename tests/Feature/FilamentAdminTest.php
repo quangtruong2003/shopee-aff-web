@@ -252,7 +252,7 @@ class FilamentAdminTest extends TestCase
         $this->actingAsVerifiedAdmin($this->admin)->get('/admin')
             ->assertOk()
             ->assertSee('data-admin-widget-skeleton="dashboard-stats"', false)
-            ->assertSee('Đơn có truy thu')
+            ->assertSee('Cảnh báo Clawback')
             ->assertSee('/admin/withdrawals')
             ->assertDontSee('FilamentInfoWidget');
 
@@ -260,9 +260,9 @@ class FilamentAdminTest extends TestCase
             ->test(DashboardStatsOverview::class)
             ->assertSee('Lệnh rút chờ duyệt')
             ->assertSee('1 lệnh')
-            ->assertSee('1 sản phẩm')
-            ->assertSee('60.000đ')
-            ->assertSee('30.000đ');
+            ->assertSee('1 đơn')
+            ->assertSee('60.000 ₫')
+            ->assertSee('30.000 ₫');
 
         $adminUrls = [
             '/admin/manage-settings',

@@ -81,16 +81,7 @@ class VipSubscriptionResource extends Resource
             ? (int) AdminNavigationBadgeService::pendingVipSubscriptionsCount()
             : VipSubscription::query()->where('status', VipSubscription::STATUS_PENDING_PAYMENT)->count();
 
-        return $pendingCount > 0 ? "{$pendingCount} đơn" : null;
-    }
-
-    public static function getNavigationBadgeTooltip(): string
-    {
-        $pendingCount = method_exists(AdminNavigationBadgeService::class, 'pendingVipSubscriptionsCount')
-            ? (int) AdminNavigationBadgeService::pendingVipSubscriptionsCount()
-            : VipSubscription::query()->where('status', VipSubscription::STATUS_PENDING_PAYMENT)->count();
-
-        return $pendingCount > 0 ? "{$pendingCount} đơn VIP VietQR chờ xác nhận" : 'Không có đơn VIP chờ xác nhận';
+        return $pendingCount > 0 ? (string) $pendingCount : null;
     }
 
     public static function getNavigationBadgeColor(): ?string

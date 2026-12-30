@@ -44,9 +44,9 @@ class UserForm
                             ->weight('bold'),
                     ]),
 
-                Section::make('Thông tin thành viên')
-                    ->description('Thông tin định danh và tỷ lệ hoàn riêng. Thay đổi bình thường, không tác động số dư ví.')
-                    ->columns(['default' => 1, 'sm' => 2])
+                Section::make('Thông tin tài khoản & Phân quyền')
+                    ->description('Quản lý thông tin định danh, tỷ lệ hoàn VIP, trạng thái khóa rút và quyền quản trị của thành viên.')
+                    ->columns(2)
                     ->schema([
                         TextInput::make('name')
                             ->label('Họ tên')
@@ -78,7 +78,6 @@ class UserForm
                             ->minValue(0)
                             ->maxValue(fn (): int => self::maxAllowedCustomCashbackRate())
                             ->suffix('%')
-                            ->columnSpanFull()
                             ->helperText(function (): string {
                                 $settings = AppSetting::current();
                                 $minMargin = $settings->effectiveMinPlatformMarginPercent();
@@ -86,24 +85,22 @@ class UserForm
 
                                 return "Để trống để áp dụng tỷ lệ mặc định hệ thống. Tối đa {$maxRate}% theo sàn biên lợi nhuận nền tảng tối thiểu ({$minMargin}%).";
                             }),
-                    ]),
 
-                Section::make('Khóa chức năng rút tiền')
-                    ->description('Chỉ bật khi cần chặn thành viên tạo lệnh rút mới (ví dụ đang kiểm tra gian lận hoặc truy thu). Không làm thay đổi số dư ví.')
-                    ->schema([
                         Toggle::make('withdrawal_locked')
                             ->label('Khóa chức năng rút tiền')
-                            ->helperText('Bật để chặn thành viên tạo lệnh rút mới. Lệnh đang chờ duyệt không bị tự động duyệt hay hủy.')
+                            ->helperText('Bật để chặn thành viên tạo lệnh rút mới khi cần kiểm tra gian lận hoặc truy thu.')
                             ->inline(false),
-                    ]),
 
-                Section::make('Quyền quản trị')
-                    ->description('Cấp hoặc thu quyền truy cập khu quản trị /admin. Chỉ thay đổi khi có phê duyệt vận hành.')
-                    ->schema([
                         Toggle::make('is_admin')
                             ->label('Quản trị viên (Admin)')
                             ->helperText('Cho phép truy cập trang quản trị /admin và lệnh Admin trên Bot Telegram.')
                             ->inline(false),
+
+                        AdminStepUp::passwordField()
+                            ->dehydrated(true)
+                            ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
+                            ->required(fn (): bool => AppSetting::current()->operationalReauthRequired())
+                            ->columnSpanFull(),
                     ]),
 
                 Section::make('Chương trình giới thiệu & Gói VIP')
@@ -216,15 +213,6 @@ class UserForm
                             ->maxLength(120)
                             ->columnSpanFull()
                             ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? VietnamBanks::normalizeAccountName($state) : null),
-                    ]),
-
-                Section::make('Xác thực khi lưu')
-                    ->description('Nhập mật khẩu quản trị hiện tại để xác nhận thay đổi hồ sơ hoặc quyền. Bỏ trống không được phép khi chính sách yêu cầu xác thực lại.')
-                    ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
-                    ->schema([
-                        AdminStepUp::passwordField()
-                            ->dehydrated(true)
-                            ->required(fn (): bool => AppSetting::current()->operationalReauthRequired()),
                     ]),
             ]);
     }

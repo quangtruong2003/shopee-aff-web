@@ -24,7 +24,7 @@ class PromoCodeForm
             ->components([
                 Section::make('Thông tin mã khuyến mãi')
                     ->description('Tạo mã phát vé tăng hoàn tiền, cộng thưởng ví hoặc giảm giá khi nâng cấp gói VIP.')
-                    ->columns(['default' => 1, 'sm' => 2])
+                    ->columns(2)
                     ->schema([
                         TextInput::make('code')
                             ->label('Mã khuyến mãi')
@@ -50,7 +50,7 @@ class PromoCodeForm
                     ]),
 
                 Section::make('Cấu hình phần thưởng')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->columns(3)
                     ->schema([
                         Select::make('reward_type')
                             ->label('Loại phần thưởng')
@@ -150,7 +150,7 @@ class PromoCodeForm
                     ]),
 
                 Section::make('Giới hạn lượt dùng, đối tượng & Thời gian')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->columns(3)
                     ->schema([
                         TextInput::make('max_total_uses')
                             ->label('Tổng số lượt dùng tối đa')

@@ -40,39 +40,13 @@ final class AdminTable
         });
     }
 
-    /**
-     * Single money format for every admin table, infolist and card.
-     *
-     * @param  int|float|string|null  $amount
-     */
-    public static function money(mixed $amount, bool $signed = false): string
-    {
-        $value = (int) round((float) $amount);
-
-        if ($value === 0 && $amount === null) {
-            return '—';
-        }
-
-        $formatted = number_format(abs($value), 0, ',', '.').'đ';
-
-        if (! $signed || $value === 0) {
-            return $formatted;
-        }
-
-        return ($value < 0 ? '−' : '+').$formatted;
-    }
-
-    public static function moneyColumn(string $name, string $label): TextColumn
+    public static function vndColumn(string $name, string $label): TextColumn
     {
         return TextColumn::make($name)
             ->label($label)
+            ->numeric()
             ->alignEnd()
-            ->formatStateUsing(static fn (mixed $state): string => self::money($state));
-    }
-
-    public static function vndColumn(string $name, string $label): TextColumn
-    {
-        return self::moneyColumn($name, $label)->numeric();
+            ->formatStateUsing(static fn (mixed $state): string => number_format((int) $state, 0, ',', '.').' đ');
     }
 
     public static function memberLabel(?User $user, ?int $fallbackId = null): string

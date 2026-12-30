@@ -25,61 +25,52 @@ class AdminAuditLogsTable
             ->deferFilters(true)
             ->searchPlaceholder('Tìm hành động, lý do, IP, quản trị viên...')
             ->columns([
+                TextColumn::make('id')
+                    ->label('#')
+                    ->sortable(),
+
+                TextColumn::make('created_at')
+                    ->label('Thời gian')
+                    ->dateTime('d/m/Y H:i:s')
+                    ->sortable(),
+
                 TextColumn::make('admin.name')
-                    ->label('Ai thực hiện')
-                    ->wrap()
-                    ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => $record->admin_id === null
-                        ? 'Hệ thống'
-                        : AdminTable::memberLabel($record->admin, $record->admin_id))
-                    ->description(fn (AdminAuditLog $record): string => $record->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') ?? '—')
+                    ->label('Quản trị viên')
+                    ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => AdminTable::memberLabel($record->admin, $record->admin_id))
+                    ->placeholder('Hệ thống')
                     ->searchable(),
 
                 TextColumn::make('action')
-                    ->label('Đã làm gì')
-                    ->wrap()
+                    ->label('Hành động')
                     ->badge()
                     ->color(static fn (string $state): string => self::actionColor($state))
                     ->searchable()
                     ->sortable(),
 
                 TextColumn::make('subject_type')
-                    ->label('Trên đối tượng')
-                    ->wrap()
+                    ->label('Đối tượng')
                     ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => self::formatSubject($state, $record->subject_id))
+                    ->placeholder('—'),
+
+                TextColumn::make('diff_preview')
+                    ->label('Thay đổi (Old / New)')
+                    ->state(static fn (AdminAuditLog $record): string => self::summarizeDiff($record))
+                    ->limit(52)
+                    ->tooltip(static fn (AdminAuditLog $record): ?string => self::summarizeDiff($record))
                     ->placeholder('—'),
 
                 TextColumn::make('reason')
                     ->label('Lý do')
-                    ->wrap()
-                    ->limit(38)
+                    ->limit(45)
                     ->tooltip(static fn (AdminAuditLog $record): ?string => $record->reason)
                     ->placeholder('—')
                     ->searchable(),
-
-                TextColumn::make('diff_preview')
-                    ->label('Thay đổi')
-                    ->wrap()
-                    ->state(static fn (AdminAuditLog $record): string => self::summarizeDiff($record))
-                    ->limit(48)
-                    ->tooltip(static fn (AdminAuditLog $record): ?string => self::summarizeDiff($record, full: true))
-                    ->placeholder('—'),
-
-                TextColumn::make('id')
-                    ->label('#')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i:s')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('ip_address')
                     ->label('IP')
                     ->placeholder('—')
                     ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('action')
@@ -175,24 +166,12 @@ class AdminAuditLogsTable
             return '—';
         }
 
-        $label = match ($subjectType !== null ? class_basename((string) $subjectType) : '') {
-            'CashbackOrder' => 'Đơn hoàn tiền',
-            'Withdrawal' => 'Lệnh rút tiền',
-            'User' => 'Thành viên',
-            'PrivacyRequest' => 'Yêu cầu & khiếu nại',
-            'VipSubscription' => 'Đơn VIP',
-            'Referral' => 'Lượt giới thiệu',
-            'ReferralCommission' => 'Hoa hồng giới thiệu',
-            'WalletTransaction' => 'Giao dịch ví',
-            'ImportBatch' => 'Đợt import',
-            'AppSetting' => 'Cài đặt hệ thống',
-            default => filled($subjectType) ? class_basename((string) $subjectType) : 'Bản ghi',
-        };
+        $short = filled($subjectType) ? class_basename((string) $subjectType) : 'Bản ghi';
 
-        return filled($subjectId) ? "{$label} #{$subjectId}" : $label;
+        return filled($subjectId) ? "{$short} #{$subjectId}" : $short;
     }
 
-    private static function summarizeDiff(AdminAuditLog $record, bool $full = false): string
+    private static function summarizeDiff(AdminAuditLog $record): string
     {
         $old = is_array($record->old_values_json) ? $record->old_values_json : [];
         $new = is_array($record->new_values_json) ? $record->new_values_json : [];
@@ -203,42 +182,14 @@ class AdminAuditLogsTable
         }
 
         $displayKeys = array_values(array_filter($keys, static fn (int|string $k): bool => $k !== 'section'));
-        if ($displayKeys === []) {
-            return isset($new['section']) ? 'Mục '.$new['section'] : '—';
+        if ($displayKeys === [] && isset($new['section'])) {
+            return 'section: '.(string) $new['section'];
         }
 
-        $limit = $full ? 6 : 2;
-        $shown = array_slice($displayKeys, 0, $limit);
-        $parts = [];
-        foreach ($shown as $key) {
-            $before = self::shortValue($old[$key] ?? null, $full);
-            $after = self::shortValue($new[$key] ?? null, $full);
-            $parts[] = array_key_exists($key, $old) && array_key_exists($key, $new)
-                ? "{$key}: {$before} → {$after}"
-                : (array_key_exists($key, $new) ? "{$key}: {$after}" : "{$key}: {$before}");
-        }
-
+        $shown = array_slice($displayKeys, 0, 4);
         $extra = count($displayKeys) - count($shown);
-        $summary = implode('; ', $parts);
+        $summary = implode(', ', array_map('strval', $shown));
 
         return $extra > 0 ? "{$summary} (+{$extra} trường)" : $summary;
-    }
-
-    private static function shortValue(mixed $value, bool $full): string
-    {
-        if ($value === null) {
-            return '—';
-        }
-        if (is_bool($value)) {
-            return $value ? 'bật' : 'tắt';
-        }
-        if (is_array($value)) {
-            $encoded = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
-            $value = $encoded;
-        }
-        $text = trim((string) $value);
-        $max = $full ? 80 : 28;
-
-        return mb_strlen($text) > $max ? mb_substr($text, 0, $max).'…' : ($text === '' ? '—' : $text);
     }
 }
