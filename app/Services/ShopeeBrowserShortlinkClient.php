@@ -242,7 +242,17 @@ class ShopeeBrowserShortlinkClient
         }
 
         try {
-            $response = Http::withoutRedirecting()->connectTimeout(2)->timeout(5)->withHeaders([
+            $curlOptions = [];
+            if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+                $curlOptions[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+            }
+            if (defined('CURLOPT_TCP_KEEPALIVE')) {
+                $curlOptions[CURLOPT_TCP_KEEPALIVE] = 1;
+            }
+
+            $response = Http::withoutRedirecting()->connectTimeout(2)->timeout(4)->withOptions([
+                'curl' => $curlOptions,
+            ])->withHeaders([
                 'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36',
                 'Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8',
             ])->get($short);

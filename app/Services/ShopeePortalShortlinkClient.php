@@ -44,6 +44,8 @@ class ShopeePortalShortlinkClient
 
     public const PREFERRED_STRATEGY_CACHE_KEY = 'shopee.portal_cookie.preferred_strategy.v1';
 
+    public const META_TOUCH_CACHE_KEY = 'shopee.portal_cookie.meta_touch.v1';
+
     public const QR_SESSION_CACHE_PREFIX = 'shopee.portal_cookie.qr_session.v1.';
 
     public const QR_SESSION_TTL_SECONDS = 210;
@@ -445,7 +447,7 @@ class ShopeePortalShortlinkClient
         $cookieNames = array_keys($pairs);
 
         if ($csrfToken !== null && $csrfToken !== '') {
-            Cache::put(self::CSRF_CACHE_KEY, $csrfToken, now()->addMinutes(10));
+            Cache::put(self::CSRF_CACHE_KEY, $csrfToken, now()->addMinutes(60));
         }
 
         if ($affiliateId === null) {
@@ -559,16 +561,19 @@ class ShopeePortalShortlinkClient
 
     public function clearCookie(): void
     {
-        $this->clearTransientCaches();
+        $this->clearTransientCaches(forgetPreferredStrategy: true);
         AppSetting::current(fresh: true)->clearShopeePortalCookie();
     }
 
-    public function clearTransientCaches(): void
+    public function clearTransientCaches(bool $forgetPreferredStrategy = false): void
     {
         Cache::forget(self::CSRF_CACHE_KEY);
-        Cache::forget(self::PREFERRED_STRATEGY_CACHE_KEY);
         Cache::forget(self::RATE_LIMIT_COOLDOWN_KEY);
         Cache::forget(self::VERIFICATION_COOLDOWN_KEY);
+        Cache::forget(self::META_TOUCH_CACHE_KEY);
+        if ($forgetPreferredStrategy) {
+            Cache::forget(self::PREFERRED_STRATEGY_CACHE_KEY);
+        }
     }
 
     /**
@@ -954,27 +959,41 @@ class ShopeePortalShortlinkClient
             }
         }
 
-        $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader);
+        $seedStrategy = $this->inferStrategyFromEndpoint($meta['endpoint_used'] ?? null);
+        $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader, $seedStrategy);
 
-        // If Shopee returned a transient verification / CSRF error, auto-refresh CSRF + session (and sync LG) once and retry.
-        if (! $attempt['ok'] && $allowAutoRefresh && in_array($attempt['error_code'], ['verification_required', '90309999', 'csrf_invalid'], true)) {
-            $refreshed = $this->refreshSession(runDiagnostic: false, syncLg: true);
-            if ($refreshed['ok']) {
-                $freshSettings = AppSetting::current(fresh: true);
-                $freshCookie = $freshSettings->decryptedShopeePortalCookie();
-                $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $freshCookie);
+        // Fast 1-hop CSRF recovery on csrf_invalid; full session refresh (without slow LG reload) only on 90309999/verification.
+        if (! $attempt['ok'] && $allowAutoRefresh) {
+            if ($attempt['error_code'] === 'csrf_invalid') {
+                Cache::forget(self::CSRF_CACHE_KEY);
+                $this->resolveCsrfToken($cookieHeader);
+                $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $cookieHeader, $seedStrategy);
+            } elseif (in_array($attempt['error_code'], ['verification_required', '90309999'], true)) {
+                $refreshed = $this->refreshSession(runDiagnostic: false, syncLg: false);
+                if ($refreshed['ok']) {
+                    $freshSettings = AppSetting::current(fresh: true);
+                    $freshCookie = $freshSettings->decryptedShopeePortalCookie();
+                    $attempt = $this->executeBatchShortlinkCalls($cleanUrls, $affiliateId, $slots, $freshCookie, $seedStrategy);
+                }
             }
         }
 
         if ($attempt['ok']) {
-            $settings->updateShopeePortalCookieMeta([
-                'status' => 'ready',
-                'endpoint_used' => $attempt['endpoint_used'],
-                'last_error_code' => null,
-                'last_error_message' => null,
-                'last_success_at' => now()->toIso8601String(),
-                'last_checked_at' => now()->toIso8601String(),
-            ]);
+            $metaChanged = ($meta['status'] ?? null) !== 'ready'
+                || ($meta['endpoint_used'] ?? null) !== $attempt['endpoint_used']
+                || ($meta['last_error_code'] ?? null) !== null;
+
+            // Avoid locking/writing app_settings on every hot-path conversion when status & endpoint are unchanged.
+            if ($metaChanged || Cache::add(self::META_TOUCH_CACHE_KEY, 1, 60)) {
+                $settings->updateShopeePortalCookieMeta([
+                    'status' => 'ready',
+                    'endpoint_used' => $attempt['endpoint_used'],
+                    'last_error_code' => null,
+                    'last_error_message' => null,
+                    'last_success_at' => now()->toIso8601String(),
+                    'last_checked_at' => now()->toIso8601String(),
+                ]);
+            }
 
             return $attempt;
         }
@@ -1026,6 +1045,7 @@ class ShopeePortalShortlinkClient
         string $affiliateId,
         array $slots,
         string $cookieHeader,
+        ?string $seedStrategy = null,
     ): array {
         $defaultOrder = [
             'v3_conversion_raw',
@@ -1038,11 +1058,11 @@ class ShopeePortalShortlinkClient
         }
         $defaultOrder[] = 'gql_direct';
 
-        // Jump straight to the last winning strategy (30m TTL) to skip dead probe round-trips.
+        // Jump straight to the cached winning strategy (24h TTL) or persisted endpoint_used to skip dead probe hops.
         $cachedPreferred = Cache::get(self::PREFERRED_STRATEGY_CACHE_KEY);
         $preferred = is_string($cachedPreferred) && in_array($cachedPreferred, $defaultOrder, true)
             ? $cachedPreferred
-            : null;
+            : ($seedStrategy !== null && in_array($seedStrategy, $defaultOrder, true) ? $seedStrategy : null);
         $order = $preferred !== null
             ? array_values(array_unique([$preferred, ...$defaultOrder]))
             : $defaultOrder;
@@ -1053,10 +1073,15 @@ class ShopeePortalShortlinkClient
         };
 
         $nonSapErrors = [];
+        $skipStrategies = [];
         $firstResult = null;
         $lastResult = null;
 
         foreach ($order as $strategy) {
+            if (isset($skipStrategies[$strategy])) {
+                continue;
+            }
+
             $result = match ($strategy) {
                 'v3_conversion_raw' => $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf(), useAnRedir: false),
                 'v3_conversion_an_redir' => $this->tryV3LinkConversion($cleanUrls, $affiliateId, $slots, $cookieHeader, $getCsrf(), useAnRedir: true),
@@ -1076,7 +1101,7 @@ class ShopeePortalShortlinkClient
             }
 
             if ($result['ok']) {
-                Cache::put(self::PREFERRED_STRATEGY_CACHE_KEY, $strategy, now()->addMinutes(30));
+                Cache::put(self::PREFERRED_STRATEGY_CACHE_KEY, $strategy, now()->addHours(24));
 
                 return $result;
             }
@@ -1088,7 +1113,7 @@ class ShopeePortalShortlinkClient
             $firstResult ??= $result;
             $lastResult = $result;
 
-            if (in_array($result['status'], ['cookie_expired', 'rate_limited'], true)) {
+            if (in_array($result['status'], ['cookie_expired', 'rate_limited'], true) || $result['error_code'] === 'csrf_invalid') {
                 return $result;
             }
 
@@ -1100,7 +1125,7 @@ class ShopeePortalShortlinkClient
                 $nonSapErrors[$strategy] = $result;
                 // Skip retrying the other v3_conversion variant when SGW already returned verification_required.
                 if ($strategy === 'v3_conversion_raw' && $result['status'] === 'verification_required') {
-                    $order = array_values(array_diff($order, ['v3_conversion_an_redir']));
+                    $skipStrategies['v3_conversion_an_redir'] = true;
                 }
             }
 
@@ -1156,7 +1181,7 @@ class ShopeePortalShortlinkClient
             $freshCsrf = $this->extractCsrfToken($response);
             if ($freshCsrf !== null) {
                 $csrfToken = $freshCsrf;
-                Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(10));
+                Cache::put(self::CSRF_CACHE_KEY, $freshCsrf, now()->addMinutes(60));
             }
 
             $issue = $this->classifyShopeeResponseError($response);
@@ -1489,7 +1514,7 @@ class ShopeePortalShortlinkClient
 
         $csrf = is_string($data['csrf_token'] ?? null) ? trim($data['csrf_token']) : '';
         if ($csrf !== '') {
-            Cache::put(self::CSRF_CACHE_KEY, $csrf, now()->addMinutes(10));
+            Cache::put(self::CSRF_CACHE_KEY, $csrf, now()->addMinutes(60));
         }
 
         $rotatedCookies = is_string($data['cookie_header'] ?? null) ? trim($data['cookie_header']) : '';
@@ -1717,11 +1742,11 @@ class ShopeePortalShortlinkClient
         }
 
         try {
-            $resp = $this->portalHttp($cookieHeader, timeout: 5)
+            $resp = $this->portalHttp($cookieHeader, timeout: 4)
                 ->get(self::PORTAL_ORIGIN.self::CONFIG_PATH);
             $headerToken = $this->extractCsrfToken($resp);
             if ($headerToken !== null) {
-                Cache::put(self::CSRF_CACHE_KEY, $headerToken, now()->addMinutes(10));
+                Cache::put(self::CSRF_CACHE_KEY, $headerToken, now()->addMinutes(60));
 
                 return $headerToken;
             }
@@ -1732,6 +1757,40 @@ class ShopeePortalShortlinkClient
         $pairs = $this->parseHeaderToMap($cookieHeader);
 
         return trim((string) ($pairs['csrftoken'] ?? ''));
+    }
+
+    private function inferStrategyFromEndpoint(?string $endpointUsed): ?string
+    {
+        if (! is_string($endpointUsed) || trim($endpointUsed) === '') {
+            return null;
+        }
+
+        return match (true) {
+            $endpointUsed === self::LEGACY_ITEM_PATH => 'v1_gen_by_item',
+            $endpointUsed === self::LEGACY_CUSTOM_PATH => 'v1_gen_by_custom',
+            $endpointUsed === self::CONVERSION_PATH => 'v3_conversion_raw',
+            str_starts_with($endpointUsed, 'lg_chromium:') => 'lg_chromium',
+            default => null,
+        };
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function fastCurlOptions(): array
+    {
+        $curl = [];
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        if (defined('CURLOPT_TCP_KEEPALIVE')) {
+            $curl[CURLOPT_TCP_KEEPALIVE] = 1;
+        }
+        if (defined('CURLOPT_HTTP_VERSION') && defined('CURL_HTTP_VERSION_2_0')) {
+            $curl[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2_0;
+        }
+
+        return $curl;
     }
 
     private function portalHttp(string $cookieHeader, ?string $csrfToken = null, int $timeout = 8): PendingRequest
@@ -1756,9 +1815,10 @@ class ShopeePortalShortlinkClient
             $headers['CSRF-token'] = trim($csrfToken);
         }
 
-        return Http::connectTimeout(3)
+        return Http::connectTimeout(2)
             ->timeout($timeout)
             ->withoutRedirecting()
+            ->withOptions(['curl' => $this->fastCurlOptions()])
             ->withHeaders($headers);
     }
 
@@ -1789,9 +1849,10 @@ class ShopeePortalShortlinkClient
             $headers['X-CSRFToken'] = trim($csrfToken);
         }
 
-        return Http::connectTimeout(3)
+        return Http::connectTimeout(2)
             ->timeout($timeout)
             ->withoutRedirecting()
+            ->withOptions(['curl' => $this->fastCurlOptions()])
             ->withHeaders($headers);
     }
 

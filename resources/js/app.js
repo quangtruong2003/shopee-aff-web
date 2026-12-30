@@ -3414,39 +3414,55 @@ function initConverter() {
                     'X-Requested-With': 'XMLHttpRequest',
                 },
             };
-            if (form.dataset.previewUrl) {
-                const previewController = new AbortController();
-                const previewTimeout = setTimeout(() => previewController.abort(), 1800);
-                const parentAbort = () => previewController.abort();
-                controller.signal.addEventListener('abort', parentAbort, { once: true });
-                try {
-                    const previewResponse = await fetch(form.dataset.previewUrl, {
-                        ...requestBase,
-                        body: JSON.stringify(payload),
-                        signal: previewController.signal,
-                    });
-                    const previewData = await previewResponse.json().catch(() => ({}));
-                    if (pending !== controller) return;
-                    if (previewResponse.ok && previewData.ok && (previewData.product_name || previewData.item_id)) {
-                        previewShown = true;
-                        render(previewData, { preview: true });
-                        clearTimeout(shimmerTimer);
-                        progress.hidden = true;
-                    }
-                } catch {
-                    // Preview is optional; the final conversion response still renders everything.
-                } finally {
-                    clearTimeout(previewTimeout);
-                    controller.signal.removeEventListener('abort', parentAbort);
-                }
-                if (pending !== controller) return;
-            }
-
-            const response = await fetch(form.action, {
+            // Start final /convert immediately alongside /preview so fast providers never wait up to 1.8s on preview.
+            const convertPromise = fetch(form.action, {
                 ...requestBase,
                 body: JSON.stringify(payload),
                 signal: controller.signal,
             });
+
+            let previewController = null;
+            let previewTimeout = null;
+            let parentAbort = null;
+            let convertDone = false;
+
+            if (form.dataset.previewUrl) {
+                previewController = new AbortController();
+                previewTimeout = setTimeout(() => previewController.abort(), 1800);
+                parentAbort = () => previewController.abort();
+                controller.signal.addEventListener('abort', parentAbort, { once: true });
+
+                fetch(form.dataset.previewUrl, {
+                    ...requestBase,
+                    body: JSON.stringify(payload),
+                    signal: previewController.signal,
+                })
+                    .then(async (previewResponse) => {
+                        const previewData = await previewResponse.json().catch(() => ({}));
+                        if (convertDone || pending !== controller) return;
+                        if (previewResponse.ok && previewData.ok && (previewData.product_name || previewData.item_id)) {
+                            previewShown = true;
+                            render(previewData, { preview: true });
+                            clearTimeout(shimmerTimer);
+                            progress.hidden = true;
+                        }
+                    })
+                    .catch(() => {
+                        // Preview is optional; the final conversion response still renders everything.
+                    })
+                    .finally(() => {
+                        clearTimeout(previewTimeout);
+                        controller.signal.removeEventListener('abort', parentAbort);
+                    });
+            }
+
+            const response = await convertPromise;
+            convertDone = true;
+            if (previewController) {
+                clearTimeout(previewTimeout);
+                previewController.abort();
+                controller.signal.removeEventListener('abort', parentAbort);
+            }
             const data = await response.json().catch(() => ({}));
             if (pending !== controller) return;
             if (!response.ok || !data.ok || !data.affiliate_link) {
