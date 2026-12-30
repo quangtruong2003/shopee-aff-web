@@ -105,8 +105,52 @@ class AddLiveTagClient
             if (is_array($cached)) {
                 return $cached;
             }
+
+            // Coalesce concurrent requests (e.g. parallel /convert/preview + /convert) so AddLiveTag is fetched once.
+            $lock = Cache::lock($cacheKey.'.inflight', 10);
+            $acquired = false;
+            try {
+                $acquired = (bool) $lock->block(7);
+            } catch (Throwable) {
+                $acquired = false;
+            }
+
+            try {
+                $cachedAfterWait = Cache::get($cacheKey);
+                if (is_array($cachedAfterWait)) {
+                    return $cachedAfterWait;
+                }
+
+                return $this->fetchAndCacheProductData($endpoint, $cleanItemId, $baseRate, $capVnd, $cacheKey, $settings, false, null);
+            } finally {
+                if ($acquired) {
+                    $lock->release();
+                }
+            }
         }
 
+        return $this->fetchAndCacheProductData($endpoint, $cleanItemId, $baseRate, $capVnd, $cacheKey, $settings, true, $onlyApiKey);
+    }
+
+    /**
+     * @return array{
+     *   ok: bool,
+     *   data: ?array<string, mixed>,
+     *   error: ?string,
+     *   warning: ?string,
+     *   http_status: ?int
+     * }
+     */
+    private function fetchAndCacheProductData(
+        string $endpoint,
+        string $cleanItemId,
+        ?float $baseRate,
+        ?int $capVnd,
+        string $cacheKey,
+        AppSetting $settings,
+        bool $bypassCache,
+        ?string $onlyApiKey,
+    ): array {
         $query = ['item_id' => $cleanItemId];
         if ($baseRate !== null) {
             $query['base_rate'] = $baseRate;
@@ -1289,9 +1333,18 @@ class AddLiveTagClient
 
     private function httpClient(string $apiKey, int $timeout): PendingRequest
     {
+        $curl = [];
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $curl[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        if (defined('CURLOPT_TCP_KEEPALIVE')) {
+            $curl[CURLOPT_TCP_KEEPALIVE] = 1;
+        }
+
         return Http::connectTimeout(3)
             ->timeout($timeout)
             ->acceptJson()
+            ->withOptions(['curl' => $curl])
             ->withHeaders([
                 'X-API-Key' => $apiKey,
             ]);

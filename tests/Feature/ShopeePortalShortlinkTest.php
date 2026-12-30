@@ -908,4 +908,109 @@ class ShopeePortalShortlinkTest extends TestCase
             @unlink($tokenPath);
         }
     }
+
+    public function test_cold_cache_seeds_from_persisted_endpoint_and_recovers_csrf_invalid_in_one_hop(): void
+    {
+        $slots = ['u5', 'camp', 'zalo', 'f1', ''];
+        $redirectResponse = Http::response('', 302, [
+            'Location' => self::PRODUCT.'?'.http_build_query([
+                'utm_source' => 'an_'.self::ACCOUNT,
+                'utm_content' => implode('-', $slots),
+            ]),
+        ]);
+
+        // 1. Persisted endpoint_used = /api/v1/link/gen_by_item seeds cold strategy cache -> 1 hop, zero v3/config calls.
+        AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec', [
+            'status' => 'ready',
+            'affiliate_id' => self::ACCOUNT,
+            'endpoint_used' => ShopeePortalShortlinkClient::LEGACY_ITEM_PATH,
+            'cookie_names' => ['SPC_EC'],
+        ]);
+        Cache::forget(ShopeePortalShortlinkClient::PREFERRED_STRATEGY_CACHE_KEY);
+        Cache::forget(ShopeePortalShortlinkClient::CSRF_CACHE_KEY);
+
+        $v3Calls = 0;
+        $profileCalls = 0;
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v3/link/conversion' => function () use (&$v3Calls) {
+                $v3Calls++;
+
+                return Http::response(['code' => 10001, 'msg' => 'unused'], 200);
+            },
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response([
+                'code' => 0,
+                'data' => ['short_link' => self::SHORT, 'long_link' => self::PRODUCT],
+            ], 200),
+            'https://affiliate.shopee.vn/api/v3/user/profile' => function () use (&$profileCalls) {
+                $profileCalls++;
+
+                return Http::response(['code' => 0, 'data' => []], 200);
+            },
+            self::SHORT => $redirectResponse,
+        ]);
+
+        $client = app(ShopeePortalShortlinkClient::class);
+        $seeded = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($seeded['ok']);
+        $this->assertSame(0, $v3Calls);
+        $this->assertSame(0, $profileCalls);
+        $this->assertTrue(Cache::has(ShopeePortalShortlinkClient::META_TOUCH_CACHE_KEY));
+    }
+
+    public function test_csrf_invalid_recovers_via_single_config_hop_without_full_session_refresh(): void
+    {
+        $slots = ['u6', 'camp', 'zalo', 'f2', ''];
+        AppSetting::current(fresh: true)->saveShopeePortalCookie('SPC_EC=valid_ec', [
+            'status' => 'ready',
+            'affiliate_id' => self::ACCOUNT,
+            'endpoint_used' => ShopeePortalShortlinkClient::CONVERSION_PATH,
+            'cookie_names' => ['SPC_EC'],
+        ]);
+        Cache::put(ShopeePortalShortlinkClient::CSRF_CACHE_KEY, 'expired-csrf', 600);
+        Cache::put(ShopeePortalShortlinkClient::PREFERRED_STRATEGY_CACHE_KEY, 'v3_conversion_raw', 600);
+
+        $profileCalls = 0;
+        $configCalls = 0;
+        $conversionAttempt = 0;
+
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v3/config/website' => function () use (&$configCalls) {
+                $configCalls++;
+
+                return Http::response(['code' => 0, 'data' => []], 200, ['csrf-token' => 'fresh-csrf-1hop']);
+            },
+            'https://affiliate.shopee.vn/api/v3/user/profile' => function () use (&$profileCalls) {
+                $profileCalls++;
+
+                return Http::response(['code' => 0, 'data' => []], 200);
+            },
+            'https://affiliate.shopee.vn/api/v3/link/conversion' => function ($request) use (&$conversionAttempt) {
+                $conversionAttempt++;
+                if (! $request->hasHeader('CSRF-token', 'fresh-csrf-1hop')) {
+                    return Http::response(['code' => 10002, 'msg' => 'invalid csrf token'], 200);
+                }
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => ['link' => self::SHORT, 'long_link' => self::PRODUCT],
+                ], 200);
+            },
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_item' => Http::response(['code' => 10002, 'msg' => 'invalid csrf token'], 200),
+            'https://affiliate.shopee.vn/api/v1/link/gen_by_custom' => Http::response(['code' => 10002, 'msg' => 'invalid csrf token'], 200),
+            'https://affiliate.shopee.vn/api/v3/gql*' => Http::response(['code' => 10002, 'msg' => 'invalid csrf token'], 200),
+            self::SHORT => Http::response('', 302, [
+                'Location' => self::PRODUCT.'?'.http_build_query([
+                    'utm_source' => 'an_'.self::ACCOUNT,
+                    'utm_content' => implode('-', $slots),
+                ]),
+            ]),
+        ]);
+
+        $client = app(ShopeePortalShortlinkClient::class);
+        $result = $client->createShortLinks([self::PRODUCT], self::ACCOUNT, $slots);
+        $this->assertTrue($result['ok']);
+        $this->assertSame(1, $configCalls);
+        $this->assertSame(0, $profileCalls);
+        $this->assertSame('fresh-csrf-1hop', Cache::get(ShopeePortalShortlinkClient::CSRF_CACHE_KEY));
+    }
 }

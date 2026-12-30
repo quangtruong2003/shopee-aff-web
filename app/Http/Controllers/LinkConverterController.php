@@ -123,8 +123,10 @@ class LinkConverterController extends Controller
                 $finalAffiliateLink = $built['affiliate_link'];
                 $isShortAffiliateLink = false;
                 $useDirectAnRedir = false;
+                $shortlinkProvider = AppSetting::SHORTLINK_PROVIDER_INTERNAL_GO;
                 if ($built['country'] === 'vn') {
                     $shortOutcome = $service->resolveShortlinkOutcome($built['clean_landing_url'], $affiliateId, $subIds, $settings);
+                    $shortlinkProvider = $shortOutcome['strategy'];
                     if ($shortOutcome['short_link'] !== null) {
                         $finalAffiliateLink = $shortOutcome['short_link'];
                         $isShortAffiliateLink = true;
@@ -152,6 +154,7 @@ class LinkConverterController extends Controller
                     'raw_input' => $built['clean_landing_url'],
                     'clean_landing_url' => $built['clean_landing_url'],
                     'affiliate_link' => $finalAffiliateLink,
+                    'shortlink_provider' => $shortlinkProvider,
                     'sub_id' => $built['sub_id'] !== '' ? $built['sub_id'] : null,
                     'source' => ConvertedLink::SOURCE_WEB,
                     'cashback_rate_snapshot' => $rateSnapshot,
