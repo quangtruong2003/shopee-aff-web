@@ -48,6 +48,8 @@
     @includeIf('partials.internal-analytics-token')
     <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#181716" media="(prefers-color-scheme: dark)">
+    <link rel="manifest" href="{{ \App\Support\PublicAsset::url('app-manifest.json') }}">
+    <meta name="apple-mobile-web-app-title" content="{{ $brandName }}">
     @if($customFaviconUrl !== \App\Models\AppSetting::DEFAULT_FAVICON_URL)
         <link rel="icon" href="{{ $customFaviconUrl }}">
     @else
@@ -128,6 +130,9 @@
                     @endforeach
                 </nav>
                 <div class="site-menu-secondary">
+                    <button type="button" data-install-open>
+                        <x-ui-icon name="download" /> Thêm vào màn hình chính
+                    </button>
                     @if($setting->isVipEnabled())
                         <a href="{{ route('vip.index') }}" @if(request()->routeIs('vip.*')) aria-current="page" @endif>Gói VIP</a>
                     @endif
@@ -318,6 +323,15 @@
     @if(!auth()->user()?->is_admin)
         <x-privacy-consent />
     @endif
+    <section class="install-invite" data-install-invite hidden aria-label="Thêm vào màn hình chính">
+        <x-brand-logo :show-text="false" :name="$brandName" aria-hidden="true" />
+        <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold leading-snug text-balance">Thêm vào màn hình chính</p>
+            <p class="truncate text-xs text-muted-foreground">{{ $brandName }}</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm shrink-0" data-install-open>Cài đặt</button>
+        <button type="button" class="btn btn-ghost size-11 shrink-0" data-install-dismiss aria-label="Để sau"><x-ui-icon name="close" /></button>
+    </section>
 
     @include('partials.page-navigation-skeleton')
     <template id="page-navigation-error-template">
