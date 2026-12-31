@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,20 +88,41 @@ export async function openAdminContext(browser, { authState = null, viewport = {
     return { context, page, errors };
 }
 
-export async function createV2AuthState(browser, email = 'browser-admin-desktop@example.test') {
-    const dir = mkdtempSync(join(tmpdir(), 'shopee-v2-auth-'));
-    const statePath = join(dir, 'state.json');
+export async function createV2LoginContext(browser) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' });
     context.setDefaultTimeout(15_000);
     context.setDefaultNavigationTimeout(45_000);
-    const page = await context.newPage();
-    await loginAdmin(page, email);
-    await waitRuntime(page);
-    await page.goto(`${ORIGIN}/admin`);
-    await waitRuntime(page);
-    await context.storageState({ path: statePath });
-    await context.close();
-    return { statePath, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+
+    // Independent fixture logins represent separate clients, not repeated attempts from one IP.
+    const client = '2001:db8:0:0:' + randomBytes(8).toString('hex').match(/.{4}/g).join(':');
+    await context.route(url => url.origin === ORIGIN && url.pathname.startsWith('/livewire'), async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        return route.continue({
+            headers: { ...await route.request().allHeaders(), 'x-browser-fixture-client': client },
+        });
+    });
+    return context;
+}
+
+export async function createV2AuthState(browser, email = 'browser-admin-desktop@example.test') {
+    const context = await createV2LoginContext(browser);
+    const dir = mkdtempSync(join(tmpdir(), 'shopee-v2-auth-'));
+    const statePath = join(dir, 'state.json');
+    const cleanup = () => rmSync(dir, { recursive: true, force: true });
+    try {
+        const page = await context.newPage();
+        await loginAdmin(page, email);
+        await waitRuntime(page);
+        await page.goto(`${ORIGIN}/admin`);
+        await waitRuntime(page);
+        await context.storageState({ path: statePath });
+        return { statePath, cleanup };
+    } catch (error) {
+        cleanup();
+        throw error;
+    } finally {
+        await context.close();
+    }
 }
 
 export async function assertNoOverflow(page, label) {

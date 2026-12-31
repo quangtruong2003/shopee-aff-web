@@ -46,6 +46,7 @@ test('admin forms validate before opening confirmation and format VND inputs', a
     const rateInput = page.getByRole('spinbutton', { name: /Tỷ lệ hoàn tiền mặc định/ });
     await expect(rateInput).toBeVisible();
     await rateInput.fill('');
+    await expect(page.getByRole('button', { name: 'Lưu cài đặt' })).toBeEnabled();
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
     await expect(page.locator('[data-validation-error]').first()).toBeVisible();
     await expect(page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' })).toHaveCount(0);
@@ -55,18 +56,38 @@ test('admin forms validate before opening confirmation and format VND inputs', a
     await page.goto(adminUrl('/manage-settings/shopee'));
     const capInput = page.getByLabel('Trần Hoa hồng Sàn mỗi đơn (tùy chọn)', { exact: true });
     await expect(capInput).toBeVisible();
-    await capInput.fill('40000');
-    await expect(capInput).toHaveValue('40.000');
-
-    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    const settingsForm = page.locator('.shopee-admin-settings__form');
+    const saveSettings = page.getByRole('button', { name: 'Lưu cài đặt' });
     const dialog = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
-    await expect(dialog.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
-    await dialog.getByLabel('Mật khẩu quản trị hiện tại').fill(FIXTURE_PASSWORD);
-    await dialog.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await expect(page.getByText('Đã lưu API Shopee', { exact: true })).toBeVisible();
+    await expect(settingsForm).toHaveAttribute('data-unsaved', 'false');
+    await expect(saveSettings).toBeDisabled();
 
-    await page.reload();
-    await expect(page.getByLabel('Trần Hoa hồng Sàn mỗi đơn (tùy chọn)', { exact: true })).toHaveValue('40.000');
+    const saveCapAndVerify = async (raw, formatted) => {
+        await capInput.fill(raw);
+        await expect(capInput).toHaveValue(formatted);
+        await expect(saveSettings).toBeEnabled();
+        await saveSettings.click();
+        await expect(dialog.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
+        await dialog.getByLabel('Mật khẩu quản trị hiện tại').fill(FIXTURE_PASSWORD);
+        await dialog.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+        await expect(page.getByText('Đã lưu API Shopee', { exact: true })).toBeVisible();
+
+        await page.reload();
+        await expect(capInput).toHaveValue(formatted);
+        await expect(settingsForm).toHaveAttribute('data-unsaved', 'false');
+        await expect(saveSettings).toBeDisabled();
+        await capInput.fill(raw);
+        await expect(capInput).toHaveValue(formatted);
+        await expect(saveSettings).toBeDisabled();
+    };
+
+    // The three browser projects share one disposable singleton setting. If
+    // another project already saved 40,000, test a genuine change first,
+    // then restore 40,000 so subsequent scenarios see the same fixture.
+    if ((await capInput.inputValue()) === '40.000') {
+        await saveCapAndVerify('41000', '41.000');
+    }
+    await saveCapAndVerify('40000', '40.000');
 
     // Edit-member form must also validate before opening its confirmation dialog.
     await page.goto(adminUrl('/users'));
