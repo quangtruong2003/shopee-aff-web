@@ -641,9 +641,11 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             await assertNoHorizontalOverflow(adminPage, `${testInfo.project.name} /admin`);
             await enableMonetizationAndSeedViaAdmin(adminPage, origin);
 
-            // Verify OperationsDashboard reconciled single Net Profit KPI & Monetization strip when enabled
+            // Verify OperationsDashboard surfaces VIP & referral work rows when monetization is enabled
             await adminPage.goto(adminUrl(''));
-            await expect(adminPage.getByText('Kiểm duyệt Giới thiệu & VIP')).toBeVisible();
+            const overviewWork = adminPage.locator('[data-admin-page="overview"]');
+            await expect(overviewWork.getByRole('link', { name: /Đơn VIP chờ thanh toán/ })).toBeVisible();
+            await expect(overviewWork.getByRole('link', { name: /Lượt giới thiệu/ })).toBeVisible();
 
             // 2. Executive Profit Dashboard: separated monotone funnels + clean waterfall
             await adminPage.goto(adminUrl('/executive-profit'));
