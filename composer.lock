@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e23104cffc5ab032a84cfd3aec88c4ff",
+    "content-hash": "0a66c268d52413badcd89406a9528a55",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4392,16 +4392,16 @@
         },
         {
             "name": "openspout/openspout",
-            "version": "v5.20.2",
+            "version": "v5.21.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/openspout/openspout.git",
-                "reference": "7486ddcc183bd28f05c839c320c67009b4f8ef22"
+                "reference": "702253aa500c1c05dbc2370c387322940f19c505"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/openspout/openspout/zipball/7486ddcc183bd28f05c839c320c67009b4f8ef22",
-                "reference": "7486ddcc183bd28f05c839c320c67009b4f8ef22",
+                "url": "https://api.github.com/repos/openspout/openspout/zipball/702253aa500c1c05dbc2370c387322940f19c505",
+                "reference": "702253aa500c1c05dbc2370c387322940f19c505",
                 "shasum": ""
             },
             "require": {
@@ -4472,7 +4472,7 @@
             ],
             "support": {
                 "issues": "https://github.com/openspout/openspout/issues",
-                "source": "https://github.com/openspout/openspout/tree/v5.20.2"
+                "source": "https://github.com/openspout/openspout/tree/v5.21.0"
             },
             "funding": [
                 {
@@ -4484,7 +4484,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-29T20:16:23+00:00"
+            "time": "2026-12-31T08:19:21+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",
@@ -12930,9 +12930,9 @@
     "aliases": [
         {
             "package": "openspout/openspout",
-            "version": "5.20.2.0",
-            "alias": "4.33.2",
-            "alias_normalized": "4.33.2.0"
+            "version": "5.21.0.0",
+            "alias": "4.33.3",
+            "alias_normalized": "4.33.3.0"
         }
     ],
     "minimum-stability": "stable",
