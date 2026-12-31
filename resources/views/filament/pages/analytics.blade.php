@@ -463,19 +463,56 @@
                             </div>
                         @endif
 
-                        <details class="shopee-admin-analytics__details">
+                        <details
+                            class="shopee-admin-analytics__details"
+                            x-on:toggle="$nextTick(() => $el.querySelectorAll('[data-scroll-sync]').forEach((node) => node.dispatchEvent(new CustomEvent('admin-scroll-sync'))))"
+                        >
                             <summary>Xem bảng số liệu theo ngày</summary>
-                            <div class="shopee-admin-analytics__table-wrap">
-                                <table class="shopee-admin-analytics__table">
-                                    <thead>
-                                        <tr><th scope="col">Ngày</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th><th scope="col">Tạo link</th><th scope="col">Đăng ký</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($report['days'] as $date => $day)
-                                            <tr><td>{{ $date }}</td><td>{{ $day['views'] }}</td><td>{{ $day['clicks'] }}</td><td>{{ $day['links'] }}</td><td>{{ $day['registrations'] }}</td></tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                            <div
+                                class="shopee-admin-scroll-shell"
+                                data-scroll-sync
+                                x-data="{
+                                    canLeft: false,
+                                    canRight: false,
+                                    sync() {
+                                        const el = this.$refs.scroller;
+                                        if (!el) return;
+                                        this.canLeft = el.scrollLeft > 2;
+                                        this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                    },
+                                }"
+                                x-init="$nextTick(() => sync())"
+                                x-on:resize.window.debounce.100ms="sync()"
+                                x-on:admin-scroll-sync="sync()"
+                                x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                                x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                            >
+                                <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                    Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                                </p>
+                                <div
+                                    x-ref="scroller"
+                                    class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                    tabindex="0"
+                                    role="region"
+                                    aria-label="Bảng số liệu truy cập theo ngày — có thể cuộn ngang bằng phím mũi tên"
+                                    x-on:scroll.passive="sync()"
+                                    x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                    x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                    x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                    x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                                >
+                                    <table class="shopee-admin-analytics__table">
+                                        <thead>
+                                            <tr><th scope="col">Ngày</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th><th scope="col">Tạo link</th><th scope="col">Đăng ký</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($report['days'] as $date => $day)
+                                                <tr><td>{{ $date }}</td><td>{{ $day['views'] }}</td><td>{{ $day['clicks'] }}</td><td>{{ $day['links'] }}</td><td>{{ $day['registrations'] }}</td></tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </details>
                     </x-filament::section>
@@ -502,17 +539,51 @@
                         <p class="shopee-admin-analytics__note">
                             Tổng hợp theo tháng từ dữ liệu ngày còn giữ và kho lưu trữ tháng, không cộng trùng.
                         </p>
-                        <div class="shopee-admin-analytics__table-wrap">
-                            <table class="shopee-admin-analytics__table">
-                                <thead><tr><th scope="col">Tháng</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th></tr></thead>
-                                <tbody>
-                                    @forelse ($archive as $period => $rows)
-                                        <tr><td>{{ $period }}</td><td>{{ $rows->firstWhere('metric', 'page_view')?->total ?? 0 }}</td><td>{{ $rows->firstWhere('metric', 'affiliate_click')?->total ?? 0 }}</td></tr>
-                                    @empty
-                                        <tr><td colspan="3">Chưa có dữ liệu lưu trữ.</td></tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
+                        <div
+                            class="shopee-admin-scroll-shell"
+                            data-scroll-sync
+                            x-data="{
+                                canLeft: false,
+                                canRight: false,
+                                sync() {
+                                    const el = this.$refs.scroller;
+                                    if (!el) return;
+                                    this.canLeft = el.scrollLeft > 2;
+                                    this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                },
+                            }"
+                            x-init="$nextTick(() => sync())"
+                            x-on:resize.window.debounce.100ms="sync()"
+                            x-on:admin-scroll-sync="sync()"
+                            x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                            x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                        >
+                            <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                            </p>
+                            <div
+                                x-ref="scroller"
+                                class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                tabindex="0"
+                                role="region"
+                                aria-label="Bảng lưu trữ số liệu theo tháng — có thể cuộn ngang bằng phím mũi tên"
+                                x-on:scroll.passive="sync()"
+                                x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                            >
+                                <table class="shopee-admin-analytics__table">
+                                    <thead><tr><th scope="col">Tháng</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th></tr></thead>
+                                    <tbody>
+                                        @forelse ($archive as $period => $rows)
+                                            <tr><td>{{ $period }}</td><td>{{ $rows->firstWhere('metric', 'page_view')?->total ?? 0 }}</td><td>{{ $rows->firstWhere('metric', 'affiliate_click')?->total ?? 0 }}</td></tr>
+                                        @empty
+                                            <tr><td colspan="3">Chưa có dữ liệu lưu trữ.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </x-filament::section>
                 </div>

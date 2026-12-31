@@ -20,9 +20,9 @@
             init() {
                 this.$nextTick(() => {
                     const img = this.$refs.qrImage;
-                    if (img && img.complete && img.naturalWidth > 0) {
-                        this.qrLoaded = true;
-                        this.qrError = false;
+                    if (img?.complete && img.getAttribute('src')?.trim()) {
+                        this.qrLoaded = img.naturalWidth > 0;
+                        this.qrError = !this.qrLoaded;
                     }
                 });
             },
@@ -69,61 +69,14 @@
             },
         }"
     >
-        <div class="shopee-vietqr__qr-panel">
-            @if ($qrUrl)
-                <div
-                    class="shopee-vietqr__frame"
-                    x-bind:aria-busy="(!qrLoaded && !qrError) ? 'true' : 'false'"
-                >
-                    <div
-                        class="shopee-vietqr__placeholder admin-shimmer"
-                        x-show="!qrLoaded && !qrError"
-                        aria-hidden="true"
-                    ></div>
-
-                    <img
-                        x-ref="qrImage"
-                        src="{{ $qrUrl }}"
-                        data-qr-src="{{ $qrUrl }}"
-                        alt="VietQR {{ $withdrawal->transfer_code }}"
-                        width="280"
-                        height="280"
-                        decoding="async"
-                        class="shopee-vietqr__image"
-                        x-bind:class="{ 'is-loaded': qrLoaded, 'is-hidden': qrError }"
-                        x-on:load="qrLoaded = true; qrError = false"
-                        x-on:error="qrError = true; qrLoaded = false"
-                    />
-
-                    <div
-                        class="shopee-vietqr__fallback"
-                        role="alert"
-                        x-cloak
-                        x-show="qrError"
-                    >
-                        <p class="shopee-vietqr__fallback-text">Không thể hiển thị ảnh mã VietQR.</p>
-                        <x-filament::button
-                            type="button"
-                            size="sm"
-                            color="gray"
-                            outlined
-                            icon="heroicon-o-arrow-path"
-                            x-on:click="retryQr()"
-                        >
-                            Thử lại
-                        </x-filament::button>
-                    </div>
-                </div>
-            @else
-                <div class="shopee-vietqr__error">
-                    Không thể tạo mã VietQR (mã ngân hàng <strong>{{ $withdrawal->bank_code }}</strong> hoặc số tài khoản không hợp lệ).
-                </div>
-            @endif
-        </div>
-
         <div class="shopee-vietqr__details">
             <div class="shopee-vietqr__title">
                 Thông tin chuyển khoản nhanh
+            </div>
+
+            <div class="shopee-vietqr__row">
+                <span class="shopee-vietqr__label">Chủ tài khoản:</span>
+                <strong class="shopee-vietqr__value">{{ $withdrawal->bank_account_name }}</strong>
             </div>
 
             <div class="shopee-vietqr__row">
@@ -147,11 +100,6 @@
                         <span x-text="copiedKey === 'account' ? 'Đã chép' : 'Sao chép'"></span>
                     </x-filament::button>
                 </span>
-            </div>
-
-            <div class="shopee-vietqr__row">
-                <span class="shopee-vietqr__label">Chủ tài khoản:</span>
-                <strong class="shopee-vietqr__value">{{ $withdrawal->bank_account_name }}</strong>
             </div>
 
             <div class="shopee-vietqr__row shopee-vietqr__row--total">
@@ -201,6 +149,58 @@
             </div>
 
             <span class="fi-sr-only" role="status" aria-live="polite" x-text="copyStatus"></span>
+        </div>
+
+        <div class="shopee-vietqr__qr-panel">
+            @if ($qrUrl)
+                <div
+                    class="shopee-vietqr__frame"
+                    x-bind:aria-busy="(!qrLoaded && !qrError) ? 'true' : 'false'"
+                >
+                    <div
+                        class="shopee-vietqr__placeholder admin-shimmer"
+                        x-show="!qrLoaded && !qrError"
+                        aria-hidden="true"
+                    ></div>
+
+                    <img
+                        x-ref="qrImage"
+                        src="{{ $qrUrl }}"
+                        data-qr-src="{{ $qrUrl }}"
+                        alt="VietQR {{ $withdrawal->transfer_code }}"
+                        width="280"
+                        height="280"
+                        decoding="async"
+                        class="shopee-vietqr__image"
+                        x-bind:class="{ 'is-loaded': qrLoaded, 'is-hidden': qrError }"
+                        x-on:load="qrLoaded = true; qrError = false"
+                        x-on:error="qrError = true; qrLoaded = false"
+                    />
+
+                    <div
+                        class="shopee-vietqr__fallback"
+                        role="alert"
+                        x-cloak
+                        x-show="qrError"
+                    >
+                        <p class="shopee-vietqr__fallback-text">Không thể hiển thị ảnh mã VietQR. Dữ liệu đối chiếu tài khoản, số tiền thực chuyển và nội dung CK bên cạnh vẫn giữ nguyên.</p>
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="gray"
+                            outlined
+                            icon="heroicon-o-arrow-path"
+                            x-on:click="retryQr()"
+                        >
+                            Thử lại
+                        </x-filament::button>
+                    </div>
+                </div>
+            @else
+                <div class="shopee-vietqr__error" role="alert">
+                    Không thể tạo ảnh mã VietQR tự động (mã ngân hàng <strong>{{ $withdrawal->bank_code }}</strong> hoặc định dạng số tài khoản chưa hỗ trợ tạo QR). Vẫn có thể đối chiếu và sao chép trực tiếp thông tin chuyển khoản bên cạnh trước khi xác nhận.
+                </div>
+            @endif
         </div>
     </div>
 @endif

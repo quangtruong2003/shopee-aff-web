@@ -420,36 +420,73 @@
                         </div>
                     @endif
 
-                    <details class="shopee-admin-analytics__details">
+                    <details
+                        class="shopee-admin-analytics__details"
+                        x-on:toggle="$nextTick(() => $el.querySelectorAll('[data-scroll-sync]').forEach((node) => node.dispatchEvent(new CustomEvent('admin-scroll-sync'))))"
+                    >
                         <summary>Xem bảng P&amp;L chi tiết theo ngày</summary>
-                        <div class="shopee-admin-analytics__table-wrap">
-                            <table class="shopee-admin-analytics__table">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Ngày</th>
-                                        <th scope="col">GMV Shopee</th>
-                                        <th scope="col">Doanh thu gộp</th>
-                                        <th scope="col">Chi phí ưu đãi</th>
-                                        <th scope="col">Lợi nhuận ròng</th>
-                                        <th scope="col">Biên LN (%)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($dailySeries as $day)
-                                        @php
-                                            $dayMargin = $day['revenue_vnd'] > 0 ? round(($day['net_profit_vnd'] * 100) / $day['revenue_vnd'], 1) : 0.0;
-                                        @endphp
+                        <div
+                            class="shopee-admin-scroll-shell"
+                            data-scroll-sync
+                            x-data="{
+                                canLeft: false,
+                                canRight: false,
+                                sync() {
+                                    const el = this.$refs.scroller;
+                                    if (!el) return;
+                                    this.canLeft = el.scrollLeft > 2;
+                                    this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                },
+                            }"
+                            x-init="$nextTick(() => sync())"
+                            x-on:resize.window.debounce.100ms="sync()"
+                            x-on:admin-scroll-sync="sync()"
+                            x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                            x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                        >
+                            <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                            </p>
+                            <div
+                                x-ref="scroller"
+                                class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                tabindex="0"
+                                role="region"
+                                aria-label="Bảng P&amp;L chi tiết theo ngày — có thể cuộn ngang bằng phím mũi tên"
+                                x-on:scroll.passive="sync()"
+                                x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                            >
+                                <table class="shopee-admin-analytics__table">
+                                    <thead>
                                         <tr>
-                                            <td>{{ $day['date'] }}</td>
-                                            <td>{{ $fmtVnd($day['gmv_vnd']) }}</td>
-                                            <td>{{ $fmtVnd($day['revenue_vnd']) }}</td>
-                                            <td>{{ $fmtVnd($day['cost_vnd']) }}</td>
-                                            <td style="font-weight: 650; color: {{ $day['net_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($day['net_profit_vnd']) }}</td>
-                                            <td>{{ number_format($dayMargin, 1, ',', '.') }}%</td>
+                                            <th scope="col">Ngày</th>
+                                            <th scope="col">GMV Shopee</th>
+                                            <th scope="col">Doanh thu gộp</th>
+                                            <th scope="col">Chi phí ưu đãi</th>
+                                            <th scope="col">Lợi nhuận ròng</th>
+                                            <th scope="col">Biên LN (%)</th>
                                         </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($dailySeries as $day)
+                                            @php
+                                                $dayMargin = $day['revenue_vnd'] > 0 ? round(($day['net_profit_vnd'] * 100) / $day['revenue_vnd'], 1) : 0.0;
+                                            @endphp
+                                            <tr>
+                                                <td>{{ $day['date'] }}</td>
+                                                <td>{{ $fmtVnd($day['gmv_vnd']) }}</td>
+                                                <td>{{ $fmtVnd($day['revenue_vnd']) }}</td>
+                                                <td>{{ $fmtVnd($day['cost_vnd']) }}</td>
+                                                <td style="font-weight: 650; color: {{ $day['net_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($day['net_profit_vnd']) }}</td>
+                                                <td>{{ number_format($dayMargin, 1, ',', '.') }}%</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </details>
                 </div>
@@ -661,73 +698,107 @@
                     </p>
                 </div>
             @else
-                <div class="shopee-admin-analytics__table-wrap">
-                    <table class="shopee-admin-analytics__table">
-                        <thead>
-                            <tr>
-                                <th scope="col">#</th>
-                                <th scope="col">Cộng tác viên</th>
-                                <th scope="col">Hạng</th>
-                                <th scope="col">Clicks</th>
-                                <th scope="col">Đăng ký</th>
-                                <th scope="col">Đủ ĐK</th>
-                                <th scope="col">GMV giới thiệu</th>
-                                <th scope="col">Chi trả GT</th>
-                                <th scope="col">Lợi nhuận ròng đóng góp</th>
-                                <th scope="col">Rủi ro / Trạng thái</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($topReferrers as $index => $ref)
+                <div
+                    class="shopee-admin-scroll-shell"
+                    data-scroll-sync
+                    x-data="{
+                        canLeft: false,
+                        canRight: false,
+                        sync() {
+                            const el = this.$refs.scroller;
+                            if (!el) return;
+                            this.canLeft = el.scrollLeft > 2;
+                            this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                        },
+                    }"
+                    x-init="$nextTick(() => sync())"
+                    x-on:resize.window.debounce.100ms="sync()"
+                    x-on:admin-scroll-sync="sync()"
+                    x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                    x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                >
+                    <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                        Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                    </p>
+                    <div
+                        x-ref="scroller"
+                        class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Bảng xếp hạng Top 15 cộng tác viên — có thể cuộn ngang bằng phím mũi tên"
+                        x-on:scroll.passive="sync()"
+                        x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                        x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                        x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                        x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                    >
+                        <table class="shopee-admin-analytics__table">
+                            <thead>
                                 <tr>
-                                    <td><strong>{{ $index + 1 }}</strong></td>
-                                    <td style="text-align: start;">
-                                        <a href="{{ $referrerEditUrls[$ref['user_id']] ?? '#' }}" wire:navigate class="alt-link" style="font-weight: 600;">
-                                            {{ $ref['name'] }}
-                                        </a>
-                                        <div style="font-size: 0.75rem; color: var(--shopee-muted);">
-                                            <code>{{ $ref['referral_code'] ?: 'u'.$ref['user_id'] }}</code>
-                                            @if ($ref['email'])
-                                                · {{ $ref['email'] }}
-                                            @endif
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="admin-profit-pill">
-                                            {{ $ref['tier_label'] }}
-                                        </span>
-                                    </td>
-                                    <td>{{ number_format($ref['clicks'], 0, ',', '.') }}</td>
-                                    <td>{{ number_format($ref['signups'], 0, ',', '.') }}</td>
-                                    <td>{{ number_format($ref['qualified'], 0, ',', '.') }}</td>
-                                    <td>{{ $fmtVnd($ref['referred_gmv']) }}</td>
-                                    <td>{{ $fmtVnd($ref['referral_payout']) }}</td>
-                                    <td class="{{ $ref['net_profit_contributed'] < 0 ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}" style="font-weight: 700;">
-                                        {{ $fmtVnd($ref['net_profit_contributed']) }}
-                                    </td>
-                                    <td>
-                                        <div style="display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;">
-                                            @if ($ref['frozen'])
-                                                <span class="admin-profit-pill admin-profit-pill--error">
-                                                    Đang đóng băng
-                                                </span>
-                                            @endif
-                                            @if ($ref['flagged_count'] > 0)
-                                                <span class="admin-profit-pill admin-profit-pill--warning">
-                                                    {{ $ref['flagged_count'] }} cờ rủi ro
-                                                </span>
-                                            @endif
-                                            @if (! $ref['frozen'] && $ref['flagged_count'] === 0)
-                                                <span class="admin-profit-pill admin-profit-pill--success">
-                                                    An toàn
-                                                </span>
-                                            @endif
-                                        </div>
-                                    </td>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Cộng tác viên</th>
+                                    <th scope="col">Hạng</th>
+                                    <th scope="col">Clicks</th>
+                                    <th scope="col">Đăng ký</th>
+                                    <th scope="col">Đủ ĐK</th>
+                                    <th scope="col">GMV giới thiệu</th>
+                                    <th scope="col">Chi trả GT</th>
+                                    <th scope="col">Lợi nhuận ròng đóng góp</th>
+                                    <th scope="col">Rủi ro / Trạng thái</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach ($topReferrers as $index => $ref)
+                                    <tr>
+                                        <td><strong>{{ $index + 1 }}</strong></td>
+                                        <td style="text-align: start;">
+                                            <a href="{{ $referrerEditUrls[$ref['user_id']] ?? '#' }}" wire:navigate class="alt-link" style="font-weight: 600;">
+                                                {{ $ref['name'] }}
+                                            </a>
+                                            <div style="font-size: 0.75rem; color: var(--shopee-muted);">
+                                                <code>{{ $ref['referral_code'] ?: 'u'.$ref['user_id'] }}</code>
+                                                @if ($ref['email'])
+                                                    · {{ $ref['email'] }}
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="admin-profit-pill">
+                                                {{ $ref['tier_label'] }}
+                                            </span>
+                                        </td>
+                                        <td>{{ number_format($ref['clicks'], 0, ',', '.') }}</td>
+                                        <td>{{ number_format($ref['signups'], 0, ',', '.') }}</td>
+                                        <td>{{ number_format($ref['qualified'], 0, ',', '.') }}</td>
+                                        <td>{{ $fmtVnd($ref['referred_gmv']) }}</td>
+                                        <td>{{ $fmtVnd($ref['referral_payout']) }}</td>
+                                        <td class="{{ $ref['net_profit_contributed'] < 0 ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}" style="font-weight: 700;">
+                                            {{ $fmtVnd($ref['net_profit_contributed']) }}
+                                        </td>
+                                        <td>
+                                            <div style="display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;">
+                                                @if ($ref['frozen'])
+                                                    <span class="admin-profit-pill admin-profit-pill--error">
+                                                        Đang đóng băng
+                                                    </span>
+                                                @endif
+                                                @if ($ref['flagged_count'] > 0)
+                                                    <span class="admin-profit-pill admin-profit-pill--warning">
+                                                        {{ $ref['flagged_count'] }} cờ rủi ro
+                                                    </span>
+                                                @endif
+                                                @if (! $ref['frozen'] && $ref['flagged_count'] === 0)
+                                                    <span class="admin-profit-pill admin-profit-pill--success">
+                                                        An toàn
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             @endif
         </x-filament::section>

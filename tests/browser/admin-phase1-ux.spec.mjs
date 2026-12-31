@@ -61,8 +61,33 @@ test('T1 overview flow, V1–V3 shell geometry and return state', async ({ brows
         expectNear(tasks.y, 275, 4, 'V1 tasks top');
         expectNear(tasks.height, 385.6, 5, 'V1 tasks height');
         const rail = await box('.admin-rail');
-        expectNear(rail.x, 1467.2, 4, 'V1 rail x');
+        const measureRootGutter = () => page.evaluate(() => {
+            // A stable gutter is platform-dependent and isn't necessarily reflected in clientWidth.
+            // Measure it independently of the grid; no expected coordinate derives from the rail.
+            const probe = document.createElement('div');
+            Object.assign(probe.style, {
+                position: 'fixed', left: '-5000px', width: '100px', height: '100px',
+                overflow: 'auto', scrollbarGutter: 'stable', pointerEvents: 'none', visibility: 'hidden',
+            });
+            document.body.append(probe);
+            const nativeGutter = probe.offsetWidth - probe.clientWidth;
+            probe.remove();
+            const rootWidth = document.documentElement.getBoundingClientRect().width;
+            return {
+                viewport: window.innerWidth, rootWidth, rootClient: document.documentElement.clientWidth,
+                nativeGutter, gutter: window.innerWidth - rootWidth,
+            };
+        });
+        const expandedGutter = await measureRootGutter();
+        await testInfo.attach('T1-expanded-geometry', {
+            contentType: 'application/json',
+            body: JSON.stringify({ ...expandedGutter, pageBox, rail, notice, tasks }),
+        });
+        expectNear(expandedGutter.gutter, expandedGutter.nativeGutter, 0.5, 'native root stable gutter');
+        expectNear(rail.x, 1467.2 - expandedGutter.gutter, 4, 'V1 rail x');
         expectNear(rail.width, 376, 4, 'V1 rail width');
+        expectNear(rail.x + rail.width, pageBox.x + pageBox.width, 4, 'V1 rail aligned to page right');
+        expectNear(rail.x - (notice.x + notice.width), 42, 4, 'V1 rail and notice gap');
 
         const work = page.locator('.admin-tasks');
         await expect(work.locator('.admin-task:not(.admin-task--hdr)')).toHaveCount(7);
@@ -174,10 +199,21 @@ test('T1 overview flow, V1–V3 shell geometry and return state', async ({ brows
         await page.waitForTimeout(450);
         expect(Math.round((await box('.fi-main-sidebar')).width)).toBe(56);
         const collapsedPage = await box('.fi-page');
-        expectNear(collapsedPage.x, 178, 3, 'V3 page x');
-        expectNear(collapsedPage.width, 1620, 3, 'V3 page width');
         const collapsedRail = await box('.admin-rail');
-        expectNear(collapsedRail.x, 1422, 3, 'V3 rail x');
+        const collapsedNotice = await box('.admin-notice');
+        const collapsedGutter = await measureRootGutter();
+        await testInfo.attach('T1-collapsed-geometry', {
+            contentType: 'application/json',
+            body: JSON.stringify({ ...collapsedGutter, collapsedPage, collapsedRail, collapsedNotice }),
+        });
+        expectNear(collapsedGutter.gutter, collapsedGutter.nativeGutter, 0.5, 'native collapsed root gutter');
+        expectNear(collapsedGutter.gutter, expandedGutter.gutter, 0.5, 'stable gutter after collapse');
+        expectNear(collapsedPage.x, 178 - collapsedGutter.gutter / 2, 3, 'V3 page x');
+        expectNear(collapsedPage.width, 1620, 3, 'V3 page width');
+        expectNear(collapsedRail.x, 1422 - collapsedGutter.gutter / 2, 3, 'V3 rail x');
+        expectNear(collapsedRail.width, 376, 4, 'V3 rail width');
+        expectNear(collapsedRail.x + collapsedRail.width, collapsedPage.x + collapsedPage.width, 4, 'V3 rail aligned to page right');
+        expectNear(collapsedRail.x - (collapsedNotice.x + collapsedNotice.width), 42, 4, 'V3 rail and notice gap');
         await page.reload();
         await waitRuntime(page);
         await expect(page.locator('html')).toHaveAttribute('data-admin-sidebar', 'collapsed');
@@ -1252,15 +1288,28 @@ test('T8 responsive, font extremes, zoom, keyboard and reduced motion', async ({
                 if (!(el instanceof window.HTMLElement)) return null;
                 const style = window.getComputedStyle(el);
                 const rect = el.getBoundingClientRect();
+                const center = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
                 return {
                     tag: el.tagName,
+                    id: el.id,
+                    action: el.getAttribute('data-admin-action'),
+                    label: (el.getAttribute('aria-label') || el.innerText || '').trim().slice(0, 80),
+                    timeMs: performance.now(),
+                    rect: rect.toJSON(),
+                    viewport: { width: window.innerWidth, height: window.innerHeight, scrollY: window.scrollY },
+                    centerHit: center ? el === center || el.contains(center) : false,
+                    centerTarget: center?.id || center?.getAttribute('data-admin-action') || center?.tagName || null,
                     outlined: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0,
                     shadowed: style.boxShadow !== 'none',
                     inViewport: rect.width > 0 && rect.height > 0 && rect.right <= window.innerWidth + 1 && rect.bottom <= window.innerHeight + 1,
                 };
             });
-            if (sample) focusSamples.push(sample);
+            if (sample) focusSamples.push({ step: i + 1, ...sample });
         }
+        await testInfo.attach('T8-keyboard-focus', {
+            contentType: 'application/json',
+            body: JSON.stringify(focusSamples, null, 2),
+        });
         expect(focusSamples.some((sample) => sample.outlined || sample.shadowed)).toBeTruthy();
         expect(focusSamples.every((sample) => sample.inViewport)).toBeTruthy();
         await gotoAdmin(keySession.page, '/admin/admin-settings');
