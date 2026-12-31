@@ -68,6 +68,7 @@ function bootAdminPreferences(prefsRuntime) {
     let tableRuntime = null;
     let plotResizeBound = false;
     let tableInitTimer = null;
+    let tableInitRetries = 0;
     let tableSyncTimers = [];
     let applyingScriptedChange = false;
 
@@ -1682,41 +1683,76 @@ function bootAdminPreferences(prefsRuntime) {
         tableSyncTimers = [];
     }
 
+    function scheduleTableInitRetry() {
+        if (tableInitTimer || tableInitRetries >= 20) return;
+        tableInitRetries += 1;
+        tableInitTimer = window.setTimeout(() => {
+            tableInitTimer = null;
+            void initTableEnhancements();
+        }, 120);
+    }
+
     async function initTableEnhancements() {
         const tableKey = getCurrentTableKey();
         const tableEl = getTableContainer();
-        if (!tableKey || !tableEl) {
+        if (!tableKey) {
             tableRuntime = null;
             return;
         }
+        if (!tableEl) {
+            tableRuntime = null;
+            scheduleTableInitRetry();
+            return;
+        }
         const wireId = getTableWireId(tableEl);
-        if (!wireId) return;
+        if (!wireId) {
+            scheduleTableInitRetry();
+            return;
+        }
         const wire = window.Livewire?.find ? window.Livewire.find(wireId) : null;
         if (!wire) {
-            if (!tableInitTimer) {
-                tableInitTimer = window.setTimeout(() => {
-                    tableInitTimer = null;
-                    void initTableEnhancements();
-                }, 120);
-            }
+            scheduleTableInitRetry();
             return;
         }
         const locationKey = window.location.pathname + window.location.search;
-        if (tableRuntime && tableRuntime.wireId === wireId && tableRuntime.path === locationKey) return;
-        tableRuntime = { wireId, tableKey, path: locationKey, baseline: new Map(), baselineReady: false, applying: false, token: Date.now() + Math.random() };
+        if (
+            tableRuntime
+            && tableRuntime.wireId === wireId
+            && tableRuntime.path === locationKey
+            && (tableRuntime.initializing || tableRuntime.baselineReady)
+        ) {
+            return;
+        }
+        tableRuntime = { wireId, tableKey, path: locationKey, baseline: new Map(), baselineReady: false, initializing: true, applying: false, token: Date.now() + Math.random() };
         const token = tableRuntime.token;
 
         try {
             const columns = await wire.get('tableColumns');
             if (token !== tableRuntime?.token) return;
-            if (!Array.isArray(columns)) return;
+            if (!Array.isArray(columns) || columns.length === 0) {
+                tableRuntime = null;
+                scheduleTableInitRetry();
+                return;
+            }
             const toggleable = columns.filter((column) => column && column.isToggleable !== false && column.type !== 'group');
             const toggleableNames = new Set(toggleable.map((column) => column.name));
+            const stored = state.tablePrefs && typeof state.tablePrefs === 'object' ? state.tablePrefs[tableKey] : null;
+            const hasStoredColumns = Boolean(
+                stored
+                && typeof stored === 'object'
+                && (Array.isArray(stored.hiddenColumns) || Array.isArray(stored.visibleColumns)),
+            );
+            if (toggleable.length === 0 && hasStoredColumns && tableInitRetries < 20) {
+                tableRuntime = null;
+                scheduleTableInitRetry();
+                return;
+            }
             tableRuntime.baseline = new Map(toggleable.map((column) => [column.name, Boolean(column.isToggled)]));
             tableRuntime.baselineReady = true;
+            tableRuntime.initializing = false;
+            tableInitRetries = 0;
 
-            const stored = state.tablePrefs && typeof state.tablePrefs === 'object' ? state.tablePrefs[tableKey] : null;
-            if (stored && typeof stored === 'object') {
+            if (stored && typeof stored === 'object' && toggleable.length > 0) {
                 const filteredHidden = Array.isArray(stored.hiddenColumns) ? stored.hiddenColumns.filter((name) => toggleableNames.has(name)) : undefined;
                 const filteredVisible = Array.isArray(stored.visibleColumns) ? stored.visibleColumns.filter((name) => toggleableNames.has(name)) : undefined;
                 let changed = false;
@@ -1788,6 +1824,8 @@ function bootAdminPreferences(prefsRuntime) {
                 }
             }
         } catch {
+            if (token === tableRuntime?.token) tableRuntime = null;
+            scheduleTableInitRetry();
             // Keep table usable if Livewire morphs mid-initialization.
         }
     }
@@ -1898,7 +1936,6 @@ function bootAdminPreferences(prefsRuntime) {
             bindPlotResize();
         } else {
             clearTableSyncTimers();
-            tableRuntime = null;
             void initTableEnhancements();
         }
     }
@@ -1924,6 +1961,12 @@ function bootAdminPreferences(prefsRuntime) {
 
     function onNavigated() {
         clearTableSyncTimers();
+        if (tableInitTimer) {
+            window.clearTimeout(tableInitTimer);
+            tableInitTimer = null;
+        }
+        tableInitRetries = 0;
+        tableRuntime = null;
         exposeSavedGetter();
         const currentPath = normalizePath(window.location.pathname);
         const pathChanged = currentPath !== lastHandledPath;
