@@ -780,7 +780,36 @@ test('T5 table page size, column preferences, second browser, blocked and corrup
         await page.goto(`${ORIGIN}/admin/users`);
         await waitRuntime(page);
         await expect(page.locator('.fi-ta-row')).toHaveCount(25);
-        await expect.poll(async () => (await headers()).includes('Email'), { timeout: 10_000 }).toBe(false);
+        await expect.poll(async () => page.evaluate(() => {
+            const raw = localStorage.getItem(window.__ADMIN_PREFS_RUNTIME.config.storageKey);
+            if (!raw) return [];
+            try {
+                return JSON.parse(raw).tablePrefs?.users?.hiddenColumns ?? [];
+            } catch {
+                return [];
+            }
+        }), { timeout: 10_000 }).toContain('email');
+        try {
+            await expect.poll(async () => (await headers()).includes('Email'), { timeout: 10_000 }).toBe(false);
+        } catch (error) {
+            const debugState = await page.evaluate(() => {
+                const raw = localStorage.getItem(window.__ADMIN_PREFS_RUNTIME.config.storageKey);
+                const stored = (() => {
+                    try {
+                        return JSON.parse(raw).tablePrefs?.users ?? null;
+                    } catch {
+                        return 'invalid';
+                    }
+                })();
+                return {
+                    path: window.location.pathname,
+                    stored,
+                    headers: [...document.querySelectorAll('.fi-ta-header-cell')].map((cell) => (cell.textContent || '').trim()),
+                };
+            });
+            console.log('T5 column preference debug:', JSON.stringify(debugState));
+            throw error;
+        }
 
         // Reset only current table's columns.
         await page.locator('[aria-label="Quản lý cột"]').first().click();
