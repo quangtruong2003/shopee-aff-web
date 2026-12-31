@@ -1703,7 +1703,7 @@ function bootAdminPreferences(prefsRuntime) {
         }
         const locationKey = window.location.pathname + window.location.search;
         if (tableRuntime && tableRuntime.wireId === wireId && tableRuntime.path === locationKey) return;
-        tableRuntime = { wireId, tableKey, path: locationKey, baseline: new Map(), applying: false, token: Date.now() + Math.random() };
+        tableRuntime = { wireId, tableKey, path: locationKey, baseline: new Map(), baselineReady: false, applying: false, token: Date.now() + Math.random() };
         const token = tableRuntime.token;
 
         try {
@@ -1713,6 +1713,7 @@ function bootAdminPreferences(prefsRuntime) {
             const toggleable = columns.filter((column) => column && column.isToggleable !== false && column.type !== 'group');
             const toggleableNames = new Set(toggleable.map((column) => column.name));
             tableRuntime.baseline = new Map(toggleable.map((column) => [column.name, Boolean(column.isToggled)]));
+            tableRuntime.baselineReady = true;
 
             const stored = state.tablePrefs && typeof state.tablePrefs === 'object' ? state.tablePrefs[tableKey] : null;
             if (stored && typeof stored === 'object') {
@@ -1824,7 +1825,7 @@ function bootAdminPreferences(prefsRuntime) {
 
     async function syncColumnsFromComponent() {
         const rt = tableRuntime;
-        if (!rt || rt.applying) return;
+        if (!rt || rt.applying || !rt.baselineReady) return;
         const wire = getTableWire();
         if (!wire) return;
         try {
