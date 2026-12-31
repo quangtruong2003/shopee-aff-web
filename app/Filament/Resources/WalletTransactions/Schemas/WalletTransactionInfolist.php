@@ -21,7 +21,32 @@ class WalletTransactionInfolist
     {
         return $schema
             ->components([
+                Section::make('Biến động số dư')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->schema([
+                        TextEntry::make('balance_before')
+                            ->label('Số dư trước giao dịch')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+
+                        TextEntry::make('amount_vnd')
+                            ->label('Biến động')
+                            ->formatStateUsing(fn (int $state): string => ($state > 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
+                            ->color(fn (int $state): ?string => match (true) {
+                                $state > 0 => 'success',
+                                $state < 0 => 'danger',
+                                default => null,
+                            })
+                            ->weight('bold'),
+
+                        TextEntry::make('balance_after')
+                            ->label('Số dư sau giao dịch')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->weight('bold'),
+                    ]),
+
                 Section::make('Bản ghi sổ cái bất biến')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('id')
@@ -61,21 +86,6 @@ class WalletTransactionInfolist
                         TextEntry::make('creator.name')
                             ->label('Người thực hiện')
                             ->placeholder('Hệ thống'),
-
-                        TextEntry::make('balance_before')
-                            ->label('Số dư trước GD')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
-
-                        TextEntry::make('amount_vnd')
-                            ->label('Biến động')
-                            ->formatStateUsing(fn (int $state): string => ($state > 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
-                            ->color(fn (int $state): string => $state > 0 ? 'success' : 'danger')
-                            ->weight('bold'),
-
-                        TextEntry::make('balance_after')
-                            ->label('Số dư sau GD')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                            ->weight('bold'),
 
                         TextEntry::make('reference_type')
                             ->label('Chứng từ tham chiếu')

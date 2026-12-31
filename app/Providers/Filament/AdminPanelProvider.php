@@ -29,6 +29,7 @@ use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Colors\Color;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\View\TablesRenderHook;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -96,6 +97,12 @@ class AdminPanelProvider extends PanelProvider
             ->errorNotifications(false)
             ->bootUsing(static function (): void {
                 AdminTable::configureDefaults();
+
+                $translator = app('translator');
+                $translator->load('filament-panels', 'layout', 'vi');
+                $translator->addLines([
+                    'layout.skip_to_content.label' => 'Chuyển tới nội dung chính',
+                ], 'vi', 'filament-panels');
             })
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->routes(function (): void {
@@ -158,6 +165,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.partials.admin-sidebar-start'))
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
             ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn () => view('filament.partials.admin-sidebar-footer'))
+            ->renderHook(TablesRenderHook::TOOLBAR_AFTER, fn () => view('filament.partials.table-scroll-hint'))
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.partials.admin-page-start'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.admin-skeleton'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.livewire-error-handler'))

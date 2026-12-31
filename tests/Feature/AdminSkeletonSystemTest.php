@@ -35,23 +35,30 @@ class AdminSkeletonSystemTest extends TestCase
             ->assertSee('id="admin-spa-skeleton-templates"', false)
             ->assertSee('data-archetype="dashboard"', false)
             ->assertSee('data-archetype="table"', false)
+            ->assertSee('data-archetype="detail"', false)
+            ->assertSee('data-archetype="withdrawal-detail"', false)
             ->assertSee('data-archetype="form"', false)
+            ->assertSee('data-archetype="admin-settings"', false)
             ->assertSee('data-archetype="settings"', false)
             ->assertSee('data-archetype="settings-pane"', false)
+            ->assertSee('data-archetype="shopee-api"', false)
+            ->assertSee('data-archetype="commission-check"', false)
             ->assertSee('data-archetype="analytics-tools"', false)
             ->assertSee('data-archetype="compact-card"', false)
+            ->assertSee('data-archetype="minimal"', false)
             ->assertSee('data-archetype="error"', false)
-            ->assertSee('aria-busy="true"', false)
+            ->assertSee("setAttribute('aria-busy', 'true')", false)
             ->assertSee('role="status"', false)
             ->assertSee('Đang tải nội dung trang…')
             ->assertSee('Không thể tải trang')
             ->assertSee('Thử lại')
             ->assertSee('Tải lại trang')
             ->assertSee('window.__shopeeAdminSkeletonBound', false)
-            ->assertSee('const DELAY_MS = 0;', false)
-            ->assertSee('const TABLE_DELAY_MS = 0;', false)
-            ->assertSee('const MIN_SHOW_MS = 180;', false)
-            ->assertSee('const FADE_MS = 150;', false)
+            ->assertSee('const DELAY_MS = 150;', false)
+            ->assertSee('const TABLE_DELAY_MS = 150;', false)
+            ->assertSee('const MIN_SHOW_MS = 0;', false)
+            ->assertSee('const FADE_MS = 120;', false)
+            ->assertSee('const LONG_LOAD_MS = 5000;', false)
             ->assertSee('const TIMEOUT_MS = 15000;', false)
             ->assertSee('applyOptimisticActiveNav', false)
             ->assertSee("ctn.hasAttribute('aria-busy')", false)
@@ -91,18 +98,18 @@ class AdminSkeletonSystemTest extends TestCase
 
         foreach ([
             '--shopee-layer-sticky: 12;',
-            '--shopee-paper: #fafaf9;',
-            '--shopee-surface: #fffffe;',
-            '--shopee-paper: #181716;',
-            '--shopee-surface: #232220;',
-            '--admin-skel-base: #e7e5e4;',
-            '--admin-skel-highlight: rgba(255, 255, 254, 0.72);',
-            '--admin-skel-base: #3a3734;',
-            '--admin-skel-highlight: rgba(250, 248, 246, 0.1);',
-            '--admin-skel-paper: #fafaf9;',
-            '--admin-skel-paper: #181716;',
-            '--admin-skel-surface: #fffffe;',
-            '--admin-skel-surface: #232220;',
+            '--shopee-paper: var(--bg, #ffffff);',
+            '--shopee-surface: var(--panel, #ffffff);',
+            '--shopee-paper: var(--bg, #000000);',
+            '--shopee-surface: var(--panel, #101010);',
+            '--admin-skel-base: #eceef2;',
+            '--admin-skel-highlight: rgba(255, 255, 255, 0.72);',
+            '--admin-skel-base: #1c1c1c;',
+            '--admin-skel-highlight: rgba(255, 255, 255, 0.08);',
+            '--admin-skel-paper: var(--bg, #ffffff);',
+            '--admin-skel-paper: var(--bg, #000000);',
+            '--admin-skel-surface: var(--panel, #ffffff);',
+            '--admin-skel-surface: var(--panel, #101010);',
             '@keyframes admin-shimmer-sweep',
             '.admin-shimmer {',
             '.admin-shimmer--circle',
@@ -117,12 +124,15 @@ class AdminSkeletonSystemTest extends TestCase
             $this->assertStringContainsString($token, $css);
         }
 
-        // Admin aligns with the Stone Commerce brand palette (warm Stone neutrals + brand Red-Orange primary).
+        // Panel colors remain configured in Filament while stylesheet uses V2 neutral/blue tokens (no legacy Stone brown).
         $colors = Filament::getPanel('admin')->getColors();
         $this->assertSame(AdminPanelProvider::BRAND_PRIMARY, $colors['primary']);
         $this->assertSame(Color::Stone, $colors['gray']);
 
         foreach ([
+            '#181716',
+            '#232220',
+            '#3a3734',
             '#111814',
             '#19211c',
             '#f8f7f4',

@@ -6,6 +6,7 @@ use App\Filament\Resources\Users\UserResource;
 use App\Models\ConvertedLink;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -17,8 +18,22 @@ class ConvertedLinkInfolist
         return $schema
             ->components([
                 Section::make('Tổng quan')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
+                        Grid::make(['default' => 1, 'lg' => 2])
+                            ->columnSpanFull()
+                            ->schema([
+                                TextEntry::make('short_code')
+                                    ->label('Link rút gọn nội bộ (/go)')
+                                    ->formatStateUsing(fn (?string $state, ConvertedLink $record): ?string => $record->shortUrl())
+                                    ->copyable()
+                                    ->placeholder('—'),
+                                TextEntry::make('affiliate_link')
+                                    ->label('Link Affiliate hoàn tiền')
+                                    ->copyable()
+                                    ->placeholder('—'),
+                            ]),
                         TextEntry::make('user.name')
                             ->label('Thành viên')
                             ->formatStateUsing(fn (?string $state, ConvertedLink $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
@@ -89,15 +104,6 @@ class ConvertedLinkInfolist
                             ->placeholder('—'),
                         TextEntry::make('clean_landing_url')
                             ->label('Link sản phẩm gốc đã làm sạch')
-                            ->copyable()
-                            ->placeholder('—'),
-                        TextEntry::make('short_code')
-                            ->label('Link rút gọn nội bộ (/go)')
-                            ->formatStateUsing(fn (?string $state, ConvertedLink $record): ?string => $record->shortUrl())
-                            ->copyable()
-                            ->placeholder('—'),
-                        TextEntry::make('affiliate_link')
-                            ->label('Link Affiliate hoàn tiền')
                             ->copyable()
                             ->placeholder('—'),
                     ]),

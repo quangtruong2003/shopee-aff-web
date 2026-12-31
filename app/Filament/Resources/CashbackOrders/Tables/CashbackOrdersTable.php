@@ -13,6 +13,7 @@ use App\Services\OrderImageResolver;
 use App\Services\WalletService;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
@@ -46,6 +47,8 @@ class CashbackOrdersTable
                     )),
 
                 TextColumn::make('order_id')
+                    ->extraHeaderAttributes(['class' => 'admin-ledger-identity'])
+                    ->extraCellAttributes(['class' => 'admin-ledger-identity'])
                     ->label('Mã đơn')
                     ->searchable()
                     ->copyable()
@@ -279,9 +282,15 @@ class CashbackOrdersTable
                     ),
             ])
             ->recordActions([
-                CashbackOrderResource::makeReviewAttributionAction(),
-                CashbackOrderResource::makeUnlockOrderAction(),
                 ViewAction::make(),
+                ActionGroup::make([
+                    CashbackOrderResource::makeReviewAttributionAction(),
+                    CashbackOrderResource::makeUnlockOrderAction(),
+                ])
+                    ->label('Xử lý đơn')
+                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                    ->color('gray')
+                    ->button(),
             ])
             ->toolbarActions([
                 BulkAction::make('unlockOrders')

@@ -272,11 +272,4 @@ class EditUser extends EditRecord
             ->submit(null)
             ->action('requestSave');
     }
-
-    protected function getHeaderActions(): array
-    {
-        return [
-            UserResource::makeAdjustWalletAction(),
-        ];
-    }
 }

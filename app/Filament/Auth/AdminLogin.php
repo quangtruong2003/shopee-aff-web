@@ -20,6 +20,14 @@ use Livewire\Attributes\Locked;
 
 class AdminLogin extends Login
 {
+    /**
+     * @var array<string, string>
+     */
+    protected array $extraBodyAttributes = [
+        'class' => 'admin-auth-page',
+        'data-admin-auth' => 'login',
+    ];
+
     #[Locked]
     public string $stage = 'identifier';
 

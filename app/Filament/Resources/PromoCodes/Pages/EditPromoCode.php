@@ -6,7 +6,9 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\PromoCodes\PromoCodeResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 
 class EditPromoCode extends EditRecord
 {
@@ -16,6 +18,11 @@ class EditPromoCode extends EditRecord
      * @var array<string, mixed>
      */
     private array $previousValues = [];
+
+    public function getTitle(): string
+    {
+        return 'Sửa mã khuyến mãi: '.$this->getRecord()->code;
+    }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
@@ -43,7 +50,11 @@ class EditPromoCode extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            PromoCodeResource::makeDeleteAction(),
+            ActionGroup::make([PromoCodeResource::makeDeleteAction()])
+                ->label('Tùy chọn')
+                ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                ->color('gray')
+                ->button(),
         ];
     }
 }

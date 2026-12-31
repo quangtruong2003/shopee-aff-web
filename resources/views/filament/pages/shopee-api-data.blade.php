@@ -2,11 +2,12 @@
     @php
         $session = $this->sessionContext;
         $tabs = [
-            'offers' => 'Offer',
+            'offers' => 'Tra ưu đãi',
             'reports' => 'Báo cáo',
-            'feeds' => 'Product Feeds',
-            'shortlinks' => 'Shortlink',
+            'feeds' => 'Bộ dữ liệu',
+            'shortlinks' => 'Rút gọn link',
         ];
+        $apiNames = ['offers' => 'Offer', 'feeds' => 'Product Feeds', 'shortlinks' => 'Shortlink'];
         $portalLabels = [
             'ready' => 'Portal Cookie sẵn sàng',
             'verified' => 'Portal Cookie sẵn sàng',
@@ -18,7 +19,7 @@
             'rate_limited' => 'Portal Cookie đang bị giới hạn',
             'account_mismatch' => 'Tài khoản Portal Cookie không khớp',
         ];
-        $offerLabels = ['shop' => 'Shop offers (shopOfferV2)', 'shopee' => 'Shopee campaign offers (shopeeOfferV2)', 'product' => 'Product offers (productOfferV2)'];
+        $offerLabels = ['shop' => 'Gian hàng', 'shopee' => 'Chiến dịch Shopee', 'product' => 'Sản phẩm'];
         $money = static fn ($value) => $value === null ? '—' : number_format((int) $value, 0, ',', '.').' đ';
         $percent = static fn ($value) => $value === null ? '—' : rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',').'%';
         $cell = static function (mixed $value): string {
@@ -38,8 +39,8 @@
 
     <div class="space-y-6">
         <x-filament::section icon="heroicon-o-circle-stack" icon-color="primary">
-            <x-slot name="heading">API &amp; Dữ liệu Shopee</x-slot>
-            <x-slot name="description">Tra cứu dữ liệu trực tiếp từ Shopee Affiliate. Portal Cookie dùng cho endpoint thường; LG Chromium chỉ dùng cho offer sản phẩm cần chữ ký SDK.</x-slot>
+            <x-slot name="heading">Kết nối tra cứu</x-slot>
+            <x-slot name="description">Chọn tác vụ bên dưới. Hệ thống chỉ gọi Shopee khi bạn bấm nút trong từng tác vụ.</x-slot>
 
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="space-y-2">
@@ -57,9 +58,11 @@
                             <span class="text-xs text-gray-600 dark:text-gray-300">Kiểm tra lần trước: {{ $session['last_checked_at'] }}</span>
                         @endif
                     </div>
-                    <p class="max-w-3xl text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                        Mỗi tab chỉ gọi Shopee khi bạn bấm nút. Kết quả hiển thị tối đa 50 dòng để tránh quá tải giao diện.
-                    </p>
+                    @unless ($session['portal_available'])
+                        <p class="max-w-3xl text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                            Mở Quản lý kết nối Shopee để kiểm tra phiên trước khi truy vấn.
+                        </p>
+                    @endunless
                 </div>
                 <x-filament::link icon="heroicon-o-arrow-right" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">
                     Quản lý kết nối Shopee
@@ -67,18 +70,30 @@
             </div>
         </x-filament::section>
 
-        <div class="alt-tabs" role="tablist" aria-label="API Shopee">
+        <div class="alt-tabs" role="tablist" aria-label="API Shopee"
+            x-data
+            x-on:keydown="
+                const tabs = [...$el.querySelectorAll('[role=tab]')];
+                const i = tabs.indexOf($event.target);
+                if (i < 0) return;
+                const next = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length,
+                    Home: 0, End: tabs.length - 1 }[$event.key];
+                if (next === undefined) return;
+                $event.preventDefault();
+                tabs[next].focus();
+                if (tabs[next].getAttribute('aria-selected') !== 'true') tabs[next].click();
+            "
+        >
             @foreach ($tabs as $tabKey => $tabLabel)
                 <button
                     type="button"
                     role="tab"
                     id="api-tab-{{ $tabKey }}"
                     aria-controls="api-tabpanel"
+                    @isset($apiNames[$tabKey]) aria-label="{{ $tabLabel }} ({{ $apiNames[$tabKey] }})" @endisset
                     aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
                     tabindex="{{ $activeTab === $tabKey ? '0' : '-1' }}"
                     wire:click="setTab('{{ $tabKey }}')"
-                    wire:loading.attr="disabled"
-                    wire:target="setTab"
                     class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
                 >
                     {{ $tabLabel }}
@@ -88,11 +103,11 @@
 
         <div role="tabpanel" id="api-tabpanel" aria-labelledby="api-tab-{{ $activeTab }}">
             @if ($activeTab === 'offers')
-                <x-filament::section heading="Truy vấn offer" description="Shop offers, Shopee campaign offers hoặc product offers. Product offers cần LG Chromium để ký SDK.">
+                <x-filament::section heading="Tra cứu ưu đãi" description="Chọn gian hàng, chiến dịch hoặc sản phẩm. Ưu đãi sản phẩm cần kết nối Worker.">
                     <form wire:submit="runOffers" class="alt-form">
                         <div class="alt-filter-grid">
                             <label class="alt-field">
-                                <span>Loại offer</span>
+                                <span>Nhóm ưu đãi</span>
                                 <select wire:model="offerType" class="alt-input">
                                     @foreach ($offerLabels as $value => $label)
                                         <option value="{{ $value }}">{{ $label }}</option>
@@ -105,7 +120,7 @@
                             </label>
                             <label class="alt-field">
                                 <span>Shop ID (tùy chọn)</span>
-                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="Lọc product offers theo shop">
+                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="Lọc ưu đãi theo gian hàng">
                             </label>
                             <label class="alt-field">
                                 <span>Trang</span>
@@ -122,7 +137,7 @@
                         @error('offerPage') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                         @error('offerLimit') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                         <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="runOffers">
-                            Lấy danh sách offer
+                            Tra cứu ưu đãi
                         </x-filament::button>
                     </form>
 
@@ -187,7 +202,7 @@
                                 </div>
                             @endif
                         @else
-                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn loại offer rồi bấm truy vấn.</p>
+                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn nhóm ưu đãi, rồi bấm Tra cứu ưu đãi.</p>
                         @endif
                     </div>
                 </x-filament::section>
@@ -266,7 +281,7 @@
                 </x-filament::section>
             @elseif ($activeTab === 'feeds')
                 <div class="space-y-6">
-                    <x-filament::section heading="Danh sách Product Feed" description="Liệt kê các feed sản phẩm hiện có (listItemFeeds).">
+                    <x-filament::section heading="Danh sách bộ dữ liệu" description="Xem các bộ dữ liệu sản phẩm có thể tải về.">
                         <form wire:submit="runFeeds" class="alt-form">
                             <div class="alt-filter-grid">
                                 <label class="alt-field"><span>Trang</span><input type="number" wire:model.number="feedPage" min="1" max="100" class="alt-input"></label>
@@ -306,7 +321,7 @@
                         </div>
                     </x-filament::section>
 
-                    <x-filament::section heading="Link tải dữ liệu feed" description="Lấy link CSV của một feed theo Datafeed ID (getItemFeedData).">
+                    <x-filament::section heading="Tải dữ liệu sản phẩm" description="Nhập mã bộ dữ liệu để lấy đường dẫn tải tệp CSV.">
                         <form wire:submit="runFeedData" class="alt-form">
                             <label class="alt-field">
                                 <span>Datafeed ID</span>

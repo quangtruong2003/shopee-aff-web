@@ -13,6 +13,8 @@ class CreateFlashCampaign extends CreateRecord
 {
     protected static string $resource = FlashCampaignResource::class;
 
+    protected static ?string $title = 'Tạo chiến dịch Flash Boost';
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data = AdminStepUp::confirmFormOperation($data);

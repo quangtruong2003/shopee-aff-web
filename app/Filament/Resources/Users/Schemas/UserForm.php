@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Schemas;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Resources\Users\UserResource;
 use App\Models\AppSetting;
 use App\Models\ReferralCommission;
 use App\Models\User;
@@ -29,8 +30,9 @@ class UserForm
         return $schema
             ->components([
                 Section::make('Số dư ví hiện tại')
-                    ->description('Số dư ví chỉ đọc để bảo vệ tính bất biến của sổ cái. Dùng nút "Điều chỉnh ví" ở góc trên để cộng hoặc trừ tiền kèm lý do.')
-                    ->columns(2)
+                    ->description('Số dư chỉ đọc để bảo vệ sổ cái. Mọi điều chỉnh phải kèm lý do.')
+                    ->compact()
+                    ->columns(['default' => 2])
                     ->schema([
                         TextEntry::make('wallet_pending_summary')
                             ->label('Ví Chờ duyệt')
@@ -42,11 +44,40 @@ class UserForm
                             ->state(fn (?User $record): string => number_format((int) ($record?->available_balance ?? 0), 0, ',', '.').'đ')
                             ->color(fn (?User $record): string => ((int) ($record?->available_balance ?? 0)) < 0 ? 'danger' : (((int) ($record?->available_balance ?? 0)) > 0 ? 'success' : 'gray'))
                             ->weight('bold'),
+                    ])
+                    ->footerActions([
+                        UserResource::makeAdjustWalletAction(),
+                    ]),
+
+                Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')
+                    ->description('Tài khoản ngân hàng do thành viên tự thiết lập và xác minh bảo mật trong hồ sơ cá nhân. Quản trị viên chỉ xem để đối soát chuyển khoản.')
+                    ->compact()
+                    ->columns(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        TextEntry::make('bank_code')
+                            ->label('Ngân hàng')
+                            ->state(fn (?User $record): ?string => VietnamBanks::options()[$record?->bank_code] ?? $record?->bank_code)
+                            ->placeholder('Chưa thiết lập'),
+
+                        TextEntry::make('bank_account_number')
+                            ->label('Số tài khoản')
+                            ->state(fn (?User $record): ?string => $record?->bank_account_number)
+                            ->placeholder('Chưa thiết lập')
+                            ->wrap(),
+
+                        TextEntry::make('bank_account_name')
+                            ->label('Tên chủ tài khoản (IN HOA không dấu)')
+                            ->state(fn (?User $record): ?string => $record?->bank_account_name)
+                            ->placeholder('Chưa thiết lập')
+                            ->columnSpanFull()
+                            ->wrap(),
                     ]),
 
                 Section::make('Thông tin tài khoản & Phân quyền')
                     ->description('Quản lý thông tin định danh, tỷ lệ hoàn VIP, trạng thái khóa rút và quyền quản trị của thành viên.')
-                    ->columns(2)
+                    ->compact()
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                     ->schema([
                         TextInput::make('name')
                             ->label('Họ tên')
@@ -100,12 +131,14 @@ class UserForm
                             ->dehydrated(true)
                             ->visible(fn (): bool => AppSetting::current()->operationalReauthRequired())
                             ->required(fn (): bool => AppSetting::current()->operationalReauthRequired())
-                            ->columnSpanFull(),
+                            ->columnSpan(['default' => 1, 'sm' => 2, 'lg' => 1]),
                     ]),
 
                 Section::make('Chương trình giới thiệu & Gói VIP')
                     ->description('Cập nhật hạng cộng tác viên hoặc đóng băng chương trình giới thiệu. Mọi thay đổi đều được ghi nhận đầy đủ trong Nhật ký quản trị.')
-                    ->columns(2)
+                    ->compact()
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                     ->schema([
                         TextEntry::make('referral_code_summary')
                             ->label('Mã giới thiệu cá nhân')
@@ -185,34 +218,6 @@ class UserForm
                             ->rows(2)
                             ->maxLength(255)
                             ->columnSpanFull(),
-                    ]),
-
-                Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')
-                    ->description('Tài khoản ngân hàng do thành viên tự thiết lập và xác minh bảo mật trong hồ sơ cá nhân. Quản trị viên chỉ xem để đối soát chuyển khoản.')
-                    ->columns(2)
-                    ->schema([
-                        Select::make('bank_code')
-                            ->label('Ngân hàng')
-                            ->options(VietnamBanks::options())
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->searchable()
-                            ->placeholder('Chưa thiết lập'),
-
-                        TextInput::make('bank_account_number')
-                            ->label('Số tài khoản')
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->maxLength(50)
-                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? VietnamBanks::normalizeAccountNumber($state) : null),
-
-                        TextInput::make('bank_account_name')
-                            ->label('Tên chủ tài khoản (IN HOA không dấu)')
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->maxLength(120)
-                            ->columnSpanFull()
-                            ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? VietnamBanks::normalizeAccountName($state) : null),
                     ]),
             ]);
     }

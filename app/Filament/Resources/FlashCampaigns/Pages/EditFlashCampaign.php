@@ -7,7 +7,9 @@ use App\Filament\Resources\FlashCampaigns\FlashCampaignResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
 use App\Services\PromoFlashService;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 
 class EditFlashCampaign extends EditRecord
 {
@@ -17,6 +19,11 @@ class EditFlashCampaign extends EditRecord
      * @var array<string, mixed>
      */
     private array $previousValues = [];
+
+    public function getTitle(): string
+    {
+        return 'Sửa chiến dịch: '.$this->getRecord()->title;
+    }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
@@ -46,7 +53,11 @@ class EditFlashCampaign extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            FlashCampaignResource::makeDeleteAction(),
+            ActionGroup::make([FlashCampaignResource::makeDeleteAction()])
+                ->label('Tùy chọn')
+                ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                ->color('gray')
+                ->button(),
         ];
     }
 }

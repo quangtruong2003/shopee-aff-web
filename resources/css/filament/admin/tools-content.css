@@ -1,0 +1,145 @@
+/* Horizontal reports retain one row identity while the reader compares metrics. */
+.shopee-admin-analytics__table .admin-report-identity {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--shopee-surface, var(--bg));
+    box-shadow: inset -1px 0 var(--shopee-line);
+    text-align: start;
+}
+.shopee-admin-analytics__table thead .admin-report-identity {
+    z-index: 2;
+    background-color: var(--shopee-nav);
+}
+.shopee-admin-analytics__table .admin-report-contributor {
+    inline-size: clamp(7rem, 28vw, 14rem);
+    max-inline-size: clamp(7rem, 28vw, 14rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.admin-sync-telemetry details[data-sync-metrics] > summary {
+    display: list-item;
+    width: fit-content;
+    min-block-size: 2.5rem;
+    padding-block: .6rem;
+    cursor: pointer;
+    color: var(--shopee-ink);
+    font-weight: 600;
+}
+.fi-page:is(.fi-resource-article-categories, .fi-resource-privacy-requests) .fi-ta-actions .fi-link {
+    min-block-size: 2rem;
+    align-items: center;
+}
+@media (max-width: 47.99rem) {
+    /* The full identifiers, routing and copyable URL remain in the native View action. */
+    .fi-page.fi-resource-converted-links .fi-ta-table-stacked-on-mobile tr.fi-ta-row > td:is(.fi-ta-cell-source, .fi-ta-cell-item-id, .fi-ta-cell-shortlink-provider, .fi-ta-cell-affiliate-link) {
+        display: none !important;
+    }
+    .fi-page:is(.fi-resource-article-categories, .fi-resource-privacy-requests) .fi-ta-actions .fi-link {
+        min-block-size: 2.75rem;
+    }
+}
+
+/* Keep currency totals intact; a huge amount can move to its own line. */
+.shopee-admin-analytics__breakdown-row {
+    flex-wrap: wrap;
+    align-items: baseline;
+}
+.shopee-admin-analytics__breakdown-row > :first-child {
+    flex: 1 1 8rem;
+    min-width: 0;
+}
+.shopee-admin-analytics__breakdown-row > :last-child {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Highlight the existing actionable row; the seven stable V2 positions never move. */
+.admin-overview .admin-task--priority {
+    box-shadow: inset 3px 0 var(--blue);
+    background: var(--dim);
+}
+.admin-overview .admin-task--priority .admin-task__subject,
+.admin-overview .admin-task__priority-label {
+    font-weight: 650;
+}
+
+/* An immutable audit record is read as a difference, not two JSON documents. */
+.admin-audit-comparison { display: grid; gap: 1rem; min-width: 0; color: var(--ink); }
+.admin-audit-comparison__summary { margin: 0; color: var(--mid); }
+.admin-audit-comparison__summary strong { color: var(--ink); }
+.admin-audit-comparison__table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; }
+.admin-audit-comparison__table :is(th, td) { text-align: start; vertical-align: top; padding: .65rem .55rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.admin-audit-comparison__table thead th { background: var(--dim); color: var(--mid); font-size: .85rem; font-weight: 600; }
+.admin-audit-comparison__table th[scope="row"] { font-weight: 600; }
+.admin-audit-comparison__table th[scope="row"] :is(code, small) { display: block; color: var(--mid); font-size: .83rem; font-weight: 400; }
+.admin-audit-comparison__table td code { color: var(--ink); font-size: .9rem; }
+.admin-audit-comparison__mobile-label { display: none; }
+.admin-audit-comparison__source { min-inline-size: 0; color: var(--mid); }
+.admin-audit-comparison__source summary { width: fit-content; padding-block: .7rem; min-height: 2.75rem; cursor: pointer; color: var(--ink); font-weight: 600; }
+.admin-audit-comparison__source summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.admin-audit-comparison__source p { margin: .3rem 0 .8rem; }
+.admin-audit-comparison__source pre { margin: .3rem 0 .85rem; padding: .7rem; color: var(--ink); background: var(--dim); border: 1px solid var(--line); border-radius: .4rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; line-height: 1.5; }
+
+@media (max-width: 47.99rem) {
+    .admin-audit-comparison__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .admin-audit-comparison__table tbody { display: grid; gap: .85rem; }
+    .admin-audit-comparison__table tr { display: grid; }
+    .admin-audit-comparison__table th[scope="row"] { background: var(--dim); }
+    .admin-audit-comparison__table th[scope="row"] :is(code, small) { display: inline; margin-inline-start: .5rem; }
+    .admin-audit-comparison__table td { display: grid; grid-template-columns: 3.3rem minmax(0, 1fr); gap: .35rem; }
+    .admin-audit-comparison__mobile-label { display: block; color: var(--mid); font-size: .87rem; }
+    [data-analytics-report] .shopee-admin-analytics__presets { display: grid; gap: .35rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.35rem), 1fr)); }
+    [data-analytics-report] .shopee-admin-analytics__presets .fi-btn { padding-inline: .35rem; min-block-size: 2.75rem; }
+    [data-analytics-report] .shopee-admin-analytics__range-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.1rem), 1fr)); gap: .65rem; }
+    [data-analytics-report] .shopee-admin-analytics__range-fields > * { min-width: 0; }
+}
+
+/* Keep scale annotations in CSS pixels, not compressed SVG units, on compact plots. */
+.admin-report-plot__mobile-axis { display: none; }
+@media (max-width: 47.99rem) {
+    .admin-report-plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: stretch; }
+    .admin-report-plot__mobile-axis {
+        display: grid; position: relative; color: var(--mid);
+        font-size: max(12px, .8rem); line-height: 1.15; font-variant-numeric: tabular-nums;
+    }
+    .admin-report-plot__mobile-axis span {
+        grid-area: 1 / 1; position: relative; top: var(--tick-top); transform: translateY(-50%);
+        align-self: start; justify-self: end; white-space: nowrap;
+    }
+    .admin-report-plot__svg-tick { display: none; }
+    .admin-report-plot > svg { min-inline-size: 0; }
+}
+
+/* The loading plot is a neutral area, never invented bars or a data trend. */
+.admin-report-neutral-plot { inline-size: 100%; aspect-ratio: 640 / 210; min-block-size: 7rem; }
+
+@media (max-width: 47.99rem) {
+    .admin-audit-comparison__source summary { min-block-size: 44px !important; }
+    [data-profit-report] .shopee-admin-analytics__presets {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.35rem), 1fr));
+        gap: .25rem;
+    }
+    [data-profit-report] .shopee-admin-analytics__presets .fi-btn {
+        padding-inline: .35rem;
+        min-block-size: 44px;
+    }
+    [data-profit-report] .shopee-admin-analytics__range-fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.1rem), 1fr));
+        gap: .65rem;
+    }
+    [data-profit-report] .shopee-admin-analytics__range-fields > * { min-width: 0; }
+}
+
+/* Small-screen time series need vertical reading room as well as legible axes. */
+@media (max-width: 47.99rem) {
+    .admin-report-plot > svg,
+    .admin-report-neutral-plot { min-block-size: 144px; }
+    .admin-report-plot > svg :is(polyline, line) { vector-effect: non-scaling-stroke; }
+    [data-profit-report] .shopee-admin-analytics__presets .fi-btn { white-space: normal; }
+}

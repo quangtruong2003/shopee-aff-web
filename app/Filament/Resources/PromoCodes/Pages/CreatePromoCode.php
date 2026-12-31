@@ -12,6 +12,8 @@ class CreatePromoCode extends CreateRecord
 {
     protected static string $resource = PromoCodeResource::class;
 
+    protected static ?string $title = 'Tạo mã khuyến mãi';
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data = AdminStepUp::confirmFormOperation($data);

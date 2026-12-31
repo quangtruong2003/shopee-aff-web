@@ -112,6 +112,27 @@ class AdminDynamicSettingsTest extends TestCase
         $this->assertSame('sk-or-rotated', AppSetting::current(fresh: true)->effectiveOpenRouterKey());
     }
 
+    public function test_blank_google_client_secret_preserves_configured_ciphertext_for_null_and_empty_string(): void
+    {
+        AppSetting::current(fresh: true)->update([
+            'google_client_secret' => 'synthetic-fixture-secret-for-blank-keep',
+        ]);
+
+        $setting = AppSetting::current(fresh: true);
+        $ciphertext = (string) $setting->getRawOriginal('google_client_secret');
+        $this->assertNotSame('', $ciphertext);
+        $this->assertNull($setting->formStateForSection('google')['google_client_secret']);
+
+        foreach ([null, ''] as $empty) {
+            $result = $setting->applySectionPayload('google', ['google_client_secret' => $empty]);
+            $setting = AppSetting::current(fresh: true);
+
+            $this->assertSame([], $result['saved_secrets']);
+            $this->assertTrue(hash_equals($ciphertext, (string) $setting->getRawOriginal('google_client_secret')));
+            $this->assertNull($setting->formStateForSection('google')['google_client_secret']);
+        }
+    }
+
     public function test_reset_section_to_defaults_restores_non_secrets_without_wiping_saved_secrets(): void
     {
         $setting = AppSetting::current(fresh: true);

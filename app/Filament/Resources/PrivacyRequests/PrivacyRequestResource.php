@@ -60,10 +60,14 @@ class PrivacyRequestResource extends Resource
             ->columns([
                 TextColumn::make('reference')
                     ->label('Mã yêu cầu')
-                    ->limit(18)
+                    ->formatStateUsing(fn (string $state): string => strlen($state) > 13
+                        ? substr($state, 0, 8).'…'.substr($state, -4)
+                        : $state)
                     ->tooltip(fn (PrivacyRequest $record): string => $record->reference)
                     ->searchable()
-                    ->copyable(),
+                    ->copyable()
+                    ->copyableState(fn (PrivacyRequest $record): string => $record->reference)
+                    ->disabledClick(),
                 TextColumn::make('user.name')
                     ->label('Thành viên')
                     ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}")
@@ -115,7 +119,7 @@ class PrivacyRequestResource extends Resource
             ->recordActions([
                 ViewAction::make()
                     ->label('Xem chi tiết')
-                    ->modalHeading(fn (PrivacyRequest $record): string => 'Chi tiết yêu cầu '.$record->reference)
+                    ->modalHeading('Chi tiết yêu cầu')
                     ->modalWidth('3xl')
                     ->schema([
                         Section::make('Thông tin chung')
@@ -123,7 +127,9 @@ class PrivacyRequestResource extends Resource
                             ->schema([
                                 TextEntry::make('reference')
                                     ->label('Mã yêu cầu')
-                                    ->copyable(),
+                                    ->copyable()
+                                    ->wrap()
+                                    ->columnSpanFull(),
                                 TextEntry::make('user.name')
                                     ->label('Thành viên')
                                     ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}"),
@@ -176,7 +182,8 @@ class PrivacyRequestResource extends Resource
                     ->label('Xem và phản hồi')
                     ->icon(Heroicon::OutlinedChatBubbleLeftRight)
                     ->color('primary')
-                    ->modalHeading(fn (PrivacyRequest $record): string => 'Yêu cầu '.$record->reference)
+                    ->modalHeading('Phản hồi')
+                    ->modalDescription(fn (PrivacyRequest $record): string => 'Mã yêu cầu: '.$record->reference)
                     ->schema([
                         Textarea::make('request_message')->label('Nội dung yêu cầu')->disabled()->dehydrated(false),
                         Textarea::make('history')->label('Lịch sử')->disabled()->dehydrated(false),

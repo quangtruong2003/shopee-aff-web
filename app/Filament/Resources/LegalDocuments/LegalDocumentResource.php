@@ -129,6 +129,9 @@ class LegalDocumentResource extends Resource
                     ->label('Xem nội dung')
                     ->modalHeading(fn (LegalDocument $record): string => "{$record->title} (v{$record->version})")
                     ->modalWidth('4xl')
+                    ->stickyModalHeader()
+                    ->stickyModalFooter()
+                    ->extraModalWindowAttributes(['autofocus' => true, 'tabindex' => '-1'])
                     ->schema([
                         Section::make('Thông tin phiên bản')
                             ->columns(3)

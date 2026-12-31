@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ReferralCommissions\Schemas;
 
+use App\Filament\Resources\ReferralCommissions\ReferralCommissionResource;
 use App\Filament\Resources\Referrals\ReferralResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Support\AdminTable;
@@ -19,24 +20,14 @@ class ReferralCommissionInfolist
         return $schema
             ->components([
                 Section::make('Chi tiết hoa hồng giới thiệu')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
-                        TextEntry::make('idempotency_key')
-                            ->label('Khóa đối soát')
-                            ->copyable()
-                            ->badge()
-                            ->color('gray'),
-
-                        TextEntry::make('source_type')
-                            ->label('Nguồn phát sinh')
-                            ->badge()
-                            ->formatStateUsing(fn (string $state, ReferralCommission $record): string => $record->sourceTypeLabel())
-                            ->color(fn (string $state): string => match ($state) {
-                                ReferralCommission::SOURCE_ORDER => 'primary',
-                                ReferralCommission::SOURCE_ACTIVATION_BONUS => 'info',
-                                ReferralCommission::SOURCE_VIP_CASH => 'warning',
-                                default => 'gray',
-                            }),
+                        TextEntry::make('commission_vnd')
+                            ->label('Hoa hồng thực ghi nhận')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->color(fn (ReferralCommission $record): string => $record->status === ReferralCommission::STATUS_REVERSED ? 'danger' : 'success')
+                            ->weight('bold'),
 
                         TextEntry::make('status')
                             ->label('Trạng thái')
@@ -57,23 +48,26 @@ class ReferralCommissionInfolist
                             ->color(fn (ReferralCommission $record): ?string => self::resolveUserUrl($record->referrer) !== null ? 'primary' : null)
                             ->icon(fn (ReferralCommission $record): ?Heroicon => self::resolveUserUrl($record->referrer) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
+                        TextEntry::make('hold_until')
+                            ->label('Hết hạn tạm giữ')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('—'),
+
+                        TextEntry::make('available_at')
+                            ->label('Cộng ví khả dụng lúc')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('Chưa mở khóa'),
+
                         TextEntry::make('referredUser.name')
                             ->label('Bạn được mời')
                             ->formatStateUsing(fn (?string $state, ReferralCommission $record): string => AdminTable::memberLabel($record->referredUser, $record->referred_user_id))
                             ->url(fn (ReferralCommission $record): ?string => self::resolveUserUrl($record->referredUser))
                             ->color(fn (ReferralCommission $record): ?string => self::resolveUserUrl($record->referredUser) !== null ? 'primary' : null)
                             ->icon(fn (ReferralCommission $record): ?Heroicon => self::resolveUserUrl($record->referredUser) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
-
-                        TextEntry::make('referral_id')
-                            ->label('Lượt giới thiệu #')
-                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "#{$state}" : '—')
-                            ->url(fn (ReferralCommission $record): ?string => $record->referral !== null && ReferralResource::canView($record->referral)
-                                ? ReferralResource::getUrl('view', ['record' => $record->referral_id])
-                                : null)
-                            ->color(fn (ReferralCommission $record): ?string => $record->referral !== null ? 'primary' : null),
                     ]),
 
                 Section::make('Tính toán & Bảo vệ biên lợi nhuận')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('tier_key')
@@ -92,9 +86,9 @@ class ReferralCommissionInfolist
                             ->formatStateUsing(fn (int $state): string => "{$state}%"),
 
                         TextEntry::make('margin_guardrail_applied')
-                            ->label('Guardrail biên LN')
+                            ->label('Bảo vệ biên lợi nhuận')
                             ->badge()
-                            ->formatStateUsing(fn (bool $state): string => $state ? 'Đã cắt giảm bảo vệ biên LN' : 'Không bị cắt giảm')
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Đã điều chỉnh hoa hồng' : 'Không bị cắt giảm')
                             ->color(fn (bool $state): string => $state ? 'warning' : 'success'),
 
                         TextEntry::make('base_amount_vnd')
@@ -102,34 +96,49 @@ class ReferralCommissionInfolist
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
 
                         TextEntry::make('raw_commission_vnd')
-                            ->label('Hoa hồng trước guardrail')
+                            ->label('Hoa hồng trước điều chỉnh')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
-
-                        TextEntry::make('commission_vnd')
-                            ->label('Hoa hồng thực ghi nhận')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                            ->color(fn (ReferralCommission $record): string => $record->status === ReferralCommission::STATUS_REVERSED ? 'danger' : 'success')
-                            ->weight('bold'),
                     ]),
 
-                Section::make('Mốc thời gian & Thu hồi')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                Section::make('Nguồn phát sinh & Đối soát')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 2])
                     ->schema([
-                        TextEntry::make('hold_until')
-                            ->label('Hết hạn tạm giữ')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('—'),
+                        TextEntry::make('source_type')
+                            ->label('Nguồn phát sinh')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state, ReferralCommission $record): string => $record->sourceTypeLabel())
+                            ->color(fn (string $state): string => match ($state) {
+                                ReferralCommission::SOURCE_ORDER => 'primary',
+                                ReferralCommission::SOURCE_ACTIVATION_BONUS => 'info',
+                                ReferralCommission::SOURCE_VIP_CASH => 'warning',
+                                default => 'gray',
+                            }),
 
-                        TextEntry::make('available_at')
-                            ->label('Cộng ví khả dụng lúc')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('Chưa mở khóa'),
+                        TextEntry::make('referral_id')
+                            ->label('Lượt giới thiệu #')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "#{$state}" : '—')
+                            ->url(fn (ReferralCommission $record): ?string => $record->referral !== null && ReferralResource::canView($record->referral)
+                                ? ReferralResource::getUrl('view', ['record' => $record->referral_id])
+                                : null)
+                            ->color(fn (ReferralCommission $record): ?string => $record->referral !== null ? 'primary' : null),
+
+                        TextEntry::make('idempotency_key')
+                            ->label('Khóa đối soát')
+                            ->copyable()
+                            ->badge()
+                            ->color('gray'),
 
                         TextEntry::make('operation_id')
                             ->label('Mã cặp bút toán sổ cái')
                             ->copyable()
                             ->placeholder('—'),
+                    ]),
 
+                Section::make('Mốc thời gian & Thu hồi')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
                         TextEntry::make('reverser.name')
                             ->label('Người thu hồi')
                             ->placeholder('—'),
@@ -143,6 +152,9 @@ class ReferralCommissionInfolist
                             ->label('Lý do thu hồi')
                             ->placeholder('—')
                             ->columnSpanFull(),
+                    ])
+                    ->footerActions([
+                        ReferralCommissionResource::makeReverseCommissionAction(),
                     ]),
             ]);
     }

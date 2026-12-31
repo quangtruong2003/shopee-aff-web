@@ -54,24 +54,131 @@
             <div class="admin-shimmer" style="width: min(26rem, 85%); height: 0.78rem;"></div>
         </div>
 
+        @if (in_array($section, ['referral', 'shopee', 'storefront', 'security'], true))
+            <nav class="shopee-settings-jump" aria-label="Đi nhanh trong mục cài đặt">
+                <label class="fi-sr-only" for="shopee-settings-group">Tới nhóm trường</label>
+                <select
+                    id="shopee-settings-group"
+                    x-data
+                    x-on:change="
+                        const heading = document.getElementById($el.value);
+                        if (heading) {
+                            heading.setAttribute('tabindex', '-1');
+                            heading.focus({ preventScroll: true });
+                            heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+                        }
+                        $el.selectedIndex = 0;
+                    "
+                >
+                    <option value="" disabled selected>Tới nhóm trường…</option>
+                    @foreach ($this->form->getComponents() as $group)
+                        @if ($group instanceof \Filament\Schemas\Components\Section && filled($group->getId()))
+                            <option value="{{ $group->getId() }}-heading">{{ $group->getHeading() }}</option>
+                        @endif
+                    @endforeach
+                </select>
+            </nav>
+        @endif
+
         <form
             wire:submit="requestSave"
             class="shopee-admin-settings__form"
-            x-data="{ dirty: false }"
-            x-on:input.capture="dirty = true"
-            x-on:change.capture="dirty = true"
-            x-on:settings-saved.window="dirty = false"
+            data-nullable-text-fields="{{ json_encode($this->getNullableTextFields(), JSON_THROW_ON_ERROR) }}"
+            data-blank-keep-secret-fields="{{ json_encode($this->getBlankKeepSecretFields(), JSON_THROW_ON_ERROR) }}"
+            x-data="{
+                baseline: '',
+                saveDockAvailable: false,
+                cleanupSaveDock: null,
+                get dirty() {
+                    if (!this.baseline) return false
+                    const current = JSON.stringify(this.$wire.data)
+                    if (current === this.baseline) return false
+                    const baseline = JSON.parse(this.baseline)
+                    const draft = JSON.parse(current)
+                    const fields = this.$el.closest('form').dataset
+                    for (const field of [
+                        ...JSON.parse(fields.nullableTextFields),
+                        ...JSON.parse(fields.blankKeepSecretFields),
+                    ]) {
+                        if (baseline[field] === null && draft[field] === '') baseline[field] = ''
+                        if (baseline[field] === '' && draft[field] === null) baseline[field] = null
+                    }
+                    for (const input of this.$el.closest('form').querySelectorAll('input[type=number]')) {
+                        const model = Array.from(input.attributes).find(a => a.name === 'wire:model' || a.name.startsWith('wire:model.'))?.value
+                        if (!model?.startsWith('data.')) continue
+                        const path = model.slice(5).split('.')
+                        const key = path.pop()
+                        const parentAt = data => path.reduce((node, part) => node?.[part], data)
+                        const saved = parentAt(baseline)
+                        const value = parentAt(draft)?.[key]
+                        if (typeof saved?.[key] === 'number' && value === String(saved[key])) saved[key] = value
+                    }
+                    return JSON.stringify(baseline) !== current
+                },
+                init() {
+                    this.baseline = JSON.stringify(this.$wire.data)
+                    this.$nextTick(() => {
+                        const dock = this.$el.querySelector('.shopee-admin-settings__actions-right')
+                        if (!dock?.isConnected) return
+                        const viewport = window.visualViewport
+                        const sync = () => {
+                            const height = viewport?.height ?? window.innerHeight
+                            this.saveDockAvailable = window.matchMedia('(max-width: 1023px)').matches
+                                && height >= 480
+                                && height >= window.innerHeight - 120
+                                && (viewport?.scale ?? 1) <= 1.01
+                                && Math.abs(viewport?.offsetTop ?? 0) <= 8
+                            this.$el.style.setProperty('--settings-save-dock-space', (dock.offsetHeight + 16) + 'px')
+                            this.$nextTick(() => this.keepFocusedControlVisible())
+                        }
+                        const observer = new ResizeObserver(sync)
+                        observer.observe(dock)
+                        window.addEventListener('resize', sync)
+                        viewport?.addEventListener('resize', sync)
+                        this.cleanupSaveDock = () => {
+                            observer.disconnect()
+                            window.removeEventListener('resize', sync)
+                            viewport?.removeEventListener('resize', sync)
+                        }
+                        sync()
+                    })
+                },
+                destroy() { this.cleanupSaveDock?.() },
+                keepFocusedControlVisible() {
+                    if (!this.dirty || !this.saveDockAvailable) return
+                    const active = document.activeElement
+                    if (!active || !this.$el.contains(active) || active.closest('.shopee-admin-settings__actions, [aria-modal=true]')) return
+                    if (!active.matches('input, select, textarea, button, [role=combobox], [role=switch], [contenteditable=true]')) return
+                    const dock = this.$el.querySelector('.shopee-admin-settings__actions-right')
+                    const edge = dock?.getBoundingClientRect()
+                    if (!edge || edge.top >= window.innerHeight) return
+                    const field = active.getBoundingClientRect()
+                    if (field.top < window.innerHeight && field.bottom > 0 && field.bottom + 12 > edge.top) {
+                        window.scrollBy({ top: field.bottom + 12 - edge.top, behavior: 'instant' })
+                    }
+                },
+                permitNavigation(event) {
+                    if (event.defaultPrevented || !this.dirty) return
+                    if (this.$el.dataset.approvedTraversal === String(event.detail?.url)) {
+                        delete this.$el.dataset.approvedTraversal
+                        return
+                    }
+                    if (!window.confirm('Rời trang và bỏ các thay đổi chưa lưu?')) event.preventDefault()
+                }
+            }"
+            x-bind:data-unsaved="dirty ? 'true' : 'false'"
+            x-bind:data-save-dock="dirty && saveDockAvailable ? 'true' : 'false'"
+            x-effect="if (dirty) $nextTick(() => keepFocusedControlVisible())"
+            x-on:focusin="$nextTick(() => keepFocusedControlVisible())"
+            x-on:livewire:navigate.document.capture="permitNavigation($event)"
+            x-on:beforeunload.window="if (dirty) { $event.preventDefault(); $event.returnValue = '' }"
+            x-on:settings-saved.window="$nextTick(() => baseline = JSON.stringify($wire.data))"
+            x-on:submit.capture="if (!dirty) { $event.preventDefault(); $event.stopImmediatePropagation() }"
         >
             {{ $this->form }}
 
-            <div class="shopee-admin-settings__actions">
+            <div class="shopee-admin-settings__actions" data-settings-command>
                 <div class="shopee-admin-settings__actions-left">
-                    <span x-show="dirty" x-cloak class="shopee-admin-settings__dirty-pill" role="status" aria-live="polite">
-                        Có thay đổi chưa lưu
-                    </span>
-                    <span x-show="!dirty" class="shopee-admin-settings__saved-pill">
-                        Đang hiển thị cấu hình hiện tại
-                    </span>
                     <x-filament::button
                         type="button"
                         color="gray"
@@ -87,12 +194,21 @@
                 </div>
 
                 <div class="shopee-admin-settings__actions-right">
+                    <span x-show="dirty" x-cloak class="shopee-admin-settings__dirty-pill" role="status" aria-live="polite">
+                        <span class="settings-save-status-full">Có thay đổi chưa lưu</span>
+                        <span class="settings-save-status-short">Chưa lưu</span>
+                    </span>
+                    <span x-show="!dirty" class="shopee-admin-settings__saved-pill">
+                        <span class="settings-save-status-full">Đang hiển thị cấu hình hiện tại</span>
+                        <span class="settings-save-status-short">Đang dùng</span>
+                    </span>
                     <x-filament::button
                         type="button"
                         size="lg"
                         icon="heroicon-o-check-circle"
                         :loading-indicator="false"
                         wire:click="requestSave"
+                        x-bind:disabled="!dirty"
                         wire:loading.attr="disabled"
                         wire:target="requestSave"
                     >

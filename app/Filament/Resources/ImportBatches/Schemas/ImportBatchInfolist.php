@@ -14,6 +14,28 @@ class ImportBatchInfolist
     {
         return $schema
             ->components([
+                Section::make('Thống kê chi tiết theo dòng')
+                    ->columnSpanFull()
+                    ->columns(['default' => 2, 'sm' => 3, 'lg' => 6])
+                    ->schema([
+                        TextEntry::make('total_rows')->label('Tổng dòng')->weight('bold'),
+                        TextEntry::make('inserted_rows')->label('Đơn mới')->badge()->color('success'),
+                        TextEntry::make('updated_rows')->label('Cập nhật')->badge()->color('info'),
+                        TextEntry::make('cancelled_rows')->label('Đơn hủy')->badge()->color('gray'),
+                        TextEntry::make('clawback_rows')
+                            ->label('Truy thu')
+                            ->badge()
+                            ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray'),
+                        TextEntry::make('skipped_rows')->label('Bỏ qua')->badge()->color('warning'),
+
+                        TextEntry::make('total_delta_vnd')
+                            ->label('Tổng biến động tiền hoàn')
+                            ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
+                            ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
+                            ->weight('bold')
+                            ->columnSpanFull(),
+                    ]),
+
                 Section::make('Tổng quan đợt Import')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
@@ -33,26 +55,6 @@ class ImportBatchInfolist
                         TextEntry::make('created_at')
                             ->label('Thời điểm import')
                             ->dateTime('d/m/Y H:i:s'),
-
-                        TextEntry::make('total_delta_vnd')
-                            ->label('Tổng biến động tiền hoàn')
-                            ->formatStateUsing(fn (int $state): string => ($state >= 0 ? '+' : '').number_format($state, 0, ',', '.').'đ')
-                            ->color(fn (int $state): string => $state >= 0 ? 'success' : 'danger')
-                            ->weight('bold'),
-                    ]),
-
-                Section::make('Thống kê chi tiết theo dòng')
-                    ->columns(['default' => 2, 'sm' => 3, 'lg' => 6])
-                    ->schema([
-                        TextEntry::make('total_rows')->label('Tổng dòng')->weight('bold'),
-                        TextEntry::make('inserted_rows')->label('Đơn mới')->badge()->color('success'),
-                        TextEntry::make('updated_rows')->label('Cập nhật')->badge()->color('info'),
-                        TextEntry::make('cancelled_rows')->label('Đơn hủy')->badge()->color('gray'),
-                        TextEntry::make('clawback_rows')
-                            ->label('Truy thu')
-                            ->badge()
-                            ->color(fn (int $state): string => $state > 0 ? 'danger' : 'gray'),
-                        TextEntry::make('skipped_rows')->label('Bỏ qua')->badge()->color('warning'),
                     ]),
 
                 Section::make('Bản đồ cột & Nhật ký lỗi')

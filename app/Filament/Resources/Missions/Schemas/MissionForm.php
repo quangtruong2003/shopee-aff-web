@@ -59,6 +59,7 @@ class MissionForm
                     ->columns(3)
                     ->schema([
                         Select::make('mission_type')
+                            ->columnSpan(2)
                             ->label('Loại nhiệm vụ')
                             ->options([
                                 Mission::TYPE_LINK_TELEGRAM => 'Liên kết Telegram',
@@ -115,6 +116,7 @@ class MissionForm
                     ->columns(3)
                     ->schema([
                         Select::make('reward_type')
+                            ->columnSpan(2)
                             ->label('Loại phần thưởng')
                             ->options([
                                 Mission::REWARD_WALLET_BONUS => 'Thưởng tiền vào ví (VNĐ)',

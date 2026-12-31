@@ -46,6 +46,28 @@ class AdminSettingsCenterTest extends TestCase
         $this->get('/admin/manage-settings/does-not-exist')->assertNotFound();
     }
 
+    public function test_rendered_blank_keep_secret_fields_only_include_singletons_in_the_current_section(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+
+        foreach ([
+            'google' => ['google_client_secret'],
+            'shopee' => ['shopee_open_api_secret', 'shopee_data_api_key'],
+            'telegram' => ['telegram_bot_token', 'telegram_webhook_secret'],
+            'vouchers' => ['accesstrade_api_token'],
+            'ai' => ['seo_openrouter_key'],
+            'vip_membership' => [],
+            'security' => [],
+        ] as $section => $expected) {
+            $response = $this->get('/admin/manage-settings/'.$section)->assertOk();
+
+            $this->assertSame(1, preg_match('/data-blank-keep-secret-fields="([^"]*)"/', $response->getContent(), $matches), $section);
+            $fields = json_decode(html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5), true, flags: JSON_THROW_ON_ERROR);
+
+            $this->assertSame($expected, $fields, $section);
+        }
+    }
+
     public function test_admin_can_save_new_storefront_withdrawals_seo_analytics_and_ai_settings(): void
     {
         $this->actingAsVerifiedAdmin($this->admin);

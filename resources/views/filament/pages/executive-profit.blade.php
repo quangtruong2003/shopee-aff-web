@@ -2,6 +2,7 @@
     @php
         $rangeTargets = 'preset,applyRange,resetRange,fromDate,toDate,activePreset';
         $errorMessage = $loadError ?? $rangeError ?? ($errors->first('fromDate') ?: $errors->first('toDate'));
+        $hasMarginBase = $pnl['gross_platform_revenue_vnd'] > 0;
         $fmtVnd = static fn (int $amount): string => number_format($amount, 0, ',', '.').' ₫';
 
         $totalLiabilityVnd = (int) ($liability['pending_balance_vnd'] ?? 0)
@@ -25,7 +26,7 @@
         $legacyPeak = max(1, ...array_map(static fn (array $step): int => (int) ($step['count'] ?? 0), $legacyFunnelSteps ?: [['count' => 0]]));
     @endphp
 
-    <div class="shopee-admin-analytics">
+    <div class="shopee-admin-analytics" data-profit-report>
         {{-- Margin Health / Alert Banner --}}
         @if ($pnl['margin_alert'])
             <div class="shopee-admin-settings__status shopee-admin-settings__status--error" role="alert">
@@ -151,111 +152,12 @@
                 @endif
             </form>
             <p class="shopee-admin-analytics__note" aria-live="polite">
-                Múi giờ Việt Nam (UTC+7) · {{ $appliedFrom }} đến {{ $appliedTo }} ({{ $report['range']['days'] ?? 0 }} ngày) · Số liệu hạch toán VNĐ nguyên tuyệt đối.
+                UTC+7 (Việt Nam) · {{ $appliedFrom }} → {{ $appliedTo }} ({{ $report['range']['days'] ?? 0 }} ngày) · VNĐ.
             </p>
         </x-filament::section>
 
-        {{-- 6 Executive P&L KPI Cards --}}
-        <div
-            class="admin-loading-shell"
-            wire:loading.attr="aria-busy"
-            wire:target="{{ $rangeTargets }}"
-        >
-            <div
-                class="shopee-admin-analytics__metrics admin-profit-kpis"
-                wire:loading.class="admin-loading-dim"
-                wire:target="{{ $rangeTargets }}"
-            >
-                {{-- Card 1: GMV Shopee --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">1. GMV Shopee ghi nhận</p>
-                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($pnl['shopee_gmv_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        HH ròng Shopee: <strong>{{ $fmtVnd($pnl['shopee_net_commission_vnd']) }}</strong>
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 2: Gross Platform Revenue --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">2. Doanh thu gộp nền tảng</p>
-                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--info">{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Shopee {{ $fmtVnd($pnl['shopee_net_commission_vnd']) }} (Khách lẻ 100%: {{ $fmtVnd($pnl['guest_100pct_commission_vnd']) }}) · VIP: {{ $fmtVnd($pnl['cash_vip_revenue_vnd']) }} · Phí rút: {{ $fmtVnd($pnl['withdrawal_fee_revenue_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 3: Total Incentive Cost --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">3. Tổng chi phí Hoa hồng &amp; KM</p>
-                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--error">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · Giới thiệu {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 4: Net Profit & Net Margin % --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">4. Lợi nhuận Ròng &amp; % Biên LN</p>
-                    <p class="shopee-admin-analytics__metric-value {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}">
-                        {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}
-                    </p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        <span class="admin-profit-pill {{ $pnl['margin_alert'] ? 'admin-profit-pill--error' : 'admin-profit-pill--success' }}">
-                            Biên LN: {{ number_format($pnl['net_margin_percent'], 1, ',', '.') }}%
-                        </span>
-                        <span style="margin-left: 0.35rem;">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 5: Total Liability & Holds --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">5. Tổng dư nợ &amp; Tạm giữ hiện hành</p>
-                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($totalLiabilityVnd) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Chờ duyệt: {{ $fmtVnd($liability['pending_balance_vnd']) }} · Khả dụng: {{ $fmtVnd($liability['available_balance_vnd']) }} · Rút chờ: {{ $fmtVnd($liability['pending_withdrawals_vnd']) }} · Hold GT: {{ $fmtVnd($liability['referral_holding_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 6: Today's Promo Budget Utilization --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">6. Ngân sách KM hôm nay đã dùng</p>
-                    <p class="shopee-admin-analytics__metric-value">
-                        {{ $fmtVnd($promoSpent) }}
-                        <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ {{ $fmtVnd($promoCap) }}</span>
-                    </p>
-                    <div
-                        class="admin-profit-bar-track"
-                        style="margin: 0.35rem 0;"
-                        aria-label="Tỷ lệ sử dụng ngân sách khuyến mãi hôm nay {{ $promoPct }}%"
-                    >
-                        <div class="admin-profit-bar-fill {{ $promoPct >= 85 ? 'admin-profit-bar-fill--error' : 'admin-profit-bar-fill--success' }}" style="width: {{ $promoPct }}%;"></div>
-                    </div>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Quỹ NV/ĐD hôm nay: {{ $fmtVnd($missionsSpent) }} / {{ $fmtVnd($missionsCap) }} · VIP đang chạy: <strong>{{ number_format($liability['vip_active_count'], 0, ',', '.') }}</strong>
-                    </p>
-                </x-filament::section>
-            </div>
-
-            <div
-                class="admin-loading-overlay"
-                wire:loading.flex.delay.default
-                wire:target="{{ $rangeTargets }}"
-                aria-hidden="true"
-            >
-                <div class="shopee-admin-analytics__metrics" style="width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));">
-                    @for ($i = 0; $i < 6; $i++)
-                        <div class="admin-skeleton-block admin-shimmer" style="min-height: 7.25rem; padding: 1rem; display: grid; gap: 0.55rem; align-content: center;">
-                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 60%;"></div>
-                            <div class="admin-skeleton-line admin-skeleton-line--xl admin-shimmer" style="width: 50%;"></div>
-                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 80%;"></div>
-                        </div>
-                    @endfor
-                </div>
-            </div>
-        </div>
-
         {{-- Interactive Daily P&L SVG Chart --}}
-        <x-filament::section heading="Xu hướng Doanh thu gộp · Chi phí ưu đãi · Lợi nhuận ròng theo ngày">
+        <x-filament::section heading="Xu hướng tài chính theo ngày">
             <div
                 class="admin-loading-shell"
                 wire:loading.attr="aria-busy"
@@ -312,87 +214,91 @@
                             x-on:keydown.escape="activeIdx = null"
                             x-on:mouseleave="activeIdx = null"
                         >
-                            <svg
-                                class="shopee-admin-analytics__chart"
-                                viewBox="0 0 680 218"
-                                role="img"
-                                aria-label="Biểu đồ Doanh thu gộp, Chi phí ưu đãi và Lợi nhuận ròng theo ngày"
-                            >
-                                {{-- Horizontal Grid Lines & Y-Axis Ticks --}}
-                                @foreach ($chart['ticks'] as $tick)
-                                    <path d="M{{ $chart['plotLeft'] }} {{ $tick['y'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" opacity=".12" />
-                                    <text x="{{ $chart['plotLeft'] - 8 }}" y="{{ $tick['y'] + 4 }}" text-anchor="end" fill="currentColor" opacity=".7" font-size="11.5">{{ $tick['label'] }}</text>
-                                @endforeach
+                            <div class="admin-report-plot">
+                                @include('filament.pages.partials.report-chart-axis', ['ticks' => $chart['ticks'], 'canvasHeight' => 218])
+                                <svg
+                                    class="shopee-admin-analytics__chart"
+                                    viewBox="0 0 680 218"
+                                    preserveAspectRatio="none"
+                                    role="img"
+                                    aria-label="Biểu đồ Doanh thu gộp, Chi phí ưu đãi và Lợi nhuận ròng theo ngày"
+                                >
+                                    {{-- Horizontal Grid Lines & Y-Axis Ticks --}}
+                                    @foreach ($chart['ticks'] as $tick)
+                                        <path d="M{{ $chart['plotLeft'] }} {{ $tick['y'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" opacity=".12" />
+                                        <text class="admin-report-plot__svg-tick" x="{{ $chart['plotLeft'] - 8 }}" y="{{ $tick['y'] + 4 }}" text-anchor="end" fill="currentColor" opacity=".7" font-size="11.5">{{ $tick['label'] }}</text>
+                                    @endforeach
 
-                                {{-- Zero Baseline --}}
-                                <path d="M{{ $chart['plotLeft'] }} {{ $chart['yZero'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" stroke-dasharray="4 3" opacity=".32" />
+                                    {{-- Zero Baseline --}}
+                                    <path d="M{{ $chart['plotLeft'] }} {{ $chart['yZero'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" stroke-dasharray="4 3" opacity=".32" />
 
-                                @if (count($chart['points']) > 1)
-                                    <polyline
-                                        fill="none"
-                                        stroke="var(--shopee-info-ink)"
-                                        stroke-width="2.25"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        points="{{ $chart['polylines']['revenue'] }}"
-                                    />
-                                    <polyline
-                                        fill="none"
-                                        stroke="var(--shopee-error-ink)"
-                                        stroke-width="2.25"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        points="{{ $chart['polylines']['cost'] }}"
-                                    />
-                                    <polyline
-                                        fill="none"
-                                        stroke="var(--shopee-success-ink)"
-                                        stroke-width="2.75"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        points="{{ $chart['polylines']['profit'] }}"
-                                    />
-                                @else
-                                    @php
-                                        $only = $chart['points'][0];
-                                    @endphp
-                                    <circle cx="{{ $only['x'] }}" cy="{{ $only['yRevenue'] }}" r="5" fill="var(--shopee-info-ink)" />
-                                    <circle cx="{{ $only['x'] }}" cy="{{ $only['yCost'] }}" r="5" fill="var(--shopee-error-ink)" />
-                                    <circle cx="{{ $only['x'] }}" cy="{{ $only['yProfit'] }}" r="5.5" fill="var(--shopee-success-ink)" />
-                                @endif
+                                    @if (count($chart['points']) > 1)
+                                        <polyline
+                                            fill="none"
+                                            stroke="var(--shopee-info-ink)"
+                                            stroke-width="2.25"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            points="{{ $chart['polylines']['revenue'] }}"
+                                        />
+                                        <polyline
+                                            fill="none"
+                                            stroke="var(--shopee-error-ink)"
+                                            stroke-width="2.25"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            points="{{ $chart['polylines']['cost'] }}"
+                                        />
+                                        <polyline
+                                            fill="none"
+                                            stroke="var(--shopee-success-ink)"
+                                            stroke-width="2.75"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            points="{{ $chart['polylines']['profit'] }}"
+                                        />
+                                    @else
+                                        @php
+                                            $only = $chart['points'][0];
+                                        @endphp
+                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yRevenue'] }}" r="5" fill="var(--shopee-info-ink)" />
+                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yCost'] }}" r="5" fill="var(--shopee-error-ink)" />
+                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yProfit'] }}" r="5.5" fill="var(--shopee-success-ink)" />
+                                    @endif
 
-                                {{-- Interactive Hover Marker --}}
-                                <g x-show="activeIdx !== null && Boolean(points[activeIdx])" x-cloak pointer-events="none">
-                                    <line
-                                        :x1="points[activeIdx]?.x ?? 0"
-                                        :x2="points[activeIdx]?.x ?? 0"
-                                        y1="{{ $chart['plotTop'] }}"
-                                        y2="{{ $chart['plotBottom'] }}"
-                                        stroke="currentColor"
-                                        stroke-dasharray="3 3"
-                                        opacity=".35"
-                                    />
-                                    <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yRevenue ?? 0" r="4.5" stroke="var(--shopee-info-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
-                                    <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yCost ?? 0" r="4.5" stroke="var(--shopee-error-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
-                                    <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yProfit ?? 0" r="5" stroke="var(--shopee-success-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
-                                </g>
+                                    {{-- Interactive Hover Marker --}}
+                                    <g x-show="activeIdx !== null && Boolean(points[activeIdx])" x-cloak pointer-events="none">
+                                        <line
+                                            :x1="points[activeIdx]?.x ?? 0"
+                                            :x2="points[activeIdx]?.x ?? 0"
+                                            y1="{{ $chart['plotTop'] }}"
+                                            y2="{{ $chart['plotBottom'] }}"
+                                            stroke="currentColor"
+                                            stroke-dasharray="3 3"
+                                            opacity=".35"
+                                        />
+                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yRevenue ?? 0" r="4.5" stroke="var(--shopee-info-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
+                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yCost ?? 0" r="4.5" stroke="var(--shopee-error-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
+                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yProfit ?? 0" r="5" stroke="var(--shopee-success-ink)" fill="var(--shopee-surface)" stroke-width="2.5" />
+                                    </g>
 
-                                {{-- Hit Regions --}}
-                                @foreach ($chart['points'] as $idx => $point)
-                                    <rect
-                                        x="{{ $point['hitX'] }}"
-                                        y="{{ $chart['plotTop'] }}"
-                                        width="{{ $point['hitW'] }}"
-                                        height="{{ $chart['plotBottom'] - $chart['plotTop'] }}"
-                                        fill="transparent"
-                                        style="cursor: pointer;"
-                                        x-on:mouseenter="activeIdx = {{ $idx }}"
-                                        x-on:click="activeIdx = {{ $idx }}"
-                                    >
-                                        <title>{{ $point['label'] }} · Doanh thu: {{ $fmtVnd($point['revenue_vnd']) }} · Chi phí: {{ $fmtVnd($point['cost_vnd']) }} · Lợi nhuận ròng: {{ $fmtVnd($point['net_profit_vnd']) }}</title>
-                                    </rect>
-                                @endforeach
-                            </svg>
+                                    {{-- Hit Regions --}}
+                                    @foreach ($chart['points'] as $idx => $point)
+                                        <rect
+                                            x="{{ $point['hitX'] }}"
+                                            y="{{ $chart['plotTop'] }}"
+                                            width="{{ $point['hitW'] }}"
+                                            height="{{ $chart['plotBottom'] - $chart['plotTop'] }}"
+                                            fill="transparent"
+                                            style="cursor: pointer;"
+                                            x-on:mouseenter="activeIdx = {{ $idx }}"
+                                            x-on:click="activeIdx = {{ $idx }}"
+                                        >
+                                            <title>{{ $point['label'] }} · Doanh thu: {{ $fmtVnd($point['revenue_vnd']) }} · Chi phí: {{ $fmtVnd($point['cost_vnd']) }} · Lợi nhuận ròng: {{ $fmtVnd($point['net_profit_vnd']) }}</title>
+                                        </rect>
+                                    @endforeach
+                                </svg>
+                            </div>
 
                             <div class="admin-operations__chart-readout" aria-live="polite" style="margin-bottom: 0.45rem;">
                                 <span x-show="activeIdx === null">Di chuột, chạm hoặc dùng phím mũi tên trên biểu đồ để xem chi tiết từng ngày</span>
@@ -420,36 +326,73 @@
                         </div>
                     @endif
 
-                    <details class="shopee-admin-analytics__details">
+                    <details
+                        class="shopee-admin-analytics__details"
+                        x-on:toggle="$nextTick(() => $el.querySelectorAll('[data-scroll-sync]').forEach((node) => node.dispatchEvent(new CustomEvent('admin-scroll-sync'))))"
+                    >
                         <summary>Xem bảng P&amp;L chi tiết theo ngày</summary>
-                        <div class="shopee-admin-analytics__table-wrap">
-                            <table class="shopee-admin-analytics__table">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Ngày</th>
-                                        <th scope="col">GMV Shopee</th>
-                                        <th scope="col">Doanh thu gộp</th>
-                                        <th scope="col">Chi phí ưu đãi</th>
-                                        <th scope="col">Lợi nhuận ròng</th>
-                                        <th scope="col">Biên LN (%)</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($dailySeries as $day)
-                                        @php
-                                            $dayMargin = $day['revenue_vnd'] > 0 ? round(($day['net_profit_vnd'] * 100) / $day['revenue_vnd'], 1) : 0.0;
-                                        @endphp
+                        <div
+                            class="shopee-admin-scroll-shell"
+                            data-scroll-sync
+                            x-data="{
+                                canLeft: false,
+                                canRight: false,
+                                sync() {
+                                    const el = this.$refs.scroller;
+                                    if (!el) return;
+                                    this.canLeft = el.scrollLeft > 2;
+                                    this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                },
+                            }"
+                            x-init="$nextTick(() => sync())"
+                            x-on:resize.window.debounce.100ms="sync()"
+                            x-on:admin-scroll-sync="sync()"
+                            x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                            x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                        >
+                            <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                            </p>
+                            <div
+                                x-ref="scroller"
+                                class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                tabindex="0"
+                                role="region"
+                                aria-label="Bảng P&amp;L chi tiết theo ngày — có thể cuộn ngang bằng phím mũi tên"
+                                x-on:scroll.passive="sync()"
+                                x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                            >
+                                <table class="shopee-admin-analytics__table">
+                                    <thead>
                                         <tr>
-                                            <td>{{ $day['date'] }}</td>
-                                            <td>{{ $fmtVnd($day['gmv_vnd']) }}</td>
-                                            <td>{{ $fmtVnd($day['revenue_vnd']) }}</td>
-                                            <td>{{ $fmtVnd($day['cost_vnd']) }}</td>
-                                            <td style="font-weight: 650; color: {{ $day['net_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($day['net_profit_vnd']) }}</td>
-                                            <td>{{ number_format($dayMargin, 1, ',', '.') }}%</td>
+                                            <th scope="col" class="admin-report-identity">Ngày</th>
+                                            <th scope="col">GMV Shopee</th>
+                                            <th scope="col">Doanh thu gộp</th>
+                                            <th scope="col">Chi phí ưu đãi</th>
+                                            <th scope="col">Lợi nhuận ròng</th>
+                                            <th scope="col">Biên LN (%)</th>
                                         </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($dailySeries as $day)
+                                            @php
+                                                $dayMargin = $day['revenue_vnd'] > 0 ? round(($day['net_profit_vnd'] * 100) / $day['revenue_vnd'], 1) : null;
+                                            @endphp
+                                            <tr>
+                                                <td class="admin-report-identity">{{ $day['date'] }}</td>
+                                                <td>{{ $fmtVnd($day['gmv_vnd']) }}</td>
+                                                <td>{{ $fmtVnd($day['revenue_vnd']) }}</td>
+                                                <td>{{ $fmtVnd($day['cost_vnd']) }}</td>
+                                                <td style="font-weight: 650; color: {{ $day['net_profit_vnd'] < 0 ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ $fmtVnd($day['net_profit_vnd']) }}</td>
+                                                <td>{{ $dayMargin === null ? 'Không xác định' : number_format($dayMargin, 1, ',', '.').'%' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </details>
                 </div>
@@ -464,6 +407,105 @@
                 </div>
             </div>
         </x-filament::section>
+
+        {{-- 6 Executive P&L KPI Cards --}}
+        <div
+            class="admin-loading-shell"
+            wire:loading.attr="aria-busy"
+            wire:target="{{ $rangeTargets }}"
+        >
+            <div
+                class="shopee-admin-analytics__metrics admin-profit-kpis"
+                wire:loading.class="admin-loading-dim"
+                wire:target="{{ $rangeTargets }}"
+            >
+                {{-- Card 1: GMV Shopee --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">1. GMV Shopee ghi nhận</p>
+                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($pnl['shopee_gmv_vnd']) }}</p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        HH ròng Shopee: <strong>{{ $fmtVnd($pnl['shopee_net_commission_vnd']) }}</strong>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 2: Gross Platform Revenue --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">2. Doanh thu gộp nền tảng</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--info">{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Shopee {{ $fmtVnd($pnl['shopee_net_commission_vnd']) }} (Khách lẻ 100%: {{ $fmtVnd($pnl['guest_100pct_commission_vnd']) }}) · VIP: {{ $fmtVnd($pnl['cash_vip_revenue_vnd']) }} · Phí rút: {{ $fmtVnd($pnl['withdrawal_fee_revenue_vnd']) }}
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 3: Total Incentive Cost --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">3. Tổng chi phí Hoa hồng &amp; KM</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--error">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · Giới thiệu {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 4: Net Profit & Net Margin % --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">4. Lợi nhuận Ròng &amp; % Biên LN</p>
+                    <p class="shopee-admin-analytics__metric-value {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'admin-profit-tone--error' : ($hasMarginBase ? 'admin-profit-tone--success' : '') }}">
+                        {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}
+                    </p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        <span @class(['admin-profit-pill', 'admin-profit-pill--error' => $hasMarginBase && $pnl['margin_alert'], 'admin-profit-pill--success' => $hasMarginBase && ! $pnl['margin_alert']])>
+                            {{ $hasMarginBase ? 'Biên LN: '.number_format($pnl['net_margin_percent'], 1, ',', '.').'%' : 'Chưa có doanh thu để tính biên' }}
+                        </span>
+                        <span style="margin-left: 0.35rem;">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 5: Total Liability & Holds --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">5. Tổng dư nợ &amp; Tạm giữ hiện hành</p>
+                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($totalLiabilityVnd) }}</p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Chờ duyệt: {{ $fmtVnd($liability['pending_balance_vnd']) }} · Khả dụng: {{ $fmtVnd($liability['available_balance_vnd']) }} · Rút chờ: {{ $fmtVnd($liability['pending_withdrawals_vnd']) }} · Hold GT: {{ $fmtVnd($liability['referral_holding_vnd']) }}
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 6: Today's Promo Budget Utilization --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">6. Ngân sách KM hôm nay đã dùng</p>
+                    <p class="shopee-admin-analytics__metric-value">
+                        {{ $fmtVnd($promoSpent) }}
+                        <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ {{ $fmtVnd($promoCap) }}</span>
+                    </p>
+                    <div
+                        class="admin-profit-bar-track"
+                        style="margin: 0.35rem 0;"
+                        aria-label="Tỷ lệ sử dụng ngân sách khuyến mãi hôm nay {{ $promoPct }}%"
+                    >
+                        <div class="admin-profit-bar-fill {{ $promoPct >= 85 ? 'admin-profit-bar-fill--error' : 'admin-profit-bar-fill--success' }}" style="width: {{ $promoPct }}%;"></div>
+                    </div>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Quỹ NV/ĐD hôm nay: {{ $fmtVnd($missionsSpent) }} / {{ $fmtVnd($missionsCap) }} · VIP đang chạy: <strong>{{ number_format($liability['vip_active_count'], 0, ',', '.') }}</strong>
+                    </p>
+                </x-filament::section>
+            </div>
+
+            <div
+                class="admin-loading-overlay"
+                wire:loading.flex.delay.default
+                wire:target="{{ $rangeTargets }}"
+                aria-hidden="true"
+            >
+                <div class="shopee-admin-analytics__metrics" style="width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));">
+                    @for ($i = 0; $i < 6; $i++)
+                        <div class="admin-skeleton-block admin-shimmer" style="min-height: 7.25rem; padding: 1rem; display: grid; gap: 0.55rem; align-content: center;">
+                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 60%;"></div>
+                            <div class="admin-skeleton-line admin-skeleton-line--xl admin-shimmer" style="width: 50%;"></div>
+                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 80%;"></div>
+                        </div>
+                    @endfor
+                </div>
+            </div>
+        </div>
 
         {{-- Separated Core & Referral Funnels + P&L Waterfall Breakdown --}}
         <div class="shopee-admin-analytics__breakdown">
@@ -661,73 +703,107 @@
                     </p>
                 </div>
             @else
-                <div class="shopee-admin-analytics__table-wrap">
-                    <table class="shopee-admin-analytics__table">
-                        <thead>
-                            <tr>
-                                <th scope="col">#</th>
-                                <th scope="col">Cộng tác viên</th>
-                                <th scope="col">Hạng</th>
-                                <th scope="col">Clicks</th>
-                                <th scope="col">Đăng ký</th>
-                                <th scope="col">Đủ ĐK</th>
-                                <th scope="col">GMV giới thiệu</th>
-                                <th scope="col">Chi trả GT</th>
-                                <th scope="col">Lợi nhuận ròng đóng góp</th>
-                                <th scope="col">Rủi ro / Trạng thái</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($topReferrers as $index => $ref)
+                <div
+                    class="shopee-admin-scroll-shell"
+                    data-scroll-sync
+                    x-data="{
+                        canLeft: false,
+                        canRight: false,
+                        sync() {
+                            const el = this.$refs.scroller;
+                            if (!el) return;
+                            this.canLeft = el.scrollLeft > 2;
+                            this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                        },
+                    }"
+                    x-init="$nextTick(() => sync())"
+                    x-on:resize.window.debounce.100ms="sync()"
+                    x-on:admin-scroll-sync="sync()"
+                    x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                    x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                >
+                    <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                        Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                    </p>
+                    <div
+                        x-ref="scroller"
+                        class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Bảng xếp hạng Top 15 cộng tác viên — có thể cuộn ngang bằng phím mũi tên"
+                        x-on:scroll.passive="sync()"
+                        x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                        x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                        x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                        x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                    >
+                        <table class="shopee-admin-analytics__table">
+                            <thead>
                                 <tr>
-                                    <td><strong>{{ $index + 1 }}</strong></td>
-                                    <td style="text-align: start;">
-                                        <a href="{{ $referrerEditUrls[$ref['user_id']] ?? '#' }}" wire:navigate class="alt-link" style="font-weight: 600;">
-                                            {{ $ref['name'] }}
-                                        </a>
-                                        <div style="font-size: 0.75rem; color: var(--shopee-muted);">
-                                            <code>{{ $ref['referral_code'] ?: 'u'.$ref['user_id'] }}</code>
-                                            @if ($ref['email'])
-                                                · {{ $ref['email'] }}
-                                            @endif
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="admin-profit-pill">
-                                            {{ $ref['tier_label'] }}
-                                        </span>
-                                    </td>
-                                    <td>{{ number_format($ref['clicks'], 0, ',', '.') }}</td>
-                                    <td>{{ number_format($ref['signups'], 0, ',', '.') }}</td>
-                                    <td>{{ number_format($ref['qualified'], 0, ',', '.') }}</td>
-                                    <td>{{ $fmtVnd($ref['referred_gmv']) }}</td>
-                                    <td>{{ $fmtVnd($ref['referral_payout']) }}</td>
-                                    <td class="{{ $ref['net_profit_contributed'] < 0 ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}" style="font-weight: 700;">
-                                        {{ $fmtVnd($ref['net_profit_contributed']) }}
-                                    </td>
-                                    <td>
-                                        <div style="display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;">
-                                            @if ($ref['frozen'])
-                                                <span class="admin-profit-pill admin-profit-pill--error">
-                                                    Đang đóng băng
-                                                </span>
-                                            @endif
-                                            @if ($ref['flagged_count'] > 0)
-                                                <span class="admin-profit-pill admin-profit-pill--warning">
-                                                    {{ $ref['flagged_count'] }} cờ rủi ro
-                                                </span>
-                                            @endif
-                                            @if (! $ref['frozen'] && $ref['flagged_count'] === 0)
-                                                <span class="admin-profit-pill admin-profit-pill--success">
-                                                    An toàn
-                                                </span>
-                                            @endif
-                                        </div>
-                                    </td>
+                                    <th scope="col">#</th>
+                                    <th scope="col" class="admin-report-identity admin-report-contributor">Cộng tác viên</th>
+                                    <th scope="col">Hạng</th>
+                                    <th scope="col">Clicks</th>
+                                    <th scope="col">Đăng ký</th>
+                                    <th scope="col">Đủ ĐK</th>
+                                    <th scope="col">GMV giới thiệu</th>
+                                    <th scope="col">Chi trả GT</th>
+                                    <th scope="col">Lợi nhuận ròng đóng góp</th>
+                                    <th scope="col">Rủi ro / Trạng thái</th>
                                 </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @foreach ($topReferrers as $index => $ref)
+                                    <tr>
+                                        <td><strong>{{ $index + 1 }}</strong></td>
+                                        <td class="admin-report-identity admin-report-contributor">
+                                            <a href="{{ $referrerEditUrls[$ref['user_id']] ?? '#' }}" wire:navigate class="alt-link" style="font-weight: 600;">
+                                                {{ $ref['name'] }}
+                                            </a>
+                                            <div style="font-size: 0.75rem; color: var(--shopee-muted);">
+                                                <code>{{ $ref['referral_code'] ?: 'u'.$ref['user_id'] }}</code>
+                                                @if ($ref['email'])
+                                                    · {{ $ref['email'] }}
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="admin-profit-pill">
+                                                {{ $ref['tier_label'] }}
+                                            </span>
+                                        </td>
+                                        <td>{{ number_format($ref['clicks'], 0, ',', '.') }}</td>
+                                        <td>{{ number_format($ref['signups'], 0, ',', '.') }}</td>
+                                        <td>{{ number_format($ref['qualified'], 0, ',', '.') }}</td>
+                                        <td>{{ $fmtVnd($ref['referred_gmv']) }}</td>
+                                        <td>{{ $fmtVnd($ref['referral_payout']) }}</td>
+                                        <td class="{{ $ref['net_profit_contributed'] < 0 ? 'admin-profit-tone--error' : 'admin-profit-tone--success' }}" style="font-weight: 700;">
+                                            {{ $fmtVnd($ref['net_profit_contributed']) }}
+                                        </td>
+                                        <td>
+                                            <div style="display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center;">
+                                                @if ($ref['frozen'])
+                                                    <span class="admin-profit-pill admin-profit-pill--error">
+                                                        Đang đóng băng
+                                                    </span>
+                                                @endif
+                                                @if ($ref['flagged_count'] > 0)
+                                                    <span class="admin-profit-pill admin-profit-pill--warning">
+                                                        {{ $ref['flagged_count'] }} cờ rủi ro
+                                                    </span>
+                                                @endif
+                                                @if (! $ref['frozen'] && $ref['flagged_count'] === 0)
+                                                    <span class="admin-profit-pill admin-profit-pill--success">
+                                                        An toàn
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             @endif
         </x-filament::section>

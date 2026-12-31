@@ -7,6 +7,7 @@ use App\Filament\Support\AdminTable;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoMetadata;
 use BackedEnum;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -115,7 +116,14 @@ class SeoMetadataResource extends Resource
                     ->trueLabel('Đang ẩn (noindex)')
                     ->falseLabel('Cho phép lập chỉ mục'),
             ])
-            ->recordActions([EditAction::make(), DeleteAction::make()]);
+            ->recordActions([
+                EditAction::make(),
+                ActionGroup::make([DeleteAction::make()])
+                    ->label('Tùy chọn')
+                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                    ->color('gray')
+                    ->button(),
+            ]);
 
         return AdminTable::applyEmptyState(
             $table,

@@ -5,8 +5,8 @@
     @endphp
 
     <x-filament::section
-        heading="Gmail SMTP"
-        description="Cấu hình email xác thực và thông báo. Chỉ lưu sau khi Gmail chấp nhận email kiểm tra gửi đến chính địa chỉ gửi."
+        heading="Địa chỉ gửi qua Gmail"
+        description="Gửi thư kiểm tra về chính địa chỉ này. Chỉ lưu cấu hình khi Gmail chấp nhận thư."
     >
         <div class="space-y-5">
             <div class="admin-smtp-status-card">
@@ -27,10 +27,6 @@
                     </p>
                     <p class="text-xs text-gray-500 dark:text-gray-400">
                         SMTP chấp nhận lần cuối: {{ $smtp['accepted_at'] }}. Không đồng nghĩa email đã đến hộp thư.
-                    </p>
-                @else
-                    <p class="text-sm text-gray-600 dark:text-gray-400">
-                        Nhập địa chỉ Gmail và App Password 16 ký tự bên dưới để gửi email kiểm tra và kích hoạt.
                     </p>
                 @endif
             </div>
@@ -74,6 +70,7 @@
                         <x-filament::input
                             id="smtp-password"
                             name="password"
+                            aria-describedby="smtp-password-help"
                             type="password"
                             wire:model="password"
                             placeholder="xxxx xxxx xxxx xxxx"
@@ -82,8 +79,8 @@
                             required
                         />
                     </x-filament::input.wrapper>
-                    <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                        16 ký tự từ Google App Passwords (có thể nhập kèm dấu cách). Không nhập mật khẩu đăng nhập Google. Không hiển thị lại mật khẩu đã lưu.
+                    <p id="smtp-password-help" class="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+                        Dùng 16 ký tự Google cấp, có thể giữ dấu cách. Không dùng mật khẩu tài khoản Google. Mật khẩu đã lưu không hiển thị lại.
                     </p>
                 </div>
 
@@ -96,6 +93,7 @@
                             <x-filament::input
                                 id="smtp-confirmation-password"
                                 name="confirmation_password"
+                                aria-describedby="smtp-confirmation-help"
                                 type="password"
                                 wire:model="confirmation_password"
                                 autocomplete="current-password"
@@ -103,8 +101,8 @@
                                 required
                             />
                         </x-filament::input.wrapper>
-                        <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                            Cần xác thực lại mật khẩu quản trị trước khi thay đổi cấu hình gửi email.
+                        <p id="smtp-confirmation-help" class="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+                            Xác nhận bằng mật khẩu quản trị trước khi thay địa chỉ hoặc thông tin gửi thư.
                         </p>
                     </div>
                 @elseif ($stepUpGraceNotice)
@@ -126,7 +124,7 @@
                         href="https://myaccount.google.com/apppasswords"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 underline underline-offset-4 transition hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
+                        class="shopee-smtp-help-link inline-flex items-center gap-1 text-sm font-medium text-primary-600 underline underline-offset-4 transition hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
                     >
                         Tạo App Password tại Google ↗
                     </a>

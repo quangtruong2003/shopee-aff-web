@@ -13,6 +13,9 @@ use App\Services\AddLiveTagClient;
 use App\Services\AddLiveTagConversionSyncService;
 use App\Services\ShopeeProductMetadataService;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -65,6 +68,35 @@ class AddLiveTagIntegrationTest extends TestCase
         $this->assertSame('SAVED_MAIN', $setting->fresh()->shopee_data_api_key);
         $this->assertSame(['EXTRA_KEY'], $setting->fresh()->shopee_data_api_extra_keys);
         $this->assertNull(Cache::get('addlivetag.data.key_cursor.data.addlivetag.com'));
+    }
+
+    public function test_credential_actions_keep_native_field_parent_and_task_order(): void
+    {
+        $this->actingAs(User::factory()->create(['is_admin' => true]));
+        Http::preventStrayRequests();
+
+        $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
+            ->set('data.shopee_data_api_extra_keys', [['key' => '']]);
+        $extraId = array_key_first($page->get('data.shopee_data_api_extra_keys'));
+        $form = $page->instance()->getSchema('form');
+
+        $cases = [
+            ['shopee_data_api_key', TextInput::class, ['testDataKey', 'clear_shopee_data_api_key']],
+            ["shopee_data_api_extra_keys.{$extraId}.key", TextInput::class, ['testDataKey']],
+            ['shopee_data_api_extra_keys', Repeater::class, ['clear_shopee_data_api_extra_keys']],
+        ];
+
+        foreach ($cases as [$path, $type, $expected]) {
+            $field = $form->getComponentByStatePath($path);
+            $this->assertInstanceOf($type, $field);
+            $slot = $field->getChildSchema(Field::AFTER_CONTENT_SCHEMA_KEY);
+            $this->assertNotNull($slot);
+            $actions = $slot->getComponents();
+            $this->assertSame($expected, array_map(static fn ($action): string => $action->getName(), $actions));
+            foreach ($actions as $action) {
+                $this->assertSame($field, $action->getSchemaComponent());
+            }
+        }
     }
 
     public function test_fresh_retry_replaces_stale_product_before_display(): void

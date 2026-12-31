@@ -4,6 +4,7 @@ namespace App\Filament\Resources\CashbackOrders\Pages;
 
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
 use App\Filament\Resources\Pages\AdminViewRecord;
+use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
 
 class ViewCashbackOrder extends AdminViewRecord
@@ -21,7 +22,9 @@ class ViewCashbackOrder extends AdminViewRecord
     {
         $record = $this->getRecord();
 
-        return 'Shopee: '.$record->shopeeStatusLabel().' · Hoàn: '.$record->buyerPayoutLabel();
+        return (int) $record->group_item_count > 1
+            ? 'Đơn nhiều sản phẩm · Đối chiếu trạng thái theo từng dòng'
+            : 'Shopee: '.$record->shopeeStatusLabel().' · Hoàn: '.$record->buyerPayoutLabel();
     }
 
     protected function resolveRecord(int|string $key): Model
@@ -36,11 +39,13 @@ class ViewCashbackOrder extends AdminViewRecord
         return $record;
     }
 
-    protected function getHeaderActions(): array
+    public function reviewAttributionAction(): Action
     {
-        return [
-            CashbackOrderResource::makeReviewAttributionAction(),
-            CashbackOrderResource::makeUnlockOrderAction(),
-        ];
+        return CashbackOrderResource::makeReviewAttributionAction();
+    }
+
+    public function unlockOrderAction(): Action
+    {
+        return CashbackOrderResource::makeUnlockOrderAction();
     }
 }

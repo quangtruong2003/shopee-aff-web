@@ -67,7 +67,7 @@ class ListReferrals extends AdminListRecords
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Referral::STATUS_FLAGGED))
                 ->badge($counts['status_flagged'] > 0 ? (string) $counts['status_flagged'] : null)
                 ->badgeColor('warning'),
-            'flagged_any' => Tab::make('Đánh dấu (hoặc)')
+            'flagged_any' => Tab::make('Bị đánh dấu')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where(static function (Builder $sub): void {
                     $sub->where('fraud_status', Referral::FRAUD_FLAGGED)
                         ->orWhere('status', Referral::STATUS_FLAGGED);

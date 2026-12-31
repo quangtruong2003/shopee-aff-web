@@ -21,13 +21,13 @@ class FlashCampaignForm
     {
         return $schema
             ->components([
-                Section::make('Nội dung chiến dịch Flash Boost')
-                    ->description('Chiến dịch đang chạy sẽ hiển thị thông báo trên trang săn deal và tự động cộng thưởng hoàn tiền cho đơn hàng đặt trong khung giờ ưu đãi.')
+                Section::make('Nội dung trên trang săn deal')
+                    ->description('Tiêu đề, nhãn và liên kết thành viên nhìn thấy khi chiến dịch đang chạy.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('title')
                             ->label('Tiêu đề chiến dịch')
-                            ->placeholder('Ví dụ: Giờ Vàng Flash Sale 12.12 — Tăng +8% Hoàn Tiền')
+                            ->placeholder('Giờ vàng 12.12: hoàn thêm 8%')
                             ->required()
                             ->maxLength(140)
                             ->live(onBlur: true)
@@ -68,8 +68,8 @@ class FlashCampaignForm
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Mức thưởng, Giới hạn & Khung giờ')
-                    ->columns(3)
+                Section::make('Phần thưởng và ngân sách')
+                    ->columns(2)
                     ->schema([
                         TextInput::make('boost_percent')
                             ->label('Tăng tỷ lệ hoàn tiền')
@@ -98,11 +98,11 @@ class FlashCampaignForm
                                     );
                                 }
 
-                                return "Tối đa 30%. Trần cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa an toàn sau hoàn gốc {$baseRate}% và biên lợi nhuận tối thiểu {$minMargin}% là +{$remainingRoom}%).";
+                                return "Nhập tối đa 30%. Trần hệ thống: +{$maxBoost}%. Sau hoàn gốc {$baseRate}% và biên tối thiểu {$minMargin}%, còn +{$remainingRoom}%.";
                             }),
 
                         MoneyInput::make('max_bonus_per_order_vnd')
-                            ->label('Thưởng tối đa / đơn hàng')
+                            ->label('Thưởng tối đa mỗi đơn')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
@@ -136,13 +136,13 @@ class FlashCampaignForm
                             ->minValue(0)
                             ->maxValue(2_000_000_000)
                             ->suffix('đ')
-                            ->helperText('Để trống nếu dùng ngân sách KM chung.'),
+                            ->helperText('Để trống để dùng ngân sách khuyến mãi chung.'),
+                    ]),
 
-                        Toggle::make('is_active')
-                            ->label('Đang kích hoạt')
-                            ->default(true)
-                            ->inline(false),
-
+                Section::make('Khung giờ áp dụng')
+                    ->description('Chỉ cộng thưởng cho đơn đặt trong khung giờ này khi chiến dịch đang bật.')
+                    ->columns(2)
+                    ->schema([
                         DateTimePicker::make('starts_at')
                             ->label('Bắt đầu')
                             ->required(),
@@ -151,6 +151,11 @@ class FlashCampaignForm
                             ->label('Kết thúc')
                             ->required()
                             ->after('starts_at'),
+
+                        Toggle::make('is_active')
+                            ->label('Đang kích hoạt')
+                            ->default(true)
+                            ->inline(false),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

@@ -263,11 +263,11 @@
         scheduleSearch(options = {}) {
             const { bypassCache = false, immediate = false } = options
             this.cancelPending()
-            this.records = []
             this.recordsError = ''
             const query = this.query.trim()
             const numeric = /^\d{1,18}$/.test(query)
             if (this.normalize(query).length < 2 && !numeric) {
+                this.records = []
                 this.clampSelection()
                 return
             }
@@ -278,12 +278,17 @@
                     this.clampSelection()
                     return
                 }
+            } else {
+                this.records = []
             }
             this.recordsLoading = true
             const seq = this.fetchSeq
             this.skeletonTimer = setTimeout(() => {
-                if (seq === this.fetchSeq && this.recordsLoading) this.showSkeleton = true
-            }, 120)
+                if (seq === this.fetchSeq && this.recordsLoading) {
+                    this.records = []
+                    this.showSkeleton = true
+                }
+            }, 150)
             if (immediate) {
                 void this.searchRecords(query, seq)
             } else {
@@ -368,6 +373,7 @@
         },
         open() {
             if (this.$refs.dialog?.open) return
+            if (!window.__adminPaletteReturnFocus) window.__adminPaletteReturnFocus = document.activeElement
             this.query = ''; this.selected = 0
             this.cancelPending()
             this.records = []; this.recordsError = ''
@@ -445,7 +451,7 @@
             <div class="admin-command-content">
                 <div class="admin-command-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
-                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off" style="font-size: 1rem;">
+                    <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off" style="font-size: 1rem;">
                     <button type="button" x-on:click="close()" aria-label="Đóng tìm kiếm" style="min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; flex: none;"><kbd>Esc</kbd></button>
                 </div>
                 <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm" x-bind:aria-busy="recordsLoading ? 'true' : 'false'">
@@ -485,7 +491,7 @@
                     </div>
                     <div class="admin-command-empty admin-empty-state" role="status" x-show="!results.length && !recordsLoading && !recordsError" x-cloak>
                         <p>Không tìm thấy kết quả.</p>
-                        <button type="button" x-show="query.trim().length > 0" x-on:click="clearQuery()" style="margin-top: .5rem; min-height: 2.75rem; padding: .4rem .9rem; border: 1px solid var(--shopee-line); border-radius: .5rem; background: var(--shopee-paper); color: var(--shopee-ink); font-size: .8125rem; font-weight: 600; cursor: pointer;">Xóa từ khóa</button>
+                        <button type="button" class="admin-command-clear-btn" x-show="query.trim().length > 0" x-on:click="clearQuery()">Xóa từ khóa</button>
                     </div>
                 </div>
                 <div class="admin-command-footer"><kbd>↑</kbd><kbd>↓</kbd> Di chuyển <kbd>Home</kbd><kbd>End</kbd> Đầu/Cuối <kbd>Enter</kbd> Mở trang <kbd>Esc</kbd> Đóng</div>

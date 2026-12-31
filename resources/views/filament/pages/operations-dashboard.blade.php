@@ -7,6 +7,16 @@
         $privacy = is_array($work['privacy'] ?? null) ? $work['privacy'] : null;
         $monetization = is_array($work['monetization'] ?? null) ? $work['monetization'] : null;
         $hasWorkData = is_array($work) && empty($workErrors) && ! $workIsEmpty;
+        $priorityQueue = match (true) {
+            ($privacy['accessible'] ?? false) && ($privacy['overdue'] ?? 0) > 0 => 'privacy',
+            ($orders['accessible'] ?? false) && ($orders['clawback'] ?? 0) > 0 => 'clawback',
+            ($withdrawals['accessible'] ?? false) && ($withdrawals['pending'] ?? 0) > 0 => 'withdrawals',
+            ($orders['accessible'] ?? false) && ($orders['review'] ?? 0) > 0 => 'review',
+            ($monetization['referrals']['visible'] ?? false) && ($monetization['referrals']['flagged_any'] ?? 0) > 0 => 'referrals',
+            ($orders['accessible'] ?? false) && ($orders['ready'] ?? 0) > 0 => 'ready',
+            ($monetization['vip']['visible'] ?? false) && ($monetization['vip']['pending'] ?? 0) > 0 => 'vip',
+            default => null,
+        };
     @endphp
     <div class="admin-overview" data-admin-page="overview">
         <div class="admin-ov-cols">
@@ -87,13 +97,13 @@
                                     <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
                                 </div>
                             @elseif ($withdrawals && ($withdrawals['accessible'] ?? false))
-                                <a class="admin-task" href="{{ $withdrawals['pendingUrl'] }}" wire:navigate>
+                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'withdrawals']) href="{{ $withdrawals['pendingUrl'] }}" wire:navigate>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-banknotes" class="admin-task__icon" />
                                         Lệnh rút chờ duyệt
                                     </span>
                                     <span class="admin-task__quantity">{{ number_format((int) $withdrawals['pending'], 0, ',', '.') }} lệnh</span>
-                                    <span class="admin-task__detail">{{ $vnd($withdrawals['gross']) }} đang giữ</span>
+                                    <span class="admin-task__detail">@if ($priorityQueue === 'withdrawals')<span class="admin-task__priority-label">Ưu tiên · </span>@endif {{ $vnd($withdrawals['gross']) }} đang giữ</span>
                                     <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                 </a>
                             @endif
@@ -105,31 +115,31 @@
                                     <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
                                 </div>
                             @elseif ($orders && ($orders['accessible'] ?? false))
-                                <a class="admin-task" href="{{ $orders['urls']['ready'] }}" wire:navigate>
+                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'ready']) href="{{ $orders['urls']['ready'] }}" wire:navigate>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-check-badge" class="admin-task__icon" />
                                         Chờ xác nhận hoa hồng
                                     </span>
                                     <span class="admin-task__quantity">{{ number_format((int) $orders['ready'], 0, ',', '.') }} đơn</span>
-                                    <span class="admin-task__detail">{{ $vnd($orders['ready_amount']) }} tạm tính</span>
+                                    <span class="admin-task__detail">@if ($priorityQueue === 'ready')<span class="admin-task__priority-label">Ưu tiên · </span>@endif {{ $vnd($orders['ready_amount']) }} tạm tính</span>
                                     <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                 </a>
-                                <a class="admin-task" href="{{ $orders['urls']['review'] }}" wire:navigate>
+                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'review']) href="{{ $orders['urls']['review'] }}" wire:navigate>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-task__icon" />
                                         Đơn cần đối soát
                                     </span>
                                     <span class="admin-task__quantity">{{ number_format((int) $orders['review'], 0, ',', '.') }} đơn</span>
-                                    <span class="admin-task__detail admin-tone--warn">Chưa rõ chủ đơn</span>
+                                    <span class="admin-task__detail admin-tone--warn">@if ($priorityQueue === 'review')<span class="admin-task__priority-label">Ưu tiên · </span>@endif Chưa rõ chủ đơn</span>
                                     <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                 </a>
-                                <a class="admin-task" href="{{ $orders['urls']['clawback'] }}" wire:navigate>
+                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'clawback']) href="{{ $orders['urls']['clawback'] }}" wire:navigate>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-arrow-uturn-left" class="admin-task__icon" />
                                         Đơn có truy thu
                                     </span>
                                     <span class="admin-task__quantity">{{ number_format((int) $orders['clawback'], 0, ',', '.') }} đơn</span>
-                                    <span class="admin-task__detail admin-tone--danger">Cần kiểm tra</span>
+                                    <span class="admin-task__detail admin-tone--danger">@if ($priorityQueue === 'clawback')<span class="admin-task__priority-label">Ưu tiên · </span>@endif Cần kiểm tra</span>
                                     <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                 </a>
                             @endif
@@ -141,7 +151,7 @@
                                     <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
                                 </div>
                             @elseif ($privacy && ($privacy['accessible'] ?? false))
-                                <div class="admin-task admin-task--overlay">
+                                <div @class(['admin-task', 'admin-task--overlay', 'admin-task--priority' => $priorityQueue === 'privacy'])>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-shield-check" class="admin-task__icon" />
                                         Yêu cầu riêng tư
@@ -149,7 +159,7 @@
                                     <span class="admin-task__quantity">{{ number_format((int) $privacy['open'], 0, ',', '.') }} yêu cầu</span>
                                     <span class="admin-task__detail">
                                         @if ((int) $privacy['overdue'] > 0)
-                                            <a class="admin-task__sublink admin-tone--danger" href="{{ $privacy['overdueUrl'] }}" wire:navigate>{{ number_format((int) $privacy['overdue'], 0, ',', '.') }} quá hạn</a>
+                                            <a class="admin-task__sublink admin-tone--danger" href="{{ $privacy['overdueUrl'] }}" wire:navigate>Ưu tiên · {{ number_format((int) $privacy['overdue'], 0, ',', '.') }} quá hạn</a>
                                         @else
                                             <span class="admin-muted">Không quá hạn</span>
                                         @endif
@@ -167,24 +177,24 @@
                                 </div>
                             @elseif ($monetization && ($monetization['visible'] ?? false))
                                 @if (($monetization['vip']['visible'] ?? false))
-                                    <a class="admin-task" href="{{ $monetization['vip']['url'] }}" wire:navigate>
+                                    <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'vip']) href="{{ $monetization['vip']['url'] }}" wire:navigate>
                                         <span class="admin-task__subject">
                                             <x-filament::icon icon="heroicon-o-sparkles" class="admin-task__icon" />
                                             Đơn VIP chờ thanh toán
                                         </span>
                                         <span class="admin-task__quantity">{{ number_format((int) $monetization['vip']['pending'], 0, ',', '.') }} đơn</span>
-                                        <span class="admin-task__detail">{{ $vnd($monetization['vip']['pending_amount'] ?? 0) }} · VietQR</span>
+                                        <span class="admin-task__detail">@if ($priorityQueue === 'vip')<span class="admin-task__priority-label">Ưu tiên · </span>@endif {{ $vnd($monetization['vip']['pending_amount'] ?? 0) }} · VietQR</span>
                                         <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                     </a>
                                 @endif
                                 @if (($monetization['referrals']['visible'] ?? false))
-                                    <a class="admin-task" href="{{ $monetization['referrals']['urls']['flagged_any'] ?? $monetization['referrals']['urls']['fraud_flagged'] }}" wire:navigate>
+                                    <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'referrals']) href="{{ $monetization['referrals']['urls']['flagged_any'] ?? $monetization['referrals']['urls']['fraud_flagged'] }}" wire:navigate>
                                         <span class="admin-task__subject">
                                             <x-filament::icon icon="heroicon-o-users" class="admin-task__icon" />
                                             Lượt giới thiệu
                                         </span>
                                         <span class="admin-task__quantity">{{ number_format((int) $monetization['referrals']['flagged_any'], 0, ',', '.') }} lượt</span>
-                                        <span class="admin-task__detail admin-tone--warn">Bị đánh dấu</span>
+                                        <span class="admin-task__detail admin-tone--warn">@if ($priorityQueue === 'referrals')<span class="admin-task__priority-label">Ưu tiên · </span>@endif Bị đánh dấu</span>
                                         <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
                                     </a>
                                 @endif

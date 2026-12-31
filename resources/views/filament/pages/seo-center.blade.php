@@ -47,7 +47,7 @@
                     wire:click="setTab('{{ $tabKey }}')"
                     x-on:click="pendingTab = '{{ $tabKey }}'"
                     wire:loading.attr="disabled"
-                    wire:target="setTab,syncGoogleReport"
+                    wire:target="syncGoogleReport"
                     class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
                 >
                     {{ $tabLabel }}

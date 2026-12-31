@@ -7,6 +7,7 @@ use App\Filament\Support\AdminTable;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoRedirect;
 use BackedEnum;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -74,7 +75,14 @@ class SeoRedirectResource extends Resource
                     ->description(fn (SeoRedirect $record): ?string => SeoPageOptions::pagePath($record->target_route))
                     ->searchable(),
             ])
-            ->recordActions([EditAction::make(), DeleteAction::make()]);
+            ->recordActions([
+                EditAction::make(),
+                ActionGroup::make([DeleteAction::make()])
+                    ->label('Tùy chọn')
+                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                    ->color('gray')
+                    ->button(),
+            ]);
 
         return AdminTable::applyEmptyState(
             $table,

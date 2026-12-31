@@ -8,7 +8,6 @@ use App\Models\Mission;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -22,17 +21,18 @@ class MissionsTable
             ->defaultSort('sort_order', 'asc')
             ->searchPlaceholder('Tìm tên nhiệm vụ, khóa định danh...')
             ->columns([
-                TextColumn::make('sort_order')
-                    ->label('#')
-                    ->numeric()
-                    ->alignEnd()
-                    ->sortable(),
-
                 TextColumn::make('title')
                     ->label('Nhiệm vụ')
                     ->weight('bold')
                     ->description(fn (Mission $record): string => $record->key)
                     ->searchable()
+                    ->sortable(),
+
+                TextColumn::make('is_active')
+                    ->label('Trạng thái')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Đang kích hoạt' : 'Tạm tắt')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'gray')
                     ->sortable(),
 
                 TextColumn::make('mission_type')
@@ -58,12 +58,14 @@ class MissionsTable
                         Mission::REWARD_BOOST_TICKET => 'primary',
                         Mission::REWARD_VIP_TRIAL_DAYS => 'warning',
                         default => 'gray',
-                    }),
+                    })
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('reward_value')
                     ->label('Phần thưởng')
                     ->weight('bold')
                     ->alignEnd()
+                    ->description(fn (Mission $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
                     ->formatStateUsing(fn (int $state, Mission $record): string => match ($record->reward_type) {
                         Mission::REWARD_BOOST_TICKET => "+{$state}% ({$record->boost_ticket_ttl_hours}h)",
                         Mission::REWARD_VIP_TRIAL_DAYS => "{$state} ngày VIP",
@@ -82,10 +84,12 @@ class MissionsTable
                     ->alignEnd()
                     ->sortable(),
 
-                IconColumn::make('is_active')
-                    ->label('Kích hoạt')
-                    ->boolean()
-                    ->sortable(),
+                TextColumn::make('sort_order')
+                    ->label('Thứ tự hiển thị')
+                    ->numeric()
+                    ->alignEnd()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('mission_type')

@@ -191,13 +191,13 @@ class Analytics extends Page
         if ($value >= 1_000_000) {
             $scaled = $value / 1_000_000;
 
-            return rtrim(rtrim(number_format($scaled, $scaled >= 10 ? 0 : 1, ',', ''), '0'), ',').'M';
+            return str_replace(',0', '', number_format($scaled, $scaled >= 10 ? 0 : 1, ',', '')).'M';
         }
 
         if ($value >= 1_000) {
             $scaled = $value / 1_000;
 
-            return rtrim(rtrim(number_format($scaled, $scaled >= 10 ? 0 : 1, ',', ''), '0'), ',').'k';
+            return str_replace(',0', '', number_format($scaled, $scaled >= 10 ? 0 : 1, ',', '')).'k';
         }
 
         return (string) $value;

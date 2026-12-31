@@ -203,19 +203,19 @@ class ExecutiveProfit extends Page
         if ($abs >= 1_000_000_000) {
             $scaled = $abs / 1_000_000_000;
 
-            return $sign.rtrim(rtrim(number_format($scaled, $scaled >= 10 ? 0 : 1, ',', ''), '0'), ',').'B';
+            return $sign.str_replace(',0', '', number_format($scaled, $scaled >= 10 ? 0 : 1, ',', '')).'B';
         }
 
         if ($abs >= 1_000_000) {
             $scaled = $abs / 1_000_000;
 
-            return $sign.rtrim(rtrim(number_format($scaled, $scaled >= 10 ? 0 : 1, ',', ''), '0'), ',').'M';
+            return $sign.str_replace(',0', '', number_format($scaled, $scaled >= 10 ? 0 : 1, ',', '')).'M';
         }
 
         if ($abs >= 1_000) {
             $scaled = $abs / 1_000;
 
-            return $sign.rtrim(rtrim(number_format($scaled, $scaled >= 10 ? 0 : 1, ',', ''), '0'), ',').'k';
+            return $sign.str_replace(',0', '', number_format($scaled, $scaled >= 10 ? 0 : 1, ',', '')).'k';
         }
 
         return $sign.(string) $abs;

@@ -61,7 +61,49 @@ function bootAdminPreferences(prefsRuntime) {
     let restoreOnOverviewArrival = false;
     let pendingNavigationTarget = null;
     let wasPopState = false;
+    // Livewire's cached history visit is emitted after the browser moves the URL.
+    // On Stay, undo that traversal before Livewire updates its snapshot cursor.
+    const entryKey = '__adminUiEntry';
+    let committedEntry = null;
+    let pendingPop = null;
+    let returningTo = null;
+    function rememberHistoryEntry() {
+        const href = window.location.href;
+        const state = window.history.state || {};
+        const nativeIndex = window.navigation?.currentEntry?.index;
+        const index = nativeIndex ?? pendingPop ?? (committedEntry
+            ? committedEntry.index + Number(href !== committedEntry.href)
+            : state[entryKey] ?? 0);
+        committedEntry = { href, index };
+        pendingPop = null;
+        if (state[entryKey] !== index) window.history.replaceState({ ...state, [entryKey]: index }, '');
+    }
+    function guardSystemSettingsPop(event) {
+        const href = window.location.href;
+        if (returningTo === href) {
+            returningTo = null;
+            event.stopImmediatePropagation();
+            return;
+        }
+        const destinationIndex = window.navigation?.currentEntry?.index ?? event.state?.[entryKey];
+        pendingPop = destinationIndex ?? null;
+        const form = document.querySelector('.shopee-admin-settings__form[data-unsaved="true"]');
+        if (!form || !committedEntry || href === committedEntry.href) return;
+        if (window.confirm('Rời trang và bỏ các thay đổi chưa lưu?')) {
+            form.dataset.approvedTraversal = href;
+            return;
+        }
+        const delta = committedEntry.index - destinationIndex;
+        if (Number.isInteger(delta) && delta !== 0) {
+            event.stopImmediatePropagation();
+            pendingPop = null;
+            returningTo = committedEntry.href;
+            window.history.go(delta);
+        }
+    }
+
     let lastHandledPath = normalizePath(window.location.pathname);
+    let pendingSidebarReveal = null;
     let initialized = false;
     let toastTimer = null;
 
@@ -75,6 +117,7 @@ function bootAdminPreferences(prefsRuntime) {
     let modalReturnFocus = null;
     let themeMenuReturnFocus = null;
     let lastPinnedSignature = null;
+    const pendingMorphFocus = new WeakMap();
 
     function normalizePath(value) {
         const clean = String(value || '/').replace(/\/+$/, '');
@@ -474,6 +517,31 @@ function bootAdminPreferences(prefsRuntime) {
         void path;
     }
 
+    function ensureSkipLink() {
+        document.querySelectorAll('a.fi-skip-link').forEach((link) => {
+            const text = (link.textContent || '').trim();
+            if (!text || /^skip to content$/i.test(text)) {
+                link.textContent = 'Chuyển tới nội dung chính';
+            }
+            if (link.dataset.adminSkipBound === 'true') return;
+            link.dataset.adminSkipBound = 'true';
+            link.addEventListener('click', (event) => {
+                const href = link.getAttribute('href') || '#fi-main-content';
+                const targetId = href.startsWith('#') ? href.slice(1) : 'fi-main-content';
+                const target = document.getElementById(targetId) || document.querySelector('main.fi-main');
+                if (!(target instanceof HTMLElement)) return;
+                event.preventDefault();
+                if (!target.hasAttribute('tabindex')) {
+                    target.setAttribute('tabindex', '-1');
+                }
+                if (window.location.hash !== `#${targetId}`) {
+                    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#${targetId}`);
+                }
+                target.focus({ preventScroll: false });
+            });
+        });
+    }
+
     function enhanceUserMenu() {
         const trigger = document.querySelector('.fi-user-menu-trigger');
         if (!trigger) return;
@@ -805,6 +873,48 @@ function bootAdminPreferences(prefsRuntime) {
         }
         setStoreCollapsedGroups(desired);
         updateFooter();
+    }
+
+    function expandedDesktopSidebarNav() {
+        if (window.innerWidth <= 1000 || currentVisualPrefs().sidebarDesktop === 'collapsed') return null;
+        return document.querySelector('.fi-main-sidebar .fi-sidebar-nav');
+    }
+
+    function prepareSidebarReveal() {
+        pendingSidebarReveal?.abort();
+        pendingSidebarReveal = null;
+        const nav = expandedDesktopSidebarNav();
+        if (!nav) return null;
+
+        const controller = new AbortController();
+        pendingSidebarReveal = controller;
+        // An intentional interaction while the native sidebar restores its scroll wins.
+        for (const event of ['wheel', 'pointerdown', 'keydown']) {
+            nav.addEventListener(event, () => controller.abort(), { passive: true, signal: controller.signal });
+        }
+        return controller;
+    }
+
+    function revealActiveSidebarItem() {
+        const nav = expandedDesktopSidebarNav();
+        if (!nav?.clientHeight) return;
+        const isVisible = (element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility === 'visible';
+        };
+        const activeItems = Array.from(nav.querySelectorAll('.fi-sidebar-item.fi-active > .fi-sidebar-item-btn'));
+        const activeGroups = Array.from(nav.querySelectorAll('.fi-sidebar-group.fi-active > .fi-sidebar-group-btn'));
+        const item = activeItems.find(isVisible) || activeGroups.find(isVisible);
+        if (!item) return;
+
+        const target = item.getBoundingClientRect();
+        const top = nav.getBoundingClientRect().top + nav.clientTop;
+        const bottom = top + nav.clientHeight;
+        const delta = target.top < top ? target.top - top : target.bottom > bottom ? target.bottom - bottom : 0;
+        if (delta === 0) return;
+
+        const nextTop = nav.scrollTop + (delta > 0 ? Math.ceil(delta) : Math.floor(delta));
+        nav.scrollTop = Math.max(0, Math.min(nav.scrollHeight - nav.clientHeight, nextTop));
     }
 
     function bindAlpineSidebar() {
@@ -1406,34 +1516,45 @@ function bootAdminPreferences(prefsRuntime) {
         else setSavedPref('sidebarDesktop', next);
     }
 
+    function resolveDirtyLeaveAnchor(event) {
+        if (!isSettingsPage() || dirtyFields.size === 0 || bypassLeaveGuard) return null;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return null;
+        if (target.closest('#admin-leave-dialog, #admin-restore-dialog, #admin-example-dialog, #admin-theme-menu')) return null;
+        const anchor = target.closest('a[href]');
+        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return null;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+        if ('button' in event && event.button !== 0) return null;
+        const href = anchor.getAttribute('href');
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return null;
+        let url;
+        try {
+            url = new URL(href, window.location.href);
+        } catch {
+            return null;
+        }
+        if (url.origin !== window.location.origin) return null;
+        if (normalizePath(url.pathname) === SETTINGS_PATH) return null;
+        return { anchor, url };
+    }
+
+    function earlyMousedownGuard(event) {
+        const match = resolveDirtyLeaveAnchor(event);
+        if (!match) return true;
+        return false;
+    }
+
     function earlyClickGuard(event) {
         if (!isSettingsPage() || dirtyFields.size === 0 || bypassLeaveGuard) {
             const mobileLink = event.target instanceof Element ? event.target.closest('.fi-main-sidebar a[href]') : null;
             if (mobileLink && window.innerWidth <= 1000) closeMobileDrawer(false);
             return true;
         }
-        const target = event.target instanceof Element ? event.target : null;
-        if (!target) return true;
-        if (target.closest('#admin-leave-dialog, #admin-restore-dialog, #admin-example-dialog, #admin-theme-menu')) return true;
-        const anchor = target.closest('a[href]');
-        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return true;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return true;
-        const href = anchor.getAttribute('href');
-        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return true;
-        let url;
-        try {
-            url = new URL(href, window.location.href);
-        } catch {
-            return true;
-        }
-        if (url.origin !== window.location.origin) return true;
-        if (normalizePath(url.pathname) === SETTINGS_PATH) return true;
-        if (anchor.hasAttribute('data-admin-action') && ['back-to-overview'].includes(anchor.dataset.adminAction)) {
-            // allowed: guard handles it below like any other internal link
-        }
+        const match = resolveDirtyLeaveAnchor(event);
+        if (!match) return true;
         event.preventDefault();
         event.stopImmediatePropagation();
-        openLeaveDialog(url.href, anchor);
+        openLeaveDialog(match.url.href, match.anchor);
         return false;
     }
 
@@ -1912,6 +2033,7 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function layoutReadyPass(isPathChange) {
+        ensureSkipLink();
         enhanceSidebarSeparators();
         enhanceSidebarBadges();
         renderPinned();
@@ -1952,14 +2074,21 @@ function bootAdminPreferences(prefsRuntime) {
         });
     }
 
-    function onNavigating() {
+    function onNavigating(event) {
         saveReturnContext();
         closeMobileDrawer(false);
         toggleThemeMenu(false);
         hideMobileContextMenu();
+        if (typeof event?.detail?.onSwap === 'function') {
+            event.detail.onSwap(() => {
+                applyVisualPrefs(currentVisualPrefs());
+                ensureSkipLink();
+            });
+        }
     }
 
     function onNavigated() {
+        rememberHistoryEntry();
         clearTableSyncTimers();
         if (tableInitTimer) {
             window.clearTimeout(tableInitTimer);
@@ -1977,7 +2106,21 @@ function bootAdminPreferences(prefsRuntime) {
         }
         applyVisualPrefs(currentVisualPrefs());
         layoutReadyPass(pathChanged);
-        window.setTimeout(() => layoutReadyPass(false), 140);
+        const sidebarReveal = pathChanged ? prepareSidebarReveal() : null;
+        window.setTimeout(() => {
+            layoutReadyPass(false);
+            if (!sidebarReveal) return;
+            // Filament first restores the old scroll and the active group settles.
+            // Run once, after the existing layout pass, only for this committed path.
+            window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+                const cancelled = sidebarReveal.signal.aborted;
+                sidebarReveal.abort();
+                if (pendingSidebarReveal === sidebarReveal) pendingSidebarReveal = null;
+                if (!cancelled && normalizePath(window.location.pathname) === currentPath) {
+                    revealActiveSidebarItem();
+                }
+            }));
+        }, 140);
         window.setTimeout(() => {
             updateTopbarContext();
             renderBackLink();
@@ -2236,18 +2379,21 @@ function bootAdminPreferences(prefsRuntime) {
             }
             const exampleDialog = document.getElementById('admin-example-dialog');
             if (exampleDialog?.open) {
-                closeExampleDialog();
+                event.preventDefault();
+                closeExampleDialog(true);
                 return;
             }
             const restoreDialog = document.getElementById('admin-restore-dialog');
             if (restoreDialog?.open) {
-                closeRestoreDialog();
+                event.preventDefault();
+                closeRestoreDialog(true);
                 return;
             }
             const leaveDialog = document.getElementById('admin-leave-dialog');
             if (leaveDialog?.open) {
+                event.preventDefault();
                 pendingLeaveUrl = null;
-                closeLeaveDialog();
+                closeLeaveDialog(true);
                 return;
             }
             if (window.innerWidth <= 1000 && getSidebarStore()?.isOpen) {
@@ -2309,11 +2455,64 @@ function bootAdminPreferences(prefsRuntime) {
         }, true);
     }
 
+    function registerLivewireMorphHooks() {
+        if (!window.Livewire || typeof window.Livewire.hook !== 'function' || window.__adminTableMorphHooked) {
+            return;
+        }
+        window.__adminTableMorphHooked = true;
+        window.Livewire.hook('morph', ({ el }) => {
+            const active = document.activeElement;
+            if (!(active instanceof HTMLElement) || !el || !el.contains(active)) return;
+            let selector = null;
+            if (active.matches('.fi-topbar-database-notifications-btn') || active.closest('.fi-topbar-database-notifications-btn')) {
+                selector = '.fi-topbar-database-notifications-btn';
+            } else if (active.id) {
+                selector = `#${CSS.escape(active.id)}`;
+            } else if (active.getAttribute('aria-label')) {
+                selector = `${active.tagName.toLowerCase()}[aria-label="${CSS.escape(active.getAttribute('aria-label'))}"]`;
+            }
+            pendingMorphFocus.set(el, { active, selector });
+        });
+        window.Livewire.hook('morphed', ({ el }) => {
+            // A late wire:init may update the whole page (not just its inner
+            // content). Keep the client-owned return link synchronized without
+            // touching an unrelated or detached page component.
+            const backSlot = document.getElementById('admin-back-overview-slot');
+            if (el instanceof Element && el.isConnected && backSlot && el.contains(backSlot)) {
+                renderBackLink();
+            }
+            const saved = el ? pendingMorphFocus.get(el) : null;
+            if (saved) {
+                pendingMorphFocus.delete(el);
+                const active = document.activeElement;
+                const droppedToBody = !active || active === document.body || active === document.documentElement || !active.isConnected;
+                if (droppedToBody) {
+                    const candidate = (saved.active && saved.active.isConnected && !saved.active.disabled)
+                        ? saved.active
+                        : (saved.selector ? (el.querySelector(saved.selector) || document.querySelector(saved.selector)) : null);
+                    if (candidate instanceof HTMLElement && candidate.isConnected) {
+                        const rect = candidate.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0) {
+                            candidate.focus({ preventScroll: true });
+                        }
+                    }
+                }
+            }
+            if (tableRuntime) {
+                void syncColumnsFromComponent();
+                scheduleColumnStateSync([90, 280]);
+            }
+        });
+    }
+
     function init() {
         if (initialized) return;
         initialized = true;
+        rememberHistoryEntry();
+        window.addEventListener('popstate', guardSystemSettingsPop, true);
 
         window.__adminPrefsBeforeNavigate = beforeAdminNavigate;
+        window.__adminPrefsEarlyMousedownGuard = earlyMousedownGuard;
         window.__adminPrefsEarlyClickGuard = earlyClickGuard;
         window.__adminPrefsEarlyNavigateGuard = earlyNavigateGuard;
 
@@ -2323,6 +2522,7 @@ function bootAdminPreferences(prefsRuntime) {
 
         document.addEventListener('livewire:navigating', onNavigating);
         document.addEventListener('livewire:navigated', onNavigated);
+        document.addEventListener('livewire:init', registerLivewireMorphHooks);
         document.addEventListener('livewire:navigate', (event) => {
             if (event.defaultPrevented) return;
             if (!isOverviewPage()) return;
@@ -2339,15 +2539,7 @@ function bootAdminPreferences(prefsRuntime) {
         document.addEventListener('alpine:navigated', () => window.setTimeout(() => layoutReadyPass(true), 30));
         document.addEventListener('keydown', handleDocumentKeydown);
 
-        if (window.Livewire && typeof window.Livewire.hook === 'function' && !window.__adminTableMorphHooked) {
-            window.__adminTableMorphHooked = true;
-            window.Livewire.hook('morphed', () => {
-                if (tableRuntime) {
-                    void syncColumnsFromComponent();
-                    scheduleColumnStateSync([90, 280]);
-                }
-            });
-        }
+        registerLivewireMorphHooks();
 
         handleVisibilityAndMedia();
         window.setTimeout(() => layoutReadyPass(false), 180);

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ReferralCommissions\Pages;
 
 use App\Filament\Resources\Pages\AdminViewRecord;
 use App\Filament\Resources\ReferralCommissions\ReferralCommissionResource;
+use Filament\Actions\Action;
 
 class ViewReferralCommission extends AdminViewRecord
 {
@@ -16,10 +17,8 @@ class ViewReferralCommission extends AdminViewRecord
         return $record->statusLabel().' · '.$record->sourceTypeLabel();
     }
 
-    protected function getHeaderActions(): array
+    public function reverseCommissionAction(): Action
     {
-        return [
-            ReferralCommissionResource::makeReverseCommissionAction(),
-        ];
+        return ReferralCommissionResource::makeReverseCommissionAction();
     }
 }

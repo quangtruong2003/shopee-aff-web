@@ -25,17 +25,97 @@ class CashbackOrderInfolist
     {
         return $schema
             ->components([
+                Section::make('Đối soát tiền hoàn')
+                    ->description(fn (CashbackOrder $record): string => number_format((int) $record->group_item_count, 0, ',', '.').' dòng sản phẩm · Tổng theo đơn và người nhận')
+                    ->columnSpanFull()
+                    ->columns(['default' => 2, 'lg' => 4])
+                    ->schema([
+                        TextEntry::make('user.name')
+                            ->label('Thành viên')
+                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
+                            ->url(fn (CashbackOrder $record): ?string => self::resolveUserUrl($record))
+                            ->color(fn (CashbackOrder $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
+                            ->placeholder(fn (CashbackOrder $record): string => $record->attribution_review ? 'Chưa xác định' : 'Khách vãng lai'),
+
+                        TextEntry::make('group_cashback_total')
+                            ->label('Tổng tiền hoàn')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' đ')
+                            ->weight('bold'),
+
+                        TextEntry::make('group_unlocked_total')
+                            ->label('Đã cộng ví')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' đ'),
+
+                        TextEntry::make('group_remaining_total')
+                            ->label('Còn chờ')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').' đ'),
+
+                        TextEntry::make('group_review_count')
+                            ->label('Cần xác minh người nhận')
+                            ->formatStateUsing(fn (int $state): string => "{$state} dòng sản phẩm")
+                            ->visible(fn (CashbackOrder $record): bool => $record->group_review_count > 0)
+                            ->color('warning'),
+
+                        TextEntry::make('group_clawback_count')
+                            ->label('Có truy thu')
+                            ->formatStateUsing(fn (int $state): string => "{$state} dòng sản phẩm")
+                            ->visible(fn (CashbackOrder $record): bool => $record->group_clawback_count > 0)
+                            ->color('danger'),
+                    ]),
+
                 Section::make('Sản phẩm trong đơn')
-                    ->description(fn (CashbackOrder $record): string => 'Một đơn có thể gồm nhiều sản phẩm/phân loại; mỗi dòng giữ dữ liệu hoa hồng và ảnh riêng.')
+                    ->description('Đối chiếu trạng thái và tiền hoàn của từng sản phẩm.')
+                    ->columnSpanFull()
                     ->schema([
                         ViewEntry::make('group_items')
                             ->hiddenLabel()
                             ->view('filament.partials.cashback-order-items')
                             ->viewData(fn (CashbackOrder $record): array => ['items' => self::loadGroupItems($record)])
                             ->columnSpanFull(),
-                    ]),
+                    ])
+                    ->footerActions([CashbackOrderResource::makeUnlockOrderAction()]),
 
-                Section::make('Thông tin đơn hàng Shopee')
+                Section::make('Nguồn ghi nhận và mã theo dõi')
+                    ->columnSpanFull()
+                    ->collapsible()
+                    ->collapsed(fn (CashbackOrder $record): bool => ! ($record->attribution_review && $record->user_id === null))
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
+                        TextEntry::make('converted_link_id')
+                            ->visible(fn (CashbackOrder $record): bool => filled($record->converted_link_id))
+                            ->label('Link chuyển đổi #')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "#{$state}" : '—')
+                            ->url(fn (CashbackOrder $record): ?string => self::resolveConvertedLinkUrl($record))
+                            ->color(fn (CashbackOrder $record): ?string => self::resolveConvertedLinkUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveConvertedLinkUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
+                            ->placeholder('—'),
+
+                        TextEntry::make('import_batch_id')
+                            ->visible(fn (CashbackOrder $record): bool => filled($record->import_batch_id))
+                            ->label('Đợt Import gần nhất')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "Đợt #{$state}" : '—')
+                            ->url(fn (CashbackOrder $record): ?string => self::resolveImportBatchUrl($record))
+                            ->color(fn (CashbackOrder $record): ?string => self::resolveImportBatchUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveImportBatchUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
+                            ->placeholder('—'),
+
+                        ...array_map(
+                            static fn (string $key): TextEntry => TextEntry::make($key)
+                                ->label($key)
+                                ->visible(fn (CashbackOrder $record): bool => filled($record->getAttribute($key))),
+                            ['sub1', 'sub2', 'sub3', 'sub4', 'sub5'],
+                        ),
+                        TextEntry::make('missing_source_metadata')
+                            ->hiddenLabel()
+                            ->state('Chưa ghi nhận liên kết chuyển đổi, đợt nhập hoặc mã theo dõi sub1–sub5 cho dòng này.')
+                            ->visible(fn (CashbackOrder $record): bool => collect($record->only(['converted_link_id', 'import_batch_id', 'sub1', 'sub2', 'sub3', 'sub4', 'sub5']))->doesntContain(fn (mixed $value): bool => filled($value)))
+                            ->columnSpanFull(),
+                    ])
+                    ->footerActions([CashbackOrderResource::makeReviewAttributionAction()]),
+
+                Section::make('Dòng sản phẩm đang xem')
+                    ->description(fn (CashbackOrder $record): string => 'Chi tiết Shopee của bản ghi #'.$record->getKey().'.')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('order_id')
@@ -115,7 +195,8 @@ class CashbackOrderInfolist
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Kế toán hoa hồng & Hoàn tiền')
+                Section::make('Kế toán dòng sản phẩm')
+                    ->description('Các khoản dưới đây thuộc riêng dòng đang xem, không phải tổng đơn.')
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('order_amount_vnd')
@@ -234,6 +315,8 @@ class CashbackOrderInfolist
                     ]),
 
                 Section::make('Mốc thời gian đơn hàng & đồng bộ')
+                    ->collapsible()
+                    ->collapsed()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('clicked_at')
@@ -274,39 +357,6 @@ class CashbackOrderInfolist
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Gán thành viên & Tracking Sub ID')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
-                    ->schema([
-                        TextEntry::make('user.name')
-                            ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
-                            ->url(fn (CashbackOrder $record): ?string => self::resolveUserUrl($record))
-                            ->color(fn (CashbackOrder $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
-                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
-                            ->placeholder('Khách vãng lai'),
-
-                        TextEntry::make('converted_link_id')
-                            ->label('Link chuyển đổi #')
-                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "#{$state}" : '—')
-                            ->url(fn (CashbackOrder $record): ?string => self::resolveConvertedLinkUrl($record))
-                            ->color(fn (CashbackOrder $record): ?string => self::resolveConvertedLinkUrl($record) !== null ? 'primary' : null)
-                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveConvertedLinkUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
-                            ->placeholder('—'),
-
-                        TextEntry::make('import_batch_id')
-                            ->label('Đợt Import gần nhất')
-                            ->formatStateUsing(fn (?int $state): string => $state !== null ? "Đợt #{$state}" : '—')
-                            ->url(fn (CashbackOrder $record): ?string => self::resolveImportBatchUrl($record))
-                            ->color(fn (CashbackOrder $record): ?string => self::resolveImportBatchUrl($record) !== null ? 'primary' : null)
-                            ->icon(fn (CashbackOrder $record): ?Heroicon => self::resolveImportBatchUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
-                            ->placeholder('—'),
-
-                        TextEntry::make('sub1')->label('sub1')->placeholder('—'),
-                        TextEntry::make('sub2')->label('sub2')->placeholder('—'),
-                        TextEntry::make('sub3')->label('sub3')->placeholder('—'),
-                        TextEntry::make('sub4')->label('sub4')->placeholder('—'),
-                        TextEntry::make('sub5')->label('sub5')->placeholder('—'),
-                    ]),
             ]);
     }
 
@@ -338,6 +388,7 @@ class CashbackOrderInfolist
                 'certainty_reason' => $item->commissionCertaintyReasonLabel(),
                 'last_reconciled_checked_at' => $item->last_reconciled_checked_at?->timezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y'),
                 'invalid_reason' => $item->invalid_reason,
+                'has_clawback' => $item->has_clawback,
             ];
         })->values()->all();
     }

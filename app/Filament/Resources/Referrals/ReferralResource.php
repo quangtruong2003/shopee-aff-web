@@ -142,6 +142,8 @@ class ReferralResource extends Resource
                 'circular_referral_loop' => 'Vòng lặp giới thiệu chéo',
                 'referrer_frozen' => 'Người mời đang đóng băng',
                 'referrer_withdrawal_locked' => 'Người mời bị khóa rút tiền',
+                'same_device' => 'Trùng thiết bị',
+                'duplicate_ip' => 'Trùng địa chỉ IP',
                 'same_signup_ip' => 'Trùng IP đăng ký',
                 'ip_velocity_exceeded' => 'Vượt ngưỡng IP 24h',
                 'same_signup_device' => 'Trùng thiết bị đăng ký',

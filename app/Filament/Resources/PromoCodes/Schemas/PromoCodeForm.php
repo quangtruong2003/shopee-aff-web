@@ -22,8 +22,8 @@ class PromoCodeForm
     {
         return $schema
             ->components([
-                Section::make('Thông tin mã khuyến mãi')
-                    ->description('Tạo mã phát vé tăng hoàn tiền, cộng thưởng ví hoặc giảm giá khi nâng cấp gói VIP.')
+                Section::make('Nhận diện chương trình')
+                    ->description('Mã thành viên nhập khi đổi ưu đãi và tên hiển thị của chương trình.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('code')
@@ -34,7 +34,7 @@ class PromoCodeForm
                             ->regex('/^[A-Za-z0-9_-]{3,32}$/')
                             ->unique(ignoreRecord: true)
                             ->dehydrateStateUsing(fn (?string $state): string => strtoupper(trim((string) $state)))
-                            ->helperText('Tự động chuyển sang chữ IN HOA (3–32 ký tự: chữ cái không dấu, số, _ hoặc -).'),
+                            ->helperText('3–32 ký tự: chữ không dấu, số, _ hoặc -. Mã tự chuyển thành chữ hoa.'),
 
                         TextInput::make('name')
                             ->label('Tên chương trình')
@@ -49,8 +49,8 @@ class PromoCodeForm
                             ->columnSpanFull(),
                     ]),
 
-                Section::make('Cấu hình phần thưởng')
-                    ->columns(3)
+                Section::make('Phần thưởng và ngân sách')
+                    ->columns(2)
                     ->schema([
                         Select::make('reward_type')
                             ->label('Loại phần thưởng')
@@ -65,8 +65,8 @@ class PromoCodeForm
 
                         MoneyInput::make('reward_value')
                             ->label(fn (Get $get): string => match ($get('reward_type')) {
-                                PromoCode::REWARD_FIXED_WALLET_BONUS => 'Số tiền thưởng vào ví (VNĐ)',
-                                PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'Phần trăm giảm giá VIP (%)',
+                                PromoCode::REWARD_FIXED_WALLET_BONUS => 'Tiền thưởng vào ví',
+                                PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'Mức giảm giá VIP',
                                 default => 'Phần trăm tăng hoàn tiền (%)',
                             })
                             ->numeric()
@@ -82,11 +82,11 @@ class PromoCodeForm
                             ->helperText(function (Get $get): HtmlString|string {
                                 $rewardType = $get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET;
                                 if ($rewardType === PromoCode::REWARD_FIXED_WALLET_BONUS) {
-                                    return 'Tối đa 5.000.000đ mỗi lượt đổi và luôn bị khống chế bởi ngân sách khuyến mãi ngày/tháng.';
+                                    return 'Tối đa 5.000.000đ/lượt, trong hạn mức khuyến mãi ngày và tháng.';
                                 }
 
                                 if ($rewardType === PromoCode::REWARD_VIP_DISCOUNT_PERCENT) {
-                                    return 'Phần trăm giảm trực tiếp trên giá gói VIP (1%–100%).';
+                                    return 'Giảm 1–100% trên giá gói VIP.';
                                 }
 
                                 $settings = AppSetting::current();
@@ -105,12 +105,12 @@ class PromoCodeForm
                                     );
                                 }
 
-                                return "Tối đa 30%. Trần thưởng cộng thêm hiện tại của hệ thống là +{$maxBoost}% (dư địa biên lợi nhuận: +{$remainingRoom}%).";
+                                return "Nhập tối đa 30%. Trần hệ thống: +{$maxBoost}%; dư địa: +{$remainingRoom}%.";
                             })
                             ->required(),
 
                         MoneyInput::make('max_discount_vnd')
-                            ->label('Trần ưu đãi tối đa (VNĐ)')
+                            ->label('Trần ưu đãi mỗi lượt')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
@@ -119,7 +119,7 @@ class PromoCodeForm
                             ->helperText('Áp dụng cho vé tăng hoàn hoặc mã giảm giá VIP. Để trống nếu dùng mặc định.'),
 
                         MoneyInput::make('min_commission_vnd')
-                            ->label('Hoa hồng ròng tối thiểu (VNĐ)')
+                            ->label('Hoa hồng ròng tối thiểu')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
@@ -129,7 +129,7 @@ class PromoCodeForm
                             ->required(),
 
                         TextInput::make('ticket_ttl_hours')
-                            ->label('Hạn dùng vé tăng hoàn (giờ)')
+                            ->label('Hạn dùng vé tăng hoàn')
                             ->numeric()
                             ->integer()
                             ->minValue(1)
@@ -140,20 +140,20 @@ class PromoCodeForm
                             ->required(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET),
 
                         MoneyInput::make('budget_cap_vnd')
-                            ->label('Giới hạn ngân sách mã (VNĐ)')
+                            ->label('Ngân sách riêng của mã')
                             ->numeric()
                             ->integer()
                             ->minValue(0)
                             ->maxValue(2_000_000_000)
                             ->suffix('đ')
-                            ->helperText('Để trống nếu chỉ giới hạn theo ngân sách KM chung của hệ thống.'),
+                            ->helperText('Để trống để dùng ngân sách khuyến mãi chung.'),
                     ]),
 
-                Section::make('Giới hạn lượt dùng, đối tượng & Thời gian')
-                    ->columns(3)
+                Section::make('Đối tượng và lượt dùng')
+                    ->columns(2)
                     ->schema([
                         TextInput::make('max_total_uses')
-                            ->label('Tổng số lượt dùng tối đa')
+                            ->label('Tổng lượt dùng tối đa')
                             ->numeric()
                             ->integer()
                             ->minValue(1)
@@ -168,21 +168,21 @@ class PromoCodeForm
                             ->default(1)
                             ->required(),
 
-                        Toggle::make('is_active')
-                            ->label('Đang kích hoạt')
-                            ->default(true)
-                            ->inline(false),
-
                         Toggle::make('first_order_only')
-                            ->label('Chỉ dành cho thành viên chưa có đơn hoàn')
+                            ->label('Chỉ người chưa có đơn hoàn')
                             ->default(false)
                             ->inline(false),
 
                         Toggle::make('vip_only')
-                            ->label('Chỉ dành cho thành viên VIP')
+                            ->label('Chỉ thành viên VIP')
                             ->default(false)
                             ->inline(false),
+                    ]),
 
+                Section::make('Lịch áp dụng')
+                    ->description('Mã chỉ có hiệu lực khi đang bật và trong thời gian áp dụng.')
+                    ->columns(2)
+                    ->schema([
                         DateTimePicker::make('starts_at')
                             ->label('Bắt đầu áp dụng')
                             ->placeholder('Áp dụng ngay')
@@ -192,6 +192,11 @@ class PromoCodeForm
                             ->label('Kết thúc áp dụng')
                             ->placeholder('Không giới hạn')
                             ->rules(fn (Get $get): array => filled($get('starts_at')) ? ['after:starts_at'] : []),
+
+                        Toggle::make('is_active')
+                            ->label('Đang kích hoạt')
+                            ->default(true)
+                            ->inline(false),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

@@ -7,7 +7,9 @@ use App\Filament\Resources\AffiliateAccounts\AffiliateAccountResource;
 use App\Models\AffiliateAccount;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Validation\ValidationException;
 
 class EditAffiliateAccount extends EditRecord
@@ -86,7 +88,11 @@ class EditAffiliateAccount extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            AffiliateAccountResource::makeDeleteAction(),
+            ActionGroup::make([AffiliateAccountResource::makeDeleteAction()])
+                ->label('Tùy chọn tài khoản')
+                ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                ->color('gray')
+                ->button(),
         ];
     }
 }

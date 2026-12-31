@@ -100,9 +100,9 @@
                 <div class="admin-security-policy space-y-3">
                     <div class="admin-security-row">
                         <div>
-                            <h3>Ưu tiên passkey khi đăng nhập</h3>
+                            <h3>Đăng nhập bằng passkey</h3>
                             <p class="admin-security-muted">
-                                {{ $passkeysEnabled ? 'Hộp xác minh của thiết bị mở sau bước nhập email.' : 'Đăng nhập bằng mật khẩu. Bạn có thể bật lại các passkey đã lưu.' }}
+                                {{ $passkeysEnabled ? 'Sau khi nhập email, chọn “Đăng nhập bằng passkey” để mở xác minh trên thiết bị.' : 'Các passkey đã lưu đang tắt. Dùng mật khẩu hoặc bật lại passkey.' }}
                             </p>
                         </div>
                         @if (! $passkeysEnabled || $recentPasskey)
@@ -112,7 +112,7 @@
                         @else
                             <form action="{{ route('filament.admin.auth.logout') }}" method="post">
                                 @csrf
-                                <x-filament::button type="submit" color="gray" outlined>Đăng nhập lại</x-filament::button>
+                                <x-filament::button type="submit" color="gray" outlined>Đăng xuất để xác minh lại</x-filament::button>
                             </form>
                         @endif
                     </div>
@@ -125,7 +125,7 @@
 
         <div class="admin-security-secondary">
             <x-filament::section heading="Mật khẩu" icon="heroicon-o-lock-closed">
-                <p class="admin-security-muted">Bạn có thể dùng mật khẩu từ mục Thử cách khác trên trang đăng nhập.</p>
+                <p class="admin-security-muted">Nhập mật khẩu sau bước email. Nếu đang xác minh bằng passkey, chọn “Thử cách khác” để quay lại.</p>
             </x-filament::section>
 
             <x-filament::section heading="Cloudflare Access" icon="heroicon-o-shield-check">
@@ -172,7 +172,7 @@
             'title' => $passkeysEnabled ? 'Tắt đăng nhập bằng passkey' : 'Bật đăng nhập bằng passkey',
             'description' => $passkeysEnabled
                 ? 'Các passkey đã lưu sẽ tạm ngừng hoạt động. Các phiên dùng passkey sẽ kết thúc, kể cả phiên này.'
-                : 'Thiết bị sẽ ưu tiên xác minh bằng passkey sau bước nhập email.',
+                : 'Các passkey đã lưu có thể sử dụng lại. Sau bước email, chọn “Đăng nhập bằng passkey” để xác minh.',
             'mode' => 'status',
             'action' => route('filament.admin.passkeys.status'),
             'submitLabel' => $passkeysEnabled ? 'Tắt passkey' : 'Bật passkey',

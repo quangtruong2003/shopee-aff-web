@@ -101,7 +101,7 @@ jobs:
             --exclude '/database/*.sqlite*' \
             --exclude '/public/hot' \
             --exclude '/public/storage' \
-            app artisan bootstrap composer.json composer.lock config database public resources routes \
+            app artisan bootstrap composer.json composer.lock config database lang public resources routes \
             -e "ssh -F $HOME/.ssh/shopee_config" \
             "shopee-vps:apps/shopee-aff-web/releases/$release/"
           rsync -az scripts/shopee-browser-worker/ -e "ssh -F $HOME/.ssh/shopee_config" \
