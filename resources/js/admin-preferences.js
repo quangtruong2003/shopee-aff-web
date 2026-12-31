@@ -938,18 +938,33 @@ function bootAdminPreferences(prefsRuntime) {
         );
         const fromOverview = params.get('from') === 'overview' || matchesContextTarget;
         if (!fromOverview || path === OVERVIEW_PATH || path === SETTINGS_PATH) {
-            slot.hidden = true;
-            slot.replaceChildren();
+            if (!slot.hidden || slot.childNodes.length > 0) {
+                slot.hidden = true;
+                slot.replaceChildren();
+            }
             return;
         }
         const href = context?.url && matchesContextTarget ? context.url : (config.overviewUrl || PANEL_PATH);
         const period = context?.period ? Number(context.period) : null;
+        const fullLabel = period ? `Quay lại Tổng quan (kỳ ${period} ngày)` : 'Quay lại Tổng quan';
+        const resolvedHref = new URL(href, window.location.href).href;
+        const existing = slot.querySelector('a.admin-back-link');
+        if (existing) {
+            if (existing.getAttribute('href') !== resolvedHref) existing.setAttribute('href', resolvedHref);
+            existing.dataset.adminAction = 'back-to-overview';
+            if (existing.getAttribute('aria-label') !== fullLabel) existing.setAttribute('aria-label', fullLabel);
+            if (existing.getAttribute('title') !== fullLabel) existing.setAttribute('title', fullLabel);
+            if (!existing.querySelector('span')) {
+                existing.insertAdjacentHTML('beforeend', '<span>Quay lại</span>');
+            }
+            if (slot.hidden) slot.hidden = false;
+            return;
+        }
         const link = document.createElement('a');
         link.className = 'admin-back-link';
-        link.href = href;
+        link.href = resolvedHref;
         link.dataset.adminAction = 'back-to-overview';
         link.innerHTML = `${svgIcon('arrowLeft')}<span>Quay lại</span>`;
-        const fullLabel = period ? `Quay lại Tổng quan (kỳ ${period} ngày)` : 'Quay lại Tổng quan';
         link.setAttribute('aria-label', fullLabel);
         link.setAttribute('title', fullLabel);
         slot.replaceChildren(link);
@@ -2283,7 +2298,10 @@ function bootAdminPreferences(prefsRuntime) {
         if (window.Livewire && typeof window.Livewire.hook === 'function' && !window.__adminTableMorphHooked) {
             window.__adminTableMorphHooked = true;
             window.Livewire.hook('morphed', () => {
-                if (tableRuntime) scheduleColumnStateSync([90, 280]);
+                if (tableRuntime) {
+                    void syncColumnsFromComponent();
+                    scheduleColumnStateSync([90, 280]);
+                }
             });
         }
 

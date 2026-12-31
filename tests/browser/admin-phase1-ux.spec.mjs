@@ -757,6 +757,15 @@ test('T5 table page size, column preferences, second browser, blocked and corrup
         await emailToggle.uncheck({ force: true });
         await page.getByRole('button', { name: 'Áp dụng cột' }).click();
         await expect.poll(async () => (await headers()).includes('Email'), { timeout: 10_000 }).toBe(false);
+        await expect.poll(async () => page.evaluate(() => {
+            const raw = localStorage.getItem(window.__ADMIN_PREFS_RUNTIME.config.storageKey);
+            if (!raw) return [];
+            try {
+                return JSON.parse(raw).tablePrefs?.users?.hiddenColumns ?? [];
+            } catch {
+                return [];
+            }
+        }), { timeout: 10_000 }).toContain('email');
         const storedTablePrefs = await page.evaluate(() => JSON.parse(localStorage.getItem(window.__ADMIN_PREFS_RUNTIME.config.storageKey)).tablePrefs);
         expect(storedTablePrefs.users.hiddenColumns).toContain('email');
 
@@ -1007,11 +1016,19 @@ test('T7 states, loading, read-only overview and no external side effects', asyn
         expect(await page.locator('.admin-tasks').innerText()).toBe(tasksBefore);
 
         // Observe real Livewire loading state during a delayed period request.
-        let delayNext = true;
+        let heldPeriodUpdates = 0;
         const handler = async (route) => {
-            if (delayNext && route.request().method() === 'POST') {
-                delayNext = false;
-                await new Promise((resolve) => setTimeout(resolve, 650));
+            if (route.request().method() === 'POST') {
+                try {
+                    const payload = JSON.parse(route.request().postData() || '{}');
+                    const calls = (payload.components || []).flatMap((component) => component.calls || []);
+                    if (calls.some((call) => call.method === 'setDays')) {
+                        heldPeriodUpdates += 1;
+                        await new Promise((resolve) => setTimeout(resolve, 900));
+                    }
+                } catch {
+                    // Non-JSON or unrelated update passes through.
+                }
             }
             await route.continue();
         };
@@ -1022,6 +1039,7 @@ test('T7 states, loading, read-only overview and no external side effects', asyn
         await expect(page.locator('.admin-report__body')).toHaveClass(/admin-loading-dim/, { timeout: 3000 });
         await expect(page).toHaveURL(/[?&]days=7/, { timeout: 10_000 });
         await expect(seven).toBeEnabled({ timeout: 10_000 });
+        expect(heldPeriodUpdates).toBeGreaterThan(0);
         await page.unroute('**/livewire-*/update', handler);
         await assertNoOverflow(page, 'T7');
         expect(errors).toEqual([]);
