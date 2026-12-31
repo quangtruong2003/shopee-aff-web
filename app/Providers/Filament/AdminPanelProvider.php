@@ -96,6 +96,13 @@ class AdminPanelProvider extends PanelProvider
             ->errorNotifications(false)
             ->bootUsing(static function (): void {
                 AdminTable::configureDefaults();
+
+                $translator = app('translator');
+                $locale = $translator->getLocale();
+                $translator->load('filament-panels', 'layout', $locale);
+                $translator->addLines([
+                    'layout.skip_to_content.label' => 'Chuyển tới nội dung chính',
+                ], $locale, 'filament-panels');
             })
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->routes(function (): void {

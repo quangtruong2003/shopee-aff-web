@@ -3,46 +3,42 @@
 namespace App\Filament\Resources\Withdrawals\Schemas;
 
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Models\User;
 use App\Models\Withdrawal;
+use App\Services\ReferralFraudService;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\HtmlString;
+use WeakMap;
 
 class WithdrawalInfolist
 {
+    /**
+     * @var WeakMap<Withdrawal, array{score: int, level: string, badges: array<int, string>}>|null
+     */
+    private static ?WeakMap $riskSummaryCache = null;
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
             ->components([
-                Section::make('Mã VietQR & Thông tin chuyển khoản')
-                    ->description('Quét mã VietQR bằng ứng dụng ngân hàng — số tiền, số tài khoản, tên chủ tài khoản và nội dung CK đã được điền sẵn.')
-                    ->schema([
-                        ViewEntry::make('vietqr_preview')
-                            ->hiddenLabel()
-                            ->view('filament.partials.vietqr-preview')
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Chi tiết lệnh rút tiền')
+                Section::make('Mã lệnh & Thành viên')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--identity',
+                        'data-withdrawal-step' => 'identity',
+                    ])
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('transfer_code')
                             ->label('Mã chuyển khoản')
                             ->copyable()
-                            ->weight('bold'),
-
-                        TextEntry::make('status')
-                            ->label('Trạng thái')
-                            ->badge()
-                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
-                            ->color(fn (string $state): string => match ($state) {
-                                Withdrawal::STATUS_PENDING => 'warning',
-                                Withdrawal::STATUS_PAID => 'success',
-                                Withdrawal::STATUS_REJECTED => 'danger',
-                                default => 'gray',
-                            }),
+                            ->weight('bold')
+                            ->extraAttributes(['class' => 'admin-withdrawal-code']),
 
                         TextEntry::make('user.name')
                             ->label('Thành viên')
@@ -51,6 +47,42 @@ class WithdrawalInfolist
                             ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
                             ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
+                        TextEntry::make('created_at')
+                            ->label('Thời điểm tạo lệnh')
+                            ->dateTime('d/m/Y H:i:s'),
+                    ]),
+
+                Section::make('Người nhận & Tài khoản ngân hàng')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--beneficiary',
+                        'data-withdrawal-step' => 'beneficiary',
+                    ])
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->schema([
+                        TextEntry::make('bank_account_name')
+                            ->label('Chủ tài khoản')
+                            ->copyable()
+                            ->weight('bold'),
+
+                        TextEntry::make('bank_code')
+                            ->label('Ngân hàng')
+                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
+                            ->weight('bold'),
+
+                        TextEntry::make('bank_account_number')
+                            ->label('Số tài khoản')
+                            ->copyable()
+                            ->weight('bold')
+                            ->extraAttributes(['class' => 'admin-withdrawal-mono']),
+                    ]),
+
+                Section::make('Số tiền rút, phí & Thực chuyển')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--amounts',
+                        'data-withdrawal-step' => 'amounts',
+                    ])
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->schema([
                         TextEntry::make('amount_vnd')
                             ->label('Số tiền yêu cầu rút')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
@@ -63,11 +95,45 @@ class WithdrawalInfolist
                             ->label('Số tiền thực chuyển')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
                             ->color('success')
-                            ->weight('bold'),
+                            ->weight('bold')
+                            ->extraAttributes(['class' => 'admin-withdrawal-net']),
+                    ]),
 
-                        TextEntry::make('created_at')
-                            ->label('Thời điểm tạo lệnh')
-                            ->dateTime('d/m/Y H:i:s'),
+                Section::make('Rủi ro & Trạng thái xử lý')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--risk-status',
+                        'data-withdrawal-step' => 'risk-status',
+                    ])
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
+                    ->schema([
+                        TextEntry::make('risk_level')
+                            ->label('Cảnh báo rủi ro')
+                            ->badge()
+                            ->state(function (Withdrawal $record): string {
+                                $summary = self::riskSummaryFor($record);
+
+                                return match ($summary['level']) {
+                                    'high' => "Rủi ro cao ({$summary['score']})",
+                                    'medium' => "Rủi ro TB ({$summary['score']})",
+                                    default => 'Chưa ghi nhận rủi ro',
+                                };
+                            })
+                            ->color(fn (Withdrawal $record): string => match (self::riskSummaryFor($record)['level']) {
+                                'high' => 'danger',
+                                'medium' => 'warning',
+                                default => 'success',
+                            }),
+
+                        TextEntry::make('status')
+                            ->label('Trạng thái')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
+                            ->color(fn (string $state): string => match ($state) {
+                                Withdrawal::STATUS_PENDING => 'warning',
+                                Withdrawal::STATUS_PAID => 'success',
+                                Withdrawal::STATUS_REJECTED => 'danger',
+                                default => 'gray',
+                            }),
 
                         TextEntry::make('processor.name')
                             ->label('Người xử lý')
@@ -78,12 +144,106 @@ class WithdrawalInfolist
                             ->dateTime('d/m/Y H:i:s')
                             ->placeholder('Chưa xử lý'),
 
+                        TextEntry::make('risk_reasons')
+                            ->label('Chi tiết dấu hiệu rủi ro')
+                            ->visible(fn (Withdrawal $record): bool => self::riskSummaryFor($record)['badges'] !== [])
+                            ->state(fn (Withdrawal $record): HtmlString => self::renderRiskReasons(self::riskSummaryFor($record)['badges']))
+                            ->columnSpanFull(),
+
                         TextEntry::make('admin_note')
                             ->label('Ghi chú Admin / Lý do từ chối')
                             ->placeholder('—')
                             ->columnSpanFull(),
                     ]),
+
+                Section::make('Mã VietQR & Thông tin chuyển khoản')
+                    ->description('Quét mã VietQR bằng ứng dụng ngân hàng hoặc đối chiếu và sao chép trực tiếp số tài khoản, tên chủ tài khoản, số tiền thực chuyển và nội dung CK.')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--vietqr',
+                        'data-withdrawal-step' => 'vietqr',
+                    ])
+                    ->schema([
+                        ViewEntry::make('vietqr_preview')
+                            ->hiddenLabel()
+                            ->view('filament.partials.vietqr-preview')
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Quyết định duyệt lệnh')
+                    ->description('Đối chiếu đủ thông tin người nhận, ngân hàng, số tài khoản, số tiền thực chuyển và cảnh báo rủi ro trước khi xác nhận thao tác.')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-decision',
+                        'data-withdrawal-step' => 'decision',
+                        'data-withdrawal-decision' => 'true',
+                    ])
+                    ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
+                    ->schema([
+                        Actions::make([
+                            WithdrawalResource::makeApproveAction(),
+                            WithdrawalResource::makeRejectAction(),
+                        ])
+                            ->extraAttributes(['class' => 'admin-withdrawal-decision__actions'])
+                            ->alignStart(),
+                    ]),
             ]);
+    }
+
+    /**
+     * @return array{score: int, level: string, badges: array<int, string>}
+     */
+    private static function riskSummaryFor(Withdrawal $record): array
+    {
+        self::$riskSummaryCache ??= new WeakMap;
+
+        if (isset(self::$riskSummaryCache[$record])) {
+            return self::$riskSummaryCache[$record];
+        }
+
+        $empty = ['score' => 0, 'level' => 'low', 'badges' => []];
+        if ($record->user_id === null) {
+            return self::$riskSummaryCache[$record] = $empty;
+        }
+
+        $user = $record->relationLoaded('user') ? $record->getRelation('user') : null;
+        if (! $user instanceof User || ! array_key_exists('created_at', $user->getAttributes())) {
+            $user = User::query()
+                ->select([
+                    'id',
+                    'name',
+                    'created_at',
+                    'available_balance',
+                    'bank_account_hash',
+                    'referral_frozen',
+                    'referral_frozen_reason',
+                    'referral_tier',
+                    'withdrawal_locked',
+                    'referred_by_user_id',
+                ])
+                ->find($record->user_id);
+
+            if ($user instanceof User) {
+                $record->setRelation('user', $user);
+            }
+        }
+
+        if (! $user instanceof User) {
+            return self::$riskSummaryCache[$record] = $empty;
+        }
+
+        return self::$riskSummaryCache[$record] = app(ReferralFraudService::class)->withdrawalRiskSummary($user);
+    }
+
+    /**
+     * @param  array<int, string>  $badges
+     */
+    private static function renderRiskReasons(array $badges): HtmlString
+    {
+        $items = implode('', array_map(
+            static fn (string $badge): string => '<li>'.e($badge).'</li>',
+            $badges,
+        ));
+
+        return new HtmlString('<ul class="admin-withdrawal-risk-reasons">'.$items.'</ul>');
     }
 
     private static function resolveUserUrl(Withdrawal $record): ?string

@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <div
-        class="space-y-6"
+        class="admin-worker-page space-y-6 min-w-0"
         x-data="{
             copiedKey: null,
             copyStatus: '',
@@ -24,14 +24,20 @@
                     ta.style.position = 'fixed';
                     ta.style.opacity = '0';
                     ta.style.pointerEvents = 'none';
+                    const previousFocus = document.activeElement;
                     document.body.appendChild(ta);
-                    ta.select();
                     try {
+                        ta.select();
                         ok = document.execCommand('copy');
                     } catch {
                         ok = false;
+                    } finally {
+                        const restoreFocus = document.activeElement === ta;
+                        ta.remove();
+                        if (restoreFocus && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+                            previousFocus.focus({ preventScroll: true });
+                        }
                     }
-                    ta.remove();
                 }
                 this.copiedKey = ok ? key : null;
                 this.copyStatus = ok ? ('Đã sao chép ' + label) : ('Không thể tự sao chép ' + label);
@@ -45,28 +51,33 @@
         <span class="fi-sr-only" role="status" aria-live="polite" x-text="copyStatus"></span>
 
         <x-filament::section icon="heroicon-o-calculator" icon-color="primary">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 flex-[1_1_16rem]">
                     <h2 class="text-base font-semibold text-gray-950 dark:text-white">Kiểm tra hoa hồng sản phẩm</h2>
                     <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-300">Đối chiếu giá, tỷ lệ, trần hoa hồng Shopee và phần XTRA theo tài khoản Affiliate. Không cần tạo link để kiểm tra.</p>
                 </div>
-                <x-filament::button tag="a" :href="\App\Filament\Pages\ShopeeCommissionCheck::getUrl()" icon="heroicon-o-arrow-right" icon-position="after">
-                    Mở công cụ kiểm tra hoa hồng
-                </x-filament::button>
+                <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
+                    <x-filament::button tag="a" :href="\App\Filament\Pages\ShopeeCommissionCheck::getUrl()" icon="heroicon-o-arrow-right" icon-position="after">
+                        Mở công cụ kiểm tra hoa hồng
+                    </x-filament::button>
+                </div>
             </div>
         </x-filament::section>
 
         {{-- 0. Direct Shopee Portal Cookie API Management --}}
         @php
             $portal = $this->portalCookieSummary;
+            $formatWorkerTime = static fn (?string $iso): string => filled($iso)
+                ? \Illuminate\Support\Carbon::parse($iso)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s')
+                : 'Chưa ghi nhận';
         @endphp
         <x-filament::section icon="heroicon-o-key" icon-color="primary">
             <x-slot name="heading">API Short Link trực tiếp bằng Cookie Shopee (Portal API)</x-slot>
-            <x-slot name="description">Gọi thẳng endpoint non-SAP của Shopee Affiliate (<code>/api/v3/link/conversion</code>, <code>/api/v1/link/gen_by_item</code>, <code>/api/v1/link/gen_by_custom</code>) và tự động chuyển qua phiên Chromium LG nội bộ (<code>sz-sdk</code> chính chủ cho <code>batchCustomLink</code>) khi Shopee bật kiểm tra <code>90309999</code>.</x-slot>
+            <x-slot name="description">Quản lý phiên Cookie Shopee Affiliate mã hóa AES-256 để tạo short link trực tiếp và tự chuyển qua phiên Chromium LG khi Shopee bật kiểm tra xác thực.</x-slot>
 
-            <div class="space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2">
+            <div class="min-w-0 space-y-4">
+                <div class="admin-worker-portal-head flex min-w-0 flex-wrap items-center justify-between gap-3">
+                    <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
                         <x-filament::badge :color="$portal['status_color']">
                             {{ $portal['status_label'] }}
                         </x-filament::badge>
@@ -77,20 +88,20 @@
                             </x-filament::badge>
                         @endif
 
-                        @if ($portal['endpoint_used'])
-                            <x-filament::badge color="info">
-                                Endpoint: {{ $portal['endpoint_used'] }}
-                            </x-filament::badge>
-                        @endif
-
                         @if (count($portal['cookie_names']) > 0)
                             <x-filament::badge color="gray">
                                 {{ count($portal['cookie_names']) }} cookie đã mã hóa
                             </x-filament::badge>
                         @endif
+
+                        @if ($portal['endpoint_used'])
+                            <x-filament::badge color="info">
+                                Endpoint: {{ $portal['endpoint_used'] }}
+                            </x-filament::badge>
+                        @endif
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
                         <x-filament::button
                             type="button"
                             size="sm"
@@ -144,7 +155,7 @@
                 @if ($portalQrImageDataUri || ($portalQrStatus !== 'idle' && $portalQrMessage))
                     <div
                         @if ($this->shouldPollPortalQr()) wire:poll.2s.keep-alive="pollPortalQrLogin" @endif
-                        class="flex flex-col gap-4 rounded-xl border border-primary-300/70 bg-primary-50/70 p-4 sm:flex-row sm:items-center dark:border-primary-500/40 dark:bg-primary-500/10"
+                        class="flex min-w-0 flex-col gap-4 rounded-xl border border-primary-300/70 bg-primary-50/70 p-4 sm:flex-row sm:items-center dark:border-primary-500/40 dark:bg-primary-500/10"
                     >
                         @if ($portalQrImageDataUri)
                             <div class="shrink-0 self-center rounded-xl border border-gray-200 bg-white p-2 shadow-sm dark:border-white/15">
@@ -156,7 +167,7 @@
                             </div>
                         @endif
                         <div class="min-w-0 flex-1 space-y-2">
-                            <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex min-w-0 flex-wrap items-center gap-2">
                                 <p class="text-sm font-semibold text-gray-950 dark:text-white">
                                     Đăng nhập Shopee tự động lấy Cookie
                                 </p>
@@ -177,7 +188,7 @@
                             <p class="text-xs text-gray-500 dark:text-gray-400">
                                 Sau khi bấm Xác nhận trên ứng dụng Shopee, hệ thống tự động thu thập Cookie, mã hóa AES-256, xác minh Affiliate ID và chạy kiểm thử tạo short link mà không cần sao chép thủ công.
                             </p>
-                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <div class="flex min-w-0 flex-wrap items-center gap-2 pt-1">
                                 <x-filament::button
                                     type="button"
                                     size="xs"
@@ -204,7 +215,7 @@
                 @endif
 
                 @if ($portal['last_error_message'])
-                    <div class="rounded-xl border {{ $portal['status'] === 'verification_required' || $portal['status'] === 'rate_limited' ? 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200' : 'border-danger-300/70 bg-danger-50 text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200' }} p-3 text-sm">
+                    <div class="min-w-0 break-words rounded-xl border {{ $portal['status'] === 'verification_required' || $portal['status'] === 'rate_limited' ? 'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200' : 'border-danger-300/70 bg-danger-50 text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200' }} p-3 text-sm" role="alert">
                         <div class="font-semibold">
                             @if ($portal['last_error_code'])
                                 Mã trạng thái: <code>{{ $portal['last_error_code'] }}</code> —
@@ -220,8 +231,8 @@
                 @endif
 
                 @if ($portalDiagnosticLink)
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success-300/70 bg-success-50 p-3 text-sm text-success-900 dark:border-success-500/40 dark:bg-success-500/10 dark:text-success-200">
-                        <div class="min-w-0">
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-success-300/70 bg-success-50 p-3 text-sm text-success-900 dark:border-success-500/40 dark:bg-success-500/10 dark:text-success-200">
+                        <div class="min-w-0 flex-1">
                             <span class="font-semibold">Link kiểm thử đã xác minh 3xx:</span>
                             <a href="{{ $portalDiagnosticLink }}" target="_blank" rel="noopener noreferrer" class="ml-1 break-all underline">{{ $portalDiagnosticLink }}</a>
                         </div>
@@ -237,103 +248,138 @@
                     </div>
                 @endif
 
-                <div class="grid gap-4 lg:grid-cols-2">
-                    <div class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <p class="text-sm font-semibold text-gray-950 dark:text-white">
-                                Phiên Cookie Shopee Affiliate
-                            </p>
-                            @if ($portal['last_refreshed_at'])
-                                <span class="text-xs text-gray-500 dark:text-gray-400">
-                                    Làm mới: {{ \Illuminate\Support\Carbon::parse($portal['last_refreshed_at'])->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}
-                                </span>
-                            @endif
-                        </div>
-
-                        <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                            Bấm <strong>{{ $portal['configured'] ? 'Đăng nhập lại (Quét QR)' : 'Đăng nhập Shopee (Quét QR)' }}</strong> ở góc trên để quét mã trên app Shopee — hệ thống tự lấy Cookie, mã hóa AES-256 và xác minh Affiliate ID. Khi Shopee yêu cầu xác thực tạm thời, bấm <strong>Làm mới phiên</strong> để khôi phục ngay.
-                        </p>
-
-                        @if (count($portal['cookie_names']) > 0)
-                            <div class="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/5 dark:text-gray-300">
-                                <span class="font-medium">Cookie đang lưu (đã mã hóa):</span>
-                                <span class="ml-1 font-mono">{{ implode(', ', array_slice($portal['cookie_names'], 0, 12)) }}@if (count($portal['cookie_names']) > 12) (+{{ count($portal['cookie_names']) - 12 }})@endif</span>
-                            </div>
-                        @endif
-
-                        <details class="rounded-lg border border-dashed border-gray-200 p-3 dark:border-white/10">
-                            <summary class="cursor-pointer select-none text-xs font-medium text-gray-700 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400">
-                                Nhập Cookie thủ công (dự phòng khi không quét QR)
-                            </summary>
-                            <div class="mt-3 space-y-2.5">
-                                <textarea
-                                    id="portal-cookie-input"
-                                    wire:model="portalCookieInput"
-                                    rows="3"
-                                    autocomplete="off"
-                                    spellcheck="false"
-                                    placeholder="Dán chuỗi Cookie (SPC_EC=...; SPC_ST=...), lệnh cURL, hoặc JSON từ Cookie-Editor..."
-                                    class="block w-full rounded-lg border-gray-300 bg-white font-mono text-xs text-gray-950 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/15 dark:bg-gray-950 dark:text-white"
-                                ></textarea>
-                                <div class="flex flex-wrap items-center justify-end gap-2">
-                                    <x-filament::button
-                                        type="button"
-                                        size="xs"
-                                        color="primary"
-                                        icon="heroicon-o-shield-check"
-                                        wire:click="savePortalCookie(false)"
-                                        wire:loading.attr="disabled"
-                                        wire:target="savePortalCookie,refreshPortalCookie"
-                                    >
-                                        Lưu &amp; Xác minh
-                                    </x-filament::button>
-                                    <x-filament::button
-                                        type="button"
-                                        size="xs"
-                                        color="success"
-                                        icon="heroicon-o-bolt"
-                                        wire:click="savePortalCookie(true)"
-                                        wire:loading.attr="disabled"
-                                        wire:target="savePortalCookie,refreshPortalCookie"
-                                    >
-                                        Lưu &amp; Test tạo link
-                                    </x-filament::button>
-                                </div>
-                            </div>
-                        </details>
+                {{-- Session card first: status, timestamps, operator steps, manual cookie fallback --}}
+                <div class="admin-worker-card min-w-0 space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Phiên Cookie Shopee Affiliate</h3>
+                        <span class="text-xs text-gray-500 dark:text-gray-400">
+                            Cập nhật: {{ $formatWorkerTime($portal['last_refreshed_at'] ?? $portal['updated_at']) }}
+                        </span>
                     </div>
 
-                    <div class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <p class="text-sm font-semibold text-gray-950 dark:text-white">
-                                Endpoint API tạo Short Link (Tương thích Shopee)
-                            </p>
-                            <x-filament::badge :color="$portal['has_api_token'] ? 'success' : 'gray'">
-                                {{ $portal['has_api_token'] ? 'Đã cấp Bearer Token' : 'Chưa bật Token' }}
-                            </x-filament::badge>
+                    <dl class="admin-worker-timestamps grid min-w-0 gap-2 sm:grid-cols-3">
+                        <div class="admin-worker-timestamp-item min-w-0 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-white/5">
+                            <dt class="text-gray-500 dark:text-gray-400">Kiểm tra gần nhất</dt>
+                            <dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $formatWorkerTime($portal['last_checked_at']) }}</dd>
                         </div>
+                        <div class="admin-worker-timestamp-item min-w-0 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-white/5">
+                            <dt class="text-gray-500 dark:text-gray-400">Làm mới gần nhất</dt>
+                            <dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $formatWorkerTime($portal['last_refreshed_at']) }}</dd>
+                        </div>
+                        <div class="admin-worker-timestamp-item min-w-0 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-white/5">
+                            <dt class="text-gray-500 dark:text-gray-400">Tạo link thành công</dt>
+                            <dd class="mt-0.5 font-medium text-gray-950 dark:text-white">{{ $formatWorkerTime($portal['last_success_at']) }}</dd>
+                        </div>
+                    </dl>
 
-                        <div class="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
-                            <div class="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 font-mono dark:bg-white/5">
-                                <span class="truncate">POST {{ $portal['api_endpoint_url'] }}</span>
-                                <button type="button" class="shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-url', @js($portal['api_endpoint_url']), 'URL API')">
+                    <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                        Bấm <strong>{{ $portal['configured'] ? 'Đăng nhập lại (Quét QR)' : 'Đăng nhập Shopee (Quét QR)' }}</strong> ở trên để quét mã trên app Shopee — hệ thống tự lấy Cookie, mã hóa AES-256 và xác minh Affiliate ID. Khi Shopee yêu cầu xác thực tạm thời, bấm <strong>Làm mới phiên</strong> để khôi phục ngay.
+                    </p>
+
+                    @if (count($portal['cookie_names']) > 0)
+                        <div class="admin-worker-cookie-list min-w-0 break-words rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/5 dark:text-gray-300">
+                            <span class="font-medium">Cookie đang lưu (đã mã hóa):</span>
+                            <span class="ml-1 break-all font-mono">{{ implode(', ', array_slice($portal['cookie_names'], 0, 12)) }}@if (count($portal['cookie_names']) > 12) (+{{ count($portal['cookie_names']) - 12 }})@endif</span>
+                        </div>
+                    @endif
+
+                    <details class="admin-worker-disclosure min-w-0 rounded-lg border border-dashed border-gray-200 p-3 dark:border-white/10">
+                        <summary class="admin-worker-disclosure__summary cursor-pointer select-none text-xs font-medium text-gray-700 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400">
+                            Nhập Cookie thủ công (dự phòng khi không quét QR)
+                        </summary>
+                        <div class="admin-worker-disclosure__body mt-3 min-w-0 space-y-2.5">
+                            <textarea
+                                id="portal-cookie-input"
+                                wire:model="portalCookieInput"
+                                rows="3"
+                                autocomplete="off"
+                                spellcheck="false"
+                                placeholder="Dán chuỗi Cookie (SPC_EC=...; SPC_ST=...), lệnh cURL, hoặc JSON từ Cookie-Editor..."
+                                class="block w-full min-w-0 rounded-lg border-gray-300 bg-white font-mono text-xs text-gray-950 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/15 dark:bg-gray-950 dark:text-white"
+                            ></textarea>
+                            <div class="admin-worker-actions flex min-w-0 flex-wrap items-center justify-end gap-2">
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="primary"
+                                    icon="heroicon-o-shield-check"
+                                    wire:click="savePortalCookie(false)"
+                                    wire:loading.attr="disabled"
+                                    wire:target="savePortalCookie,refreshPortalCookie"
+                                >
+                                    Lưu &amp; Xác minh
+                                </x-filament::button>
+                                <x-filament::button
+                                    type="button"
+                                    size="xs"
+                                    color="success"
+                                    icon="heroicon-o-bolt"
+                                    wire:click="savePortalCookie(true)"
+                                    wire:loading.attr="disabled"
+                                    wire:target="savePortalCookie,refreshPortalCookie"
+                                >
+                                    Lưu &amp; Test tạo link
+                                </x-filament::button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                {{-- Technical API endpoint & Bearer token details tucked into collapsible disclosure --}}
+                <details
+                    class="admin-worker-disclosure admin-worker-endpoint-details min-w-0 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900"
+                    data-worker-endpoint-details
+                    @if ($generatedPortalApiToken) open @endif
+                >
+                    <summary class="admin-worker-disclosure__summary flex min-w-0 cursor-pointer flex-wrap items-center justify-between gap-2 select-none">
+                        <span class="min-w-0 text-sm font-semibold text-gray-950 dark:text-white">
+                            Endpoint API tạo Short Link (Tương thích Shopee)
+                        </span>
+                        <x-filament::badge :color="$portal['has_api_token'] ? 'success' : 'gray'">
+                            {{ $portal['has_api_token'] ? 'Đã cấp Bearer Token' : 'Chưa bật Token' }}
+                        </x-filament::badge>
+                    </summary>
+
+                    <div class="admin-worker-disclosure__body mt-3 min-w-0 space-y-3">
+                        <div class="min-w-0 space-y-2 text-xs text-gray-600 dark:text-gray-300">
+                            <div class="admin-worker-code-row flex min-w-0 items-center gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 dark:bg-white/5">
+                                <div
+                                    class="admin-worker-code-scroll min-w-0 flex-1 overflow-x-auto font-mono"
+                                    data-admin-scroll="true"
+                                    tabindex="0"
+                                    role="region"
+                                    aria-label="Đường dẫn API tạo Short Link"
+                                >
+                                    <code class="whitespace-nowrap">POST {{ $portal['api_endpoint_url'] }}</code>
+                                </div>
+                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-url', @js($portal['api_endpoint_url']), 'URL API')">
                                     <span x-text="copiedKey === 'api-url' ? 'Đã chép' : 'Chép'">Chép</span>
                                 </button>
                             </div>
-                            <div class="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 font-mono dark:bg-white/5">
-                                <span class="truncate">POST {{ $portal['api_refresh_url'] }}</span>
-                                <button type="button" class="shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-refresh-url', @js($portal['api_refresh_url']), 'URL Làm mới API')">
+
+                            <div class="admin-worker-code-row flex min-w-0 items-center gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 dark:bg-white/5">
+                                <div
+                                    class="admin-worker-code-scroll min-w-0 flex-1 overflow-x-auto font-mono"
+                                    data-admin-scroll="true"
+                                    tabindex="0"
+                                    role="region"
+                                    aria-label="Đường dẫn API làm mới phiên"
+                                >
+                                    <code class="whitespace-nowrap">POST {{ $portal['api_refresh_url'] }}</code>
+                                </div>
+                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-refresh-url', @js($portal['api_refresh_url']), 'URL Làm mới API')">
                                     <span x-text="copiedKey === 'api-refresh-url' ? 'Đã chép' : 'Chép'">Chép</span>
                                 </button>
                             </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">
-                                Hỗ trợ cả định dạng gốc <code>linkParams</code> (<code>originalLink</code> + <code>advancedLinkParams.subId1..5</code>) lẫn <code>urls</code> + <code>sub_ids</code>, trả về chuẩn <code>data.batchCustomLink</code>.
+
+                            <p class="break-words text-xs text-gray-500 dark:text-gray-400">
+                                Gọi thẳng endpoint non-SAP của Shopee Affiliate (<code>/api/v3/link/conversion</code>, <code>/api/v1/link/gen_by_item</code>, <code>/api/v1/link/gen_by_custom</code>) và tự chuyển qua Chromium LG (<code>sz-sdk</code> cho <code>batchCustomLink</code>) khi gặp mã <code>90309999</code>. Hỗ trợ cả <code>linkParams</code> (<code>originalLink</code> + <code>advancedLinkParams.subId1..5</code>) lẫn <code>urls</code> + <code>sub_ids</code>.
                             </p>
                         </div>
 
                         @if ($generatedPortalApiToken)
-                            <div class="rounded-lg border border-primary-300/70 bg-primary-50 p-2.5 text-xs text-primary-950 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-primary-100">
-                                <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0 rounded-lg border border-primary-300/70 bg-primary-50 p-2.5 text-xs text-primary-950 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-primary-100">
+                                <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
                                     <span class="font-semibold">Bearer Token mới (chỉ hiển thị 1 lần):</span>
                                     <button type="button" class="font-semibold text-primary-700 underline dark:text-primary-300" x-on:click="copyValue('api-token', @js($generatedPortalApiToken), 'API Token')">
                                         <span x-text="copiedKey === 'api-token' ? 'Đã chép' : 'Sao chép Token'">Sao chép Token</span>
@@ -343,7 +389,7 @@
                             </div>
                         @endif
 
-                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2 pt-1">
                             <x-filament::button
                                 type="button"
                                 size="xs"
@@ -367,7 +413,7 @@
                             @endif
                         </div>
                     </div>
-                </div>
+                </details>
             </div>
         </x-filament::section>
 
@@ -376,8 +422,8 @@
             <x-slot name="heading">Chế độ link rút gọn VPS 24/7 (không cần Browser Worker)</x-slot>
             <x-slot name="description">Hệ thống tự động tạo link nội bộ <code>/go/{code}</code> chuyển hướng 302 trực tiếp tới <code>s.shopee.vn/an_redir</code>, giữ nguyên Affiliate ID và đầy đủ 5 vị trí Sub ID mà không cần mở máy tính hay chạy worker trình duyệt.</x-slot>
 
-            <div class="space-y-3">
-                <div class="flex flex-wrap items-center gap-2">
+            <div class="min-w-0 space-y-3">
+                <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
                     <x-filament::badge color="success" icon="heroicon-o-check-circle">VPS 24/7 đang hoạt động</x-filament::badge>
                     <x-filament::badge color="info">/go/{code} → 302 s.shopee.vn/an_redir</x-filament::badge>
                     @if ($this->activeAffiliateAccount)
@@ -412,15 +458,15 @@
                 }
             @endphp
 
-            <div class="space-y-4">
+            <div class="min-w-0 space-y-4">
                 @if (count($activeExecutionSteps) > 0)
-                    <div class="rounded-xl border border-primary-200/80 bg-primary-50/70 px-3.5 py-2.5 text-xs text-primary-950 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-100">
+                    <div class="min-w-0 break-words rounded-xl border border-primary-200/80 bg-primary-50/70 px-3.5 py-2.5 text-xs text-primary-950 dark:border-primary-500/30 dark:bg-primary-500/10 dark:text-primary-100">
                         <span class="font-semibold">Thứ tự đang chạy thực tế:</span>
                         <span class="ml-1">{{ implode(' → ', $activeExecutionSteps) }}</span>
                     </div>
                 @endif
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2">
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                    <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
                         @if ($hasUnsavedFallback)
                             <x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">Có thay đổi chưa lưu</x-filament::badge>
                         @else
@@ -431,7 +477,7 @@
                         @endif
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
                         <x-filament::button
                             type="button"
                             size="sm"
@@ -458,24 +504,24 @@
                 </div>
 
                 @if (! $this->hasAlwaysAvailableFallback)
-                    <div class="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <div class="min-w-0 break-words rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                         Bạn đang tắt cả <strong>Link nội bộ /go/{code}</strong> và <strong>Link an_redir trực tiếp</strong>. Nếu các nguồn phía trên (LG Worker / AddLiveTag) gặp captcha hoặc lỗi, hệ thống sẽ trả về lỗi 422 thay vì tạo link dự phòng.
                     </div>
                 @endif
 
-                <ol class="space-y-3" aria-label="Danh sách thứ tự ưu tiên fallback tạo link rút gọn">
+                <ol class="admin-worker-step-list min-w-0 space-y-3" aria-label="Danh sách thứ tự ưu tiên fallback tạo link rút gọn">
                     @foreach ($fallbackRows as $rowIndex => $row)
                         <li
                             wire:key="fallback-step-{{ $row['key'] }}"
-                            class="flex flex-col gap-3 rounded-xl border p-4 transition sm:flex-row sm:items-center sm:justify-between {{ $row['enabled'] ? 'border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900' : 'border-dashed border-gray-200/80 bg-gray-50/70 opacity-75 dark:border-white/10 dark:bg-gray-950/40' }}"
+                            class="admin-worker-step-item flex min-w-0 flex-col gap-3 rounded-xl border p-4 transition sm:flex-row sm:items-center sm:justify-between {{ $row['enabled'] ? 'border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900' : 'border-dashed border-gray-200/80 bg-gray-50/70 opacity-75 dark:border-white/10 dark:bg-gray-950/40' }}"
                         >
-                            <div class="flex min-w-0 items-start gap-3">
+                            <div class="flex min-w-0 flex-1 items-start gap-3">
                                 <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums {{ $row['enabled'] ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-600/20 dark:bg-primary-500/15 dark:text-primary-300 dark:ring-primary-400/30' : 'bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400' }}">
                                     #{{ $row['priority'] }}
                                 </span>
-                                <div class="min-w-0 space-y-1">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <p class="text-sm font-semibold text-gray-950 dark:text-white">{{ $row['title'] }}</p>
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
+                                        <p class="min-w-0 break-words text-sm font-semibold text-gray-950 dark:text-white">{{ $row['title'] }}</p>
                                         <x-filament::badge color="gray">{{ $row['output_format'] }}</x-filament::badge>
                                         <x-filament::badge :color="$row['status_color']">{{ $row['status_label'] }}</x-filament::badge>
                                         @if (! $row['enabled'])
@@ -484,16 +530,16 @@
                                             <x-filament::badge color="warning">Đứng sau bước luôn sẵn sàng</x-filament::badge>
                                         @endif
                                     </div>
-                                    <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-400">{{ $row['description'] }}</p>
+                                    <p class="break-words text-xs leading-relaxed text-gray-600 dark:text-gray-400">{{ $row['description'] }}</p>
                                     @if ($row['shadowed_by'])
-                                        <p class="text-xs text-amber-700 dark:text-amber-300">
+                                        <p class="break-words text-xs text-amber-700 dark:text-amber-300">
                                             Lưu ý: Đứng sau <strong>{{ $row['shadowed_by'] }}</strong> (luôn thành công 24/7). Đưa mục này lên trên nếu muốn ưu tiên gọi trước.
                                         </p>
                                     @endif
                                 </div>
                             </div>
 
-                            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                            <div class="admin-worker-actions flex min-w-0 shrink-0 flex-wrap items-center gap-2 sm:justify-end">
                                 <x-filament::button
                                     type="button"
                                     size="xs"
@@ -531,7 +577,7 @@
                     @endforeach
                 </ol>
 
-                <p class="text-xs text-gray-500 dark:text-gray-400">
+                <p class="break-words text-xs text-gray-500 dark:text-gray-400">
                     Các nguồn chưa hỗ trợ rút gọn tự động: <strong>Shopee Affiliate Open API</strong> (hiện chỉ đồng bộ đơn hàng <code>conversionReport</code>) và <strong>Gán link thủ công</strong> (thực hiện từng bản ghi tại mục <em>Lịch sử đổi link</em>). Thay đổi trên chưa áp dụng cho đến khi bấm <strong>Lưu thứ tự fallback</strong>.
                 </p>
             </div>
@@ -541,7 +587,7 @@
         <x-filament::section collapsible :collapsed="! $this->isLegacySectionExpanded()">
             <x-slot name="heading">Kết nối Shopee Affiliate</x-slot>
             <x-slot name="description">Tùy chọn nâng cao (Legacy Browser Worker — không bắt buộc khi đã dùng chế độ VPS 24/7).</x-slot>
-            <div @if ($this->shouldPollLegacyWorker()) wire:poll.5s.keep-alive="refreshConnection" @endif class="space-y-4">
+            <div @if ($this->shouldPollLegacyWorker()) wire:poll.5s.keep-alive="refreshConnection" @endif class="min-w-0 space-y-4">
                 @php
                     $labels = [
                         'ready' => 'Đã kết nối',
@@ -559,7 +605,7 @@
                         'not_configured' => 'Chưa kết nối',
                     ];
                 @endphp
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-3">
                     <x-filament::badge :color="$connectionStatus === 'ready' ? 'success' : 'gray'">{{ $labels[$connectionStatus] ?? 'Chưa sẵn sàng' }}</x-filament::badge>
                     <x-filament::badge :color="$this->active() ? 'success' : 'gray'">{{ $this->active() ? 'Đang bật tạo short link' : 'Chưa bật tạo short link' }}</x-filament::badge>
                 </div>

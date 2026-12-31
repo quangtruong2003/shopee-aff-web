@@ -14,12 +14,21 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 class AdminLogin extends Login
 {
+    /**
+     * @var array<string, string>
+     */
+    protected array $extraBodyAttributes = [
+        'class' => 'admin-auth-page',
+        'data-admin-auth' => 'login',
+    ];
+
     #[Locked]
     public string $stage = 'identifier';
 
@@ -34,6 +43,22 @@ class AdminLogin extends Login
     {
         session()->forget(['admin.passkey_account', 'admin.passkey_login_expires', 'passkey.verification_options']);
         parent::mount();
+    }
+
+    #[Unexposed]
+    public function getTitle(): string
+    {
+        return __('filament-panels::auth/pages/login.title', [], 'vi');
+    }
+
+    #[Unexposed]
+    public function getHeading(): string|Htmlable|null
+    {
+        if (filled($this->userUndertakingMultiFactorAuthentication)) {
+            return parent::getHeading();
+        }
+
+        return __('filament-panels::auth/pages/login.heading', [], 'vi');
     }
 
     protected function getEmailFormComponent(): Component

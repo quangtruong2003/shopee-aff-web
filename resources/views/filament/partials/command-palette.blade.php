@@ -138,7 +138,7 @@
     @endphp
     <div class="admin-command" x-data="{
         entries: @js($commands), icons: @js($icons), query: '', selected: 0, recent: [], adminId: @js(auth('admin')->id()),
-        records: [], recordsLoading: false, showSkeleton: false, recordsError: '',
+        records: [], recordsQuery: null, recordsLoading: false, settledListHeight: 0, pendingListHeight: 0, showSkeleton: false, recordsError: '',
         searchUrl: @js(route('filament.admin.palette.search')), fallbackCsrf: @js(csrf_token()),
         debounceTimer: null, skeletonTimer: null, fetchSeq: 0, activeFetch: null,
         _onKeydown: null, _onNavigated: null,
@@ -199,7 +199,8 @@
         },
         normalize(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') },
         get results() {
-            const words = this.normalize(this.query).trim().split(/\s+/).filter(Boolean)
+            const query = this.query.trim()
+            const words = this.normalize(query).split(/\s+/).filter(Boolean)
             if (!words.length) {
                 const recentItems = this.recent.map(recent => {
                     const localNav = recent.kind === 'record' ? null : this.entries.find(entry => entry.url === recent.url)
@@ -213,7 +214,8 @@
             }
             const nav = this.entries.filter(entry => words.every(word => this.normalize(entry.label + ' ' + entry.group + ' ' + entry.url + ' ' + (entry.keywords || '')).includes(word)))
                 .map(entry => ({ ...entry, kind: 'nav', section: entry.group }))
-            return [...nav, ...this.records.map(record => ({ ...record, kind: 'record', label: record.title, group: this.typeLabel(record.type), section: this.typeLabel(record.type) }))]
+            const records = this.recordsQuery === query ? this.records : []
+            return [...nav, ...records.map(record => ({ ...record, kind: 'record', label: record.title, group: this.typeLabel(record.type), section: this.typeLabel(record.type) }))]
         },
         get announcement() {
             if (this.recordsError) return ''
@@ -237,6 +239,7 @@
             this.activeFetch = null
             this.fetchSeq++
             this.recordsLoading = false
+            this.pendingListHeight = 0
             this.showSkeleton = false
         },
         getCached(query) {
@@ -260,11 +263,30 @@
                 if (oldest !== undefined) store.delete(oldest)
             }
         },
+        rememberResultArea(query) {
+            this.$nextTick(() => {
+                if (this.recordsQuery === query && this.query.trim() === query && !this.recordsLoading && this.records.length) {
+                    const list = this.$refs.list
+                    const options = list?.querySelectorAll('[role=option]')
+                    const lastOption = options?.[options.length - 1]
+                    if (!lastOption) return
+                    const bounds = list.getBoundingClientRect()
+                    const style = getComputedStyle(list)
+                    // Exclude the outgoing (not yet painted away) skeleton from settled geometry.
+                    this.settledListHeight = Math.min(bounds.height, lastOption.getBoundingClientRect().bottom - bounds.top + list.scrollTop + parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth))
+                }
+            })
+        },
         scheduleSearch(options = {}) {
             const { bypassCache = false, immediate = false } = options
+            // Hold only the previous real result area's geometry while pending. Never retain its interactive rows.
+            const previousHeight = this.settledListHeight || this.pendingListHeight
             this.cancelPending()
-            this.records = []
+            this.settledListHeight = 0
             this.recordsError = ''
+            // A changed query invalidates remote records immediately, not when the delayed skeleton appears.
+            this.recordsQuery = null
+            this.records = []
             const query = this.query.trim()
             const numeric = /^\d{1,18}$/.test(query)
             if (this.normalize(query).length < 2 && !numeric) {
@@ -274,16 +296,20 @@
             if (!bypassCache) {
                 const cached = this.getCached(query)
                 if (cached !== null) {
+                    this.recordsQuery = query
                     this.records = cached
                     this.clampSelection()
+                    this.rememberResultArea(query)
                     return
                 }
             }
+            this.clampSelection()
+            this.pendingListHeight = previousHeight
             this.recordsLoading = true
             const seq = this.fetchSeq
             this.skeletonTimer = setTimeout(() => {
                 if (seq === this.fetchSeq && this.recordsLoading) this.showSkeleton = true
-            }, 120)
+            }, 150)
             if (immediate) {
                 void this.searchRecords(query, seq)
             } else {
@@ -298,6 +324,8 @@
             this.selected = 0
             this.cancelPending()
             this.records = []
+            this.recordsQuery = null
+            this.settledListHeight = 0
             this.recordsError = ''
             this.$nextTick(() => this.$refs.search?.focus())
         },
@@ -335,9 +363,11 @@
                     return
                 }
                 const items = data.results.filter(record => record && typeof record.url === 'string' && record.url)
+                this.recordsQuery = query
                 this.records = items
                 this.setCached(query, items)
                 this.recordsError = ''
+                this.rememberResultArea(query)
             } catch (error) {
                 if (seq !== this.fetchSeq) return
                 if (timedOut) {
@@ -357,6 +387,7 @@
                     this.skeletonTimer = null
                     this.activeFetch = null
                     this.recordsLoading = false
+                    this.pendingListHeight = 0
                     this.showSkeleton = false
                     this.clampSelection()
                 }
@@ -370,7 +401,7 @@
             if (this.$refs.dialog?.open) return
             this.query = ''; this.selected = 0
             this.cancelPending()
-            this.records = []; this.recordsError = ''
+            this.records = []; this.recordsQuery = null; this.settledListHeight = 0; this.recordsError = ''
             this._uninertedAncestors = []
             let ancestor = this.$refs.dialog?.parentElement
             while (ancestor) {
@@ -423,7 +454,10 @@
             }
         },
         visit(entry) {
-            if (!entry || typeof entry.url !== 'string' || !entry.url) return
+            if (!this.$refs.dialog?.open || !entry || typeof entry.url !== 'string' || !entry.url) return
+            const current = this.results.find(result => result.kind === entry.kind && result.url === entry.url)
+            if (!current) return
+            entry = current
             const recent = entry.kind === 'record'
                 ? { kind: 'record', label: entry.label || entry.title || '', url: entry.url, type: entry.type || '' }
                 : { kind: 'nav', label: entry.label || '', url: entry.url, group: entry.group || '' }
@@ -448,7 +482,7 @@
                     <input x-ref="search" x-model="query" x-on:input="selected = 0; scheduleSearch()" x-on:keydown.down.prevent="move(1)" x-on:keydown.up.prevent="move(-1)" x-on:keydown.home.prevent="jump(false)" x-on:keydown.end.prevent="jump(true)" x-on:keydown.enter.prevent="visit(results[selected])" role="combobox" aria-autocomplete="list" aria-controls="admin-command-results" aria-expanded="true" x-bind:aria-activedescendant="results.length ? 'admin-command-result-' + selected : null" placeholder="Tìm trang, cài đặt, mã đơn, thành viên..." aria-label="Tìm trang, chức năng, cài đặt" autocomplete="off" style="font-size: 1rem;">
                     <button type="button" x-on:click="close()" aria-label="Đóng tìm kiếm" style="min-width: 2.75rem; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; flex: none;"><kbd>Esc</kbd></button>
                 </div>
-                <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm" x-bind:aria-busy="recordsLoading ? 'true' : 'false'">
+                <div class="admin-command-list" x-ref="list" id="admin-command-results" role="listbox" aria-label="Kết quả tìm kiếm" x-bind:aria-busy="recordsLoading ? 'true' : 'false'" x-bind:style="recordsLoading &amp;&amp; pendingListHeight ? 'min-height:min(' + pendingListHeight + 'px,52dvh)' : ''" x-on:mousedown="if (recordsLoading &amp;&amp; !$event.target.closest('[role=option],button,a,input')) $event.preventDefault()">
                     <div class="fi-sr-only" aria-live="polite" aria-atomic="true" x-text="announcement"></div>
                     <template x-for="(entry, index) in results" :key="index + ':' + entry.kind + ':' + entry.url">
                         <div>
@@ -485,7 +519,7 @@
                     </div>
                     <div class="admin-command-empty admin-empty-state" role="status" x-show="!results.length && !recordsLoading && !recordsError" x-cloak>
                         <p>Không tìm thấy kết quả.</p>
-                        <button type="button" x-show="query.trim().length > 0" x-on:click="clearQuery()" style="margin-top: .5rem; min-height: 2.75rem; padding: .4rem .9rem; border: 1px solid var(--shopee-line); border-radius: .5rem; background: var(--shopee-paper); color: var(--shopee-ink); font-size: .8125rem; font-weight: 600; cursor: pointer;">Xóa từ khóa</button>
+                        <button type="button" class="admin-command-clear-btn" x-show="query.trim().length > 0" x-on:click="clearQuery()">Xóa từ khóa</button>
                     </div>
                 </div>
                 <div class="admin-command-footer"><kbd>↑</kbd><kbd>↓</kbd> Di chuyển <kbd>Home</kbd><kbd>End</kbd> Đầu/Cuối <kbd>Enter</kbd> Mở trang <kbd>Esc</kbd> Đóng</div>

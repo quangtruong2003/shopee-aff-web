@@ -383,6 +383,14 @@
                 },
             };
 
+            window.addEventListener('mousedown', (event) => {
+                const guard = window.__adminPrefsEarlyMousedownGuard;
+                if (typeof guard === 'function' && guard(event) === false) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+
             window.addEventListener('click', (event) => {
                 const guard = window.__adminPrefsEarlyClickGuard;
                 if (typeof guard === 'function' && guard(event) === false) {

@@ -58,7 +58,9 @@ class WithdrawalsTable
                     ->label('Mã CK')
                     ->searchable()
                     ->copyable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->extraCellAttributes(['class' => 'admin-ta-cell-code'])
+                    ->extraAttributes(['class' => 'admin-transfer-code']),
 
                 TextColumn::make('user.name')
                     ->label('Thành viên')
@@ -90,6 +92,7 @@ class WithdrawalsTable
                 TextColumn::make('risk_badges')
                     ->label('Cảnh báo rủi ro')
                     ->badge()
+                    ->disabledClick()
                     ->getStateUsing(function (Withdrawal $record, TextColumn $column): string {
                         $summary = self::riskSummaryFor($record, $column->getTable());
 
@@ -104,13 +107,13 @@ class WithdrawalsTable
                         'medium' => 'warning',
                         default => 'gray',
                     })
-                    ->description(function (Withdrawal $record, TextColumn $column): ?string {
+                    ->description(function (Withdrawal $record, TextColumn $column): ?HtmlString {
                         $summary = self::riskSummaryFor($record, $column->getTable());
                         if ($summary['level'] === 'low' || $summary['badges'] === []) {
                             return null;
                         }
 
-                        return implode(' · ', array_slice($summary['badges'], 0, 2));
+                        return self::renderRiskDisclosure($summary['badges']);
                     })
                     ->tooltip(function (Withdrawal $record, TextColumn $column): ?string {
                         $badges = self::riskSummaryFor($record, $column->getTable())['badges'];
@@ -265,6 +268,25 @@ class WithdrawalsTable
                     $action->halt();
                 }
             });
+    }
+
+    /**
+     * @param  array<int, string>  $badges
+     */
+    private static function renderRiskDisclosure(array $badges): HtmlString
+    {
+        $count = count($badges);
+        $items = implode('', array_map(
+            static fn (string $badge): string => '<li>'.e($badge).'</li>',
+            $badges,
+        ));
+
+        return new HtmlString(
+            '<details class="admin-risk-disclosure" data-risk-disclosure>'
+            .'<summary class="admin-risk-disclosure__summary">Chi tiết rủi ro ('.$count.')</summary>'
+            .'<ul class="admin-risk-disclosure__list">'.$items.'</ul>'
+            .'</details>'
+        );
     }
 
     private static function hasPriorityVip(Withdrawal $record): bool

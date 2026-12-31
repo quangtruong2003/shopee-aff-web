@@ -53,6 +53,14 @@ function bootAdminPreferences(prefsRuntime) {
     let storageBlocked = Boolean(prefsRuntime.storageBlocked);
     let bypassLeaveGuard = false;
     let pendingLeaveUrl = null;
+    let pendingLeaveTraversal = null;
+    let dirtyHistoryOrigin = null;
+    let returningToDirtyOrigin = null;
+    let committedHistoryEntry = null;
+    let nativeTraversal = null;
+    let pendingNativeHistoryRead = null;
+    let returningFromDeclinedTraversal = null;
+    const HISTORY_INDEX = '__shopeeAdminHistoryIndex';
     let suppressThemeEvent = false;
     let syncingSidebarStore = false;
     let syncingStoreGroups = false;
@@ -70,11 +78,12 @@ function bootAdminPreferences(prefsRuntime) {
     let tableInitTimer = null;
     let tableInitRetries = 0;
     let tableSyncTimers = [];
-    let applyingScriptedChange = false;
+    let applyingScriptedChange = null;
 
     let modalReturnFocus = null;
     let themeMenuReturnFocus = null;
     let lastPinnedSignature = null;
+    const pendingMorphFocus = new WeakMap();
 
     function normalizePath(value) {
         const clean = String(value || '/').replace(/\/+$/, '');
@@ -214,7 +223,20 @@ function bootAdminPreferences(prefsRuntime) {
         }
     }
 
-    function applyVisualPrefs(prefs) {
+    let sidebarAnimationTimer = null;
+
+    function animateDesktopSidebarChange(root) {
+        if (!window.matchMedia('(min-width: 1001px)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (sidebarAnimationTimer !== null) window.clearTimeout(sidebarAnimationTimer);
+        root.dataset.adminSidebarAnimating = 'true';
+        // This only retires the opt-in motion attribute; it never delays a route or its content.
+        sidebarAnimationTimer = window.setTimeout(() => {
+            delete root.dataset.adminSidebarAnimating;
+            sidebarAnimationTimer = null;
+        }, 180);
+    }
+
+    function applyVisualPrefs(prefs, animateSidebar = false) {
         const root = document.documentElement;
         const dark = effectiveDark(prefs.mode);
         root.classList.toggle('dark', dark);
@@ -222,7 +244,11 @@ function bootAdminPreferences(prefsRuntime) {
         root.dataset.font = prefs.fontFamily;
         root.dataset.density = prefs.density;
         root.dataset.accent = prefs.accent;
-        root.dataset.adminSidebar = prefs.sidebarDesktop === 'collapsed' ? 'collapsed' : 'expanded';
+        const nextSidebar = prefs.sidebarDesktop === 'collapsed' ? 'collapsed' : 'expanded';
+        if (animateSidebar && ALLOWED.sidebarDesktop.includes(root.dataset.adminSidebar) && root.dataset.adminSidebar !== nextSidebar) {
+            animateDesktopSidebarChange(root);
+        }
+        root.dataset.adminSidebar = nextSidebar;
         root.style.fontSize = `${(Math.round(prefs.fontSize) / 16) * 100}%`;
         root.style.setProperty('--base-size', `${Math.round(prefs.fontSize)}px`);
         syncPageSizeCookie(prefs.pageSize);
@@ -417,6 +443,7 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function updateTopbarContext() {
+        if (pendingNativeHistoryRead || returningFromDeclinedTraversal) return;
         const crumb = document.querySelector('[data-admin-breadcrumb]');
         const pinBtn = document.querySelector('[data-admin-action="toggle-pin"]');
         if (!crumb) return;
@@ -472,6 +499,32 @@ function bootAdminPreferences(prefsRuntime) {
             document.title = `${h1} · ${document.querySelector('.admin-brand-link')?.getAttribute('aria-label')?.split(' — ')[0] || 'Quản trị'}`;
         }
         void path;
+    }
+
+    function ensureSkipLink() {
+        document.querySelectorAll('a.fi-skip-link').forEach((link) => {
+            const text = (link.textContent || '').trim();
+            if (!text || /^skip to content$/i.test(text)) {
+                link.textContent = 'Chuyển tới nội dung chính';
+            }
+            if (link.dataset.adminSkipBound === 'true') return;
+            link.dataset.adminSkipBound = 'true';
+            link.addEventListener('click', (event) => {
+                const href = link.getAttribute('href') || '#fi-main-content';
+                const targetId = href.startsWith('#') ? href.slice(1) : 'fi-main-content';
+                const target = document.getElementById(targetId) || document.querySelector('main.fi-main');
+                if (!(target instanceof HTMLElement)) return;
+                event.preventDefault();
+                if (!target.hasAttribute('tabindex')) {
+                    target.setAttribute('tabindex', '-1');
+                }
+                if (window.location.hash !== `#${targetId}`) {
+                    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#${targetId}`);
+                    rememberDirtyHistoryOrigin();
+                }
+                target.focus({ preventScroll: false });
+            });
+        });
     }
 
     function enhanceUserMenu() {
@@ -753,6 +806,7 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function updateFooter() {
+        if (pendingNativeHistoryRead || returningFromDeclinedTraversal) return;
         const footer = document.querySelector('[data-admin-sidebar-footer]');
         if (!footer) return;
         const desktop = window.innerWidth > 1000;
@@ -925,11 +979,9 @@ function bootAdminPreferences(prefsRuntime) {
         }
     }
 
-    function renderBackLink() {
-        const slot = document.getElementById('admin-back-overview-slot');
-        if (!slot) return;
-        const params = new URLSearchParams(window.location.search);
-        const path = normalizePath(window.location.pathname);
+    function getOverviewBackLink(rawUrl) {
+        const url = new URL(rawUrl, window.location.href);
+        const path = normalizePath(url.pathname);
         const context = readReturnContext();
         const targetPath = context?.targetPath ? normalizePath(context.targetPath) : null;
         const matchesContextTarget = Boolean(
@@ -937,16 +989,30 @@ function bootAdminPreferences(prefsRuntime) {
             && path !== OVERVIEW_PATH
             && (path === targetPath || path.startsWith(`${targetPath}/`)),
         );
-        const fromOverview = params.get('from') === 'overview' || matchesContextTarget;
-        if (!fromOverview || path === OVERVIEW_PATH || path === SETTINGS_PATH) {
+        const fromOverview = url.searchParams.get('from') === 'overview' || matchesContextTarget;
+        if (!fromOverview || path === OVERVIEW_PATH || path === SETTINGS_PATH) return null;
+        return {
+            href: context?.url && matchesContextTarget ? context.url : (config.overviewUrl || PANEL_PATH),
+            period: context?.period ? Number(context.period) : null,
+        };
+    }
+
+    // The incoming skeleton reserves this same slot without adding a second focusable link.
+    window.__adminPrefsHasOverviewReturnLink = (url) => Boolean(getOverviewBackLink(url));
+
+    function renderBackLink() {
+        if (pendingNativeHistoryRead || returningFromDeclinedTraversal) return;
+        const slot = document.getElementById('admin-back-overview-slot');
+        if (!slot) return;
+        const back = getOverviewBackLink(window.location.href);
+        if (!back) {
             if (!slot.hidden || slot.childNodes.length > 0) {
                 slot.hidden = true;
                 slot.replaceChildren();
             }
             return;
         }
-        const href = context?.url && matchesContextTarget ? context.url : (config.overviewUrl || PANEL_PATH);
-        const period = context?.period ? Number(context.period) : null;
+        const { href, period } = back;
         const fullLabel = period ? `Quay lại Tổng quan (kỳ ${period} ngày)` : 'Quay lại Tổng quan';
         const resolvedHref = new URL(href, window.location.href).href;
         const existing = slot.querySelector('a.admin-back-link');
@@ -1038,14 +1104,244 @@ function bootAdminPreferences(prefsRuntime) {
         const section = next.searchParams.get('section');
         if (next.searchParams.toString() !== current.searchParams.toString()) {
             window.history.replaceState(window.history.state, '', `${current.pathname}${next.search}`);
+            rememberDirtyHistoryOrigin();
         }
         scrollToSettingsSection(['theme', 'font', 'navigation', 'tables'].includes(section) ? section : null);
     }
 
-    function openLeaveDialog(url, trigger = null) {
+    // Native traversal changes the browser's entry BEFORE popstate. Record
+    // the actual committed settings entry rather than inferring it from its URL.
+    function historyEntry() {
+        const native = window.navigation?.currentEntry;
+        if (native && Number.isSafeInteger(native.index) && native.index >= 0) {
+            return { index: native.index, key: native.key, url: window.location.href };
+        }
+        const index = window.history.state?.[HISTORY_INDEX];
+        return Number.isSafeInteger(index) ? { index, key: null, url: window.location.href } : null;
+    }
+
+    function rememberDirtyHistoryOrigin() {
+        if (dirtyFields.size > 0 && isSettingsPage() && !returningToDirtyOrigin) {
+            dirtyHistoryOrigin = historyEntry();
+        }
+    }
+
+    function sameHistoryEntry(a, b) {
+        return a && b && a.index === b.index && (!a.key || !b.key || a.key === b.key);
+    }
+
+    function rememberCommittedHistoryEntry() {
+        if (!returningToDirtyOrigin && !returningFromDeclinedTraversal && !nativeTraversal && !pendingNativeHistoryRead) {
+            committedHistoryEntry = historyEntry();
+        }
+    }
+
+    // Older engines lack Navigation.currentEntry. Stamp only the app's ordinary
+    // history state, retaining Livewire's alpine metadata and real stack entries.
+    function installHistoryIndexFallback() {
+        if (window.navigation?.currentEntry) return;
+        const history = window.history;
+        const push = history.pushState.bind(history);
+        const replace = history.replaceState.bind(history);
+        const indexOf = () => Number.isSafeInteger(history.state?.[HISTORY_INDEX])
+            ? history.state[HISTORY_INDEX] : 0;
+        const tagged = (data, index) => ({ ...(data ?? {}), [HISTORY_INDEX]: index });
+        if (!historyEntry()) replace(tagged(history.state, 0), '', window.location.href);
+        history.pushState = (data, unused, url) => push(tagged(data, indexOf() + 1), unused, url);
+        history.replaceState = (data, unused, url) => {
+            replace(tagged(data, indexOf()), unused, url);
+            rememberDirtyHistoryOrigin();
+            rememberCommittedHistoryEntry();
+        };
+    }
+
+    function requestNativeHistoryLeave(target, trigger = null) {
+        openLeaveDialog(target.url, trigger, target);
+    }
+
+    function returnNativeTraversal(traversal) {
+        returningFromDeclinedTraversal = traversal;
+        // Schedule after the complete native event, including the vendor's
+        // snapshot bookkeeping. Re-check the actual position before moving.
+        window.setTimeout(() => {
+            if (returningFromDeclinedTraversal !== traversal) return;
+            const here = historyEntry();
+            if (here && here.index !== traversal.origin.index) {
+                window.history.go(traversal.origin.index - here.index);
+            }
+        }, 0);
+    }
+
+    function recoverFailedNativeHistoryRead(rawUrl) {
+        const traversal = pendingNativeHistoryRead || nativeTraversal;
+        if (!traversal || !sameHistoryEntry(historyEntry(), traversal.target)) return null;
+        try {
+            if (new URL(rawUrl, window.location.origin).href !== traversal.target.url) return null;
+        } catch {
+            return null;
+        }
+        pendingNativeHistoryRead = null;
+        if (nativeTraversal === traversal) nativeTraversal = null;
+
+        // The destination was evicted from Livewire's cache. Its GET failed
+        // after the address bar moved but before the source DOM was replaced.
+        // Repair the real source entry, not just the highlighted menu.
+        let resolve;
+        let reject;
+        const ready = new Promise((accept, fail) => { resolve = accept; reject = fail; });
+        ready.catch(() => {}); // The recovery may be dismissed much later.
+        const restoring = { ...traversal, preserveRecoveryFocus: true, finishRestore: resolve };
+        restoring.restoreTimer = window.setTimeout(() => {
+            if (returningFromDeclinedTraversal !== restoring) return;
+            returningFromDeclinedTraversal = null;
+            reject(new Error('Could not restore the committed admin history entry'));
+        }, 5000);
+        returnNativeTraversal(restoring);
+        return {
+            ready,
+            retry() {
+                const current = historyEntry();
+                if (!sameHistoryEntry(current, traversal.origin)) return false;
+                const target = traversal.target.key
+                    ? window.navigation?.entries().find(entry => entry.key === traversal.target.key)
+                    : traversal.target;
+                const step = target ? target.index - current.index : 0;
+                if (!step) return false;
+                window.history.go(step);
+                return true;
+            },
+        };
+    }
+
+    function installHistoryLeaveGuard() {
+        installHistoryIndexFallback();
+        // Use one popstate contract on every engine. Some traversals cannot
+        // be canceled beforehand. Restore the existing entry before presenting
+        // a custom leave dialog; preserve both stack and Livewire cache.
+        rememberCommittedHistoryEntry();
+        window.navigation?.addEventListener('currententrychange', (event) => {
+            if (event.navigationType === 'replace') {
+                rememberDirtyHistoryOrigin();
+                rememberCommittedHistoryEntry();
+            }
+        });
+
+        // Generic Filament forms already own their confirmation. Do not replace
+        // it or prompt twice. If that guard declines a native traversal, send
+        // the browser back to the committed entry; let Livewire restore its
+        // snapshot bookkeeping on arrival, but cancel the actual DOM swap
+        // before Filament's confirmation listener sees the restoration.
+        document.addEventListener('livewire:navigate', (event) => {
+            if (returningFromDeclinedTraversal?.arrived && event.detail?.history) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }, true);
+        window.addEventListener('livewire:navigate', (event) => {
+            if (!event.detail?.history) {
+                // An accepted ordinary intent supersedes the native read.
+                // Keep blocked/declined clicks from discarding its recovery.
+                if (!event.defaultPrevented) pendingNativeHistoryRead = null;
+                return;
+            }
+            const traversal = nativeTraversal;
+            if (!traversal) return;
+            nativeTraversal = null;
+            if (!event.defaultPrevented) {
+                pendingNativeHistoryRead = event.detail.cached ? null : traversal;
+                return;
+            }
+            pendingNativeHistoryRead = null;
+            returnNativeTraversal(traversal);
+        });
+        window.addEventListener('popstate', (event) => {
+            // Capture before Livewire's bubble listener observes a stale URL.
+            const here = historyEntry();
+            const declined = returningFromDeclinedTraversal;
+            if (declined) {
+                if (!sameHistoryEntry(here, declined.origin)) {
+                    event.stopImmediatePropagation();
+                    if (here && here.index !== declined.origin.index) {
+                        window.history.go(declined.origin.index - here.index);
+                    }
+                    return;
+                }
+                declined.arrived = true;
+                // Keep the vendor popstate listener running so its current
+                // snapshot key is repaired. Our document capture above vetoes
+                // the restore navigation without a second confirm or morph.
+                window.setTimeout(() => {
+                    if (returningFromDeclinedTraversal !== declined) return;
+                    returningFromDeclinedTraversal = null;
+                    wasPopState = false;
+                    if (declined.restoreTimer) window.clearTimeout(declined.restoreTimer);
+                    rememberCommittedHistoryEntry();
+                    if (declined.preserveRecoveryFocus) {
+                        // Timers from the previous page must not leave its
+                        // breadcrumb/footer describing the failed URL.
+                        updateTopbarContext();
+                        renderBackLink();
+                        updateFooter();
+                    } else if (declined.focus instanceof HTMLElement && declined.focus.isConnected) {
+                        declined.focus.focus({ preventScroll: true });
+                    }
+                    declined.finishRestore?.();
+                }, 0);
+                return;
+            }
+            const restoring = returningToDirtyOrigin;
+            if (restoring) {
+                event.stopImmediatePropagation();
+                if (sameHistoryEntry(here, restoring.origin)) {
+                    returningToDirtyOrigin = null;
+                    requestNativeHistoryLeave(restoring.target, restoring.focus);
+                } else if (here && here.index !== restoring.origin.index) {
+                    window.history.go(restoring.origin.index - here.index);
+                }
+                return;
+            }
+            if (!dirtyFields.size || bypassLeaveGuard || !dirtyHistoryOrigin || !here || sameHistoryEntry(here, dirtyHistoryOrigin)) {
+                wasPopState = true;
+                // The vendor event is synchronous during popstate. Record its
+                // source in advance so an existing guard's preventDefault()
+                // means Stay instead of a changed URL with the old form.
+                const origin = committedHistoryEntry;
+                nativeTraversal = origin && here && origin.index !== here.index
+                    ? { origin, target: here, focus: document.activeElement, arrived: false }
+                    : null;
+                const attempt = nativeTraversal;
+                // Native event propagation checkpoints microtasks between
+                // capture and bubble listeners. Keep the attempt alive for
+                // the full dispatch (clean up only in the next task).
+                window.setTimeout(() => {
+                    if (nativeTraversal === attempt) nativeTraversal = null;
+                }, 0);
+                return;
+            }
+            event.stopImmediatePropagation();
+            // The browser already moved, but Livewire hasn't seen the event.
+            // Traverse back to the exact origin; never push/replace an entry or
+            // replay navigation until the administrator explicitly discards.
+            returningToDirtyOrigin = {
+                origin: dirtyHistoryOrigin,
+                target: here,
+                focus: document.activeElement,
+            };
+            window.history.go(dirtyHistoryOrigin.index - here.index);
+        }, true);
+    }
+
+    function openLeaveDialog(url, trigger = null, traversal = null) {
         pendingLeaveUrl = url;
+        pendingLeaveTraversal = traversal;
         const dialog = document.getElementById('admin-leave-dialog');
         if (!dialog) {
+            if (traversal) {
+                pendingLeaveUrl = null;
+                pendingLeaveTraversal = null;
+                showToast('Không thể mở xác nhận. Bản nháp vẫn được giữ.', 'warning');
+                return;
+            }
             discardDraftForNavigation();
             if (url) navigateAdmin(url);
             return;
@@ -1057,7 +1353,7 @@ function bootAdminPreferences(prefsRuntime) {
             dialog.showModal();
             const stay = dialog.querySelector('[data-admin-action="leave-stay"]');
             stay?.focus?.();
-        } else if (trigger instanceof HTMLElement && trigger.isConnected) {
+        } else if (!traversal && trigger instanceof HTMLElement && trigger.isConnected) {
             modalReturnFocus = trigger;
         }
     }
@@ -1118,6 +1414,7 @@ function bootAdminPreferences(prefsRuntime) {
     function discardDraftForNavigation() {
         draft = null;
         dirtyFields = new Set();
+        dirtyHistoryOrigin = null;
         applyVisualPrefs(state.prefs);
         syncFilamentKeys();
     }
@@ -1154,6 +1451,7 @@ function bootAdminPreferences(prefsRuntime) {
             if (draft[field] !== state.prefs[field]) next.add(field);
         });
         dirtyFields = next;
+        rememberDirtyHistoryOrigin();
     }
 
     function setDraftField(field, rawValue) {
@@ -1162,7 +1460,7 @@ function bootAdminPreferences(prefsRuntime) {
         const value = normalizeDraftValue(field, rawValue);
         draft[field] = value;
         recomputeDirty();
-        applyVisualPrefs(draft);
+        applyVisualPrefs(draft, field === 'sidebarDesktop');
         updateSettingsControlsFromDraft();
         updateDirtyMarkers();
         refreshPreviewText();
@@ -1173,7 +1471,7 @@ function bootAdminPreferences(prefsRuntime) {
         const value = normalizeDraftValue(field, rawValue);
         state.prefs[field] = value;
         persistState();
-        applyVisualPrefs(state.prefs);
+        applyVisualPrefs(state.prefs, field === 'sidebarDesktop');
         if (field === 'sidebarDesktop') syncFilamentKeys();
     }
 
@@ -1406,34 +1704,45 @@ function bootAdminPreferences(prefsRuntime) {
         else setSavedPref('sidebarDesktop', next);
     }
 
+    function resolveDirtyLeaveAnchor(event) {
+        if (!isSettingsPage() || dirtyFields.size === 0 || bypassLeaveGuard) return null;
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return null;
+        if (target.closest('#admin-leave-dialog, #admin-restore-dialog, #admin-example-dialog, #admin-theme-menu')) return null;
+        const anchor = target.closest('a[href]');
+        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return null;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+        if ('button' in event && event.button !== 0) return null;
+        const href = anchor.getAttribute('href');
+        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return null;
+        let url;
+        try {
+            url = new URL(href, window.location.href);
+        } catch {
+            return null;
+        }
+        if (url.origin !== window.location.origin) return null;
+        if (normalizePath(url.pathname) === SETTINGS_PATH) return null;
+        return { anchor, url };
+    }
+
+    function earlyMousedownGuard(event) {
+        const match = resolveDirtyLeaveAnchor(event);
+        if (!match) return true;
+        return false;
+    }
+
     function earlyClickGuard(event) {
         if (!isSettingsPage() || dirtyFields.size === 0 || bypassLeaveGuard) {
             const mobileLink = event.target instanceof Element ? event.target.closest('.fi-main-sidebar a[href]') : null;
             if (mobileLink && window.innerWidth <= 1000) closeMobileDrawer(false);
             return true;
         }
-        const target = event.target instanceof Element ? event.target : null;
-        if (!target) return true;
-        if (target.closest('#admin-leave-dialog, #admin-restore-dialog, #admin-example-dialog, #admin-theme-menu')) return true;
-        const anchor = target.closest('a[href]');
-        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return true;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return true;
-        const href = anchor.getAttribute('href');
-        if (!href || href.startsWith('#') || href.startsWith('javascript:')) return true;
-        let url;
-        try {
-            url = new URL(href, window.location.href);
-        } catch {
-            return true;
-        }
-        if (url.origin !== window.location.origin) return true;
-        if (normalizePath(url.pathname) === SETTINGS_PATH) return true;
-        if (anchor.hasAttribute('data-admin-action') && ['back-to-overview'].includes(anchor.dataset.adminAction)) {
-            // allowed: guard handles it below like any other internal link
-        }
+        const match = resolveDirtyLeaveAnchor(event);
+        if (!match) return true;
         event.preventDefault();
         event.stopImmediatePropagation();
-        openLeaveDialog(url.href, anchor);
+        openLeaveDialog(match.url.href, match.anchor);
         return false;
     }
 
@@ -1647,8 +1956,8 @@ function bootAdminPreferences(prefsRuntime) {
         });
     }
 
-    function getCurrentTableKey() {
-        const path = normalizePath(window.location.pathname);
+    function getCurrentTableKey(rawPath = window.location.pathname) {
+        const path = normalizePath(rawPath);
         if (!path.startsWith(`${PANEL_PATH}/`)) return null;
         const rest = path.slice(PANEL_PATH.length + 1);
         if (!rest || rest.includes('/')) return null;
@@ -1831,7 +2140,10 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     async function applyRecordsPerPage(wire, value) {
-        applyingScriptedChange = true;
+        const wireId = tableRuntime?.wireId;
+        if (!wireId || getTableWireId(getTableContainer()) !== wireId) return;
+        const operation = { wireId };
+        applyingScriptedChange = operation;
         try {
             if (typeof wire.set === 'function') {
                 try {
@@ -1841,14 +2153,18 @@ function bootAdminPreferences(prefsRuntime) {
                     // Fall back to native select change below.
                 }
             }
-            const selects = findPageSizeSelects();
+            // A failed old component write must never fall back to a
+            // selector belonging to the newly mounted table.
+            const selects = findPageSizeSelects().filter(select => getTableWireId(select) === wireId);
             const visibleSelect = selects.find((select) => select.offsetParent !== null) || selects[0];
-            if (visibleSelect) {
+            if (visibleSelect && visibleSelect.isConnected) {
                 visibleSelect.value = String(value);
                 visibleSelect.dispatchEvent(new Event('change', { bubbles: true }));
             }
         } finally {
-            window.setTimeout(() => { applyingScriptedChange = false; }, 180);
+            window.setTimeout(() => {
+                if (applyingScriptedChange === operation) applyingScriptedChange = null;
+            }, 180);
         }
     }
 
@@ -1900,11 +2216,20 @@ function bootAdminPreferences(prefsRuntime) {
         }
     }
 
-    function handleTablePageSizeChange(value) {
-        if (applyingScriptedChange) return;
-        const tableKey = tableRuntime?.tableKey || getCurrentTableKey();
+    function handleTablePageSizeChange(select) {
+        const table = getTableContainer();
+        const wireId = getTableWireId(select);
+        if (!wireId || !table?.contains(select) || wireId !== getTableWireId(table)) return;
+        if (applyingScriptedChange?.wireId === wireId) return;
+        // onSwap commits the visible destination before the delayed
+        // navigated notification. Only trust the runtime if it owns this
+        // actual select; otherwise use the committed route, not a pending
+        // popstate URL or the previous table's key.
+        const tableKey = tableRuntime?.wireId === wireId
+            ? tableRuntime.tableKey
+            : getCurrentTableKey(pathnameOf(committedHistoryEntry?.url || window.location.href));
         if (!tableKey) return;
-        const numeric = Number(value);
+        const numeric = Number(select.value);
         if (!ALLOWED.pageSizes.includes(numeric)) return;
         if (!state.tablePrefs || typeof state.tablePrefs !== 'object') state.tablePrefs = {};
         state.tablePrefs[tableKey] = { ...(state.tablePrefs[tableKey] || {}), pageSize: numeric };
@@ -1912,6 +2237,8 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function layoutReadyPass(isPathChange) {
+        if (returningToDirtyOrigin || returningFromDeclinedTraversal || pendingNativeHistoryRead) return;
+        ensureSkipLink();
         enhanceSidebarSeparators();
         enhanceSidebarBadges();
         renderPinned();
@@ -1952,14 +2279,31 @@ function bootAdminPreferences(prefsRuntime) {
         });
     }
 
-    function onNavigating() {
+    function onNavigating(event) {
         saveReturnContext();
         closeMobileDrawer(false);
         toggleThemeMenu(false);
         hideMobileContextMenu();
+        if (typeof event?.detail?.onSwap === 'function') {
+            event.detail.onSwap(() => {
+                pendingNativeHistoryRead = null;
+                rememberCommittedHistoryEntry();
+                if (tableRuntime && tableRuntime.wireId !== getTableWireId(getTableContainer())) {
+                    tableRuntime = null;
+                    clearTableSyncTimers();
+                    if (tableInitTimer) window.clearTimeout(tableInitTimer);
+                    tableInitTimer = null;
+                    tableInitRetries = 0;
+                }
+                applyVisualPrefs(currentVisualPrefs());
+                ensureSkipLink();
+            });
+        }
     }
 
     function onNavigated() {
+        if (returningToDirtyOrigin || returningFromDeclinedTraversal || pendingNativeHistoryRead) return;
+        rememberCommittedHistoryEntry();
         clearTableSyncTimers();
         if (tableInitTimer) {
             window.clearTimeout(tableInitTimer);
@@ -2126,13 +2470,32 @@ function bootAdminPreferences(prefsRuntime) {
             if (action === 'leave-stay') {
                 event.preventDefault();
                 pendingLeaveUrl = null;
+                pendingLeaveTraversal = null;
                 closeLeaveDialog(true);
                 return;
             }
             if (action === 'leave-discard') {
                 event.preventDefault();
                 const target = pendingLeaveUrl;
+                const traversal = pendingLeaveTraversal;
                 pendingLeaveUrl = null;
+                pendingLeaveTraversal = null;
+                if (traversal) {
+                    const current = historyEntry();
+                    const existing = traversal.key
+                        ? window.navigation?.entries().find(entry => entry.key === traversal.key)
+                        : traversal;
+                    const step = existing && current ? existing.index - current.index : 0;
+                    if (!step) {
+                        closeLeaveDialog(true);
+                        showToast('Trang trong lịch sử không còn khả dụng. Bản nháp vẫn được giữ.', 'warning');
+                        return;
+                    }
+                    closeLeaveDialog(false);
+                    discardDraftForNavigation();
+                    window.history.go(step);
+                    return;
+                }
                 closeLeaveDialog(false);
                 discardDraftForNavigation();
                 bypassLeaveGuard = true;
@@ -2203,7 +2566,7 @@ function bootAdminPreferences(prefsRuntime) {
         if (!(target instanceof Element)) return;
         const selects = findPageSizeSelects();
         if (selects.includes(target)) {
-            if (!applyingScriptedChange) handleTablePageSizeChange(target.value);
+            handleTablePageSizeChange(target);
             return;
         }
         if (target.matches('[data-admin-setting]') && target.tagName === 'SELECT') {
@@ -2236,18 +2599,22 @@ function bootAdminPreferences(prefsRuntime) {
             }
             const exampleDialog = document.getElementById('admin-example-dialog');
             if (exampleDialog?.open) {
-                closeExampleDialog();
+                event.preventDefault();
+                closeExampleDialog(true);
                 return;
             }
             const restoreDialog = document.getElementById('admin-restore-dialog');
             if (restoreDialog?.open) {
-                closeRestoreDialog();
+                event.preventDefault();
+                closeRestoreDialog(true);
                 return;
             }
             const leaveDialog = document.getElementById('admin-leave-dialog');
             if (leaveDialog?.open) {
+                event.preventDefault();
                 pendingLeaveUrl = null;
-                closeLeaveDialog();
+                pendingLeaveTraversal = null;
+                closeLeaveDialog(true);
                 return;
             }
             if (window.innerWidth <= 1000 && getSidebarStore()?.isOpen) {
@@ -2304,9 +2671,50 @@ function bootAdminPreferences(prefsRuntime) {
                 applyVisualPrefs(currentVisualPrefs());
             }
         });
-        window.addEventListener('popstate', () => {
-            wasPopState = true;
-        }, true);
+        installHistoryLeaveGuard();
+    }
+
+    function registerLivewireMorphHooks() {
+        if (!window.Livewire || typeof window.Livewire.hook !== 'function' || window.__adminTableMorphHooked) {
+            return;
+        }
+        window.__adminTableMorphHooked = true;
+        window.Livewire.hook('morph', ({ el }) => {
+            const active = document.activeElement;
+            if (!(active instanceof HTMLElement) || !el || !el.contains(active)) return;
+            let selector = null;
+            if (active.matches('.fi-topbar-database-notifications-btn') || active.closest('.fi-topbar-database-notifications-btn')) {
+                selector = '.fi-topbar-database-notifications-btn';
+            } else if (active.id) {
+                selector = `#${CSS.escape(active.id)}`;
+            } else if (active.getAttribute('aria-label')) {
+                selector = `${active.tagName.toLowerCase()}[aria-label="${CSS.escape(active.getAttribute('aria-label'))}"]`;
+            }
+            pendingMorphFocus.set(el, { active, selector });
+        });
+        window.Livewire.hook('morphed', ({ el }) => {
+            const saved = el ? pendingMorphFocus.get(el) : null;
+            if (saved) {
+                pendingMorphFocus.delete(el);
+                const active = document.activeElement;
+                const droppedToBody = !active || active === document.body || active === document.documentElement || !active.isConnected;
+                if (droppedToBody) {
+                    const candidate = (saved.active && saved.active.isConnected && !saved.active.disabled)
+                        ? saved.active
+                        : (saved.selector ? (el.querySelector(saved.selector) || document.querySelector(saved.selector)) : null);
+                    if (candidate instanceof HTMLElement && candidate.isConnected) {
+                        const rect = candidate.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0) {
+                            candidate.focus({ preventScroll: true });
+                        }
+                    }
+                }
+            }
+            if (tableRuntime) {
+                void syncColumnsFromComponent();
+                scheduleColumnStateSync([90, 280]);
+            }
+        });
     }
 
     function init() {
@@ -2314,6 +2722,8 @@ function bootAdminPreferences(prefsRuntime) {
         initialized = true;
 
         window.__adminPrefsBeforeNavigate = beforeAdminNavigate;
+        window.__adminPrefsRecoverHistoryRead = recoverFailedNativeHistoryRead;
+        window.__adminPrefsEarlyMousedownGuard = earlyMousedownGuard;
         window.__adminPrefsEarlyClickGuard = earlyClickGuard;
         window.__adminPrefsEarlyNavigateGuard = earlyNavigateGuard;
 
@@ -2323,6 +2733,7 @@ function bootAdminPreferences(prefsRuntime) {
 
         document.addEventListener('livewire:navigating', onNavigating);
         document.addEventListener('livewire:navigated', onNavigated);
+        document.addEventListener('livewire:init', registerLivewireMorphHooks);
         document.addEventListener('livewire:navigate', (event) => {
             if (event.defaultPrevented) return;
             if (!isOverviewPage()) return;
@@ -2339,15 +2750,7 @@ function bootAdminPreferences(prefsRuntime) {
         document.addEventListener('alpine:navigated', () => window.setTimeout(() => layoutReadyPass(true), 30));
         document.addEventListener('keydown', handleDocumentKeydown);
 
-        if (window.Livewire && typeof window.Livewire.hook === 'function' && !window.__adminTableMorphHooked) {
-            window.__adminTableMorphHooked = true;
-            window.Livewire.hook('morphed', () => {
-                if (tableRuntime) {
-                    void syncColumnsFromComponent();
-                    scheduleColumnStateSync([90, 280]);
-                }
-            });
-        }
+        registerLivewireMorphHooks();
 
         handleVisibilityAndMedia();
         window.setTimeout(() => layoutReadyPass(false), 180);
