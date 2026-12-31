@@ -118,28 +118,34 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await captureShot(page, testInfo, isMobile ? 'mobile-390x844-dashboard.png' : 'desktop-1440x900-dashboard.png');
 
     // Dashboard range URL sync + Back/Forward without reload.
-    const rangeSelect = page.getByLabel('Khoảng thời gian');
+    const rangeButton = (label) => page.locator('.admin-period-segment button', { hasText: label }).first();
     if (isMobile) {
-        const rangeMetrics = await rangeSelect.evaluate((el) => {
+        const rangeMetrics = await rangeButton('30 ngày').evaluate((el) => {
             const rect = el.getBoundingClientRect();
-            return { fontSize: Number.parseFloat(window.getComputedStyle(el).fontSize), height: rect.height };
+            return { height: rect.height };
         });
-        expect(rangeMetrics.fontSize).toBeGreaterThanOrEqual(16);
         expect(rangeMetrics.height).toBeGreaterThanOrEqual(44);
     }
-    await expect(rangeSelect).toHaveValue('30');
-    await rangeSelect.selectOption('90');
+    await expect(rangeButton('30 ngày')).toHaveAttribute('aria-pressed', 'true');
+    await rangeButton('90 ngày').click();
     await expect(page).toHaveURL(/[?&]days=90/);
-    await rangeSelect.selectOption('7');
+    await expect(rangeButton('90 ngày')).toHaveAttribute('aria-pressed', 'true');
+    await rangeButton('7 ngày').click();
     await expect(page).toHaveURL(/[?&]days=7/);
+    await expect(rangeButton('7 ngày')).toHaveAttribute('aria-pressed', 'true');
     await historyBack();
     await expect(page).toHaveURL(/[?&]days=90/);
-    await expect(rangeSelect).toHaveValue('90');
+    await expect(rangeButton('90 ngày')).toHaveAttribute('aria-pressed', 'true');
     await historyForward();
     await expect(page).toHaveURL(/[?&]days=7/);
+    await expect(rangeButton('7 ngày')).toHaveAttribute('aria-pressed', 'true');
     await assertSpaAlive('dashboard range history');
 
     // 2. Command Palette async UX: Ctrl+K, skeleton + stable height, race safety, cache hit, empty CTA, error + Retry.
+    if (isMobile) {
+        await page.getByRole('button', { name: 'Mở rộng thanh bên' }).first().click();
+        await expect(mainSidebar).toHaveAttribute('class', /fi-sidebar-open/);
+    }
     const paletteTrigger = page.getByRole('button', { name: 'Tìm kiếm nhanh' });
     if (isMobile) {
         const triggerBox = await paletteTrigger.boundingBox();
@@ -154,6 +160,13 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     }
 
     const openPalette = async () => {
+        if (isMobile) {
+            const isOpen = await mainSidebar.evaluate((element) => element.classList.contains('fi-sidebar-open'));
+            if (!isOpen) {
+                await page.getByRole('button', { name: 'Mở rộng thanh bên' }).first().click();
+                await expect(mainSidebar).toHaveAttribute('class', /fi-sidebar-open/);
+            }
+        }
         await paletteTrigger.click();
         const dialog = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
         await expect(dialog).toBeVisible();
@@ -285,23 +298,23 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     }
 
     // 3. Tables: URL history Back/Forward on tabs & filters + filtered empty state + Xóa bộ lọc.
-    const allTab = page.getByRole('button', { name: /^Tất cả/ }).first();
-    const readyTab = page.getByRole('tab', { name: /Chờ xác nhận hoa hồng/ }).or(page.getByRole('button', { name: /Chờ xác nhận hoa hồng/ })).first();
+    const allTab = page.locator('.fi-tabs-item').filter({ hasText: 'Tất cả' }).first();
+    const readyTab = page.locator('.fi-tabs-item').filter({ hasText: 'Chờ xác nhận hoa hồng' }).first();
     await readyTab.click();
     await expect(page).toHaveURL(/[?&]tab=ready/);
-    await expect(readyTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(readyTab).toHaveClass(/fi-active/);
     await historyBack();
     await expect(page).not.toHaveURL(/[?&]tab=ready/);
-    await expect(allTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(allTab).toHaveClass(/fi-active/);
     await historyForward();
     await expect(page).toHaveURL(/[?&]tab=ready/);
-    await expect(readyTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(readyTab).toHaveClass(/fi-active/);
     await assertSpaAlive('cashback-orders tab history');
 
     // Return to default 'all' tab and verify filter URL sync (filters[payout_status][value]=pending) + Back/Forward.
     await historyBack();
     await expect(page).not.toHaveURL(/[?&]tab=ready/);
-    await expect(allTab).toHaveAttribute('aria-pressed', 'true');
+    await expect(allTab).toHaveClass(/fi-active/);
     const filterTrigger = page.getByRole('button', { name: /^Lọc/ }).first();
     await filterTrigger.click();
     const payoutStatusFilter = page.locator('select[id="tableFiltersForm.payout_status.value"]');
@@ -334,7 +347,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await expect(orderDetailLink).toBeVisible();
     await orderDetailLink.click();
     await expect(page).toHaveURL(/\/admin\/cashback-orders\/\d+$/);
-    await expect(page.getByRole('heading', { name: 'Xem Đơn Hoàn Tiền', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Đơn hoàn tiền · /, level: 1 })).toBeVisible();
     const detailImage = page.locator('.cashback-order-group-item img').first();
     await expect(detailImage).toBeVisible();
     await expect(detailImage).toHaveAttribute('src', 'https://cf.shopee.vn/file/browserimage123');

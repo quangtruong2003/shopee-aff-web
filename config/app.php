@@ -67,6 +67,10 @@ return [
 
     'timezone' => env('APP_TIMEZONE', 'Asia/Ho_Chi_Minh'),
 
+    'fixture_now' => env('ADMIN_FIXTURE_NOW'),
+
+    'fixture_started_at' => env('ADMIN_FIXTURE_STARTED_AT'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

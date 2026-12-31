@@ -1,236 +1,367 @@
 <x-filament-panels::page>
-    <div class="admin-operations">
-        <section aria-label="Trạng thái tài chính hiện tại">
-            {{ $this->content }}
-        </section>
+    @php
+        $vnd = static fn (int|float $amount): string => number_format((int) $amount, 0, ',', '.').' ₫';
+        $workErrors = is_array($work) ? ($work['errors'] ?? []) : [];
+        $withdrawals = is_array($work['withdrawals'] ?? null) ? $work['withdrawals'] : null;
+        $orders = is_array($work['orders'] ?? null) ? $work['orders'] : null;
+        $privacy = is_array($work['privacy'] ?? null) ? $work['privacy'] : null;
+        $monetization = is_array($work['monetization'] ?? null) ? $work['monetization'] : null;
+        $hasWorkData = is_array($work) && empty($workErrors) && ! $workIsEmpty;
+    @endphp
+    <div class="admin-overview" data-admin-page="overview">
+        <div class="admin-ov-cols">
+            <div class="admin-ov-main">
+                @include('filament.pages.partials.operations-header', ['updatedAt' => $updatedAt, 'updatedDate' => $updatedDate])
 
-        <div class="admin-operations__grid">
-            <section
-                class="admin-operations__card admin-loading-shell"
-                aria-labelledby="credited-title"
-                wire:loading.attr="aria-busy"
-                wire:target="days,setDays"
-                x-data="{ activeBar: '', activeIndex: 0, labels: @js(collect($series)->map(fn ($day) => $day['date'].' · '.number_format($day['amount'], 0, ',', '.').' ₫')->values()->all()) }"
-            >
-                <div class="admin-operations__head">
-                    <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
-                        <h2 id="credited-title">Tiền hoàn đã cộng ví</h2>
-                        <strong class="admin-operations__amount">{{ number_format($credited, 0, ',', '.') }} ₫</strong>
+                @if ($session !== null && $session['state'] === 'reauth')
+                    <div class="admin-notice" role="alert">
+                        <x-filament::icon icon="heroicon-o-exclamation-triangle" class="admin-notice__icon" />
+                        <strong>Phiên Shopee cần đăng nhập lại</strong>
+                        <a class="admin-jump admin-notice__link" href="{{ $session['worker_url'] }}" wire:navigate>
+                            Kiểm tra kết nối
+                            <x-filament::icon icon="heroicon-o-arrow-right" class="admin-jump__tail" />
+                        </a>
                     </div>
-                    <label class="admin-operations__range">
-                        <span>Khoảng thời gian</span>
-                        <select
-                            wire:model.live="days"
-                            wire:loading.attr="disabled"
-                            wire:target="days,setDays"
-                        >
-                            <option value="7">7 ngày</option>
-                            <option value="14">14 ngày</option>
-                            <option value="30">30 ngày</option>
-                            <option value="90">90 ngày</option>
-                        </select>
-                    </label>
-                </div>
+                @elseif ($session !== null && $session['state'] === 'temp_error')
+                    <div class="admin-notice" role="alert">
+                        <x-filament::icon icon="heroicon-o-exclamation-triangle" class="admin-notice__icon" />
+                        <strong>Kiểm tra phiên Shopee gặp lỗi tạm thời</strong>
+                        <a class="admin-jump admin-notice__link" href="{{ $session['worker_url'] }}" wire:navigate>
+                            Kiểm tra kết nối
+                            <x-filament::icon icon="heroicon-o-arrow-right" class="admin-jump__tail" />
+                        </a>
+                    </div>
+                @elseif (! $session)
+                    <div class="admin-notice admin-notice--error" role="alert">
+                        <x-filament::icon icon="heroicon-o-exclamation-triangle" class="admin-notice__icon" />
+                        <strong>Không tải được trạng thái phiên Shopee</strong>
+                        <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                    </div>
+                @endif
 
-                <div wire:loading.class="admin-loading-dim" wire:target="days,setDays">
-                    @if ($credited === 0)
-                        <div
-                            class="admin-operations__chart admin-operations__chart--empty"
-                            role="list"
-                            aria-label="Tiền hoàn theo ngày"
-                        >
-                            <p class="admin-operations__empty" style="text-align: center; padding: 0; margin: 0;">
-                                Chưa có tiền hoàn được cộng vào ví khả dụng trong {{ $range }} ngày gần nhất.
-                            </p>
-                            <div class="admin-empty-state__actions">
-                                @if ($range !== '90')
-                                    <x-filament::button
-                                        type="button"
-                                        size="xs"
-                                        color="gray"
-                                        :loading-indicator="false"
-                                        wire:click="setDays('90')"
-                                        wire:loading.attr="disabled"
-                                        wire:target="days,setDays"
-                                    >
-                                        <span class="admin-btn-inline">
-                                            <span class="admin-btn-inline__spinner" wire:loading.inline-flex wire:target="setDays" aria-hidden="true"></span>
-                                            <span class="admin-btn-inline__label">Xem 90 ngày</span>
-                                        </span>
-                                    </x-filament::button>
-                                @endif
-                                <x-filament::button
-                                    tag="a"
-                                    size="xs"
-                                    color="primary"
-                                    :href="$importUrl"
-                                    wire:navigate
-                                >
-                                    Import báo cáo Shopee
-                                </x-filament::button>
-                            </div>
+                <section class="admin-work-section" aria-label="Việc cần xử lý">
+                    <div class="admin-sectionhead between">
+                        <h2>Việc cần xử lý</h2>
+                        @if ($hasWorkData && $withdrawals && ! empty($withdrawals['allUrl']))
+                            <a class="admin-jump admin-jump--inline" href="{{ $withdrawals['allUrl'] }}" wire:navigate>
+                                Tất cả lệnh rút
+                                <x-filament::icon icon="heroicon-o-chevron-right" class="admin-jump__tail" />
+                            </a>
+                        @endif
+                    </div>
+
+                    @if (($errors['work'] ?? false) || ! is_array($work))
+                        <div class="admin-sheet admin-blank admin-blank--err" role="alert">
+                            <x-filament::icon icon="heroicon-o-x-circle" class="admin-blank__icon" />
+                            <strong>Không tải được hàng chờ việc cần xử lý</strong>
+                            <span class="admin-muted">Các phần khác của Tổng quan vẫn dùng được.</span>
+                            <button type="button" class="admin-btn admin-btn--control" wire:click="$refresh">
+                                <x-filament::icon icon="heroicon-o-arrow-path" class="admin-btn__icon" />
+                                Thử lại
+                            </button>
+                        </div>
+                    @elseif ($workIsEmpty)
+                        <div class="admin-sheet admin-blank">
+                            <x-filament::icon icon="heroicon-o-check-circle" class="admin-blank__icon" />
+                            <strong>Không có việc đang chờ</strong>
+                            @if ($withdrawals && ! empty($withdrawals['allUrl']))
+                                <a class="admin-jump admin-jump--inline" href="{{ $withdrawals['allUrl'] }}" wire:navigate>
+                                    Xem tất cả lệnh rút
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-jump__tail" />
+                                </a>
+                            @endif
                         </div>
                     @else
-                        <div
-                            class="admin-operations__chart"
-                            role="list"
-                            tabindex="0"
-                            aria-label="Tiền hoàn theo ngày. Dùng phím mũi tên trái, phải, Home hoặc End để xem từng ngày."
-                            x-on:keydown.arrow-right.prevent="activeIndex = Math.min(labels.length - 1, activeIndex + 1); activeBar = labels[activeIndex]"
-                            x-on:keydown.arrow-left.prevent="activeIndex = Math.max(0, activeIndex - 1); activeBar = labels[activeIndex]"
-                            x-on:keydown.arrow-down.prevent="activeBar = activeBar || labels[activeIndex]"
-                            x-on:keydown.home.prevent="activeIndex = 0; activeBar = labels[0]"
-                            x-on:keydown.end.prevent="activeIndex = labels.length - 1; activeBar = labels[activeIndex]"
-                        >
-                            @foreach ($series as $day)
-                                @php
-                                    $height = (int) round($day['amount'] / $maxAmount * 100);
-                                    $label = $day['date'].' · '.number_format($day['amount'], 0, ',', '.').' ₫';
-                                @endphp
-                                <div
-                                    role="listitem"
-                                    class="admin-operations__bar-slot"
-                                    title="{{ $label }}"
-                                    x-on:mouseenter="activeBar = @js($label); activeIndex = {{ $loop->index }}"
-                                    x-on:click="activeBar = @js($label); activeIndex = {{ $loop->index }}"
-                                >
-                                    <span class="admin-operations__bar" style="--amount: {{ $height }}%"></span>
-                                    <span class="fi-sr-only">{{ $day['date'] }} {{ number_format($day['amount'], 0, ',', '.') }} đồng</span>
+                        <div class="admin-sheet admin-tasks">
+                            <div class="admin-task admin-task--hdr" aria-hidden="true">
+                                <span>Công việc</span>
+                                <span>Số lượng</span>
+                                <span class="admin-right">Chi tiết</span>
+                                <span></span>
+                            </div>
+
+                            {{-- Lệnh rút chờ duyệt --}}
+                            @if (isset($workErrors['withdrawals']))
+                                <div class="admin-task admin-task--error" role="alert">
+                                    <span>Không tải được lệnh rút chờ duyệt.</span>
+                                    <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
                                 </div>
+                            @elseif ($withdrawals && ($withdrawals['accessible'] ?? false))
+                                <a class="admin-task" href="{{ $withdrawals['pendingUrl'] }}" wire:navigate>
+                                    <span class="admin-task__subject">
+                                        <x-filament::icon icon="heroicon-o-banknotes" class="admin-task__icon" />
+                                        Lệnh rút chờ duyệt
+                                    </span>
+                                    <span class="admin-task__quantity">{{ number_format((int) $withdrawals['pending'], 0, ',', '.') }} lệnh</span>
+                                    <span class="admin-task__detail">{{ $vnd($withdrawals['gross']) }} đang giữ</span>
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                </a>
+                            @endif
+
+                            {{-- Đơn hoàn tiền --}}
+                            @if (isset($workErrors['orders']))
+                                <div class="admin-task admin-task--error" role="alert">
+                                    <span>Không tải được hàng chờ đơn hoàn tiền.</span>
+                                    <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                                </div>
+                            @elseif ($orders && ($orders['accessible'] ?? false))
+                                <a class="admin-task" href="{{ $orders['urls']['ready'] }}" wire:navigate>
+                                    <span class="admin-task__subject">
+                                        <x-filament::icon icon="heroicon-o-check-badge" class="admin-task__icon" />
+                                        Chờ xác nhận hoa hồng
+                                    </span>
+                                    <span class="admin-task__quantity">{{ number_format((int) $orders['ready'], 0, ',', '.') }} đơn</span>
+                                    <span class="admin-task__detail">{{ $vnd($orders['ready_amount']) }} tạm tính</span>
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                </a>
+                                <a class="admin-task" href="{{ $orders['urls']['review'] }}" wire:navigate>
+                                    <span class="admin-task__subject">
+                                        <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-task__icon" />
+                                        Đơn cần đối soát
+                                    </span>
+                                    <span class="admin-task__quantity">{{ number_format((int) $orders['review'], 0, ',', '.') }} đơn</span>
+                                    <span class="admin-task__detail admin-tone--warn">Chưa rõ chủ đơn</span>
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                </a>
+                                <a class="admin-task" href="{{ $orders['urls']['clawback'] }}" wire:navigate>
+                                    <span class="admin-task__subject">
+                                        <x-filament::icon icon="heroicon-o-arrow-uturn-left" class="admin-task__icon" />
+                                        Đơn có truy thu
+                                    </span>
+                                    <span class="admin-task__quantity">{{ number_format((int) $orders['clawback'], 0, ',', '.') }} đơn</span>
+                                    <span class="admin-task__detail admin-tone--danger">Cần kiểm tra</span>
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                </a>
+                            @endif
+
+                            {{-- Yêu cầu riêng tư --}}
+                            @if (isset($workErrors['privacy']))
+                                <div class="admin-task admin-task--error" role="alert">
+                                    <span>Không tải được yêu cầu riêng tư.</span>
+                                    <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                                </div>
+                            @elseif ($privacy && ($privacy['accessible'] ?? false))
+                                <div class="admin-task admin-task--overlay">
+                                    <span class="admin-task__subject">
+                                        <x-filament::icon icon="heroicon-o-shield-check" class="admin-task__icon" />
+                                        Yêu cầu riêng tư
+                                    </span>
+                                    <span class="admin-task__quantity">{{ number_format((int) $privacy['open'], 0, ',', '.') }} yêu cầu</span>
+                                    <span class="admin-task__detail">
+                                        @if ((int) $privacy['overdue'] > 0)
+                                            <a class="admin-task__sublink admin-tone--danger" href="{{ $privacy['overdueUrl'] }}" wire:navigate>{{ number_format((int) $privacy['overdue'], 0, ',', '.') }} quá hạn</a>
+                                        @else
+                                            <span class="admin-muted">Không quá hạn</span>
+                                        @endif
+                                    </span>
+                                    <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                    <a class="admin-task__overlay-link" href="{{ $privacy['openUrl'] }}" wire:navigate aria-label="Yêu cầu riêng tư — {{ (int) $privacy['open'] }} yêu cầu đang mở"></a>
+                                </div>
+                            @endif
+
+                            {{-- VIP & Giới thiệu --}}
+                            @if (isset($workErrors['monetization']))
+                                <div class="admin-task admin-task--error" role="alert">
+                                    <span>Không tải được phần kiểm duyệt VIP &amp; giới thiệu.</span>
+                                    <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                                </div>
+                            @elseif ($monetization && ($monetization['visible'] ?? false))
+                                @if (($monetization['vip']['visible'] ?? false))
+                                    <a class="admin-task" href="{{ $monetization['vip']['url'] }}" wire:navigate>
+                                        <span class="admin-task__subject">
+                                            <x-filament::icon icon="heroicon-o-sparkles" class="admin-task__icon" />
+                                            Đơn VIP chờ thanh toán
+                                        </span>
+                                        <span class="admin-task__quantity">{{ number_format((int) $monetization['vip']['pending'], 0, ',', '.') }} đơn</span>
+                                        <span class="admin-task__detail">{{ $vnd($monetization['vip']['pending_amount'] ?? 0) }} · VietQR</span>
+                                        <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                    </a>
+                                @endif
+                                @if (($monetization['referrals']['visible'] ?? false))
+                                    <a class="admin-task" href="{{ $monetization['referrals']['urls']['flagged_any'] ?? $monetization['referrals']['urls']['fraud_flagged'] }}" wire:navigate>
+                                        <span class="admin-task__subject">
+                                            <x-filament::icon icon="heroicon-o-users" class="admin-task__icon" />
+                                            Lượt giới thiệu
+                                        </span>
+                                        <span class="admin-task__quantity">{{ number_format((int) $monetization['referrals']['flagged_any'], 0, ',', '.') }} lượt</span>
+                                        <span class="admin-task__detail admin-tone--warn">Bị đánh dấu</span>
+                                        <x-filament::icon icon="heroicon-o-chevron-right" class="admin-task__arr" />
+                                    </a>
+                                @endif
+                            @endif
+
+                            @if ($withdrawals && ($withdrawals['accessible'] ?? false) && count($withdrawals['oldest'] ?? []) > 0)
+                                <details class="admin-morelist" data-admin-oldest>
+                                    <summary>
+                                        <x-filament::icon icon="heroicon-o-chevron-right" class="admin-morelist__chevron" />
+                                        Lệnh rút chờ lâu nhất
+                                    </summary>
+                                    @foreach ($withdrawals['oldest'] as $item)
+                                        <a class="admin-taskdetail" href="{{ $item['url'] }}" wire:navigate>
+                                            <span>{{ $item['transfer_code'] }} · {{ $item['member_name'] }}</span>
+                                            <span>{{ $vnd($item['amount_vnd']) }} · {{ $item['wait_label'] }}</span>
+                                        </a>
+                                    @endforeach
+                                </details>
+                            @endif
+                        </div>
+                    @endif
+                </section>
+
+                <section class="admin-report" id="admin-report" aria-label="Hoạt động">
+                    <div class="admin-reportbar">
+                        <h2>Hoạt động</h2>
+                        <div class="admin-segment admin-period-segment" role="group" aria-label="Khoảng thời gian">
+                            @foreach (['7' => '7 ngày', '14' => '14 ngày', '30' => '30 ngày', '90' => '90 ngày'] as $value => $label)
+                                <button type="button" class="admin-seg-btn" wire:click="setDays('{{ $value }}')" wire:loading.attr="disabled" wire:target="days,setDays" aria-pressed="{{ (string) $value === (string) $range ? 'true' : 'false' }}">{{ $label }}</button>
                             @endforeach
                         </div>
-                        <div class="admin-operations__chart-readout" aria-live="polite">
-                            <span x-text="activeBar || 'Chạm hoặc di chuột vào cột để xem chi tiết từng ngày'"></span>
-                            <strong>Đỉnh ngày: {{ number_format($maxAmount, 0, ',', '.') }} ₫</strong>
+                    </div>
+
+                    @if (($errors['chart'] ?? false) || ! is_array($period))
+                        <div class="admin-sheet admin-blank admin-blank--err" role="alert">
+                            <x-filament::icon icon="heroicon-o-exclamation-circle" class="admin-blank__icon" />
+                            <strong>Chưa tải được báo cáo hoạt động</strong>
+                            <span class="admin-muted">Dữ liệu hàng chờ vẫn sử dụng được.</span>
+                            <button type="button" class="admin-btn admin-btn--control" wire:click="$refresh">
+                                <x-filament::icon icon="heroicon-o-arrow-path" class="admin-btn__icon" />
+                                Thử lại
+                            </button>
                         </div>
-                    @endif
-
-                    <div class="admin-operations__dates" aria-hidden="true"><span>{{ $series[0]['date'] }}</span><span>{{ end($series)['date'] }}</span></div>
-                    <div class="admin-operations__mini">
-                        <a href="{{ $linksUrl }}" wire:navigate><span>Link đã đổi</span><strong>{{ number_format($linkCount, 0, ',', '.') }}</strong></a>
-                        <a href="{{ $executiveProfitUrl }}" wire:navigate>
-                            <span>Lợi nhuận ròng ({{ $range }} ngày · biên {{ number_format($executiveNetMargin, 1, ',', '.') }}%)</span>
-                            <strong style="color: {{ ($executiveNetProfit < 0 || $executiveMarginAlert) ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">{{ number_format($executiveNetProfit, 0, ',', '.') }} ₫</strong>
-                        </a>
-                    </div>
-                </div>
-
-                <div
-                    class="admin-loading-overlay"
-                    wire:loading.flex.delay.default
-                    wire:target="days,setDays"
-                    aria-hidden="true"
-                >
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; width: 100%;">
-                        <div style="display: grid; gap: 0.45rem; flex: 1;">
-                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 9rem;"></div>
-                            <div class="admin-skeleton-line admin-skeleton-line--xl admin-shimmer" style="width: 12rem;"></div>
-                        </div>
-                        <div class="admin-skeleton-line admin-skeleton-line--lg admin-shimmer" style="width: 6.25rem;"></div>
-                    </div>
-                    <div
-                        style="display: flex; align-items: flex-end; gap: 0.35rem; height: 9rem; width: 100%; margin-top: 1rem; padding-top: 0.5rem;"
-                    >
-                        @foreach ([34, 58, 42, 76, 62, 88, 48, 70, 52, 92, 64, 44] as $barHeight)
-                            <div class="admin-shimmer" style="flex: 1 1 0; height: {{ $barHeight }}%; border-radius: 3px 3px 0 0;"></div>
-                        @endforeach
-                    </div>
-                    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; width: 100%; margin-top: 1rem;">
-                        <div class="admin-skeleton-block admin-shimmer" style="height: 2.85rem;"></div>
-                        <div class="admin-skeleton-block admin-shimmer" style="height: 2.85rem;"></div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="admin-operations__card" aria-labelledby="pending-title">
-                <div class="admin-operations__head">
-                    <h2 id="pending-title">Cần xử lý</h2>
-                    <a class="admin-operations__link" href="{{ $pendingUrl }}" wire:navigate>Tất cả lệnh chờ</a>
-                </div>
-                <ul class="admin-operations__queue">
-                    @forelse ($withdrawals as $withdrawal)
-                        <li>
-                            <a href="{{ $withdrawalUrls[$withdrawal->id] }}" wire:navigate>
-                                <span><strong>{{ $withdrawal->transfer_code }}</strong><small>{{ $withdrawal->created_at->format('H:i · d/m') }}</small></span>
-                                <strong>{{ number_format($withdrawal->net_amount_vnd, 0, ',', '.') }} ₫</strong>
+                    @else
+                        <div class="admin-report__dates between muted small">
+                            <span>{{ $period['rangeLabel'] ?? '' }}</span>
+                            <a class="admin-jump admin-jump--inline" href="{{ $period['executiveProfitUrl'] }}" wire:navigate>
+                                Xem báo cáo
+                                <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
                             </a>
-                        </li>
-                    @empty
-                        <li class="admin-operations__empty">Không có lệnh rút chờ xử lý.</li>
-                    @endforelse
-                </ul>
-                <a class="admin-operations__followup" href="{{ $readyOrdersUrl }}" wire:navigate>
-                    <span>Đơn chờ chốt kỳ</span><strong>{{ number_format($readyOrdersCount, 0, ',', '.') }} đơn</strong>
-                </a>
-                <a class="admin-operations__followup" href="{{ $clawbackUrl }}" wire:navigate>
-                    <span>Cảnh báo Clawback (truy thu)</span><strong>{{ number_format($clawbacks, 0, ',', '.') }} đơn</strong>
-                </a>
-                <a class="admin-operations__followup" href="{{ $privacyUrl }}" wire:navigate>
-                    <span>Yêu cầu dữ liệu &amp; khiếu nại mở</span><strong>{{ number_format($openPrivacyCount, 0, ',', '.') }} yêu cầu</strong>
-                </a>
-            </section>
-        </div>
-
-        @if ($showMonetizationStrip)
-            <section class="admin-operations__card" aria-labelledby="growth-profit-title">
-                <div class="admin-operations__head">
-                    <h2 id="growth-profit-title">Kiểm duyệt Giới thiệu &amp; VIP ({{ $range }} ngày)</h2>
-                    <a class="admin-operations__link" href="{{ $executiveProfitUrl }}" wire:navigate>Báo cáo P&amp;L chi tiết</a>
-                </div>
-                <div class="admin-operations__services">
-                    <a href="{{ $executiveProfitUrl }}" wire:navigate>
-                        <x-filament::icon icon="heroicon-o-chart-bar-square" />
-                        <span>
-                            <strong style="color: {{ ($executiveNetProfit < 0 || $executiveMarginAlert) ? 'var(--shopee-error-ink)' : 'var(--shopee-success-ink)' }};">
-                                {{ number_format($executiveNetProfit, 0, ',', '.') }} ₫
-                            </strong>
-                            <small>
-                                Lợi nhuận ròng · Biên {{ number_format($executiveNetMargin, 1, ',', '.') }}%{{ $executiveMarginAlert ? ' · Cảnh báo thấp' : '' }}
-                            </small>
-                        </span>
-                    </a>
-                    @if ($referralEnabled || $flaggedReferralsCount > 0)
-                        <a href="{{ $flaggedReferralsUrl }}" wire:navigate>
-                            <x-filament::icon icon="heroicon-o-shield-exclamation" />
-                            <span>
-                                <strong @if ($flaggedReferralsCount > 0) style="color: var(--shopee-warning-ink);" @endif>
-                                    {{ number_format($flaggedReferralsCount, 0, ',', '.') }} hồ sơ giới thiệu
-                                </strong>
-                                <small>{{ $flaggedReferralsCount > 0 ? 'Đang gắn cờ chờ kiểm duyệt gian lận' : 'Không có hồ sơ giới thiệu nghi ngờ' }}</small>
-                            </span>
-                        </a>
+                        </div>
+                        <div class="admin-report__body" wire:loading.class="admin-loading-dim" wire:target="days,setDays">
+                            @include('filament.pages.partials.overview-plot', [
+                                'plotId' => 'credited',
+                                'plotTitle' => 'Tiền hoàn đã cộng ví',
+                                'metricDisplay' => $vnd($period['credited']),
+                                'plotSeries' => $period['series'],
+                                'plotMax' => $period['maxAmount'],
+                                'plotFormat' => 'currency',
+                            ])
+                            @include('filament.pages.partials.overview-plot', [
+                                'plotId' => 'links',
+                                'plotTitle' => 'Link đã đổi',
+                                'metricDisplay' => number_format((int) $period['linkCount'], 0, ',', '.'),
+                                'plotSeries' => $period['linkSeries'] ?? [],
+                                'plotMax' => $period['linkMax'] ?? 1,
+                                'plotFormat' => 'number',
+                            ])
+                            <div class="admin-sheet admin-profitbox between">
+                                <div>
+                                    <span class="admin-small admin-mid">Lợi nhuận ròng</span>
+                                    <div class="admin-metric {{ ((int) $period['executiveNetProfit'] < 0 || ($period['executiveMarginAlert'] ?? false)) ? 'admin-tone--danger' : '' }}">
+                                        {{ $vnd($period['executiveNetProfit']) }}
+                                    </div>
+                                </div>
+                                <a class="admin-jump admin-jump--inline" href="{{ $period['executiveProfitUrl'] }}" wire:navigate>
+                                    Lợi nhuận &amp; Tăng trưởng
+                                    <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                                </a>
+                            </div>
+                        </div>
                     @endif
-                    @if ($vipEnabled || $pendingVipCount > 0)
-                        <a href="{{ $pendingVipUrl }}" wire:navigate>
-                            <x-filament::icon icon="heroicon-o-star" />
-                            <span>
-                                <strong @if ($pendingVipCount > 0) style="color: var(--shopee-info-ink);" @endif>
-                                    {{ number_format($pendingVipCount, 0, ',', '.') }} đơn VIP VietQR
-                                </strong>
-                                <small>{{ $pendingVipCount > 0 ? 'Đang chờ đối soát chuyển khoản' : 'Không có đơn VIP chờ xác nhận' }}</small>
-                            </span>
-                        </a>
-                    @endif
-                </div>
-            </section>
-        @endif
-
-        <section class="admin-operations__card" aria-labelledby="services-title">
-            <h2 id="services-title">Tích hợp &amp; đối soát</h2>
-            <div class="admin-operations__services">
-                <a href="{{ $telegramUrl }}" wire:navigate>
-                    <x-filament::icon icon="heroicon-o-paper-airplane" />
-                    <span><strong>Bot Telegram</strong><small>{{ $telegramReady ? 'Đã cấu hình bot' : 'Chưa cấu hình bot' }}</small></span>
-                </a>
-                <a href="{{ $shopeeUrl }}" wire:navigate>
-                    <x-filament::icon icon="heroicon-o-shopping-bag" />
-                    <span><strong>API Shopee &amp; AddLiveTag</strong><small>{{ $shopeeApiReady ? 'Đang kết nối dữ liệu' : 'Chưa cấu hình API Key' }}</small></span>
-                </a>
-                <a href="{{ $importUrl }}" wire:navigate>
-                    <x-filament::icon icon="heroicon-o-arrow-path" />
-                    <span><strong>Đồng bộ &amp; Import đơn</strong><small>{{ $lastImport ? 'Báo cáo gần nhất '.$lastImport->format('H:i · d/m') : 'Chưa có báo cáo nhập' }}</small></span>
-                </a>
+                </section>
             </div>
-        </section>
+
+            <aside class="admin-rail" aria-label="Trạng thái dịch vụ và lối tắt">
+                <section>
+                    <h2>Trạng thái dịch vụ</h2>
+                    @if (($errors['services'] ?? false) || $serviceRows === null)
+                        <div class="admin-blank admin-blank--compact admin-blank--err" role="alert">
+                            <span>{{ $errors['services'] ?? 'Không tải được trạng thái dịch vụ.' }}</span>
+                            <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                        </div>
+                    @else
+                        @foreach ($serviceRows as $row)
+                            <div class="admin-rail-stat">
+                                <span>{{ $row['label'] }}</span>
+                                @if ($row['key'] === 'last-sync' && $row['tone'] === 'neutral')
+                                    <strong class="admin-num">{{ $row['short_value'] ?? $row['value'] }}</strong>
+                                @else
+                                    <span class="admin-dot {{ $row['tone'] === 'ok' ? 'admin-dot--ok' : ($row['tone'] === 'attn' ? 'admin-dot--attn' : ($row['tone'] === 'err' ? 'admin-dot--err' : '')) }}">{{ $row['value'] }}</span>
+                                @endif
+                            </div>
+                        @endforeach
+                        @if ($session !== null && filled($session['checked_at'] ?? null))
+                            <div class="admin-statusinfo">Kiểm tra phiên lúc {{ $session['checked_time'] ?? $session['checked_at'] }}</div>
+                        @endif
+                        <a class="admin-jump admin-space" href="{{ $session['worker_url'] ?? \App\Filament\Pages\ShopeeBrowserWorker::getUrl() }}" wire:navigate>
+                            Xem kết nối Shopee
+                            <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                        </a>
+                    @endif
+                </section>
+
+                <section>
+                    <h2>Số dư ví thành viên</h2>
+                    @if (($errors['balances'] ?? false) || $balances === null)
+                        <div class="admin-blank admin-blank--compact admin-blank--err" role="alert">
+                            <span>{{ $errors['balances'] ?? 'Không tải được số dư ví thành viên.' }}</span>
+                            <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
+                        </div>
+                    @else
+                        <div class="admin-rail-stat">
+                            <span>Khả dụng</span>
+                            <strong class="money">{{ $vnd($balances['available']) }}</strong>
+                        </div>
+                        <div class="admin-rail-stat">
+                            <span>Đang tạm giữ</span>
+                            <strong class="money">{{ $vnd($balances['held']) }}</strong>
+                        </div>
+                        <div class="admin-rail-stat">
+                            <span>Chờ đối soát</span>
+                            <strong class="money">{{ $vnd($balances['pending_reconciliation']) }}</strong>
+                        </div>
+                        @if (! empty($balances['ledgerUrl']))
+                            <div class="admin-space">
+                                <a class="admin-jump admin-jump--inline" href="{{ $balances['ledgerUrl'] }}" wire:navigate>
+                                    Mở sổ cái ví
+                                    <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                                </a>
+                            </div>
+                        @endif
+                    @endif
+                </section>
+
+                <section>
+                    <h2>Truy cập nhanh</h2>
+                    @foreach ($quickLinks as $link)
+                        <a class="admin-jump admin-jump--quick" href="{{ $link['url'] }}" wire:navigate>
+                            <x-filament::icon :icon="$link['icon']" class="admin-jump__lead" />
+                            <span>{{ $link['label'] }}</span>
+                            <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                        </a>
+                    @endforeach
+                </section>
+
+                @if ($privacy && ($privacy['accessible'] ?? false) && (int) $privacy['open'] > 0)
+                    <section>
+                        <h2>Thời hạn phản hồi</h2>
+                        <p class="admin-small admin-mid">
+                            @if ((int) $privacy['overdue'] > 0)
+                                {{ (int) $privacy['overdue'] }} trong {{ (int) $privacy['open'] }} yêu cầu riêng tư đã quá hạn.
+                            @else
+                                {{ (int) $privacy['open'] }} yêu cầu riêng tư đang mở, chưa có yêu cầu quá hạn.
+                            @endif
+                        </p>
+                        @if ((int) $privacy['overdue'] > 0 && filled($privacy['overdueUrl'] ?? null))
+                            <div class="admin-space">
+                                <a class="admin-jump admin-jump--inline" href="{{ $privacy['overdueUrl'] }}" wire:navigate>
+                                    Xem yêu cầu quá hạn
+                                    <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                                </a>
+                            </div>
+                        @endif
+                    </section>
+                @endif
+            </aside>
+        </div>
     </div>
 </x-filament-panels::page>

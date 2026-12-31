@@ -50,8 +50,10 @@ class AdminLazySkeletonTest extends TestCase
         $this->actingAsVerifiedAdmin($this->admin)
             ->get('/admin')
             ->assertOk()
-            ->assertSee('data-admin-widget-skeleton="dashboard-stats"', false)
-            ->assertSee('aria-busy="true"', false);
+            ->assertSee('data-admin-page="overview"', false)
+            ->assertSee('Việc cần xử lý')
+            ->assertSee('Trạng thái dịch vụ')
+            ->assertSee('Số dư ví thành viên');
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(DashboardStatsOverview::class)

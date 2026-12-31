@@ -71,7 +71,7 @@ class ReferralCommissionsTable
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Cắt biên LN' : 'Chuẩn')
                     ->color(fn (bool $state): string => $state ? 'warning' : 'gray')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
@@ -98,7 +98,7 @@ class ReferralCommissionsTable
                     ->tooltip(fn (ReferralCommission $record): ?string => $record->reversal_reason)
                     ->placeholder('—')
                     ->searchable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label('Ngày tạo')

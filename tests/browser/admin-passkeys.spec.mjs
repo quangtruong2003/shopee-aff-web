@@ -67,9 +67,9 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await continueWithEmail();
     await expect(emailInput).toHaveCount(0);
     await signInWithPassword();
-    await expect(page.getByRole('heading', { name: 'Tiền hoàn đã cộng ví', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Khoảng thời gian')).toHaveValue('30');
-    await expect(page.getByRole('list', { name: 'Tiền hoàn theo ngày' })).toHaveCSS('display', 'flex');
+    await expect(page.getByRole('heading', { name: 'Tổng quan vận hành', exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: '30 ngày', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-admin-plot]').first()).toHaveAttribute('role', 'slider');
     if (testInfo.project.name === 'tablet') {
         await expect(page.getByText('Đăng nhập an toàn hơn với passkey')).toHaveCount(0);
     } else {
@@ -99,14 +99,31 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const settingsMenu = page.locator('.fi-sidebar-group').filter({ has: page.getByRole('button', { name: 'Cài đặt & Hệ thống', exact: true }) });
     if (testInfo.project.name === 'desktop') {
         const parent = settingsMenu.getByRole('button', { name: 'Cài đặt & Hệ thống', exact: true });
-        await expect(parent).toHaveAttribute('aria-expanded', 'true');
+        await expect(parent).toHaveAttribute('aria-expanded', 'false');
         await expect(page).toHaveURL(adminPage(''));
+        await expect(settingsMenu.getByRole('link', { name: 'Cài đặt hệ thống', exact: true })).toBeHidden();
+        await parent.click();
+        await expect(parent).toHaveAttribute('aria-expanded', 'true');
         await expect(settingsMenu.getByRole('link', { name: 'Cài đặt hệ thống', exact: true })).toBeVisible();
         await expect(settingsMenu.getByRole('link', { name: 'Bảo mật tài khoản Admin', exact: true })).toBeVisible();
         await expect(settingsMenu.getByRole('link', { name: 'Email Resend', exact: true })).toHaveCount(0);
     }
 
-    await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+    const openPalette = async () => {
+        if (testInfo.project.name !== 'desktop') {
+            const sidebar = page.locator('.fi-main-sidebar');
+            const isOpen = await sidebar.evaluate((element) => element.classList.contains('fi-sidebar-open'));
+            if (!isOpen) {
+                const openSidebar = page.getByRole('button', { name: 'Mở rộng thanh bên' }).first();
+                await expect(openSidebar).toBeVisible();
+                await openSidebar.click();
+                await expect(sidebar).toHaveClass(/fi-sidebar-open/);
+            }
+        }
+        await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+    };
+
+    await openPalette();
     const palette = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
     await expect(palette).toBeVisible();
     const search = palette.getByRole('combobox');
@@ -125,7 +142,7 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill(fixturePassword);
     await confirmation.getByRole('button', { name: 'Huỷ thao tác' }).click();
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
-    await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+    await openPalette();
     await palette.getByRole('combobox').fill('khong-co-trang-nay');
     await expect(palette.getByText('Không tìm thấy kết quả.')).toBeVisible();
     await palette.getByRole('combobox').press('Escape');

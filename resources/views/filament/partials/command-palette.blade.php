@@ -35,6 +35,7 @@
             '/admin/gmail-smtp' => 'email smtp gmail gui thu xac minh mat khau ung dung',
             '/admin/passkeys' => 'bao mat tai khoan admin passkey cloudflare access dang nhap',
             '/admin/admin-audit-logs' => 'nhat ky kiem toan audit log lich su thao tac admin diff bao mat',
+            '/admin/admin-settings' => 'cai dat admin ca nhan giao dien co chu phong khoang cach mau nhan che do sang toi trang mo dau bang du lieu',
         ];
         $icons = [];
         $renderIcon = static function (mixed $icon) use (&$icons): ?string {
@@ -102,6 +103,38 @@
                 ];
             }
         }
+
+        if (class_exists(\App\Filament\Pages\AdminSettings::class) && \App\Filament\Pages\AdminSettings::canAccess()) {
+            $adminSettingsUrl = \App\Filament\Pages\AdminSettings::getUrl();
+            if (! isset($seenUrls[$adminSettingsUrl])) {
+                $seenUrls[$adminSettingsUrl] = true;
+                $commands[] = [
+                    'label' => 'Cài đặt admin',
+                    'group' => 'Cá nhân',
+                    'url' => $adminSettingsUrl,
+                    'icon' => $renderIcon(\Filament\Support\Icons\Heroicon::OutlinedAdjustmentsHorizontal),
+                    'keywords' => 'cai dat admin ca nhan giao dien co chu phong khoang cach mau nhan che do sang toi trang mo dau bang du lieu',
+                    'badge' => null,
+                    'badgeColor' => null,
+                ];
+            }
+
+            foreach ([
+                'theme' => ['Giao diện', 'co chu phong khoang cach che do sang toi mau nhan'],
+                'navigation' => ['Điều hướng', 'thanh ben nhom menu trang mo dau'],
+                'tables' => ['Bảng dữ liệu', 'so dong cot bang'],
+            ] as $section => $meta) {
+                $commands[] = [
+                    'label' => 'Cài đặt admin · '.$meta[0],
+                    'group' => 'Cài đặt cá nhân',
+                    'url' => $adminSettingsUrl.'?section='.$section,
+                    'icon' => $renderIcon(\Filament\Support\Icons\Heroicon::OutlinedAdjustmentsHorizontal),
+                    'keywords' => 'cai dat admin '.$meta[1],
+                    'badge' => null,
+                    'badgeColor' => null,
+                ];
+            }
+        }
     @endphp
     <div class="admin-command" x-data="{
         entries: @js($commands), icons: @js($icons), query: '', selected: 0, recent: [], adminId: @js(auth('admin')->id()),
@@ -130,6 +163,22 @@
             if (window.__adminCommandNavigated) document.removeEventListener('livewire:navigated', window.__adminCommandNavigated)
             window.__adminCommandNavigated = this._onNavigated
             document.addEventListener('livewire:navigated', this._onNavigated)
+            window.__adminOpenPalette = (trigger) => {
+                window.__adminPaletteReturnFocus = trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+                this.open()
+            }
+            this._openPalette = window.__adminOpenPalette
+        },
+        restoreFocus() {
+            const target = window.__adminPaletteReturnFocus
+            window.__adminPaletteReturnFocus = null
+            this.restoreAncestorInert()
+            if (target && target.isConnected && target.getClientRects().length > 0) {
+                target.focus()
+                return
+            }
+            const fallback = this.$root.querySelector('.admin-command-trigger')
+            if (fallback && fallback.getClientRects().length > 0) fallback.focus()
         },
         destroy() {
             this.cancelPending()
@@ -140,6 +189,9 @@
             if (window.__adminCommandNavigated === this._onNavigated) {
                 document.removeEventListener('livewire:navigated', this._onNavigated)
                 window.__adminCommandNavigated = null
+            }
+            if (window.__adminOpenPalette === this._openPalette) {
+                window.__adminOpenPalette = null
             }
         },
         csrfToken() {
@@ -310,11 +362,24 @@
                 }
             }
         },
+        restoreAncestorInert() {
+            ;(this._uninertedAncestors || []).forEach((node) => { if (node.isConnected) node.setAttribute('inert', '') })
+            this._uninertedAncestors = []
+        },
         open() {
             if (this.$refs.dialog?.open) return
             this.query = ''; this.selected = 0
             this.cancelPending()
             this.records = []; this.recordsError = ''
+            this._uninertedAncestors = []
+            let ancestor = this.$refs.dialog?.parentElement
+            while (ancestor) {
+                if (ancestor.hasAttribute('inert')) {
+                    this._uninertedAncestors.push(ancestor)
+                    ancestor.removeAttribute('inert')
+                }
+                ancestor = ancestor.parentElement
+            }
             try {
                 const stored = JSON.parse(localStorage.getItem('admin-command-recent:' + this.adminId) || '[]')
                 this.recent = (Array.isArray(stored) ? stored : []).filter(item => (typeof item === 'string' && item) || (item && typeof item === 'object' && typeof item.url === 'string' && item.url))
@@ -326,6 +391,7 @@
         close() {
             this.cancelPending()
             if (this.$refs.dialog?.open) this.$refs.dialog.close()
+            this.restoreAncestorInert()
         },
         toggle() { this.$refs.dialog?.open ? this.close() : this.open() },
         move(step) {
@@ -363,6 +429,7 @@
                 : { kind: 'nav', label: entry.label || '', url: entry.url, group: entry.group || '' }
             try { localStorage.setItem('admin-command-recent:' + this.adminId, JSON.stringify([recent, ...this.recent.filter(item => item.url !== entry.url)].slice(0, 5))) } catch {}
             this.close()
+            if (typeof window.__adminPrefsBeforeNavigate === 'function' && window.__adminPrefsBeforeNavigate(entry.url) === false) return
             if (this.canSpaNavigate(entry.url)) {
                 window.Livewire.navigate(entry.url)
             } else {
@@ -374,7 +441,7 @@
             <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />
             <span>Tìm kiếm nhanh</span><kbd>Ctrl K</kbd>
         </button>
-        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="cancelPending(); $root.querySelector('.admin-command-trigger')?.focus()">
+        <dialog x-ref="dialog" class="admin-command-dialog" aria-label="Tìm kiếm nhanh trong quản trị" x-on:click.self="close()" x-on:close="cancelPending(); restoreFocus()">
             <div class="admin-command-content">
                 <div class="admin-command-search">
                     <x-filament::icon icon="heroicon-o-magnifying-glass" class="admin-command-icon" />

@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
-        $middleware->encryptCookies(except: ['seo_analytics_optout']);
+        $middleware->encryptCookies(except: ['seo_analytics_optout', 'shopee_admin_page_size']);
         $middleware->append(ApplySeoHeaders::class);
         $middleware->web(append: [
             CaptureReferralAttribution::class,

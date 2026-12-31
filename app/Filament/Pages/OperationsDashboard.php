@@ -2,26 +2,12 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Pages\ExecutiveProfit as ProfitDashboardPage;
-use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
-use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
-use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
-use App\Filament\Resources\Referrals\ReferralResource;
-use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
-use App\Filament\Resources\Withdrawals\WithdrawalResource;
-use App\Models\AppSetting;
-use App\Models\CashbackOrder;
-use App\Models\ConvertedLink;
-use App\Models\ImportBatch;
-use App\Models\Referral;
-use App\Models\VipSubscription;
-use App\Models\WalletTransaction;
-use App\Models\Withdrawal;
-use App\Services\AdminNavigationBadgeService;
-use App\Services\ExecutiveProfitService;
+use App\Services\AdminOverviewService;
 use BackedEnum;
 use Filament\Pages\Dashboard;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Url;
 use Throwable;
 
@@ -66,116 +52,131 @@ class OperationsDashboard extends Dashboard
 
     public function getSubheading(): ?string
     {
-        return 'Theo dõi dòng tiền hoàn, hàng chờ rút tiền, cảnh báo truy thu và trạng thái các dịch vụ tích hợp.';
+        return null;
+    }
+
+    public function getHeading(): string|Htmlable|null
+    {
+        return null;
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [];
+    }
+
+    public function getHeader(): ?View
+    {
+        return null;
     }
 
     protected function getViewData(): array
     {
         $days = in_array($this->days, self::ALLOWED_DAYS, true) ? (int) $this->days : 30;
-        $today = now()->startOfDay();
-        $start = $today->copy()->subDays($days - 1);
-        $end = $today->copy()->addDay();
+        $now = now()->timezone('Asia/Ho_Chi_Minh');
+        $service = app(AdminOverviewService::class);
+        $errors = [];
 
-        $daily = WalletTransaction::query()
-            ->where('type', WalletTransaction::TYPE_UNLOCK_TO_AVAILABLE)
-            ->where('balance_bucket', WalletTransaction::BUCKET_AVAILABLE)
-            ->where('created_at', '>=', $start)
-            ->where('created_at', '<', $end)
-            ->selectRaw('DATE(created_at) as day, SUM(amount_vnd) as total')
-            ->groupByRaw('DATE(created_at)')
-            ->pluck('total', 'day');
-        $series = [];
-        for ($day = $start->copy(); $day->lt($end); $day->addDay()) {
-            $series[] = ['date' => $day->format('d/m'), 'amount' => (int) ($daily[$day->toDateString()] ?? 0)];
+        $work = null;
+        try {
+            $work = $service->workData();
+        } catch (Throwable $exception) {
+            report($exception);
+            $errors['work'] = 'Không tải được hàng chờ việc cần xử lý.';
         }
 
-        $settings = AppSetting::current();
-        $pendingUrl = WithdrawalResource::getUrl('index', ['filters' => ['status' => ['value' => Withdrawal::STATUS_PENDING]]]);
-        $withdrawals = Withdrawal::query()
-            ->where('status', Withdrawal::STATUS_PENDING)
-            ->oldest()
-            ->limit(6)
-            ->get(['id', 'transfer_code', 'amount_vnd', 'net_amount_vnd', 'created_at']);
+        $period = null;
+        try {
+            $period = $service->periodData($days);
+        } catch (Throwable $exception) {
+            report($exception);
+            $errors['chart'] = 'Không tải được số liệu tiền hoàn theo kỳ.';
+        }
 
-        $badges = app(AdminNavigationBadgeService::class);
-        $readyOrdersCount = $badges->readyCashbackOrdersCount();
-        $openPrivacyCount = $badges->openPrivacyRequestsCount();
-        $flaggedReferralsCount = $badges->flaggedReferralsCount();
-        $pendingVipCount = $badges->pendingVipSubscriptionsCount();
+        $session = null;
+        try {
+            $session = $service->sessionStatus();
+        } catch (Throwable $exception) {
+            report($exception);
+            $errors['session'] = 'Không tải được trạng thái phiên Shopee.';
+        }
 
-        $profitService = app(ExecutiveProfitService::class);
-        $pnlResult = method_exists($profitService, 'pnlSummary')
-            ? $profitService->pnlSummary($start, $today)
-            : $profitService->report($start, $today);
-        $pnl = is_array($pnlResult['pnl'] ?? null) ? $pnlResult['pnl'] : $pnlResult;
-        $executiveProfitUrl = ProfitDashboardPage::getUrl();
-        $vipEnabled = $settings->isVipEnabled();
-        $referralEnabled = $settings->isReferralEnabled();
-        $showMonetizationStrip = $vipEnabled
-            || $referralEnabled
-            || $flaggedReferralsCount > 0
-            || $pendingVipCount > 0;
+        $serviceRows = null;
+        try {
+            $serviceRows = $service->serviceStatusRows();
+        } catch (Throwable $exception) {
+            report($exception);
+            $errors['services'] = 'Không tải được trạng thái dịch vụ.';
+        }
+
+        $balances = null;
+        try {
+            $balances = $service->balanceData();
+        } catch (Throwable $exception) {
+            report($exception);
+            $errors['balances'] = 'Không tải được số dư ví thành viên.';
+        }
+
+        $quickLinks = [];
+        try {
+            $quickLinks = $service->quickAccessData();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return [
             'range' => (string) $days,
-            'series' => $series,
-            'maxAmount' => max(1, max(array_column($series, 'amount'))),
-            'credited' => array_sum(array_column($series, 'amount')),
-            'margin' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
-            'pendingUrl' => $pendingUrl,
-            'withdrawals' => $withdrawals,
-            'withdrawalUrls' => $withdrawals->mapWithKeys(fn (Withdrawal $withdrawal): array => [
-                $withdrawal->id => WithdrawalResource::getUrl('view', ['record' => $withdrawal]),
-            ]),
-            'clawbacks' => CashbackOrder::query()->where('has_clawback', true)->count(),
-            'clawbackUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['has_clawback' => ['value' => '1']]]),
-            'readyOrdersCount' => $readyOrdersCount,
-            'readyOrdersUrl' => CashbackOrderResource::getUrl('index', ['filters' => ['payout_status' => ['value' => CashbackOrder::PAYOUT_READY]]]),
-            'openPrivacyCount' => $openPrivacyCount,
-            'privacyUrl' => PrivacyRequestResource::getUrl('index'),
-            'linkCount' => ConvertedLink::query()->where('created_at', '>=', $start)->where('created_at', '<', $end)->count(),
-            'linksUrl' => ConvertedLinkResource::getUrl('index'),
-            'importUrl' => ImportShopeeReport::getUrl(),
-            'lastImport' => ImportBatch::query()->latest('id')->value('created_at'),
-            'telegramReady' => $settings->effectiveTelegramBotToken() !== '',
-            'telegramUrl' => ManageSettings::getUrl(['section' => 'telegram']),
-            'shopeeApiReady' => $settings->isShopeeDataApiConfigured() || $settings->isShopeeOpenApiConfigured(),
-            'shopeeUrl' => ManageSettings::getUrl(['section' => 'shopee']),
-            'executiveProfitUrl' => $executiveProfitUrl,
-            'executiveNetProfit' => (int) ($pnl['net_platform_profit_vnd'] ?? 0),
-            'executiveNetMargin' => (float) ($pnl['net_margin_percent'] ?? 0.0),
-            'executiveMarginAlert' => (bool) ($pnl['margin_alert'] ?? false),
-            'vipEnabled' => $vipEnabled,
-            'referralEnabled' => $referralEnabled,
-            'showMonetizationStrip' => $showMonetizationStrip,
-            'flaggedReferralsCount' => $flaggedReferralsCount,
-            'flaggedReferralsUrl' => $this->resolvePeerResourceUrl(
-                ReferralResource::class,
-                ['filters' => ['fraud_status' => ['value' => Referral::FRAUD_FLAGGED]]],
-                $executiveProfitUrl,
-            ),
-            'pendingVipCount' => $pendingVipCount,
-            'pendingVipUrl' => $this->resolvePeerResourceUrl(
-                VipSubscriptionResource::class,
-                ['filters' => ['status' => ['value' => VipSubscription::STATUS_PENDING_PAYMENT]]],
-                $executiveProfitUrl,
-            ),
+            'updatedAt' => $now->format('H:i'),
+            'updatedDate' => $now->format('d/m/Y'),
+            'work' => $work,
+            'workIsEmpty' => $this->workIsEmpty($work),
+            'period' => $period,
+            'session' => $session,
+            'serviceRows' => $serviceRows,
+            'balances' => $balances,
+            'quickLinks' => $quickLinks,
+            'errors' => $errors,
         ];
     }
 
     /**
-     * @param  array<string, mixed>  $parameters
+     * @param  array<string, mixed>|null  $work
      */
-    private function resolvePeerResourceUrl(string $resourceClass, array $parameters, string $fallbackUrl): string
+    private function workIsEmpty(?array $work): bool
     {
-        if (! class_exists($resourceClass) || ! method_exists($resourceClass, 'getUrl')) {
-            return $fallbackUrl;
+        if (! is_array($work) || ($work['errors'] ?? []) !== []) {
+            return false;
         }
 
-        try {
-            return $resourceClass::getUrl('index', $parameters);
-        } catch (Throwable) {
-            return $fallbackUrl;
+        $withdrawals = is_array($work['withdrawals'] ?? null) ? $work['withdrawals'] : null;
+        $orders = is_array($work['orders'] ?? null) ? $work['orders'] : null;
+        $privacy = is_array($work['privacy'] ?? null) ? $work['privacy'] : null;
+        $monetization = is_array($work['monetization'] ?? null) ? $work['monetization'] : null;
+
+        $count = 0;
+
+        if (($withdrawals['accessible'] ?? false) === true) {
+            $count += (int) ($withdrawals['pending'] ?? 0);
         }
+
+        if (($orders['accessible'] ?? false) === true) {
+            $count += (int) ($orders['ready'] ?? 0);
+            $count += (int) ($orders['review'] ?? 0);
+            $count += (int) ($orders['clawback'] ?? 0);
+        }
+
+        if (($privacy['accessible'] ?? false) === true) {
+            $count += (int) ($privacy['open'] ?? 0);
+        }
+
+        if (is_array($monetization['vip'] ?? null) && ($monetization['vip']['accessible'] ?? false) === true) {
+            $count += (int) ($monetization['vip']['pending'] ?? 0);
+        }
+
+        if (is_array($monetization['referrals'] ?? null) && ($monetization['referrals']['accessible'] ?? false) === true) {
+            $count += (int) ($monetization['referrals']['flagged_any'] ?? 0);
+        }
+
+        return $count === 0;
     }
 }

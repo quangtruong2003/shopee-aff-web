@@ -251,8 +251,8 @@ class FilamentAdminTest extends TestCase
 
         $this->actingAsVerifiedAdmin($this->admin)->get('/admin')
             ->assertOk()
-            ->assertSee('data-admin-widget-skeleton="dashboard-stats"', false)
-            ->assertSee('Cảnh báo Clawback')
+            ->assertSee('data-admin-page="overview"', false)
+            ->assertSee('Việc cần xử lý')
             ->assertSee('/admin/withdrawals')
             ->assertDontSee('FilamentInfoWidget');
 

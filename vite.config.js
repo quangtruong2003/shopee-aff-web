@@ -10,6 +10,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/css/filament/admin/theme.css',
                 'resources/js/app.js',
+                'resources/js/admin-preferences.js',
                 'resources/js/admin-passkeys.js',
                 'resources/js/admin-money-input.js',
                 'resources/js/lg-console.js',

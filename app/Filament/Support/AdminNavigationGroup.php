@@ -4,6 +4,8 @@ namespace App\Filament\Support;
 
 use App\Models\CashbackOrder;
 use App\Models\PrivacyRequest;
+use App\Models\Referral;
+use App\Models\VipSubscription;
 use App\Models\Withdrawal;
 use App\Services\AdminNavigationBadgeService;
 use Filament\Navigation\NavigationGroup;
@@ -29,11 +31,23 @@ final class AdminNavigationGroup extends NavigationGroup
             }
 
             $pending = $item->getBadge();
-            $total = number_format(self::resourceTotals()[class_basename($resource)], 0, ',', '.');
+            $totalRaw = self::resourceTotals()[class_basename($resource)] ?? 0;
+            $total = number_format($totalRaw, 0, ',', '.');
+            $pendingRaw = is_numeric($pending) ? (int) $pending : 0;
+            $overdueCount = $resource::getModel() === PrivacyRequest::class
+                ? AdminNavigationBadgeService::privacyRequestTabCounts()['overdue']
+                : 0;
+            $overdue = $overdueCount > 0;
             $hasQueue = $hasQueue || $pending !== null;
 
             $item->badge($total, $pending === null ? 'gray' : $item->getBadgeColor($pending))
-                ->badgeTooltip($pending === null ? "Tổng cộng $total" : "$pending cần xử lý trong tổng số $total");
+                ->badgeTooltip($pending === null ? "Tổng cộng $total" : "$pending cần xử lý trong tổng số $total")
+                ->extraAttributes([
+                    'data-admin-pending' => (string) $pendingRaw,
+                    'data-admin-total' => (string) $totalRaw,
+                    'data-admin-overdue' => $overdue ? 'true' : 'false',
+                    'data-admin-overdue-count' => (string) $overdueCount,
+                ], merge: true);
         }
 
         $this->extraSidebarAttributes([
@@ -59,6 +73,8 @@ final class AdminNavigationGroup extends NavigationGroup
                     CashbackOrder::class => AdminNavigationBadgeService::cashbackOrderTabCounts()['all'],
                     Withdrawal::class => AdminNavigationBadgeService::withdrawalTabCounts()['all'],
                     PrivacyRequest::class => AdminNavigationBadgeService::privacyRequestTabCounts()['all'],
+                    VipSubscription::class => AdminNavigationBadgeService::vipTabCounts()['all'],
+                    Referral::class => AdminNavigationBadgeService::referralTabCounts()['all'],
                     default => null,
                 };
 

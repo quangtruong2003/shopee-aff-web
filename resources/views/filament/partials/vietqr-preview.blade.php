@@ -2,6 +2,10 @@
     /** @var \App\Models\Withdrawal $withdrawal */
     $withdrawal = $record ?? (isset($getRecord) ? $getRecord() : null);
     $qrUrl = $withdrawal?->vietQrUrl('compact2');
+    $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT;
+    $accountJson = $withdrawal ? json_encode((string) $withdrawal->bank_account_number, $jsonFlags) : '""';
+    $amountJson = $withdrawal ? json_encode((string) (int) $withdrawal->net_amount_vnd, $jsonFlags) : '""';
+    $transferJson = $withdrawal ? json_encode((string) $withdrawal->transfer_code, $jsonFlags) : '""';
 @endphp
 
 @if ($withdrawal)
@@ -137,7 +141,7 @@
                         color="gray"
                         outlined
                         icon="heroicon-o-clipboard-document"
-                        x-on:click="copy('account', @js((string) $withdrawal->bank_account_number), 'số tài khoản')"
+                        x-on:click="copy('account', {{ $accountJson }}, 'số tài khoản')"
                         aria-label="Sao chép số tài khoản"
                     >
                         <span x-text="copiedKey === 'account' ? 'Đã chép' : 'Sao chép'"></span>
@@ -170,7 +174,7 @@
                         color="gray"
                         outlined
                         icon="heroicon-o-clipboard-document"
-                        x-on:click="copy('amount', @js((string) (int) $withdrawal->net_amount_vnd), 'số tiền thực chuyển')"
+                        x-on:click="copy('amount', {{ $amountJson }}, 'số tiền thực chuyển')"
                         aria-label="Sao chép số tiền thực chuyển"
                     >
                         <span x-text="copiedKey === 'amount' ? 'Đã chép' : 'Sao chép'"></span>
@@ -188,7 +192,7 @@
                         color="gray"
                         outlined
                         icon="heroicon-o-clipboard-document"
-                        x-on:click="copy('transfer', @js((string) $withdrawal->transfer_code), 'nội dung chuyển khoản')"
+                        x-on:click="copy('transfer', {{ $transferJson }}, 'nội dung chuyển khoản')"
                         aria-label="Sao chép nội dung chuyển khoản"
                     >
                         <span x-text="copiedKey === 'transfer' ? 'Đã chép' : 'Sao chép'"></span>

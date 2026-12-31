@@ -10,7 +10,19 @@ async function signInAdmin(page, origin, email) {
     const passwordInput = page.locator('input[autocomplete=current-password]');
     await expect(passwordInput).toBeVisible();
     await passwordInput.fill(FIXTURE_PASSWORD);
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    const submitLogin = page.getByRole('button', { name: 'Đăng nhập', exact: true });
+    await submitLogin.click();
+    const rateLimitAlert = page.locator('.fi-no-notification', { hasText: 'Quá nhiều lần đăng nhập' });
+    const loginOutcome = await Promise.race([
+        page.waitForURL(/\/admin\/?$/, { timeout: 15_000 }).then(() => 'ok'),
+        rateLimitAlert.waitFor({ state: 'visible', timeout: 15_000 }).then(() => 'throttled'),
+    ]);
+    if (loginOutcome === 'throttled') {
+        const alertText = (await rateLimitAlert.textContent()) || '';
+        const seconds = Number(alertText.match(/(\d+)\s*giây/i)?.[1] || 10);
+        await page.waitForTimeout((Math.min(Math.max(seconds, 1), 65) + 1) * 1000);
+        await submitLogin.click();
+    }
     await expect(page).toHaveURL(/\/admin\/?$/);
 
     const nudge = page.locator('.fi-no-notification', { hasText: 'Đăng nhập an toàn hơn với passkey' });
@@ -21,7 +33,7 @@ async function signInAdmin(page, origin, email) {
 }
 
 test('admin forms validate before opening confirmation and format VND inputs', async ({ page, baseURL }, testInfo) => {
-    test.setTimeout(60_000);
+    test.setTimeout(150_000);
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
     const adminUrl = (path = '') => new URL('/admin' + path, origin).href;

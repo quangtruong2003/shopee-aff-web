@@ -73,13 +73,15 @@ class VipSubscriptionsTable
                     ->label('Thưởng %')
                     ->badge()
                     ->color('primary')
-                    ->formatStateUsing(fn (int $state): string => "+{$state}%"),
+                    ->formatStateUsing(fn (int $state): string => "+{$state}%")
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('boost_used_this_month_vnd')
                     ->label('Đã dùng / Trần tháng')
                     ->formatStateUsing(fn (int $state, VipSubscription $record): string => number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->monthly_boost_cap_vnd_snapshot, 0, ',', '.').'đ')
                     ->description(fn (VipSubscription $record): ?string => $record->boost_month_key ? "Kỳ {$record->boost_month_key}" : null)
-                    ->alignEnd(),
+                    ->alignEnd()
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('starts_at')
                     ->label('Bắt đầu')

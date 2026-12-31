@@ -3,10 +3,14 @@
 namespace App\Filament\Resources\Pages;
 
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
 abstract class AdminListRecords extends ListRecords
 {
+    #[Url(as: 'from', history: true)]
+    public ?string $from = null;
+
     /**
      * @var array<string, mixed>|null
      */
@@ -18,4 +22,9 @@ abstract class AdminListRecords extends ListRecords
 
     #[Url(as: 'tab', history: true)]
     public ?string $activeTab = null;
+
+    public function getTitle(): string|Htmlable
+    {
+        return static::$title ?? static::getResource()::getPluralModelLabel();
+    }
 }
