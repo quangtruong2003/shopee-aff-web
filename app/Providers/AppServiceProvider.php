@@ -2,16 +2,19 @@
 
 namespace App\Providers;
 
+use App\Filament\Auth\SafeAdminLoginResponse;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
 use App\Services\AdminNotificationService;
+use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -30,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Passkeys::ignoreRoutes();
         $this->app->scoped(AdminNavigationBadgeService::class);
+        $this->app->bind(LoginResponse::class, SafeAdminLoginResponse::class);
     }
 
     /**
@@ -37,6 +41,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->environment('testing')) {
+            $fixtureNow = config('app.fixture_now');
+            if (is_string($fixtureNow) && trim($fixtureNow) !== '') {
+                $startedAt = config('app.fixture_started_at');
+                $elapsed = is_numeric($startedAt) ? max(0, time() - (int) $startedAt) : 0;
+                Carbon::setTestNow(Carbon::parse($fixtureNow)->addSeconds($elapsed));
+            }
+        }
+
         // Admin-tunable session lifetime; DB wins over SESSION_LIFETIME env. Guarded for fresh installs before migrate.
         try {
             config(['session.lifetime' => AppSetting::current()->sessionLifetimeMinutes()]);

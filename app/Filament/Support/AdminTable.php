@@ -36,8 +36,24 @@ final class AdminTable
                 ->stackedOnMobile()
                 ->searchDebounce('350ms')
                 ->deferFilters(false)
-                ->scrollToTopOnPageChange();
+                ->scrollToTopOnPageChange()
+                ->paginationPageOptions([5, 10, 25, 50])
+                ->defaultPaginationPageOption(self::preferredPageSize())
+                ->persistRecordsPerPageInSession(false)
+                ->persistColumnsInSession(false);
         });
+    }
+
+    public static function preferredPageSize(): int
+    {
+        try {
+            $raw = request()->cookie('shopee_admin_page_size');
+            $value = is_numeric($raw) ? (int) $raw : 10;
+        } catch (\Throwable) {
+            return 10;
+        }
+
+        return in_array($value, [5, 10, 25, 50], true) ? $value : 10;
     }
 
     public static function vndColumn(string $name, string $label): TextColumn

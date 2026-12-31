@@ -54,7 +54,8 @@ class ConvertedLinksTable
                     ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')
                     ->placeholder('—')
                     ->alignEnd()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('country')
                     ->label('Quốc gia')
                     ->badge()

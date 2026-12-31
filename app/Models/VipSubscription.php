@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdminNavigationBadgeService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -63,6 +64,12 @@ class VipSubscription extends Model
             'ends_at' => 'datetime',
             'approved_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AdminNavigationBadgeService::flush());
+        static::deleted(static fn () => AdminNavigationBadgeService::flush());
     }
 
     public function scopeActive(Builder $query): Builder

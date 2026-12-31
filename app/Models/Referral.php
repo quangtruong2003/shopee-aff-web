@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdminNavigationBadgeService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,6 +53,12 @@ class Referral extends Model
             'expires_at' => 'datetime',
             'reviewed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => AdminNavigationBadgeService::flush());
+        static::deleted(static fn () => AdminNavigationBadgeService::flush());
     }
 
     public function referrer(): BelongsTo

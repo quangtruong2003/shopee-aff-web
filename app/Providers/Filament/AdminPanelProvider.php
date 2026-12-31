@@ -4,6 +4,8 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\AdminPasskeys;
+use App\Filament\Pages\AdminSettings;
+use App\Filament\Pages\ManageSettings;
 use App\Filament\Support\AdminNavigationGroup;
 use App\Filament\Support\AdminTable;
 use App\Filament\Widgets\DashboardStatsOverview;
@@ -13,7 +15,10 @@ use App\Http\Controllers\AdminRecordSearchController;
 use App\Http\Controllers\ShopeeWorkerConsoleController;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Models\AppSetting;
+use App\Support\AdminInitialsAvatarProvider;
 use App\Support\PublicAsset;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -72,6 +77,7 @@ class AdminPanelProvider extends PanelProvider
                 provider: LocalFontProvider::class,
             )
             ->authGuard('admin')
+            ->defaultAvatarProvider(AdminInitialsAvatarProvider::class)
             ->strictAuthorization()
             ->login(AdminLogin::class)
             ->sidebarCollapsibleOnDesktop()
@@ -127,10 +133,35 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotifications()
             ->databaseNotificationsPollingInterval(fn (): ?string => self::resolveNotificationPollingInterval())
             ->globalSearch(false)
-            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, fn () => view('filament.partials.command-palette'))
+            ->userMenuItems([
+                'profile' => Action::make('profile')
+                    ->label(fn (): string => (string) (Filament::auth()->user()?->name ?? 'Quản trị viên'))
+                    ->icon(Heroicon::OutlinedUserCircle)
+                    ->sort(-100),
+                'adminSettings' => Action::make('adminSettings')
+                    ->label('Cài đặt admin')
+                    ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
+                    ->url(fn (): string => AdminSettings::getUrl())
+                    ->sort(-30),
+                'accountSecurity' => Action::make('accountSecurity')
+                    ->label('Bảo mật tài khoản')
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->url(fn (): string => AdminPasskeys::getUrl())
+                    ->sort(-20),
+                'systemSettings' => Action::make('systemSettings')
+                    ->label('Cài đặt hệ thống')
+                    ->icon(Heroicon::OutlinedCog6Tooth)
+                    ->url(fn (): string => ManageSettings::getUrl())
+                    ->sort(-10),
+            ])
+            ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.partials.admin-topbar-brand'))
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_START, fn () => view('filament.partials.admin-sidebar-start'))
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
+            ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn () => view('filament.partials.admin-sidebar-footer'))
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.partials.admin-page-start'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.admin-skeleton'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.livewire-error-handler'))
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.partials.admin-preferences-head'))
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => app(Vite::class)('resources/js/admin-passkeys.js'),

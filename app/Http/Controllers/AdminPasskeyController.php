@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AdminAuditLogService;
 use App\Services\AdminNotificationService;
 use App\Services\CloudflareAdminAccess;
+use App\Support\AdminPreferences;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -60,8 +61,11 @@ class AdminPasskeyController extends Controller
         $request->session()->regenerate(true);
         $request->session()->forget(['admin.passkey_registration', 'passkey.registration_options', 'passkey.verification_options', 'admin.passkey_account']);
         AdminSessionSecurity::record($request->session(), $user, (int) $passkey->getKey());
+        $intended = $request->session()->pull('url.intended');
+        $redirect = AdminPreferences::safeIntendedAdminUrl($intended, $request) ?? Filament::getUrl();
+        $request->session()->put('admin.login_entry', true);
 
-        return response()->json(['redirect' => Filament::getUrl()]);
+        return response()->json(['redirect' => $redirect]);
     }
 
     public function registrationOptions(Request $request, GenerateRegistrationOptions $generate): JsonResponse

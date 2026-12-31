@@ -6,6 +6,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\GoogleProvider;
 
@@ -25,6 +26,15 @@ require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
 
 $app->booted(function (): void {
+    if (getenv('V2_FIXTURE') === '1') {
+        Route::middleware('web')->get('/__fixture/console-grant', function () {
+            abort_unless(auth('admin')->check(), 403);
+            session(['shopee_console_until' => now()->addMinutes(15)->timestamp]);
+
+            return redirect('/admin/shopee-worker-console');
+        });
+    }
+
     Http::fake([
         'https://api.telegram.org/bot123456:browser-fixture-token/sendMessage' => Http::response(['ok' => true]),
         'http://127.0.0.1:8766/health' => Http::response(['ok' => false, 'status' => 'idle']),

@@ -64,13 +64,13 @@ class AdminSpaNavigationTest extends TestCase
         $dashboardHtml = $this->get('/admin')->assertOk()->getContent();
         $this->assertIsString($dashboardHtml);
         $this->assertStringContainsString('/build/assets/theme-', $dashboardHtml);
-        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/converted-links"[^>]*wire:navigate/', $dashboardHtml);
         $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/withdrawals[^"]*"[^>]*wire:navigate/', $dashboardHtml);
         $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/cashback-orders[^"]*"[^>]*wire:navigate/', $dashboardHtml);
-        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/privacy-requests"[^>]*wire:navigate/', $dashboardHtml);
-        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/manage-settings\/telegram"[^>]*wire:navigate/', $dashboardHtml);
-        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/manage-settings\/shopee"[^>]*wire:navigate/', $dashboardHtml);
+        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/privacy-requests[^"]*"[^>]*wire:navigate/', $dashboardHtml);
         $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/import-shopee-report"[^>]*wire:navigate/', $dashboardHtml);
+        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/shopee-api-data"[^>]*wire:navigate/', $dashboardHtml);
+        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/users"[^>]*wire:navigate/', $dashboardHtml);
+        $this->assertMatchesRegularExpression('/<a[^>]+href="[^"]*\/admin\/executive-profit"[^>]*wire:navigate/', $dashboardHtml);
 
         $analyticsHtml = $this->get('/admin/analytics')->assertOk()->getContent();
         $this->assertIsString($analyticsHtml);

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 
 class AdminNavigationBadgeService
 {
-    public const CACHE_KEY = 'admin.navigation.badges.v1';
+    public const CACHE_KEY = 'admin.navigation.badges.v2';
 
     public const CACHE_TTL_SECONDS = 30;
 
@@ -28,7 +28,9 @@ class AdminNavigationBadgeService
      *     holding_referral_commissions: int,
      *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
      *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
-     *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
+     *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int},
+     *     vip_tabs: array{all: int, pending_vietqr: int},
+     *     referral_tabs: array{all: int, fraud_flagged: int, status_flagged: int, flagged_any: int}
      * }|null
      */
     private ?array $memo = null;
@@ -94,6 +96,22 @@ class AdminNavigationBadgeService
         return app(self::class)->counts()['privacy_tabs'];
     }
 
+    /**
+     * @return array{all: int, pending_vietqr: int}
+     */
+    public static function vipTabCounts(): array
+    {
+        return app(self::class)->counts()['vip_tabs'];
+    }
+
+    /**
+     * @return array{all: int, fraud_flagged: int, status_flagged: int, flagged_any: int}
+     */
+    public static function referralTabCounts(): array
+    {
+        return app(self::class)->counts()['referral_tabs'];
+    }
+
     public static function flush(): void
     {
         if (app()->resolved(self::class)) {
@@ -114,7 +132,9 @@ class AdminNavigationBadgeService
      *     holding_referral_commissions: int,
      *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
      *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
-     *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
+     *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int},
+     *     vip_tabs: array{all: int, pending_vietqr: int},
+     *     referral_tabs: array{all: int, fraud_flagged: int, status_flagged: int, flagged_any: int}
      * }
      */
     private function counts(): array
@@ -133,6 +153,10 @@ class AdminNavigationBadgeService
             && array_key_exists('cashback_tabs', $cached)
             && array_key_exists('withdrawal_tabs', $cached)
             && array_key_exists('privacy_tabs', $cached)
+            && array_key_exists('vip_tabs', $cached)
+            && array_key_exists('referral_tabs', $cached)
+            && array_key_exists('vip_tabs', $cached)
+            && array_key_exists('referral_tabs', $cached)
         ) {
             /**
              * @var array{
@@ -145,7 +169,9 @@ class AdminNavigationBadgeService
              *     holding_referral_commissions: int,
              *     cashback_tabs: array{all: int, pending: int, ready: int, confirmed: int, review: int, clawback: int, unattributed: int},
              *     withdrawal_tabs: array{all: int, pending: int, paid: int, rejected: int},
-             *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int}
+             *     privacy_tabs: array{all: int, open: int, overdue: int, closed: int},
+             *     vip_tabs: array{all: int, pending_vietqr: int},
+             *     referral_tabs: array{all: int, fraud_flagged: int, status_flagged: int, flagged_any: int}
              * } $cached
              */
             $this->memo = $cached;
@@ -228,17 +254,42 @@ class AdminNavigationBadgeService
             'closed' => (int) ($privacySummary?->getAttribute('closed_count') ?? 0),
         ];
 
-        $pendingVipSubscriptions = VipSubscription::query()
-            ->where('payment_method', VipSubscription::METHOD_VIETQR)
-            ->where('status', VipSubscription::STATUS_PENDING_PAYMENT)
-            ->count();
+        $vipSummary = VipSubscription::query()
+            ->selectRaw(
+                'COUNT(*) AS total_count, '
+                .'SUM(CASE WHEN payment_method = ? AND status = ? THEN 1 ELSE 0 END) AS pending_vietqr_count',
+                [VipSubscription::METHOD_VIETQR, VipSubscription::STATUS_PENDING_PAYMENT],
+            )
+            ->first();
 
-        $flaggedReferrals = Referral::query()
-            ->where(static function ($query): void {
-                $query->where('fraud_status', Referral::FRAUD_FLAGGED)
-                    ->orWhere('status', Referral::STATUS_FLAGGED);
-            })
-            ->count();
+        $vipTabs = [
+            'all' => (int) ($vipSummary?->getAttribute('total_count') ?? 0),
+            'pending_vietqr' => (int) ($vipSummary?->getAttribute('pending_vietqr_count') ?? 0),
+        ];
+        $pendingVipSubscriptions = $vipTabs['pending_vietqr'];
+
+        $referralSummary = Referral::query()
+            ->selectRaw(
+                'COUNT(*) AS total_count, '
+                .'SUM(CASE WHEN fraud_status = ? THEN 1 ELSE 0 END) AS fraud_flagged_count, '
+                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS status_flagged_count, '
+                .'SUM(CASE WHEN fraud_status = ? OR status = ? THEN 1 ELSE 0 END) AS flagged_any_count',
+                [
+                    Referral::FRAUD_FLAGGED,
+                    Referral::STATUS_FLAGGED,
+                    Referral::FRAUD_FLAGGED,
+                    Referral::STATUS_FLAGGED,
+                ],
+            )
+            ->first();
+
+        $referralTabs = [
+            'all' => (int) ($referralSummary?->getAttribute('total_count') ?? 0),
+            'fraud_flagged' => (int) ($referralSummary?->getAttribute('fraud_flagged_count') ?? 0),
+            'status_flagged' => (int) ($referralSummary?->getAttribute('status_flagged_count') ?? 0),
+            'flagged_any' => (int) ($referralSummary?->getAttribute('flagged_any_count') ?? 0),
+        ];
+        $flaggedReferrals = $referralTabs['flagged_any'];
 
         $holdingReferralCommissions = ReferralCommission::query()
             ->where('status', ReferralCommission::STATUS_HOLDING)
@@ -255,6 +306,8 @@ class AdminNavigationBadgeService
             'cashback_tabs' => $cashbackTabs,
             'withdrawal_tabs' => $withdrawalTabs,
             'privacy_tabs' => $privacyTabs,
+            'vip_tabs' => $vipTabs,
+            'referral_tabs' => $referralTabs,
         ];
 
         Cache::put(self::CACHE_KEY, $counts, self::CACHE_TTL_SECONDS);

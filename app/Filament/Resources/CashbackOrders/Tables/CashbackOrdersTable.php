@@ -111,7 +111,8 @@ class CashbackOrdersTable
                         CashbackOrder::CERTAINTY_CONFLICTING => 'danger',
                         default => 'gray',
                     })
-                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record)),
+                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record))
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('sync_source')
                     ->label('Nguồn đồng bộ')

@@ -3,43 +3,28 @@
 @endphp
 <script data-navigate-once @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
     (() => {
-        const mainGroups = () => document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group.fi-collapsible[data-group-label]:not([data-group-label=""])');
-
-        const preserveDarkMode = () => {
+        const syncTheme = () => {
             try {
-                const mode = localStorage.getItem('filament:theme:mode') ?? window.theme ?? 'system';
+                const runtime = window.__ADMIN_PREFS_RUNTIME;
+                const prefs = runtime?.getSaved ? runtime.getSaved() : null;
+                const fallback = localStorage.getItem('filament:theme:mode') ?? window.theme ?? 'system';
+                const mode = prefs?.mode ?? fallback;
                 const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-                if (mode === 'dark' || (mode === 'system' && prefersDark)) {
-                    document.documentElement.classList.add('dark');
-                }
+                const dark = mode === 'dark' || (mode === 'system' && prefersDark);
+                document.documentElement.classList.toggle('dark', dark);
+                document.documentElement.dataset.theme = dark ? 'dark' : 'light';
             } catch {
                 // Ignore storage read errors in restricted browsing contexts.
             }
         };
 
-        const openAllGroups = () => {
-            const store = window.Alpine?.store('sidebar');
-            if (! store) {
-                return;
-            }
-
-            mainGroups().forEach((group) => {
-                if (store.groupIsCollapsed(group.dataset.groupLabel)) {
-                    store.toggleCollapsedGroup(group.dataset.groupLabel);
-                }
-            });
+        // Group memory and expand-all behavior are now coordinated by admin-preferences.js.
+        window.__shopeeSyncSidebarHierarchy = () => {
+            syncTheme();
         };
 
-        const syncSidebarHierarchy = () => {
-            preserveDarkMode();
-            openAllGroups();
-        };
-
-        window.__shopeeSyncSidebarHierarchy = syncSidebarHierarchy;
-
-        document.addEventListener('alpine:initialized', syncSidebarHierarchy, { once: true });
-        document.addEventListener('livewire:navigating', preserveDarkMode);
-        document.addEventListener('livewire:navigated', syncSidebarHierarchy);
-        syncSidebarHierarchy();
+        document.addEventListener('livewire:navigating', syncTheme);
+        document.addEventListener('livewire:navigated', syncTheme);
+        syncTheme();
     })();
 </script>

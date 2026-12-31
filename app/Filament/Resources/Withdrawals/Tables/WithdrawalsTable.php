@@ -14,6 +14,7 @@ use App\Services\ReferralService;
 use App\Support\VietnamBanks;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -150,9 +151,15 @@ class WithdrawalsTable
             ])
             ->recordActions([
                 WithdrawalResource::makeVietQrApproveAction(),
-                WithdrawalResource::makeRejectAction(),
-                self::makeToggleFreezeReferrerAction(),
-                ViewAction::make(),
+                ActionGroup::make([
+                    WithdrawalResource::makeRejectAction(),
+                    self::makeToggleFreezeReferrerAction(),
+                    ViewAction::make(),
+                ])
+                    ->label('Thao tác')
+                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                    ->color('gray')
+                    ->button(),
             ]);
 
         return AdminTable::applyEmptyState(

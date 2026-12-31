@@ -568,6 +568,7 @@
                 'shopee-browser-worker': 'worker',
                 'shopee-api-data': 'analytics',
                 'shopee-commission-check': 'compact-card',
+                'admin-settings': 'settings',
             };
 
             const ANALYTICS_TOOLS_SLUGS = new Set([
