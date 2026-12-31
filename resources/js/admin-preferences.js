@@ -73,6 +73,7 @@ function bootAdminPreferences(prefsRuntime) {
 
     let modalReturnFocus = null;
     let themeMenuReturnFocus = null;
+    let lastPinnedSignature = null;
 
     function normalizePath(value) {
         const clean = String(value || '/').replace(/\/+$/, '');
@@ -651,8 +652,13 @@ function bootAdminPreferences(prefsRuntime) {
     function renderPinned() {
         const nav = document.querySelector('.fi-main-sidebar .fi-sidebar-nav-groups');
         if (!nav) return;
-        nav.querySelectorAll('.admin-pinned-wrap').forEach((node) => node.remove());
         const pinned = (state.pinned || []).filter((key) => entries.some((entry) => entry.key === key) && key !== 'overview');
+        const currentPath = normalizePath(window.location.pathname);
+        const signature = JSON.stringify([pinned, state.pinnedCollapsed === true, currentPath, entries.length]);
+        const existingWrap = nav.querySelector('.admin-pinned-wrap');
+        if (signature === lastPinnedSignature && (pinned.length === 0 ? !existingWrap : existingWrap)) return;
+        lastPinnedSignature = signature;
+        nav.querySelectorAll('.admin-pinned-wrap').forEach((node) => node.remove());
         if (pinned.length === 0) return;
 
         const wrap = document.createElement('li');
@@ -675,7 +681,6 @@ function bootAdminPreferences(prefsRuntime) {
         subnav.id = toggleId;
         subnav.hidden = !expanded;
 
-        const currentPath = normalizePath(window.location.pathname);
         pinned.forEach((key) => {
             const entry = entries.find((item) => item.key === key);
             if (!entry) return;
