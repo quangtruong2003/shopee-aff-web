@@ -19,23 +19,18 @@
             <div class="cashback-order-group-item__body">
                 <strong class="cashback-order-group-item__name">{{ $name }}</strong>
                 <div class="cashback-order-group-item__meta">
-                    <span>SL: {{ max(1, (int) ($item['quantity'] ?? 1)) }}</span>
+                    <span>Số lượng: {{ max(1, (int) ($item['quantity'] ?? 1)) }}</span>
                     <span>· {{ $item['payout_label'] }}</span>
                     @if(! empty($item['shopee_status_label']))
-                        <span>· Sàn: {{ $item['shopee_status_label'] }}</span>
+                        <span>· Shopee: {{ $item['shopee_status_label'] }}</span>
                     @endif
                     @if(! empty($item['item_status_label']) && $item['item_status_label'] !== $item['shopee_status_label'])
-                        <span>· SP: {{ $item['item_status_label'] }}</span>
+                        <span>· Sản phẩm: {{ $item['item_status_label'] }}</span>
                     @endif
                 </div>
                 <div class="cashback-order-group-item__metrics">
-                    <span>Tổng HH: <strong>{{ ($item['gross_commission_vnd'] ?? null) !== null ? $money($item['gross_commission_vnd']) : '—' }}</strong></span>
-                    <span>Shopee: <strong>{{ ($item['shopee_commission_vnd'] ?? null) !== null ? $money($item['shopee_commission_vnd']) : '—' }}</strong></span>
-                    <span>Xtra: <strong>{{ ($item['xtra_commission_vnd'] ?? null) !== null ? $money($item['xtra_commission_vnd']) : '—' }}</strong></span>
-                    <span>Phí MCN: <strong>{{ $money($item['mcn_fee_vnd'] ?? 0) }}</strong></span>
-                    <span>Ròng: <strong>{{ $money($item['net_commission_vnd'] ?? 0) }}</strong></span>
-                    <span>Hoàn thành viên: <strong>{{ $money($item['cashback_amount_vnd'] ?? 0) }}</strong></span>
-                    <span>Đã cộng: <strong>{{ $money($item['unlocked_amount_vnd'] ?? 0) }}</strong></span>
+                    <span>Tiền hoàn: <strong>{{ $money($item['cashback_amount_vnd'] ?? 0) }}</strong></span>
+                    <span>Đã cộng ví: <strong>{{ $money($item['unlocked_amount_vnd'] ?? 0) }}</strong></span>
                 </div>
                 <div class="cashback-order-group-item__certainty">
                     Xác nhận hoa hồng: <strong>{{ $item['certainty_label'] }}</strong>
@@ -49,6 +44,22 @@
                 @if(! empty($item['invalid_reason']))
                     <div class="cashback-order-group-item__invalid">Lý do: {{ $item['invalid_reason'] }}</div>
                 @endif
+                @if($item['has_clawback'])
+                    <div class="cashback-order-group-item__invalid">Có truy thu</div>
+                @endif
+                <details class="cashback-order-group-item__breakdown">
+                    <summary>
+                        <x-filament::icon icon="heroicon-o-chevron-right" class="cashback-order-group-item__indicator" aria-hidden="true" />
+                        <span>Chi tiết hoa hồng<span class="fi-sr-only">: {{ $name }}</span></span>
+                    </summary>
+                    <div class="cashback-order-group-item__metrics">
+                        <span>Hoa hồng gộp: <strong>{{ ($item['gross_commission_vnd'] ?? null) !== null ? $money($item['gross_commission_vnd']) : '—' }}</strong></span>
+                        <span>Shopee: <strong>{{ ($item['shopee_commission_vnd'] ?? null) !== null ? $money($item['shopee_commission_vnd']) : '—' }}</strong></span>
+                        <span>Xtra: <strong>{{ ($item['xtra_commission_vnd'] ?? null) !== null ? $money($item['xtra_commission_vnd']) : '—' }}</strong></span>
+                        <span>Phí MCN: <strong>{{ $money($item['mcn_fee_vnd'] ?? 0) }}</strong></span>
+                        <span>Hoa hồng ròng: <strong>{{ $money($item['net_commission_vnd'] ?? 0) }}</strong></span>
+                    </div>
+                </details>
             </div>
         </div>
     @endforeach

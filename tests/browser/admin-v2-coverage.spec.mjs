@@ -504,10 +504,13 @@ test('T14 system settings navigation, validation, secret masking and reset scope
         await gotoAdmin(page, '/admin/manage-settings/cashback');
         const rateInput = page.getByRole('spinbutton', { name: /Tỷ lệ hoàn tiền mặc định/ });
         await expect(rateInput).toBeVisible();
+        const originalRate = await rateInput.inputValue();
         await rateInput.fill('');
         await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
         await expect(page.locator('[data-validation-error]').first()).toBeVisible();
         await expect(page.locator('[role="alertdialog"]')).toHaveCount(0);
+        await rateInput.fill(originalRate);
+        await expect(page.getByRole('button', { name: 'Lưu cài đặt' })).toBeDisabled();
 
         await gotoAdmin(page, '/admin/manage-settings/security');
         await page.getByRole('button', { name: 'Khôi phục mặc định mục này' }).click();

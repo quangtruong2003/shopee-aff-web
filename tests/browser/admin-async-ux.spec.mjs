@@ -467,6 +467,15 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
         expect(settingsInputFontSize).toBeGreaterThanOrEqual(16);
     }
 
+    // V3 disables pristine saves. Edit a reversible fixture-only draft first
+    // to prove an unrelated loading target does not disable a legitimately enabled Save.
+    const saveBtn = page.getByRole('button', { name: 'Lưu cài đặt' });
+    await expect(saveBtn).toBeDisabled();
+    const clientId = page.getByLabel('Google Client ID', { exact: true });
+    const originalClientId = await clientId.inputValue();
+    await clientId.fill('v3-async-fixture.apps.googleusercontent.com');
+    await expect(saveBtn).toBeEnabled();
+
     // Intercept Livewire update during Reset button click and confirm Save button stays NOT disabled/busy.
     let releaseReset;
     const resetGate = new Promise((resolve) => {
@@ -483,7 +492,6 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await page.route('**/livewire*/update', resetHandler);
 
     const resetBtn = page.getByRole('button', { name: 'Khôi phục mặc định mục này' });
-    const saveBtn = page.getByRole('button', { name: 'Lưu cài đặt' });
     await resetBtn.click();
     await page.waitForTimeout(150);
     await expect(saveBtn).toBeEnabled();
@@ -497,6 +505,9 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
         await page.keyboard.press('Escape');
         await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
     }
+
+    await clientId.fill(originalClientId);
+    await expect(saveBtn).toBeDisabled();
 
     // 5. Failed Livewire Request Recovery: intercept /livewire*/update with 500 -> toast renders -> stuck loading clears -> Thử lại recovers.
     await navigateViaPalette('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center/, 'Trung tâm SEO');

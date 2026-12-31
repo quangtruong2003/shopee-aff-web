@@ -12,6 +12,8 @@ class CreateMission extends CreateRecord
 {
     protected static string $resource = MissionResource::class;
 
+    protected static ?string $title = 'Tạo nhiệm vụ';
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         return AdminStepUp::confirmFormOperation($data);

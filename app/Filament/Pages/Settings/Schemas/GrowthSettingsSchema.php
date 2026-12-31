@@ -195,7 +195,8 @@ class GrowthSettingsSchema
                     SettingsFieldFactory::secretKey('seo_openrouter_key', 'OpenRouter API Key')
                         ->placeholder('sk-or-v1-xxxxxxxxxxxxxxxx')
                         ->maxLength(512)
-                        ->hintActions([...$clearSecretActions('seo_openrouter_key'), $openRouterTestAction()])
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent([$openRouterTestAction(), ...$clearSecretActions('seo_openrouter_key')])
                         ->helperText(fn (): string => 'Mã hóa an toàn trong DB. Bấm Kiểm tra để xác minh key mà không tiêu token. '.$secretStatus('seo_openrouter_key')),
 
                     Select::make('seo_openrouter_model')

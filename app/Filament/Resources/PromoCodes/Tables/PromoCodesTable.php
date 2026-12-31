@@ -25,14 +25,15 @@ class PromoCodesTable
                     ->label('Mã KM')
                     ->weight('bold')
                     ->copyable()
-                    ->searchable()
+                    ->description(fn (PromoCode $record, TextColumn $column): ?string => $column->getTable()->getColumn('name')?->isToggledHidden() ? $record->name : null)
+                    ->searchable(['code', 'name'])
                     ->sortable(),
 
                 TextColumn::make('name')
                     ->label('Tên chương trình')
                     ->limit(36)
                     ->tooltip(fn (PromoCode $record): string => $record->name)
-                    ->searchable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('reward_type')
                     ->label('Loại ưu đãi')
@@ -43,12 +44,14 @@ class PromoCodesTable
                         PromoCode::REWARD_FIXED_WALLET_BONUS => 'success',
                         PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'warning',
                         default => 'gray',
-                    }),
+                    })
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('reward_value')
-                    ->label('Giá trị')
+                    ->label('Giá trị ưu đãi')
                     ->weight('bold')
                     ->alignEnd()
+                    ->description(fn (PromoCode $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
                     ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->reward_type === PromoCode::REWARD_FIXED_WALLET_BONUS
                         ? number_format($state, 0, ',', '.').'đ'
                         : ($record->reward_type === PromoCode::REWARD_CASHBACK_BOOST_TICKET ? "+{$state}%" : "-{$state}%")),

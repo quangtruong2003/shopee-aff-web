@@ -112,6 +112,12 @@ class VipSubscriptionResource extends Resource
         return VipSubscriptionsTable::configure($table);
     }
 
+    private static function isPendingVietQr(VipSubscription $record): bool
+    {
+        return $record->status === VipSubscription::STATUS_PENDING_PAYMENT
+            && $record->payment_method === VipSubscription::METHOD_VIETQR;
+    }
+
     public static function isRecoverableExpiredVietQr(VipSubscription $record): bool
     {
         return $record->status === VipSubscription::STATUS_EXPIRED
@@ -126,7 +132,7 @@ class VipSubscriptionResource extends Resource
             ->label(fn (VipSubscription $record): string => self::isRecoverableExpiredVietQr($record) ? 'Duyệt ngoại lệ' : 'Duyệt VietQR')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
-            ->visible(fn (VipSubscription $record): bool => $record->status === VipSubscription::STATUS_PENDING_PAYMENT || self::isRecoverableExpiredVietQr($record))
+            ->visible(fn (VipSubscription $record): bool => self::isPendingVietQr($record) || self::isRecoverableExpiredVietQr($record))
             ->modalHeading(fn (VipSubscription $record): string => (self::isRecoverableExpiredVietQr($record) ? 'Duyệt ngoại lệ đơn VIP hết hạn — ' : 'Duyệt đơn VIP VietQR — ').($record->transfer_code ?: "#{$record->id}"))
             ->modalDescription(function (VipSubscription $record): string {
                 $amount = number_format((int) $record->paid_amount_vnd, 0, ',', '.').'đ';
@@ -207,7 +213,7 @@ class VipSubscriptionResource extends Resource
             ->label('Từ chối VietQR')
             ->icon(Heroicon::OutlinedXCircle)
             ->color('danger')
-            ->visible(fn (VipSubscription $record): bool => $record->status === VipSubscription::STATUS_PENDING_PAYMENT)
+            ->visible(fn (VipSubscription $record): bool => self::isPendingVietQr($record))
             ->modalHeading(fn (VipSubscription $record): string => 'Từ chối đơn VIP VietQR — '.($record->transfer_code ?: "#{$record->id}"))
             ->modalDescription(fn (): string => 'Từ chối đơn chuyển khoản chưa hợp lệ, đồng thời hoàn lại lượt sử dụng mã khuyến mãi đã giữ (nếu có) và ghi nhật ký kiểm toán.'.(AdminStepUp::operationalGraceNotice() ? ' '.AdminStepUp::operationalGraceNotice() : ''))
             ->modalSubmitActionLabel('Xác nhận từ chối')

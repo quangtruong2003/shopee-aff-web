@@ -264,7 +264,14 @@ class CashbackOrderResource extends Resource
                 TextInput::make('member_id')->label('ID thành viên đã xác minh')->integer()->required()->exists('users', 'id'),
                 Textarea::make('reason')->label('Bằng chứng / lý do đối soát')->required()->minLength(10)->maxLength(500),
             ])
-            ->modalDescription(fn (): ?string => AdminStepUp::operationalGraceNotice())
+            ->modalDescription(function (CashbackOrder $record): string {
+                $orderId = filled($record->order_id) ? $record->order_id : 'Chưa có mã';
+                $amount = number_format((int) $record->cashback_amount_vnd, 0, ',', '.').' đ';
+                $description = "Mã đơn: {$orderId} · Dòng #{$record->getKey()}. Tiền hoàn hiện ghi nhận: {$amount}. Mức xác nhận hoa hồng: {$record->commissionCertaintyLabel()}. Đây là số liệu hiện có, không phải số tiền được duyệt cộng ví.";
+                $graceNotice = AdminStepUp::operationalGraceNotice();
+
+                return $description.($graceNotice ? ' '.$graceNotice : '');
+            })
             ->requiresConfirmation()
             ->action(function (CashbackOrder $record, array $data, Action $action): void {
                 /** @var User $admin */

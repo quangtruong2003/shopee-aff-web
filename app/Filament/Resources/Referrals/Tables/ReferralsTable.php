@@ -6,11 +6,13 @@ use App\Filament\Resources\Referrals\ReferralResource;
 use App\Filament\Support\AdminTable;
 use App\Models\Referral;
 use App\Models\ReferralCommission;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\HtmlString;
 
 class ReferralsTable
 {
@@ -21,6 +23,8 @@ class ReferralsTable
             ->searchPlaceholder('Tìm người mời, người được mời, mã giới thiệu...')
             ->columns([
                 TextColumn::make('referrer.name')
+                    ->extraHeaderAttributes(['class' => 'admin-ledger-identity'])
+                    ->extraCellAttributes(['class' => 'admin-ledger-identity'])
                     ->label('Người mời')
                     ->formatStateUsing(fn (?string $state, Referral $record): string => AdminTable::memberLabel($record->referrer, $record->referrer_id))
                     ->description(function (Referral $record): ?string {
@@ -78,7 +82,19 @@ class ReferralsTable
                     ->label('Kiểm duyệt rủi ro')
                     ->badge()
                     ->formatStateUsing(fn (string $state, Referral $record): string => $record->fraudStatusLabel())
-                    ->description(fn (Referral $record): ?string => ReferralResource::formatRiskFlags($record->risk_flags_json))
+                    ->disabledClick()
+                    ->description(function (Referral $record): ?HtmlString {
+                        $signals = ReferralResource::formatRiskFlags($record->risk_flags_json);
+                        if ($signals === null) {
+                            return null;
+                        }
+
+                        return new HtmlString(
+                            '<details class="admin-risk-disclosure" data-risk-disclosure>'
+                            .'<summary class="admin-risk-disclosure__summary">Tín hiệu rủi ro</summary>'
+                            .'<div>'.e($signals).'</div></details>'
+                        );
+                    })
                     ->color(fn (string $state): string => match ($state) {
                         Referral::FRAUD_CLEAN => 'success',
                         Referral::FRAUD_FLAGGED => 'warning',
@@ -100,7 +116,7 @@ class ReferralsTable
                     ->dateTime('d/m/Y H:i')
                     ->placeholder('—')
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label('Ngày đăng ký')
@@ -135,10 +151,16 @@ class ReferralsTable
                     ]),
             ])
             ->recordActions([
-                ReferralResource::makeApproveFlaggedAction(),
-                ReferralResource::makeRejectFraudAction(),
-                ReferralResource::makeToggleFreezeReferrerAction(),
                 ViewAction::make(),
+                ActionGroup::make([
+                    ReferralResource::makeApproveFlaggedAction(),
+                    ReferralResource::makeRejectFraudAction(),
+                    ReferralResource::makeToggleFreezeReferrerAction(),
+                ])
+                    ->label('Kiểm duyệt')
+                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                    ->color('gray')
+                    ->button(),
             ]);
 
         return AdminTable::applyEmptyState(

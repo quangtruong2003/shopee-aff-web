@@ -16,6 +16,14 @@ if (getenv('APP_ENV') !== 'testing') {
     return;
 }
 
+// The disposable V2 harness can model separate clients while preserving real rate limits.
+$fixtureClient = $_SERVER['HTTP_X_BROWSER_FIXTURE_CLIENT'] ?? '';
+if (getenv('V2_FIXTURE') === '1'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && preg_match('/\A2001:db8:0:0:(?:[0-9a-f]{4}:){3}[0-9a-f]{4}\z/', $fixtureClient) === 1) {
+    $_SERVER['REMOTE_ADDR'] = $fixtureClient;
+}
+
 $root = dirname(__DIR__, 2);
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($path !== '/' && is_file($root.'/public'.$path)) {

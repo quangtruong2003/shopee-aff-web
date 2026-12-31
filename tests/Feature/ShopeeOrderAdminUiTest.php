@@ -14,6 +14,7 @@ use App\Models\ReferralCommission;
 use App\Models\User;
 use App\Services\AddLiveTagConversionSyncService;
 use Carbon\Carbon;
+use Dom\HTMLDocument;
 use Filament\Actions\Testing\TestAction;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
@@ -146,7 +147,7 @@ class ShopeeOrderAdminUiTest extends TestCase
             markReconciled: false,
         );
 
-        Livewire::actingAs($this->admin, 'admin')
+        $page = Livewire::actingAs($this->admin, 'admin')
             ->withQueryParams(['mode' => 'api'])
             ->test(ImportShopeeReport::class)
             ->assertSet('activeMode', 'api')
@@ -162,6 +163,11 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->assertSee('Chưa thanh toán')
             ->assertSee('value="invalid"', false)
             ->assertSee('Không hợp lệ');
+
+        $this->assertNotNull(
+            HTMLDocument::createFromString($page->html(), LIBXML_NOERROR)->querySelector('details[data-sync-metrics][open] [role="alert"]'),
+            'The latest sync error must be visible without expanding its diagnostics.',
+        );
 
         // When only Shopee Open API is configured (no AddLiveTag key), manual API sync remains enabled.
         AppSetting::current(fresh: true)->update([
@@ -536,6 +542,7 @@ class ShopeeOrderAdminUiTest extends TestCase
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewCashbackOrder::class, ['record' => $minimalOrder->getKey()])
             ->assertSee('ORD-MINIMAL-02')
+            ->assertSee('Chưa ghi nhận liên kết chuyển đổi, đợt nhập hoặc mã theo dõi sub1–sub5 cho dòng này.')
             ->assertSee('Chưa có lịch sử biến động');
     }
 
@@ -639,6 +646,7 @@ class ShopeeOrderAdminUiTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewCashbackOrder::class, ['record' => $itemB->getKey()])
+            ->assertSeeInOrder(['Đối soát tiền hoàn', '2 dòng sản phẩm', 'Tổng tiền hoàn', '46.500 đ', 'Đã cộng ví', '31.500 đ', 'Còn chờ', '15.000 đ'])
             ->assertSee('Sản phẩm trong đơn')
             ->assertSee('Món ẩn cần tìm')
             ->assertSee('Món đại diện')
@@ -649,6 +657,34 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->assertSee('Xtra:')
             ->assertSee('Phí MCN:')
             ->assertSee('Đơn hàng chưa hoàn thành trên sàn');
+    }
+
+    public function test_attribution_modal_identifies_selected_order_line_and_recorded_amount_before_confirmation(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $order = CashbackOrder::create([
+            'unique_item_key' => 'ATTR-UI-CONTEXT',
+            'user_id' => null,
+            'order_id' => 'ATTR-UI-123',
+            'item_id' => 'ITEM-X',
+            'attribution_review' => true,
+            'commission_certainty' => CashbackOrder::CERTAINTY_ESTIMATED,
+            'cashback_amount_vnd' => 40000,
+            'payout_status' => CashbackOrder::PAYOUT_PENDING,
+            'shopee_status' => 'Pending',
+        ]);
+
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ViewCashbackOrder::class, ['record' => $order->getKey()])
+            ->mountAction(TestAction::make('reviewAttribution')->schemaComponent('infolist', schema: ''))
+            ->assertActionMounted(TestAction::make('reviewAttribution')->schemaComponent('infolist', schema: ''))
+            ->assertMountedActionModalSee("Mã đơn: ATTR-UI-123 · Dòng #{$order->getKey()}. Tiền hoàn hiện ghi nhận: 40.000 đ.")
+            ->assertMountedActionModalSee('Mức xác nhận hoa hồng: '.$order->commissionCertaintyLabel())
+            ->assertMountedActionModalSee('Đây là số liệu hiện có, không phải số tiền được duyệt cộng ví.')
+            ->unmountAction();
+
+        $this->assertTrue($order->fresh()->attribution_review);
+        $this->assertNull($order->fresh()->user_id);
     }
 
     public function test_admin_group_bulk_unlock_only_moves_eligible_items_even_when_representative_is_ineligible(): void

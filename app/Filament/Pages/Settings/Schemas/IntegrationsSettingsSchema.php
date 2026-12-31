@@ -36,7 +36,8 @@ class IntegrationsSettingsSchema
                     SettingsFieldFactory::secretKey('shopee_data_api_key', 'Key AddLiveTag chính')
                         ->maxLength(255)
                         ->placeholder('Nhập khóa X-API-Key chính')
-                        ->hintActions([...$clearSecretActions('shopee_data_api_key'), $dataKeyTestAction()])
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent([$dataKeyTestAction(), ...$clearSecretActions('shopee_data_api_key')])
                         ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Dùng cho tra cứu sản phẩm, lịch sử giá, rút gọn link và đồng bộ đơn.', true).' '.$secretStatus('shopee_data_api_key')),
 
                     Repeater::make('shopee_data_api_extra_keys')
@@ -46,14 +47,16 @@ class IntegrationsSettingsSchema
                                 ->regex('/\A[!-~]*\z/')
                                 ->maxLength(255)
                                 ->placeholder('Nhập khóa X-API-Key bổ sung')
-                                ->hintAction($dataKeyTestAction())
+                                ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                                ->afterContent([$dataKeyTestAction()])
                                 ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Chưa kiểm tra'))
                         )
                         ->defaultItems(0)
                         ->maxItems(10)
                         ->reorderable(false)
                         ->addActionLabel('Thêm key bổ sung')
-                        ->hintActions($clearSecretActions('shopee_data_api_extra_keys'))
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent($clearSecretActions('shopee_data_api_extra_keys'))
                         ->helperText(function (): string {
                             $count = AppSetting::current()->configuredExtraApiKeyCount();
                             $stored = $count > 0
@@ -148,7 +151,8 @@ class IntegrationsSettingsSchema
                     SettingsFieldFactory::secretKey('shopee_open_api_secret', 'Shopee Open API Secret')
                         ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
                         ->helperText(fn (): string => $secretStatus('shopee_open_api_secret'))
-                        ->hintActions($clearSecretActions('shopee_open_api_secret'))
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent($clearSecretActions('shopee_open_api_secret'))
                         ->maxLength(255),
                 ]),
 
@@ -222,7 +226,8 @@ class IntegrationsSettingsSchema
                         ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
                         ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$secretStatus('telegram_bot_token'))
                         ->maxLength(255)
-                        ->hintActions([$clearSecretAction('telegram_bot_token')]),
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent([$clearSecretAction('telegram_bot_token')]),
 
                     TextInput::make('telegram_bot_username')
                         ->label('Username Bot Telegram')
@@ -232,13 +237,14 @@ class IntegrationsSettingsSchema
                         ->maxLength(100),
 
                     SettingsFieldFactory::secretKey('telegram_webhook_secret', 'Webhook Secret Token')
-                        ->placeholder('Bấm nút Tạo mã ở góc trên phải')
+                        ->placeholder('Bấm nút Tạo mã bên dưới')
                         ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$secretStatus('telegram_webhook_secret'))
                         ->maxLength(256)
                         ->regex('/^[A-Za-z0-9_-]*$/')
-                        ->hintActions([
-                            $clearSecretAction('telegram_webhook_secret'),
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent([
                             $generateWebhookSecretAction(),
+                            $clearSecretAction('telegram_webhook_secret'),
                         ]),
 
                     TextInput::make('telegram_webhook_url')
@@ -312,7 +318,8 @@ class IntegrationsSettingsSchema
                         ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
                         ->helperText(fn (): string => $secretStatus('google_client_secret').'. Chỉ nhập giá trị mới khi cần thay khóa.')
                         ->maxLength(255)
-                        ->hintActions($clearSecretActions('google_client_secret')),
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent($clearSecretActions('google_client_secret')),
 
                     TextInput::make('google_redirect_uri')
                         ->label('Authorized Redirect URI (tùy chọn)')
@@ -342,7 +349,8 @@ class IntegrationsSettingsSchema
                     SettingsFieldFactory::secretKey('accesstrade_api_token', 'ACCESSTRADE API Access Token')
                         ->maxLength(500)
                         ->helperText(fn (): string => 'Token được mã hóa khi lưu. Để trống nếu chưa có. '.$secretStatus('accesstrade_api_token'))
-                        ->hintActions($clearSecretActions('accesstrade_api_token')),
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent($clearSecretActions('accesstrade_api_token')),
 
                     TextInput::make('accesstrade_shopee_merchant')
                         ->label('Shopee Merchant ID (tùy chọn)')

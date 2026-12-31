@@ -18,6 +18,7 @@ class VipSubscriptionInfolist
         return $schema
             ->components([
                 Section::make('Thông tin đơn đăng ký VIP')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('user.name')
@@ -82,6 +83,7 @@ class VipSubscriptionInfolist
                     ]),
 
                 Section::make('Quyền lợi đã chốt & Hiệu lực')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('cashback_boost_percent_snapshot')

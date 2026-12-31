@@ -27,7 +27,7 @@ class ConvertedLinksTable
     {
         $table = $table
             ->defaultSort('created_at', 'desc')
-            ->searchPlaceholder('Tìm mã sản phẩm, tên sản phẩm, thành viên hoặc Sub ID...')
+            ->searchPlaceholder('Tìm link…')
             ->columns([
                 TextColumn::make('created_at')
                     ->label('Thời gian')
@@ -156,7 +156,7 @@ class ConvertedLinksTable
             ])
             ->recordActions([
                 self::makeAssignOfficialShortLinkAction(),
-                ViewAction::make(),
+                ViewAction::make()->label('Chi tiết link'),
             ]);
 
         return AdminTable::applyEmptyState(

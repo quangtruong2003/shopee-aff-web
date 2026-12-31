@@ -72,7 +72,7 @@
                         tabindex="{{ $activeTab === $tabKey ? '0' : '-1' }}"
                         wire:click="setTab('{{ $tabKey }}')"
                         wire:loading.attr="disabled"
-                        wire:target="setTab,runMarketSearch,runLiveCartSuggest,runBatchLookup,retryBatchPending,resetMarketFilters,resetLiveFilters,resetBatchFilters"
+                        wire:target="runMarketSearch,runLiveCartSuggest,runBatchLookup,retryBatchPending,resetMarketFilters,resetLiveFilters,resetBatchFilters"
                         class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
                     >
                         {{ $tabLabel }}

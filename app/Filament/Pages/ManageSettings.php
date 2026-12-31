@@ -20,6 +20,7 @@ use App\Services\TelegramBotService;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
@@ -147,7 +148,7 @@ class ManageSettings extends Page
             'label' => 'Biên lợi nhuận & Ngân sách',
             'group' => 'Tăng trưởng & Kiếm tiền',
             'icon' => Heroicon::OutlinedShieldExclamation,
-            'subheading' => 'Biên lợi nhuận tối thiểu nền tảng, trần cộng thêm hoàn tiền, ngân sách khuyến mãi ngày/tháng và ngưỡng cảnh báo sớm.',
+            'subheading' => 'Đặt phần hoa hồng giữ lại, giới hạn thưởng và ngân sách khuyến mãi.',
             'keywords' => 'bien loi nhuan margin guardrail tran boost ngan sach khuyen mai budget canh bao',
         ],
         'referral' => [
@@ -241,7 +242,11 @@ class ManageSettings extends Page
         foreach (self::SECTION_META as $section => $meta) {
             $groupLabel = $meta['group'];
             $grouped[$groupLabel] ??= [];
-            $grouped[$groupLabel][] = NavigationItem::make($meta['label'])
+            $grouped[$groupLabel][] = NavigationItem::make(
+                $this->section === $section
+                    ? view('filament.pages.partials.settings-navigation-label', ['label' => $meta['label']])
+                    : $meta['label']
+            )
                 ->icon($meta['icon'])
                 ->url(static::getUrl(['section' => $section]))
                 ->isActiveWhen(fn (): bool => $this->section === $section);
@@ -332,7 +337,7 @@ class ManageSettings extends Page
                 'detail' => 'Giới hạn hiện tại: '.$setting->effectiveOpenRouterDailyLimit().' bài nháp / 24 giờ · tối đa '.number_format($setting->effectiveOpenRouterMaxTokens(), 0, ',', '.').' tokens.',
             ],
             'margin_guardrails' => [
-                'tone' => ((int) $setting->default_cashback_rate <= (100 - $setting->effectiveMinPlatformMarginPercent())) ? 'success' : 'error',
+                'tone' => ((int) $setting->default_cashback_rate <= (100 - $setting->effectiveMinPlatformMarginPercent())) ? 'neutral' : 'error',
                 'title' => 'Trần chi trả tối đa '.(100 - $setting->effectiveMinPlatformMarginPercent()).'% · Biên lợi nhuận tối thiểu '.$setting->effectiveMinPlatformMarginPercent().'%',
                 'detail' => 'Ngân sách khuyến mãi ngày: '.number_format($setting->effectivePromoDailyBudgetVnd(), 0, ',', '.').'đ · Tháng: '.number_format($setting->effectivePromoMonthlyBudgetVnd(), 0, ',', '.').'đ · Cảnh báo sớm khi biên lợi nhuận ròng < '.($setting->effectiveMinPlatformMarginPercent() + $setting->effectiveMarginAlertBufferPercent()).'%.',
             ],
@@ -816,6 +821,53 @@ class ManageSettings extends Page
         return $schema
             ->components($components)
             ->statePath('data');
+    }
+
+    /**
+     * Optional, non-sensitive text fields have the same empty visual state for null and ''.
+     *
+     * @return list<string>
+     */
+    public function getNullableTextFields(): array
+    {
+        $sectionFields = AppSetting::sectionFields($this->section);
+        $secretFields = AppSetting::secretAttributes();
+        $fields = [];
+
+        foreach ($this->form->getFlatFields() as $field) {
+            if (! ($field instanceof TextInput || $field instanceof Textarea) || $field->isRequired()) {
+                continue;
+            }
+
+            if ($field instanceof TextInput && ($field->isNumeric() || ! in_array($field->getType(), ['text', 'email', 'url', 'tel'], true))) {
+                continue;
+            }
+
+            $name = $field->getName();
+            if (! in_array($name, $sectionFields, true)
+                || in_array($name, $secretFields, true)
+                || Str::contains($name, ['password', 'secret', 'token', 'key', 'bank'])) {
+                continue;
+            }
+
+            $fields[] = $name;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Singleton secrets are blank in the form; either null or '' keeps the stored key.
+     * Keep the narrower list separate from ordinary optional text and encrypted arrays.
+     *
+     * @return list<string>
+     */
+    public function getBlankKeepSecretFields(): array
+    {
+        return array_values(array_intersect(
+            AppSetting::singletonSecretAttributes(),
+            AppSetting::sectionFields($this->section),
+        ));
     }
 
     private function dataKeyTestAction(): Action

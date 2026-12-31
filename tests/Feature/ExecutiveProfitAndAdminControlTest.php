@@ -804,6 +804,18 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListPromoCodes::class)
+            ->searchTable($promo->name)
+            ->assertCanSeeTableRecords([$promo])
+            ->assertCanNotRenderTableColumn('name')
+            ->assertCanNotRenderTableColumn('reward_type')
+            ->assertTableColumnHasDescription('code', $promo->name, $promo)
+            ->assertTableColumnHasDescription('reward_value', $promo->rewardTypeLabel(), $promo)
+            ->toggleAllTableColumns()
+            ->assertCanRenderTableColumn('name')
+            ->assertCanRenderTableColumn('reward_type')
+            ->assertTableColumnDoesNotHaveDescription('code', $promo->name, $promo)
+            ->assertTableColumnDoesNotHaveDescription('reward_value', $promo->rewardTypeLabel(), $promo)
+            ->searchTable($promo->code)
             ->assertCanSeeTableRecords([$promo]);
 
         Livewire::actingAs($this->admin, 'admin')
@@ -878,6 +890,22 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ListMissions::class)
+            ->assertCanSeeTableRecords([$mission])
+            ->assertTableColumnFormattedStateSet('is_active', 'Đang kích hoạt', $mission)
+            ->assertCanNotRenderTableColumn('sort_order')
+            ->assertCanNotRenderTableColumn('reward_type')
+            ->assertTableColumnHasDescription('reward_value', $mission->rewardTypeLabel(), $mission)
+            ->toggleAllTableColumns()
+            ->assertCanRenderTableColumn('sort_order')
+            ->assertCanRenderTableColumn('reward_type')
+            ->assertTableColumnDoesNotHaveDescription('reward_value', $mission->rewardTypeLabel(), $mission)
+            ->sortTable('sort_order', 'desc')
+            ->assertCanSeeTableRecords([$mission]);
+
+        $mission->update(['is_active' => false]);
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ListMissions::class)
+            ->assertTableColumnFormattedStateSet('is_active', 'Tạm tắt', $mission)
             ->assertCanSeeTableRecords([$mission]);
 
         Livewire::actingAs($this->admin, 'admin')

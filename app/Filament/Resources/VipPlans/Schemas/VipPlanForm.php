@@ -22,7 +22,7 @@ class VipPlanForm
     {
         return $schema
             ->components([
-                Section::make('Thông tin gói VIP')
+                Section::make('Thông tin, thời hạn & giá')
                     ->description('Cấu hình tên gói, thời hạn và giá hiển thị trên trang nâng cấp VIP.')
                     ->columns(2)
                     ->schema([
@@ -47,17 +47,6 @@ class VipPlanForm
                             ->unique(ignoreRecord: true)
                             ->helperText('Chỉ dùng chữ thường không dấu, số và dấu gạch ngang.'),
 
-                        TextInput::make('tagline')
-                            ->label('Mô tả ngắn (tagline)')
-                            ->placeholder('Tối ưu chi phí & ưu tiên duyệt rút cho khách săn sale đều đặn')
-                            ->maxLength(180)
-                            ->columnSpanFull(),
-
-                        TextInput::make('badge_text')
-                            ->label('Nhãn nổi bật (badge)')
-                            ->placeholder('Phổ biến nhất')
-                            ->maxLength(40),
-
                         TextInput::make('duration_days')
                             ->label('Thời hạn gói')
                             ->numeric()
@@ -77,6 +66,11 @@ class VipPlanForm
                             ->live(onBlur: true)
                             ->suffix('đ')
                             ->required(),
+
+                        Toggle::make('is_active')
+                            ->label('Đang mở bán')
+                            ->default(true)
+                            ->inline(false),
 
                         MoneyInput::make('original_price_vnd')
                             ->label('Giá gốc gạch ngang (tùy chọn)')
@@ -100,7 +94,7 @@ class VipPlanForm
 
                 Section::make('Quyền lợi hoàn tiền & Rút tiền')
                     ->description('Mức tăng thưởng hoàn tiền luôn bị giới hạn bởi trần thưởng cộng thêm tối đa cho người mua và biên lợi nhuận tối thiểu trong Cài đặt.')
-                    ->columns(3)
+                    ->columns(2)
                     ->schema([
                         TextInput::make('cashback_boost_percent')
                             ->label('Tăng tỷ lệ hoàn tiền')
@@ -151,6 +145,12 @@ class VipPlanForm
                             ->suffix('đ')
                             ->helperText('Để trống để dùng mức mặc định hệ thống.'),
 
+                        Toggle::make('priority_withdrawal')
+                            ->label('Ưu tiên duyệt lệnh rút')
+                            ->default(false)
+                            ->inline(false)
+                            ->helperText('Gắn nhãn "VIP ưu tiên" trên danh sách lệnh rút tiền của quản trị viên.'),
+
                         Toggle::make('zero_withdrawal_fee')
                             ->label('Miễn phí rút tiền (0đ)')
                             ->default(fn (): bool => (int) AppSetting::current()->withdrawal_fee_vnd > 0)
@@ -167,21 +167,27 @@ class VipPlanForm
 
                                 return 'Phí rút tiền mặc định hiện tại là '.number_format($fee, 0, ',', '.').'đ/lệnh — bật tùy chọn này để miễn phí rút cho thành viên VIP.';
                             }),
+                    ]),
 
-                        Toggle::make('priority_withdrawal')
-                            ->label('Ưu tiên duyệt lệnh rút')
-                            ->default(false)
-                            ->inline(false)
-                            ->helperText('Gắn nhãn "VIP ưu tiên" trên danh sách lệnh rút tiền của quản trị viên.'),
+                Section::make('Hiển thị & ghi chú bổ sung')
+                    ->description('Thiết lập cách gói hiển thị trên trang VIP. Quyền lợi đã cấu hình sẽ hiển thị tự động; chỉ thêm ghi chú khác để tránh trùng lặp.')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'xl' => 4])
+                    ->schema([
+                        TextInput::make('tagline')
+                            ->label('Mô tả ngắn (tagline)')
+                            ->placeholder('Tối ưu chi phí & ưu tiên duyệt rút cho khách săn sale đều đặn')
+                            ->maxLength(180)
+                            ->columnSpan(['default' => 1, 'xl' => 2]),
+
+                        TextInput::make('badge_text')
+                            ->label('Nhãn nổi bật (badge)')
+                            ->placeholder('Phổ biến nhất')
+                            ->maxLength(40),
 
                         Toggle::make('is_popular')
                             ->label('Đánh dấu gói phổ biến')
                             ->default(false)
-                            ->inline(false),
-
-                        Toggle::make('is_active')
-                            ->label('Đang mở bán')
-                            ->default(true)
                             ->inline(false),
 
                         TextInput::make('sort_order')
@@ -192,11 +198,7 @@ class VipPlanForm
                             ->maxValue(65535)
                             ->default(0)
                             ->required(),
-                    ]),
 
-                Section::make('Ghi chú bổ sung tùy chọn')
-                    ->description('Các thông số chính (+% hoàn tiền, trần thưởng/tháng, hạn mức rút lần đầu, ưu tiên duyệt rút) được tự động hiển thị từ cấu hình phía trên. Không nhập lại tại đây để tránh trùng lặp trên trang VIP.')
-                    ->schema([
                         Repeater::make('perks_json')
                             ->label('Ghi chú bổ sung tùy chọn (không lặp lại thông số cấu hình phía trên)')
                             ->simple(
@@ -209,7 +211,7 @@ class VipPlanForm
                             ->addActionLabel('Thêm ghi chú bổ sung')
                             ->defaultItems(0)
                             ->reorderable()
-                            ->columnSpanFull(),
+                            ->columnSpan(['default' => 1, 'xl' => 3]),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

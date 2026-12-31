@@ -60,8 +60,41 @@ test('T1 overview flow, V1–V3 shell geometry and return state', async ({ brows
         const tasks = await box('.admin-tasks');
         expectNear(tasks.y, 275, 4, 'V1 tasks top');
         expectNear(tasks.height, 385.6, 5, 'V1 tasks height');
+        // V3 reserves the platform scrollbar gutter even when the document is short.
+        // Headless Chromium may report an unadjusted clientWidth, so measure
+        // the actual layout box, constrain the gutter, and keep the old tolerances.
+        const layoutGutter = await page.evaluate(() => window.innerWidth - document.documentElement.getBoundingClientRect().width);
+        expect(layoutGutter).toBeGreaterThanOrEqual(0);
+        expect(layoutGutter).toBeLessThanOrEqual(20);
         const rail = await box('.admin-rail');
-        expectNear(rail.x, 1467.2, 4, 'V1 rail x');
+        expectNear(rail.x, 1467.2 - layoutGutter, 4, 'V1 rail x (usable viewport)');
+        expectNear(top.x + top.width - rail.x - rail.width, 76.8, 4, 'V1 trailing gutter');
+
+        const chromeBoxes = async () => {
+            const targets = ['.fi-topbar', '.fi-main-sidebar', '.fi-page', '.admin-rail'];
+            return Promise.all(targets.map(box));
+        };
+        const beforeScroll = await chromeBoxes();
+        await page.evaluate(() => window.scrollTo(0, 100));
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(80);
+        const scrolled = await chromeBoxes();
+        const scrollBeforeDialog = await page.evaluate(() => window.scrollY);
+        await page.keyboard.press('Control+k');
+        const command = page.locator('.admin-command-dialog');
+        await expect(command).toBeVisible();
+        expect(await command.evaluate(el => el.matches(':modal'))).toBe(true);
+        const locked = await chromeBoxes();
+        await page.keyboard.press('Escape');
+        await expect(command).toBeHidden();
+        const restored = await chromeBoxes();
+        for (const [label, sample] of [['scrolled', scrolled], ['modal', locked], ['restored', restored]]) {
+            sample.forEach((rect, i) => {
+                expectNear(rect.x, beforeScroll[i].x, 2, `V3 stable horizontal geometry ${label}/${i} x`);
+                expectNear(rect.width, beforeScroll[i].width, 2, `V3 stable horizontal geometry ${label}/${i} width`);
+            });
+        }
+        expectNear(await page.evaluate(() => window.scrollY), scrollBeforeDialog, 4, 'V3 command dismissal restores scroll');
+        await page.evaluate(() => window.scrollTo(0, 0));
         expectNear(rail.width, 376, 4, 'V1 rail width');
 
         const work = page.locator('.admin-tasks');
@@ -174,10 +207,10 @@ test('T1 overview flow, V1–V3 shell geometry and return state', async ({ brows
         await page.waitForTimeout(450);
         expect(Math.round((await box('.fi-main-sidebar')).width)).toBe(56);
         const collapsedPage = await box('.fi-page');
-        expectNear(collapsedPage.x, 178, 3, 'V3 page x');
+        expectNear(collapsedPage.x, 178 - layoutGutter / 2, 3, 'V3 page x');
         expectNear(collapsedPage.width, 1620, 3, 'V3 page width');
         const collapsedRail = await box('.admin-rail');
-        expectNear(collapsedRail.x, 1422, 3, 'V3 rail x');
+        expectNear(collapsedRail.x, 1422 - layoutGutter / 2, 3, 'V3 rail x');
         await page.reload();
         await waitRuntime(page);
         await expect(page.locator('html')).toHaveAttribute('data-admin-sidebar', 'collapsed');
@@ -457,7 +490,7 @@ test('T3 overview counts match target lists and period scope', async ({ browser 
         await expect(page).toHaveURL(/\/admin\/referrals/);
         await expect(page).toHaveURL(/[?&]tab=flagged_any/);
         await waitRuntime(page);
-        await expect(page.locator('.fi-tabs-item.fi-active')).toContainText('Đánh dấu');
+        await expect(page.locator('.fi-tabs-item.fi-active')).toContainText('Bị đánh dấu');
         await expect(page.locator('.fi-tabs-item.fi-active .fi-badge')).toHaveText('1');
         await expect(page.locator('.fi-ta-row')).toHaveCount(1);
         await backToOverview();

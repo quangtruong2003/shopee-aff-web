@@ -123,6 +123,7 @@ class ReferralCommission extends Model
     {
         return match ($this->source_type) {
             self::SOURCE_ORDER => 'Đơn hàng mua sắm',
+            'cashback_order' => 'Đơn hoàn tiền',
             self::SOURCE_ACTIVATION_BONUS => 'Thưởng kích hoạt bạn mới',
             self::SOURCE_VIP_CASH => 'Nâng cấp gói VIP',
             default => (string) $this->source_type,

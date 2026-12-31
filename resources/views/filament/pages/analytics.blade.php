@@ -11,10 +11,9 @@
             ['label' => 'w-36', 'value' => 'w-16', 'prev' => 'w-28'],
             ['label' => 'w-36', 'value' => 'w-28', 'prev' => 'w-36'],
         ];
-        $chartBarHeights = ['h-16', 'h-24', 'h-20', 'h-32', 'h-28', 'h-36', 'h-24', 'h-32', 'h-20', 'h-28', 'h-36', 'h-24'];
     @endphp
 
-    <div class="shopee-admin-analytics" wire:init="loadAnalytics">
+    <div class="shopee-admin-analytics" data-analytics-report wire:init="loadAnalytics">
         <x-filament::section heading="Khoảng thời gian">
             <form wire:submit="applyRange" class="shopee-admin-analytics__range-form">
                 <div class="shopee-admin-analytics__presets" role="group" aria-label="Khoảng thời gian nhanh">
@@ -125,6 +124,22 @@
             <div class="shopee-admin-analytics admin-skel-region" role="status" aria-busy="true" data-analytics-skeleton="initial">
                 <span class="fi-sr-only">Đang tải số liệu thống kê tăng trưởng…</span>
 
+                <x-filament::section heading="Xu hướng truy cập">
+                    <div aria-hidden="true" class="space-y-4">
+                        <div class="admin-shimmer h-3.5 w-3/4 max-w-xl"></div>
+                        <div class="admin-shimmer admin-report-neutral-plot rounded-lg" aria-hidden="true"></div>
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="admin-shimmer h-3 w-20"></div>
+                            <div class="flex items-center gap-4">
+                                <div class="admin-shimmer h-3 w-16"></div>
+                                <div class="admin-shimmer h-3 w-16"></div>
+                                <div class="admin-shimmer h-3 w-16"></div>
+                            </div>
+                            <div class="admin-shimmer h-3 w-20"></div>
+                        </div>
+                    </div>
+                </x-filament::section>
+
                 <div aria-hidden="true" class="shopee-admin-analytics__metrics">
                     @foreach ($metricPlaceholders as $card)
                         <x-filament::section class="shopee-admin-analytics__metric admin-shimmer--card">
@@ -140,25 +155,6 @@
                     @endforeach
                 </div>
 
-                <x-filament::section heading="Xu hướng truy cập">
-                    <div aria-hidden="true" class="space-y-4">
-                        <div class="admin-shimmer h-3.5 w-3/4 max-w-xl"></div>
-                        <div class="flex aspect-[640/190] min-h-44 w-full items-end gap-2 rounded-lg border border-gray-200/70 p-4 dark:border-white/10">
-                            @foreach ($chartBarHeights as $barHeight)
-                                <div class="admin-shimmer flex-1 {{ $barHeight }} rounded-t-md"></div>
-                            @endforeach
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div class="admin-shimmer h-3 w-20"></div>
-                            <div class="flex items-center gap-4">
-                                <div class="admin-shimmer h-3 w-16"></div>
-                                <div class="admin-shimmer h-3 w-16"></div>
-                                <div class="admin-shimmer h-3 w-16"></div>
-                            </div>
-                            <div class="admin-shimmer h-3 w-20"></div>
-                        </div>
-                    </div>
-                </x-filament::section>
 
                 <div aria-hidden="true" class="shopee-admin-analytics__breakdown">
                     <x-filament::section heading="Nhóm trang phổ biến">
@@ -203,6 +199,22 @@
                 <div class="shopee-admin-analytics admin-skel-region">
                     <span class="fi-sr-only">Đang cập nhật số liệu theo khoảng thời gian mới…</span>
 
+                    <x-filament::section heading="Xu hướng truy cập">
+                        <div aria-hidden="true" class="space-y-4">
+                            <div class="admin-shimmer h-3.5 w-3/4 max-w-xl"></div>
+                            <div class="admin-shimmer admin-report-neutral-plot rounded-lg" aria-hidden="true"></div>
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="admin-shimmer h-3 w-20"></div>
+                                <div class="flex items-center gap-4">
+                                    <div class="admin-shimmer h-3 w-16"></div>
+                                    <div class="admin-shimmer h-3 w-16"></div>
+                                    <div class="admin-shimmer h-3 w-16"></div>
+                                </div>
+                                <div class="admin-shimmer h-3 w-20"></div>
+                            </div>
+                        </div>
+                    </x-filament::section>
+
                     <div aria-hidden="true" class="shopee-admin-analytics__metrics">
                         @foreach ($metricPlaceholders as $card)
                             <x-filament::section class="shopee-admin-analytics__metric admin-shimmer--card">
@@ -218,25 +230,6 @@
                         @endforeach
                     </div>
 
-                    <x-filament::section heading="Xu hướng truy cập">
-                        <div aria-hidden="true" class="space-y-4">
-                            <div class="admin-shimmer h-3.5 w-3/4 max-w-xl"></div>
-                            <div class="flex aspect-[640/190] min-h-44 w-full items-end gap-2 rounded-lg border border-gray-200/70 p-4 dark:border-white/10">
-                                @foreach ($chartBarHeights as $barHeight)
-                                    <div class="admin-shimmer flex-1 {{ $barHeight }} rounded-t-md"></div>
-                                @endforeach
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-3">
-                                <div class="admin-shimmer h-3 w-20"></div>
-                                <div class="flex items-center gap-4">
-                                    <div class="admin-shimmer h-3 w-16"></div>
-                                    <div class="admin-shimmer h-3 w-16"></div>
-                                    <div class="admin-shimmer h-3 w-16"></div>
-                                </div>
-                                <div class="admin-shimmer h-3 w-20"></div>
-                            </div>
-                        </div>
-                    </x-filament::section>
 
                     <div aria-hidden="true" class="shopee-admin-analytics__breakdown">
                         <x-filament::section heading="Nhóm trang phổ biến">
@@ -265,28 +258,6 @@
 
             <div wire:loading.remove.delay.short wire:target="preset,applyRange">
                 <div class="shopee-admin-analytics admin-shimmer-fade-in">
-                    <div class="shopee-admin-analytics__metrics">
-                        @foreach (['views' => 'Lượt xem công khai', 'registrations' => 'Đăng ký mới', 'links' => 'Link đã tạo', 'clicks' => 'Lượt mở link quan sát được', 'orders' => 'Đơn ghi nhận lần đầu', 'paid' => 'Đơn được cộng ví lần đầu', 'credited' => 'Tiền đã cộng ví (VND)'] as $key => $label)
-                            @php
-                                $currVal = (int) ($report[$key] ?? 0);
-                                $prevVal = (int) ($previous[$key] ?? 0);
-                                $deltaPct = $prevVal > 0 ? round((($currVal - $prevVal) / $prevVal) * 100, 1) : ($currVal > 0 ? 100.0 : 0.0);
-                                $deltaTone = $currVal > $prevVal ? 'up' : ($currVal < $prevVal ? 'down' : 'flat');
-                                $deltaSign = $deltaPct > 0 ? '+' : '';
-                            @endphp
-                            <x-filament::section class="shopee-admin-analytics__metric">
-                                <p class="shopee-admin-analytics__metric-label">{{ $label }}</p>
-                                <p class="shopee-admin-analytics__metric-value">{{ number_format($currVal, 0, ',', '.') }}</p>
-                                <p class="shopee-admin-analytics__metric-previous">
-                                    Kỳ trước: {{ number_format($prevVal, 0, ',', '.') }}
-                                    <span class="shopee-admin-analytics__delta shopee-admin-analytics__delta--{{ $deltaTone }}">
-                                        {{ $deltaSign }}{{ number_format($deltaPct, 1, ',', '.') }}%
-                                    </span>
-                                </p>
-                            </x-filament::section>
-                        @endforeach
-                    </div>
-
                     <x-filament::section heading="Xu hướng truy cập">
                         <p class="shopee-admin-analytics__note">
                             Lượt xem và mở link là số lượt ước tính, không phải số khách duy nhất; không có dữ liệu lịch sử trước khi triển khai bộ đếm.
@@ -377,65 +348,69 @@
                                 x-on:keydown.escape="activeIdx = null"
                                 x-on:mouseleave="activeIdx = null"
                             >
-                                <svg
-                                    class="shopee-admin-analytics__chart"
-                                    viewBox="0 0 640 210"
-                                    role="img"
-                                    aria-label="Biểu đồ lượt xem, mở link và tạo link theo ngày"
-                                >
-                                    @foreach ($chart['ticks'] as $tick)
-                                        <path d="M{{ $chart['plotLeft'] }} {{ $tick['y'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" opacity=".12" />
-                                        <text x="{{ $chart['plotLeft'] - 6 }}" y="{{ $tick['y'] + 4 }}" text-anchor="end" fill="currentColor" opacity=".68" font-size="12">{{ $tick['label'] }}</text>
-                                    @endforeach
-
-                                    @if (count($chart['points']) > 1)
-                                        @foreach (['views', 'clicks', 'links'] as $series)
-                                            <polyline
-                                                class="shopee-admin-analytics__series--{{ $series }}"
-                                                fill="none"
-                                                stroke-width="2.25"
-                                                stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                points="{{ $chart['polylines'][$series] }}"
-                                            />
+                                <div class="admin-report-plot">
+                                    @include('filament.pages.partials.report-chart-axis', ['ticks' => $chart['ticks'], 'canvasHeight' => 210])
+                                    <svg
+                                        class="shopee-admin-analytics__chart"
+                                        viewBox="0 0 640 210"
+                                    preserveAspectRatio="none"
+                                        role="img"
+                                        aria-label="Biểu đồ lượt xem, mở link và tạo link theo ngày"
+                                    >
+                                        @foreach ($chart['ticks'] as $tick)
+                                            <path d="M{{ $chart['plotLeft'] }} {{ $tick['y'] }} H{{ $chart['plotRight'] }}" stroke="currentColor" opacity=".12" />
+                                            <text class="admin-report-plot__svg-tick" x="{{ $chart['plotLeft'] - 6 }}" y="{{ $tick['y'] + 4 }}" text-anchor="end" fill="currentColor" opacity=".68" font-size="12">{{ $tick['label'] }}</text>
                                         @endforeach
-                                    @else
-                                        @php($only = $chart['points'][0])
-                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yViews'] }}" r="5" class="shopee-admin-analytics__series--views" fill="currentColor" stroke-width="2" />
-                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yClicks'] }}" r="5" class="shopee-admin-analytics__series--clicks" fill="currentColor" stroke-width="2" />
-                                        <circle cx="{{ $only['x'] }}" cy="{{ $only['yLinks'] }}" r="5" class="shopee-admin-analytics__series--links" fill="currentColor" stroke-width="2" />
-                                    @endif
 
-                                    <g x-show="activeIdx !== null && Boolean(points[activeIdx])" x-cloak pointer-events="none">
-                                        <line
-                                            :x1="points[activeIdx]?.x ?? 0"
-                                            :x2="points[activeIdx]?.x ?? 0"
-                                            y1="{{ $chart['plotTop'] }}"
-                                            y2="{{ $chart['plotBottom'] }}"
-                                            stroke="currentColor"
-                                            stroke-dasharray="3 3"
-                                            opacity=".35"
-                                        />
-                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yViews ?? 0" r="4.5" class="shopee-admin-analytics__series--views" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
-                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yClicks ?? 0" r="4.5" class="shopee-admin-analytics__series--clicks" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
-                                        <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yLinks ?? 0" r="4.5" class="shopee-admin-analytics__series--links" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
-                                    </g>
+                                        @if (count($chart['points']) > 1)
+                                            @foreach (['views', 'clicks', 'links'] as $series)
+                                                <polyline
+                                                    class="shopee-admin-analytics__series--{{ $series }}"
+                                                    fill="none"
+                                                    stroke-width="2.25"
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    points="{{ $chart['polylines'][$series] }}"
+                                                />
+                                            @endforeach
+                                        @else
+                                            @php($only = $chart['points'][0])
+                                            <circle cx="{{ $only['x'] }}" cy="{{ $only['yViews'] }}" r="5" class="shopee-admin-analytics__series--views" fill="currentColor" stroke-width="2" />
+                                            <circle cx="{{ $only['x'] }}" cy="{{ $only['yClicks'] }}" r="5" class="shopee-admin-analytics__series--clicks" fill="currentColor" stroke-width="2" />
+                                            <circle cx="{{ $only['x'] }}" cy="{{ $only['yLinks'] }}" r="5" class="shopee-admin-analytics__series--links" fill="currentColor" stroke-width="2" />
+                                        @endif
 
-                                    @foreach ($chart['points'] as $idx => $point)
-                                        <rect
-                                            x="{{ $point['hitX'] }}"
-                                            y="{{ $chart['plotTop'] }}"
-                                            width="{{ $point['hitW'] }}"
-                                            height="{{ $chart['plotBottom'] - $chart['plotTop'] }}"
-                                            fill="transparent"
-                                            style="cursor: pointer;"
-                                            x-on:mouseenter="activeIdx = {{ $idx }}"
-                                            x-on:click="activeIdx = {{ $idx }}"
-                                        >
-                                            <title>{{ $point['label'] }} · Xem: {{ number_format($point['views'], 0, ',', '.') }} · Mở link: {{ number_format($point['clicks'], 0, ',', '.') }} · Tạo link: {{ number_format($point['links'], 0, ',', '.') }}</title>
-                                        </rect>
-                                    @endforeach
-                                </svg>
+                                        <g x-show="activeIdx !== null && Boolean(points[activeIdx])" x-cloak pointer-events="none">
+                                            <line
+                                                :x1="points[activeIdx]?.x ?? 0"
+                                                :x2="points[activeIdx]?.x ?? 0"
+                                                y1="{{ $chart['plotTop'] }}"
+                                                y2="{{ $chart['plotBottom'] }}"
+                                                stroke="currentColor"
+                                                stroke-dasharray="3 3"
+                                                opacity=".35"
+                                            />
+                                            <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yViews ?? 0" r="4.5" class="shopee-admin-analytics__series--views" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
+                                            <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yClicks ?? 0" r="4.5" class="shopee-admin-analytics__series--clicks" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
+                                            <circle :cx="points[activeIdx]?.x ?? 0" :cy="points[activeIdx]?.yLinks ?? 0" r="4.5" class="shopee-admin-analytics__series--links" fill="var(--shopee-surface, #fff)" stroke-width="2.5" />
+                                        </g>
+
+                                        @foreach ($chart['points'] as $idx => $point)
+                                            <rect
+                                                x="{{ $point['hitX'] }}"
+                                                y="{{ $chart['plotTop'] }}"
+                                                width="{{ $point['hitW'] }}"
+                                                height="{{ $chart['plotBottom'] - $chart['plotTop'] }}"
+                                                fill="transparent"
+                                                style="cursor: pointer;"
+                                                x-on:mouseenter="activeIdx = {{ $idx }}"
+                                                x-on:click="activeIdx = {{ $idx }}"
+                                            >
+                                                <title>{{ $point['label'] }} · Xem: {{ number_format($point['views'], 0, ',', '.') }} · Mở link: {{ number_format($point['clicks'], 0, ',', '.') }} · Tạo link: {{ number_format($point['links'], 0, ',', '.') }}</title>
+                                            </rect>
+                                        @endforeach
+                                    </svg>
+                                </div>
 
                                 <div class="admin-operations__chart-readout" aria-live="polite" style="margin-bottom: 0.4rem;">
                                     <span x-show="activeIdx === null">Chạm, di chuột hoặc dùng phím mũi tên trên biểu đồ để xem chi tiết từng ngày</span>
@@ -463,22 +438,70 @@
                             </div>
                         @endif
 
-                        <details class="shopee-admin-analytics__details">
+                        <details
+                            class="shopee-admin-analytics__details"
+                            x-on:toggle="$nextTick(() => $el.querySelectorAll('[data-scroll-sync]').forEach((node) => node.dispatchEvent(new CustomEvent('admin-scroll-sync'))))"
+                        >
                             <summary>Xem bảng số liệu theo ngày</summary>
-                            <div class="shopee-admin-analytics__table-wrap">
-                                <table class="shopee-admin-analytics__table">
-                                    <thead>
-                                        <tr><th scope="col">Ngày</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th><th scope="col">Tạo link</th><th scope="col">Đăng ký</th></tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($report['days'] as $date => $day)
-                                            <tr><td>{{ $date }}</td><td>{{ $day['views'] }}</td><td>{{ $day['clicks'] }}</td><td>{{ $day['links'] }}</td><td>{{ $day['registrations'] }}</td></tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                            <div
+                                class="shopee-admin-scroll-shell"
+                                data-scroll-sync
+                                x-data="{
+                                    canLeft: false,
+                                    canRight: false,
+                                    sync() {
+                                        const el = this.$refs.scroller;
+                                        if (!el) return;
+                                        this.canLeft = el.scrollLeft > 2;
+                                        this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                    },
+                                }"
+                                x-init="$nextTick(() => sync())"
+                                x-on:resize.window.debounce.100ms="sync()"
+                                x-on:admin-scroll-sync="sync()"
+                                x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                                x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                            >
+                                <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                    Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                                </p>
+                                <div
+                                    x-ref="scroller"
+                                    class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                    tabindex="0"
+                                    role="region"
+                                    aria-label="Bảng số liệu truy cập theo ngày — có thể cuộn ngang bằng phím mũi tên"
+                                    x-on:scroll.passive="sync()"
+                                    x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                    x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                    x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                    x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                                >
+                                    <table class="shopee-admin-analytics__table">
+                                        <thead>
+                                            <tr><th scope="col" class="admin-report-identity">Ngày</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th><th scope="col">Tạo link</th><th scope="col">Đăng ký</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach ($report['days'] as $date => $day)
+                                                <tr><td class="admin-report-identity">{{ $date }}</td><td>{{ $day['views'] }}</td><td>{{ $day['clicks'] }}</td><td>{{ $day['links'] }}</td><td>{{ $day['registrations'] }}</td></tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </details>
                     </x-filament::section>
+
+                    <div class="shopee-admin-analytics__metrics">
+                        @foreach (['views' => 'Lượt xem công khai', 'registrations' => 'Đăng ký mới', 'links' => 'Link đã tạo', 'clicks' => 'Lượt mở link quan sát được', 'orders' => 'Đơn ghi nhận lần đầu', 'paid' => 'Đơn được cộng ví lần đầu', 'credited' => 'Tiền đã cộng ví (VND)'] as $key => $label)
+                            @include('filament.pages.partials.analytics-comparison-metric', [
+                                'label' => $label,
+                                'current' => (int) ($report[$key] ?? 0),
+                                'prior' => (int) ($previous[$key] ?? 0),
+                            ])
+                        @endforeach
+                    </div>
+
 
                     <div class="shopee-admin-analytics__breakdown">
                         <x-filament::section heading="Nhóm trang phổ biến">
@@ -502,17 +525,51 @@
                         <p class="shopee-admin-analytics__note">
                             Tổng hợp theo tháng từ dữ liệu ngày còn giữ và kho lưu trữ tháng, không cộng trùng.
                         </p>
-                        <div class="shopee-admin-analytics__table-wrap">
-                            <table class="shopee-admin-analytics__table">
-                                <thead><tr><th scope="col">Tháng</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th></tr></thead>
-                                <tbody>
-                                    @forelse ($archive as $period => $rows)
-                                        <tr><td>{{ $period }}</td><td>{{ $rows->firstWhere('metric', 'page_view')?->total ?? 0 }}</td><td>{{ $rows->firstWhere('metric', 'affiliate_click')?->total ?? 0 }}</td></tr>
-                                    @empty
-                                        <tr><td colspan="3">Chưa có dữ liệu lưu trữ.</td></tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
+                        <div
+                            class="shopee-admin-scroll-shell"
+                            data-scroll-sync
+                            x-data="{
+                                canLeft: false,
+                                canRight: false,
+                                sync() {
+                                    const el = this.$refs.scroller;
+                                    if (!el) return;
+                                    this.canLeft = el.scrollLeft > 2;
+                                    this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+                                },
+                            }"
+                            x-init="$nextTick(() => sync())"
+                            x-on:resize.window.debounce.100ms="sync()"
+                            x-on:admin-scroll-sync="sync()"
+                            x-bind:data-scroll-left="canLeft ? 'true' : 'false'"
+                            x-bind:data-scroll-right="canRight ? 'true' : 'false'"
+                        >
+                            <p class="shopee-admin-scroll-cue" x-show="canLeft || canRight" x-cloak>
+                                Cuộn ngang hoặc nhấn Tab rồi dùng phím mũi tên trái/phải để xem đủ các cột
+                            </p>
+                            <div
+                                x-ref="scroller"
+                                class="shopee-admin-analytics__table-wrap shopee-admin-scroll-table"
+                                tabindex="0"
+                                role="region"
+                                aria-label="Bảng lưu trữ số liệu theo tháng — có thể cuộn ngang bằng phím mũi tên"
+                                x-on:scroll.passive="sync()"
+                                x-on:keydown.arrow-right.prevent="$refs.scroller.scrollBy({ left: 120, behavior: 'auto' })"
+                                x-on:keydown.arrow-left.prevent="$refs.scroller.scrollBy({ left: -120, behavior: 'auto' })"
+                                x-on:keydown.home.prevent="$refs.scroller.scrollLeft = 0"
+                                x-on:keydown.end.prevent="$refs.scroller.scrollLeft = $refs.scroller.scrollWidth"
+                            >
+                                <table class="shopee-admin-analytics__table">
+                                    <thead><tr><th scope="col" class="admin-report-identity">Tháng</th><th scope="col">Lượt xem</th><th scope="col">Mở link</th></tr></thead>
+                                    <tbody>
+                                        @forelse ($archive as $period => $rows)
+                                            <tr><td class="admin-report-identity">{{ $period }}</td><td>{{ $rows->firstWhere('metric', 'page_view')?->total ?? 0 }}</td><td>{{ $rows->firstWhere('metric', 'affiliate_click')?->total ?? 0 }}</td></tr>
+                                        @empty
+                                            <tr><td colspan="3">Chưa có dữ liệu lưu trữ.</td></tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </x-filament::section>
                 </div>

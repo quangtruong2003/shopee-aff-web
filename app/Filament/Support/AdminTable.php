@@ -36,6 +36,10 @@ final class AdminTable
                 ->stackedOnMobile()
                 ->searchDebounce('350ms')
                 ->deferFilters(false)
+                ->filtersTriggerAction(static fn (Action $action): Action => $action->extraAttributes(
+                    static fn (Table $table): array => ['data-filter-count' => (string) $table->getActiveFiltersCount()],
+                    merge: true,
+                ))
                 ->scrollToTopOnPageChange()
                 ->paginationPageOptions([5, 10, 25, 50])
                 ->defaultPaginationPageOption(self::preferredPageSize())

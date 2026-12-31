@@ -170,6 +170,15 @@
             overflow: hidden;
         }
 
+        .wc-main:not([data-session-state="connected"]) .wc-screen { display: none; }
+        .wc-main:not([data-session-state="connected"]) > .wc-note { display: none; }
+        .wc-status { display: grid; gap: 0.25rem; }
+        .wc-status strong { font-size: 1rem; }
+        .wc-status span { color: var(--wc-muted); }
+        .wc-recovery { padding: .85rem .95rem; border-inline-start: 3px solid var(--wc-border-strong); }
+        .wc-recovery strong { display: block; font-size: .9rem; margin-bottom: .35rem; }
+        .wc-main:not([data-session-state="disconnected"]) .wc-recovery { display: none; }
+
         .wc-note {
             margin: 0;
             font-size: 0.84rem;
@@ -210,8 +219,12 @@
         <a href="/admin/shopee-browser-worker" class="wc-btn">Về quản lý Worker</a>
     </div>
 </header>
-<main class="wc-main">
-    <p id="status" class="wc-status" role="status" aria-live="polite">Đang kết nối với LG…</p>
+<main class="wc-main" data-session-state="connecting">
+    <div class="wc-status" role="status" aria-live="polite" aria-atomic="true">
+        <strong id="state-title">Đang kết nối</strong>
+        <span id="status">Đang chờ màn hình từ LG…</span>
+    </div>
+    <div class="wc-recovery"><strong>Bước tiếp theo</strong><p class="wc-note">Nếu chưa đăng nhập xong, chọn <b>Kết nối lại</b>. Nếu đã hoàn tất, về quản lý Worker để kiểm tra trạng thái phiên.</p></div>
     <div id="screen" class="wc-screen" aria-label="Trình duyệt Shopee trên LG"></div>
     <p class="wc-note">Đăng nhập trực tiếp trên trang Shopee. Màn hình sẽ tự ngắt khi worker nhận diện được phiên đăng nhập. Không cần AnyDesk hay nhập cookie. Nếu cần thêm thời gian, chọn Kết nối lại.</p>
 </main>

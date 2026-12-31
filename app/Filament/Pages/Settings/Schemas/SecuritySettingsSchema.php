@@ -13,8 +13,8 @@ class SecuritySettingsSchema
     public static function security(): array
     {
         return [
-            Section::make('Phương thức xác minh tài chính của thành viên')
-                ->description('Áp dụng khi thành viên rút tiền và xác minh lại tài khoản ngân hàng. Bắt buộc bật ít nhất một trong hai kênh Google hoặc Telegram OTP.')
+            Section::make('Xác minh giao dịch thành viên')
+                ->description('Giữ ít nhất một kênh để thành viên xác minh khi rút tiền hoặc đổi tài khoản nhận.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::featureToggle(
@@ -30,8 +30,8 @@ class SecuritySettingsSchema
                     ),
                 ]),
 
-            Section::make('Tài khoản người dùng & Phiên đăng nhập')
-                ->description('Kiểm soát yêu cầu xác minh hồ sơ ngân hàng, điều kiện đăng ký tài khoản và thời lượng giữ đăng nhập.')
+            Section::make('Quyền truy cập của thành viên')
+                ->description('Chọn thao tác cần xác minh và thời hạn duy trì phiên.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::featureToggle(
@@ -42,7 +42,7 @@ class SecuritySettingsSchema
 
                     SettingsFieldFactory::featureToggle(
                         'auth_require_verified_account',
-                        'Yêu cầu xác minh tài khoản khi sử dụng',
+                        'Chỉ cho tài khoản đã xác minh giao dịch',
                         'Chỉ cho phép các tài khoản đã liên kết/xác minh thực hiện thao tác tài chính.',
                     ),
 
@@ -55,17 +55,17 @@ class SecuritySettingsSchema
                         ->helperText('Số ngày mục tiêu nội bộ để phản hồi yêu cầu dữ liệu/khiếu nại trước khi cảnh báo quá hạn. Mặc định: 2 ngày.'),
                 ]),
 
-            Section::make('Xác thực thao tác & Thông báo trong Admin')
-                ->description('Tùy chỉnh cơ chế xác thực bước hai cho các thao tác nhạy cảm của quản trị viên và tần suất cập nhật chuông thông báo.')
+            Section::make('Bảo vệ thao tác quản trị')
+                ->description('Áp dụng khi lưu cấu hình, duyệt rút tiền, chốt kỳ hoặc điều chỉnh ví.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::featureToggle(
                         'admin_operational_reauth_required',
                         'Bắt buộc nhập lại mật khẩu khi thao tác nhạy cảm',
-                        'Mặc định bật: yêu cầu nhập mật khẩu Admin khi lưu cấu hình, duyệt rút tiền, chốt kỳ hoặc điều chỉnh ví. Tắt chỉ nên dùng tạm thời khi vận hành khẩn cấp.',
+                        'Mặc định bật. Tắt sẽ bỏ lớp xác nhận mật khẩu cho các thao tác trên; chỉ dùng tạm thời khi khẩn cấp.',
                     )->columnSpanFull(),
 
-                    SettingsFieldFactory::duration('admin_step_up_proof_minutes', 'Thời gian ghi nhớ xác thực (Grace window)', 'phút', 1, 60)
+                    SettingsFieldFactory::duration('admin_step_up_proof_minutes', 'Ghi nhớ lần xác thực gần nhất', 'phút', 1, 60)
                         ->helperText('Khoảng thời gian không cần nhập lại mật khẩu cho các thao tác tiền tệ liên tiếp. Mặc định: 10 phút.'),
 
                     SettingsFieldFactory::count('admin_step_up_max_failures', 'Số lần nhập sai mật khẩu trước khi khóa', 'lần', 3, 20)
@@ -73,19 +73,24 @@ class SecuritySettingsSchema
 
                     SettingsFieldFactory::duration('admin_step_up_throttle_minutes', 'Thời gian tạm khóa khi nhập sai nhiều lần', 'phút', 1, 120)
                         ->helperText('Thời gian chờ trước khi được xác thực mật khẩu lại. Mặc định: 15 phút.'),
+                ]),
 
-                    SettingsFieldFactory::duration('admin_notifications_polling_seconds', 'Tần suất kiểm tra thông báo Admin', 'giây', 10, 600)
+            Section::make('Thông báo quản trị')
+                ->description('Chọn sự kiện xuất hiện ở chuông thông báo và chu kỳ làm mới.')
+                ->columns(2)
+                ->schema([
+                    SettingsFieldFactory::duration('admin_notifications_polling_seconds', 'Làm mới chuông thông báo', 'giây', 10, 600)
                         ->helperText('Khoảng thời gian tự động làm mới hộp thông báo ở góc trên phải. Mặc định: 60 giây.'),
 
                     SettingsFieldFactory::featureToggle(
                         'admin_notify_new_member',
-                        'Thông báo Admin khi có thành viên mới đăng ký',
+                        'Thành viên mới đăng ký',
                         'Tạo thông báo trên chuông Admin mỗi khi có tài khoản mới.',
                     ),
 
                     SettingsFieldFactory::featureToggle(
                         'admin_notify_failed_job',
-                        'Thông báo Admin khi tiến trình nền gặp lỗi',
+                        'Tiến trình nền thất bại',
                         'Cảnh báo ngay trên chuông Admin nếu tác vụ hàng đợi (queue job) thất bại.',
                     ),
                 ]),

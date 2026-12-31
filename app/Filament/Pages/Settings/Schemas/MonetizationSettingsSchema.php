@@ -24,11 +24,11 @@ class MonetizationSettingsSchema
     {
         return [
             Section::make('Ngưỡng bảo vệ biên lợi nhuận')
-                ->description('Đảm bảo mọi đơn hàng luôn giữ lại phần lãi dương cho chủ trang sau khi trừ hoàn tiền gốc, ưu đãi cộng thêm (VIP / Giờ vàng / Vé thưởng) và hoa hồng giới thiệu.')
+                ->description('Phần giữ lại tính trên hoa hồng Shopee, sau hoàn tiền, thưởng VIP, Giờ vàng, vé thưởng và hoa hồng giới thiệu.')
                 ->columns(2)
                 ->schema([
                     Placeholder::make('margin_guardrail_formula')
-                        ->label('Ví dụ minh họa chia tiền thực tế trên 1 đơn hàng mẫu')
+                        ->hiddenLabel()
                         ->content(function (Get $get): HtmlString {
                             $currentSetting = AppSetting::current();
                             $baseRate = (int) $currentSetting->default_cashback_rate;
@@ -55,10 +55,6 @@ class MonetizationSettingsSchema
                             $effectiveBoostPct = min($maxBoost, $remainingPoolPct);
                             $effectiveBoostVnd = number_format((int) round($sampleNetCommVnd * $effectiveBoostPct / 100), 0, ',', '.');
 
-                            $toneStyle = $isConflict
-                                ? 'background: var(--shopee-error-surface); border-color: var(--shopee-error-line); color: var(--shopee-error-ink);'
-                                : 'background: var(--shopee-success-surface); border-color: var(--shopee-success-line); color: var(--shopee-success-ink);';
-
                             $summaryLine = $isConflict
                                 ? "Cảnh báo cấu hình xung đột: Với mỗi <strong>100.000đ</strong> hoa hồng Shopee thực nhận, hoàn tiền gốc ({$baseRate}% = <strong>{$baseCashbackVnd}đ</strong>) đang vượt trần chi trả tối đa ({$maxPayoutPct}% = <strong>{$maxPayoutVnd}đ</strong>). Hãy giảm tỷ lệ hoàn tiền gốc hoặc giảm Biên lợi nhuận tối thiểu trước khi lưu."
                                 : "Ví dụ đơn có <strong>100.000đ</strong> hoa hồng Shopee thực nhận: chủ trang giữ tối thiểu <strong>{$minKeepVnd}đ ({$minMargin}%)</strong> · tổng chi tối đa cho người mua &amp; người giới thiệu là <strong>{$maxPayoutVnd}đ ({$maxPayoutPct}%)</strong>.";
@@ -67,8 +63,15 @@ class MonetizationSettingsSchema
                                 ? 'Mọi khoản thưởng cộng thêm và hoa hồng giới thiệu sẽ bị tự động cắt về 0đ cho đến khi xử lý xung đột trên.'
                                 : "Trong đó: hoàn tiền gốc <strong>{$baseCashbackVnd}đ ({$baseRate}%)</strong> · dư địa còn lại tối đa cho thưởng cộng thêm &amp; giới thiệu là <strong>{$remainingPoolVnd}đ ({$remainingPoolPct}%)</strong> (riêng thưởng cộng thêm người mua tối đa <strong>{$effectiveBoostVnd}đ</strong>, tương ứng +{$effectiveBoostPct}%). Báo cáo Lợi nhuận sẽ bật cảnh báo đỏ khi biên thực tế xuống dưới <strong>{$alertThreshold}%</strong>.";
 
+                            if (! $isConflict) {
+                                return new HtmlString(
+                                    '<details class="admin-settings-example"><summary>Xem cách chia 100.000đ hoa hồng</summary>'
+                                    .'<div>'.$summaryLine.'</div><div>'.$detailLine.'</div></details>'
+                                );
+                            }
+
                             return new HtmlString(
-                                '<div style="padding: 0.75rem 0.9rem; border-radius: 0.625rem; border: 1px solid; font-size: 0.84rem; line-height: 1.55; '.$toneStyle.'">'
+                                '<div role="alert" style="padding: 0.75rem 0.9rem; border-radius: 0.625rem; border: 1px solid; font-size: 0.84rem; line-height: 1.55; background: var(--shopee-error-surface); border-color: var(--shopee-error-line); color: var(--shopee-error-ink);">'
                                 .'<div>'.$summaryLine.'</div>'
                                 .'<div style="margin-top: 0.35rem;">'.$detailLine.'</div>'
                                 .'</div>'
@@ -79,25 +82,25 @@ class MonetizationSettingsSchema
                     SettingsFieldFactory::percentage('min_platform_margin_percent', 'Biên lợi nhuận tối thiểu giữ lại', 5, 60)
                         ->required()
                         ->live()
-                        ->helperText('Tỷ lệ % hoa hồng Shopee tối thiểu chủ trang bắt buộc giữ lại trên mỗi đơn hàng (5%–60%). Ví dụ 15% = giữ tối thiểu 15.000đ trên mỗi 100.000đ hoa hồng. Mặc định: 15%.'),
+                        ->helperText('Giữ lại 5–60% hoa hồng mỗi đơn. Mặc định: 15%.'),
 
                     SettingsFieldFactory::percentage('margin_alert_buffer_percent', 'Đệm cảnh báo sớm biên lợi nhuận', 1, 15)
                         ->required()
                         ->live()
-                        ->helperText('Bật cảnh báo đỏ trên báo cáo Lợi nhuận khi biên lợi nhuận ròng thấp hơn (Biên tối thiểu + Đệm). Ví dụ: tối thiểu 15% + đệm 3% → cảnh báo khi dưới 18%. Mặc định: 3%.'),
+                        ->helperText('Cảnh báo khi biên ròng thấp hơn mức giữ lại cộng phần đệm. Mặc định: 3%.'),
 
                     SettingsFieldFactory::percentage('max_buyer_boost_percent', 'Trần thưởng cộng thêm tối đa cho người mua', 0, 30)
                         ->required()
                         ->live()
-                        ->helperText('Tổng % cộng thêm tối đa từ gói VIP, chiến dịch Giờ vàng và Vé thưởng trên 1 đơn hàng (0%–30%). Mặc định: 10%.'),
+                        ->helperText('Trần chung cho VIP, Giờ vàng và vé thưởng: 0–30% mỗi đơn. Mặc định: 10%.'),
 
                     SettingsFieldFactory::moneyVnd('max_order_bonus_vnd', 'Trần thưởng cộng thêm tối đa mỗi đơn', 0, 5000000)
                         ->required()
-                        ->helperText('Giới hạn tuyệt đối bằng tiền mặt (VNĐ) cho phần thưởng cộng thêm trên 1 đơn hàng. Ví dụ: dù đơn rất lớn, phần thưởng cộng thêm tối đa vẫn không vượt quá 100.000đ. Mặc định: 100.000đ.'),
+                        ->helperText('Phần thưởng cộng thêm không vượt số tiền này, kể cả đơn lớn. Mặc định: 100.000đ.'),
                 ]),
 
             Section::make('Ngân sách khuyến mãi toàn hệ thống')
-                ->description('Khống chế tổng chi khuyến mãi cho mã ưu đãi, thưởng giới thiệu cố định, điểm danh và nhiệm vụ nhằm kiểm soát chặt chi phí marketing.')
+                ->description('Áp dụng cho mã ưu đãi, thưởng giới thiệu cố định, điểm danh và nhiệm vụ.')
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::moneyVnd('promo_daily_budget_vnd', 'Ngân sách khuyến mãi mỗi ngày', 0, 100000000)

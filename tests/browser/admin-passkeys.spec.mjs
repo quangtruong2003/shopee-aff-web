@@ -135,28 +135,47 @@ test('admin manages passkeys and signs in automatically after entering email', a
     await search.press('Enter');
     await expect(page).toHaveURL(/manage-settings\/google$/);
     await expect(page.getByRole('heading', { name: 'Google OAuth', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    const saveSettings = page.getByRole('button', { name: 'Lưu cài đặt' });
+    const settingsForm = page.locator('.shopee-admin-settings__form');
+    const googleSecret = page.getByLabel('Google Client Secret', { exact: true });
+    await expect(settingsForm).toHaveAttribute('data-unsaved', 'false');
+    await expect(saveSettings).toBeDisabled();
+    await expect(googleSecret).toHaveValue('');
+
+    // A clean form cannot open the step-up dialog. Use a draft, then prove
+    // cancelling preserves it and returning to the masked blank is a no-op.
+    const cancelledSecretDraft = 'browser-cancelled-google-secret';
+    await googleSecret.fill(cancelledSecretDraft);
+    await expect(saveSettings).toBeEnabled();
+    await saveSettings.click();
     const confirmation = page.getByRole('alertdialog', { name: 'Xác nhận thao tác quản trị' });
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).toBeVisible();
     await expect(confirmation.getByLabel('Mật khẩu quản trị hiện tại')).toHaveCount(1);
     await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill(fixturePassword);
     await confirmation.getByRole('button', { name: 'Huỷ thao tác' }).click();
     await expect(confirmation.getByRole('heading', { name: 'Xác nhận thao tác quản trị' })).not.toBeVisible();
+    await expect(googleSecret).toHaveValue(cancelledSecretDraft);
+    await expect(saveSettings).toBeEnabled();
+    await googleSecret.fill('');
+    await expect(settingsForm).toHaveAttribute('data-unsaved', 'false');
+    await expect(saveSettings).toBeDisabled();
     await openPalette();
     await palette.getByRole('combobox').fill('khong-co-trang-nay');
     await expect(palette.getByText('Không tìm thấy kết quả.')).toBeVisible();
     await palette.getByRole('combobox').press('Escape');
     await expect(palette).not.toBeVisible();
 
-    const googleSecret = page.getByLabel('Google Client Secret', { exact: true });
     await googleSecret.fill('browser-saved-google-secret');
-    await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
+    await expect(saveSettings).toBeEnabled();
+    await saveSettings.click();
     await confirmation.getByLabel('Mật khẩu quản trị hiện tại').fill(fixturePassword);
     await confirmation.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(page.getByText('Đã lưu Google OAuth', { exact: true })).toBeVisible();
     await page.reload();
     await expect(googleSecret).toHaveValue('');
     await expect(googleSecret).toHaveAttribute('type', 'password');
+    await expect(settingsForm).toHaveAttribute('data-unsaved', 'false');
+    await expect(saveSettings).toBeDisabled();
     await expect(page.getByText(/khóa bí mật|Đã lưu tại admin/i).first()).toBeVisible();
     await expect(page.locator('section.admin-step-up-inline')).not.toBeVisible();
 

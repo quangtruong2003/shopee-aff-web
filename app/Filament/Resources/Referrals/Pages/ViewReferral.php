@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Referrals\Pages;
 
 use App\Filament\Resources\Pages\AdminViewRecord;
 use App\Filament\Resources\Referrals\ReferralResource;
+use Filament\Actions\Action;
 
 class ViewReferral extends AdminViewRecord
 {
@@ -16,12 +17,18 @@ class ViewReferral extends AdminViewRecord
         return $record->statusLabel().' · '.$record->fraudStatusLabel();
     }
 
-    protected function getHeaderActions(): array
+    public function approveFlaggedAction(): Action
     {
-        return [
-            ReferralResource::makeApproveFlaggedAction(),
-            ReferralResource::makeRejectFraudAction(),
-            ReferralResource::makeToggleFreezeReferrerAction(),
-        ];
+        return ReferralResource::makeApproveFlaggedAction();
+    }
+
+    public function rejectFraudAction(): Action
+    {
+        return ReferralResource::makeRejectFraudAction();
+    }
+
+    public function toggleFreezeReferrerAction(): Action
+    {
+        return ReferralResource::makeToggleFreezeReferrerAction();
     }
 }

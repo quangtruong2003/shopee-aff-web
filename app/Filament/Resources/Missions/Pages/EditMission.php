@@ -6,7 +6,9 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Missions\MissionResource;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Support\Icons\Heroicon;
 
 class EditMission extends EditRecord
 {
@@ -16,6 +18,11 @@ class EditMission extends EditRecord
      * @var array<string, mixed>
      */
     private array $previousValues = [];
+
+    public function getTitle(): string
+    {
+        return 'Sửa nhiệm vụ: '.$this->getRecord()->title;
+    }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
@@ -43,7 +50,11 @@ class EditMission extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            MissionResource::makeDeleteAction(),
+            ActionGroup::make([MissionResource::makeDeleteAction()])
+                ->label('Tùy chọn')
+                ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                ->color('gray')
+                ->button(),
         ];
     }
 }

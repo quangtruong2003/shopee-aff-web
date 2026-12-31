@@ -19,6 +19,7 @@ class ReferralInfolist
         return $schema
             ->components([
                 Section::make('Thông tin lượt giới thiệu')
+                    ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('referrer.name')
@@ -35,18 +36,6 @@ class ReferralInfolist
                             ->color(fn (Referral $record): ?string => self::resolveUserUrl($record->referredUser) !== null ? 'primary' : null)
                             ->icon(fn (Referral $record): ?Heroicon => self::resolveUserUrl($record->referredUser) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
-                        TextEntry::make('referral_code_used')
-                            ->label('Mã giới thiệu đã dùng')
-                            ->copyable()
-                            ->badge()
-                            ->color('gray'),
-
-                        TextEntry::make('source')
-                            ->label('Nguồn gắn mã')
-                            ->badge()
-                            ->formatStateUsing(fn (?string $state): string => ReferralResource::sourceLabel($state))
-                            ->color('info'),
-
                         TextEntry::make('status')
                             ->label('Trạng thái')
                             ->badge()
@@ -59,29 +48,6 @@ class ReferralInfolist
                                 default => 'gray',
                             }),
 
-                        TextEntry::make('created_at')
-                            ->label('Ngày đăng ký')
-                            ->dateTime('d/m/Y H:i:s'),
-
-                        TextEntry::make('qualified_at')
-                            ->label('Đủ điều kiện lúc')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('Chưa đạt'),
-
-                        TextEntry::make('activation_bonus_paid_at')
-                            ->label('Đã trả thưởng kích hoạt lúc')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('Chưa trả'),
-
-                        TextEntry::make('expires_at')
-                            ->label('Hết hạn tính hoa hồng')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('Không giới hạn'),
-                    ]),
-
-                Section::make('Kiểm soát gian lận & Kiểm duyệt')
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
-                    ->schema([
                         TextEntry::make('fraud_status')
                             ->label('Trạng thái rủi ro')
                             ->badge()
@@ -110,6 +76,47 @@ class ReferralInfolist
                             ->state(fn (Referral $record): string => ReferralResource::formatRiskFlags($record->risk_flags_json) ?? 'Không phát hiện tín hiệu rủi ro')
                             ->columnSpanFull(),
 
+                        TextEntry::make('referral_code_used')
+                            ->label('Mã giới thiệu đã dùng')
+                            ->copyable()
+                            ->badge()
+                            ->color('gray'),
+
+                        TextEntry::make('source')
+                            ->label('Nguồn gắn mã')
+                            ->badge()
+                            ->formatStateUsing(fn (?string $state): string => ReferralResource::sourceLabel($state))
+                            ->color('info'),
+                    ]),
+
+                Section::make('Mốc thời gian')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
+                        TextEntry::make('created_at')
+                            ->label('Ngày đăng ký')
+                            ->dateTime('d/m/Y H:i:s'),
+
+                        TextEntry::make('qualified_at')
+                            ->label('Đủ điều kiện lúc')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('Chưa đạt'),
+
+                        TextEntry::make('activation_bonus_paid_at')
+                            ->label('Đã trả thưởng kích hoạt lúc')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('Chưa trả'),
+
+                        TextEntry::make('expires_at')
+                            ->label('Hết hạn tính hoa hồng')
+                            ->dateTime('d/m/Y H:i:s')
+                            ->placeholder('Không giới hạn'),
+                    ]),
+
+                Section::make('Kiểm soát gian lận & Kiểm duyệt')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
                         TextEntry::make('reviewer.name')
                             ->label('Quản trị viên duyệt')
                             ->placeholder('Chưa kiểm duyệt'),
@@ -123,6 +130,11 @@ class ReferralInfolist
                             ->label('Ghi chú kiểm duyệt')
                             ->placeholder('—')
                             ->columnSpanFull(),
+                    ])
+                    ->footerActions([
+                        ReferralResource::makeApproveFlaggedAction(),
+                        ReferralResource::makeRejectFraudAction(),
+                        ReferralResource::makeToggleFreezeReferrerAction(),
                     ]),
             ]);
     }
