@@ -862,7 +862,10 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
             await flashForm.getByRole('textbox', { name: 'Mô tả ngắn hiển thị dưới tiêu đề', exact: true }).fill('Áp dụng cho mọi đơn mua sắm đặt trong khung giờ vàng.');
             await flashForm.getByRole('textbox', { name: 'Nhãn nổi bật', exact: true }).fill('GIỜ VÀNG');
             await flashForm.getByRole('textbox', { name: 'Đường dẫn nút hành động (CTA URL)', exact: true }).fill('/san-deal');
-            await flashForm.getByRole('spinbutton', { name: 'Tăng tỷ lệ hoàn tiền', exact: true }).fill('5');
+            const requestedBoost = flashForm.getByRole('spinbutton', { name: 'Mức cộng thêm yêu cầu', exact: true });
+            await requestedBoost.fill('5');
+            await expect(requestedBoost).toHaveValue('5');
+            await expect(requestedBoost.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " fi-fo-field ")][1]')).toContainText('có thể thấp hơn');
             await flashForm.getByRole('spinbutton', { name: 'Giới hạn số suất áp dụng', exact: true }).fill('50');
             await flashForm.locator('[id="form.starts_at"]').fill(formatDatetimeLocal(starts));
             await flashForm.locator('[id="form.ends_at"]').fill(formatDatetimeLocal(ends));
