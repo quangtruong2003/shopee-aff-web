@@ -45,6 +45,23 @@ class LegalDocumentResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Tài liệu pháp lý';
 
+    private const string FOCUS_ON_TRUSTED_POINTER = 'if ($event.isTrusted && $event.detail > 0) $el.focus({ preventScroll: true })';
+
+    public static function draftCreateAction(CreateAction $action): CreateAction
+    {
+        return $action
+            ->label('Tạo bản nháp')
+            ->modalHeading('Tạo bản nháp')
+            ->modalCancelActionLabel('Hủy')
+            ->createAnotherAction(static fn (Action $another): Action => $another
+                ->label('Tạo & thêm')
+                ->extraAttributes(['aria-label' => 'Tạo & tạo thêm'], merge: true))
+            ->stickyModalHeader()
+            ->stickyModalFooter()
+            ->extraAttributes(['x-on:click.capture' => self::FOCUS_ON_TRUSTED_POINTER], merge: true)
+            ->extraModalWindowAttributes(['data-admin-legal-modal' => 'create'], merge: true);
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -57,14 +74,14 @@ class LegalDocumentResource extends Resource
                 ->required(),
             TextInput::make('version')
                 ->label('Phiên bản')
-                ->placeholder('Ví dụ: 1.0 hoặc 2.1')
+                ->placeholder('VD: 1.0')
                 ->helperText('Định dạng số phiên bản (VD: 1.0, 1.2.1).')
                 ->required()
                 ->maxLength(32)
                 ->rule('regex:/^[0-9]+(?:\.[0-9]+){1,3}$/'),
             TextInput::make('title')
                 ->label('Tiêu đề tài liệu')
-                ->placeholder('Ví dụ: Điều khoản sử dụng dịch vụ Hoàn Tiền Shopee')
+                ->placeholder('VD: Điều khoản')
                 ->required()
                 ->maxLength(200)
                 ->columnSpanFull(),
@@ -74,7 +91,7 @@ class LegalDocumentResource extends Resource
                 ->schema([
                     TextInput::make('title')
                         ->label('Tiêu đề mục')
-                        ->placeholder('Ví dụ: 1. Phạm vi áp dụng')
+                        ->placeholder('VD: Phạm vi')
                         ->required()
                         ->maxLength(200),
                     Textarea::make('body')
@@ -85,6 +102,13 @@ class LegalDocumentResource extends Resource
                 ])
                 ->itemLabel(fn (array $state): ?string => filled($state['title'] ?? null) ? (string) $state['title'] : 'Mục nội dung mới')
                 ->addActionLabel('Thêm mục nội dung')
+                ->addAction(static fn (Action $action): Action => $action
+                    ->extraAttributes(['data-admin-legal-repeater-add' => 'true'], merge: true))
+                ->collapseAllAction(static fn (Action $action): Action => $action
+                    ->extraAttributes(['data-admin-legal-repeater-all' => 'true'], merge: true))
+                ->expandAllAction(static fn (Action $action): Action => $action
+                    ->extraAttributes(['data-admin-legal-repeater-all' => 'true'], merge: true))
+                ->truncateItemLabel(false)
                 ->collapsible()
                 ->minItems(1)
                 ->maxItems(40)
@@ -97,6 +121,18 @@ class LegalDocumentResource extends Resource
         $table = $table
             ->searchPlaceholder('Tìm tiêu đề tài liệu pháp lý...')
             ->columns([
+                TextColumn::make('title')
+                    ->label('Tiêu đề')
+                    ->searchable()
+                    ->weight('semibold')
+                    ->wrap(),
+                TextColumn::make('effective_at')
+                    ->label('Trạng thái / hiệu lực')
+                    ->state(static fn (LegalDocument $record): string => self::publicationLabel($record))
+                    ->badge()
+                    ->color(static fn (string $state): string => $state === 'Bản nháp' ? 'warning' : 'success')
+                    ->description(static fn (LegalDocument $record): ?string => self::effectiveDateDescription($record))
+                    ->sortable(),
                 TextColumn::make('kind')
                     ->label('Loại tài liệu')
                     ->badge()
@@ -106,15 +142,6 @@ class LegalDocumentResource extends Resource
                     ->label('Phiên bản')
                     ->badge()
                     ->color('gray'),
-                TextColumn::make('title')
-                    ->label('Tiêu đề')
-                    ->searchable()
-                    ->wrap(),
-                TextColumn::make('effective_at')
-                    ->label('Hiệu lực')
-                    ->dateTime('d/m/Y H:i')
-                    ->placeholder('Bản nháp')
-                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('kind')
@@ -126,16 +153,32 @@ class LegalDocumentResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make()
-                    ->label('Xem nội dung')
-                    ->modalHeading(fn (LegalDocument $record): string => "{$record->title} (v{$record->version})")
+                    ->label(static fn (LegalDocument $record): string => $record->published_at === null ? 'Xem' : 'Xem nội dung')
+                    ->extraAttributes(['aria-label' => 'Xem nội dung'], merge: true)
+                    ->modalHeading('Xem tài liệu')
                     ->modalWidth('4xl')
                     ->stickyModalHeader()
                     ->stickyModalFooter()
-                    ->extraModalWindowAttributes(['autofocus' => true, 'tabindex' => '-1'])
+                    ->extraModalWindowAttributes([
+                        'autofocus' => true,
+                        'tabindex' => '-1',
+                        'data-admin-legal-modal' => 'view',
+                    ], merge: true)
                     ->schema([
-                        Section::make('Thông tin phiên bản')
-                            ->columns(3)
+                        Section::make()
+                            ->columns(4)
                             ->schema([
+                                TextEntry::make('title')
+                                    ->label('Tiêu đề tài liệu')
+                                    ->hiddenLabel()
+                                    ->weight('bold')
+                                    ->extraAttributes(['class' => 'admin-legal-title-entry'])
+                                    ->columnSpanFull(),
+                                TextEntry::make('publication_status')
+                                    ->label('Trạng thái')
+                                    ->state(static fn (LegalDocument $record): string => self::publicationLabel($record))
+                                    ->badge()
+                                    ->color(static fn (string $state): string => $state === 'Bản nháp' ? 'warning' : 'success'),
                                 TextEntry::make('kind')
                                     ->label('Loại tài liệu')
                                     ->badge()
@@ -148,7 +191,7 @@ class LegalDocumentResource extends Resource
                                 TextEntry::make('effective_at')
                                     ->label('Hiệu lực từ')
                                     ->dateTime('d/m/Y H:i')
-                                    ->placeholder('Bản nháp (chưa xuất bản)'),
+                                    ->placeholder('Chưa có ngày hiệu lực'),
                             ]),
                         Section::make('Nội dung chi tiết')
                             ->schema([
@@ -157,14 +200,24 @@ class LegalDocumentResource extends Resource
                                     ->schema([
                                         TextEntry::make('title')
                                             ->label('Tiêu đề mục')
+                                            ->hiddenLabel()
                                             ->weight('bold'),
                                         TextEntry::make('body')
                                             ->label('Nội dung')
+                                            ->hiddenLabel()
                                             ->prose(),
                                     ]),
                             ]),
                     ]),
-                EditAction::make()->visible(fn (LegalDocument $record): bool => $record->published_at === null)
+                EditAction::make()
+                    ->visible(fn (LegalDocument $record): bool => $record->published_at === null)
+                    ->modalHeading('Chỉnh sửa bản nháp')
+                    ->modalSubmitActionLabel('Lưu nháp')
+                    ->modalCancelActionLabel('Hủy')
+                    ->stickyModalHeader()
+                    ->stickyModalFooter()
+                    ->extraAttributes(['x-on:click.capture' => self::FOCUS_ON_TRUSTED_POINTER], merge: true)
+                    ->extraModalWindowAttributes(['data-admin-legal-modal' => 'edit'], merge: true)
                     ->using(function (LegalDocument $record, array $data, Action $action): LegalDocument {
                         abort_unless(auth()->user()?->is_admin, 403);
 
@@ -187,11 +240,18 @@ class LegalDocumentResource extends Resource
                         }
                     }),
                 Action::make('publish')
-                    ->label('Xuất bản ngay')
+                    ->label('Xuất bản')
                     ->icon(Heroicon::OutlinedRocketLaunch)
                     ->color('success')
                     ->requiresConfirmation()
-                    ->modalDescription('Kiểm tra nội dung trước khi xuất bản. Bản đã xuất bản không được chỉnh sửa.')
+                    ->extraAttributes([
+                        'aria-label' => 'Xuất bản ngay',
+                        'x-on:click.capture' => self::FOCUS_ON_TRUSTED_POINTER,
+                    ], merge: true)
+                    ->extraModalWindowAttributes(['data-admin-legal-modal' => 'publish'], merge: true)
+                    ->modalHeading(static fn (LegalDocument $record): string => "Xuất bản v{$record->version}?")
+                    ->modalDescription(static fn (LegalDocument $record): string => "Kiểm tra nội dung tài liệu \"{$record->title}\" trước khi xuất bản. Bản đã xuất bản không được chỉnh sửa.")
+                    ->modalSubmitActionLabel('Xuất bản ngay')
                     ->visible(fn (LegalDocument $record): bool => $record->published_at === null)
                     ->action(function (LegalDocument $record, Action $action): void {
                         abort_unless(auth()->user()?->is_admin, 403);
@@ -221,8 +281,7 @@ class LegalDocumentResource extends Resource
             'Tạo bản nháp Điều khoản sử dụng hoặc Chính sách bảo mật và xuất bản khi đã kiểm duyệt xong.',
             Heroicon::OutlinedDocumentText,
             [
-                CreateAction::make('createEmpty')
-                    ->label('Tạo tài liệu pháp lý')
+                self::draftCreateAction(CreateAction::make('createEmpty'))
                     ->icon(Heroicon::OutlinedPlus)
                     ->visible(fn (): bool => self::canCreate()),
             ],
@@ -232,6 +291,22 @@ class LegalDocumentResource extends Resource
     public static function getPages(): array
     {
         return ['index' => ManageLegalDocuments::route('/')];
+    }
+
+    private static function publicationLabel(LegalDocument $record): string
+    {
+        return $record->published_at === null ? 'Bản nháp' : 'Đã xuất bản';
+    }
+
+    private static function effectiveDateDescription(LegalDocument $record): ?string
+    {
+        if ($record->effective_at === null) {
+            return $record->published_at === null ? null : 'Chưa có ngày hiệu lực';
+        }
+
+        $prefix = $record->published_at === null ? 'Ngày hiệu lực dự kiến: ' : 'Hiệu lực: ';
+
+        return $prefix.$record->effective_at->format('d/m/Y H:i');
     }
 
     private static function kindLabel(string $kind): string

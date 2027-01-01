@@ -7,6 +7,9 @@
 @import './finance-menu-pagination.css';
 @import './member-edit-context.css';
 @import './affiliate-account-edit.css';
+@import './article-category-worklist.css';
+@import './mobile-topbar-context.css';
+@import './legal-document-management.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';

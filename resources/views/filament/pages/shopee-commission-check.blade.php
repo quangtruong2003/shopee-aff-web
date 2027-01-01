@@ -105,48 +105,47 @@
                     <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" class="admin-commission-submit" wire:loading.attr="disabled" wire:target="testCommission">
                         Kiểm tra hoa hồng
                     </x-filament::button>
-                    <p id="commission-input-hint" class="admin-commission-form__hint">Dán link đầy đủ của sản phẩm Shopee Việt Nam. Với link rút gọn, mở Shopee rồi sao chép địa chỉ sản phẩm đầy đủ.</p>
                 </form>
 
-                <div class="admin-commission-connection" data-commission-connection>
-                    <p class="admin-commission-connection__timestamp">
-                        @if ($account['last_checked_at'] ?? null)
-                            Trạng thái lần trước: <bdi>{{ $account['last_checked_at'] }}</bdi>.
-                        @else
-                            Chưa ghi nhận lần xác minh gần nhất.
-                        @endif
-                    </p>
-                    <x-filament::button tag="a" color="gray" outlined icon="heroicon-o-arrow-right" icon-position="after" class="admin-commission-connect" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">Quản lý kết nối Shopee</x-filament::button>
-                </div>
-
-                <div wire:loading wire:target="testCommission" role="status" aria-live="polite" class="w-full">
-                    <div class="flex items-center gap-2 rounded-xl border border-gray-200 p-4 text-sm text-gray-700 dark:border-white/10 dark:text-gray-200">
+                <div wire:loading wire:target="testCommission" role="status" aria-live="polite" class="admin-commission-result-slot">
+                    <div class="admin-commission-result-notice flex items-center gap-2 rounded-xl border border-gray-200 text-sm text-gray-700 dark:border-white/10 dark:text-gray-200">
                         <x-filament::loading-indicator class="h-5 w-5 shrink-0 text-primary-600 dark:text-primary-400" />
                         Đang kiểm tra ưu đãi của tài khoản. Vui lòng chờ kết quả…
                     </div>
                 </div>
 
-                <div wire:loading.remove wire:target="testCommission">
-                    <div x-cloak x-show="dirty" role="status" class="rounded-xl border border-gray-200 p-4 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">
+                <div wire:loading.remove wire:target="testCommission" class="admin-commission-result-slot">
+                    <div x-cloak x-show="dirty" role="status" class="admin-commission-result-notice rounded-xl border border-gray-200 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">
                         Liên kết đã thay đổi. Chọn Kiểm tra hoa hồng để xem kết quả mới.
                     </div>
 
                     <div x-show="!dirty">
                         @if ($commissionError)
-                            <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">
+                            <div role="alert" class="admin-commission-result-notice rounded-xl border border-danger-300 bg-danger-50 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">
                                 {{ $commissionError }}
                             </div>
                         @elseif ($result)
-                            <div class="space-y-4" aria-label="Kết quả kiểm tra hoa hồng" role="region" data-commission-result>
-                                <div class="rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-warning-300 bg-warning-50 dark:border-warning-500/40 dark:bg-warning-500/10' }} p-4">
-                                    <div class="flex flex-wrap items-center gap-2" role="status">
-                                        <x-filament::badge :color="$verified ? 'success' : 'warning'" :icon="$verified ? 'heroicon-o-check-circle' : 'heroicon-o-information-circle'">
-                                            {{ $verified ? 'Đã đối chiếu với tài khoản' : ($status === 'reference' ? 'Dữ liệu tham khảo' : 'Chưa lấy được dữ liệu tài khoản') }}
-                                        </x-filament::badge>
-                                        @if ($result['checked_at'] ?? null)
-                                            <span class="text-xs text-gray-600 dark:text-gray-300">Kiểm tra: {{ $result['checked_at'] }}</span>
-                                        @endif
+                            <div class="admin-commission-result" aria-label="Kết quả kiểm tra hoa hồng" role="region" data-commission-result>
+                                <div class="admin-commission-result-summary rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-warning-300 bg-warning-50 dark:border-warning-500/40 dark:bg-warning-500/10' }}">
+                                    <div class="admin-commission-result-lead" role="status">
+                                        <dl class="admin-commission-result-total">
+                                            <dt class="admin-commission-result-label"><span>{{ $verified ? 'Tổng hoa hồng dự kiến' : ($status === 'reference' ? 'Hoa hồng tham khảo' : 'Tổng hoa hồng chưa xác minh') }}</span>@if ($verified)<span class="admin-commission-result-qualifier">, chưa đối soát</span>@elseif ($status === 'reference')<span class="admin-commission-result-qualifier">, chưa đối chiếu tài khoản</span>@endif</dt>
+                                            <dd class="admin-commission-result-amount {{ $verified ? 'text-success-700 dark:text-success-300' : 'text-gray-950 dark:text-white' }} {{ ($verified || $status === 'reference') && ($result['total_commission_vnd'] ?? null) !== null ? '' : 'admin-commission-result-amount--unknown' }}" data-commission-value="total">{{ $money(($verified || $status === 'reference') ? ($result['total_commission_vnd'] ?? null) : null) }}</dd>
+                                        </dl>
+                                        <div class="admin-commission-result-status">
+                                            <x-filament::badge :color="$verified ? 'success' : 'warning'" :icon="$verified ? 'heroicon-o-check-circle' : 'heroicon-o-information-circle'">
+                                                {{ $verified ? 'Đã đối chiếu với tài khoản' : ($status === 'reference' ? 'Dữ liệu tham khảo' : 'Chưa lấy được dữ liệu tài khoản') }}
+                                            </x-filament::badge>
+                                            @if ($result['checked_at'] ?? null)
+                                                <span class="admin-commission-result-checked">Kiểm tra: {{ $result['checked_at'] }}</span>
+                                            @endif
+                                        </div>
                                     </div>
+                                    @if ($verified)
+                                        <p class="admin-commission-result-rate">Tổng tỷ lệ: {{ $percent($result['total_rate_percent'] ?? null) }} trước giới hạn trần</p>
+                                    @elseif ($status === 'reference' && ($result['total_rate_percent'] ?? null) !== null)
+                                        <p class="admin-commission-result-rate">Tỷ lệ tham khảo: {{ $percent($result['total_rate_percent']) }}</p>
+                                    @endif
                                     @if ($result['affiliate_masked'] ?? null)
                                         <p class="mt-2 text-xs font-medium text-gray-700 dark:text-gray-200">Tài khoản của kết quả: {{ $result['affiliate_masked'] }}</p>
                                     @endif
@@ -169,28 +168,18 @@
                                     @endif
                                 </div>
 
-                                @if (($result['product_name'] ?? null) || ($result['item_id'] ?? null))
-                                    <div class="min-w-0">
-                                        <h3 class="break-words text-base font-semibold text-gray-950 dark:text-white">{{ $result['product_name'] ?? 'Sản phẩm đã nhận diện' }}</h3>
-                                        <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">Shop: {{ $result['shop_id'] ?? '—' }} · Sản phẩm: {{ $result['item_id'] ?? '—' }}</p>
-                                    </div>
-                                @endif
-
-                                <dl class="admin-commission-detail-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <div class="min-w-0 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
+                                <div class="admin-commission-product-summary rounded-xl border border-gray-200 dark:border-white/10">
+                                    @if (($result['product_name'] ?? null) || ($result['item_id'] ?? null))
+                                        <div class="min-w-0">
+                                            <h3 class="break-words text-base font-semibold text-gray-950 dark:text-white">{{ $result['product_name'] ?? 'Sản phẩm đã nhận diện' }}</h3>
+                                            <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">Shop: {{ $result['shop_id'] ?? '—' }} · Sản phẩm: {{ $result['item_id'] ?? '—' }}</p>
+                                        </div>
+                                    @endif
+                                    <dl class="admin-commission-product-price">
                                         <dt class="text-sm text-gray-600 dark:text-gray-300">Giá sản phẩm ghi nhận</dt>
-                                        <dd class="mt-2 break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">{{ $money($result['price_vnd'] ?? null) }}</dd>
-                                    </div>
-                                    <div class="min-w-0 rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-gray-200 dark:border-white/10' }} p-4">
-                                        <dt class="text-sm text-gray-600 dark:text-gray-300">{{ $verified ? 'Tổng hoa hồng dự kiến' : ($status === 'reference' ? 'Hoa hồng tham khảo' : 'Tổng hoa hồng chưa xác minh') }}</dt>
-                                        <dd class="mt-2 break-words text-xl font-semibold tabular-nums {{ $verified ? 'text-success-700 dark:text-success-300' : 'text-gray-900 dark:text-white' }}" data-commission-value="total">{{ $money(($verified || $status === 'reference') ? ($result['total_commission_vnd'] ?? null) : null) }}</dd>
-                                        @if ($verified)
-                                            <dd class="mt-1 text-xs text-gray-600 dark:text-gray-300">Tổng tỷ lệ: {{ $percent($result['total_rate_percent'] ?? null) }} trước giới hạn trần</dd>
-                                        @elseif ($status === 'reference' && ($result['total_rate_percent'] ?? null) !== null)
-                                            <dd class="mt-1 text-xs text-gray-600 dark:text-gray-300">Tỷ lệ tham khảo: {{ $percent($result['total_rate_percent']) }}</dd>
-                                        @endif
-                                    </div>
-                                </dl>
+                                        <dd class="break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">{{ $money($result['price_vnd'] ?? null) }}</dd>
+                                    </dl>
+                                </div>
 
                                 @if ($verified)
                                     <div class="space-y-3" data-commission-breakdown>
@@ -229,10 +218,24 @@
                                 @endif
                             </div>
                         @else
-                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300" role="status">Chưa kiểm tra sản phẩm nào. Hệ thống chỉ truy vấn khi chọn nút kiểm tra.</p>
+                            <p class="admin-commission-result-notice rounded-xl border border-dashed border-gray-300 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300" role="status">Chưa kiểm tra sản phẩm nào. Hệ thống chỉ truy vấn khi chọn nút kiểm tra.</p>
                         @endif
                     </div>
                 </div>
+
+                <p id="commission-input-hint" class="admin-commission-form__hint">Dán link đầy đủ của sản phẩm Shopee Việt Nam. Với link rút gọn, mở Shopee rồi sao chép địa chỉ sản phẩm đầy đủ.</p>
+
+                <div class="admin-commission-connection" data-commission-connection>
+                    <p class="admin-commission-connection__timestamp">
+                        @if ($account['last_checked_at'] ?? null)
+                            Trạng thái lần trước: <bdi>{{ $account['last_checked_at'] }}</bdi>.
+                        @else
+                            Chưa ghi nhận lần xác minh gần nhất.
+                        @endif
+                    </p>
+                    <x-filament::button tag="a" color="gray" outlined icon="heroicon-o-arrow-right" icon-position="after" class="admin-commission-connect" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">Quản lý kết nối Shopee</x-filament::button>
+                </div>
+
             </div>
         </x-filament::section>
     </div>

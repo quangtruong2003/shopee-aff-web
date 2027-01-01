@@ -498,6 +498,52 @@ function bootAdminPreferences(prefsRuntime) {
         return (h1?.textContent || '').replace(/\s+/g, ' ').trim();
     }
 
+    function compactTopbarContext(path, entry) {
+        if (entry?.key === 'affiliate-accounts' && path.endsWith('/edit')) {
+            return { kind: 'affiliate-edit', label: 'Sửa Affiliate' };
+        }
+        if (entry?.key === 'shopee-commission-check') {
+            return { kind: 'commission', label: 'Tra hoa hồng' };
+        }
+        if (entry?.key === 'privacy-requests') {
+            return { kind: 'privacy', label: 'Yêu cầu, khiếu nại' };
+        }
+        return null;
+    }
+
+    function appendTopbarCurrent(crumb, heading, { visualLabel = heading, compact = null } = {}) {
+        const current = document.createElement('span');
+        current.className = 'admin-crumb-current';
+        current.title = heading;
+        current.setAttribute('aria-current', 'page');
+
+        // One exact page name in the accessibility tree. The visual variants
+        // share that identity, and CSS responds to the actual available width.
+        const full = document.createElement('span');
+        full.className = 'fi-sr-only';
+        full.textContent = heading;
+        current.appendChild(full);
+
+        const visual = document.createElement('span');
+        visual.className = 'admin-crumb-visual--full';
+        visual.dataset.adminCrumbVisual = 'full';
+        visual.setAttribute('aria-hidden', 'true');
+        visual.textContent = visualLabel;
+        current.appendChild(visual);
+
+        if (compact) {
+            current.dataset.adminCompact = compact.kind;
+            const alias = document.createElement('span');
+            alias.className = 'admin-crumb-visual--compact';
+            alias.dataset.adminCrumbVisual = 'compact';
+            alias.setAttribute('aria-hidden', 'true');
+            alias.textContent = compact.label;
+            current.appendChild(alias);
+        }
+
+        crumb.appendChild(current);
+    }
+
     function updateTopbarContext() {
         const crumb = document.querySelector('[data-admin-breadcrumb]');
         const pinBtn = document.querySelector('[data-admin-action="toggle-pin"]');
@@ -509,11 +555,8 @@ function bootAdminPreferences(prefsRuntime) {
             const icon = document.createElement('span');
             icon.className = 'admin-crumb-icon';
             icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>';
-            const current = document.createElement('span');
-            current.className = 'admin-crumb-current';
-            current.textContent = 'Tổng quan';
             crumb.appendChild(icon);
-            crumb.appendChild(current);
+            appendTopbarCurrent(crumb, getPageHeadingText() || 'Tổng quan', { visualLabel: 'Tổng quan' });
         } else {
             const entry = findEntryForPath(path, true) || findEntryForPath(path, false);
             const pinEntry = resolvePinEntryForPath(path);
@@ -538,11 +581,7 @@ function bootAdminPreferences(prefsRuntime) {
                 crumb.appendChild(parent);
                 crumb.appendChild(sep);
             }
-            const current = document.createElement('span');
-            current.className = 'admin-crumb-current';
-            current.textContent = document.querySelector('.shopee-system-settings-page') && window.innerWidth < 768 ? 'Cài đặt' : heading;
-            current.title = heading;
-            crumb.appendChild(current);
+            appendTopbarCurrent(crumb, heading, { compact: compactTopbarContext(path, entry) });
         }
         updateDocumentTitle();
     }

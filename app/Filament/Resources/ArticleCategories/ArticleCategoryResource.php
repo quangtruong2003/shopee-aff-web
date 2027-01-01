@@ -42,7 +42,7 @@ class ArticleCategoryResource extends Resource
         return $schema->components([
             TextInput::make('name')
                 ->label('Tên danh mục')
-                ->placeholder('Ví dụ: Hướng dẫn hoàn tiền')
+                ->placeholder('VD: Hướng dẫn')
                 ->required()
                 ->maxLength(120)
                 ->live(onBlur: true)
@@ -53,7 +53,7 @@ class ArticleCategoryResource extends Resource
                 }),
             TextInput::make('slug')
                 ->label('Đường dẫn (slug)')
-                ->placeholder('huong-dan-hoan-tien')
+                ->placeholder('huong-dan')
                 ->helperText('Tự tạo từ tên danh mục. Chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).')
                 ->required()
                 ->maxLength(120)
@@ -83,6 +83,10 @@ class ArticleCategoryResource extends Resource
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
                     ->copyable()
+                    // A long identifier gets the full readable rail only on narrow screens.
+                    ->extraCellAttributes(fn (ArticleCategory $record): array => strlen((string) $record->slug) >= 40
+                        ? ['class' => 'admin-category-long-slug']
+                        : [])
                     ->disabledClick()
                     ->searchable(),
                 TextColumn::make('articles_count')
@@ -93,7 +97,11 @@ class ArticleCategoryResource extends Resource
                     ->alignEnd()
                     ->sortable(),
             ])
-            ->recordActions([EditAction::make()]);
+            ->recordActions([
+                EditAction::make()
+                    ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
+                    ->extraModalWindowAttributes(['class' => 'admin-category-action-modal'], merge: true),
+            ]);
 
         return AdminTable::applyEmptyState(
             $table,
@@ -104,6 +112,8 @@ class ArticleCategoryResource extends Resource
                 CreateAction::make('createEmpty')
                     ->label('Tạo danh mục bài viết')
                     ->icon(Heroicon::OutlinedPlus)
+                    ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
+                    ->extraModalWindowAttributes(['class' => 'admin-category-action-modal'], merge: true)
                     ->visible(fn (): bool => self::canCreate()),
             ],
         );

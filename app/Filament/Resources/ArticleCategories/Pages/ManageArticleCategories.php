@@ -13,7 +13,10 @@ class ManageArticleCategories extends AdminManageRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            CreateAction::make()
+                ->label('Tạo danh mục')
+                ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
+                ->extraModalWindowAttributes(['class' => 'admin-category-action-modal'], merge: true),
         ];
     }
 }

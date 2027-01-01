@@ -1,0 +1,141 @@
+/* Mobile-only current-page context. Keep the native toolbar's controls and
+   fixed height; only replace arbitrary vw ellipsis limits when space allows. */
+.admin-crumb-visual--compact {
+    display: none;
+}
+
+@media (max-width: 760px) and (pointer: coarse) {
+    /* Filament's lazy notification and user-menu wrappers can shrink below
+       their own 44px buttons, making adjacent native hit rectangles overlap.
+       Reserve the real targets, including before the lazy notification morph. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end {
+        flex: 0 0 auto !important;
+        gap: 3px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end > :is(.fi-no-database, .fi-user-menu),
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end > :has(.fi-topbar-database-notifications-btn) {
+        flex: 0 0 auto !important;
+        min-inline-size: 44px !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end :is(.fi-modal-trigger, .fi-dropdown-trigger) {
+        min-inline-size: 44px !important;
+        flex-shrink: 0 !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end :is(.fi-topbar-database-notifications-btn, .fi-user-menu-trigger) {
+        flex-shrink: 0 !important;
+        margin-inline: 0 !important;
+    }
+}
+
+@media (max-width: 510px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-breadcrumb {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-inline-start: 3px;
+        overflow: visible;
+        container-type: inline-size;
+        container-name: admin-topbar-context;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-crumb-current {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        line-height: 1.2;
+        font-weight: 500;
+        overflow-wrap: normal;
+    }
+
+    /* Two rows occupy at most the existing 52px topbar; the full accessible
+       page name remains available if a future/dynamic title is unusually long. */
+    .admin-crumb-current > .admin-crumb-visual--full {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        text-wrap: balance;
+    }
+
+    .admin-crumb-current > .admin-crumb-visual--compact {
+        display: none;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        text-wrap: balance;
+    }
+
+    /* Semantic variants only for titles shown not to fit the true narrow
+       two-row space. em queries follow available width and user text size,
+       rather than sampling viewport/font once in JavaScript. */
+    @container admin-topbar-context (max-width: 7.1em) {
+        .admin-crumb-current[data-admin-compact="affiliate-edit"] > .admin-crumb-visual--full {
+            display: none;
+        }
+
+        .admin-crumb-current[data-admin-compact="affiliate-edit"] > .admin-crumb-visual--compact {
+            display: -webkit-box;
+        }
+    }
+
+    @container admin-topbar-context (max-width: 5.5em) {
+        .admin-crumb-current[data-admin-compact="privacy"] > .admin-crumb-visual--full {
+            display: none;
+        }
+
+        .admin-crumb-current[data-admin-compact="privacy"] > .admin-crumb-visual--compact {
+            display: -webkit-box;
+        }
+    }
+
+    @container admin-topbar-context (max-width: 4.7em) {
+        html:not([data-font="inter"]) .admin-crumb-current[data-admin-compact="commission"] > .admin-crumb-visual--full {
+            display: none;
+        }
+
+        html:not([data-font="inter"]) .admin-crumb-current[data-admin-compact="commission"] > .admin-crumb-visual--compact {
+            display: -webkit-box;
+        }
+    }
+
+    @container admin-topbar-context (max-width: 4.3em) {
+        .admin-crumb-current[data-admin-compact="commission"] > .admin-crumb-visual--full {
+            display: none;
+        }
+
+        .admin-crumb-current[data-admin-compact="commission"] > .admin-crumb-visual--compact {
+            display: -webkit-box;
+        }
+    }
+}
+
+@media (max-width: 355px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-topbar-main,
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-topbar-left {
+        gap: 2px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-mobile-menu {
+        margin-left: 2px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-topbar-tools {
+        padding: 0 2px;
+        gap: 2px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .fi-topbar-end {
+        padding-right: 4px;
+        gap: 2px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-breadcrumb {
+        padding-inline-start: 2px;
+    }
+}

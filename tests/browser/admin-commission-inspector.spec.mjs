@@ -321,3 +321,192 @@ test('commission inspector keeps the stacked product controls reachable without 
         await testInfo.attach(profileName, { path: shot, contentType: 'image/png' });
     }
 });
+
+test('commission inspector keeps the real result and complete status beside the submitted task', async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Result-first 320px large Vietnamese text');
+    test.setTimeout(120_000);
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    let checks = 0;
+    let release;
+    const heldResponse = new Promise(resolve => { release = resolve; });
+    let holdFirst = true;
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.route('**/livewire*/update', async (route) => {
+        const request = route.request();
+        if (request.method() === 'POST' && request.postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'testCommission'))) {
+            checks++;
+            if (holdFirst) {
+                holdFirst = false;
+                await heldResponse;
+            }
+        }
+        await route.continue();
+    });
+    // The prior full inspector flow spends four attempts on its own admin.
+    // Use a distinct seeded fixture principal; the real per-admin limiter stays enabled.
+    await signInAdmin(page, origin, 'browser-ux-9@example.test');
+    await page.waitForFunction(() => Boolean(window.__ADMIN_PREFS_RUNTIME?.config?.storageKey));
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => {
+        const key = window.__ADMIN_PREFS_RUNTIME.config.storageKey;
+        const state = JSON.parse(localStorage.getItem(key) || '{}');
+        state.prefs = { ...(state.prefs || {}), fontSize: 20, fontFamily: 'vn', density: 'loose', mode: 'dark', accent: 'clay' };
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.goto(new URL('/admin/shopee-commission-check', origin).href);
+    await page.waitForFunction(() => document.documentElement.dataset.font === 'vn'
+        && window.getComputedStyle(document.documentElement).fontSize === '20px');
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    const panel = page.locator('[data-commission-inspector]');
+    const input = panel.getByRole('textbox', { name: 'Link sản phẩm Shopee' });
+    const submit = panel.getByRole('button', { name: 'Kiểm tra hoa hồng', exact: true });
+    const result = panel.locator('[data-commission-result]');
+    const hint = panel.locator('#commission-input-hint');
+    const connect = panel.getByRole('link', { name: 'Quản lý kết nối Shopee' });
+    const getBox = control => control.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height, bottom: r.bottom + window.scrollY };
+    });
+    const primary = () => Promise.all([input, submit].map(getBox));
+    const scrollState = () => page.evaluate(() => ({ y: window.scrollY, href: window.location.href, length: window.history.length, height: window.innerHeight }));
+    const assertNoIntentChange = async (baseline, before, label) => {
+        const cur = await primary();
+        cur.forEach((box, i) => ['x', 'y', 'width', 'height'].forEach(key =>
+            expect.soft(Math.abs(box[key] - baseline[i][key]), label + ' primary control ' + key).toBeLessThanOrEqual(1)));
+        const after = await scrollState();
+        expect.soft(Math.abs(after.y - before.y), label + ' no automatic scroll').toBeLessThanOrEqual(1);
+        expect(after.href).toBe(before.href);
+        expect(after.length).toBe(before.length);
+        expect(await panel.evaluate(el => !el.querySelector('[data-commission-result]')?.contains(document.activeElement))).toBeTruthy();
+    };
+    const assertNext = async (region, label) => {
+        await expect(region).toBeVisible();
+        const task = await getBox(submit);
+        const area = await getBox(region);
+        const helper = await getBox(hint);
+        const connection = await getBox(connect);
+        expect.soft(area.y - task.bottom, label + ' directly below submit').toBeLessThanOrEqual(16);
+        expect.soft(area.y, label + ' never overlaps the submit control').toBeGreaterThanOrEqual(task.bottom);
+        expect.soft(helper.y, label + ' precedes secondary full-link guidance').toBeGreaterThanOrEqual(area.bottom);
+        expect.soft(connection.y, label + ' precedes secondary connection action').toBeGreaterThanOrEqual(area.bottom);
+    };
+    const assertStatusUnclipped = async (badge, label) => {
+        const m = await badge.evaluate(el => {
+            const box = el.getBoundingClientRect(), range = document.createRange();
+            range.selectNodeContents(el);
+            return {
+                horizontal: el.scrollWidth - el.clientWidth,
+                vertical: el.scrollHeight - el.clientHeight,
+                outside: [...range.getClientRects()].some(r => r.width > 0 && r.height > 0 &&
+                    (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1)),
+            };
+        });
+        expect.soft(m.horizontal, label + ' full status label width').toBeLessThanOrEqual(1);
+        expect.soft(m.vertical, label + ' full status label height').toBeLessThanOrEqual(1);
+        expect.soft(m.outside, label + ' text ink within its box').toBeFalsy();
+    };
+    const shot = async (name, fullPage = false) => {
+        const path = testInfo.outputPath('commission-result-first-' + name + '.png');
+        await page.screenshot({ path, fullPage });
+        await testInfo.attach(name, { path, contentType: 'image/png' });
+    };
+
+    await expect(input).toHaveAttribute('aria-describedby', 'commission-input-hint');
+    await expect(hint).toContainText('Dán link đầy đủ của sản phẩm Shopee Việt Nam.');
+    await expect(connect).toHaveAttribute('href', /\/admin\/shopee-browser-worker$/);
+    await assertNext(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false }), 'empty result');
+    expect(checks).toBe(0);
+    const cases = [
+        { url: validProduct, status: 'Đã đối chiếu với tài khoản', label: 'Tổng hoa hồng dự kiến', qualifier: ', chưa đối soát', amount: '140.000 đ', breakdown: 1 },
+        { url: refProduct, status: 'Dữ liệu tham khảo', label: 'Hoa hồng tham khảo', qualifier: ', chưa đối chiếu tài khoản', amount: '8.375 đ', breakdown: 0 },
+        { url: failedProduct, status: 'Chưa lấy được dữ liệu tài khoản', label: 'Tổng hoa hồng chưa xác minh', qualifier: null, amount: 'Chưa xác định', breakdown: 0 },
+    ];
+    for (const [i, state] of cases.entries()) {
+        await input.fill(state.url);
+        if (i > 0) {
+            await expect(result).toBeHidden();
+            await assertNext(panel.getByText('Liên kết đã thay đổi.', { exact: false }), 'dirty result');
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const baseline = await primary(), before = await scrollState();
+        expect(baseline[1].bottom).toBeLessThanOrEqual(before.height);
+        await submit.click();
+        if (i === 0) {
+            try {
+                const loading = panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false });
+                await assertNext(loading, 'real held result');
+                await expect(submit).toBeDisabled();
+                await expect(input).not.toBeEditable();
+                await expect(result).toBeHidden();
+                await assertNoIntentChange(baseline, before, 'held result');
+                expect(checks).toBe(1);
+                await shot('held');
+            } finally {
+                release();
+            }
+        }
+        const badge = result.getByText(state.status, { exact: true });
+        const total = result.locator('[data-commission-value="total"]');
+        await expect(badge).toBeVisible();
+        await assertNext(result, state.status);
+        await assertNoIntentChange(baseline, before, state.status);
+        await assertStatusUnclipped(badge, state.status);
+        await expect(total).toHaveCount(1);
+        await expect(total).toHaveText(state.amount);
+        const lead = result.locator('.admin-commission-result-lead');
+        const headline = lead.locator('.admin-commission-result-label');
+        await expect(headline.getByText(state.label, { exact: true })).toBeVisible();
+        if (state.qualifier) {
+            await expect(headline.getByText(state.qualifier, { exact: true })).toBeVisible();
+        } else {
+            await expect(headline.locator('.admin-commission-result-qualifier')).toHaveCount(0);
+        }
+        const order = await lead.evaluate(el => {
+            const label = el.querySelector('.admin-commission-result-label');
+            const amount = el.querySelector('[data-commission-value="total"]');
+            const status = el.querySelector('.admin-commission-result-status');
+            const box = label.getBoundingClientRect(), range = document.createRange();
+            range.selectNodeContents(label);
+            return {
+                sameDescription: label.parentElement === amount.parentElement,
+                labelBeforeAmount: Boolean(label.compareDocumentPosition(amount) & window.Node.DOCUMENT_POSITION_FOLLOWING),
+                labelBottom: box.bottom + window.scrollY,
+                amountTop: amount.getBoundingClientRect().top + window.scrollY,
+                labelFits: [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0)
+                    .every(r => r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1),
+                statusInLead: status.contains(el.querySelector('.fi-badge-label')),
+            };
+        });
+        expect(order.sameDescription).toBeTruthy();
+        expect(order.labelBeforeAmount).toBeTruthy();
+        expect.soft(order.labelBottom, state.status + ' qualification before amount').toBeLessThanOrEqual(order.amountTop + 1);
+        expect.soft(order.labelFits, state.status + ' full qualification visible before amount').toBeTruthy();
+        expect(order.statusInLead).toBeTruthy();
+        const moneyBox = await getBox(total);
+        expect.soft(moneyBox.bottom, state.status + ' amount in first fold').toBeLessThanOrEqual(before.height);
+        expect.soft(moneyBox.y, state.status + ' amount after submit').toBeGreaterThanOrEqual(baseline[1].bottom);
+        await expect(result.locator('[data-commission-breakdown]')).toHaveCount(state.breakdown);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+        expect(checks).toBe(i + 1);
+        await shot('state-' + i, true);
+    }
+    await connect.scrollIntoViewIfNeeded();
+    const reach = await connect.evaluate(el => {
+        const r = el.getBoundingClientRect(); let hits = 0;
+        for (const fx of [.1, .5, .9]) for (const fy of [.1, .5, .9]) {
+            const target = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+            if (target && (target === el || el.contains(target))) hits++;
+        }
+        return { hits, height: r.height };
+    });
+    expect(reach.height).toBeGreaterThanOrEqual(55);
+    expect(reach.hits).toBe(9);
+    expect(checks).toBe(3);
+    expect(pageErrors, 'Unexpected inspector page errors').toEqual([]);
+});
