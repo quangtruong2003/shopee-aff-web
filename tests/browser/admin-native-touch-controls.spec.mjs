@@ -927,7 +927,17 @@ test('native stacked sorting and associated page selection are distinct at both 
             const rect = await label.boundingBox();
             await page.touchscreen.tap(rect.x + 8, rect.y + rect.height / 2);
             await expect(checkbox).toBeChecked();
-            await page.touchscreen.tap(rect.x + 8, rect.y + rect.height / 2);
+            // The selected-record controls appear above the native selection row;
+            // remeasure the associated label rather than tapping its previous location.
+            await expect(checkbox).toBeEnabled({ timeout: 20000 });
+            await expect.poll(() => label.evaluate(el => Boolean(el.control && !el.control.disabled && el.control.isConnected))).toBe(true);
+            await label.scrollIntoViewIfNeeded();
+            await expect.poll(() => label.evaluate(el => {
+                const r = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(r.x + 8, r.y + r.height / 2));
+            })).toBe(true);
+            const updated = await label.boundingBox();
+            await page.touchscreen.tap(updated.x + 8, updated.y + updated.height / 2);
             await expect(checkbox).not.toBeChecked();
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         } finally { await context.close(); }

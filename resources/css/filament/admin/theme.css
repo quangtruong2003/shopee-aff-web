@@ -5116,6 +5116,8 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-input-wrp {
     outline: 1px solid var(--line);
     outline-offset: -1px;
     box-shadow: none !important;
+    /* Keyboard focus needs its final contrast on the first frame. */
+    transition-property: background-color;
 }
 
 html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-select-input {
@@ -6587,9 +6589,13 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
         padding-block: 10px;
     }
 
-    /* Reserve two digits at the intentionally larger iOS focus font. */
+    /* The native options are 5–50. Reserve two digits at the larger iOS
+       focus font (with glyph-width headroom); intrinsic sizing must not
+       change the pagination rail as focus raises the control font. */
     html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-select-input {
-        min-inline-size: max(55px, calc(35px + 1.25 * var(--admin-focused-control-font)));
+        --admin-pagination-select-width: max(55px, calc(35px + 1.5 * var(--admin-focused-control-font)));
+        inline-size: var(--admin-pagination-select-width);
+        min-inline-size: var(--admin-pagination-select-width);
     }
 }
 

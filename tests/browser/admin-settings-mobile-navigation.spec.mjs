@@ -272,12 +272,17 @@ test('settings navigation renders plain active labels and a native accessible mo
             const trigger = page.locator('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button');
             await expect(trigger).toHaveAccessibleName('Đổi mục cài đặt: Thương hiệu');
             await expect(trigger).toBeVisible();
-            expect(await trigger.evaluate(el => el.innerText.trim())).toBe('Thương hiệu');
+            expect(await trigger.evaluate(el => el.innerText.trim())).toBe('Đổi mục');
+            await expect(page.getByRole('heading', { name: 'Thương hiệu', exact: true, level: 1 })).toBeVisible();
             await trigger.click();
             await expect(page.getByRole('menuitem', { name: 'Thương hiệu', exact: true })).toHaveAttribute('aria-current', 'page');
             await page.getByRole('menuitem', { name: 'Bảo mật & xác minh', exact: true }).click();
             await expect(trigger).toHaveAccessibleName('Đổi mục cài đặt: Bảo mật & xác minh');
+            await expect(trigger).toHaveText('Đổi mục');
             await expect(active.locator('.fi-sidebar-item-label')).toHaveText('Bảo mật & xác minh');
+            const securityHeading = page.getByRole('heading', { name: 'Bảo mật & xác minh', exact: true, level: 1 });
+            await expect(securityHeading).toBeVisible();
+            await expect(securityHeading).toBeFocused();
         } else {
             await expect(active).toBeVisible();
             await page.locator('.fi-page-sub-navigation-sidebar .fi-sidebar-item-btn[href$="/admin/manage-settings/security"]').click();
