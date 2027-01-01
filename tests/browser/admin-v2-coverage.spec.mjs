@@ -241,7 +241,15 @@ test('T10 lists search, filter, sort, columns, pagination, row actions and bulk 
         await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
         await expect(rows).toHaveCount(3);
 
-        await firstRow.getByRole('link', { name: 'WD-FIX-003' }).click();
+        // The transfer code is a standalone copy control; View stays in the native action menu.
+        const transferCode = firstRow.locator('.fi-ta-cell-transfer-code .fi-copyable');
+        await expect(transferCode).toHaveAccessibleName('Sao chép WD-FIX-003');
+        const listUrl = page.url();
+        await transferCode.click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('WD-FIX-003');
+        await expect(page).toHaveURL(listUrl);
+        await firstRow.getByRole('button', { name: /Thao tác/ }).click();
+        await page.locator('.fi-dropdown-panel:visible').getByRole('menuitem', { name: 'Xem chi tiết', exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/withdrawals\/3$/);
         await waitRuntime(page);
         await expect(page.locator('h1')).toHaveText('Lệnh rút tiền · WD-FIX-003');
