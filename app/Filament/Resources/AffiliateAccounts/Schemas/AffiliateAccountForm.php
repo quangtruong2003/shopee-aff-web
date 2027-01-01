@@ -20,10 +20,13 @@ class AffiliateAccountForm
             && blank($get('default_sub3'));
 
         return $schema
+            ->extraAttributes(static fn (Schema $container): array => $container->getOperation() === 'edit' ? ['class' => 'admin-affiliate-edit-grid'] : [], merge: true)
             ->components([
                 Section::make('Thông tin tài khoản Shopee Affiliate')
                     ->description('Tài khoản mặc định tạo link hoàn tiền trên website và Telegram.')
-                    ->columns(2)
+                    ->extraAttributes(static fn (string $operation): array => $operation === 'edit' ? ['class' => 'admin-affiliate-edit-section'] : [], merge: true)
+                    ->columnSpan(['default' => 1, 'lg' => static fn (string $operation): int|string => $operation === 'edit' ? 'full' : 1])
+                    ->columns(['lg' => static fn (string $operation): int => $operation === 'edit' ? 3 : 2])
                     ->schema([
                         TextInput::make('name')
                             ->label('Tên gợi nhớ')
@@ -45,13 +48,16 @@ class AffiliateAccountForm
                             ->helperText('Bật tài khoản này sẽ tự tắt các tài khoản Affiliate khác.')
                             ->inline(false)
                             ->default(true)
-                            ->columnSpanFull(),
+                            ->columnSpan(['default' => 'full', 'lg' => static fn (string $operation): int|string => $operation === 'edit' ? 1 : 'full']),
 
-                        AdminStepUp::operationalPasswordField()->columnSpanFull(),
+                        AdminStepUp::operationalPasswordField()
+                            ->columnSpan(['default' => 'full', 'lg' => static fn (string $operation): int|string => $operation === 'edit' ? 1 : 'full']),
                     ]),
 
                 Section::make('Nhãn theo dõi mặc định (Sub ID)')
                     ->description('Nhãn đối soát nguồn đơn Shopee. Dùng chữ không dấu, số hoặc dấu _; không dùng dấu -.')
+                    ->extraAttributes(static fn (string $operation): array => $operation === 'edit' ? ['class' => 'admin-affiliate-edit-section'] : [], merge: true)
+                    ->columnSpan(['default' => 1, 'lg' => static fn (string $operation): int|string => $operation === 'edit' ? 'full' : 1])
                     ->collapsible($canCollapseSubIds)
                     ->collapsed(fn (Get $get, string $operation): bool => request()->isMethod('GET') && $canCollapseSubIds($get, $operation))
                     ->columns(3)
@@ -59,7 +65,7 @@ class AffiliateAccountForm
                         TextInput::make('default_sub1')
                             ->live(onBlur: true, condition: $canCollapseSubIds)
                             ->label('Sub1 mặc định (Người giới thiệu)')
-                            ->placeholder('Để trống: mã thành viên')
+                            ->placeholder(static fn (string $operation): string => $operation === 'edit' ? 'Tự động' : 'Để trống: mã thành viên')
                             ->helperText('Khi khách đăng nhập, để trống để hệ thống tự điền mã u<id>.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
                             ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)

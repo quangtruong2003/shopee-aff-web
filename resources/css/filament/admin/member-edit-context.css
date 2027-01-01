@@ -2,6 +2,11 @@
    read-only balances and verified bank details stay ahead of the identity
    form; native labels, fields, actions, and spacious density keep their layout. */
 @media (max-width: 639px) {
+    /* Scale the native wallet action with larger admin text preferences. */
+    html[data-theme] .fi-body.fi-panel-admin .admin-member-wallet-summary > .fi-section > .fi-section-content-ctn > .fi-section-footer .fi-btn {
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+
     html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-member-context-grid {
         row-gap: 12px !important;
     }

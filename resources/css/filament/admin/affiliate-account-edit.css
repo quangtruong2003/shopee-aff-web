@@ -1,0 +1,31 @@
+/* Affiliate account edit only: the native form keeps account/security fields
+   ahead of optional attribution. Compact mobile spacing without changing
+   input type, text size, labels, helper copy or the loose-density preference. */
+@media (max-width: 639px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-affiliate-edit-grid {
+        row-gap: 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-affiliate-edit-section > .fi-section > .fi-section-header {
+        padding: 8px 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-affiliate-edit-section > .fi-section > .fi-section-content-ctn > .fi-section-content {
+        padding: 12px !important;
+        row-gap: 12px !important;
+    }
+}
+
+/* Keep the actual native switch and buttons touchable with scaled text. The
+   transparent switch hit box grows, not the visible track. */
+@media (max-width: 639px) and (pointer: coarse) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-edit-record-page.fi-resource-affiliate-accounts :is(
+        .admin-affiliate-edit-grid button.fi-toggle[role='switch'],
+        .fi-header-actions-ctn .fi-ac-btn-group.fi-btn,
+        form.fi-sc-form .fi-sc-actions .fi-btn
+    ) {
+        min-inline-size: max(44px, 2.75rem) !important;
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}

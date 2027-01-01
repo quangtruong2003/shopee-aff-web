@@ -793,3 +793,154 @@ html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-t
         gap: .2rem;
     }
 }
+
+/* Commission inspection is a read-only product task. Keep the account
+   context truthful and its stacked product input/button ahead of recovery
+   detail; never collapse the result qualification or monetary values. */
+.admin-commission-inspector {
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-panel-body {
+    display: grid;
+    gap: .8rem;
+    min-inline-size: 0;
+}
+.admin-commission-inspector :is(.admin-commission-account, .admin-commission-form, .admin-commission-connection) {
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 56rem;
+}
+.admin-commission-inspector .admin-commission-account {
+    display: grid;
+    gap: .35rem;
+    padding: .55rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    background: var(--panel);
+}
+.admin-commission-inspector .admin-commission-account__headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-account__label {
+    margin: 0;
+    color: var(--mid);
+    font-size: .88rem;
+    font-weight: 550;
+    line-height: 1.4;
+}
+.admin-commission-inspector .admin-commission-account__identity {
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--ink);
+    font-size: .95rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-account__identity bdi,
+.admin-commission-inspector .admin-commission-connection__timestamp bdi {
+    font-variant-numeric: tabular-nums;
+}
+.admin-commission-inspector .admin-commission-account__headline :is(.fi-badge, .fi-badge-label-ctn) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: visible;
+}
+.admin-commission-inspector .admin-commission-account__headline .fi-badge-label {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector :is(.admin-commission-account__caution, .admin-commission-form__hint, .admin-commission-connection__timestamp) {
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--mid);
+    font-size: max(.85rem, 12px);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-form {
+    display: grid;
+    gap: .5rem;
+    justify-items: start;
+}
+.admin-commission-inspector .admin-commission-form__field {
+    display: grid;
+    gap: .35rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-form__field .fi-input-wrp {
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector #commission-product-input,
+html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector :is(.admin-commission-submit, .admin-commission-connect) {
+    min-height: max(44px, 2.75rem) !important;
+    min-block-size: max(44px, 2.75rem) !important;
+    min-inline-size: 44px;
+}
+.admin-commission-inspector :is(.admin-commission-submit, .admin-commission-connect) {
+    max-inline-size: 100%;
+    white-space: normal;
+}
+.admin-commission-inspector :is(.admin-commission-submit, .admin-commission-connect) .fi-btn-label {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+.admin-commission-inspector :is(.admin-commission-submit, .admin-commission-connect) > svg {
+    flex: none;
+}
+.admin-commission-inspector .admin-commission-connection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .45rem .75rem;
+    padding-block-start: .55rem;
+    border-block-start: 1px solid var(--line);
+}
+html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector .admin-commission-connect.fi-btn.fi-outlined {
+    border: 1px solid var(--control-edge) !important;
+    background: var(--panel) !important;
+    color: var(--ink) !important;
+}
+html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector .admin-commission-connect.fi-btn.fi-outlined:hover {
+    background: var(--over) !important;
+}
+@media (max-width: 767px) {
+    html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector .admin-commission-panel > .fi-section-header {
+        padding-block: max(10px, .6rem) !important;
+        padding-inline: max(12px, .75rem) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector .admin-commission-panel > .fi-section-content-ctn > .fi-section-content {
+        padding: max(12px, .75rem) !important;
+    }
+    .admin-commission-inspector .admin-commission-panel-body {
+        gap: .65rem;
+    }
+    .admin-commission-inspector :is(.admin-commission-submit, .admin-commission-connect) {
+        inline-size: 100%;
+    }
+    .admin-commission-inspector .admin-commission-connection {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 359px) {
+    /* Large values/long Vietnamese labels stack without clipping. */
+    .admin-commission-inspector .admin-commission-detail-grid > div {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .25rem;
+    }
+    .admin-commission-inspector .admin-commission-detail-grid > div > dd:first-of-type {
+        text-align: start;
+    }
+}

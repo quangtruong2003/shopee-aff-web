@@ -37,6 +37,8 @@ test('admin commission inspector displays verified account breakdown and separat
     if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 720 });
     await page.emulateMedia({ colorScheme: testInfo.project.name === 'mobile' ? 'dark' : 'light' });
     let checks = 0;
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
     let release;
     const waitForLoad = new Promise(resolve => { release = resolve; });
     let delayNext = true;
@@ -64,6 +66,16 @@ test('admin commission inspector displays verified account breakdown and separat
     const result = panel.locator('[data-commission-result]');
     const input = panel.getByRole('textbox', { name: 'Link sản phẩm Shopee' });
     const submit = panel.getByRole('button', { name: 'Kiểm tra hoa hồng', exact: true });
+    const controlGeometry = () => Promise.all([input, submit].map((control) => control.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return [rect.x, rect.y + window.scrollY, rect.width, rect.height];
+    })));
+    const assertStableTask = async (baseline) => {
+        const current = await controlGeometry();
+        current.forEach((box, index) => box.forEach((value, coordinate) => {
+            expect.soft(Math.abs(value - baseline[index][coordinate]), 'Only the result region changes during inspection').toBeLessThanOrEqual(1);
+        }));
+    };
     await expect(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false })).toBeVisible();
     await expect(input).toBeVisible();
     expect(checks).toBe(0);
@@ -71,17 +83,24 @@ test('admin commission inspector displays verified account breakdown and separat
     const fromLg = testInfo.project.name === 'tablet';
     await input.fill(fromLg ? lgProduct : validProduct);
     expect(checks).toBe(0);
+    const initialTaskGeometry = await controlGeometry();
     await submit.click();
     try {
         await expect(panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false })).toBeVisible();
         await expect(submit).toBeDisabled();
         await expect(input).not.toBeEditable();
+        await expect(result).toBeHidden();
+        await assertStableTask(initialTaskGeometry);
         expect(checks).toBe(1);
+        const loadingShot = testInfo.outputPath('commission-loading-' + testInfo.project.name + '.png');
+        await page.screenshot({ path: loadingShot });
+        await testInfo.attach('inspection-loading', { path: loadingShot, contentType: 'image/png' });
     } finally {
         release();
     }
 
     await expect(result.getByText('Đã đối chiếu với tài khoản')).toBeVisible();
+    await assertStableTask(initialTaskGeometry);
     await expect(result.getByText('Tài khoản của kết quả: ••••0149')).toBeVisible();
     if (fromLg) await expect(result.getByText('Sử dụng kết quả tài khoản đã xác minh trong bộ nhớ đệm', { exact: false })).toBeVisible();
     else await expect(result.getByText('Sử dụng kết quả tài khoản đã xác minh trong bộ nhớ đệm', { exact: false })).toHaveCount(0);
@@ -152,6 +171,16 @@ test('admin commission inspector displays verified account breakdown and separat
     await page.goto(new URL('/admin/shopee-commission-check', origin).href);
     await expect(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false })).toBeVisible();
     expect(checks).toBe(4);
+
+    // An empty local request must be rejected by validation, before the mock lookup.
+    await submit.click();
+    await expect(panel.getByText('Vui lòng nhập link sản phẩm Shopee.', { exact: true })).toBeVisible();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(input).toHaveAttribute('aria-describedby', /commission-input-hint.*commission-input-error/);
+    await expect(panel.locator('#commission-input-error')).toHaveAttribute('role', 'alert');
+    await expect(result).toHaveCount(0);
+    expect(checks).toBe(5);
+    expect(pageErrors, 'Unexpected inspector page errors').toEqual([]);
 });
 
 test('worker keeps QR and connection controls operable with large Vietnamese text on mobile', async ({ page, baseURL }, testInfo) => {
@@ -208,4 +237,87 @@ test('worker keeps QR and connection controls operable with large Vietnamese tex
     expect.soft(secondary.borderWidth, 'Visible secondary action boundary').toBeGreaterThanOrEqual(1);
     expect.soft(secondary.borderStyle, 'Secondary action border style').not.toBe('none');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+});
+
+test('commission inspector keeps the stacked product controls reachable without scrolling at large mobile text', async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Narrow mobile first-fold and touch geometry');
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    let checks = 0;
+    await page.route('**/livewire*/update', async (route) => {
+        if (route.request().postDataJSON()?.components?.some((component) => component.calls?.some((call) => call.method === 'testCommission'))) checks++;
+        await route.continue();
+    });
+    await signInAdmin(page, origin, 'browser-ux-10@example.test');
+    await page.waitForFunction(() => Boolean(window.__ADMIN_PREFS_RUNTIME?.config?.storageKey));
+
+    const profiles = [
+        { width: 390, height: 844, fontSize: 15, fontFamily: 'inter', touch: 44, density: 'standard' },
+        { width: 320, height: 720, fontSize: 20, fontFamily: 'inter', touch: 55, density: 'loose' },
+        { width: 320, height: 720, fontSize: 20, fontFamily: 'vn', touch: 55, density: 'loose' },
+    ];
+    for (const profile of profiles) {
+        await page.setViewportSize({ width: profile.width, height: profile.height });
+        await page.evaluate((prefs) => {
+            const key = window.__ADMIN_PREFS_RUNTIME.config.storageKey;
+            const state = JSON.parse(window.localStorage.getItem(key) || '{}');
+            state.prefs = { ...(state.prefs || {}), fontSize: prefs.fontSize, fontFamily: prefs.fontFamily, density: prefs.density, mode: 'dark', accent: 'clay' };
+            window.localStorage.setItem(key, JSON.stringify(state));
+        }, profile);
+        await page.goto(new URL('/admin/shopee-commission-check', origin).href);
+        await page.waitForFunction((prefs) => document.documentElement.dataset.font === prefs.fontFamily
+            && window.getComputedStyle(document.documentElement).fontSize === prefs.fontSize + 'px', profile);
+        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => window.scrollTo(0, 0));
+
+        const panel = page.locator('[data-commission-inspector]');
+        const input = panel.getByRole('textbox', { name: 'Link sản phẩm Shopee' });
+        const submit = panel.getByRole('button', { name: 'Kiểm tra hoa hồng', exact: true });
+        const connect = panel.getByRole('link', { name: 'Quản lý kết nối Shopee' });
+        const account = panel.getByText('••••0149', { exact: true });
+        const caution = panel.getByText(/không xác nhận.*ưu đãi/i);
+        await expect(account).toBeVisible();
+        await expect(panel.getByText('Phiên đã hết hạn', { exact: true })).toBeVisible();
+        await expect(caution).toBeVisible();
+        await expect(input).toBeVisible();
+        await expect(submit).toBeVisible();
+        await expect(connect).toHaveAttribute('href', /\/admin\/shopee-browser-worker$/);
+        await expect(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false })).toBeVisible();
+
+        const metrics = await input.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const style = window.getComputedStyle(el);
+            const placeholder = window.getComputedStyle(el, '::placeholder');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.font = placeholder.font;
+            const text = el.placeholder;
+            const width = ctx.measureText(text).width
+                + Math.max(text.length - 1, 0) * (Number.parseFloat(placeholder.letterSpacing) || 0);
+            const available = el.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+            return { y: rect.y, height: rect.height, bottom: rect.bottom, font: Number.parseFloat(style.fontSize), over: width - available, viewport: window.innerHeight };
+        });
+        const button = await submit.boundingBox();
+        const connection = await connect.boundingBox();
+        const accountBox = await account.boundingBox();
+        const cautionBox = await caution.boundingBox();
+        const profileName = profile.width + 'px ' + profile.fontFamily + ' @' + profile.fontSize;
+        expect.soft(metrics.height, profileName + ' input hit target').toBeGreaterThanOrEqual(profile.touch);
+        expect.soft(metrics.bottom, profileName + ' input in first fold').toBeLessThanOrEqual(metrics.viewport);
+        expect.soft(button?.height, profileName + ' submit hit target').toBeGreaterThanOrEqual(profile.touch);
+        expect.soft((button?.y ?? Infinity) + (button?.height ?? Infinity), profileName + ' submit in first fold').toBeLessThanOrEqual(metrics.viewport);
+        expect.soft(button?.y, profileName + ' stacked controls').toBeGreaterThanOrEqual(metrics.bottom);
+        expect.soft(connection?.height, profileName + ' connection link touch target').toBeGreaterThanOrEqual(profile.touch);
+        expect.soft(metrics.over, profileName + ' placeholder is not clipped').toBeLessThanOrEqual(1);
+        expect.soft(metrics.font, profileName + ' consistent editable text').toBe(profile.fontSize === 15 ? 14 : 20);
+        expect.soft((accountBox?.y ?? Infinity) + (accountBox?.height ?? Infinity), profileName + ' masked account above submit').toBeLessThan(button?.y ?? 0);
+        expect.soft((cautionBox?.y ?? Infinity) + (cautionBox?.height ?? Infinity), profileName + ' warning above submit').toBeLessThan(button?.y ?? 0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+        expect(checks).toBe(0);
+        const shot = testInfo.outputPath('commission-first-fold-' + profile.width + '-' + profile.fontFamily + '.png');
+        await page.screenshot({ path: shot });
+        await testInfo.attach(profileName, { path: shot, contentType: 'image/png' });
+    }
 });
