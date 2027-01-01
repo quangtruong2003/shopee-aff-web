@@ -543,7 +543,7 @@ test('T4 admin settings lifecycle, cross-surface preferences and restore default
         await expect(page).toHaveURL(/\/admin\/admin-settings$/);
         await waitRuntime(page);
         await expect(page.locator('h1.admin-page-title')).toHaveText('Cài đặt admin');
-        await expect(page.locator('.admin-page-meta')).toContainText('Các tùy chọn chỉ áp dụng trên trình duyệt này.');
+        await expect(page.locator('.admin-page-meta')).toContainText('Chỉ áp dụng trên trình duyệt này.');
         await expect(page.locator('[data-settings-section]')).toHaveCount(3);
         await expect(page.locator('[data-settings-section] h2')).toHaveText(['Giao diện', 'Điều hướng', 'Bảng dữ liệu']);
         await expect(page.locator('.admin-previewbox')).toContainText('RT-0837');
