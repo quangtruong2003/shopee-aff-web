@@ -11,6 +11,7 @@ use App\Models\User;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 
 class ReferralCommissionInfolist
@@ -125,12 +126,16 @@ class ReferralCommissionInfolist
 
                         TextEntry::make('idempotency_key')
                             ->label('Khóa đối soát')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->badge()
                             ->color('gray'),
 
                         TextEntry::make('operation_id')
                             ->label('Mã cặp bút toán sổ cái')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->placeholder('—'),
                     ]),

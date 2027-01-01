@@ -30,12 +30,12 @@ class IntegrationsSettingsSchema
     ): array {
         return [
             Section::make('Khóa API dữ liệu Shopee (AddLiveTag)')
-                ->description('Hệ thống chia đều lượt tra cứu dữ liệu sản phẩm và lịch sử giá qua các key hợp lệ. Key chính còn dùng cho rút gọn link và đồng bộ đơn hàng.')
+                ->description('Chia đều lượt tra cứu sản phẩm và lịch sử giá qua các khóa hợp lệ. Khóa chính còn dùng rút gọn link và đồng bộ đơn.')
                 ->columns(1)
                 ->schema([
                     SettingsFieldFactory::secretKey('shopee_data_api_key', 'Key AddLiveTag chính')
                         ->maxLength(255)
-                        ->placeholder('Nhập khóa X-API-Key chính')
+                        ->placeholder('X-API-Key')
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
                         ->afterContent([$dataKeyTestAction(), ...$clearSecretActions('shopee_data_api_key')])
                         ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Dùng cho tra cứu sản phẩm, lịch sử giá, rút gọn link và đồng bộ đơn.', true).' '.$secretStatus('shopee_data_api_key')),
@@ -46,7 +46,7 @@ class IntegrationsSettingsSchema
                             SettingsFieldFactory::secretKey('key', 'Khóa X-API-Key bổ sung')
                                 ->regex('/\A[!-~]*\z/')
                                 ->maxLength(255)
-                                ->placeholder('Nhập khóa X-API-Key bổ sung')
+                                ->placeholder('X-API-Key')
                                 ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
                                 ->afterContent([$dataKeyTestAction()])
                                 ->helperText(fn (TextInput $component): string => $dataKeyCheckText((string) $component->getState(), 'Chưa kiểm tra'))
@@ -58,10 +58,13 @@ class IntegrationsSettingsSchema
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
                         ->afterContent($clearSecretActions('shopee_data_api_extra_keys'))
                         ->helperText(function (): string {
-                            $count = AppSetting::current()->configuredExtraApiKeyCount();
+                            $setting = AppSetting::current();
+                            $count = $setting->configuredExtraApiKeyCount();
                             $stored = $count > 0
                                 ? "Đã lưu {$count} key bổ sung (giá trị được ẩn để bảo mật)."
-                                : 'Chưa lưu key bổ sung nào.';
+                                : ($setting->hasPersistedSecret('shopee_data_api_extra_keys')
+                                    ? 'Không đọc được key bổ sung đã lưu hoặc không có key dùng được. Có thể xoá và nhập lại.'
+                                    : 'Chưa lưu key bổ sung nào.');
 
                             return $stored.' Nhập danh sách mới để thay thế toàn bộ; để trống khi lưu để giữ nguyên key hiện tại. Các key bổ sung tự động xoay vòng chia đều lưu lượng; nếu 1 key chạm giới hạn (HTTP 429), hệ thống tạm nghỉ key đó và chuyển sang key còn lại.';
                         }),
@@ -126,7 +129,7 @@ class IntegrationsSettingsSchema
 
                     TextInput::make('shopee_shortlink_aff_id')
                         ->label('Affiliate ID đối chiếu cho AddLiveTag (tùy chọn)')
-                        ->placeholder('Để trống = Affiliate ID đang hoạt động')
+                        ->placeholder('Affiliate ID')
                         ->helperText('Luôn gửi Affiliate ID đang hoạt động tới API. Nếu nhập ở đây, ID phải khớp; nếu không, hệ thống chỉ dùng link trực tiếp.')
                         ->maxLength(32),
 
@@ -149,7 +152,7 @@ class IntegrationsSettingsSchema
                         ->maxLength(64),
 
                     SettingsFieldFactory::secretKey('shopee_open_api_secret', 'Shopee Open API Secret')
-                        ->placeholder('Nhập Secret từ mục Open API trên affiliate.shopee.vn')
+                        ->placeholder('Open API Secret')
                         ->helperText(fn (): string => $secretStatus('shopee_open_api_secret'))
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
                         ->afterContent($clearSecretActions('shopee_open_api_secret'))
@@ -223,7 +226,7 @@ class IntegrationsSettingsSchema
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::secretKey('telegram_bot_token', 'Telegram Bot Token')
-                        ->placeholder('1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+                        ->placeholder('123…:AA…')
                         ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$secretStatus('telegram_bot_token'))
                         ->maxLength(255)
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
@@ -236,8 +239,17 @@ class IntegrationsSettingsSchema
                         ->helperText('Tự động điền khi bấm "Kiểm tra Bot & Lấy Username". Không cần nhập ký tự @.')
                         ->maxLength(100),
 
+                    View::make('filament.partials.telegram-settings-actions')
+                        ->viewData(['group' => 'bot'])
+                        ->columnSpanFull(),
+                ]),
+
+            Section::make('Webhook Telegram')
+                ->description('Bảo vệ URL webhook và quản lý đăng ký bằng cấu hình đã lưu.')
+                ->columns(2)
+                ->schema([
                     SettingsFieldFactory::secretKey('telegram_webhook_secret', 'Webhook Secret Token')
-                        ->placeholder('Bấm nút Tạo mã bên dưới')
+                        ->placeholder('Webhook Secret')
                         ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$secretStatus('telegram_webhook_secret'))
                         ->maxLength(256)
                         ->regex('/^[A-Za-z0-9_-]*$/')
@@ -249,21 +261,15 @@ class IntegrationsSettingsSchema
 
                     TextInput::make('telegram_webhook_url')
                         ->label('URL Webhook tùy chỉnh (tùy chọn)')
-                        ->placeholder($defaultWebhookUrl)
+                        ->placeholder('URL HTTPS')
                         ->url()
                         ->maxLength(500)
                         ->helperText("Để trống sẽ tự dùng: {$defaultWebhookUrl}. Chỉ dùng URL HTTPS công khai khi đăng ký Webhook."),
 
-                    Textarea::make('telegram_welcome_message')
-                        ->label('Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)')
-                        ->rows(4)
-                        ->placeholder("Để trống để dùng mẫu hướng dẫn mặc định.\nBiến hỗ trợ: {brand}, {code}, {name}")
-                        ->helperText('Biến tự động thay thế: {brand} (tên thương hiệu), {code} (mã thành viên u<id>), {name} (tên khách).')
-                        ->maxLength(2000)
+                    View::make('filament.partials.telegram-settings-actions')
+                        ->viewData(['group' => 'webhook'])
                         ->columnSpanFull(),
                 ]),
-
-            View::make('filament.partials.telegram-settings-actions')->columnSpanFull(),
 
             Section::make('Thông báo tự động & Liên kết tài khoản Telegram')
                 ->description('Bật/tắt từng loại tin nhắn tự động qua Bot Telegram và thời hạn mã liên kết tài khoản.')
@@ -289,6 +295,13 @@ class IntegrationsSettingsSchema
                         'Báo khách khi lệnh rút được duyệt / từ chối',
                         'Thông báo kết quả chuyển khoản hoặc lý do từ chối lệnh rút trực tiếp qua Bot Telegram.',
                     ),
+
+                    Textarea::make('telegram_welcome_message')
+                        ->label('Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)')
+                        ->rows(4)
+                        ->helperText('Để trống để dùng mẫu hướng dẫn mặc định. Biến tự động thay thế: {brand} (tên thương hiệu), {code} (mã thành viên u<id>), {name} (tên khách).')
+                        ->maxLength(2000)
+                        ->columnSpanFull(),
                 ]),
         ];
     }
@@ -310,12 +323,12 @@ class IntegrationsSettingsSchema
                 ->schema([
                     TextInput::make('google_client_id')
                         ->label('Google Client ID')
-                        ->placeholder('xxxxxxxx.apps.googleusercontent.com')
-                        ->helperText('Mã ứng dụng web trong Google Cloud Console, cùng ứng dụng với Client Secret.')
+                        ->placeholder('Client ID')
+                        ->helperText('Mã ứng dụng web trong Google Cloud Console, dạng …apps.googleusercontent.com, cùng ứng dụng với Client Secret.')
                         ->maxLength(255),
 
                     SettingsFieldFactory::secretKey('google_client_secret', 'Google Client Secret')
-                        ->placeholder('GOCSPX-xxxxxxxxxxxxxxxx')
+                        ->placeholder('GOCSPX-…')
                         ->helperText(fn (): string => $secretStatus('google_client_secret').'. Chỉ nhập giá trị mới khi cần thay khóa.')
                         ->maxLength(255)
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
@@ -323,7 +336,7 @@ class IntegrationsSettingsSchema
 
                     TextInput::make('google_redirect_uri')
                         ->label('Authorized Redirect URI (tùy chọn)')
-                        ->placeholder($defaultGoogleCallback)
+                        ->placeholder('URL callback HTTPS')
                         ->url()
                         ->maxLength(500)
                         ->helperText("Mặc định dùng: {$defaultGoogleCallback} — hãy khai báo chính xác URL này trong Google Cloud Console.")

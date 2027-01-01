@@ -38,7 +38,11 @@ class ListCashbackOrders extends AdminListRecords
         return [
             'all' => Tab::make('Tất cả')
                 ->badge($counts['all'] > 0 ? (string) $counts['all'] : null),
-            'ready' => Tab::make('Chờ xác nhận hoa hồng')
+            'ready' => Tab::make('Chờ xác nhận')
+                ->extraAttributes([
+                    'aria-label' => 'Chờ xác nhận hoa hồng'.($counts['ready'] > 0 ? ' ('.$counts['ready'].')' : ''),
+                    'title' => 'Chờ xác nhận hoa hồng',
+                ], merge: true)
                 ->modifyQueryUsing(fn (Builder $query): Builder => CashbackOrdersTable::applyGroupPayoutFilter($query, CashbackOrder::PAYOUT_READY))
                 ->badge($counts['ready'] > 0 ? (string) $counts['ready'] : null)
                 ->badgeColor('info'),

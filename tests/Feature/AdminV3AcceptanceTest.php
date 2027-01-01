@@ -71,6 +71,15 @@ class AdminV3AcceptanceTest extends TestCase
         $mainStart = strpos($html, '<main');
         $this->assertNotFalse($mainStart);
         $mainHtml = substr($html, $mainStart);
+        // The high-signal verification facts are the first content sections.
+        $steps = ['amounts', 'risk-status', 'identity', 'beneficiary', 'vietqr', 'decision'];
+        $positions = array_map(static fn (string $step) => strpos($mainHtml, 'data-withdrawal-step="'.$step.'"'), $steps);
+        foreach ($positions as $position) {
+            $this->assertNotFalse($position);
+        }
+        $orderedPositions = $positions;
+        sort($orderedPositions);
+        $this->assertSame($orderedPositions, $positions);
 
         $approvePos = strpos($mainHtml, 'Đã chuyển khoản');
         $rejectPos = strpos($mainHtml, 'Từ chối &amp; Hoàn tiền');
@@ -137,7 +146,7 @@ class AdminV3AcceptanceTest extends TestCase
         $this->assertSame(Withdrawal::STATUS_REJECTED, $w2->fresh()->status);
     }
 
-    public function test_admin_skeleton_contract_enforces_v3_archetypes_timing_abort_and_inert_locking(): void
+    public function test_admin_loading_contract_keeps_neutral_status_and_error_with_timing_abort_and_inert_locking(): void
     {
         $response = $this->actingAsVerifiedAdmin($this->admin)->get('/admin');
 
@@ -146,19 +155,19 @@ class AdminV3AcceptanceTest extends TestCase
 
         $this->assertStringNotContainsString('const DELAY_MS = 0;', $html);
         $this->assertStringNotContainsString('const MIN_SHOW_MS = 180;', $html);
-        $this->assertStringNotContainsString("'admin-settings': 'settings'", $html);
-        $this->assertStringNotContainsString("'shopee-api-data': 'analytics'", $html);
-        $this->assertStringContainsString('data-archetype="admin-settings"', $html);
+        $this->assertStringContainsString('const DELAY_MS = 150;', $html);
+        $this->assertStringContainsString('const TABLE_DELAY_MS = 150;', $html);
+        $this->assertStringContainsString("const PORTAL_ID = 'admin-navigation-status';", $html);
         $this->assertStringContainsString('AbortController', $html);
         $this->assertStringContainsString('.inert', $html);
+        $this->assertStringNotContainsString('SLUG_ARCHETYPES', $html);
+        $this->assertStringNotContainsString('admin-spa-skeleton-shortcuts', $html);
 
-        $dashboardStart = strpos($html, 'data-archetype="dashboard"');
-        $tableStart = strpos($html, 'data-archetype="table"');
-        $this->assertNotFalse($dashboardStart);
-        $this->assertNotFalse($tableStart);
-        $dashboardTemplate = substr($html, $dashboardStart, $tableStart - $dashboardStart);
-        $this->assertStringNotContainsString('admin-skel-kpi-grid', $dashboardTemplate);
-        $this->assertStringNotContainsString('admin-skel-chart-bars', $dashboardTemplate);
+        $this->assertSame(1, preg_match('/<template id="admin-spa-skeleton-templates"[^>]*>(.*?)<\/template>/s', $html, $template));
+        preg_match_all('/data-archetype="([^"]+)"/', $template[1], $archetypes);
+        $this->assertSame(['status', 'error'], $archetypes[1]);
+        $this->assertStringNotContainsString('admin-skel-kpi-grid', $html);
+        $this->assertStringNotContainsString('admin-skel-chart-bars', $html);
     }
 
     public function test_financial_report_tables_expose_keyboard_focusable_scroll_regions(): void

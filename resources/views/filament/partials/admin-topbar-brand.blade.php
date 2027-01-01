@@ -14,6 +14,10 @@
             type="button"
             class="admin-ico-btn admin-mobile-menu"
             data-admin-action="open-sidebar"
+            x-data="{}"
+            aria-controls="fi-main-sidebar"
+            aria-expanded="false"
+            x-bind:aria-expanded="$store.sidebar.isOpenMobile"
             aria-label="Mở rộng thanh bên"
             title="Mở menu"
         >

@@ -32,7 +32,7 @@ class AddLiveTagTools extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Nghiên cứu thị trường Shopee theo từ khóa, gợi ý sản phẩm gắn giỏ Shopee Live và tra cứu tạo link hàng loạt tối đa 100 sản phẩm.';
+        return 'Phân tích thị trường, gợi ý giỏ Shopee Live và tra cứu hàng loạt tối đa 100 sản phẩm.';
     }
 
     public function getBreadcrumbs(): array

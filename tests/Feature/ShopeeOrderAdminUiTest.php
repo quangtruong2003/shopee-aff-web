@@ -113,7 +113,8 @@ class ShopeeOrderAdminUiTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ManageSettings::class, ['section' => 'shopee'])
-            ->assertSee('Tự động đồng bộ: Đang bật (30 phút)')
+            ->assertSee('Tự động: Bật (30 phút)')
+            ->assertSee('Đã cấu hình AddLiveTag')
             ->assertSee('12 dòng · Mới 5 · Cập nhật 7')
             ->assertSee('shopee-admin-settings__status--success', false);
     }
@@ -525,6 +526,8 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->assertSee('06/12/2026 10:00:00')
             ->assertSee('07/12/2026 18:45:00')
             ->assertSee('Lịch sử trạng thái & biến động hoa hồng')
+            ->assertSeeHtml('<dt>HH gộp:</dt>')
+            ->assertSeeHtml('<dd><strong>45.000đ</strong></dd>')
             ->assertSeeInOrder(['Ghi nhận đơn hàng', 'Đã cộng vào ví khả dụng'])
             ->assertSee('Chốt kỳ mở khóa thủ công')
             ->assertSee('Admin Sync QA');
@@ -648,6 +651,8 @@ class ShopeeOrderAdminUiTest extends TestCase
             ->test(ViewCashbackOrder::class, ['record' => $itemB->getKey()])
             ->assertSeeInOrder(['Đối soát tiền hoàn', '2 dòng sản phẩm', 'Tổng tiền hoàn', '46.500 đ', 'Đã cộng ví', '31.500 đ', 'Còn chờ', '15.000 đ'])
             ->assertSee('Sản phẩm trong đơn')
+            ->assertSeeHtml('<dt>Tiền hoàn:</dt>')
+            ->assertSeeHtml('<dt>Đã cộng ví:</dt>')
             ->assertSee('Món ẩn cần tìm')
             ->assertSee('Món đại diện')
             ->assertSee('https://cf.shopee.vn/file/adminimage123')

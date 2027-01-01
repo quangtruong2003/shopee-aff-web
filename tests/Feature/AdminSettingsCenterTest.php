@@ -8,6 +8,7 @@ use App\Filament\Pages\ManageSettings;
 use App\Filament\Pages\SeoCenter;
 use App\Models\AppSetting;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -44,6 +45,57 @@ class AdminSettingsCenterTest extends TestCase
         }
 
         $this->get('/admin/manage-settings/does-not-exist')->assertNotFound();
+    }
+
+    public function test_system_settings_navigation_labels_are_plain_and_active_section_is_preserved(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+
+        foreach (['general' => 'Thương hiệu', 'referral' => 'Giới thiệu & CTV'] as $section => $label) {
+            $component = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => $section])->instance();
+            $items = collect($component->getSubNavigation())->flatMap(fn ($group) => $group->getItems());
+            $active = $items->filter(fn ($item) => $item->isActive());
+
+            $this->assertCount(1, $active);
+            $this->assertTrue(is_string($active->first()->getLabel()), 'Active settings navigation label must be plain text.');
+            $this->assertSame($label, $active->first()->getLabel());
+            $this->assertStringContainsString('/admin/manage-settings/'.$section, $active->first()->getUrl());
+            foreach ($items as $item) {
+                $this->assertTrue(is_string($item->getLabel()), 'Settings navigation labels must be plain text.');
+            }
+        }
+    }
+
+    public function test_compact_security_switch_keeps_native_validation_error_and_helper(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        AppSetting::current(fresh: true)->update([
+            'admin_operational_reauth_required' => false,
+            'google_step_up_enabled' => true,
+            'telegram_step_up_enabled' => true,
+        ]);
+
+        $component = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'security'])
+            ->fillForm([
+                'google_step_up_enabled' => false,
+                'telegram_step_up_enabled' => false,
+            ])
+            ->call('save')
+            ->assertHasErrors(['data.google_step_up_enabled']);
+
+        $dom = HTMLDocument::createFromString($component->html(), LIBXML_NOERROR);
+        $error = $dom->querySelector('.admin-setting-binary-row [data-validation-error]');
+        $this->assertNotNull($error);
+        $this->assertStringContainsString('Hãy bật ít nhất một phương thức xác minh Google hoặc Telegram.', $error->textContent);
+        $row = $error->closest('.admin-setting-binary-row');
+        $switch = $row->querySelector('[role="switch"]');
+        $helper = $row->querySelector('[id$="helper-text"]');
+        $this->assertNotNull($switch);
+        $this->assertNotNull($helper);
+        $this->assertStringContainsString($helper->id, $switch->getAttribute('aria-describedby'));
+        $this->assertTrue(AppSetting::current(fresh: true)->verificationMethodEnabled('google'));
+        $this->assertTrue(AppSetting::current(fresh: true)->verificationMethodEnabled('telegram'));
     }
 
     public function test_rendered_blank_keep_secret_fields_only_include_singletons_in_the_current_section(): void

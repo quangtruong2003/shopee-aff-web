@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -79,7 +80,10 @@ class ArticleCategoryResource extends Resource
                     ->sortable(),
                 TextColumn::make('slug')
                     ->label('Đường dẫn')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->searchable(),
                 TextColumn::make('articles_count')
                     ->label('Số bài viết')

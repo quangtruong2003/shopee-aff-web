@@ -100,31 +100,30 @@
                         </div>
                     @endif
 
-                    <div class="admin-order-timeline__metrics">
+                    <dl class="admin-order-timeline__metrics admin-readonly-pairs">
                         @if ($event->gross_commission_vnd !== null)
-                            <span>HH gộp: <strong>{{ number_format((int) $event->gross_commission_vnd, 0, ',', '.') }}đ</strong></span>
+                            <div><dt>HH gộp:</dt> <dd><strong>{{ number_format((int) $event->gross_commission_vnd, 0, ',', '.') }}đ</strong></dd></div>
                         @endif
                         @if ($event->mcn_fee_vnd !== null && (int) $event->mcn_fee_vnd > 0)
-                            <span>Phí MCN: <strong>{{ number_format((int) $event->mcn_fee_vnd, 0, ',', '.') }}đ</strong></span>
+                            <div><dt>Phí MCN:</dt> <dd><strong>{{ number_format((int) $event->mcn_fee_vnd, 0, ',', '.') }}đ</strong></dd></div>
                         @endif
                         @if ($event->net_commission_vnd !== null)
-                            <span>HH ròng: <strong>{{ number_format((int) $event->net_commission_vnd, 0, ',', '.') }}đ</strong></span>
+                            <div><dt>HH ròng:</dt> <dd><strong>{{ number_format((int) $event->net_commission_vnd, 0, ',', '.') }}đ</strong></dd></div>
                         @endif
-                        <span>
-                            Tiền hoàn: <strong>{{ number_format((int) $event->cashback_amount_vnd, 0, ',', '.') }}đ</strong>
+                        <div><dt>Tiền hoàn:</dt> <dd><strong>{{ number_format((int) $event->cashback_amount_vnd, 0, ',', '.') }}đ</strong>
                             @if ($delta !== 0)
                                 <em class="admin-order-timeline__delta {{ $delta > 0 ? 'is-pos' : 'is-neg' }}">
                                     ({{ ($delta > 0 ? '+' : '') . number_format($delta, 0, ',', '.') }}đ)
                                 </em>
                             @endif
-                        </span>
+                        </dd></div>
                         @if ((int) $event->boost_amount_vnd > 0)
-                            <span>Thưởng Boost: <strong>{{ number_format((int) $event->boost_amount_vnd, 0, ',', '.') }}đ</strong></span>
+                            <div><dt>Thưởng Boost:</dt> <dd><strong>{{ number_format((int) $event->boost_amount_vnd, 0, ',', '.') }}đ</strong></dd></div>
                         @endif
                         @if ((int) $event->unlocked_amount_vnd > 0)
-                            <span>Đã mở khóa: <strong>{{ number_format((int) $event->unlocked_amount_vnd, 0, ',', '.') }}đ</strong></span>
+                            <div><dt>Đã mở khóa:</dt> <dd><strong>{{ number_format((int) $event->unlocked_amount_vnd, 0, ',', '.') }}đ</strong></dd></div>
                         @endif
-                    </div>
+                    </dl>
 
                     @if (filled($event->note) || $event->actor !== null || $event->import_batch_id !== null)
                         <div class="admin-order-timeline__footer">

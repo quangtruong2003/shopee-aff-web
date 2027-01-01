@@ -15,6 +15,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
+use Filament\Support\Icons\Heroicon;
 
 class UserForm
 {
@@ -32,7 +34,7 @@ class UserForm
                 Section::make('Số dư ví hiện tại')
                     ->description('Số dư chỉ đọc để bảo vệ sổ cái. Mọi điều chỉnh phải kèm lý do.')
                     ->compact()
-                    ->columns(['default' => 2])
+                    ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
                         TextEntry::make('wallet_pending_summary')
                             ->label('Ví Chờ duyệt')
@@ -143,6 +145,8 @@ class UserForm
                         TextEntry::make('referral_code_summary')
                             ->label('Mã giới thiệu cá nhân')
                             ->state(fn (?User $record): string => (string) ($record?->referral_code ?? '—'))
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->badge()
                             ->color('gray'),

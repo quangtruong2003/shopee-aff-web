@@ -6,6 +6,7 @@ use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\ViewAction;
 use Filament\Support\Components\ComponentManager;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -30,16 +31,32 @@ final class AdminTable
 
         self::$configuredManagers[$manager] = true;
 
+        ViewAction::configureUsing(static fn (ViewAction $action): ViewAction => $action
+            ->label('Xem chi tiết')
+            ->extraAttributes(['data-admin-readonly-view' => 'true'], merge: true)
+            ->stickyModalHeader()
+            ->extraModalWindowAttributes([
+                'autofocus' => true,
+                'tabindex' => '-1',
+                'data-admin-readonly-view-modal' => 'true',
+            ], merge: true));
+
         Table::configureUsing(static function (Table $table): void {
             $table
                 ->loadingSkeleton()
                 ->stackedOnMobile()
+                ->defaultSortOptionLabel('Mặc định')
                 ->searchDebounce('350ms')
                 ->deferFilters(false)
-                ->filtersTriggerAction(static fn (Action $action): Action => $action->extraAttributes(
-                    static fn (Table $table): array => ['data-filter-count' => (string) $table->getActiveFiltersCount()],
-                    merge: true,
-                ))
+                ->filtersTriggerAction(static fn (Action $action): Action => $action
+                    ->label(static fn (Table $table): string => $table->getActiveFiltersCount() > 0
+                        ? 'Lọc ('.$table->getActiveFiltersCount().')'
+                        : 'Lọc')
+                    ->extraAttributes(
+                        static fn (Table $table): array => ['data-filter-count' => (string) $table->getActiveFiltersCount()],
+                        merge: true,
+                    ))
+                ->filtersRemoveAllAction(static fn (Action $action): Action => $action->link())
                 ->scrollToTopOnPageChange()
                 ->paginationPageOptions([5, 10, 25, 50])
                 ->defaultPaginationPageOption(self::preferredPageSize())

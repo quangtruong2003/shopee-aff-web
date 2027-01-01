@@ -46,7 +46,7 @@ class EditVipPlan extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            VipPlanResource::makeDeleteAction(),
+            VipPlanResource::makeDeleteAction()->outlined(),
         ];
     }
 }

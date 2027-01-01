@@ -16,7 +16,7 @@ class ImportBatchInfolist
             ->components([
                 Section::make('Thống kê chi tiết theo dòng')
                     ->columnSpanFull()
-                    ->columns(['default' => 2, 'sm' => 3, 'lg' => 6])
+                    ->columns(['default' => 1, 'sm' => 3, 'lg' => 6])
                     ->schema([
                         TextEntry::make('total_rows')->label('Tổng dòng')->weight('bold'),
                         TextEntry::make('inserted_rows')->label('Đơn mới')->badge()->color('success'),

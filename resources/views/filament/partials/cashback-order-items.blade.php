@@ -28,10 +28,10 @@
                         <span>· Sản phẩm: {{ $item['item_status_label'] }}</span>
                     @endif
                 </div>
-                <div class="cashback-order-group-item__metrics">
-                    <span>Tiền hoàn: <strong>{{ $money($item['cashback_amount_vnd'] ?? 0) }}</strong></span>
-                    <span>Đã cộng ví: <strong>{{ $money($item['unlocked_amount_vnd'] ?? 0) }}</strong></span>
-                </div>
+                <dl class="cashback-order-group-item__metrics admin-readonly-pairs">
+                    <div><dt>Tiền hoàn:</dt> <dd><strong>{{ $money($item['cashback_amount_vnd'] ?? 0) }}</strong></dd></div>
+                    <div><dt>Đã cộng ví:</dt> <dd><strong>{{ $money($item['unlocked_amount_vnd'] ?? 0) }}</strong></dd></div>
+                </dl>
                 <div class="cashback-order-group-item__certainty">
                     Xác nhận hoa hồng: <strong>{{ $item['certainty_label'] }}</strong>
                     @if(! empty($item['certainty_reason']))
@@ -52,13 +52,13 @@
                         <x-filament::icon icon="heroicon-o-chevron-right" class="cashback-order-group-item__indicator" aria-hidden="true" />
                         <span>Chi tiết hoa hồng<span class="fi-sr-only">: {{ $name }}</span></span>
                     </summary>
-                    <div class="cashback-order-group-item__metrics">
-                        <span>Hoa hồng gộp: <strong>{{ ($item['gross_commission_vnd'] ?? null) !== null ? $money($item['gross_commission_vnd']) : '—' }}</strong></span>
-                        <span>Shopee: <strong>{{ ($item['shopee_commission_vnd'] ?? null) !== null ? $money($item['shopee_commission_vnd']) : '—' }}</strong></span>
-                        <span>Xtra: <strong>{{ ($item['xtra_commission_vnd'] ?? null) !== null ? $money($item['xtra_commission_vnd']) : '—' }}</strong></span>
-                        <span>Phí MCN: <strong>{{ $money($item['mcn_fee_vnd'] ?? 0) }}</strong></span>
-                        <span>Hoa hồng ròng: <strong>{{ $money($item['net_commission_vnd'] ?? 0) }}</strong></span>
-                    </div>
+                    <dl class="cashback-order-group-item__metrics admin-readonly-pairs">
+                        <div><dt>Hoa hồng gộp:</dt> <dd><strong>{{ ($item['gross_commission_vnd'] ?? null) !== null ? $money($item['gross_commission_vnd']) : '—' }}</strong></dd></div>
+                        <div><dt>Shopee:</dt> <dd><strong>{{ ($item['shopee_commission_vnd'] ?? null) !== null ? $money($item['shopee_commission_vnd']) : '—' }}</strong></dd></div>
+                        <div><dt>Xtra:</dt> <dd><strong>{{ ($item['xtra_commission_vnd'] ?? null) !== null ? $money($item['xtra_commission_vnd']) : '—' }}</strong></dd></div>
+                        <div><dt>Phí MCN:</dt> <dd><strong>{{ $money($item['mcn_fee_vnd'] ?? 0) }}</strong></dd></div>
+                        <div><dt>Hoa hồng ròng:</dt> <dd><strong>{{ $money($item['net_commission_vnd'] ?? 0) }}</strong></dd></div>
+                    </dl>
                 </details>
             </div>
         </div>

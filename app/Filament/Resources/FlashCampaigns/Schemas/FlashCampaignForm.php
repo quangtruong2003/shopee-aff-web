@@ -21,13 +21,13 @@ class FlashCampaignForm
     {
         return $schema
             ->components([
-                Section::make('Nội dung trên trang săn deal')
-                    ->description('Tiêu đề, nhãn và liên kết thành viên nhìn thấy khi chiến dịch đang chạy.')
-                    ->columns(2)
+                Section::make('Chiến dịch & phần thưởng')
+                    ->columnSpanFull()
+                    ->columns(['md' => 2, 'xl' => 3])
                     ->schema([
                         TextInput::make('title')
                             ->label('Tiêu đề chiến dịch')
-                            ->placeholder('Giờ vàng 12.12: hoàn thêm 8%')
+                            ->placeholder('Giờ vàng 12.12')
                             ->required()
                             ->maxLength(140)
                             ->live(onBlur: true)
@@ -37,42 +37,8 @@ class FlashCampaignForm
                                 }
                             }),
 
-                        TextInput::make('slug')
-                            ->label('Mã định danh (slug)')
-                            ->placeholder('flash-12-12-gio-vang')
-                            ->required()
-                            ->maxLength(64)
-                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D')
-                            ->unique(ignoreRecord: true),
-
-                        TextInput::make('subtitle')
-                            ->label('Mô tả ngắn hiển thị dưới tiêu đề')
-                            ->placeholder('Áp dụng cho đơn hàng đặt trong khung giờ vàng, tối đa 50.000đ/đơn')
-                            ->maxLength(255)
-                            ->columnSpanFull(),
-
-                        TextInput::make('badge_text')
-                            ->label('Nhãn nổi bật')
-                            ->placeholder('GIỜ VÀNG')
-                            ->maxLength(40),
-
-                        TextInput::make('target_category')
-                            ->label('Ngành hàng mục tiêu (tùy chọn)')
-                            ->placeholder('Để trống để áp dụng toàn sàn')
-                            ->maxLength(80),
-
-                        TextInput::make('cta_url')
-                            ->label('Đường dẫn nút hành động (CTA URL)')
-                            ->placeholder('/san-deal')
-                            ->maxLength(255)
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Phần thưởng và ngân sách')
-                    ->columns(2)
-                    ->schema([
                         TextInput::make('boost_percent')
-                            ->label('Tăng tỷ lệ hoàn tiền')
+                            ->label('Mức cộng thêm yêu cầu')
                             ->numeric()
                             ->integer()
                             ->minValue(1)
@@ -86,19 +52,18 @@ class FlashCampaignForm
                                 $maxBoost = $settings->effectiveMaxBuyerBoostPercent();
                                 $baseRate = (int) $settings->default_cashback_rate;
                                 $minMargin = $settings->effectiveMinPlatformMarginPercent();
-                                $remainingRoom = max(0, 100 - $minMargin - $baseRate);
-                                $effectiveLimit = min($maxBoost, $remainingRoom);
+                                $effectiveLimit = $settings->flashBoostCeilingFromDefaultCashbackPercent();
                                 $value = is_numeric($get('boost_percent')) ? (int) $get('boost_percent') : 0;
 
-                                if ($value > $maxBoost) {
+                                if ($value > $effectiveLimit) {
                                     return new HtmlString(
                                         '<span style="color: var(--shopee-warning-ink); font-weight: 600;">'
-                                        ."Cảnh báo: Mức +{$value}% vượt trần cộng thêm tối đa cho người mua ({$maxBoost}%). Hệ thống sẽ tự động cắt xuống tối đa +{$effectiveLimit}% để bảo vệ biên lợi nhuận."
+                                        ."Cảnh báo: Mức yêu cầu +{$value}% vượt trần hiện tại +{$effectiveLimit}%. Trần này tính theo mức hoàn gốc và biên lợi nhuận tối thiểu; tiền hoàn thực tế có thể thấp hơn."
                                         .'</span>'
                                     );
                                 }
 
-                                return "Nhập tối đa 30%. Trần hệ thống: +{$maxBoost}%. Sau hoàn gốc {$baseRate}% và biên tối thiểu {$minMargin}%, còn +{$remainingRoom}%.";
+                                return "Nhập mức yêu cầu tối đa 30%. Trần hiện tại +{$effectiveLimit}% (trần hệ thống +{$maxBoost}%; hoàn gốc {$baseRate}%, biên tối thiểu {$minMargin}%). Mức áp dụng theo từng đơn có thể thấp hơn.";
                             }),
 
                         MoneyInput::make('max_bonus_per_order_vnd')
@@ -140,7 +105,7 @@ class FlashCampaignForm
                     ]),
 
                 Section::make('Khung giờ áp dụng')
-                    ->description('Chỉ cộng thưởng cho đơn đặt trong khung giờ này khi chiến dịch đang bật.')
+                    ->description('Chỉ cộng thưởng cho đơn đặt trong thời gian chiến dịch đang bật.')
                     ->columns(2)
                     ->schema([
                         DateTimePicker::make('starts_at')
@@ -156,6 +121,42 @@ class FlashCampaignForm
                             ->label('Đang kích hoạt')
                             ->default(true)
                             ->inline(false),
+                    ]),
+
+                Section::make('Hiển thị trên trang săn deal')
+                    ->description('Mã định danh và nội dung thành viên sẽ thấy.')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('slug')
+                            ->label('Mã định danh (slug)')
+                            ->placeholder('flash-12-12-gio-vang')
+                            ->required()
+                            ->maxLength(64)
+                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D')
+                            ->unique(ignoreRecord: true)
+                            ->helperText('Tự tạo từ tiêu đề khi thêm mới.'),
+
+                        TextInput::make('subtitle')
+                            ->label('Mô tả ngắn hiển thị dưới tiêu đề')
+                            ->helperText('Ví dụ: Đơn trong khung giờ vàng, tối đa 50.000đ/đơn.')
+                            ->maxLength(255)
+                            ->columnSpanFull(),
+
+                        TextInput::make('badge_text')
+                            ->label('Nhãn nổi bật')
+                            ->placeholder('GIỜ VÀNG')
+                            ->maxLength(40),
+
+                        TextInput::make('target_category')
+                            ->label('Ngành hàng mục tiêu (tùy chọn)')
+                            ->helperText('Để trống để áp dụng toàn sàn.')
+                            ->maxLength(80),
+
+                        TextInput::make('cta_url')
+                            ->label('Đường dẫn nút hành động (CTA URL)')
+                            ->placeholder('/san-deal')
+                            ->maxLength(255)
+                            ->columnSpanFull(),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

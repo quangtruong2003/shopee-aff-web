@@ -11,10 +11,12 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -23,6 +25,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class SeoMetadataResource extends Resource
@@ -84,7 +87,15 @@ class SeoMetadataResource extends Resource
                     ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
                     ->description(fn (SeoMetadata $record): ?string => SeoPageOptions::pagePath($record->route_name))
                     ->weight('medium')
-                    ->searchable()
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $matches = collect(SeoPageOptions::pageKeyOptions())
+                            ->filter(static fn (string $label): bool => mb_stripos($label, $search) !== false)
+                            ->keys();
+
+                        return $query->where(static fn (Builder $nested): Builder => $nested
+                            ->where('route_name', 'like', "%{$search}%")
+                            ->orWhereIn('route_name', $matches));
+                    })
                     ->sortable(),
                 TextColumn::make('title')
                     ->label('Tiêu đề SEO')
@@ -97,7 +108,9 @@ class SeoMetadataResource extends Resource
                     ->placeholder('Dùng mặc định')
                     ->toggleable(isToggledHiddenByDefault: true),
                 ToggleColumn::make('noindex')
-                    ->label('Ẩn tìm kiếm')
+                    ->label('Ẩn khỏi tìm kiếm')
+                    ->extraAttributes(['class' => 'admin-indexing-toggle'])
+                    ->disabledClick()
                     ->onColor('warning')
                     ->offColor('success')
                     ->authorize(fn (SeoMetadata $record): bool => self::canEdit($record))
@@ -117,6 +130,32 @@ class SeoMetadataResource extends Resource
                     ->falseLabel('Cho phép lập chỉ mục'),
             ])
             ->recordActions([
+                ViewAction::make()
+                    ->schema([
+                        TextEntry::make('route_name')
+                            ->label('Trang áp dụng')
+                            ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
+                            ->placeholder('—')
+                            ->columnSpanFull(),
+                        TextEntry::make('page_path')
+                            ->label('Đường dẫn')
+                            ->state(fn (SeoMetadata $record): ?string => SeoPageOptions::pagePath($record->route_name))
+                            ->placeholder('Chưa có đường dẫn được cấu hình')
+                            ->columnSpanFull(),
+                        TextEntry::make('title')
+                            ->label('Tiêu đề SEO')
+                            ->placeholder('Dùng mặc định')
+                            ->wrap()
+                            ->columnSpanFull(),
+                        TextEntry::make('description')
+                            ->label('Mô tả SEO')
+                            ->placeholder('Dùng mặc định')
+                            ->wrap()
+                            ->columnSpanFull(),
+                        TextEntry::make('noindex')
+                            ->label('Trạng thái yêu cầu lập chỉ mục')
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Đang ẩn (noindex)' : 'Cho phép lập chỉ mục'),
+                    ]),
                 EditAction::make(),
                 ActionGroup::make([DeleteAction::make()])
                     ->label('Tùy chọn')

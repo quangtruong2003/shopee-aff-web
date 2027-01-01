@@ -74,6 +74,8 @@ class AddLiveTagIntegrationTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['is_admin' => true]));
         Http::preventStrayRequests();
+        // Clear is available only for a persisted credential, while the blank-keep form stays masked.
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'stored-native-main-fixture', 'shopee_data_api_extra_keys' => ['stored-native-extra-fixture']]);
 
         $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_extra_keys', [['key' => '']]);
@@ -474,14 +476,14 @@ class AddLiveTagIntegrationTest extends TestCase
                         'commissionRate' => 0.12,
                         'image' => 'https://cf.shopee.vn/file/banner-1212',
                         'link' => 'https://shopee.vn/m/12-12',
-                        'endTime' => 1798761599,
+                        'endTime' => time() + 86400,
                     ],
                     [
                         'name' => 'Social media - Special commission rate during 01.12.2026 - 31.12.2026 - Health',
                         'commissionRate' => 0.025,
                         'image' => 'https://cf.shopee.vn/file/health-icon',
                         'link' => 'https://shopee.vn/m/health',
-                        'endTime' => 1798761599,
+                        'endTime' => time() + 86400,
                     ],
                 ],
             ], 200),

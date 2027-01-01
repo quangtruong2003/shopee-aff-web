@@ -22,34 +22,36 @@ class AffiliateAccountForm
         return $schema
             ->components([
                 Section::make('Thông tin tài khoản Shopee Affiliate')
-                    ->description('Tài khoản đang kích hoạt sẽ được dùng mặc định để tạo link hoàn tiền cho người dùng trên website và Telegram.')
+                    ->description('Tài khoản mặc định tạo link hoàn tiền trên website và Telegram.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('name')
                             ->label('Tên gợi nhớ')
-                            ->placeholder('Ví dụ: Tài khoản Shopee Affiliate chính')
-                            ->helperText('Tên hiển thị nội bộ để phân biệt khi bạn quản lý nhiều tài khoản.')
+                            ->placeholder('Affiliate chính')
+                            ->helperText('Tên nội bộ để phân biệt tài khoản.')
                             ->required()
                             ->maxLength(255),
 
                         TextInput::make('affiliate_id')
                             ->label('Shopee Affiliate ID')
                             ->placeholder('17312345678')
-                            ->helperText('Mã số tài khoản tiếp thị trên affiliate.shopee.vn (5–20 chữ số). Sai hoặc thiếu sẽ không ghi nhận hoa hồng.')
+                            ->helperText('ID tại affiliate.shopee.vn (5–20 chữ số). Sai hoặc thiếu ID sẽ không ghi nhận hoa hồng.')
                             ->required()
                             ->unique(ignoreRecord: true)
                             ->regex('/^\d{5,20}$/'),
 
                         Toggle::make('is_active')
                             ->label('Kích hoạt làm tài khoản mặc định')
-                            ->helperText('Khi bật tài khoản này, các tài khoản Affiliate khác sẽ tự động tắt.')
+                            ->helperText('Bật tài khoản này sẽ tự tắt các tài khoản Affiliate khác.')
                             ->inline(false)
                             ->default(true)
                             ->columnSpanFull(),
+
+                        AdminStepUp::operationalPasswordField()->columnSpanFull(),
                     ]),
 
                 Section::make('Nhãn theo dõi mặc định (Sub ID)')
-                    ->description('Các nhãn Sub ID đi kèm trong đường dẫn mua hàng để đối chiếu nguồn đơn trong báo cáo hoa hồng Shopee. Chỉ dùng chữ cái không dấu, chữ số hoặc dấu gạch dưới (_); không dùng dấu "-".')
+                    ->description('Nhãn đối soát nguồn đơn Shopee. Dùng chữ không dấu, số hoặc dấu _; không dùng dấu -.')
                     ->collapsible($canCollapseSubIds)
                     ->collapsed(fn (Get $get, string $operation): bool => request()->isMethod('GET') && $canCollapseSubIds($get, $operation))
                     ->columns(3)
@@ -57,8 +59,8 @@ class AffiliateAccountForm
                         TextInput::make('default_sub1')
                             ->live(onBlur: true, condition: $canCollapseSubIds)
                             ->label('Sub1 mặc định (Người giới thiệu)')
-                            ->placeholder('Để trống nếu gán theo thành viên')
-                            ->helperText('Thường để trống vì hệ thống tự điền mã thành viên (u<id>) khi khách đăng nhập.')
+                            ->placeholder('Để trống: mã thành viên')
+                            ->helperText('Khi khách đăng nhập, để trống để hệ thống tự điền mã u<id>.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
                             ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
@@ -66,8 +68,8 @@ class AffiliateAccountForm
                         TextInput::make('default_sub2')
                             ->live(onBlur: true, condition: $canCollapseSubIds)
                             ->label('Sub2 mặc định (Chiến dịch)')
-                            ->placeholder('Ví dụ: cb')
-                            ->helperText('Nhãn chiến dịch mặc định dùng cho liên kết không truyền chiến dịch riêng.')
+                            ->placeholder('VD: cb')
+                            ->helperText('Dùng khi link không có nhãn chiến dịch riêng.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
                             ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
@@ -75,14 +77,12 @@ class AffiliateAccountForm
                         TextInput::make('default_sub3')
                             ->live(onBlur: true, condition: $canCollapseSubIds)
                             ->label('Sub3 mặc định (Kênh tạo link)')
-                            ->placeholder('messenger / threads / ...')
-                            ->helperText('Để trống để hệ thống chọn ngẫu nhiên một kênh (messenger, threads, facebook, instagram, zalo, tiktok, youtube).')
+                            ->placeholder('VD: messenger')
+                            ->helperText('Để trống: hệ thống chọn ngẫu nhiên messenger, threads, facebook, instagram, zalo, tiktok hoặc youtube.')
                             ->regex('/^[a-zA-Z0-9_]*$/')
                             ->maxLength(AffiliateAccount::MAX_SUB_ID_LENGTH)
                             ->default(null),
                     ]),
-
-                AdminStepUp::operationalPasswordField()->columnSpanFull(),
             ]);
     }
 }

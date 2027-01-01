@@ -153,7 +153,7 @@ test('A1 (R1) latest navigation intent wins across stale race, error after super
         await page.locator('a[href$="/admin/admin-settings"]:visible').first().click();
         await expect(page).toHaveURL(/\/admin\/admin-settings$/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Cài đặt admin');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
 
         raceGate.release();
         await page.waitForTimeout(600);
@@ -186,14 +186,14 @@ test('A1 (R1) latest navigation intent wins across stale race, error after super
         await page.locator('a[href$="/admin/admin-settings"]:visible').first().click();
         await expect(page).toHaveURL(/\/admin\/admin-settings$/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Cài đặt admin');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
 
         failGate.release();
         await page.waitForTimeout(600);
 
         await expect(page).toHaveURL(/\/admin\/admin-settings$/);
         await expect(page.locator('h1')).toHaveText('Cài đặt admin');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await page.unroute('**/admin/withdrawals*', failWithdrawalsAfterB);
 
         // 3. Rapid A -> B -> C switching: hold A and B, land on C, release B then A -> stays on C.
@@ -228,7 +228,7 @@ test('A1 (R1) latest navigation intent wins across stale race, error after super
         await page.locator('a[href$="/admin/admin-settings"]:visible').first().click();
         await expect(page).toHaveURL(/\/admin\/admin-settings$/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Cài đặt admin');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
 
         gateB.release();
         await page.waitForTimeout(150);
@@ -263,7 +263,7 @@ test('A1 (R1) latest navigation intent wins across stale race, error after super
         await page.evaluate(() => window.history.back());
         await expect(page).toHaveURL(/\/admin\/?$/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Tổng quan vận hành');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
 
         backRaceGate.release();
         await page.waitForTimeout(600);
@@ -279,7 +279,7 @@ test('A1 (R1) latest navigation intent wins across stale race, error after super
         await page.locator('.fi-main-sidebar a[href$="/admin"]:visible').first().click();
         const leaveDialog = page.locator('#admin-leave-dialog');
         await expect(leaveDialog).toBeVisible();
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await expect(page.locator('[data-admin-footer-settings]')).toHaveClass(/is-active/);
 
         await leaveDialog.locator('[data-admin-action="leave-stay"]').click();
@@ -317,27 +317,27 @@ test('A2 (R1) timeout >15s Dismiss cancels late apply, Retry issues single clean
         await page.locator('.admin-task').filter({ hasText: 'Lệnh rút chờ duyệt' }).first().click();
         await dismissGate.hit;
 
-        const errorPortal = page.locator('#admin-spa-skeleton-portal[data-admin-skeleton-archetype="error"]');
+        const errorPortal = page.locator('#admin-navigation-status[data-admin-skeleton-archetype="error"]');
         await expect(errorPortal).toBeVisible({ timeout: 19_000 });
 
         const focusInRecovery = await page.evaluate(() => {
-            const portal = document.getElementById('admin-spa-skeleton-portal');
+            const portal = document.getElementById('admin-navigation-status');
             return Boolean(portal && portal.contains(document.activeElement));
         });
         expect(focusInRecovery, 'Focus must move into recovery controls on timeout').toBe(true);
 
         await errorPortal.locator('[data-admin-skel-dismiss]').click();
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await expect(page).toHaveURL(/\/admin\/?$/);
         await expect(page.locator('h1')).toHaveText('Tổng quan vận hành');
-        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main')?.inert))).toBe(false);
+        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main > .fi-page')?.inert))).toBe(false);
 
         dismissGate.release();
         await page.waitForTimeout(800);
 
         await expect(page).toHaveURL(/\/admin\/?$/);
         await expect(page.locator('h1')).toHaveText('Tổng quan vận hành');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await expect(page.locator('.fi-main-sidebar a[href*="/admin/withdrawals"][aria-current="page"]')).toHaveCount(0);
         await page.unroute('**/admin/withdrawals*', holdForDismiss);
 
@@ -364,15 +364,15 @@ test('A2 (R1) timeout >15s Dismiss cancels late apply, Retry issues single clean
         await errorPortal.locator('[data-admin-skel-retry]').click();
         await expect(page).toHaveURL(/\/admin\/withdrawals/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Lệnh rút tiền');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
         expect(retryReqCount, 'Retry must issue exactly one fresh request').toBe(2);
 
         retryGate.release();
         await page.waitForTimeout(500);
         await expect(page).toHaveURL(/\/admin\/withdrawals/);
         await expect(page.locator('h1')).toHaveText('Lệnh rút tiền');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
-        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main')?.inert))).toBe(false);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
+        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main > .fi-page')?.inert))).toBe(false);
         await page.unroute('**/admin/withdrawals*', holdFirstAllowSecond);
 
         // 2c. 500 error & network abort recovery without stuck overlay.
@@ -396,20 +396,20 @@ test('A2 (R1) timeout >15s Dismiss cancels late apply, Retry issues single clean
         await fail500Gate.hit;
         // Wait until the mousedown prefetch belongs to an accepted intent,
         // so the server error exercises Livewire's whenFailed fallback path.
-        await expect(page.locator('main.fi-main')).toHaveAttribute('inert', '');
+        await expect(page.locator('main.fi-main > .fi-page')).toHaveAttribute('inert', '');
         fail500Gate.release();
         await expect(errorPortal).toBeVisible({ timeout: 8_000 });
         await errorPortal.locator('[data-admin-skel-dismiss]').click();
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await expect(page).toHaveURL(/\/admin\/?$/);
-        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main')?.inert))).toBe(false);
+        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main > .fi-page')?.inert))).toBe(false);
         // A rejected prefetch must NOT trigger any automatic second GET or
         // swap the dismissed destination. A new, deliberate click below still works.
         await page.waitForTimeout(600);
         expect(fail500Hits, 'abandoned prefetch launched a second GET').toBe(1);
         await expect(page).toHaveURL(/\/admin\/?$/);
         await expect(page.locator('h1')).toHaveText('Tổng quan vận hành');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0);
         await page.unroute('**/admin/withdrawals*', return500Once);
 
         let abortOnce = true;
@@ -427,14 +427,14 @@ test('A2 (R1) timeout >15s Dismiss cancels late apply, Retry issues single clean
         await errorPortal.locator('[data-admin-skel-retry]').click();
         await expect(page).toHaveURL(/\/admin\/withdrawals/, { timeout: 15_000 });
         await expect(page.locator('h1')).toHaveText('Lệnh rút tiền');
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
         await page.unroute('**/admin/withdrawals*', abortNetworkOnce);
     } finally {
         await context.close();
     }
 });
 
-test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; main is inert while sidebar stays usable', async ({ browser }, testInfo) => {
+test('A3 (R2) no keyboard or pointer interaction leaks into hidden outgoing content; sidebar stays usable', async ({ browser }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Desktop acceptance');
     test.setTimeout(120_000);
 
@@ -460,20 +460,23 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
         await page.keyboard.press('Enter');
         await gate.hit;
 
-        const portal = page.locator('#admin-spa-skeleton-portal');
+        const portal = page.locator('#admin-navigation-status');
         await expect(portal).toBeVisible({ timeout: 4_000 });
 
         // Immediately after overlay mounts: main is inert, sidebar is NOT inert, focus moved out of main, single status live region, decorative shimmers hidden from AT.
         const mountState = await page.evaluate(() => {
-            const main = document.querySelector('main.fi-main');
+            const main = document.querySelector('main.fi-main > .fi-page');
             const sidebar = document.querySelector('.fi-main-sidebar');
             const active = document.activeElement;
-            const portalEl = document.getElementById('admin-spa-skeleton-portal');
+            const portalEl = document.getElementById('admin-navigation-status');
             const statusNodes = portalEl ? Array.from(portalEl.querySelectorAll('[role="status"], [aria-live]')) : [];
             const shimmers = portalEl ? Array.from(portalEl.querySelectorAll('.admin-shimmer')) : [];
             const exposedShimmers = shimmers.filter((el) => !el.closest('[aria-hidden="true"]'));
             return {
                 mainInert: Boolean(main?.inert),
+                mainHidden: Boolean(main?.hidden),
+                statusInMain: Boolean(portalEl?.closest('main#fi-main-content')),
+                statusPosition: portalEl ? window.getComputedStyle(portalEl).position : '',
                 mainBusy: main?.getAttribute('aria-busy') === 'true' || Boolean(portalEl?.querySelector('[aria-busy="true"]')),
                 sidebarInert: Boolean(sidebar?.inert || sidebar?.closest('[inert]')),
                 activeInsideMain: Boolean(active && main && main.contains(active)),
@@ -481,7 +484,11 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
                 exposedShimmerCount: exposedShimmers.length,
             };
         });
-        expect(mountState.mainInert, 'Covered <main> must be inert during loading').toBe(true);
+        expect(mountState.mainInert, 'Outgoing page must be inert during loading').toBe(true);
+        expect(mountState.mainHidden, 'Outgoing confidential content must be hidden').toBe(true);
+        expect(mountState.statusInMain).toBe(true);
+        expect(mountState.statusPosition).not.toMatch(/fixed|absolute/);
+        await expect(page.locator('#admin-navigation-status .admin-skel-stack, #admin-spa-skeleton-portal')).toHaveCount(0);
         expect(mountState.mainBusy, 'Loading region must announce aria-busy="true"').toBe(true);
         expect(mountState.sidebarInert, 'Sidebar must remain interactive while <main> loads').toBe(false);
         expect(mountState.activeInsideMain, 'Focus must move out of <main> before locking it').toBe(false);
@@ -494,7 +501,7 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
             await page.keyboard.press('Tab');
             focusTrace.push(await page.evaluate(() => {
                 const el = document.activeElement;
-                const main = document.querySelector('main.fi-main');
+                const main = document.querySelector('main.fi-main > .fi-page');
                 const rect = el instanceof window.HTMLElement ? el.getBoundingClientRect() : null;
                 const hit = rect && rect.width > 0 && rect.height > 0
                     ? document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
@@ -505,8 +512,8 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
                     insideMain: Boolean(el && main && main.contains(el)),
                     coveredByPortal: Boolean(
                         el && el !== document.body
-                        && hit?.closest('#admin-spa-skeleton-portal')
-                        && !el.closest('#admin-spa-skeleton-portal'),
+                        && hit?.closest('#admin-navigation-status')
+                        && !el.closest('#admin-navigation-status'),
                     ),
                 };
             }));
@@ -515,7 +522,7 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
             await page.keyboard.press('Shift+Tab');
             focusTrace.push(await page.evaluate(() => {
                 const el = document.activeElement;
-                const main = document.querySelector('main.fi-main');
+                const main = document.querySelector('main.fi-main > .fi-page');
                 return {
                     tag: el?.tagName,
                     text: (el?.textContent || '').trim().slice(0, 32),
@@ -530,9 +537,9 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
         // Sidebar click still switches destination cleanly and unlocks main.
         await page.locator('a[href$="/admin/admin-settings"]:visible').first().click();
         await expect(page).toHaveURL(/\/admin\/admin-settings$/, { timeout: 15_000 });
-        await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0, { timeout: 8_000 });
-        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main')?.inert))).toBe(false);
-        expect(await page.evaluate(() => document.querySelector('main.fi-main')?.getAttribute('aria-busy'))).not.toBe('true');
+        await expect(page.locator('#admin-navigation-status')).toHaveCount(0, { timeout: 8_000 });
+        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main > .fi-page')?.inert))).toBe(false);
+        expect(await page.evaluate(() => document.querySelector('main.fi-main > .fi-page')?.getAttribute('aria-busy'))).not.toBe('true');
 
         gate.release();
         await page.unroute('**/admin/withdrawals*', holdWithdrawals);
@@ -554,7 +561,7 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
         await page.locator('.admin-task').filter({ hasText: 'Lệnh rút chờ duyệt' }).first().click();
         await gate2.hit;
         await expect(portal).toBeVisible({ timeout: 4_000 });
-        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main')?.inert))).toBe(true);
+        expect(await page.evaluate(() => Boolean(document.querySelector('main.fi-main > .fi-page')?.inert))).toBe(true);
 
         gate2.release();
         await expect(page).toHaveURL(/\/admin\/withdrawals/, { timeout: 15_000 });
@@ -562,7 +569,7 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
         await expect(portal).toHaveCount(0, { timeout: 8_000 });
 
         const afterState = await page.evaluate(() => {
-            const main = document.querySelector('main.fi-main');
+            const main = document.querySelector('main.fi-main > .fi-page');
             return {
                 mainInert: Boolean(main?.inert),
                 mainBusy: main?.getAttribute('aria-busy'),
@@ -580,7 +587,7 @@ test('A3 (R2) no keyboard or pointer interaction leaks through loading overlay; 
     }
 });
 
-test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accuracy, table filter focus, and reduced motion', async ({ browser }, testInfo) => {
+test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static labels, table filter focus, and reduced motion', async ({ browser }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Desktop acceptance');
     test.setTimeout(150_000);
 
@@ -617,7 +624,7 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
                 window.__v3Timings.navigatedAt = window.performance.now();
             }, { once: true });
             const obs = new window.MutationObserver(() => {
-                const el = document.getElementById('admin-spa-skeleton-portal');
+                const el = document.getElementById('admin-navigation-status');
                 if (el && window.__v3Timings.shownAt === null) {
                     window.__v3Timings.shownAt = window.performance.now();
                     window.__v3Timings.shownCount += 1;
@@ -633,29 +640,28 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         await page.locator('.admin-task').filter({ hasText: 'Lệnh rút chờ duyệt' }).first().click();
         await gate.hit;
 
-        const portal = page.locator('#admin-spa-skeleton-portal');
+        const portal = page.locator('#admin-navigation-status');
         await expect(portal).toBeVisible({ timeout: 4_000 });
 
         const skelMetrics = await page.evaluate(() => {
-            const portalEl = document.getElementById('admin-spa-skeleton-portal');
-            const inner = portalEl?.querySelector('.admin-skel-frame')
-                || portalEl?.querySelector('[data-archetype]:not([data-archetype="status"])')
-                || portalEl?.firstElementChild;
-            const card = portalEl?.querySelector('.admin-shimmer--card, .admin-skel-table-card');
-            const innerRect = inner ? inner.getBoundingClientRect() : null;
+            const status = document.getElementById('admin-navigation-status');
+            const rect = status?.getBoundingClientRect();
+            const row = status?.querySelector('.admin-navigation-status__row');
             return {
-                portalBg: portalEl ? window.getComputedStyle(portalEl).backgroundColor : '',
-                cardBg: card ? window.getComputedStyle(card).backgroundColor : '',
-                innerLeft: innerRect ? Math.round(innerRect.left) : -1,
-                innerWidth: innerRect ? Math.round(innerRect.width) : -1,
-                archetype: portalEl?.dataset.adminSkeletonArchetype || '',
+                canvas: window.getComputedStyle(document.body).backgroundColor,
+                text: window.getComputedStyle(row?.querySelector('.admin-skel-status')).color,
+                innerLeft: rect ? Math.round(rect.left) : -1,
+                innerWidth: rect ? Math.round(rect.width) : -1,
+                position: status ? window.getComputedStyle(status).position : '',
+                inMain: Boolean(status?.closest('main#fi-main-content')),
+                fakeContent: status?.querySelectorAll('.admin-skel-stack,.admin-skel-table-card,.admin-shimmer').length ?? -1,
             };
         });
-
-        // V2 dark tokens: #000000 / #101010 (NOT old Stone brown #181716 rgb(24,23,22) or #232220 rgb(35,34,32)).
-        expect(skelMetrics.portalBg, 'Portal must use V2 dark canvas (#000000), not Stone #181716').toBe('rgb(0, 0, 0)');
-        expect(skelMetrics.cardBg, 'Skeleton card must NOT use legacy Stone #232220').not.toBe('rgb(35, 34, 32)');
-        expect(skelMetrics.cardBg, 'Skeleton card must use V2 dark surface (#101010)').toBe('rgb(16, 16, 16)');
+        expect(skelMetrics.canvas, 'Actual page canvas must use V2 dark #000').toBe('rgb(0, 0, 0)');
+        expect(skelMetrics.text).not.toBe('rgb(35, 34, 32)');
+        expect(skelMetrics.inMain).toBe(true);
+        expect(skelMetrics.position).not.toMatch(/fixed|absolute/);
+        expect(skelMetrics.fakeContent).toBe(0);
 
         gate.release();
         await expect(page).toHaveURL(/\/admin\/withdrawals/, { timeout: 15_000 });
@@ -679,8 +685,8 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
 
         // Timing: delay >= 100ms before showing skeleton; reveal <= 170ms after navigated.
         const showDelay = destMetrics.timings.shownAt - destMetrics.timings.navigateAt;
-        const revealDuration = destMetrics.timings.goneAt - destMetrics.timings.navigatedAt;
-        expect(showDelay, `Expected >=100ms delay before mounting skeleton, got ${Math.round(showDelay)}ms`).toBeGreaterThanOrEqual(100);
+        const revealDuration = Math.max(0, destMetrics.timings.goneAt - destMetrics.timings.navigatedAt);
+        expect(showDelay, `Expected >=100ms delay before mounting status, got ${Math.round(showDelay)}ms`).toBeGreaterThanOrEqual(100);
         expect(revealDuration, `Expected <=170ms reveal after navigated, got ${Math.round(revealDuration)}ms`).toBeLessThanOrEqual(170);
 
         await page.unroute('**/admin/withdrawals*', holdWithdrawals);
@@ -700,7 +706,7 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         await page.evaluate(() => {
             window.__fastFlashCount = 0;
             window.__fastObs = new window.MutationObserver(() => {
-                if (document.getElementById('admin-spa-skeleton-portal')) {
+                if (document.getElementById('admin-navigation-status')) {
                     window.__fastFlashCount += 1;
                 }
             });
@@ -716,7 +722,7 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         expect(fastFlashCount, 'Fast (<100ms) navigation must NOT flash skeleton portal').toBe(0);
         await page.unroute('**/admin/admin-settings', instantSettings);
 
-        // 3. Archetype accuracy: admin-settings, shopee-api-data, dashboard, manage-settings inner switch.
+        // 3. Never fabricate route-specific content before the server response.
         const checkHeldArchetype = async (fromPath, targetPattern, triggerClick) => {
             await gotoAdmin(page, fromPath);
             const g = createGate();
@@ -734,7 +740,7 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
             await g.hit;
             await expect(portal).toBeVisible({ timeout: 4_000 });
             const info = await page.evaluate(() => {
-                const p = document.getElementById('admin-spa-skeleton-portal');
+                const p = document.getElementById('admin-navigation-status');
                 const subnav = document.querySelector('.fi-page-sub-navigation-sidebar');
                 return {
                     archetype: p?.dataset.adminSkeletonArchetype || '',
@@ -744,7 +750,9 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
                     hasChartBars: Boolean(p?.querySelector('.admin-skel-chart-bars')),
                     portalLeft: p ? Math.round(p.getBoundingClientRect().left) : -1,
                     subnavRight: subnav ? Math.round(subnav.getBoundingClientRect().right) : -1,
-                    html: p?.innerHTML.slice(0, 600) || '',
+                    inMain: Boolean(p?.closest('main#fi-main-content')),
+                    status: p?.querySelector('[role="status"]')?.textContent || '',
+                    fakeContent: p?.querySelectorAll('.admin-skel-stack,.admin-shimmer,.admin-skel-table-card').length ?? -1,
                 };
             });
             g.release();
@@ -756,25 +764,31 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         const adminSettingsInfo = await checkHeldArchetype('/admin', '**/admin/admin-settings*', () =>
             page.locator('a[href$="/admin/admin-settings"]:visible').first().click(),
         );
-        expect(adminSettingsInfo.archetype, 'admin-settings must NOT use system settings archetype').not.toBe('settings');
+        expect(adminSettingsInfo.archetype).toBe('status');
+        expect(adminSettingsInfo.inMain).toBe(true);
+        expect(adminSettingsInfo.fakeContent).toBe(0);
+        expect(adminSettingsInfo.status).toContain('Đang mở');
         expect(adminSettingsInfo.hasSubnavSkel, 'admin-settings must NOT render system settings subnav skeleton').toBe(false);
 
         const dashboardInfo = await checkHeldArchetype('/admin/admin-settings', '**/admin', () =>
             page.locator('.fi-main-sidebar a[href$="/admin"]:visible').first().click(),
         );
-        expect(dashboardInfo.archetype).toBe('dashboard');
+        expect(dashboardInfo.archetype).toBe('status');
+        expect(dashboardInfo.fakeContent).toBe(0);
         expect(dashboardInfo.hasKpiGrid, 'V2 dashboard skeleton must NOT show 4 fake KPI cards').toBe(false);
         expect(dashboardInfo.hasChartBars, 'V2 dashboard skeleton must NOT show fake bar chart').toBe(false);
 
         const apiDataInfo = await checkHeldArchetype('/admin', '**/admin/shopee-api-data*', async () => {
             await page.evaluate(() => window.Livewire?.navigate(`${window.location.origin}/admin/shopee-api-data`));
         });
-        expect(apiDataInfo.archetype, 'shopee-api-data must NOT use analytics chart archetype').not.toBe('analytics');
+        expect(apiDataInfo.archetype).toBe('status');
+        expect(apiDataInfo.fakeContent).toBe(0);
 
         const settingsPaneInfo = await checkHeldArchetype('/admin/manage-settings/general', '**/admin/manage-settings/telegram*', () =>
             page.locator('.fi-page-sub-navigation-sidebar a[href*="/admin/manage-settings/telegram"]:visible').first().click(),
         );
-        expect(settingsPaneInfo.archetype).toBe('settings-pane');
+        expect(settingsPaneInfo.archetype).toBe('status');
+        expect(settingsPaneInfo.fakeContent).toBe(0);
         expect(settingsPaneInfo.scope).toBe('settings-pane');
         if (settingsPaneInfo.subnavRight > 0) {
             expect(settingsPaneInfo.portalLeft, 'settings-pane portal must NOT cover subnav sidebar').toBeGreaterThanOrEqual(settingsPaneInfo.subnavRight - 2);
@@ -785,6 +799,7 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         const searchInput = page.locator('.fi-ta-search-field input[type="search"]').first();
         await expect(searchInput).toBeVisible();
 
+        const headersBefore = await page.locator('.fi-ta-table thead').innerText();
         const tableGate = createGate();
         let tableHit = false;
         const holdTableUpdate = async (route) => {
@@ -801,33 +816,33 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         await searchInput.fill('V2-MULTI');
         await tableGate.hit;
 
-        const taOverlay = page.locator('.admin-ta-skeleton-overlay');
-        await expect(taOverlay).toBeVisible({ timeout: 4_000 });
+        const tableMask = page.locator('.fi-ta-content-ctn[data-admin-ta-skel="visible"]');
+        await expect(tableMask).toBeVisible({ timeout: 4_000 });
         const filterState = await page.evaluate(() => {
             const input = document.querySelector('.fi-ta-search-field input[type="search"]');
-            const ctn = document.querySelector('.fi-ta-content-ctn');
-            const loadingOverlayCount = document.querySelectorAll('.admin-ta-skeleton-overlay').length;
-            const tableEl = ctn?.querySelector('.fi-ta-table');
-            const tableOpacity = tableEl ? Number.parseFloat(window.getComputedStyle(tableEl).opacity) : 1;
-            const pillCols = Array.from(document.querySelectorAll('.admin-ta-skeleton-row')).map((row) =>
-                Array.from(row.children).findIndex((cell) => cell.classList.contains('admin-shimmer--pill')),
-            );
+            const ctn = document.querySelector('.fi-ta-content-ctn[data-admin-ta-skel="visible"]');
+            const value = ctn?.querySelector('.fi-ta-row .fi-ta-text');
+            const spinner = ctn?.querySelector('.fi-ta-content-loading-indicator');
             return {
                 focused: document.activeElement === input,
                 caret: input?.selectionStart ?? -1,
-                loadingOverlayCount,
-                tableOpacity,
-                hasCompetingSpinner: Boolean(ctn?.querySelector('.fi-ta-content-loading-indicator:not([hidden])')),
-                pillCols,
+                overlayCount: document.querySelectorAll('.admin-ta-skeleton-overlay').length,
+                headers: ctn?.querySelector('thead')?.innerText,
+                recordInert: Boolean(ctn?.querySelector('tbody')?.inert),
+                valueColor: value ? window.getComputedStyle(value).color : '',
+                hasCompetingSpinner: Boolean(spinner && window.getComputedStyle(spinner).display !== 'none' && spinner.getBoundingClientRect().height > 0),
             };
         });
         expect(filterState.focused, 'Search input must keep focus during table load').toBe(true);
         expect(filterState.caret, 'Search input must keep caret position').toBe(8);
-        expect(filterState.loadingOverlayCount).toBe(1);
+        expect(filterState.overlayCount).toBe(0);
+        expect(filterState.headers).toBe(headersBefore);
+        expect(filterState.recordInert).toBe(true);
+        expect(filterState.valueColor).toBe('rgba(0, 0, 0, 0)');
         expect(filterState.hasCompetingSpinner).toBe(false);
 
         tableGate.release();
-        await expect(taOverlay).toHaveCount(0, { timeout: 6_000 });
+        await expect(tableMask).toHaveCount(0, { timeout: 6_000 });
         await page.unroute('**/livewire*/update', holdTableUpdate);
         expect(await page.evaluate(() => document.activeElement === document.querySelector('.fi-ta-search-field input[type="search"]'))).toBe(true);
     } finally {
@@ -857,24 +872,16 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         await page.route('**/admin/withdrawals*', holdMobileTable);
         await page.locator('.admin-task').filter({ hasText: 'Lệnh rút chờ duyệt' }).first().click();
         await g.hit;
-        const portal = page.locator('#admin-spa-skeleton-portal');
+        const portal = page.locator('#admin-navigation-status');
         await expect(portal).toBeVisible({ timeout: 4_000 });
-        const mobileSkel = await page.evaluate(() => {
-            const p = document.getElementById('admin-spa-skeleton-portal');
-            const head = p?.querySelector('.admin-skel-table-head');
-            const headVisible = Boolean(head && window.getComputedStyle(head).display !== 'none' && head.getBoundingClientRect().height > 0);
-            const mobileCards = p ? p.querySelectorAll('.admin-skel-mobile-card, [data-admin-skel-mobile-card]').length : 0;
-            const rows = p ? Array.from(p.querySelectorAll('.admin-skel-table-row')).filter((r) => r.getBoundingClientRect().height > 0) : [];
-            const rowIsStacked = rows.length > 0 && rows.every((r) => {
-                const cols = window.getComputedStyle(r).gridTemplateColumns.split(' ').filter(Boolean);
-                return cols.length <= 2;
-            });
-            return { headVisible, mobileCards, rowIsStacked };
-        });
-        expect(mobileSkel.headVisible, 'Mobile table skeleton must hide desktop column header bar').toBe(false);
-        expect(mobileSkel.mobileCards > 0 || mobileSkel.rowIsStacked, 'Mobile table skeleton must render stacked label-value cards').toBe(true);
+        await expect(portal.locator('[role="status"]')).toContainText('Đang mở');
+        await expect(portal.locator('.admin-skel-table-head,.admin-skel-mobile-card,.admin-skel-table-row')).toHaveCount(0);
+        await expect(page.locator('main > .fi-page')).toBeHidden();
         g.release();
+        await expect(page).toHaveURL(/\/admin\/withdrawals/);
         await expect(portal).toHaveCount(0, { timeout: 10_000 });
+        await expect(page.locator('.fi-ta-row .fi-ta-cell-label').first()).toBeVisible();
+        expect(await page.locator('.fi-ta-row').first().locator('.fi-ta-cell-label').allTextContents()).toContain('Mã CK');
         await page.unroute('**/admin/withdrawals*', holdMobileTable);
     } finally {
         await mobile.context.close();
@@ -901,13 +908,13 @@ test('A4 (R4/R5) skeleton timing, V2 tokens, 1920px alignment, archetype accurac
         await page.route('**/admin/withdrawals*', holdReduced);
         await page.locator('.admin-task').filter({ hasText: 'Lệnh rút chờ duyệt' }).first().click();
         await g.hit;
-        const portal = page.locator('#admin-spa-skeleton-portal');
+        const portal = page.locator('#admin-navigation-status');
         await expect(portal).toBeVisible({ timeout: 4_000 });
         const reducedStyle = await page.evaluate(() => {
-            const p = document.getElementById('admin-spa-skeleton-portal');
-            const shimmer = p?.querySelector('.admin-shimmer');
+            const p = document.getElementById('admin-navigation-status');
+            const indicator = p?.querySelector('.admin-nav-wait-dot');
             return {
-                afterAnim: shimmer ? window.getComputedStyle(shimmer, '::after').animationName : 'none',
+                afterAnim: indicator ? window.getComputedStyle(indicator).animationName : 'missing',
                 portalTransition: p ? Number.parseFloat(window.getComputedStyle(p).transitionDuration) : 0,
             };
         });
@@ -1066,6 +1073,8 @@ test('A5 (R6/R7) zero toolbar/header/tab overlap across 8 widths, single-line tr
         // 4. Financial & Analytics tables have keyboard-focusable horizontal scroll container on mobile without page overflow.
         for (const reportPath of ['/admin/executive-profit', '/admin/analytics']) {
             await gotoAdmin(page, reportPath);
+            // Analytics loads its real report in a separate wire:init request. Measure the report, not its placeholder.
+            await expect(page.locator('.shopee-admin-analytics__table-wrap').first()).toBeAttached({ timeout: 15_000 });
             await assertNoOverflow(page, `mobile ${reportPath}`);
             const summary = page.locator('details.shopee-admin-analytics__details summary').first();
             if (await summary.isVisible().catch(() => false)) {

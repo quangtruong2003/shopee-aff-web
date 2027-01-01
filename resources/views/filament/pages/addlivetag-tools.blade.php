@@ -73,9 +73,12 @@
                         wire:click="setTab('{{ $tabKey }}')"
                         wire:loading.attr="disabled"
                         wire:target="runMarketSearch,runLiveCartSuggest,runBatchLookup,retryBatchPending,resetMarketFilters,resetLiveFilters,resetBatchFilters"
-                        class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
+                        class="alt-tab admin-retain-tab-text {{ $activeTab === $tabKey ? 'is-active' : '' }}"
                     >
-                        {{ $tabLabel }}
+                        <span class="admin-btn-inline">
+                            <span class="admin-btn-inline__spinner" wire:loading.inline-flex wire:target="setTab('{{ $tabKey }}')" aria-hidden="true"></span>
+                            <span class="admin-btn-inline__label">{{ $tabLabel }}</span>
+                        </span>
                     </button>
                 @endforeach
             </div>
@@ -88,37 +91,39 @@
                 wire:loading.attr="aria-busy"
                 wire:target="setTab,runMarketSearch,runLiveCartSuggest,runBatchLookup,retryBatchPending"
             >
-                <div class="admin-loading-overlay" wire:loading.flex.delay.default wire:target="setTab" aria-hidden="true">
-                    <div class="admin-skeleton-block" style="display: grid; gap: 0.75rem; width: 100%; padding: 1.25rem;">
-                        <span class="admin-shimmer admin-skeleton-line admin-skeleton-line--lg"></span>
-                        <span class="admin-shimmer admin-skeleton-line admin-skeleton-line--sm"></span>
-                        <span class="admin-shimmer admin-skeleton-row"></span>
-                        <span class="admin-shimmer admin-skeleton-row"></span>
-                    </div>
-                </div>
-
-                <div class="alt-tools-page" wire:loading.class="admin-loading-dim" wire:target="setTab">
+                <span class="fi-sr-only" role="status" wire:loading.delay.short wire:target="setTab">Đang mở công cụ.</span>
+                <div class="alt-tools-page" wire:loading.attr="inert" wire:target="setTab">
                     {{-- TAB 1: MARKET SEARCH --}}
                     @if ($activeTab === 'market')
-                        <x-filament::section heading="Phân tích thị trường Shopee theo từ khóa" description="Tổng hợp doanh thu, mức độ tập trung cạnh tranh (chỉ số HHI — càng thấp càng dễ tham gia), điểm đại dương xanh (0–100) và danh sách sản phẩm nổi bật.">
-                            <form wire:submit="runMarketSearch" class="alt-form">
+                        <x-filament::section heading="Phân tích thị trường Shopee theo từ khóa" description="Doanh thu, mức cạnh tranh, điểm đại dương xanh và sản phẩm nổi bật theo từ khóa.">
+                            <form wire:submit="runMarketSearch" class="alt-form admin-task-form">
                                 <div class="alt-filter-grid">
                                     <label class="alt-field alt-field--wide">
                                         <span>Từ khóa sản phẩm</span>
-                                        <input type="text" wire:model="marketQuery" required maxlength="200" placeholder="VD: áo mưa, kem chống nắng, bình giữ nhiệt..." class="alt-input">
+                                        <input type="text" wire:model="marketQuery" required maxlength="200" placeholder="VD: áo mưa" class="alt-input">
                                     </label>
+                                </div>
+                                @php
+                                    $marketAdvanced = collect([$marketSort !== 'revenue_all', $marketPriceMin !== null, $marketPriceMax !== null, $marketCommMin !== null, $marketSalesMin !== null, $marketLimit !== 50, $marketIncludeGifts])->filter()->count();
+                                @endphp
+                                <details class="admin-tool-advanced" @if($marketAdvanced) open @endif x-data x-on:invalid.capture="$el.open = true">
+                                    <summary><span class="admin-tool-advanced-copy"><span>Bộ lọc bổ sung</span><span class="admin-tool-advanced-meta">{{ $marketAdvanced ? $marketAdvanced.' thay đổi đang dùng' : 'Mặc định · Doanh thu tổng · 50 SP' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                                    <div class="admin-tool-advanced-body alt-filter-grid">
                                     <label class="alt-field">
                                         <span>Sắp xếp theo</span>
-                                        <select wire:model="marketSort" class="alt-input">
-                                            <option value="revenue_all">Doanh thu tổng</option>
-                                            <option value="revenue_30d">Doanh thu 30 ngày</option>
-                                            <option value="sales">Lượt bán lũy kế</option>
-                                            <option value="sold_30d">Lượt bán 30 ngày</option>
-                                            <option value="comm_rate">Hoa hồng % cao nhất</option>
-                                            <option value="growth">Tăng trưởng 7 ngày / 30 ngày</option>
-                                            <option value="rating_star">Đánh giá sao</option>
-                                            <option value="price">Giá bán</option>
-                                        </select>
+                                        <span class="admin-tool-select-control">
+                                            <select wire:model="marketSort" class="alt-input">
+                                                <option value="revenue_all">Doanh thu tổng</option>
+                                                <option value="revenue_30d">Doanh thu 30 ngày</option>
+                                                <option value="sales">Lượt bán lũy kế</option>
+                                                <option value="sold_30d">Lượt bán 30 ngày</option>
+                                                <option value="comm_rate">Hoa hồng % cao nhất</option>
+                                                <option value="growth">Tăng trưởng 7 ngày / 30 ngày</option>
+                                                <option value="rating_star">Đánh giá sao</option>
+                                                <option value="price">Giá bán</option>
+                                            </select>
+                                            <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                        </span>
                                     </label>
                                     <label class="alt-field">
                                         <span>Giá từ (VNĐ)</span>
@@ -138,19 +143,23 @@
                                     </label>
                                     <label class="alt-field">
                                         <span>Số sản phẩm trả về</span>
-                                        <select wire:model="marketLimit" class="alt-input">
-                                            <option value="20">20 sản phẩm</option>
-                                            <option value="50">50 sản phẩm</option>
-                                            <option value="100">100 sản phẩm</option>
-                                        </select>
+                                        <span class="admin-tool-select-control">
+                                            <select wire:model="marketLimit" class="alt-input">
+                                                <option value="20">20 sản phẩm</option>
+                                                <option value="50">50 sản phẩm</option>
+                                                <option value="100">100 sản phẩm</option>
+                                            </select>
+                                            <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                        </span>
                                     </label>
-                                </div>
+                                        <label class="alt-checkbox alt-field--wide">
+                                            <input type="checkbox" wire:model="marketIncludeGifts">
+                                            <span>Tính cả sản phẩm quà tặng không bán riêng</span>
+                                        </label>
+                                    </div>
+                                </details>
 
                                 <div class="alt-form-footer">
-                                    <label class="alt-checkbox">
-                                        <input type="checkbox" wire:model="marketIncludeGifts">
-                                        <span>Tính cả sản phẩm quà tặng không bán riêng</span>
-                                    </label>
                                     <x-filament::button
                                         type="submit"
                                         color="primary"
@@ -258,7 +267,7 @@
                                             <div class="alt-kpi">
                                                 <span>Hoa hồng TB / Cao nhất</span>
                                                 <strong>{{ number_format(((float) ($m['avgCommissionRate'] ?? 0)) * 100, 1) }}% · Tối đa {{ number_format(((float) ($m['maxCommissionRate'] ?? 0)) * 100, 1) }}%</strong>
-                                                <small>Mức tập trung HHI {{ number_format($hhi, 4) }} ({{ $hhiLabel }})</small>
+                                                <small>Mức tập trung HHI {{ number_format($hhi, 4) }} ({{ $hhiLabel }}) · HHI thấp dễ tham gia hơn.</small>
                                             </div>
                                             <div class="alt-kpi alt-kpi--accent">
                                                 <span>Điểm cơ hội (Blue Ocean)</span>
@@ -360,21 +369,31 @@
 
                     {{-- TAB 2: LIVE CART SUGGEST --}}
                     @if ($activeTab === 'live')
-                        <x-filament::section heading="Gợi ý sản phẩm gắn giỏ Shopee Live" description="Tự động lọc sản phẩm bán chạy, đang tăng tốc hoặc hoa hồng cao và chia sẵn thành từng cụm ≤100 link để sao chép dán nhanh vào giỏ Live.">
-                            <form wire:submit="runLiveCartSuggest" class="alt-form">
+                        <x-filament::section heading="Gợi ý sản phẩm gắn giỏ Shopee Live" description="Gợi ý sản phẩm bán chạy, tăng tốc hoặc hoa hồng cao; chia cụm ≤100 link cho giỏ Live.">
+                            <form wire:submit="runLiveCartSuggest" class="alt-form admin-task-form">
                                 <div class="alt-filter-grid">
                                     <label class="alt-field">
                                         <span>Chế độ gợi ý</span>
-                                        <select wire:model="liveMode" class="alt-input">
-                                            <option value="hot">Bán chạy nhất</option>
-                                            <option value="rising">Đang tăng tốc nhanh</option>
-                                            <option value="commission">Hoa hồng cao nhất</option>
-                                        </select>
+                                        <span class="admin-tool-select-control">
+                                            <select wire:model="liveMode" class="alt-input">
+                                                <option value="hot">Bán chạy nhất</option>
+                                                <option value="rising">Đang tăng tốc nhanh</option>
+                                                <option value="commission">Hoa hồng cao nhất</option>
+                                            </select>
+                                            <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                        </span>
                                     </label>
                                     <label class="alt-field alt-field--wide">
                                         <span>Từ khóa lọc (tùy chọn)</span>
-                                        <input type="text" wire:model="liveQuery" maxlength="200" placeholder="Bỏ trống để lấy toàn sàn..." class="alt-input">
+                                        <input type="text" wire:model="liveQuery" maxlength="200" placeholder="Bỏ trống: toàn sàn" class="alt-input">
                                     </label>
+                                </div>
+                                @php
+                                    $liveAdvanced = collect([$livePriceMin !== 20000, $livePriceMax !== null, $liveCommMin !== null, $liveLimit !== 50, $liveMaxPerShop !== 3])->filter()->count();
+                                @endphp
+                                <details class="admin-tool-advanced" @if($liveAdvanced) open @endif x-data x-on:invalid.capture="$el.open = true">
+                                    <summary><span class="admin-tool-advanced-copy"><span>Bộ lọc bổ sung</span><span class="admin-tool-advanced-meta">{{ $liveAdvanced ? $liveAdvanced.' thay đổi đang dùng' : 'Mặc định · Từ 20.000đ · 50 SP · 3/shop' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                                    <div class="admin-tool-advanced-body alt-filter-grid">
                                     <label class="alt-field">
                                         <span>Giá tối thiểu (VNĐ)</span>
                                         <input type="number" wire:model="livePriceMin" min="0" class="alt-input">
@@ -389,18 +408,22 @@
                                     </label>
                                     <label class="alt-field">
                                         <span>Số sản phẩm</span>
-                                        <select wire:model="liveLimit" class="alt-input">
-                                            <option value="30">30 sản phẩm</option>
-                                            <option value="50">50 sản phẩm</option>
-                                            <option value="100">100 sản phẩm</option>
-                                            <option value="200">200 sản phẩm</option>
-                                        </select>
+                                        <span class="admin-tool-select-control">
+                                            <select wire:model="liveLimit" class="alt-input">
+                                                <option value="30">30 sản phẩm</option>
+                                                <option value="50">50 sản phẩm</option>
+                                                <option value="100">100 sản phẩm</option>
+                                                <option value="200">200 sản phẩm</option>
+                                            </select>
+                                            <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                        </span>
                                     </label>
                                     <label class="alt-field">
                                         <span>Tối đa SP / 1 shop</span>
                                         <input type="number" wire:model="liveMaxPerShop" min="1" max="20" class="alt-input">
                                     </label>
-                                </div>
+                                    </div>
+                                </details>
 
                                 <div class="alt-form-footer">
                                     <span class="alt-muted-note">Dữ liệu giỏ Live được làm mới mỗi đêm (~04:30 giờ VN).</span>
@@ -597,23 +620,31 @@
 
                     {{-- TAB 3: BATCH PRODUCT DATA --}}
                     @if ($activeTab === 'batch')
-                        <x-filament::section heading="Tra cứu & tạo link affiliate hàng loạt" description="Nhập tối đa 100 mã sản phẩm hoặc link gốc Shopee để tra giá, hoa hồng và tạo link affiliate cùng lúc. Hệ thống ưu tiên đọc từ bộ nhớ đệm để tiết kiệm hạn mức API.">
+                        <x-filament::section heading="Tra cứu & tạo link affiliate hàng loạt" description="Tra giá, hoa hồng và tạo link Affiliate; ưu tiên bộ nhớ đệm.">
                             @if ($sourceCooldownSeconds > 0)
                                 <p class="alt-warn-note" style="margin-bottom: 0.75rem;">
                                     Nguồn dữ liệu Shopee đang tạm giãn nhịp ({{ $sourceCooldownSeconds }} giây). Hệ thống tự động ưu tiên đọc từ bộ nhớ đệm.
                                 </p>
                             @endif
 
-                            <form wire:submit="runBatchLookup" class="alt-form">
+                            <form wire:submit="runBatchLookup" class="alt-form admin-task-form">
                                 <label class="alt-field">
-                                    <span>Danh sách mã sản phẩm hoặc link gốc Shopee (mỗi dòng 1 sản phẩm, tối đa 100 dòng — không dán link rút gọn)</span>
-                                    <textarea wire:model="batchInput" rows="5" placeholder="1589295236&#10;45364504028&#10;https://shopee.vn/product/1806348695/45364504028" class="alt-input"></textarea>
+                                    <span>Mã sản phẩm hoặc URL Shopee</span>
+                                    <small class="alt-muted-note">Mỗi dòng 1 SP · Tối đa 100 · Không dùng link rút gọn.</small>
+                                    <textarea wire:model="batchInput" rows="3" placeholder="1589295236&#10;https://shopee.vn/product/123/456" class="alt-input"></textarea>
                                 </label>
                                 <div class="alt-filter-grid">
                                     <label class="alt-field">
-                                        <span>Số lượt gọi API mới tối đa mỗi lô (0–50)</span>
+                                        <span>Lượt gọi API mới tối đa (0–50)</span>
                                         <input type="number" wire:model="batchMaxApi" min="0" max="50" class="alt-input">
                                     </label>
+                                </div>
+                                @php
+                                    $batchAdvanced = collect([filled($batchSub1), filled($batchSub2)])->filter()->count();
+                                @endphp
+                                <details class="admin-tool-advanced" @if($batchAdvanced) open @endif x-data x-on:invalid.capture="$el.open = true">
+                                    <summary><span class="admin-tool-advanced-copy"><span>Nhãn theo dõi (tùy chọn)</span><span class="admin-tool-advanced-meta">{{ $batchAdvanced ? $batchAdvanced.' nhãn đang dùng' : 'Không có Sub ID' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                                    <div class="admin-tool-advanced-body alt-filter-grid">
                                     <label class="alt-field">
                                         <span>Nhãn theo dõi Sub 1 (tùy chọn)</span>
                                         <input type="text" wire:model="batchSub1" maxlength="50" placeholder="VD: kol_admin" class="alt-input">
@@ -622,12 +653,13 @@
                                         <span>Nhãn theo dõi Sub 2 (tùy chọn)</span>
                                         <input type="text" wire:model="batchSub2" maxlength="50" placeholder="VD: batch_deal" class="alt-input">
                                     </label>
-                                </div>
+                                    </div>
+                                </details>
 
                                 <div class="alt-form-footer">
                                     <label class="alt-checkbox">
                                         <input type="checkbox" wire:model="batchCacheOnly">
-                                        <span>Chỉ đọc từ bộ nhớ đệm (không tốn hạn mức gọi API mới)</span>
+                                        <span>Chỉ đọc bộ nhớ đệm (không dùng lượt gọi API mới)</span>
                                     </label>
                                     <x-filament::button
                                         type="submit"

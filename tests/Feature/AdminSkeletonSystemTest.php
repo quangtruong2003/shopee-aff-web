@@ -27,25 +27,18 @@ class AdminSkeletonSystemTest extends TestCase
         ]);
     }
 
-    public function test_authenticated_admin_renders_all_six_spa_skeleton_archetypes_and_recovery_template(): void
+    public function test_authenticated_admin_renders_only_neutral_navigation_status_and_recovery_templates(): void
     {
         $response = $this->actingAsVerifiedAdmin($this->admin)->get('/admin');
 
         $response->assertOk()
             ->assertSee('id="admin-spa-skeleton-templates"', false)
-            ->assertSee('data-archetype="dashboard"', false)
-            ->assertSee('data-archetype="table"', false)
-            ->assertSee('data-archetype="detail"', false)
-            ->assertSee('data-archetype="withdrawal-detail"', false)
-            ->assertSee('data-archetype="form"', false)
-            ->assertSee('data-archetype="admin-settings"', false)
-            ->assertSee('data-archetype="settings"', false)
-            ->assertSee('data-archetype="settings-pane"', false)
-            ->assertSee('data-archetype="shopee-api"', false)
-            ->assertSee('data-archetype="commission-check"', false)
-            ->assertSee('data-archetype="analytics-tools"', false)
-            ->assertSee('data-archetype="compact-card"', false)
-            ->assertSee('data-archetype="minimal"', false)
+            ->assertSee('data-archetype="status"', false)
+            ->assertDontSee('data-archetype="dashboard"', false)
+            ->assertDontSee('data-archetype="table"', false)
+            ->assertDontSee('data-archetype="form"', false)
+            ->assertDontSee('data-archetype="detail"', false)
+            ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false)
             ->assertSee('data-archetype="error"', false)
             ->assertSee("setAttribute('aria-busy', 'true')", false)
             ->assertSee('role="status"', false)
@@ -56,11 +49,12 @@ class AdminSkeletonSystemTest extends TestCase
             ->assertSee('window.__shopeeAdminSkeletonBound', false)
             ->assertSee('const DELAY_MS = 150;', false)
             ->assertSee('const TABLE_DELAY_MS = 150;', false)
-            ->assertSee('const MIN_SHOW_MS = 0;', false)
-            ->assertSee('const FADE_MS = 120;', false)
             ->assertSee('const LONG_LOAD_MS = 5000;', false)
             ->assertSee('const TIMEOUT_MS = 15000;', false)
-            ->assertSee('applyOptimisticActiveNav', false)
+            ->assertSee("const PORTAL_ID = 'admin-navigation-status';", false)
+            ->assertSee('authorizedDestinationLabel', false)
+            ->assertDontSee('buildTableOverlay', false)
+            ->assertDontSee('drawTableMask', false)
             ->assertSee("ctn.hasAttribute('aria-busy')", false)
             ->assertSee('window.__shopeeAdminSkeletonFetchWrapped', false);
     }
@@ -91,6 +85,86 @@ class AdminSkeletonSystemTest extends TestCase
         }
     }
 
+    public function test_warm_spa_reuses_only_matching_feedback_capability_and_keeps_real_authorized_page(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $full = $this->get('/admin/import-batches')
+            ->assertOk()
+            ->assertSee('data-archetype="status"', false)
+            ->assertSee('data-archetype="error"', false)
+            ->assertSee('window.__shopeeAdminSkeletonBound', false)
+            ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false)
+            ->assertDontSee('data-archetype="dashboard"', false)
+            ->assertSee('Lịch sử Import');
+        $fullHtml = $full->getContent();
+        $this->assertSame(1, preg_match('/data-admin-skeleton-version="([a-f0-9]{64})" data-admin-skeleton-instance="([a-f0-9]{32})"/', $fullHtml, $capability));
+
+        $warm = $this->get('/admin/import-batches', [
+            'X-Livewire-Navigate' => '1',
+            'X-Admin-Skeleton-Capability' => $capability[1].':'.$capability[2],
+        ])->assertOk()
+            ->assertSee('x-persist="admin-skeleton-'.$capability[2].'"', false)
+            ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false)
+            ->assertDontSee('data-archetype="dashboard"', false)
+            ->assertDontSee('data-archetype="status"', false)
+            ->assertDontSee('data-archetype="error"', false)
+            ->assertDontSee('window.__shopeeAdminSkeletonBound', false)
+            ->assertSee('Lịch sử Import');
+
+        $this->assertLessThan(700_000, strlen($fullHtml), 'Cold Import must not ship the obsolete route-proxy registry.');
+        $this->assertGreaterThan(45_000, strlen($fullHtml) - strlen($warm->getContent()), 'Warm request still omits the versioned controller.');
+        $this->assertStringContainsString('no-store', (string) $warm->headers->get('Cache-Control'));
+        $this->assertSame($full->headers->get('Content-Security-Policy'), $warm->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_skeleton_full_fallback_on_direct_missing_stale_or_malformed_capability(): void
+    {
+        $this->actingAsVerifiedAdmin($this->admin);
+        $initial = $this->get('/admin/import-batches')->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/data-admin-skeleton-version="([a-f0-9]{64})" data-admin-skeleton-instance="([a-f0-9]{32})"/', $initial, $capability));
+
+        $valid = $capability[1].':'.$capability[2];
+        foreach ([
+            ['X-Admin-Skeleton-Capability' => $valid],
+            ['X-Livewire-Navigate' => '1'],
+            ['X-Livewire-Navigate' => '1', 'X-Admin-Skeleton-Capability' => str_repeat('0', 64).':'.$capability[2]],
+            ['X-Livewire-Navigate' => '1', 'X-Admin-Skeleton-Capability' => $capability[1].':invalid'],
+        ] as $headers) {
+            $html = $this->get('/admin/import-batches', $headers)
+                ->assertOk()
+                ->assertSee('data-archetype="status"', false)
+                ->assertSee('data-archetype="error"', false)
+                ->assertDontSee('data-archetype="dashboard"', false)
+                ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false)
+                ->assertSee('window.__shopeeAdminSkeletonBound', false)
+                ->getContent();
+
+            $this->assertSame(1, preg_match('/data-admin-skeleton-version="([a-f0-9]{64})" data-admin-skeleton-instance="([a-f0-9]{32})"/', $html, $fallback));
+            $this->assertSame($capability[1], $fallback[1]);
+            $this->assertNotSame($capability[2], $fallback[2]);
+        }
+    }
+
+    public function test_skeleton_capability_never_bypasses_authentication_or_panel_authorization(): void
+    {
+        $headers = [
+            'X-Livewire-Navigate' => '1',
+            'X-Admin-Skeleton-Capability' => str_repeat('a', 64).':'.str_repeat('b', 32),
+        ];
+
+        $this->get('/admin/login', $headers)
+            ->assertOk()
+            ->assertDontSee('id="admin-spa-skeleton-templates"', false)
+            ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false);
+
+        $member = User::factory()->create(['is_admin' => false]);
+        $this->actingAsVerifiedAdmin($member)->get('/admin/import-batches', $headers)->assertForbidden();
+
+        $this->actingAsVerifiedAdmin($this->admin)->withSession(['admin.authentication' => null])
+            ->get('/admin/import-batches', $headers)
+            ->assertRedirect('/admin/login');
+    }
+
     public function test_shared_admin_shimmer_design_tokens_and_reduced_motion_rules_exist_in_stylesheet(): void
     {
         $css = file_get_contents(public_path('filament-admin.css'));
@@ -119,7 +193,8 @@ class AdminSkeletonSystemTest extends TestCase
             '.admin-skel-region',
             '@media (prefers-reduced-motion: reduce)',
             '#admin-spa-skeleton-portal',
-            '.admin-ta-skeleton-overlay',
+            '#admin-navigation-status',
+            '.fi-ta-content-ctn[data-admin-ta-skel="visible"]',
         ] as $token) {
             $this->assertStringContainsString($token, $css);
         }
@@ -152,56 +227,23 @@ class AdminSkeletonSystemTest extends TestCase
         }
     }
 
-    public function test_admin_spa_skeleton_covers_all_21_resources_and_10_custom_pages(): void
+    public function test_admin_navigation_feedback_is_route_agnostic_except_real_settings_pane(): void
     {
-        $html = $this->actingAsVerifiedAdmin($this->admin)
-            ->get('/admin')
-            ->assertOk()
-            ->getContent();
+        $this->actingAsVerifiedAdmin($this->admin);
 
-        $this->assertIsString($html);
-
-        $expectedResourceSlugs = [
-            'admin-audit-logs',
-            'affiliate-accounts',
-            'article-categories',
-            'articles',
-            'cashback-orders',
-            'converted-links',
-            'flash-campaigns',
-            'import-batches',
-            'legal-documents',
-            'missions',
-            'privacy-requests',
-            'promo-codes',
-            'referral-commissions',
-            'referrals',
-            'seo-metadata',
-            'seo-redirects',
-            'users',
-            'vip-plans',
-            'vip-subscriptions',
-            'wallet-transactions',
-            'withdrawals',
-        ];
-
-        $expectedCustomPageSlugs = [
-            'addlivetag-tools',
-            'analytics',
-            'executive-profit',
-            'import-shopee-report',
-            'seo-center',
-            'gmail-smtp',
-            'passkeys',
-            'shopee-browser-worker',
-        ];
-
-        foreach ([...$expectedResourceSlugs, ...$expectedCustomPageSlugs] as $slug) {
-            $this->assertStringContainsString("'{$slug}'", $html, "Missing SPA skeleton slug: {$slug}");
+        foreach (['/admin', '/admin/withdrawals', '/admin/analytics', '/admin/manage-settings/general'] as $path) {
+            $this->get($path)
+                ->assertOk()
+                ->assertSee('data-archetype="status"', false)
+                ->assertSee('data-archetype="error"', false)
+                ->assertSee('authorizedDestinationLabel', false)
+                ->assertSee("path === '/admin/manage-settings'", false)
+                ->assertDontSee('RESOURCE_SLUGS', false)
+                ->assertDontSee('SLUG_ARCHETYPES', false)
+                ->assertDontSee('configureFinancialColumns', false)
+                ->assertDontSee('data-archetype="dashboard"', false)
+                ->assertDontSee('id="admin-spa-skeleton-shortcuts"', false);
         }
-
-        $this->assertStringContainsString("targetPath === '/admin'", $html);
-        $this->assertStringContainsString("targetPath === '/admin/manage-settings'", $html);
     }
 
     public function test_custom_admin_tool_pages_include_inline_async_shimmer_skeletons(): void

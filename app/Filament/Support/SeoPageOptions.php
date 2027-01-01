@@ -19,17 +19,19 @@ final class SeoPageOptions
 
     public static function pageKeyLabel(string $routeName): string
     {
-        $page = config("seo.pages.{$routeName}");
+        // Route names are literal keys (including dots) inside the configured pages array.
+        $page = config('seo.pages', [])[$routeName] ?? null;
         if (is_array($page) && filled($page['title'] ?? null)) {
             return self::shortTitle((string) $page['title']);
         }
 
-        return $routeName;
+        return 'Chưa ánh xạ ('.$routeName.')';
     }
 
     public static function pagePath(string $routeName): ?string
     {
-        $page = config("seo.pages.{$routeName}");
+        // Route names are literal keys (including dots) inside the configured pages array.
+        $page = config('seo.pages', [])[$routeName] ?? null;
 
         return is_array($page) && filled($page['path'] ?? null) ? (string) $page['path'] : null;
     }

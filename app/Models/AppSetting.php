@@ -574,6 +574,13 @@ class AppSetting extends Model
         return self::SINGLETON_SECRET_FIELDS;
     }
 
+    /** Detect persisted ciphertext without assuming it can be decrypted. */
+    public function hasPersistedSecret(string $attribute): bool
+    {
+        return in_array($attribute, self::secretAttributes(), true)
+            && filled($this->getRawOriginal($attribute));
+    }
+
     public static function secretConfigKey(string $attribute): ?string
     {
         return self::SECRET_CONFIG_KEYS[$attribute] ?? null;
@@ -682,6 +689,12 @@ class AppSetting extends Model
         $instance->exists = true;
 
         return $instance;
+    }
+
+    /** Read current configuration without initializing or refreshing a stored row. */
+    public static function currentForValidation(): self
+    {
+        return static::query()->orderBy('id')->first() ?? new static(static::defaults());
     }
 
     public static function clearCache(): void
@@ -953,52 +966,8 @@ class AppSetting extends Model
      */
     private function applySectionPayloadLocked(string $section, array $payload): array
     {
+        $scoped = $this->validatedSectionPayload($section, $payload);
         $allowedFields = self::sectionFields($section);
-        if ($allowedFields === []) {
-            throw ValidationException::withMessages(['section' => 'Mục cài đặt không hợp lệ.']);
-        }
-
-        $scoped = array_intersect_key($payload, array_flip($allowedFields));
-
-        if ($section === 'security') {
-            $googleEnabled = array_key_exists('google_step_up_enabled', $scoped)
-                ? (bool) $scoped['google_step_up_enabled']
-                : $this->verificationMethodEnabled('google');
-            $telegramEnabled = array_key_exists('telegram_step_up_enabled', $scoped)
-                ? (bool) $scoped['telegram_step_up_enabled']
-                : $this->verificationMethodEnabled('telegram');
-
-            if (! $googleEnabled && ! $telegramEnabled) {
-                throw ValidationException::withMessages([
-                    'data.google_step_up_enabled' => 'Hãy bật ít nhất một phương thức xác minh Google hoặc Telegram.',
-                ]);
-            }
-        }
-
-        if (in_array($section, self::MONETIZATION_SECTION_KEYS, true)) {
-            $this->validateMonetizationSectionPayload($section, $scoped);
-        }
-
-        if ($section === 'cashback' || $section === 'margin_guardrails') {
-            $nextCashbackRate = ($section === 'cashback' && array_key_exists('default_cashback_rate', $scoped))
-                ? max(0, min(100, (int) ($scoped['default_cashback_rate'] ?? 0)))
-                : (int) $this->default_cashback_rate;
-
-            $nextMinMargin = ($section === 'margin_guardrails' && array_key_exists('min_platform_margin_percent', $scoped))
-                ? (int) $scoped['min_platform_margin_percent']
-                : $this->effectiveMinPlatformMarginPercent();
-
-            $maxAllowedCashback = 100 - $nextMinMargin;
-            if ($nextCashbackRate > $maxAllowedCashback) {
-                $errorKey = $section === 'cashback'
-                    ? 'data.default_cashback_rate'
-                    : 'data.min_platform_margin_percent';
-
-                throw ValidationException::withMessages([
-                    $errorKey => "Tỷ lệ hoàn tiền mặc định ({$nextCashbackRate}%) vượt quá trần chi trả cho phép ({$maxAllowedCashback}%) khi biên lợi nhuận tối thiểu là {$nextMinMargin}%.",
-                ]);
-            }
-        }
 
         $columnUpdates = [];
         $extraUpdates = $this->extraSettings();
@@ -1016,12 +985,6 @@ class AppSetting extends Model
                 $normalizedAccount = filled($raw) ? VietnamBanks::normalizeAccountNumber((string) $raw) : '';
                 if ($normalizedAccount === '') {
                     continue;
-                }
-
-                if (strlen($normalizedAccount) < 4 || strlen($normalizedAccount) > 32) {
-                    throw ValidationException::withMessages([
-                        'data.vip_receiving_bank_account' => 'Số tài khoản ngân hàng nhận VIP phải từ 4 đến 32 ký tự chữ hoặc số.',
-                    ]);
                 }
 
                 if ($normalizedAccount !== $this->decryptedVipReceivingBankAccount()) {
@@ -1087,6 +1050,82 @@ class AppSetting extends Model
         $this->save();
 
         return ['saved_secrets' => $changedSecretFields];
+    }
+
+    /**
+     * Preflight only: reuse the same domain validation as the locked write.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function assertSectionPayloadValid(string $section, array $payload): void
+    {
+        $this->validatedSectionPayload($section, $payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function validatedSectionPayload(string $section, array $payload): array
+    {
+        $allowedFields = self::sectionFields($section);
+        if ($allowedFields === []) {
+            throw ValidationException::withMessages(['section' => 'Mục cài đặt không hợp lệ.']);
+        }
+
+        $scoped = array_intersect_key($payload, array_flip($allowedFields));
+
+        if ($section === 'security') {
+            $googleEnabled = array_key_exists('google_step_up_enabled', $scoped)
+                ? (bool) $scoped['google_step_up_enabled']
+                : $this->verificationMethodEnabled('google');
+            $telegramEnabled = array_key_exists('telegram_step_up_enabled', $scoped)
+                ? (bool) $scoped['telegram_step_up_enabled']
+                : $this->verificationMethodEnabled('telegram');
+
+            if (! $googleEnabled && ! $telegramEnabled) {
+                throw ValidationException::withMessages([
+                    'data.google_step_up_enabled' => 'Hãy bật ít nhất một phương thức xác minh Google hoặc Telegram.',
+                ]);
+            }
+        }
+
+        if (in_array($section, self::MONETIZATION_SECTION_KEYS, true)) {
+            $this->validateMonetizationSectionPayload($section, $scoped);
+        }
+
+        if ($section === 'cashback' || $section === 'margin_guardrails') {
+            $nextCashbackRate = ($section === 'cashback' && array_key_exists('default_cashback_rate', $scoped))
+                ? max(0, min(100, (int) ($scoped['default_cashback_rate'] ?? 0)))
+                : (int) $this->default_cashback_rate;
+
+            $nextMinMargin = ($section === 'margin_guardrails' && array_key_exists('min_platform_margin_percent', $scoped))
+                ? (int) $scoped['min_platform_margin_percent']
+                : $this->effectiveMinPlatformMarginPercent();
+
+            $maxAllowedCashback = 100 - $nextMinMargin;
+            if ($nextCashbackRate > $maxAllowedCashback) {
+                $errorKey = $section === 'cashback'
+                    ? 'data.default_cashback_rate'
+                    : 'data.min_platform_margin_percent';
+
+                throw ValidationException::withMessages([
+                    $errorKey => "Tỷ lệ hoàn tiền mặc định ({$nextCashbackRate}%) vượt quá trần chi trả cho phép ({$maxAllowedCashback}%) khi biên lợi nhuận tối thiểu là {$nextMinMargin}%.",
+                ]);
+            }
+        }
+
+        if ($section === 'vip_membership' && array_key_exists('vip_receiving_bank_account', $scoped)) {
+            $raw = $scoped['vip_receiving_bank_account'];
+            $normalized = filled($raw) ? VietnamBanks::normalizeAccountNumber((string) $raw) : '';
+            if ($normalized !== '' && (strlen($normalized) < 4 || strlen($normalized) > 32)) {
+                throw ValidationException::withMessages([
+                    'data.vip_receiving_bank_account' => 'Số tài khoản ngân hàng nhận VIP phải từ 4 đến 32 ký tự chữ hoặc số.',
+                ]);
+            }
+        }
+
+        return $scoped;
     }
 
     /**
@@ -2574,6 +2613,12 @@ class AppSetting extends Model
         return $this->extraInt('max_buyer_boost_percent', 10, 0, 30);
     }
 
+    /** Configured theoretical Flash ceiling relative to the default cashback rate, not an order payout. */
+    public function flashBoostCeilingFromDefaultCashbackPercent(): int
+    {
+        return min($this->effectiveMaxBuyerBoostPercent(), max(0, 100 - $this->effectiveMinPlatformMarginPercent() - (int) $this->default_cashback_rate));
+    }
+
     public function effectiveMaxOrderBonusVnd(): int
     {
         return $this->extraInt('max_order_bonus_vnd', 100000, 0, 5000000);
@@ -2739,6 +2784,11 @@ class AppSetting extends Model
 
             return '';
         }
+    }
+
+    public function hasPersistedVipReceivingBankAccount(): bool
+    {
+        return filled($this->extra(self::VIP_BANK_ACCOUNT_ENCRYPTED_KEY));
     }
 
     public function hasVipReceivingBankAccount(): bool

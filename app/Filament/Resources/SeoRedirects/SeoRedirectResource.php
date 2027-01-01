@@ -15,6 +15,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -66,7 +67,10 @@ class SeoRedirectResource extends Resource
                 TextColumn::make('source_path')
                     ->label('Đường dẫn cũ')
                     ->weight('medium')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->searchable()
                     ->sortable(),
                 TextColumn::make('target_route')

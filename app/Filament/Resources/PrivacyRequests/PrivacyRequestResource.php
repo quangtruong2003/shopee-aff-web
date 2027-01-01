@@ -15,6 +15,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -65,18 +66,11 @@ class PrivacyRequestResource extends Resource
                         : $state)
                     ->tooltip(fn (PrivacyRequest $record): string => $record->reference)
                     ->searchable()
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
                     ->copyableState(fn (PrivacyRequest $record): string => $record->reference)
                     ->disabledClick(),
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}")
-                    ->placeholder('—')
-                    ->searchable(),
-                TextColumn::make('kind')
-                    ->label('Loại yêu cầu')
-                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state)
-                    ->wrap(),
                 TextColumn::make('status')
                     ->label('Trạng thái')
                     ->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state] ?? $state)
@@ -101,6 +95,15 @@ class PrivacyRequestResource extends Resource
                     ->placeholder('—')
                     ->sortable()
                     ->toggleable(),
+                TextColumn::make('kind')
+                    ->label('Loại yêu cầu')
+                    ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state)
+                    ->wrap(),
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}")
+                    ->placeholder('—')
+                    ->searchable(),
                 TextColumn::make('first_response_at')
                     ->label('Phản hồi đầu tiên')
                     ->dateTime('d/m/Y H:i')
@@ -127,6 +130,8 @@ class PrivacyRequestResource extends Resource
                             ->schema([
                                 TextEntry::make('reference')
                                     ->label('Mã yêu cầu')
+                                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                    ->iconPosition(IconPosition::After)
                                     ->copyable()
                                     ->wrap()
                                     ->columnSpanFull(),

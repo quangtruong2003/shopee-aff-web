@@ -22,7 +22,7 @@ class WalletTransactionsTable
         $table = $table
             ->defaultSort('id', 'desc')
             ->deferFilters(true)
-            ->searchPlaceholder('Tìm thành viên, ghi chú giao dịch...')
+            ->searchPlaceholder('Tìm giao dịch')
             ->columns([
                 TextColumn::make('id')
                     ->label('#')

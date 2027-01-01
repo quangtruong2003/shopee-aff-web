@@ -220,7 +220,7 @@ test('T10 lists search, filter, sort, columns, pagination, row actions and bulk 
         await expect(page).toHaveURL(/tab=all|filters/, { timeout: 10_000 });
         await expect(rows).toHaveCount(1);
         await expect(rows.first()).toContainText('WD-PAID-001');
-        const resetFilter = page.locator('.fi-ta-header-toolbar button[aria-label="Lọc"]').first();
+        const resetFilter = page.locator('.fi-ta-header-toolbar').getByRole('button', { name: /^Lọc(?: \(\d+\))?$/ }).first();
         await resetFilter.click();
         await page.waitForTimeout(250);
         const resetPanel = page.locator('.fi-dropdown-panel:visible').last();
@@ -241,7 +241,15 @@ test('T10 lists search, filter, sort, columns, pagination, row actions and bulk 
         await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
         await expect(rows).toHaveCount(3);
 
-        await firstRow.getByRole('link', { name: 'WD-FIX-003' }).click();
+        // The transfer code is a standalone copy control; View stays in the native action menu.
+        const transferCode = firstRow.locator('.fi-ta-cell-transfer-code .fi-copyable');
+        await expect(transferCode).toHaveAccessibleName('Sao chép WD-FIX-003');
+        const listUrl = page.url();
+        await transferCode.click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('WD-FIX-003');
+        await expect(page).toHaveURL(listUrl);
+        await firstRow.getByRole('button', { name: /Thao tác/ }).click();
+        await page.locator('.fi-dropdown-panel:visible').getByRole('menuitem', { name: 'Xem chi tiết', exact: true }).click();
         await expect(page).toHaveURL(/\/admin\/withdrawals\/3$/);
         await waitRuntime(page);
         await expect(page.locator('h1')).toHaveText('Lệnh rút tiền · WD-FIX-003');
@@ -423,7 +431,7 @@ test('T13 Shopee tools, SEO tabs, reports, copy and console remain interactive',
         }
 
         await gotoAdmin(page, '/admin/seo-center');
-        for (const name of ['Tổng quan & Tích hợp', 'Báo cáo Google (GSC / GA4)', 'Kiểm toán & Sitemap', 'Nội dung & Từ khóa']) {
+        for (const name of ['Tổng quan & Tích hợp', 'Google GSC / GA4', 'Kiểm toán & Sitemap', 'Nội dung & Từ khóa']) {
             const tab = page.getByRole('tab', { name }).first();
             await tab.click();
             await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });

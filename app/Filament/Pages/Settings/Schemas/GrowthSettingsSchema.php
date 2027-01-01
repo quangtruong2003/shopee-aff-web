@@ -193,11 +193,11 @@ class GrowthSettingsSchema
                 ->columns(2)
                 ->schema([
                     SettingsFieldFactory::secretKey('seo_openrouter_key', 'OpenRouter API Key')
-                        ->placeholder('sk-or-v1-xxxxxxxxxxxxxxxx')
+                        ->placeholder('sk-or-v1-…')
                         ->maxLength(512)
                         ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
                         ->afterContent([$openRouterTestAction(), ...$clearSecretActions('seo_openrouter_key')])
-                        ->helperText(fn (): string => 'Mã hóa an toàn trong DB. Bấm Kiểm tra để xác minh key mà không tiêu token. '.$secretStatus('seo_openrouter_key')),
+                        ->helperText(fn (): string => 'Mã hóa an toàn trong DB. Kiểm tra key vừa nhập, hoặc để trống để kiểm tra key đang dùng. Không lưu cấu hình hay tiêu token. '.$secretStatus('seo_openrouter_key')),
 
                     Select::make('seo_openrouter_model')
                         ->label('Model văn bản sử dụng')
@@ -229,8 +229,7 @@ class GrowthSettingsSchema
                         ->label('Chỉ dẫn hệ thống cho AI (System Prompt — tùy chọn)')
                         ->rows(6)
                         ->maxLength(4000)
-                        ->placeholder('Để trống để dùng chỉ dẫn chuẩn tiếng Việt của hệ thống. Hỗ trợ biến {brand}.')
-                        ->helperText('Tùy chỉnh văn phong và quy tắc viết bài. Biến {brand} sẽ tự thay bằng tên website SEO hiện tại.')
+                        ->helperText('Để trống để dùng chỉ dẫn chuẩn tiếng Việt của hệ thống. Hỗ trợ biến {brand}. Tùy chỉnh văn phong và quy tắc viết bài. Biến {brand} sẽ tự thay bằng tên website SEO hiện tại.')
                         ->columnSpanFull(),
                 ]),
         ];

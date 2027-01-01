@@ -25,6 +25,30 @@ class ReferralCommissionsTable
                     ->formatStateUsing(fn (?string $state, ReferralCommission $record): string => AdminTable::memberLabel($record->referrer, $record->referrer_id))
                     ->searchable(),
 
+                AdminTable::vndColumn('commission_vnd', 'Hoa hồng')
+                    ->color(fn (ReferralCommission $record): string => $record->status === ReferralCommission::STATUS_REVERSED ? 'danger' : 'success')
+                    ->weight('bold')
+                    ->sortable(),
+
+                TextColumn::make('status')
+                    ->label('Trạng thái')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, ReferralCommission $record): string => $record->statusLabel())
+                    ->color(fn (string $state): string => match ($state) {
+                        ReferralCommission::STATUS_PENDING => 'warning',
+                        ReferralCommission::STATUS_HOLDING => 'info',
+                        ReferralCommission::STATUS_AVAILABLE => 'success',
+                        ReferralCommission::STATUS_REVERSED => 'danger',
+                        default => 'gray',
+                    })
+                    ->sortable(),
+
+                TextColumn::make('hold_until')
+                    ->label('Hết tạm giữ')
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('—')
+                    ->sortable(),
+
                 TextColumn::make('referredUser.name')
                     ->label('Người được mời')
                     ->formatStateUsing(fn (?string $state, ReferralCommission $record): string => AdminTable::memberLabel($record->referredUser, $record->referred_user_id))
@@ -61,36 +85,12 @@ class ReferralCommissionsTable
                 AdminTable::vndColumn('base_amount_vnd', 'Giá trị gốc')
                     ->sortable(),
 
-                AdminTable::vndColumn('commission_vnd', 'Hoa hồng')
-                    ->color(fn (ReferralCommission $record): string => $record->status === ReferralCommission::STATUS_REVERSED ? 'danger' : 'success')
-                    ->weight('bold')
-                    ->sortable(),
-
                 TextColumn::make('margin_guardrail_applied')
                     ->label('Guardrail')
                     ->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Cắt biên LN' : 'Chuẩn')
                     ->color(fn (bool $state): string => $state ? 'warning' : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('status')
-                    ->label('Trạng thái')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state, ReferralCommission $record): string => $record->statusLabel())
-                    ->color(fn (string $state): string => match ($state) {
-                        ReferralCommission::STATUS_PENDING => 'warning',
-                        ReferralCommission::STATUS_HOLDING => 'info',
-                        ReferralCommission::STATUS_AVAILABLE => 'success',
-                        ReferralCommission::STATUS_REVERSED => 'danger',
-                        default => 'gray',
-                    })
-                    ->sortable(),
-
-                TextColumn::make('hold_until')
-                    ->label('Hết tạm giữ')
-                    ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
-                    ->sortable(),
 
                 TextColumn::make('reversal_reason')
                     ->label('Lý do thu hồi')
@@ -139,8 +139,8 @@ class ReferralCommissionsTable
                     ->falseLabel('Không bị cắt giảm'),
             ])
             ->recordActions([
-                ReferralCommissionResource::makeReverseCommissionAction(),
                 ViewAction::make(),
+                ReferralCommissionResource::makeReverseCommissionAction(),
             ]);
 
         return AdminTable::applyEmptyState(

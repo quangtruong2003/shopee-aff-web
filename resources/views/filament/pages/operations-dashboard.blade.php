@@ -270,8 +270,8 @@
                                         {{ $vnd($period['executiveNetProfit']) }}
                                     </div>
                                 </div>
-                                <a class="admin-jump admin-jump--inline" href="{{ $period['executiveProfitUrl'] }}" wire:navigate>
-                                    Lợi nhuận &amp; Tăng trưởng
+                                <a class="admin-jump admin-jump--inline" href="{{ $period['executiveProfitUrl'] }}" aria-label="Xem báo cáo Lợi nhuận &amp; Tăng trưởng" wire:navigate>
+                                    Xem lợi nhuận
                                     <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
                                 </a>
                             </div>

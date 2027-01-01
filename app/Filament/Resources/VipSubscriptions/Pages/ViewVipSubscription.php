@@ -25,9 +25,6 @@ class ViewVipSubscription extends AdminViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [
-            VipSubscriptionResource::makeApproveVietQrAction(),
-            VipSubscriptionResource::makeRejectVietQrAction(),
-        ];
+        return [];
     }
 }

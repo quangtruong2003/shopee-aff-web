@@ -171,7 +171,7 @@
                                     </div>
                                 @endif
 
-                                <dl class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                                <dl class="admin-commission-detail-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                                     <div class="min-w-0 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
                                         <dt class="text-sm text-gray-600 dark:text-gray-300">Giá sản phẩm ghi nhận</dt>
                                         <dd class="mt-2 break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">{{ $money($result['price_vnd'] ?? null) }}</dd>
@@ -190,12 +190,12 @@
                                 @if ($verified)
                                     <div class="space-y-3" data-commission-breakdown>
                                         <h4 class="text-sm font-semibold text-gray-950 dark:text-white">Chi tiết hoa hồng tài khoản</h4>
-                                        <dl class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <dl class="admin-commission-detail-grid grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
                                             <div class="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
                                                 <dt class="text-sm font-medium text-gray-950 dark:text-white">Hoa hồng sàn Shopee</dt>
                                                 <dd class="break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="platform">{{ $money($result['platform_amount_vnd'] ?? null) }}</dd>
-                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Tỷ lệ: <span data-commission-value="platform-rate">{{ $percent($result['platform_rate_percent'] ?? null) }}</span></dd>
-                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Trần sàn: <span data-commission-value="cap">{{ $money($result['cap_vnd'] ?? null) }}</span></dd>
+                                                <dd class="admin-commission-detail-subpair text-sm text-gray-600 dark:text-gray-300"><span>Tỷ lệ:</span> <span data-commission-value="platform-rate">{{ $percent($result['platform_rate_percent'] ?? null) }}</span></dd>
+                                                <dd class="admin-commission-detail-subpair text-sm text-gray-600 dark:text-gray-300"><span>Trần sàn:</span> <span data-commission-value="cap">{{ $money($result['cap_vnd'] ?? null) }}</span></dd>
                                                 @if ($result['is_capped'] ?? false)
                                                     <dd class="text-xs font-semibold text-warning-700 dark:text-warning-300">Đã áp dụng giới hạn trần sàn.</dd>
                                                 @endif
@@ -203,11 +203,11 @@
                                             <div class="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 sm:p-4 dark:border-white/10">
                                                 <dt class="text-sm font-medium text-gray-950 dark:text-white">Hoa hồng XTRA</dt>
                                                 <dd class="break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="seller">{{ $money($result['seller_amount_vnd'] ?? null) }}</dd>
-                                                <dd class="text-sm text-gray-600 dark:text-gray-300">Tỷ lệ: <span data-commission-value="seller-rate">{{ $percent($result['seller_rate_percent'] ?? null) }}</span></dd>
+                                                <dd class="admin-commission-detail-subpair text-sm text-gray-600 dark:text-gray-300"><span>Tỷ lệ:</span> <span data-commission-value="seller-rate">{{ $percent($result['seller_rate_percent'] ?? null) }}</span></dd>
                                                 <dd class="text-xs text-gray-600 dark:text-gray-300">Phần XTRA không áp trần hoa hồng sàn.</dd>
                                             </div>
                                         </dl>
-                                        <dl class="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 sm:grid-cols-2 sm:p-4 dark:border-white/10 dark:bg-white/5">
+                                        <dl class="admin-commission-detail-grid grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 sm:grid-cols-2 sm:p-4 dark:border-white/10 dark:bg-white/5">
                                             <div class="min-w-0">
                                                 <dt class="text-sm text-gray-600 dark:text-gray-300">Tiền hoàn dự kiến ({{ $percent($result['cashback_rate_percent'] ?? null) }} hoa hồng)</dt>
                                                 <dd class="mt-1 break-words text-lg font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="cashback">{{ $money($result['cashback_vnd'] ?? null) }}</dd>

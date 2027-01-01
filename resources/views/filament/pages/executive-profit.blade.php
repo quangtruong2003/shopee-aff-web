@@ -62,8 +62,103 @@
             </div>
         @endif
 
+        @if ($loadError)
+            @include('filament.pages.partials.report-range-error', [
+                'loadErrorTitle' => 'Không thể tải báo cáo lợi nhuận',
+                'resetLabel' => 'Đặt lại 30 ngày',
+            ])
+        @endif
+
+        <div class="admin-report-range-context">
+            <p class="shopee-admin-analytics__note" aria-live="polite">
+                UTC+7 (Việt Nam) · {{ $appliedFrom }} → {{ $appliedTo }} ({{ $report['range']['days'] ?? 0 }} ngày) · VNĐ.
+                <span class="fi-sr-only" style="display: none" wire:loading.delay.short wire:target="{{ $rangeTargets }}" role="status" data-profit-range-pending>Đang cập nhật — các cảnh báo và bảng đối soát hiện tại thuộc kỳ đang hiển thị.</span>
+            </p>
+            <a href="#profit-range" class="alt-link admin-report-range-jump">Đổi kỳ</a>
+        </div>
+
+        {{-- 6 Executive P&L KPI Cards --}}
+        <div
+            class="admin-profit-summary"
+            wire:loading.attr="aria-busy"
+            wire:target="{{ $rangeTargets }}"
+        >
+            <div
+                class="shopee-admin-analytics__metrics admin-profit-kpis"
+            >
+                {{-- Card 4: Net Profit & Net Margin % --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">Lợi nhuận Ròng &amp; % Biên LN</p>
+                    <p class="shopee-admin-analytics__metric-value {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'admin-profit-tone--error' : ($hasMarginBase ? 'admin-profit-tone--success' : '') }}">
+                        <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['net_platform_profit_vnd']) }}</span></span>
+                    </p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        <span @class(['admin-profit-pill', 'admin-profit-pill--error' => $hasMarginBase && $pnl['margin_alert'], 'admin-profit-pill--success' => $hasMarginBase && ! $pnl['margin_alert']])>
+                            <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $hasMarginBase ? 'Biên LN: '.number_format($pnl['net_margin_percent'], 1, ',', '.').'%' : 'Chưa có doanh thu để tính biên' }}</span></span>
+                        </span>
+                        <span style="margin-left: 0.35rem;">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 2: Gross Platform Revenue --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">Doanh thu gộp nền tảng</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--info"><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</span></span></p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Shopee <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['shopee_net_commission_vnd']) }}</span></span> (Khách lẻ 100%: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['guest_100pct_commission_vnd']) }}</span></span>) · VIP: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['cash_vip_revenue_vnd']) }}</span></span> · Phí rút: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['withdrawal_fee_revenue_vnd']) }}</span></span>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 3: Total Incentive Cost --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">Tổng chi phí Hoa hồng &amp; KM</p>
+                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--error"><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</span></span></p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Hoàn gốc <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }}</span></span> · Boost <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }}</span></span> · Giới thiệu <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['referral_commission_cost_vnd']) }}</span></span> · KM/NV <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}</span></span>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 1: GMV Shopee --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">GMV Shopee ghi nhận</p>
+                    <p class="shopee-admin-analytics__metric-value"><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['shopee_gmv_vnd']) }}</span></span></p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        HH ròng Shopee: <strong><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($pnl['shopee_net_commission_vnd']) }}</span></span></strong>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 5: Total Liability & Holds --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">Tổng dư nợ &amp; Tạm giữ hiện hành</p>
+                    <p class="shopee-admin-analytics__metric-value"><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($totalLiabilityVnd) }}</span></span></p>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Chờ duyệt: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($liability['pending_balance_vnd']) }}</span></span> · Khả dụng: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($liability['available_balance_vnd']) }}</span></span> · Rút chờ: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($liability['pending_withdrawals_vnd']) }}</span></span> · Hold GT: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($liability['referral_holding_vnd']) }}</span></span>
+                    </p>
+                </x-filament::section>
+
+                {{-- Card 6: Today's Promo Budget Utilization --}}
+                <x-filament::section class="shopee-admin-analytics__metric">
+                    <p class="shopee-admin-analytics__metric-label">Ngân sách KM hôm nay đã dùng</p>
+                    <p class="shopee-admin-analytics__metric-value">
+                        <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($promoSpent) }}</span></span>
+                        <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($promoCap) }}</span></span></span>
+                    </p>
+                    <div
+                        class="admin-profit-bar-track"
+                        style="margin: 0.35rem 0;"
+                        aria-label="Tỷ lệ sử dụng ngân sách khuyến mãi hôm nay {{ $promoPct }}%"
+                    >
+                        <div wire:loading.class.delay.short="admin-report-data-hidden" wire:target="{{ $rangeTargets }}" class="admin-profit-bar-fill {{ $promoPct >= 85 ? 'admin-profit-bar-fill--error' : 'admin-profit-bar-fill--success' }}" style="width: {{ $promoPct }}%;"></div>
+                    </div>
+                    <p class="shopee-admin-analytics__metric-previous">
+                        Quỹ NV/ĐD hôm nay: <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($missionsSpent) }}</span></span> / <span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ $fmtVnd($missionsCap) }}</span></span> · VIP đang chạy: <strong><span class="admin-report-value" wire:loading.class.delay.short="admin-report-value-loading" wire:target="{{ $rangeTargets }}"><span>{{ number_format($liability['vip_active_count'], 0, ',', '.') }}</span></span></strong>
+                    </p>
+                </x-filament::section>
+            </div>
+        </div>
+
         {{-- Date Range & Export Bar --}}
-        <x-filament::section heading="Kỳ báo cáo & Xuất dữ liệu">
+        <x-filament::section id="profit-range" tabindex="-1" class="admin-report-range-anchor" heading="Kỳ báo cáo & Xuất dữ liệu">
             <form wire:submit="applyRange" class="shopee-admin-analytics__range-form">
                 <div class="shopee-admin-analytics__presets" role="group" aria-label="Khoảng thời gian báo cáo lợi nhuận">
                     @foreach ($presets as $presetKey => $presetLabel)
@@ -134,36 +229,23 @@
                     </x-filament::button>
                 </div>
 
-                @if ($errorMessage)
-                    <div class="admin-error-banner" role="alert">
-                        <div class="admin-error-banner__body">
-                            <strong>{{ $loadError ? 'Không thể tải báo cáo lợi nhuận' : 'Khoảng thời gian chưa hợp lệ' }}</strong>
-                            <span>{{ $errorMessage }}</span>
-                        </div>
-                        <button
-                            type="button"
-                            class="admin-error-banner__retry admin-btn-inline"
-                            wire:click="{{ $loadError ? '$refresh' : 'resetRange' }}"
-                            wire:loading.attr="disabled"
-                        >
-                            <span class="admin-btn-inline__label">{{ $loadError ? 'Thử lại' : 'Đặt lại 30 ngày' }}</span>
-                        </button>
-                    </div>
+                @if ($errorMessage && ! $loadError)
+                    @include('filament.pages.partials.report-range-error', [
+                        'loadErrorTitle' => 'Không thể tải báo cáo lợi nhuận',
+                        'resetLabel' => 'Đặt lại 30 ngày',
+                    ])
                 @endif
             </form>
-            <p class="shopee-admin-analytics__note" aria-live="polite">
-                UTC+7 (Việt Nam) · {{ $appliedFrom }} → {{ $appliedTo }} ({{ $report['range']['days'] ?? 0 }} ngày) · VNĐ.
-            </p>
         </x-filament::section>
 
         {{-- Interactive Daily P&L SVG Chart --}}
         <x-filament::section heading="Xu hướng tài chính theo ngày">
             <div
-                class="admin-loading-shell"
+                class="admin-report-data-swap"
                 wire:loading.attr="aria-busy"
                 wire:target="{{ $rangeTargets }}"
             >
-                <div wire:loading.class="admin-loading-dim" wire:target="{{ $rangeTargets }}">
+                <div wire:loading.class.delay.short="admin-report-data-hidden" wire:loading.attr.delay.short="inert" wire:target="{{ $rangeTargets }}">
                     @if (! $hasChartActivity)
                         <div class="admin-empty-state">
                             <div class="admin-empty-state__icon" aria-hidden="true">
@@ -398,114 +480,33 @@
                 </div>
 
                 <div
-                    class="admin-loading-overlay"
-                    wire:loading.flex.delay.default
+                    style="display: none"
+                    wire:loading.block.delay.short
                     wire:target="{{ $rangeTargets }}"
-                    aria-hidden="true"
                 >
-                    <div class="admin-skeleton-block admin-shimmer" style="width: 100%; height: 13rem;"></div>
+                    <span class="fi-sr-only" role="status">Đang tải xu hướng tài chính.</span>
+                    <div>
+                        <div class="admin-shimmer admin-report-neutral-plot rounded-lg" aria-hidden="true"></div>
+                        <div class="admin-operations__chart-readout" style="margin-bottom: 0.45rem;">
+                            <span>Di chuột, chạm hoặc dùng phím mũi tên trên biểu đồ để xem chi tiết từng ngày</span>
+                            <strong>Đỉnh ngày: <span class="admin-shimmer inline-block h-3 align-middle" style="width: 9ch;" aria-hidden="true"></span></strong>
+                        </div>
+                    </div>
+                    <div class="shopee-admin-analytics__chart-caption">
+                        <span>{{ $appliedFrom }}</span>
+                        <div class="shopee-admin-analytics__chart-legend" aria-label="Chú giải biểu đồ lợi nhuận">
+                            <span><span class="shopee-admin-analytics__legend-swatch" style="background-color: var(--shopee-info-ink);"></span>Doanh thu gộp</span>
+                            <span><span class="shopee-admin-analytics__legend-swatch" style="background-color: var(--shopee-error-ink);"></span>Chi phí ưu đãi</span>
+                            <span><span class="shopee-admin-analytics__legend-swatch" style="background-color: var(--shopee-success-ink);"></span>Lợi nhuận ròng</span>
+                        </div>
+                        <span>{{ $appliedTo }}</span>
+                    </div>
+                    <details class="shopee-admin-analytics__details" inert>
+                        <summary tabindex="-1" aria-disabled="true">Xem bảng P&amp;L chi tiết theo ngày</summary>
+                    </details>
                 </div>
             </div>
         </x-filament::section>
-
-        {{-- 6 Executive P&L KPI Cards --}}
-        <div
-            class="admin-loading-shell"
-            wire:loading.attr="aria-busy"
-            wire:target="{{ $rangeTargets }}"
-        >
-            <div
-                class="shopee-admin-analytics__metrics admin-profit-kpis"
-                wire:loading.class="admin-loading-dim"
-                wire:target="{{ $rangeTargets }}"
-            >
-                {{-- Card 1: GMV Shopee --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">1. GMV Shopee ghi nhận</p>
-                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($pnl['shopee_gmv_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        HH ròng Shopee: <strong>{{ $fmtVnd($pnl['shopee_net_commission_vnd']) }}</strong>
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 2: Gross Platform Revenue --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">2. Doanh thu gộp nền tảng</p>
-                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--info">{{ $fmtVnd($pnl['gross_platform_revenue_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Shopee {{ $fmtVnd($pnl['shopee_net_commission_vnd']) }} (Khách lẻ 100%: {{ $fmtVnd($pnl['guest_100pct_commission_vnd']) }}) · VIP: {{ $fmtVnd($pnl['cash_vip_revenue_vnd']) }} · Phí rút: {{ $fmtVnd($pnl['withdrawal_fee_revenue_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 3: Total Incentive Cost --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">3. Tổng chi phí Hoa hồng &amp; KM</p>
-                    <p class="shopee-admin-analytics__metric-value admin-profit-tone--error">{{ $fmtVnd($pnl['total_incentive_cost_vnd']) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Hoàn gốc {{ $fmtVnd($pnl['buyer_base_cashback_vnd']) }} · Boost {{ $fmtVnd($pnl['buyer_boost_cost_vnd']) }} · Giới thiệu {{ $fmtVnd($pnl['referral_commission_cost_vnd']) }} · KM/NV {{ $fmtVnd($pnl['promo_mission_bonus_cost_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 4: Net Profit & Net Margin % --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">4. Lợi nhuận Ròng &amp; % Biên LN</p>
-                    <p class="shopee-admin-analytics__metric-value {{ ($pnl['net_platform_profit_vnd'] < 0 || $pnl['margin_alert']) ? 'admin-profit-tone--error' : ($hasMarginBase ? 'admin-profit-tone--success' : '') }}">
-                        {{ $fmtVnd($pnl['net_platform_profit_vnd']) }}
-                    </p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        <span @class(['admin-profit-pill', 'admin-profit-pill--error' => $hasMarginBase && $pnl['margin_alert'], 'admin-profit-pill--success' => $hasMarginBase && ! $pnl['margin_alert']])>
-                            {{ $hasMarginBase ? 'Biên LN: '.number_format($pnl['net_margin_percent'], 1, ',', '.').'%' : 'Chưa có doanh thu để tính biên' }}
-                        </span>
-                        <span style="margin-left: 0.35rem;">Mục tiêu &ge; {{ $pnl['min_margin_target_percent'] }}%</span>
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 5: Total Liability & Holds --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">5. Tổng dư nợ &amp; Tạm giữ hiện hành</p>
-                    <p class="shopee-admin-analytics__metric-value">{{ $fmtVnd($totalLiabilityVnd) }}</p>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Chờ duyệt: {{ $fmtVnd($liability['pending_balance_vnd']) }} · Khả dụng: {{ $fmtVnd($liability['available_balance_vnd']) }} · Rút chờ: {{ $fmtVnd($liability['pending_withdrawals_vnd']) }} · Hold GT: {{ $fmtVnd($liability['referral_holding_vnd']) }}
-                    </p>
-                </x-filament::section>
-
-                {{-- Card 6: Today's Promo Budget Utilization --}}
-                <x-filament::section class="shopee-admin-analytics__metric">
-                    <p class="shopee-admin-analytics__metric-label">6. Ngân sách KM hôm nay đã dùng</p>
-                    <p class="shopee-admin-analytics__metric-value">
-                        {{ $fmtVnd($promoSpent) }}
-                        <span style="font-size: 0.85rem; font-weight: 500; color: var(--shopee-muted);">/ {{ $fmtVnd($promoCap) }}</span>
-                    </p>
-                    <div
-                        class="admin-profit-bar-track"
-                        style="margin: 0.35rem 0;"
-                        aria-label="Tỷ lệ sử dụng ngân sách khuyến mãi hôm nay {{ $promoPct }}%"
-                    >
-                        <div class="admin-profit-bar-fill {{ $promoPct >= 85 ? 'admin-profit-bar-fill--error' : 'admin-profit-bar-fill--success' }}" style="width: {{ $promoPct }}%;"></div>
-                    </div>
-                    <p class="shopee-admin-analytics__metric-previous">
-                        Quỹ NV/ĐD hôm nay: {{ $fmtVnd($missionsSpent) }} / {{ $fmtVnd($missionsCap) }} · VIP đang chạy: <strong>{{ number_format($liability['vip_active_count'], 0, ',', '.') }}</strong>
-                    </p>
-                </x-filament::section>
-            </div>
-
-            <div
-                class="admin-loading-overlay"
-                wire:loading.flex.delay.default
-                wire:target="{{ $rangeTargets }}"
-                aria-hidden="true"
-            >
-                <div class="shopee-admin-analytics__metrics" style="width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));">
-                    @for ($i = 0; $i < 6; $i++)
-                        <div class="admin-skeleton-block admin-shimmer" style="min-height: 7.25rem; padding: 1rem; display: grid; gap: 0.55rem; align-content: center;">
-                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 60%;"></div>
-                            <div class="admin-skeleton-line admin-skeleton-line--xl admin-shimmer" style="width: 50%;"></div>
-                            <div class="admin-skeleton-line admin-skeleton-line--sm admin-shimmer" style="width: 80%;"></div>
-                        </div>
-                    @endfor
-                </div>
-            </div>
-        </div>
 
         {{-- Separated Core & Referral Funnels + P&L Waterfall Breakdown --}}
         <div class="shopee-admin-analytics__breakdown">

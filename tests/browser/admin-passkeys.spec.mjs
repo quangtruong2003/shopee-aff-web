@@ -305,7 +305,18 @@ test('admin manages passkeys and signs in automatically after entering email', a
     const to = page.getByLabel('Đến ngày');
     await page.getByRole('button', { name: 'Hôm nay', exact: true }).click();
     await expect(from).toHaveValue(await to.inputValue());
-    await page.getByText('Xem bảng số liệu theo ngày', { exact: true }).click();
-    await expect(page.getByRole('columnheader', { name: 'Ngày', exact: true })).toBeVisible();
+    // The native loading placeholder remains mounted but must be hidden and inert
+    // after refresh; only the genuine disclosure is allowed to receive interaction.
+    const dailySummary = page.locator('details:not([inert]) > summary:not([aria-disabled="true"])').filter({ hasText: /^Xem bảng số liệu theo ngày$/ });
+    const loadingSummary = page.locator('[data-analytics-skeleton] details[inert] > summary[tabindex="-1"][aria-disabled="true"]').filter({ hasText: /^Xem bảng số liệu theo ngày$/ });
+    await expect(dailySummary).toHaveCount(1);
+    await expect(loadingSummary).toHaveCount(1);
+    await expect(loadingSummary).toBeHidden();
+    await expect(dailySummary).toBeVisible();
+    await expect(page.locator('summary:visible').filter({ hasText: /^Xem bảng số liệu theo ngày$/ })).toHaveCount(1);
+    await expect.poll(() => dailySummary.evaluate(el => !el.closest('[inert], [aria-hidden="true"]'))).toBe(true);
+    await dailySummary.click();
+    await expect(dailySummary.locator('..')).toHaveJSProperty('open', true);
+    await expect(dailySummary.locator('..').getByRole('columnheader', { name: 'Ngày', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });

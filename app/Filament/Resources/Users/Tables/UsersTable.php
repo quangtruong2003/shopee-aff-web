@@ -7,6 +7,7 @@ use App\Filament\Support\AdminTable;
 use App\Models\ReferralCommission;
 use App\Models\User;
 use Filament\Actions\EditAction;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -22,8 +23,14 @@ class UsersTable
         $table = $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['activeVipSubscription.vipPlan']))
             ->defaultSort('id', 'desc')
-            ->searchPlaceholder('Tìm mã u42, họ tên, email, mã giới thiệu, Telegram...')
+            ->searchPlaceholder('Tìm kiếm')
             ->columns([
+                TextColumn::make('name')
+                    ->label('Họ tên')
+                    ->weight('semibold')
+                    ->searchable()
+                    ->sortable(),
+
                 TextColumn::make('id')
                     ->label('Mã')
                     ->formatStateUsing(fn (int $state): string => "u{$state}")
@@ -37,11 +44,25 @@ class UsersTable
                         return $query->whereRaw('1 = 0');
                     })
                     ->sortable()
-                    ->copyable(),
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->disabledClick(),
 
-                TextColumn::make('name')
-                    ->label('Họ tên')
-                    ->searchable()
+                AdminTable::vndColumn('available_balance', 'Ví Khả dụng')
+                    ->color(fn (int $state): string => $state < 0 ? 'danger' : ($state > 0 ? 'success' : 'gray'))
+                    ->weight('bold')
+                    ->sortable(),
+
+                TextColumn::make('withdrawal_locked')
+                    ->label('Khóa rút')
+                    ->formatStateUsing(static fn (bool $state): string => $state ? 'Đang khóa rút tiền' : 'Không khóa rút tiền')
+                    ->icon(static fn (bool $state): Heroicon => $state ? Heroicon::OutlinedLockClosed : Heroicon::OutlinedLockOpen)
+                    ->color(static fn (bool $state): string => $state ? 'danger' : 'gray')
+                    ->wrap()
+                    ->toggleable(),
+
+                AdminTable::vndColumn('pending_balance', 'Ví Chờ duyệt')
                     ->sortable(),
 
                 TextColumn::make('email')
@@ -55,7 +76,10 @@ class UsersTable
                     ->badge()
                     ->color('gray')
                     ->placeholder('—')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
@@ -120,14 +144,6 @@ class UsersTable
                     ->searchable(['telegram_username', 'telegram_id'])
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                AdminTable::vndColumn('pending_balance', 'Ví Chờ duyệt')
-                    ->sortable(),
-
-                AdminTable::vndColumn('available_balance', 'Ví Khả dụng')
-                    ->color(fn (int $state): string => $state < 0 ? 'danger' : ($state > 0 ? 'success' : 'gray'))
-                    ->weight('bold')
-                    ->sortable(),
-
                 TextColumn::make('custom_cashback_rate')
                     ->label('% VIP riêng')
                     ->badge()
@@ -135,13 +151,6 @@ class UsersTable
                     ->placeholder('Mặc định')
                     ->color('warning')
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                IconColumn::make('withdrawal_locked')
-                    ->label('Khóa rút')
-                    ->boolean()
-                    ->trueColor('danger')
-                    ->falseColor('gray')
-                    ->toggleable(),
 
                 IconColumn::make('is_admin')
                     ->label('Quản trị')
@@ -177,8 +186,8 @@ class UsersTable
                     ),
             ])
             ->recordActions([
-                UserResource::makeAdjustWalletAction(),
                 EditAction::make(),
+                UserResource::makeAdjustWalletAction(),
             ]);
 
         return AdminTable::applyEmptyState(

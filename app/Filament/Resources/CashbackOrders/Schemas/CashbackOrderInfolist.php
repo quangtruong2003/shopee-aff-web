@@ -16,6 +16,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -28,7 +29,7 @@ class CashbackOrderInfolist
                 Section::make('Đối soát tiền hoàn')
                     ->description(fn (CashbackOrder $record): string => number_format((int) $record->group_item_count, 0, ',', '.').' dòng sản phẩm · Tổng theo đơn và người nhận')
                     ->columnSpanFull()
-                    ->columns(['default' => 2, 'lg' => 4])
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                     ->schema([
                         TextEntry::make('user.name')
                             ->label('Thành viên')
@@ -120,6 +121,8 @@ class CashbackOrderInfolist
                     ->schema([
                         TextEntry::make('order_id')
                             ->label('Mã đơn hàng')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->weight('bold'),
 

@@ -85,6 +85,9 @@ class AdminLazySkeletonTest extends TestCase
             ->assertSee('7 ngày')
             ->assertSee('30 ngày')
             ->assertSee('90 ngày')
+            ->assertSee('Lượt xem công khai')
+            ->assertSee('Kỳ trước:')
+            ->assertSee('Website')
             ->assertDontSee('class="shopee-admin-analytics__chart"', false);
 
         $component->call('loadAnalytics')
@@ -92,8 +95,12 @@ class AdminLazySkeletonTest extends TestCase
             ->assertDontSee('data-analytics-skeleton="initial"', false)
             ->assertSee('data-analytics-skeleton="updating"', false)
             ->assertSee('wire:loading.block.delay.short', false)
-            ->assertSee('wire:target="preset,applyRange"', false)
-            ->assertSee('admin-shimmer-fade-in', false)
+            ->assertSee('wire:target="preset,applyRange,resetRange,fromDate,toDate,activePreset"', false)
+            ->assertSee('data-analytics-metrics', false)
+            ->assertSee('Lượt xem công khai')
+            ->assertSee('Xu hướng truy cập')
+            ->assertSee('Kỳ trước:')
+            ->assertDontSee('admin-shimmer-fade-in', false)
             ->assertSee('class="shopee-admin-analytics__chart"', false)
             ->assertSee('42');
 
@@ -122,7 +129,7 @@ class AdminLazySkeletonTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_seo_center_defers_heavy_reports_renders_tab_skeletons_and_preserves_security(): void
+    public function test_seo_center_defers_heavy_reports_retains_native_tab_and_preserves_security(): void
     {
         $fixtureKey = 'test-openrouter-placeholder';
         AppSetting::current(fresh: true)->update([
@@ -144,10 +151,13 @@ class AdminLazySkeletonTest extends TestCase
             ->assertSet('readyToLoad', false)
             ->assertSee('wire:init="loadSeoCenter"', false)
             ->assertSee('data-seo-initial-skeleton="true"', false)
-            ->assertSee('data-seo-tab-skeleton="true"', false)
+            ->assertSee('data-seo-tab-pending', false)
+            ->assertDontSee('data-seo-tab-skeleton', false)
             ->assertSee('aria-busy="true"', false)
             ->assertSee('Tổng quan & Tích hợp')
             ->assertSee('URL sitemap')
+            ->assertSee('Thẻ xác minh Google Search Console')
+            ->assertSee('Bing Webmaster Tools')
             ->assertSee('vendor/text:free')
             ->assertDontSee($fixtureKey)
             ->assertDontSee('&amp;amp;', false);
@@ -155,7 +165,7 @@ class AdminLazySkeletonTest extends TestCase
         $component->call('loadSeoCenter')
             ->assertSet('readyToLoad', true)
             ->assertDontSee('data-seo-initial-skeleton="true"', false)
-            ->assertSee('admin-shimmer-fade-in', false)
+            ->assertDontSee('admin-shimmer-fade-in', false)
             ->assertSee('Bài nháp hoặc chờ duyệt:')
             ->assertDontSee($fixtureKey)
             ->assertDontSee('&amp;amp;', false)

@@ -123,8 +123,8 @@ class WebsiteSettingsSchema
 
                     TextInput::make('announcement_text')
                         ->label('Nội dung thông báo')
-                        ->placeholder('Ví dụ: Hệ thống đang đồng bộ đơn hàng ngày sale 12.12 — vui lòng chờ 15 phút.')
-                        ->helperText('Nên viết ngắn gọn 1–2 câu để hiển thị đẹp trên cả điện thoại.')
+                        ->placeholder('Nội dung thông báo')
+                        ->helperText('Nên viết ngắn gọn 1–2 câu để hiển thị đẹp trên cả điện thoại. Ví dụ: Hệ thống đang đồng bộ đơn hàng ngày sale 12.12 — vui lòng chờ 15 phút.')
                         ->maxLength(280)
                         ->columnSpanFull(),
 

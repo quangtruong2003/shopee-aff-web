@@ -104,6 +104,8 @@ function bootAdminPreferences(prefsRuntime) {
 
     let lastHandledPath = normalizePath(window.location.pathname);
     let pendingSidebarReveal = null;
+    let pendingDrawerReveal = null;
+    let nativeSelectionId = 0;
     let initialized = false;
     let toastTimer = null;
 
@@ -501,7 +503,7 @@ function bootAdminPreferences(prefsRuntime) {
             }
             const current = document.createElement('span');
             current.className = 'admin-crumb-current';
-            current.textContent = heading;
+            current.textContent = document.querySelector('.shopee-system-settings-page') && window.innerWidth < 768 ? 'Cài đặt' : heading;
             current.title = heading;
             crumb.appendChild(current);
         }
@@ -563,6 +565,28 @@ function bootAdminPreferences(prefsRuntime) {
                 link.setAttribute('title', full);
             }
         });
+    }
+
+    function labelSystemSettingsMenu() {
+        const page = document.querySelector('.shopee-system-settings-page');
+        if (!page) return;
+        const trigger = page.querySelector('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button');
+        const active = page.querySelector('.fi-page-sub-navigation-sidebar .fi-sidebar-item-btn[aria-current="page"] .fi-sidebar-item-label');
+        const label = active?.textContent?.trim();
+        if (!trigger || !label) return;
+        const name = 'Đổi mục cài đặt: ' + label;
+        if (trigger.getAttribute('aria-label') !== name) trigger.setAttribute('aria-label', name);
+        // The H1 now names the current section beside this native action.
+        // Preserve the native trigger (and complete accessible name), not a
+        // replacement menu or another copy of the active text.
+        const compact = window.innerWidth >= 360 && window.innerWidth < 768;
+        const visibleLabel = compact ? 'Đổi mục' : label;
+        const text = Array.from(trigger.childNodes).find(node => node.nodeType === window.Node.TEXT_NODE && node.data.trim());
+        const labelElement = trigger.querySelector('.fi-btn-label');
+        if (text && text.data.trim() !== visibleLabel) text.data = visibleLabel;
+        else if (!text && labelElement && !labelElement.childElementCount && labelElement.textContent.trim() !== visibleLabel) {
+            labelElement.textContent = visibleLabel;
+        }
     }
 
     function enhanceSidebarBadges() {
@@ -895,21 +919,33 @@ function bootAdminPreferences(prefsRuntime) {
         return controller;
     }
 
-    function revealActiveSidebarItem() {
-        const nav = expandedDesktopSidebarNav();
-        if (!nav?.clientHeight) return;
+    function activeSidebarTarget(nav, preferChild = false) {
+        if (!nav?.clientHeight) return null;
         const isVisible = (element) => {
             const rect = element.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility === 'visible';
+            if (rect.width <= 0 || rect.height <= 0 || getComputedStyle(element).visibility !== 'visible') return false;
+            // A native collapsed/animating group can retain a child's layout
+            // rect while clipping all of its pixels. Do not aim at that child.
+            const groupItems = element.closest('.fi-sidebar-group-items');
+            if (groupItems) {
+                const groupRect = groupItems.getBoundingClientRect();
+                if (rect.top < groupRect.top - 1 || rect.bottom > groupRect.bottom + 1) return false;
+            }
+            return true;
         };
         const activeItems = Array.from(nav.querySelectorAll('.fi-sidebar-item.fi-active > .fi-sidebar-item-btn'));
         const activeGroups = Array.from(nav.querySelectorAll('.fi-sidebar-group.fi-active > .fi-sidebar-group-btn'));
-        const item = activeItems.find(isVisible) || activeGroups.find(isVisible);
+        return activeItems.find(isVisible) || (preferChild && activeItems.length ? null : activeGroups.find(isVisible)) || null;
+    }
+
+    function revealActiveSidebarItem(nav = expandedDesktopSidebarNav(), stickyHeader = null) {
+        const item = activeSidebarTarget(nav);
         if (!item) return;
 
         const target = item.getBoundingClientRect();
-        const top = nav.getBoundingClientRect().top + nav.clientTop;
-        const bottom = top + nav.clientHeight;
+        const navTop = nav.getBoundingClientRect().top + nav.clientTop;
+        const top = Math.max(navTop, stickyHeader?.getBoundingClientRect().bottom ?? navTop);
+        const bottom = navTop + nav.clientHeight;
         const delta = target.top < top ? target.top - top : target.bottom > bottom ? target.bottom - bottom : 0;
         if (delta === 0) return;
 
@@ -917,10 +953,59 @@ function bootAdminPreferences(prefsRuntime) {
         nav.scrollTop = Math.max(0, Math.min(nav.scrollHeight - nav.clientHeight, nextTop));
     }
 
+    function sidebarRevealSample(nav, item) {
+        const rect = item.getBoundingClientRect();
+        const groupItems = nav.querySelector('.fi-sidebar-group.fi-active .fi-sidebar-group-items');
+        const groupRect = groupItems?.getBoundingClientRect();
+        return [nav.clientHeight, nav.scrollHeight, nav.scrollTop, rect.top, rect.bottom,
+            groupRect?.top ?? 0, groupRect?.height ?? 0].map(Math.round).join(',');
+    }
+
+    function settleDesktopSidebarReveal(controller, path) {
+        if (!controller || controller.signal.aborted) return;
+        const nav = expandedDesktopSidebarNav();
+        if (!nav) {
+            controller.abort();
+            return;
+        }
+        const started = performance.now();
+        const minSettle = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 80;
+        let previous = null;
+        let stableFrames = 0;
+        const settle = () => {
+            if (controller.signal.aborted || pendingSidebarReveal !== controller ||
+                normalizePath(window.location.pathname) !== path ||
+                !nav.isConnected || expandedDesktopSidebarNav() !== nav) {
+                controller.abort();
+                return;
+            }
+            // A native group may begin opening after the first stable
+            // header frames. Prefer its actual active child until the
+            // transition is complete; only the bounded fallback uses the header.
+            const item = activeSidebarTarget(nav, true);
+            const sample = item ? sidebarRevealSample(nav, item) : null;
+            stableFrames = sample && sample === previous ? stableFrames + 1 : 0;
+            previous = sample;
+            const elapsed = performance.now() - started;
+            if ((item && stableFrames >= 2 && elapsed >= minSettle) || elapsed >= 2000) {
+                revealActiveSidebarItem(nav);
+                controller.abort();
+                if (pendingSidebarReveal === controller) pendingSidebarReveal = null;
+                return;
+            }
+            requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(settle);
+    }
+
     function bindAlpineSidebar() {
         if (window.__adminSidebarBound) return;
         const store = getSidebarStore();
         if (!window.Alpine || !store) return;
+        // Seed the native store from the saved app preference before the
+        // first reactive read; stale native persisted groups are not a new
+        // manual collapse in expand-all mode.
+        applyGroupBehaviorOnNavigation(false);
         window.__adminSidebarBound = true;
         try {
             window.Alpine.effect(() => {
@@ -994,9 +1079,52 @@ function bootAdminPreferences(prefsRuntime) {
         document.body.classList.add('admin-drawer-open');
         const backdrop = document.querySelector('[data-admin-drawer-backdrop]');
         if (backdrop) backdrop.hidden = false;
+        // Filament opens groups and focuses the drawer asynchronously; only one
+        // local reveal is allowed after that layout and native focus have settled.
+        pendingDrawerReveal?.abort();
+        const nav = document.querySelector('.fi-main-sidebar .fi-sidebar-nav');
+        if (window.innerWidth <= 1000 && nav) {
+            const intent = new AbortController();
+            pendingDrawerReveal = intent;
+            for (const event of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+                nav.addEventListener(event, () => intent.abort(), { passive: true, signal: intent.signal });
+            }
+            const started = performance.now();
+            const minSettle = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+            let focusSeenAt = null;
+            let previous = null;
+            let stableFrames = 0;
+            const settle = () => {
+                if (intent.signal.aborted || !store.isOpen || !nav.isConnected || window.innerWidth > 1000) {
+                    intent.abort();
+                    return;
+                }
+                const item = activeSidebarTarget(nav, true);
+                const now = performance.now();
+                if (nav.contains(document.activeElement) && item) {
+                    focusSeenAt ??= now;
+                    const sample = sidebarRevealSample(nav, item);
+                    stableFrames = sample === previous ? stableFrames + 1 : 0;
+                    previous = sample;
+                } else {
+                    stableFrames = 0;
+                    previous = null;
+                }
+                if ((stableFrames >= 2 && now - started >= minSettle && focusSeenAt !== null && now - focusSeenAt >= 80) || now - started >= 2000) {
+                    revealActiveSidebarItem(nav, nav.querySelector('.admin-drawer-head'));
+                    intent.abort();
+                    if (pendingDrawerReveal === intent) pendingDrawerReveal = null;
+                    return;
+                }
+                requestAnimationFrame(settle);
+            };
+            window.Alpine.nextTick(() => requestAnimationFrame(settle));
+        }
     }
 
     function closeMobileDrawer(restoreFocus = false) {
+        pendingDrawerReveal?.abort();
+        pendingDrawerReveal = null;
         const store = getSidebarStore();
         if (store?.close) store.close();
         document.body.classList.remove('admin-drawer-open');
@@ -1639,54 +1767,152 @@ function bootAdminPreferences(prefsRuntime) {
         return base * magnitude;
     }
 
-    function plotCompact(value, format) {
-        if (format !== 'currency') return formatNumber(Math.round(value));
-        if (value >= 1000000) return `${String(Number((value / 1000000).toFixed(1))).replace('.', ',')}tr`;
-        if (value >= 1000) return `${String(Number((value / 1000).toFixed(1))).replace('.', ',')}k`;
-        return formatNumber(Math.round(value));
+    function plotCompact(value) {
+        const magnitude = Math.abs(value);
+        const [unit, suffix] = magnitude >= 1e9 ? [1e9, ' tỷ']
+            : magnitude >= 1e6 ? [1e6, ' tr']
+                : magnitude >= 1e3 ? [1e3, 'k'] : [1, ''];
+        return `${formatNumber(Number((value / unit).toFixed(2)))}${suffix}`;
     }
 
     function renderPlot(el) {
         const width = el.clientWidth;
         if (width < 60) return;
-        let series = [];
-        let labels = [];
+        let series;
+        let labels;
         try {
             series = JSON.parse(el.dataset.series || '[]');
             labels = JSON.parse(el.dataset.labels || '[]');
         } catch {
-            series = [];
+            return;
         }
-        if (!Array.isArray(series) || series.length === 0) return;
-        const format = el.dataset.format || 'currency';
+        if (!Array.isArray(series) || series.length === 0 || !Array.isArray(labels)) return;
+        const values = series.map(value => Number(value)).map(value => Number.isFinite(value) ? value : 0);
+        const min = Math.min(0, ...values);
+        const max = Math.max(0, ...values);
+        const allZero = min === 0 && max === 0;
+        const step = Math.max(1, Math.ceil(plotNiceStep(max - min)));
+        const lower = allZero ? 0 : Math.floor(min / step) * step;
+        const upper = allZero ? 0 : Math.ceil(max / step) * step;
+        const ticks = allZero ? [0] : Array.from({ length: Math.round((upper - lower) / step) + 1 }, (_, index) => lower + index * step);
+        const axisSize = Math.max(11, Math.min(15, parseFloat(getComputedStyle(document.documentElement).fontSize) * .8));
         const height = 132;
-        const left = format === 'currency' ? 43 : 29;
-        const right = width - 9;
-        const bottom = 106;
-        const topValue = plotNiceStep(el.dataset.max || Math.max(...series, 1)) * 4;
-        const count = series.length;
-        const colors = plotColors();
-        const xAt = (index) => (count === 1 ? left + (right - left) / 2 : left + ((right - left) * index) / (count - 1));
-        const yAt = (index) => bottom - (Math.min(topValue, Math.max(0, Number(series[index] || 0))) / topValue) * 95;
-        const path = series.map((_, index) => `${index ? 'L' : 'M'}${xAt(index).toFixed(2)},${yAt(index).toFixed(2)}`).join('');
-
-        let marks = '';
-        for (let grid = 0; grid < 5; grid += 1) {
-            const yy = bottom - (grid * 95) / 4;
-            marks += `<path d="M${left},${yy}H${right}" stroke="${colors.grid}" stroke-width="0.85"/><text x="${left - 8}" y="${yy + 3}" text-anchor="end">${plotCompact((topValue / 4) * grid, format)}</text>`;
-        }
-        const tickCount = Math.min(count, Math.max(2, Math.floor((right - left) / 76) + 1));
-        for (let tick = 0; tick < tickCount; tick += 1) {
-            const index = Math.round((tick * (count - 1)) / Math.max(1, tickCount - 1));
-            const date = String(labels[index] || '').split(' · ')[0];
-            marks += `<text x="${xAt(index)}" y="126" text-anchor="${tick === 0 ? 'start' : (tick === tickCount - 1 ? 'end' : 'middle')}">${date}</text>`;
-        }
-        const gradientId = `admin-plot-wash-${el.id}`;
-        el.querySelector('.admin-plot__svg').innerHTML = `<defs><linearGradient id="${gradientId}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${colors.line}" stop-opacity="0.24"/><stop offset="100%" stop-color="${colors.line}" stop-opacity="0.02"/></linearGradient></defs>${marks}<path d="${path}L${right},${bottom}H${left}Z" fill="url(#${gradientId})"/><path d="${path}" fill="none" stroke="${colors.line}" stroke-width="1.6" stroke-linejoin="round"/><g class="admin-plot__active" hidden><path d="M0,6V${bottom}" stroke="${colors.muted}" stroke-width="1" stroke-dasharray="3 3"/><circle r="4" cx="0" cy="0" stroke="${colors.bg}" stroke-width="2" fill="${colors.line}"/></g>`;
         const svgEl = el.querySelector('.admin-plot__svg');
+        const count = values.length;
+        const dates = Array.from({ length: count }, (_, index) => String(labels[index] || '').split(' · ')[0]);
+        const fullTickLabels = ticks.map(formatNumber);
+        const compactTickLabels = ticks.map(plotCompact);
+
+        // SVG itself uses tabular figures and the active font. Canvas text
+        // widths can differ on another browser/font stack; measure the real
+        // glyph advance and ink bounds with those exact SVG text styles.
         svgEl.setAttribute('height', String(height));
         svgEl.setAttribute('width', String(width));
-        svgEl.style.fontSize = '11px';
+        svgEl.style.fontSize = `${axisSize}px`;
+        const namespace = 'http://www.w3.org/2000/svg';
+        const measurementGroup = document.createElementNS(namespace, 'g');
+        measurementGroup.setAttribute('visibility', 'hidden');
+        measurementGroup.setAttribute('aria-hidden', 'true');
+        measurementGroup.setAttribute('pointer-events', 'none');
+        const labelNodes = new Map();
+        for (const label of new Set([...fullTickLabels, ...compactTickLabels, ...dates])) {
+            const text = document.createElementNS(namespace, 'text');
+            text.setAttribute('x', '0');
+            text.setAttribute('y', '0');
+            text.setAttribute('text-anchor', 'start');
+            text.textContent = label;
+            measurementGroup.appendChild(text);
+            labelNodes.set(label, text);
+        }
+        svgEl.appendChild(measurementGroup);
+        const metrics = new Map();
+        const canvas = document.createElement('canvas').getContext('2d');
+        try {
+            for (const [label, text] of labelNodes) {
+                let advance;
+                let inkBounds;
+                try {
+                    advance = text.getComputedTextLength();
+                    inkBounds = text.getBBox();
+                } catch {
+                    // SVG text can be unmeasurable if the chart was detached
+                    // between measuring the parent and creating its labels.
+                }
+
+                if (inkBounds && Number.isFinite(advance) && (advance > 0 || label === '')) {
+                    metrics.set(label, {
+                        advance,
+                        left: Math.min(0, inkBounds.x),
+                        right: Math.max(advance, inkBounds.x + inkBounds.width),
+                    });
+                } else {
+                    const style = getComputedStyle(text);
+                    canvas.font = `${style.fontStyle} ${style.fontWeight} ${axisSize}px ${style.fontFamily}`;
+                    advance = canvas.measureText(label).width;
+                    metrics.set(label, { advance, left: -4, right: advance + 4 });
+                }
+            }
+        } finally {
+            measurementGroup.remove();
+        }
+
+        // The value labels are end-anchored. Include both the glyph ink and
+        // layout advance, plus the existing 8px gap on each side of the gutter.
+        const measure = (items) => Math.ceil(Math.max(...items.map(item => {
+            const metric = metrics.get(item);
+            return metric.advance - metric.left;
+        }))) + 16;
+
+        let tickLabels = fullTickLabels;
+        const gutterBudget = Math.min(Math.floor(width * .38), width - 120);
+        if (measure(tickLabels) > gutterBudget) tickLabels = compactTickLabels;
+
+        const firstDate = metrics.get(dates[0]);
+        const lastDate = metrics.get(dates[count - 1]);
+        const left = Math.max(22, measure(tickLabels), Math.ceil(-firstDate.left) + 2);
+        const rightInset = Math.max(9, Math.ceil(lastDate.right - lastDate.advance) + 2);
+        const right = Math.max(left + 1, width - rightInset);
+        const top = 12;
+        const bottom = height - Math.ceil(axisSize * 1.7) - 7;
+        const colors = plotColors();
+        const xAt = (index) => count === 1 ? left + (right - left) / 2 : left + ((right - left) * index) / (count - 1);
+        const yValue = (value) => allZero ? bottom : bottom - ((value - lower) / (upper - lower)) * (bottom - top);
+        const zeroY = yValue(0);
+        const yAt = (index) => yValue(values[index]);
+        const path = values.map((_, index) => `${index ? 'L' : 'M'}${xAt(index).toFixed(2)},${yAt(index).toFixed(2)}`).join('');
+
+        let marks = '';
+        ticks.forEach((tick, index) => {
+            const y = yValue(tick);
+            marks += `<path d="M${left},${y}H${right}" stroke="${colors.grid}" stroke-width="0.85"/><text x="${left - 8}" y="${y + 3}" text-anchor="end" data-axis-value="${tick}">${tickLabels[index]}</text>`;
+        });
+        if (allZero) marks += `<text x="${(left + right) / 2}" y="${(top + bottom) / 2}" text-anchor="middle" data-zero-message>Không phát sinh trong kỳ</text>`;
+
+        // Compute collision bounds using the actual anchor advance. Keep both
+        // endpoints; only reduce intermediate date labels when spacing requires it.
+        const dateWidths = dates.map(date => {
+            const metric = metrics.get(date);
+            return Math.ceil(metric.right - metric.left) + 4;
+        });
+        const dateWidth = Math.max(...dateWidths);
+        let tickCount = Math.min(count, Math.max(2, Math.floor((right - left) / Math.max(76, dateWidth * 1.5)) + 1));
+        const dateTicks = (total) => Array.from({ length: total }, (_, tick) => {
+            const index = Math.round((tick * (count - 1)) / Math.max(1, total - 1));
+            const x = xAt(index);
+            const metric = metrics.get(dates[index]);
+            const anchor = total === 1 ? 'middle' : tick === 0 ? 'start' : tick === total - 1 ? 'end' : 'middle';
+            const shift = anchor === 'start' ? 0 : anchor === 'end' ? metric.advance : metric.advance / 2;
+            return { index, x, anchor, start: x + metric.left - shift, end: x + metric.right - shift };
+        });
+        let dateMarks = dateTicks(tickCount);
+        while (tickCount > 2 && dateMarks.some((tick, index) => index > 0 && tick.start < dateMarks[index - 1].end + 4)) {
+            dateMarks = dateTicks(--tickCount);
+        }
+        dateMarks.forEach(({ index, x, anchor }) => {
+            marks += `<text x="${x}" y="${height - 6}" text-anchor="${anchor}">${dates[index]}</text>`;
+        });
+        const gradientId = `admin-plot-wash-${el.id}`;
+        svgEl.innerHTML = `<defs><linearGradient id="${gradientId}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${colors.line}" stop-opacity="0.24"/><stop offset="100%" stop-color="${colors.line}" stop-opacity="0.02"/></linearGradient></defs>${marks}<path d="${path}L${xAt(count - 1)},${zeroY}H${xAt(0)}Z" fill="url(#${gradientId})"/><path d="${path}" fill="none" stroke="${colors.line}" stroke-width="1.6" stroke-linejoin="round"/><g class="admin-plot__active" hidden><path d="M0,6V${bottom}" stroke="${colors.muted}" stroke-width="1" stroke-dasharray="3 3"/><circle r="4" cx="0" cy="0" stroke="${colors.bg}" stroke-width="2" fill="${colors.line}"/></g>`;
         svgEl.style.fill = colors.muted;
         el.dataset.plotLeft = String(left);
         el.dataset.plotRight = String(right);
@@ -1702,7 +1928,7 @@ function bootAdminPreferences(prefsRuntime) {
             el.setAttribute('aria-valuetext', label);
             el.dataset.activeIndex = String(activeIndex);
             if (active) {
-                active.hidden = !visible;
+                active.toggleAttribute('hidden', !visible);
                 if (visible) {
                     const x = xAt(activeIndex);
                     const y = yAt(activeIndex);
@@ -2032,6 +2258,134 @@ function bootAdminPreferences(prefsRuntime) {
         persistState();
     }
 
+    function normalizeNativeLabelWhitespace(scope = document) {
+        // Native Blade's formatting whitespace becomes visible before the
+        // mobile colon. Trim only a plain text label, never rich label content.
+        scope.querySelectorAll('.fi-body.fi-panel-admin :is(.fi-in-entry-label:not(.fi-sr-only), .fi-ta-cell-label)').forEach((label) => {
+            if (label.childNodes.length !== 1 || label.firstChild.nodeType !== window.Node.TEXT_NODE) return;
+            const text = label.firstChild;
+            const trimmed = text.data.trim();
+            if (trimmed && text.data !== trimmed) text.data = trimmed;
+        });
+    }
+
+    function markNativeMultilineCopies(scope = document) {
+        if (window.innerWidth > 639) return;
+        // Only a genuinely wrapped native copy value needs its first line
+        // exported as the alignment baseline. Short values stay centered.
+        scope.querySelectorAll('.fi-body.fi-panel-admin .fi-in-entry .fi-copyable[role="button"]').forEach(copy => {
+            if (!copy.getClientRects().length || getComputedStyle(copy).visibility === 'hidden') return;
+            const walker = document.createTreeWalker(copy, window.NodeFilter.SHOW_TEXT);
+            let node;
+            let firstLine = null;
+            let multiline = false;
+            while (!multiline && (node = walker.nextNode())) {
+                if (!node.data.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                    if (rect.width <= 1 || rect.height <= 1) continue;
+                    if (!firstLine) firstLine = rect;
+                    else if (rect.top >= firstLine.bottom - 1 || rect.bottom <= firstLine.top + 1) {
+                        multiline = true;
+                        break;
+                    }
+                }
+            }
+            copy.classList.toggle('admin-copy-multiline', multiline);
+        });
+    }
+
+    function enhanceNativeWorklists() {
+        const main = document.querySelector('main');
+        if (!main) return;
+        main.querySelectorAll('.fi-ta-search-field input[type="search"]').forEach(input => {
+            const model = Array.from(input.attributes).find(attr => attr.name.startsWith('wire:model'));
+            if (model?.value !== 'tableSearch') return;
+            const hint = input.getAttribute('placeholder')?.trim();
+            if (!hint || hint === 'Tìm kiếm') return;
+            input.setAttribute('title', hint);
+            if (!input.hasAttribute('aria-label') || input.dataset.adminSearchLabel === 'true') {
+                input.setAttribute('aria-label', hint);
+                input.dataset.adminSearchLabel = 'true';
+            }
+            input.setAttribute('placeholder', 'Tìm kiếm');
+        });
+        const mobile = window.innerWidth <= 639;
+        const tables = Array.from(main.querySelectorAll('.fi-ta-table-stacked-on-mobile'));
+        tables.forEach((table) => {
+            const pageCheckbox = table.querySelector('thead .fi-ta-page-checkbox');
+            const selectionCell = pageCheckbox?.closest('th, td, .fi-ta-selection-cell');
+            if (pageCheckbox && selectionCell) {
+                selectionCell.classList.toggle('admin-table-select-all-container', mobile);
+                let label = selectionCell.querySelector('label.admin-table-select-all-label');
+                if (mobile && !label) {
+                    label = document.createElement('label');
+                    label.className = 'admin-table-select-all-label';
+                    label.textContent = 'Chọn tất cả';
+                    label.addEventListener('click', (event) => event.stopPropagation());
+                    selectionCell.prepend(label);
+                }
+                if (label) {
+                    if (!pageCheckbox.id) pageCheckbox.id = `admin-list-select-all-${++nativeSelectionId}`;
+                    label.htmlFor = pageCheckbox.id;
+                }
+            }
+            if (mobile) {
+                table.querySelectorAll('tbody > tr.fi-ta-row > .fi-ta-selection-cell > input.fi-ta-record-checkbox').forEach((checkbox) => {
+                    const cell = checkbox.parentElement;
+                    let label = cell.querySelector('label.admin-record-selection-hit');
+                    if (!label) {
+                        label = document.createElement('label');
+                        label.className = 'admin-record-selection-hit';
+                        label.setAttribute('aria-hidden', 'true');
+                        // A native associated label dispatches the existing checkbox click.
+                        // Keep the label click from also reaching the record's View action.
+                        label.addEventListener('click', (event) => event.stopPropagation());
+                        cell.appendChild(label);
+                    }
+                    if (!checkbox.id) checkbox.id = `admin-list-record-select-${++nativeSelectionId}`;
+                    label.htmlFor = checkbox.id;
+                });
+            }
+            // Emphasize actual native decision fields, but only divide a
+            // contiguous primary group. Saved column hiding/order stays native.
+            const primaryByResource = {
+                'users': ['name', 'id', 'available-balance', 'withdrawal-locked'],
+                'promo-codes': ['code', 'name', 'is-active', 'reward-value', 'reward-type'],
+                'flash-campaigns': ['title', 'slug', 'is-active', 'boost-percent', 'max-bonus-per-order-vnd'],
+                'missions': ['title', 'is-active', 'reward-value', 'reward-type', 'target-count'],
+                'cashback-orders': ['group-image-url', 'order-id', 'item-name', 'payout-status', 'cashback-amount-vnd'],
+                'withdrawals': ['transfer-code', 'amount-vnd', 'net-amount-vnd', 'status', 'risk-badges'],
+                'vip-subscriptions': ['user-name', 'paid-amount-vnd', 'status', 'transfer-code'],
+                'referrals': ['referrer-name', 'referred-user-name', 'fraud-score', 'status', 'fraud-status'],
+                'referral-commissions': ['referrer-name', 'commission-vnd', 'status', 'hold-until'],
+            };
+            const resource = Object.keys(primaryByResource).find(name => table.closest('.fi-resource-' + name));
+            if (!resource) return;
+            const comfortableIdentity = mobile && window.innerWidth >= 360 &&
+                Number.parseFloat(getComputedStyle(document.documentElement).fontSize) <= 17;
+            const primaryClassNames = primaryByResource[resource].map(name => 'fi-ta-cell-' + name);
+            table.querySelectorAll('tbody > tr.fi-ta-row').forEach((row) => {
+                const cells = Array.from(row.children).filter(cell => cell.matches('.fi-ta-cell:has(> .fi-ta-cell-label)'));
+                const visible = cells.filter(cell => getComputedStyle(cell).display !== 'none');
+                const isPrimary = cell => primaryClassNames.some(name => cell.classList.contains(name));
+                const secondaryIndex = visible.findIndex(cell => !isPrimary(cell));
+                const secondary = secondaryIndex > 0 && visible.slice(secondaryIndex).every(cell => !isPrimary(cell))
+                    ? visible[secondaryIndex] : null;
+                cells.forEach(cell => {
+                    cell.classList.toggle('admin-task-primary', mobile && isPrimary(cell));
+                    cell.classList.toggle('admin-task-secondary-start', mobile && cell === secondary);
+                });
+                row.classList.toggle('admin-order-card-identity', resource === 'cashback-orders' && comfortableIdentity &&
+                    Boolean(visible[0]?.matches('.fi-ta-cell-group-image-url') &&
+                        visible[1]?.matches('.fi-ta-cell-order-id') && visible[2]?.matches('.fi-ta-cell-item-name')));
+                row.classList.toggle('admin-user-card-identity', resource === 'users' && comfortableIdentity &&
+                    !row.querySelector('.fi-ta-selection-cell') &&
+                    Boolean(visible[0]?.matches('.fi-ta-cell-name') && visible[1]?.matches('.fi-ta-cell-id')));
+            });
+        });
+    }
     function layoutReadyPass(isPathChange) {
         ensureSkipLink();
         enhanceSidebarSeparators();
@@ -2039,6 +2393,9 @@ function bootAdminPreferences(prefsRuntime) {
         renderPinned();
         ensureMobileDrawerHead();
         ensureDrawerBackdrop();
+        normalizeNativeLabelWhitespace();
+        markNativeMultilineCopies();
+        enhanceNativeWorklists();
         bindAlpineSidebar();
         updateFooter();
         updateTopbarContext();
@@ -2046,6 +2403,7 @@ function bootAdminPreferences(prefsRuntime) {
         renderSystemNotices();
         renderBackLink();
         applySidebarAriaLabels();
+        labelSystemSettingsMenu();
         scheduleSidebarTooltipSync();
         applyGroupBehaviorOnNavigation(isPathChange);
         if (isSettingsPage()) {
@@ -2109,17 +2467,9 @@ function bootAdminPreferences(prefsRuntime) {
         const sidebarReveal = pathChanged ? prepareSidebarReveal() : null;
         window.setTimeout(() => {
             layoutReadyPass(false);
-            if (!sidebarReveal) return;
-            // Filament first restores the old scroll and the active group settles.
-            // Run once, after the existing layout pass, only for this committed path.
-            window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-                const cancelled = sidebarReveal.signal.aborted;
-                sidebarReveal.abort();
-                if (pendingSidebarReveal === sidebarReveal) pendingSidebarReveal = null;
-                if (!cancelled && normalizePath(window.location.pathname) === currentPath) {
-                    revealActiveSidebarItem();
-                }
-            }));
+            // Only a committed path change may schedule this local reveal.
+            // The native group transition can outlast the initial layout pass.
+            settleDesktopSidebarReveal(sidebarReveal, currentPath);
         }, 140);
         window.setTimeout(() => {
             updateTopbarContext();
@@ -2152,6 +2502,13 @@ function bootAdminPreferences(prefsRuntime) {
 
     function handleDocumentClick(event) {
         if (!(event.target instanceof Element)) return;
+        // WebKit does not focus a tapped button by default. Focus just the
+        // native read-only action the user actually invokes, so Filament's
+        // own modal stack can restore its opener instead of MAIN.
+        const viewTrigger = event.target.closest('button[data-admin-readonly-view="true"]');
+        if (event.isTrusted && event.detail > 0 && viewTrigger instanceof HTMLButtonElement && !viewTrigger.disabled && viewTrigger.isConnected && document.activeElement !== viewTrigger) {
+            viewTrigger.focus({ preventScroll: true });
+        }
         if (!event.target.closest('[data-admin-theme-option]') && !event.target.closest('#admin-theme-menu') && !event.target.closest('[data-admin-action="theme-menu"]')) {
             const menu = document.getElementById('admin-theme-menu');
             if (menu && !menu.hidden) toggleThemeMenu(false);
@@ -2440,6 +2797,12 @@ function bootAdminPreferences(prefsRuntime) {
             closeMobileDrawer(false);
         }
         applyVisualPrefs(currentVisualPrefs());
+        if (document.querySelector('.shopee-system-settings-page')) {
+            labelSystemSettingsMenu();
+            updateTopbarContext();
+        }
+        markNativeMultilineCopies();
+        enhanceNativeWorklists();
         updateFooter();
     }
 
@@ -2474,6 +2837,10 @@ function bootAdminPreferences(prefsRuntime) {
             pendingMorphFocus.set(el, { active, selector });
         });
         window.Livewire.hook('morphed', ({ el }) => {
+            labelSystemSettingsMenu();
+            normalizeNativeLabelWhitespace();
+            markNativeMultilineCopies();
+            enhanceNativeWorklists();
             // A late wire:init may update the whole page (not just its inner
             // content). Keep the client-owned return link synchronized without
             // touching an unrelated or detached page component.
@@ -2519,6 +2886,10 @@ function bootAdminPreferences(prefsRuntime) {
         ensureDrawerBackdrop();
         ensureMobileDrawerHead();
         layoutReadyPass(false);
+        // A fresh direct document also has an active route. Native Filament
+        // can restore scroll before the remembered group finishes opening.
+        const initialSidebarPath = normalizePath(window.location.pathname);
+        const initialSidebarReveal = prepareSidebarReveal();
 
         document.addEventListener('livewire:navigating', onNavigating);
         document.addEventListener('livewire:navigated', onNavigated);
@@ -2537,12 +2908,23 @@ function bootAdminPreferences(prefsRuntime) {
         });
         document.addEventListener('alpine:navigate', handleAlpineNavigate);
         document.addEventListener('alpine:navigated', () => window.setTimeout(() => layoutReadyPass(true), 30));
+        // Native Filament dispatches after its teleported window mounts.
+        document.addEventListener('x-modal-opened', (event) => {
+            const modal = typeof event.detail?.id === 'string' ? document.getElementById(event.detail.id) : null;
+            if (modal?.querySelector('.fi-in-entry-label')) {
+                normalizeNativeLabelWhitespace(modal);
+                markNativeMultilineCopies(modal);
+            }
+        });
         document.addEventListener('keydown', handleDocumentKeydown);
 
         registerLivewireMorphHooks();
 
         handleVisibilityAndMedia();
-        window.setTimeout(() => layoutReadyPass(false), 180);
+        window.setTimeout(() => {
+            layoutReadyPass(false);
+            settleDesktopSidebarReveal(initialSidebarReveal, initialSidebarPath);
+        }, 180);
     }
 
     window.addEventListener('click', handleDocumentClick, true);

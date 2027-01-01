@@ -177,7 +177,7 @@
         .wc-status span { color: var(--wc-muted); }
         .wc-recovery { padding: .85rem .95rem; border-inline-start: 3px solid var(--wc-border-strong); }
         .wc-recovery strong { display: block; font-size: .9rem; margin-bottom: .35rem; }
-        .wc-main:not([data-session-state="disconnected"]) .wc-recovery { display: none; }
+        .wc-main:not(:is([data-session-state="disconnected"], [data-session-state="failed"])) .wc-recovery { display: none; }
 
         .wc-note {
             margin: 0;

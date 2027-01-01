@@ -10,6 +10,7 @@ use App\Models\VipSubscription;
 use App\Models\Withdrawal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class AdminNavigationBadgeService
 {
@@ -213,8 +214,21 @@ class AdminNavigationBadgeService
                     CashbackOrder::PAYOUT_UNLOCKED,
                 ],
             )
-            ->groupByRaw($groupKey.', order_id')
-            ->get();
+            ->groupByRaw($groupKey.', order_id');
+
+        // Count the qualifying owner/order groups in SQL instead of hydrating every group.
+        $cashbackSummary = DB::query()
+            ->fromSub($cashbackGroups->toBase(), 'cashback_owner_groups')
+            ->selectRaw(
+                'COUNT(*) AS total_count, '
+                .'SUM(CASE WHEN pending_items > 0 THEN 1 ELSE 0 END) AS pending_count, '
+                .'SUM(CASE WHEN ready_items > 0 THEN 1 ELSE 0 END) AS ready_count, '
+                .'SUM(CASE WHEN confirmed_items > 0 THEN 1 ELSE 0 END) AS confirmed_count, '
+                .'SUM(CASE WHEN review_items > 0 THEN 1 ELSE 0 END) AS review_count, '
+                .'SUM(CASE WHEN clawback_items > 0 THEN 1 ELSE 0 END) AS clawback_count, '
+                .'SUM(CASE WHEN unattributed_items > 0 THEN 1 ELSE 0 END) AS unattributed_count',
+            )
+            ->first();
 
         $withdrawalSummary = Withdrawal::query()
             ->selectRaw(
@@ -231,13 +245,13 @@ class AdminNavigationBadgeService
             ->first();
 
         $cashbackTabs = [
-            'all' => $cashbackGroups->count(),
-            'pending' => $cashbackGroups->filter(fn ($group): bool => (int) $group->pending_items > 0)->count(),
-            'ready' => $cashbackGroups->filter(fn ($group): bool => (int) $group->ready_items > 0)->count(),
-            'confirmed' => $cashbackGroups->filter(fn ($group): bool => (int) $group->confirmed_items > 0)->count(),
-            'review' => $cashbackGroups->filter(fn ($group): bool => (int) $group->review_items > 0)->count(),
-            'clawback' => $cashbackGroups->filter(fn ($group): bool => (int) $group->clawback_items > 0)->count(),
-            'unattributed' => $cashbackGroups->filter(fn ($group): bool => (int) $group->unattributed_items > 0)->count(),
+            'all' => (int) ($cashbackSummary?->total_count ?? 0),
+            'pending' => (int) ($cashbackSummary?->pending_count ?? 0),
+            'ready' => (int) ($cashbackSummary?->ready_count ?? 0),
+            'confirmed' => (int) ($cashbackSummary?->confirmed_count ?? 0),
+            'review' => (int) ($cashbackSummary?->review_count ?? 0),
+            'clawback' => (int) ($cashbackSummary?->clawback_count ?? 0),
+            'unattributed' => (int) ($cashbackSummary?->unattributed_count ?? 0),
         ];
 
         $withdrawalTabs = [

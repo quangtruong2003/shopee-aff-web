@@ -1,4 +1,5 @@
 <div class="shopee-admin-settings__telegram-groups">
+    @if ($group === 'bot')
     <div class="shopee-admin-settings__telegram-group">
         <div class="shopee-admin-settings__telegram-group-title">Kiểm tra &amp; Menu lệnh</div>
         <div class="shopee-admin-settings__tools">
@@ -27,6 +28,7 @@
         </div>
     </div>
 
+    @elseif ($group === 'webhook')
     <div class="shopee-admin-settings__telegram-group">
         <div class="shopee-admin-settings__telegram-group-title">Quản lý Webhook</div>
         <div class="shopee-admin-settings__tools">
@@ -67,4 +69,5 @@
             </x-filament::button>
         </div>
     </div>
+    @endif
 </div>

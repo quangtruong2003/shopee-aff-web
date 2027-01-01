@@ -48,6 +48,31 @@ async function assertNoHorizontalOverflow(page, label) {
         .toBeLessThanOrEqual(metrics.innerWidth);
 }
 
+async function assertAndroidCompactControl(input, label) {
+    await expect(input).toBeVisible();
+    const geometry = () => input.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return {
+            font: Number.parseFloat(window.getComputedStyle(el).fontSize),
+            box: [rect.x, rect.y, rect.width, rect.height],
+            scale: window.visualViewport?.scale ?? 1,
+        };
+    });
+    await input.scrollIntoViewIfNeeded();
+    const idle = await geometry();
+    expect(idle.font, `${label}: Android idle form scale`).toBe(14);
+    await input.tap();
+    await expect(input).toBeFocused();
+    const focused = await geometry();
+    expect(focused.font, `${label}: Android focused form scale`).toBe(14);
+    expect(idle.scale).toBe(1);
+    expect(focused.scale).toBe(1);
+    for (const [index, value] of focused.box.entries()) {
+        expect(Math.abs(value - idle.box[index]), `${label}: focus must keep its geometry`).toBeLessThanOrEqual(1);
+    }
+    await input.blur();
+}
+
 async function captureShot(page, testInfo, filename) {
     const dir = process.env.ADMIN_QA_SCREENSHOT_DIR;
     const path = dir ? join(dir, filename) : testInfo.outputPath(filename);
@@ -205,11 +230,37 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     const resultsList = palette.locator('#admin-command-results');
 
     if (isMobile) {
-        const closeBox = await palette.getByRole('button', { name: 'Đóng tìm kiếm' }).boundingBox();
+        const closeButton = palette.getByRole('button', { name: 'Đóng tìm kiếm' });
+        const closeBox = await closeButton.boundingBox();
         expect(closeBox.width).toBeGreaterThanOrEqual(44);
         expect(closeBox.height).toBeGreaterThanOrEqual(44);
-        const searchInputSize = await searchBox.evaluate((el) => Number.parseFloat(window.getComputedStyle(el).fontSize));
-        expect(searchInputSize).toBeGreaterThanOrEqual(16);
+
+        // This project is Android Chromium. The 16px focus floor is reserved
+        // for iOS to prevent automatic zoom; Android keeps the 14px form scale.
+        const searchGeometry = () => searchBox.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return {
+                font: Number.parseFloat(window.getComputedStyle(el).fontSize),
+                box: [rect.x, rect.y, rect.width, rect.height],
+                scale: window.visualViewport?.scale ?? 1,
+            };
+        });
+        await expect(searchBox).toBeFocused();
+        const initial = await searchGeometry();
+        expect(initial.font).toBe(14);
+        await closeButton.focus();
+        await expect(searchBox).not.toBeFocused();
+        const idle = await searchGeometry();
+        expect(idle.font).toBe(14);
+        await searchBox.tap();
+        await expect(searchBox).toBeFocused();
+        const focused = await searchGeometry();
+        expect(focused.font).toBe(14);
+        expect(idle.scale).toBe(1);
+        expect(focused.scale).toBe(1);
+        for (const [index, value] of focused.box.entries()) {
+            expect(Math.abs(value - idle.box[index]), 'Command input focus must keep its geometry').toBeLessThanOrEqual(1);
+        }
     }
 
     // Delayed response -> layout-matched 3-row skeleton + aria-busy="true" with stable height.
@@ -299,7 +350,9 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
 
     // 3. Tables: URL history Back/Forward on tabs & filters + filtered empty state + Xóa bộ lọc.
     const allTab = page.locator('.fi-tabs-item').filter({ hasText: 'Tất cả' }).first();
-    const readyTab = page.locator('.fi-tabs-item').filter({ hasText: 'Chờ xác nhận hoa hồng' }).first();
+    const readyTab = page.locator('.fi-tabs-item[data-tab-key="ready"]').first();
+    await expect(readyTab).toHaveAttribute('aria-label', /^Chờ xác nhận hoa hồng/);
+    await expect(readyTab).toContainText('Chờ xác nhận');
     await readyTab.click();
     await expect(page).toHaveURL(/[?&]tab=ready/);
     await expect(readyTab).toHaveClass(/fi-active/);
@@ -356,7 +409,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
     await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
-    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
     await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
     await expect(page.locator('.fi-ta-row').first()).toBeVisible();
     await expect(page.getByText('ORD-001').first()).toBeVisible();
@@ -413,17 +466,14 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/users$/);
     await expect(page.getByRole('heading', { name: /Thành Viên/i, level: 1 })).toBeVisible();
-    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
     await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
     await expect(page.locator('.fi-ta-row').first()).toBeVisible();
     await assertSpaAlive('users edit -> users back');
 
-    // On mobile 390x844, verify table search input >= 16px.
+    // Android keeps the documented compact scale without zoom or geometry changes.
     if (isMobile) {
-        const searchFontSize = await page.locator('.fi-ta-search-field input[type="search"]').evaluate(
-            (el) => Number.parseFloat(window.getComputedStyle(el).fontSize),
-        );
-        expect(searchFontSize).toBeGreaterThanOrEqual(16);
+        await assertAndroidCompactControl(page.locator('.fi-ta-search-field input[type="search"]'), 'Users search');
     }
 
     // 4. Custom Pages Async UX: Analytics, SEO Center (ARIA + ArrowRight + URL), Manage Settings (wire:target).
@@ -440,7 +490,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await navigateViaPalette('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center/, 'Trung tâm SEO');
     await assertNoHorizontalOverflow(page, `${testInfo.project.name} seo-center`);
     const seoOverviewTab = page.getByRole('tab', { name: 'Tổng quan & Tích hợp' });
-    const seoGoogleTab = page.getByRole('tab', { name: 'Báo cáo Google (GSC / GA4)' });
+    const seoGoogleTab = page.getByRole('tab', { name: 'Google GSC / GA4' });
     const seoAuditTab = page.getByRole('tab', { name: 'Kiểm toán & Sitemap' });
     await expect(seoOverviewTab).toHaveAttribute('aria-selected', 'true');
     await seoOverviewTab.focus();
@@ -461,10 +511,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await assertNoHorizontalOverflow(page, `${testInfo.project.name} manage-settings`);
 
     if (isMobile) {
-        const settingsInputFontSize = await page.getByLabel('Google Client Secret', { exact: true }).evaluate(
-            (el) => Number.parseFloat(window.getComputedStyle(el).fontSize),
-        );
-        expect(settingsInputFontSize).toBeGreaterThanOrEqual(16);
+        await assertAndroidCompactControl(page.getByLabel('Google Client Secret', { exact: true }), 'Google Client Secret');
     }
 
     // V3 disables pristine saves. Edit a reversible fixture-only draft first

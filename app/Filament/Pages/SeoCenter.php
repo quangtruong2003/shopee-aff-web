@@ -35,6 +35,14 @@ use UnitEnum;
 
 class SeoCenter extends Page
 {
+    private const OVERVIEW_INTEGRATION_LABELS = [
+        'Thẻ xác minh Google Search Console',
+        'Bing Webmaster Tools',
+        'GA4',
+        'IndexNow',
+        'Đồng bộ lịch sử giá',
+    ];
+
     protected string $view = 'filament.pages.seo-center';
 
     protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
@@ -77,7 +85,7 @@ class SeoCenter extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Theo dõi tình trạng chỉ mục, báo cáo Google Search Console / GA4, kiểm toán kỹ thuật SEO, kế hoạch nội dung và công cụ tạo bài nháp AI.';
+        return 'Theo dõi chỉ mục, báo cáo GSC/GA4, kiểm toán SEO và nội dung AI.';
     }
 
     public function getBreadcrumbs(): array
@@ -327,6 +335,7 @@ class SeoCenter extends Page
             'overrides' => 0,
             'redirects' => 0,
             'integrations' => [],
+            'integrationLabels' => self::OVERVIEW_INTEGRATION_LABELS,
         ];
 
         if (! $this->readyToLoad) {
@@ -372,13 +381,13 @@ class SeoCenter extends Page
             'products' => $this->countProductUrls($urls, $seo),
             'overrides' => SeoMetadata::query()->count(),
             'redirects' => SeoRedirect::query()->count(),
-            'integrations' => [
-                'Thẻ xác minh Google Search Console' => filled($googleVerification),
-                'Bing Webmaster Tools' => filled($bingVerification),
-                'GA4' => $ga4Enabled && preg_match('/^G-[A-Z0-9]{4,20}$/D', (string) $ga4MeasurementId) === 1,
-                'IndexNow' => $seo->indexNowKey() !== null,
-                'Đồng bộ lịch sử giá' => $productSyncEnabled,
-            ],
+            'integrations' => array_combine(self::OVERVIEW_INTEGRATION_LABELS, [
+                filled($googleVerification),
+                filled($bingVerification),
+                $ga4Enabled && preg_match('/^G-[A-Z0-9]{4,20}$/D', (string) $ga4MeasurementId) === 1,
+                $seo->indexNowKey() !== null,
+                $productSyncEnabled,
+            ]),
         ];
     }
 

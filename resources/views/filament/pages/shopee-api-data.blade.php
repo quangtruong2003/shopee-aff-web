@@ -13,7 +13,7 @@
             'verified' => 'Portal Cookie sẵn sàng',
             'unconfigured' => 'Chưa cấu hình Portal Cookie',
             'unverified' => 'Portal Cookie chưa xác minh',
-            'cookie_expired' => 'Portal Cookie hết hạn',
+            'cookie_expired' => 'Portal hết hạn',
             'needs_login' => 'Portal Cookie cần đăng nhập lại',
             'verification_required' => 'Portal Cookie cần xác minh',
             'rate_limited' => 'Portal Cookie đang bị giới hạn',
@@ -37,36 +37,38 @@
         };
     @endphp
 
-    <div class="space-y-6">
-        <x-filament::section icon="heroicon-o-circle-stack" icon-color="primary">
-            <x-slot name="heading">Kết nối tra cứu</x-slot>
-            <x-slot name="description">Chọn tác vụ bên dưới. Hệ thống chỉ gọi Shopee khi bạn bấm nút trong từng tác vụ.</x-slot>
-
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="space-y-2">
+    <div class="space-y-4 admin-tool-api-workspace">
+        <x-filament::section class="admin-tool-connection">
+            <x-slot name="heading">Kết nối Shopee</x-slot>
+            <div class="admin-tool-connection-summary">
+                <div class="admin-tool-connection-info">
                     <p class="text-sm font-medium text-gray-950 dark:text-white">
                         Tài khoản: {{ $session['affiliate_masked'] ?? 'Chưa xác định' }}
                     </p>
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="admin-tool-connection-status">
                         <x-filament::badge :color="$session['portal_available'] ? 'success' : 'warning'">
                             {{ $portalLabels[$session['portal_status']] ?? 'Trạng thái Portal: '.$session['portal_status'] }}
                         </x-filament::badge>
                         <x-filament::badge :color="$session['worker_available'] ? 'success' : 'gray'">
                             {{ $session['worker_available'] ? 'LG Worker đã cấu hình' : 'LG Worker chưa cấu hình' }}
                         </x-filament::badge>
-                        @if ($session['last_checked_at'])
-                            <span class="text-xs text-gray-600 dark:text-gray-300">Kiểm tra lần trước: {{ $session['last_checked_at'] }}</span>
-                        @endif
                     </div>
-                    @unless ($session['portal_available'])
-                        <p class="max-w-3xl text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                            Mở Quản lý kết nối Shopee để kiểm tra phiên trước khi truy vấn.
-                        </p>
-                    @endunless
                 </div>
-                <x-filament::link icon="heroicon-o-arrow-right" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">
-                    Quản lý kết nối Shopee
-                </x-filament::link>
+                <p class="admin-tool-connection-warning">
+                    @unless ($session['portal_available']) Kiểm tra phiên Portal trước khi truy vấn. @endunless
+                    Chỉ gọi Shopee khi chạy tác vụ.
+                </p>
+                <div class="admin-tool-connection-actions">
+                    <x-filament::link icon="heroicon-o-arrow-right" class="admin-tool-manage-link" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">
+                        Quản lý kết nối
+                    </x-filament::link>
+                    @if ($session['last_checked_at'])
+                        <details class="admin-tool-connection-detail">
+                            <summary>Chi tiết kiểm tra <x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                            <p class="admin-tool-connection-warning">Kiểm tra lần trước: {{ $session['last_checked_at'] }}</p>
+                        </details>
+                    @endif
+                </div>
             </div>
         </x-filament::section>
 
@@ -104,23 +106,33 @@
         <div role="tabpanel" id="api-tabpanel" aria-labelledby="api-tab-{{ $activeTab }}">
             @if ($activeTab === 'offers')
                 <x-filament::section heading="Tra cứu ưu đãi" description="Chọn gian hàng, chiến dịch hoặc sản phẩm. Ưu đãi sản phẩm cần kết nối Worker.">
-                    <form wire:submit="runOffers" class="alt-form">
+                    <form wire:submit="runOffers" class="alt-form admin-task-form">
                         <div class="alt-filter-grid">
                             <label class="alt-field">
                                 <span>Nhóm ưu đãi</span>
-                                <select wire:model="offerType" class="alt-input">
-                                    @foreach ($offerLabels as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
-                                    @endforeach
-                                </select>
+                                <span class="admin-tool-select-control">
+                                    <select wire:model="offerType" class="alt-input">
+                                        @foreach ($offerLabels as $value => $label)
+                                            <option value="{{ $value }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                </span>
                             </label>
                             <label class="alt-field">
-                                <span>Từ khóa</span>
-                                <input type="text" wire:model="offerKeyword" maxlength="120" class="alt-input" placeholder="VD: iphone, áo dài...">
+                                <span>Từ khóa (tùy chọn)</span>
+                                <input type="text" wire:model="offerKeyword" maxlength="120" class="alt-input" placeholder="VD: áo dài">
                             </label>
+                        </div>
+                        @php
+                            $offerAdvanced = collect([filled($offerShopId), $offerPage !== 1, $offerLimit !== 20])->filter()->count();
+                        @endphp
+                        <details class="admin-tool-advanced" @if($offerAdvanced || $errors->hasAny(['offerShopId','offerPage','offerLimit'])) open @endif x-data x-on:invalid.capture="$el.open = true">
+                            <summary><span class="admin-tool-advanced-copy"><span>Bộ lọc bổ sung</span><span class="admin-tool-advanced-meta">{{ $offerAdvanced ? $offerAdvanced.' thay đổi đang dùng' : 'Mặc định · Trang 1 · 20 dòng' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                            <div class="admin-tool-advanced-body alt-filter-grid">
                             <label class="alt-field">
                                 <span>Shop ID (tùy chọn)</span>
-                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="Lọc ưu đãi theo gian hàng">
+                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="VD: 123456">
                             </label>
                             <label class="alt-field">
                                 <span>Trang</span>
@@ -130,7 +142,8 @@
                                 <span>Số dòng / trang</span>
                                 <input type="number" wire:model.number="offerLimit" min="1" max="50" class="alt-input">
                             </label>
-                        </div>
+                            </div>
+                        </details>
                         @error('offerType') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                         @error('offerKeyword') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                         @error('offerShopId') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
@@ -207,24 +220,36 @@
                     </div>
                 </x-filament::section>
             @elseif ($activeTab === 'reports')
-                <x-filament::section heading="Báo cáo chuyển đổi" description="Conversion report hoặc validated report theo khoảng ngày. Dữ liệu hiển thị tối đa 100 dòng đầu.">
-                    <form wire:submit="runReport" class="alt-form">
-                        <div class="alt-filter-grid">
+                <x-filament::section heading="Báo cáo chuyển đổi" description="Báo cáo conversionReport / validatedReport theo ngày; tối đa 100 dòng đầu.">
+                    <form wire:submit="runReport" class="alt-form admin-task-form admin-tool-report-form">
+                        <div class="alt-filter-grid admin-tool-report-grid">
                             <label class="alt-field">
                                 <span>Loại báo cáo</span>
-                                <select wire:model="reportType" class="alt-input">
-                                    <option value="conversion">Conversion report (conversionReport)</option>
-                                    <option value="validated">Validated report (validatedReport)</option>
-                                </select>
+                                <span class="admin-tool-select-control">
+                                    <select wire:model="reportType" class="alt-input">
+                                        <option value="conversion">Báo cáo chuyển đổi</option>
+                                        <option value="validated">Báo cáo đã xác thực</option>
+                                    </select>
+                                    <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                </span>
                             </label>
-                            <label class="alt-field">
-                                <span>Từ ngày</span>
-                                <input type="date" wire:model="reportFrom" class="alt-input">
-                            </label>
-                            <label class="alt-field">
-                                <span>Đến ngày</span>
-                                <input type="date" wire:model="reportTo" class="alt-input">
-                            </label>
+                            <div class="admin-tool-report-dates">
+                                <label class="alt-field">
+                                    <span>Từ ngày</span>
+                                    <input type="date" wire:model="reportFrom" class="alt-input">
+                                </label>
+                                <label class="alt-field">
+                                    <span>Đến ngày</span>
+                                    <input type="date" wire:model="reportTo" class="alt-input">
+                                </label>
+                            </div>
+                        </div>
+                        @php
+                            $reportAdvanced = (int)($reportPage !== 1) + (int)($reportSize !== 20);
+                        @endphp
+                        <details class="admin-tool-advanced" @if($reportAdvanced || $errors->hasAny(['reportPage','reportSize'])) open @endif x-data x-on:invalid.capture="$el.open = true">
+                            <summary><span class="admin-tool-advanced-copy"><span>Phân trang</span><span class="admin-tool-advanced-meta">{{ $reportAdvanced ? $reportAdvanced.' thay đổi đang dùng' : 'Mặc định · Trang 1 · 20 dòng' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                            <div class="admin-tool-advanced-body alt-filter-grid">
                             <label class="alt-field">
                                 <span>Trang</span>
                                 <input type="number" wire:model.number="reportPage" min="1" max="100" class="alt-input">
@@ -233,7 +258,8 @@
                                 <span>Số dòng / trang</span>
                                 <input type="number" wire:model.number="reportSize" min="1" max="100" class="alt-input">
                             </label>
-                        </div>
+                            </div>
+                        </details>
                         @foreach (['reportType', 'reportFrom', 'reportTo', 'reportPage', 'reportSize'] as $field)
                             @error($field) <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                         @endforeach
@@ -281,12 +307,19 @@
                 </x-filament::section>
             @elseif ($activeTab === 'feeds')
                 <div class="space-y-6">
+                    <a href="#admin-feed-download" class="alt-link admin-task-jump">Đã có Datafeed ID? Tải dữ liệu sản phẩm →</a>
                     <x-filament::section heading="Danh sách bộ dữ liệu" description="Xem các bộ dữ liệu sản phẩm có thể tải về.">
-                        <form wire:submit="runFeeds" class="alt-form">
-                            <div class="alt-filter-grid">
+                        <form wire:submit="runFeeds" class="alt-form admin-task-form">
+                            @php
+                                $feedAdvanced = (int)($feedPage !== 1) + (int)($feedSize !== 20);
+                            @endphp
+                            <details class="admin-tool-advanced" @if($feedAdvanced || $errors->hasAny(['feedPage','feedSize'])) open @endif x-data x-on:invalid.capture="$el.open = true">
+                                <summary><span class="admin-tool-advanced-copy"><span>Phân trang</span><span class="admin-tool-advanced-meta">{{ $feedAdvanced ? $feedAdvanced.' thay đổi đang dùng' : 'Mặc định · Trang 1 · 20 dòng' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                                <div class="admin-tool-advanced-body alt-filter-grid">
                                 <label class="alt-field"><span>Trang</span><input type="number" wire:model.number="feedPage" min="1" max="100" class="alt-input"></label>
                                 <label class="alt-field"><span>Số dòng / trang</span><input type="number" wire:model.number="feedSize" min="1" max="100" class="alt-input"></label>
-                            </div>
+                                </div>
+                            </details>
                             @foreach (['feedPage', 'feedSize'] as $field)
                                 @error($field) <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
                             @endforeach
@@ -321,8 +354,8 @@
                         </div>
                     </x-filament::section>
 
-                    <x-filament::section heading="Tải dữ liệu sản phẩm" description="Nhập mã bộ dữ liệu để lấy đường dẫn tải tệp CSV.">
-                        <form wire:submit="runFeedData" class="alt-form">
+                    <div id="admin-feed-download" tabindex="-1" class="admin-task-anchor"><x-filament::section heading="Tải dữ liệu sản phẩm" description="Nhập mã bộ dữ liệu để lấy đường dẫn tải tệp CSV.">
+                        <form wire:submit="runFeedData" class="alt-form admin-task-form">
                             <label class="alt-field">
                                 <span>Datafeed ID</span>
                                 <input type="text" wire:model="datafeedId" maxlength="160" class="alt-input" placeholder="VD: 12345_FULL_20260205">
@@ -353,12 +386,18 @@
                                 <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa tra cứu feed nào.</p>
                             @endif
                         </div>
-                    </x-filament::section>
+                    </x-filament::section></div>
                 </div>
             @else
                 <div class="space-y-6">
-                    <x-filament::section heading="Sub ID dùng chung" description="Tối đa 5 vị trí, chỉ gồm chữ không dấu, số và dấu gạch dưới.">
-                        <div class="alt-filter-grid">
+                    <a href="#admin-batch-shortlink" class="alt-link admin-task-jump">Tạo nhiều link? Chuyển đến tạo hàng loạt →</a>
+                    @php
+                        $subCount = collect($subIds)->filter(fn($value) => filled($value))->count();
+                    @endphp
+                    <details class="admin-tool-advanced" @if($subCount || $errors->has('subIds.*')) open @endif x-data x-on:invalid.capture="$el.open = true">
+                        <summary><span class="admin-tool-advanced-copy"><span>Sub ID dùng chung</span><span class="admin-tool-advanced-meta">{{ $subCount ? $subCount.' nhãn đang dùng' : 'Tùy chọn · Chưa có nhãn' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                        <p class="admin-tool-advanced-note">Tối đa 5 vị trí, chỉ gồm chữ không dấu, số và dấu gạch dưới.</p>
+                        <div class="admin-tool-advanced-body alt-filter-grid">
                             @for ($i = 0; $i < 5; $i++)
                                 <label class="alt-field">
                                     <span>Sub ID {{ $i + 1 }}</span>
@@ -366,11 +405,11 @@
                                 </label>
                             @endfor
                         </div>
-                        @error('subIds.*') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                    </x-filament::section>
+                        @error('subIds.*') <p role="alert" class="admin-tool-advanced-note text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                    </details>
 
                     <x-filament::section heading="Tạo shortlink" description="Tạo một link affiliate rút gọn (generateShortLink).">
-                        <form wire:submit="runShortLink" class="alt-form">
+                        <form wire:submit="runShortLink" class="alt-form admin-task-form">
                             <label class="alt-field">
                                 <span>URL Shopee</span>
                                 <input type="url" wire:model="shortUrl" maxlength="2048" class="alt-input" placeholder="https://shopee.vn/product/...">
@@ -398,8 +437,8 @@
                         </div>
                     </x-filament::section>
 
-                    <x-filament::section heading="Tạo shortlink hàng loạt" description="Mỗi dòng một URL Shopee, tối đa 20 URL (generateBatchShortLink).">
-                        <form wire:submit="runBatchShortLink" class="alt-form">
+                    <div id="admin-batch-shortlink" tabindex="-1" class="admin-task-anchor"><x-filament::section heading="Tạo shortlink hàng loạt" description="Mỗi dòng một URL Shopee, tối đa 20 URL (generateBatchShortLink).">
+                        <form wire:submit="runBatchShortLink" class="alt-form admin-task-form">
                             <label class="alt-field">
                                 <span>Danh sách URL Shopee</span>
                                 <textarea wire:model="batchUrls" rows="5" maxlength="20000" class="alt-input" placeholder="https://shopee.vn/product/...&#10;https://shopee.vn/product/..."></textarea>
@@ -436,7 +475,7 @@
                                 </div>
                             @endif
                         </div>
-                    </x-filament::section>
+                    </x-filament::section></div>
                 </div>
             @endif
         </div>
