@@ -1,7 +1,44 @@
 const runtime = window.__ADMIN_PREFS_RUNTIME;
 
 if (runtime) {
+    // Register before Livewire initializes component-scoped query/history
+    // callbacks. The Vite module runs before DOMContentLoaded on cold loads.
+    document.addEventListener('livewire:init', installDetachedAdminRenderGuard, { once: true });
+    installDetachedAdminRenderGuard();
     bootAdminPreferences(runtime);
+}
+
+function installDetachedAdminRenderGuard() {
+    const livewire = window.Livewire;
+    if (!livewire || typeof livewire.hook !== 'function' || window.__adminDetachedRenderGuardInstalled) return;
+    window.__adminDetachedRenderGuardInstalled = true;
+    const adminRoots = new WeakSet();
+
+    livewire.hook('commit', (context) => {
+        const root = context.component?.el;
+        if (!(root instanceof Element) || !root.isConnected || !root.closest('.fi-panel-admin')) return;
+        adminRoots.add(root);
+
+        // Livewire's compatibility commit callbacks run in onRender, AFTER
+        // the actual response, action return promises and server effects.
+        // Register before its per-component URL trackers, so only late render
+        // callbacks lose authority when their original admin page was removed.
+        // Earlier global callbacks (for example file downloads) are untouched.
+        const register = context.succeed;
+        if (typeof register !== 'function') return;
+        context.succeed = (callback) => register((...args) => {
+            if (context.component?.el?.isConnected) return callback(...args);
+        });
+    });
+
+    livewire.hook('morph.updating', ({ el, component, skip }) => {
+        // Detached old admin roots have already lost their Alpine scopes.
+        // Don't clone/morph them into orphaned UI or touch the current page.
+        if (el instanceof Element && el === component?.el && !el.isConnected
+            && (adminRoots.has(el) || el.closest('.fi-panel-admin'))) {
+            skip();
+        }
+    });
 }
 
 function bootAdminPreferences(prefsRuntime) {
@@ -566,8 +603,75 @@ function bootAdminPreferences(prefsRuntime) {
             }
         });
     }
+    let systemSettingsReveal = null;
+
+    function revealSystemSettingsSubnav() {
+        const nav = document.querySelector('.shopee-system-settings-page .fi-page-sub-navigation-sidebar');
+        if (!(nav instanceof HTMLElement) || !nav.clientWidth || !nav.clientHeight) {
+            systemSettingsReveal?.stop();
+            systemSettingsReveal = null;
+            return;
+        }
+        const path = normalizePath(window.location.pathname);
+        if (systemSettingsReveal?.path === path) return;
+        systemSettingsReveal?.stop();
+
+        const active = nav.querySelector('a.fi-sidebar-item-btn[aria-current="page"]');
+        if (!(active instanceof HTMLElement) || !active.getBoundingClientRect().height) return;
+        const controller = new AbortController();
+        let observer = null;
+        let frame = null;
+        let timer = null;
+        let stopped = false;
+        const stop = () => {
+            if (stopped) return;
+            stopped = true;
+            controller.abort();
+            observer?.disconnect();
+            if (frame !== null) window.cancelAnimationFrame(frame);
+            if (timer !== null) window.clearTimeout(timer);
+        };
+        systemSettingsReveal = { path, stop };
+
+        const reveal = () => {
+            if (stopped || normalizePath(window.location.pathname) !== path || !nav.isConnected) return;
+            const bounds = nav.getBoundingClientRect();
+            const item = active.getBoundingClientRect();
+            const top = Math.max(bounds.top + nav.clientTop, 0);
+            const bottom = Math.min(bounds.top + nav.clientTop + nav.clientHeight, window.innerHeight - 8);
+            if (item.height <= 0 || bottom <= top + item.height) return;
+            if (item.top < top + 8) nav.scrollTop += item.top - top - 8;
+            else if (item.bottom > bottom - 8) nav.scrollTop += item.bottom - bottom + 8;
+        };
+        const schedule = () => {
+            if (stopped || frame !== null) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = null;
+                reveal();
+            });
+        };
+
+        // On a cold document Chromium can rewrap earlier menu labels when
+        // the real webfont/scrollbar arrives. Correct that local geometry
+        // once during initial settling, never after manual interaction.
+        for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+            nav.addEventListener(event, stop, { signal: controller.signal, passive: true });
+        }
+        reveal();
+        if (window.ResizeObserver) {
+            observer = new ResizeObserver(schedule);
+            observer.observe(nav);
+            for (const group of nav.children) observer.observe(group);
+        }
+        document.fonts?.ready.then(schedule);
+        timer = window.setTimeout(() => {
+            reveal();
+            stop();
+        }, 1800);
+    }
 
     function labelSystemSettingsMenu() {
+        revealSystemSettingsSubnav();
         const page = document.querySelector('.shopee-system-settings-page');
         if (!page) return;
         const trigger = page.querySelector('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button');
@@ -2837,6 +2941,10 @@ function bootAdminPreferences(prefsRuntime) {
             pendingMorphFocus.set(el, { active, selector });
         });
         window.Livewire.hook('morphed', ({ el }) => {
+            if (!(el instanceof Element) || !el.isConnected) {
+                if (el) pendingMorphFocus.delete(el);
+                return;
+            }
             labelSystemSettingsMenu();
             normalizeNativeLabelWhitespace();
             markNativeMultilineCopies();

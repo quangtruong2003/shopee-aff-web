@@ -31,7 +31,6 @@ class ImportBatchesTable
                 TextColumn::make('filename')
                     ->label('Tên tệp')
                     ->weight('semibold')
-                    ->limit(38)
                     ->tooltip(fn (ImportBatch $record): string => $record->filename)
                     ->searchable(),
 

@@ -1,15 +1,18 @@
 <x-filament-panels::page>
-    <div class="admin-settings" data-admin-page="admin-settings">
+    <div class="admin-settings admin-settings--workspace" data-admin-page="admin-settings">
         <div class="admin-formgrid">
             <div class="admin-settingsarea">
-                <div>
-                    <section id="nhom-giao-dien" data-settings-section="theme">
-                        <h2>Giao diện</h2>
+                <div class="admin-pref-sections">
+                    <section id="nhom-giao-dien" class="admin-pref-section" data-settings-section="theme" aria-labelledby="admin-pref-appearance-title" tabindex="-1">
+                        <div class="admin-pref-section-head">
+                            <h2 id="admin-pref-appearance-title">Giao diện</h2>
+                            <p>Hiển thị và khả năng đọc</p>
+                        </div>
 
                         <div class="admin-setting" data-setting-row="mode">
                             <div class="admin-setting__desc">
                                 <b>Chế độ</b>
-                                <p>Tự đổi theo thiết bị khi chọn Theo máy.</p>
+                                <p>Theo máy: tự đổi theo hệ thống.</p>
                             </div>
                             <div class="admin-segment" role="group" aria-label="Chế độ">
                                 <button type="button" class="admin-seg-btn" data-admin-setting="mode" data-value="light" aria-pressed="false">
@@ -26,8 +29,8 @@
 
                         <div class="admin-setting" data-setting-row="fontSize">
                             <div class="admin-setting__desc">
-                                <b id="admin-label-fontSize">Cỡ chữ chính</b>
-                                <p>Từ 13 đến 20 px.</p>
+                                <b id="admin-label-fontSize">Cỡ chữ</b>
+                                <p>13–20 px.</p>
                             </div>
                             <div class="admin-sizes" role="group" aria-labelledby="admin-label-fontSize">
                                 <button type="button" class="admin-ico-btn" data-admin-action="font-dec" aria-label="Giảm cỡ chữ">
@@ -42,19 +45,22 @@
 
                         <div class="admin-setting" data-setting-row="fontFamily">
                             <div class="admin-setting__desc">
-                                <b>Phông chữ</b>
+                                <b>Phông</b>
                             </div>
-                            <select class="admin-select" data-admin-setting="fontFamily" aria-label="Phông chữ">
-                                <option value="inter" selected>Inter Variable</option>
-                                <option value="vn">Be Vietnam Pro</option>
-                                <option value="system">Hệ thống</option>
-                            </select>
+                            <div class="admin-pref-select-wrap">
+                                <select class="admin-select" data-admin-setting="fontFamily" aria-label="Phông chữ">
+                                    <option value="inter" selected>Inter Variable</option>
+                                    <option value="vn">Be Vietnam Pro</option>
+                                    <option value="system">Hệ thống</option>
+                                </select>
+                                <x-filament::icon icon="heroicon-m-chevron-down" class="admin-pref-select-chevron" aria-hidden="true" />
+                            </div>
                         </div>
 
                         <div class="admin-setting" data-setting-row="density">
                             <div class="admin-setting__desc">
                                 <b>Khoảng cách</b>
-                                <p>Điều chỉnh hàng bảng và biểu mẫu.</p>
+                                <p>Mật độ hàng bảng và biểu mẫu.</p>
                             </div>
                             <div class="admin-segment" role="group" aria-label="Khoảng cách">
                                 <button type="button" class="admin-seg-btn" data-admin-setting="density" data-value="compact" aria-pressed="false">Gọn</button>
@@ -69,21 +75,28 @@
                                 <p>Áp dụng cho nút và liên kết.</p>
                             </div>
                             <div class="admin-swatches" role="group" aria-label="Màu nhấn">
-                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="blue" aria-pressed="true">
-                                    <i style="background:#065fd6" aria-hidden="true"><x-filament::icon icon="heroicon-o-check" /></i>Xanh dương
+                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="blue" aria-pressed="true" aria-label="Xanh dương">
+                                    <i style="background:#065fd6" aria-hidden="true"><x-filament::icon icon="heroicon-o-check" /></i>
+                                    <span class="admin-swatch__full-label">Xanh dương</span>
+                                    <span class="admin-swatch__compact-label">Xanh</span>
                                 </button>
-                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="indigo" aria-pressed="false">
+                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="indigo" aria-pressed="false" aria-label="Chàm">
                                     <i style="background:#5848c5" aria-hidden="true"><x-filament::icon icon="heroicon-o-check" /></i>Chàm
                                 </button>
-                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="clay" aria-pressed="false">
-                                    <i style="background:#b04712" aria-hidden="true"><x-filament::icon icon="heroicon-o-check" /></i>Cam đất
+                                <button type="button" class="admin-swatch" data-admin-setting="accent" data-value="clay" aria-pressed="false" aria-label="Cam đất">
+                                    <i style="background:#b04712" aria-hidden="true"><x-filament::icon icon="heroicon-o-check" /></i>
+                                    <span class="admin-swatch__full-label">Cam đất</span>
+                                    <span class="admin-swatch__compact-label">Cam</span>
                                 </button>
                             </div>
                         </div>
                     </section>
 
-                    <section id="nhom-dieu-huong" data-settings-section="navigation">
-                        <h2>Điều hướng</h2>
+                    <section id="nhom-dieu-huong" class="admin-pref-section" data-settings-section="navigation" aria-labelledby="admin-pref-navigation-title">
+                        <div class="admin-pref-section-head">
+                            <h2 id="admin-pref-navigation-title">Điều hướng</h2>
+                            <p>Thanh bên và trang mở đầu</p>
+                        </div>
 
                         <div class="admin-setting" data-setting-row="sidebarDesktop">
                             <div class="admin-setting__desc">
@@ -111,28 +124,37 @@
                                 <b>Trang mở đầu</b>
                                 <p>Khi bắt đầu phiên quản trị mới.</p>
                             </div>
-                            <select class="admin-select" id="admin-setting-start-page" data-admin-setting="startPage" aria-label="Trang mở đầu">
-                                @foreach ($startPages as $page)
-                                    <option value="{{ $page['key'] }}" @selected($page['key'] === 'overview')>{{ $page['label'] }}</option>
-                                @endforeach
-                            </select>
+                            <div class="admin-pref-select-wrap">
+                                <select class="admin-select" id="admin-setting-start-page" data-admin-setting="startPage" aria-label="Trang mở đầu">
+                                    @foreach ($startPages as $page)
+                                        <option value="{{ $page['key'] }}" @selected($page['key'] === 'overview')>{{ $page['label'] }}</option>
+                                    @endforeach
+                                </select>
+                                <x-filament::icon icon="heroicon-m-chevron-down" class="admin-pref-select-chevron" aria-hidden="true" />
+                            </div>
                         </div>
                     </section>
 
-                    <section id="nhom-bang" data-settings-section="tables">
-                        <h2>Bảng dữ liệu</h2>
+                    <section id="nhom-bang" class="admin-pref-section" data-settings-section="tables" aria-labelledby="admin-pref-tables-title">
+                        <div class="admin-pref-section-head">
+                            <h2 id="admin-pref-tables-title">Bảng dữ liệu</h2>
+                            <p>Tùy chọn khi mở và làm việc với bảng</p>
+                        </div>
 
                         <div class="admin-setting" data-setting-row="pageSize">
                             <div class="admin-setting__desc">
                                 <b>Số dòng mỗi trang</b>
                                 <p>Áp dụng khi mở một bảng mới.</p>
                             </div>
-                            <select class="admin-select" data-admin-setting="pageSize" aria-label="Số dòng mỗi trang">
-                                <option value="5">5 dòng</option>
-                                <option value="10" selected>10 dòng</option>
-                                <option value="25">25 dòng</option>
-                                <option value="50">50 dòng</option>
-                            </select>
+                            <div class="admin-pref-select-wrap">
+                                <select class="admin-select" data-admin-setting="pageSize" aria-label="Số dòng mỗi trang">
+                                    <option value="5">5 dòng</option>
+                                    <option value="10" selected>10 dòng</option>
+                                    <option value="25">25 dòng</option>
+                                    <option value="50">50 dòng</option>
+                                </select>
+                                <x-filament::icon icon="heroicon-m-chevron-down" class="admin-pref-select-chevron" aria-hidden="true" />
+                            </div>
                         </div>
 
                         <div class="admin-setting" data-setting-row="columns">
@@ -162,37 +184,48 @@
                 </div>
             </div>
 
-            <aside class="admin-preview" aria-label="Xem trước giao diện">
-                <h2>Xem trước</h2>
-                <div class="admin-sheet admin-previewbox">
+            <aside id="admin-preferences-preview" class="admin-preview" aria-labelledby="admin-pref-preview-title" tabindex="-1">
+                <div class="admin-pref-preview-head">
                     <div>
+                        <h2 id="admin-pref-preview-title">Xem trước trực tiếp</h2>
+                        <p class="admin-pref-preview-meta" id="admin-preview-meta">Cỡ chữ, phông, mật độ và màu đang dùng.</p>
+                    </div>
+                    <a class="admin-pref-jump admin-pref-return" href="#nhom-giao-dien">Về cài đặt <x-filament::icon icon="heroicon-m-arrow-up" aria-hidden="true" /></a>
+                </div>
+                <div class="admin-sheet admin-previewbox">
+                    <div class="admin-pref-example-banner">
+                        <x-filament::icon icon="heroicon-o-beaker" aria-hidden="true" />
+                        <span>Mẫu minh họa · Không phát sinh giao dịch</span>
+                    </div>
+                    <div class="admin-pref-example-identity">
                         <h3>Lệnh rút tiền</h3>
                         <div class="admin-small admin-muted" id="admin-preview-example-code">RT-0837 · Lê Hoàng Phương Thảo</div>
                     </div>
-                    <div>
+                    <div class="admin-pref-example-values">
+                        <div class="admin-example admin-pref-example-amount">
+                            <span>Số tiền</span>
+                            <strong class="money">500.000 ₫</strong>
+                        </div>
                         <div class="admin-example">
                             <span>Trạng thái</span>
                             <span class="admin-dot admin-dot--attn">Chờ duyệt</span>
-                        </div>
-                        <div class="admin-example">
-                            <span>Số tiền</span>
-                            <strong class="money">500.000 ₫</strong>
                         </div>
                     </div>
                     <label class="admin-small" for="admin-demo-input">Tìm lệnh mẫu
                         <input id="admin-demo-input" class="admin-input" value="RT-0837" autocomplete="off">
                     </label>
-                    <div class="between">
-                        <button type="button" class="admin-btn admin-btn--primary admin-btn--control" data-admin-action="open-example-dialog">Xem lệnh</button>
-                        @if ($withdrawalsPendingUrl)
-                            <a class="admin-jump admin-jump--inline" href="{{ $withdrawalsPendingUrl }}" wire:navigate>
-                                Tất cả lệnh chờ
-                                <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
-                            </a>
-                        @endif
-                    </div>
+                    <button type="button" class="admin-btn admin-btn--primary admin-btn--control" data-admin-action="open-example-dialog" data-admin-readonly-view="true">Xem lệnh</button>
+                    <p class="admin-small admin-muted admin-previewhint" id="admin-preview-hint">Mẫu dùng cùng cỡ chữ và màu với giao diện hiện tại.</p>
                 </div>
-                <p class="admin-small admin-muted admin-previewhint" id="admin-preview-hint">Mẫu dùng cùng cỡ chữ và màu với giao diện hiện tại.</p>
+                @if ($withdrawalsPendingUrl)
+                    <div class="admin-pref-live-link">
+                        <span>Đi đến dữ liệu thật</span>
+                        <a class="admin-jump admin-jump--inline" href="{{ $withdrawalsPendingUrl }}" wire:navigate>
+                            Tất cả lệnh chờ
+                            <x-filament::icon icon="heroicon-o-arrow-up-right" class="admin-jump__tail" />
+                        </a>
+                    </div>
+                @endif
             </aside>
         </div>
     </div>

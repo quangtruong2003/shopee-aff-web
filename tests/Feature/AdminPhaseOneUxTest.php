@@ -649,7 +649,7 @@ class AdminPhaseOneUxTest extends TestCase
         $this->get('/admin/admin-settings')
             ->assertOk()
             ->assertSee('Cài đặt admin')
-            ->assertSee('Các tùy chọn chỉ áp dụng trên trình duyệt này.')
+            ->assertSee('Chỉ áp dụng trên trình duyệt này.')
             ->assertSee('Giao diện')
             ->assertSee('Điều hướng')
             ->assertSee('Bảng dữ liệu')

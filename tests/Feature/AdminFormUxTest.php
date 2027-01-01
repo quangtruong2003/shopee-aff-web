@@ -156,7 +156,9 @@ class AdminFormUxTest extends TestCase
         Livewire::actingAs($admin, 'admin')
             ->test(ListAdminAuditLogs::class)
             ->assertCanSeeTableRecords([$log])
-            ->assertSee('Trường thay đổi')
+            ->assertSee('Thay đổi')
+            ->assertSee('Cập nhật cài đặt')
+            ->assertSee('settings.updated')
             ->assertSee('default_cashback_rate')
             ->assertDontSee('fixture-before')
             ->assertDontSee('fixture-after');

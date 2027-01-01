@@ -159,7 +159,9 @@ class ReferralCommissionInfolist
                             ->columnSpanFull(),
                     ])
                     ->footerActions([
-                        ReferralCommissionResource::makeReverseCommissionAction(),
+                        ReferralCommissionResource::makeReverseCommissionAction()
+                            // WebKit may activate a pointer target without focusing it.
+                            ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })'], merge: true),
                     ]),
             ]);
     }

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AdminAuditLogs\Pages;
 
 use App\Filament\Resources\AdminAuditLogs\AdminAuditLogResource;
+use App\Filament\Resources\AdminAuditLogs\Tables\AdminAuditLogsTable;
 use App\Filament\Resources\Pages\AdminViewRecord;
 
 class ViewAdminAuditLog extends AdminViewRecord
@@ -14,6 +15,8 @@ class ViewAdminAuditLog extends AdminViewRecord
         $record = $this->getRecord();
         $time = $record->created_at?->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
 
-        return trim(($record->action ?? 'Nhật ký kiểm toán').($time ? ' · '.$time : ''));
+        $label = AdminAuditLogsTable::actionLabel((string) $record->action);
+
+        return trim($label.($time ? ' · '.$time : ''));
     }
 }

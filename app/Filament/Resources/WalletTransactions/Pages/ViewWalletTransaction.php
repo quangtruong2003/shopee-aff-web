@@ -13,6 +13,6 @@ class ViewWalletTransaction extends AdminViewRecord
     {
         $record = $this->getRecord();
 
-        return $record->typeLabel().' · '.number_format((int) $record->amount_vnd, 0, ',', '.').' ₫';
+        return $record->typeLabel().' · '.number_format((int) $record->amount_vnd, 0, ',', '.')."\u{00A0}₫";
     }
 }

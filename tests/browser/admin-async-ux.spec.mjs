@@ -523,7 +523,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await clientId.fill('v3-async-fixture.apps.googleusercontent.com');
     await expect(saveBtn).toBeEnabled();
 
-    // Intercept Livewire update during Reset button click and confirm Save button stays NOT disabled/busy.
+    // Intercept the reset request: unrelated Save stays enabled while confirmation is pending.
     let releaseReset;
     const resetGate = new Promise((resolve) => {
         releaseReset = resolve;
@@ -533,27 +533,41 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
         if (interceptResetOnce && route.request().postData()?.includes('resetSectionDefaults')) {
             interceptResetOnce = false;
             await resetGate;
+            // Deliberately deliver the confirmation later than the old fixed 500ms waits.
+            await new Promise((resolve) => setTimeout(resolve, 1800));
         }
         await route.continue();
     };
     await page.route('**/livewire*/update', resetHandler);
 
     const resetBtn = page.getByRole('button', { name: 'Khôi phục mặc định mục này' });
-    await resetBtn.click();
-    await page.waitForTimeout(150);
-    await expect(saveBtn).toBeEnabled();
-    await expect(saveBtn.locator('.admin-btn-inline')).not.toHaveAttribute('aria-busy', 'true');
-    releaseReset();
-    await page.unroute('**/livewire*/update', resetHandler);
-    await page.waitForTimeout(500);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(500);
-    if (await page.locator('.fi-modal-window-ctn:visible').count()) {
-        await page.keyboard.press('Escape');
-        await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
+    const resetDialog = page.getByRole('alertdialog', { name: 'Khôi phục mặc định mục này?', exact: true });
+    const resetWindow = resetDialog.locator('.fi-modal-window-ctn:visible');
+    try {
+        await resetBtn.click();
+        await expect.poll(() => interceptResetOnce).toBe(false);
+        await expect(resetWindow).toHaveCount(0);
+        await expect(saveBtn).toBeEnabled();
+        await expect(saveBtn.locator('.admin-btn-inline')).not.toHaveAttribute('aria-busy', 'true');
+    } finally {
+        releaseReset();
     }
 
+    // Dismiss the actual server-confirmed modal, not an arbitrary timer or a repeated Escape.
+    // This never confirms the reset or changes a persisted setting.
+    await expect(resetWindow).toBeVisible();
+    await expect(resetDialog).toHaveAttribute('aria-modal', 'true');
+    await expect(resetWindow.getByLabel('Mật khẩu quản trị hiện tại')).toBeFocused();
+    await resetWindow.getByRole('button', { name: 'Huỷ thao tác', exact: true }).click();
+    await expect(resetWindow).toHaveCount(0);
+    await expect(page.locator('.fi-modal-window-ctn:visible')).toHaveCount(0);
+    await expect(resetBtn).toBeFocused();
+    await expect(clientId).toHaveValue('v3-async-fixture.apps.googleusercontent.com');
+    await expect(saveBtn).toBeEnabled();
+    await page.unroute('**/livewire*/update', resetHandler);
+
     await clientId.fill(originalClientId);
+    await expect(clientId).toHaveValue(originalClientId);
     await expect(saveBtn).toBeDisabled();
 
     // 5. Failed Livewire Request Recovery: intercept /livewire*/update with 500 -> toast renders -> stuck loading clears -> Thử lại recovers.
@@ -595,6 +609,174 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     // Unroute palette interceptor cleanly before finish.
     await page.unroute('**/admin/palette-search');
 
+    expect(pageErrors, `Uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
+    expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+});
+
+test('late admin analytics response cannot morph or rewrite the current route', async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name === 'tablet', 'Covered by desktop and mobile');
+    test.setTimeout(120_000);
+    const isMobile = testInfo.project.name === 'mobile';
+    await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    const pageErrors = [];
+    const consoleErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    page.on('console', (message) => {
+        if (message.type() === 'error' || message.text().includes('Alpine Expression Error')) consoleErrors.push(message.text());
+    });
+
+    // A real public fixture visit populates Analytics. The rest uses only the
+    // disposable admin fixture; this request is a report preset, not money or settings.
+    await page.goto(new URL('/login', origin).href);
+    await page.evaluate(() => localStorage.setItem('filament:sidebar:collapsed_groups', '[]'));
+    await signInAdmin(page, origin, isMobile ? 'browser-ux-12@example.test' : 'browser-ux-11@example.test');
+
+    const go = async (query, option, url) => {
+        const sidebar = page.locator('.fi-main-sidebar');
+        if (isMobile && !await sidebar.evaluate((el) => el.classList.contains('fi-sidebar-open'))) {
+            await page.getByRole('button', { name: 'Mở rộng thanh bên' }).first().click();
+            await expect(sidebar).toHaveAttribute('class', /fi-sidebar-open/);
+        }
+        await page.getByRole('button', { name: 'Tìm kiếm nhanh' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Tìm kiếm nhanh trong quản trị' });
+        await dialog.getByRole('combobox').fill(query);
+        await dialog.getByRole('option', { name: option }).first().click();
+        await expect(page).toHaveURL(url);
+        await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
+    };
+
+    if (isMobile) {
+        await go('thong ke tang truong', /Thống kê tăng trưởng/, /\/admin\/analytics/);
+    } else {
+        // Cold document initialization must register the guard before query trackers too.
+        await page.goto(new URL('/admin/analytics', origin).href);
+        await expect(page.getByRole('heading', { name: 'Thống kê tăng trưởng', level: 1 })).toBeVisible();
+    }
+    await page.getByRole('button', { name: '30 ngày', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]preset=30/);
+    const chart = page.getByRole('region', { name: /Biểu đồ xu hướng truy cập tương tác/ });
+    await expect(chart).toBeVisible();
+    const analyticsHref = page.url();
+    const oldRoot = await chart.evaluateHandle((el) => el.closest('[wire\\:id]'));
+    const componentId = await oldRoot.evaluate((el) => el.getAttribute('wire:id'));
+
+    // The native action must still receive a successful result and finish.
+    // This observes the installed Livewire public action hooks, not the guard.
+    await page.evaluate((id) => {
+        window.__lateAnalyticsLifecycle = { success: 0, finish: 0, cancelled: 0, morph: 0 };
+        window.Livewire.interceptAction(({ action, onSuccess, onFinish, onCancel }) => {
+            if (action.component.id !== id || action.name !== 'preset') return;
+            onSuccess(() => window.__lateAnalyticsLifecycle.success++);
+            onFinish(() => window.__lateAnalyticsLifecycle.finish++);
+            onCancel(() => window.__lateAnalyticsLifecycle.cancelled++);
+        });
+        window.Livewire.hook('morphed', ({ el }) => {
+            if (el.getAttribute('wire:id') === id) window.__lateAnalyticsLifecycle.morph++;
+        });
+    }, componentId);
+
+    let release;
+    let resolveHeld;
+    let rejectHeld;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const held = new Promise((resolve, reject) => { resolveHeld = resolve; rejectHeld = reject; });
+    let intercepted = false;
+    const holdPreset = async (route) => {
+        if (!intercepted && route.request().postData()?.includes('"method":"preset"')) {
+            intercepted = true;
+            try {
+                // Fetch the actual server response and hold its delivery, not a mocked payload.
+                const response = await route.fetch();
+                const json = await response.json();
+                resolveHeld({ status: response.status(), hasHtml: json.components.some((entry) => Boolean(entry.effects?.html)) });
+                await gate;
+                await route.fulfill({ response });
+            } catch (error) {
+                rejectHeld(error);
+                throw error;
+            }
+            return;
+        }
+        await route.continue();
+    };
+    await page.route('**/livewire*/update', holdPreset);
+    try {
+        await page.getByRole('button', { name: '90 ngày', exact: true }).click();
+        expect(await held).toEqual({ status: 200, hasHtml: true });
+        await expect(page).toHaveURL(/[?&]preset=30/);
+
+        // A new legitimate intent arrives first; the old component is detached.
+        await go('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center$/);
+        await expect(page.getByRole('heading', { name: 'Trung tâm SEO', level: 1 })).toBeVisible();
+        const seoTab = page.getByRole('tab', { name: 'Tổng quan & Tích hợp' });
+        await seoTab.focus();
+        await expect(seoTab).toBeFocused();
+        expect(await oldRoot.evaluate((el) => el.isConnected)).toBe(false);
+        const snapshot = () => page.evaluate(() => ({ href: window.location.href, length: window.history.length, state: window.history.state }));
+        const errorToast = page.locator('#admin-livewire-error-toast');
+        await expect(errorToast).toBeHidden();
+        await expect(errorToast).not.toHaveClass(/is-visible/);
+        const activeSidebar = () => page.locator('.fi-main-sidebar a[aria-current="page"]').evaluateAll((links) => ({
+            paths: links.map((link) => new window.URL(link.href).pathname).sort(),
+            visible: links.filter((link) => {
+                const rect = link.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < window.innerWidth
+                    && rect.bottom > 0 && rect.top < window.innerHeight && window.getComputedStyle(link).visibility !== 'hidden';
+            }).length,
+        }));
+        // Both pinned/compact and canonical links may be rendered for one route.
+        await expect.poll(async () => (await activeSidebar()).visible).toBe(isMobile ? 0 : 1);
+        const currentSidebar = await activeSidebar();
+        expect([...new Set(currentSidebar.paths)]).toEqual(['/admin/seo-center']);
+        const current = await snapshot();
+        release();
+        await expect.poll(() => page.evaluate(() => window.__lateAnalyticsLifecycle)).toEqual({
+            success: 1, finish: 1, cancelled: 0, morph: 1,
+        });
+        // URL tracker callbacks run at the next render; drain that real frame.
+        await page.evaluate(() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.setTimeout(resolve, 0)))));
+
+        expect(await snapshot()).toEqual(current);
+        await expect(seoTab).toBeFocused();
+        await expect(page.getByRole('heading', { name: 'Trung tâm SEO', level: 1 })).toBeVisible();
+        await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
+        await expect(errorToast).toBeHidden();
+        await expect(errorToast).not.toHaveClass(/is-visible/);
+        expect(await activeSidebar()).toEqual(currentSidebar);
+        expect(await oldRoot.evaluate((el) => el.isConnected)).toBe(false);
+        expect(pageErrors, `Uncaught stale-render errors: ${pageErrors.join('; ')}`).toEqual([]);
+        expect(consoleErrors, `Stale-render console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+
+        // Back/Forward must still traverse the intended entries; no hidden stale query entry.
+        await page.evaluate(() => window.history.back());
+        await expect(page).toHaveURL(analyticsHref);
+        await expect(page.getByRole('heading', { name: 'Thống kê tăng trưởng', level: 1 })).toBeVisible();
+        await page.evaluate(() => window.history.forward());
+        await expect(page).toHaveURL(current.href);
+        await expect(page.getByRole('heading', { name: 'Trung tâm SEO', level: 1 })).toBeVisible();
+        await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
+    } finally {
+        release();
+        await page.unroute('**/livewire*/update', holdPreset);
+        await oldRoot.dispose();
+    }
+
+    // The same chart when connected still updates the URL and its keyboard readout.
+    await go('thong ke tang truong', /Thống kê tăng trưởng/, /\/admin\/analytics/);
+    await page.getByRole('button', { name: '90 ngày', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]preset=90/);
+    const connectedChart = page.getByRole('region', { name: /Biểu đồ xu hướng truy cập tương tác/ });
+    await expect(connectedChart).toBeVisible();
+    await expect.poll(() => connectedChart.evaluate((el) => window.Alpine.$data(el).points.length)).toBe(90);
+    const firstLabel = await connectedChart.evaluate((el) => window.Alpine.$data(el).points[0].label);
+    await connectedChart.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => connectedChart.evaluate((el) => window.Alpine.$data(el).activeIdx)).toBe(0);
+    await expect(connectedChart.locator('.admin-operations__chart-readout')).toContainText(firstLabel);
+    await expect(connectedChart.locator('.admin-operations__chart-readout')).toContainText('Lượt xem:');
+    await expect(connectedChart.locator('.admin-operations__chart-readout')).toContainText('Tạo link:');
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join('; ')}`).toEqual([]);
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
 });

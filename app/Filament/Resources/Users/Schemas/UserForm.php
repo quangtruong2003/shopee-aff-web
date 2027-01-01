@@ -48,7 +48,10 @@ class UserForm
                             ->weight('bold'),
                     ])
                     ->footerActions([
-                        UserResource::makeAdjustWalletAction(),
+                        UserResource::makeAdjustWalletAction()
+                            // WebKit permits pointer activation without focusing the button.
+                            // Let Filament restore this exact trigger when its dialog closes.
+                            ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })']),
                     ]),
 
                 Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')

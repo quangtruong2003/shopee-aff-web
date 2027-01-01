@@ -176,7 +176,7 @@ class VipPlanForm
                     ->schema([
                         TextInput::make('tagline')
                             ->label('Mô tả ngắn (tagline)')
-                            ->placeholder('Tối ưu chi phí & ưu tiên duyệt rút cho khách săn sale đều đặn')
+                            ->placeholder('Hoàn tiền cao')
                             ->maxLength(180)
                             ->columnSpan(['default' => 1, 'xl' => 2]),
 

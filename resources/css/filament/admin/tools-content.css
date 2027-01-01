@@ -547,3 +547,249 @@ body.fi-panel-admin :is(.fi-in-entry, .fi-ta-cell) .fi-copyable > svg {
 @media (max-width: 767px) {
     .admin-article-publication-context { padding: 0; }
 }
+
+
+/* Shopee Worker: scoped operational inspector. One session action and one
+   read-only inspection path are prominent before the recovery/technical areas. */
+.admin-worker-page.admin-worker-inspector {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-panel-body {
+    display: grid;
+    gap: .7rem;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-task-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+    min-inline-size: 0;
+}
+.admin-worker-inspector :is(.admin-worker-task-session, .admin-worker-task-commission) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    align-content: start;
+    gap: .4rem;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-task-commission {
+    border-inline-start: 1px solid var(--line);
+    padding-inline-start: 1rem;
+}
+.admin-worker-inspector .admin-worker-portal-status {
+    gap: .35rem .5rem;
+}
+.admin-worker-inspector .admin-worker-portal-status :is(.fi-badge, .fi-badge-label-ctn) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: visible;
+}
+.admin-worker-inspector .admin-worker-portal-status .fi-badge-label {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+}
+/* Portal identity is operational data, not a decorative badge. Its full ID
+   and display name are separate values with natural wrapping. */
+.admin-worker-inspector .admin-worker-portal-identity {
+    display: grid;
+    gap: .2rem;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+}
+.admin-worker-inspector .admin-worker-portal-identity > div {
+    display: grid;
+    grid-template-columns: minmax(0, 5.2rem) minmax(0, 1fr);
+    gap: .45rem;
+    align-items: baseline;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-portal-identity dt {
+    color: var(--mid);
+    font-size: max(.85rem, 12px);
+    font-weight: 500;
+    line-height: 1.4;
+}
+.admin-worker-inspector .admin-worker-portal-identity dd {
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--ink);
+    font-size: .93rem;
+    line-height: 1.4;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+}
+.admin-worker-inspector .admin-worker-portal-identity bdi {
+    font-variant-numeric: tabular-nums;
+}
+.admin-worker-inspector .admin-worker-task-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: .45rem;
+    min-inline-size: 0;
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.05rem;
+    line-height: 1.35;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.admin-worker-inspector .admin-worker-task-heading > svg {
+    flex: none;
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+    margin-block-start: .1rem;
+    color: var(--muted);
+}
+.admin-worker-inspector :is(.admin-worker-next-step, .admin-worker-task-description) {
+    margin: 0;
+    color: var(--mid);
+    font-size: .93rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.admin-worker-inspector .admin-worker-task-grid .admin-worker-actions {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+.admin-worker-inspector .admin-worker-task-grid .fi-btn {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    white-space: normal;
+}
+.admin-worker-inspector .admin-worker-task-grid .fi-btn .fi-btn-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+.admin-worker-inspector .admin-worker-task-grid .fi-btn > svg {
+    flex: none;
+}
+/* Keep this read-only navigation obviously actionable, but secondary to
+   the filled login/refresh control. Filament gray outline is borderless here. */
+html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-task-commission .fi-btn.fi-outlined {
+    border: 1px solid var(--control-edge) !important;
+    background: var(--panel) !important;
+    color: var(--ink) !important;
+}
+html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-task-commission .fi-btn.fi-outlined:hover {
+    background: var(--over) !important;
+}
+.admin-worker-inspector .admin-worker-connection-context {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem 1rem;
+    margin: 0;
+    padding-block: .65rem;
+    border-block: 1px solid var(--line);
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-connection-context > div {
+    display: grid;
+    grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr);
+    align-items: start;
+    gap: .45rem;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-connection-context :is(dt, dd, small, span) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+.admin-worker-inspector .admin-worker-connection-context dt {
+    color: var(--mid);
+    font-size: max(.85rem, 12px);
+    line-height: 1.4;
+    font-weight: 550;
+}
+.admin-worker-inspector .admin-worker-connection-context dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .2rem .45rem;
+    margin: 0;
+    font-size: .93rem;
+    font-weight: 550;
+    line-height: 1.4;
+    color: var(--ink);
+}
+.admin-worker-inspector .admin-worker-connection-context small {
+    color: var(--mid);
+    font-size: max(.84rem, 12px);
+    font-weight: 400;
+    line-height: 1.4;
+}
+.admin-worker-inspector .admin-worker-masked-id {
+    font-variant-numeric: tabular-nums;
+}
+.admin-worker-inspector .admin-worker-secondary-actions {
+    display: grid;
+    gap: .35rem;
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-disclosure__summary {
+    color: var(--ink);
+}
+.admin-worker-inspector .admin-worker-disclosure__body {
+    min-inline-size: 0;
+}
+.admin-worker-inspector .admin-worker-fallback .admin-worker-step-item {
+    padding: .75rem;
+    gap: .65rem;
+}
+@media (max-width: 767px) {
+    /* Compact only this task inspector's shell, keeping the same readable
+       text preference and recovering width for long Vietnamese values. */
+    html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-setup-panel > .fi-section-header {
+        padding-block: max(10px, .65rem) !important;
+        padding-inline: max(12px, .8rem) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-setup-panel > .fi-section-content-ctn > .fi-section-content {
+        padding: max(12px, .8rem) !important;
+    }
+    /* The optional provider connection remains a real, reachable action.
+       Override the shared 44px important rule only on this page. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-page:has(.admin-worker-inspector) .fi-header-actions-ctn :is(button.fi-btn, a.fi-btn) {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+        min-inline-size: 44px;
+    }
+    .admin-worker-inspector .admin-worker-task-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .6rem;
+    }
+    .admin-worker-inspector .admin-worker-task-commission {
+        border-inline-start: 0;
+        padding-inline-start: 0;
+        border-block-start: 1px solid var(--line);
+        padding-block-start: .6rem;
+    }
+    .admin-worker-inspector .admin-worker-task-grid .admin-worker-actions,
+    .admin-worker-inspector .admin-worker-task-grid .admin-worker-actions .fi-btn {
+        inline-size: 100%;
+    }
+    /* The shared mobile action rule sets min-height: 44px !important.
+       These primary task controls retain a scaled hit area at larger text. */
+    html[data-theme] .fi-body.fi-panel-admin .admin-worker-inspector .admin-worker-task-grid .fi-btn {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+        min-inline-size: 44px;
+        padding-block: .5rem;
+    }
+    .admin-worker-inspector .admin-worker-connection-context {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 359px) {
+    .admin-worker-inspector .admin-worker-connection-context > div {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .2rem;
+    }
+}

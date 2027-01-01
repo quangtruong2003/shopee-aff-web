@@ -1,0 +1,66 @@
+/* Give the financial worklists room for real values, not repeated desktop
+   gutters. Native mobile cards and the spacious density are intentionally
+   untouched. User-selected columns remain available through the native rail. */
+@media (min-width: 1280px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-withdrawals, .fi-resource-vip-subscriptions, .fi-resource-referrals, .fi-resource-referral-commissions, .fi-resource-import-batches) .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-cell[class*="fi-ta-cell-"]) {
+        padding-inline: .35rem !important;
+    }
+}
+
+@media (min-width: 1440px) {
+    /* These fixed-format dates are single units. Unlike names or notes,
+       breaking at the space adds a line without improving recognition. */
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-withdrawals, .fi-resource-referrals, .fi-resource-import-batches) .fi-ta-table .fi-ta-cell-created-at .fi-ta-text-item,
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-referral-commissions .fi-ta-table .fi-ta-cell-hold-until .fi-ta-text-item {
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
+        word-break: normal !important;
+    }
+}
+
+/* When the shell is narrower, keep meaningful column widths and let the native
+   table rail expose the remaining columns instead of splitting ordinary names
+   into six or seven lines. */
+@media (min-width: 1280px) {
+    /* The receiver and risk evidence are more important than decorative
+       spacing. The complete bank name, account and holder can wrap naturally. */
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table .fi-ta-cell-risk-badges {
+        min-inline-size: 9rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table [class~="fi-ta-cell-user.name"] {
+        min-inline-size: 8.6rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table .fi-ta-cell-bank-code {
+        min-inline-size: 10.5rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-vip-subscriptions .fi-ta-table [class~="fi-ta-cell-user.name"] {
+        min-inline-size: 9.5rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-vip-subscriptions .fi-ta-table [class~="fi-ta-cell-plan.name"] {
+        min-inline-size: 6.5rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-referrals .fi-ta-table [class~="fi-ta-cell-referrer.name"] {
+        min-inline-size: 10.2rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-referral-commissions .fi-ta-table [class~="fi-ta-cell-referrer.name"] {
+        min-inline-size: 9.5rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-referrals, .fi-resource-referral-commissions) .fi-ta-table [class~="fi-ta-cell-referred-user.name"] {
+        min-inline-size: 8.6rem;
+    }
+}
+
+/* A stored report filename is an identifier, not disposable helper text.
+   Keep its complete value; allow unusual unbroken names to wrap naturally. */
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-import-batches .fi-ta-table .fi-ta-cell-filename .fi-ta-text-item {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+}
