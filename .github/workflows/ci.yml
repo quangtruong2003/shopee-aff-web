@@ -29,7 +29,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Targeted Linux reproduction (not the release gate)
         run: |
-          npx playwright test --project=desktop --project=mobile --grep 'mobile header releases logo space|native Shopee telemetry summary|native pagination has distinguishable|native stacked sorting|admin manages passkeys|erasing a replacement singleton secret|T10 lists search|T11 forms validation|Overview chart labels|settings navigation renders plain active labels|admin SPA, async UX|opt-in enabled state'
+          npx playwright test --project=desktop --project=mobile --repeat-each=3 --grep 'native stacked sorting|system settings toggle rows compact'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
