@@ -1,7 +1,44 @@
 const runtime = window.__ADMIN_PREFS_RUNTIME;
 
 if (runtime) {
+    // Register before Livewire initializes component-scoped query/history
+    // callbacks. The Vite module runs before DOMContentLoaded on cold loads.
+    document.addEventListener('livewire:init', installDetachedAdminRenderGuard, { once: true });
+    installDetachedAdminRenderGuard();
     bootAdminPreferences(runtime);
+}
+
+function installDetachedAdminRenderGuard() {
+    const livewire = window.Livewire;
+    if (!livewire || typeof livewire.hook !== 'function' || window.__adminDetachedRenderGuardInstalled) return;
+    window.__adminDetachedRenderGuardInstalled = true;
+    const adminRoots = new WeakSet();
+
+    livewire.hook('commit', (context) => {
+        const root = context.component?.el;
+        if (!(root instanceof Element) || !root.isConnected || !root.closest('.fi-panel-admin')) return;
+        adminRoots.add(root);
+
+        // Livewire's compatibility commit callbacks run in onRender, AFTER
+        // the actual response, action return promises and server effects.
+        // Register before its per-component URL trackers, so only late render
+        // callbacks lose authority when their original admin page was removed.
+        // Earlier global callbacks (for example file downloads) are untouched.
+        const register = context.succeed;
+        if (typeof register !== 'function') return;
+        context.succeed = (callback) => register((...args) => {
+            if (context.component?.el?.isConnected) return callback(...args);
+        });
+    });
+
+    livewire.hook('morph.updating', ({ el, component, skip }) => {
+        // Detached old admin roots have already lost their Alpine scopes.
+        // Don't clone/morph them into orphaned UI or touch the current page.
+        if (el instanceof Element && el === component?.el && !el.isConnected
+            && (adminRoots.has(el) || el.closest('.fi-panel-admin'))) {
+            skip();
+        }
+    });
 }
 
 function bootAdminPreferences(prefsRuntime) {
@@ -2904,6 +2941,10 @@ function bootAdminPreferences(prefsRuntime) {
             pendingMorphFocus.set(el, { active, selector });
         });
         window.Livewire.hook('morphed', ({ el }) => {
+            if (!(el instanceof Element) || !el.isConnected) {
+                if (el) pendingMorphFocus.delete(el);
+                return;
+            }
             labelSystemSettingsMenu();
             normalizeNativeLabelWhitespace();
             markNativeMultilineCopies();
