@@ -47,6 +47,13 @@ $app->booted(function (): void {
         require __DIR__.'/fixtures/shopee-api-offers.php';
     }
 
+    if (getenv('APP_ENV') === 'testing'
+        && getenv('V2_FIXTURE') === '1'
+        && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && hash_equals('pending-slots-v1', $_SERVER['HTTP_X_BROWSER_ADDLIVETAG_FIXTURE'] ?? '')) {
+        require __DIR__.'/addlivetag-pending-fixture.php';
+    }
+
     Http::fake([
         'https://api.telegram.org/bot123456:browser-fixture-token/sendMessage' => Http::response(['ok' => true]),
         'http://127.0.0.1:8766/health' => Http::response(['ok' => false, 'status' => 'idle']),
