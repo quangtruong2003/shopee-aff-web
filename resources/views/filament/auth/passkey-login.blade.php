@@ -1,10 +1,19 @@
 <div class="admin-login-step" data-admin-login-step>
     @if ($stage === 'identifier')
-        <p class="admin-security-muted">Nhập email quản trị để tiếp tục.</p>
+        <div class="admin-login-stage">
+            <p class="admin-login-stage-title" data-admin-login-stage>Nhập email</p>
+            <p class="admin-security-muted">Tiếp tục bằng mật khẩu hoặc passkey.</p>
+        </div>
     @else
+        <div class="admin-login-stage">
+            <p class="admin-login-stage-title" data-admin-login-stage>{{ $challenging ? 'Xác minh bổ sung' : 'Xác minh đăng nhập' }}</p>
+        </div>
         <div class="admin-security-account">
             <x-filament::icon icon="heroicon-o-user-circle" class="admin-security-account-icon" />
-            <strong>{{ $selectedEmail }}</strong>
+            <div class="admin-login-account-copy">
+                <span class="admin-security-muted">Email quản trị</span>
+                <strong>{{ $selectedEmail }}</strong>
+            </div>
             <button type="button" class="admin-security-link" data-passkey-exit
                 wire:click="startOver" wire:loading.attr="disabled">Đổi tài khoản</button>
         </div>
@@ -37,10 +46,11 @@
             <p role="status" class="admin-security-muted">Trình duyệt này chưa hỗ trợ passkey. Hãy nhập mật khẩu để tiếp tục.</p>
         @else
             <div class="admin-passkey-alt">
-                <x-filament::button type="button" color="gray" outlined
+                <x-filament::button type="button" color="gray" outlined icon="heroicon-o-key"
                     wire:click="usePasskeyLogin" wire:loading.attr="disabled">
                     Đăng nhập bằng passkey
                 </x-filament::button>
+                <p class="admin-login-alternative">Hoặc dùng mật khẩu</p>
             </div>
         @endif
     @endif

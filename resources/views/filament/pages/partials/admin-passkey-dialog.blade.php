@@ -19,7 +19,7 @@
                     <span>Tên passkey</span>
                     <x-filament::input.wrapper>
                         <x-filament::input name="name" :value="$name" maxlength="80"
-                            placeholder="Ví dụ Windows Hello trên laptop" required autofocus />
+                            placeholder="Ví dụ: Windows Hello" required autofocus />
                     </x-filament::input.wrapper>
                 </label>
             @endisset

@@ -164,6 +164,7 @@ class ReferralsTable
                     ->label('Kiểm duyệt')
                     ->icon(Heroicon::OutlinedEllipsisHorizontal)
                     ->color('gray')
+                    ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
                     ->button(),
             ]);
 

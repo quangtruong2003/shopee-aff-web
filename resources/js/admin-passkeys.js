@@ -111,6 +111,7 @@ function serializeCredential(credential, registration) {
 
 const pendingForms = new WeakMap();
 const observedLoginRoots = new WeakSet();
+const dialogOpeners = new WeakMap();
 
 function supportsPasskeys(mode) {
     const method = mode === 'register' ? 'create' : 'get';
@@ -329,7 +330,14 @@ if (!window.__adminPasskeysBound) {
         if (!button || button.disabled) return;
 
         if (button.hasAttribute('data-passkey-open')) {
-            document.getElementById(button.dataset.passkeyOpen)?.showModal();
+            const dialog = document.getElementById(button.dataset.passkeyOpen);
+            if (!(dialog instanceof HTMLDialogElement) || dialog.open || !(button instanceof HTMLElement)) return;
+
+            // Safari does not focus buttons on pointer click. Give the native modal
+            // its actual invoker before opening, and remember it for close fallback.
+            button.focus({ preventScroll: true });
+            dialogOpeners.set(dialog, button);
+            dialog.showModal();
         } else if (button.hasAttribute('data-passkey-close')) {
             button.closest('dialog')?.close();
         } else {
@@ -345,13 +353,26 @@ if (!window.__adminPasskeysBound) {
     }, true);
 
     document.addEventListener('close', (event) => {
-        if (!(event.target instanceof Element) || !event.target.matches('.admin-security-dialog') || event.target.open) return;
+        const dialog = event.target;
+        if (!(dialog instanceof HTMLDialogElement) || !dialog.matches('.admin-security-dialog') || dialog.open) return;
 
-        const form = event.target.querySelector('form');
-        if (!form) return;
-        pendingForms.get(form)?.abort();
-        form.reset();
-        setStatus(form, '');
+        const opener = dialogOpeners.get(dialog);
+        dialogOpeners.delete(dialog);
+
+        const form = dialog.querySelector('form');
+        if (form) {
+            pendingForms.get(form)?.abort();
+            form.reset();
+            setStatus(form, '');
+        }
+
+        const active = document.activeElement;
+        if (dialog.isConnected && opener?.isConnected && !opener.matches(':disabled, [aria-disabled="true"], [inert], [hidden]')
+            && opener.dataset.passkeyOpen === dialog.id && !opener.closest('[inert], [hidden]')
+            && !document.querySelector('dialog[open]')
+            && (active === document.body || active === document.documentElement || dialog.contains(active))) {
+            opener.focus({ preventScroll: true });
+        }
     }, true);
 
     document.addEventListener('submit', (event) => {
