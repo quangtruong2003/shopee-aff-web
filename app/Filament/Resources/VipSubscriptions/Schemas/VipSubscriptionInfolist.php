@@ -87,7 +87,9 @@ class VipSubscriptionInfolist
                     ])
                     ->key('vip-payment-evidence')
                     ->footerActions([
-                        VipSubscriptionResource::makeApproveVietQrAction(),
+                        VipSubscriptionResource::makeApproveVietQrAction()
+                            // WebKit may activate a pointer target without focusing it.
+                            ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })'], merge: true),
                         VipSubscriptionResource::makeRejectVietQrAction(),
                     ]),
 

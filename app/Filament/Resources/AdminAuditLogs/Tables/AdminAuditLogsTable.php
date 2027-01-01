@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -18,42 +19,92 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AdminAuditLogsTable
 {
+    /** @var array<string, array{label: string, color: string}> */
+    private const ACTION_PRESENTATION = [
+        'withdrawal.approved' => ['label' => 'Duyệt lệnh rút', 'color' => 'success'],
+        'withdrawal.rejected' => ['label' => 'Từ chối lệnh rút', 'color' => 'danger'],
+        'wallet.adjusted' => ['label' => 'Điều chỉnh ví', 'color' => 'warning'],
+        'cashback_orders.bulk_unlocked' => ['label' => 'Mở khóa hoàn tiền hàng loạt', 'color' => 'success'],
+        'cashback_order.unlocked' => ['label' => 'Mở khóa tiền hoàn', 'color' => 'success'],
+        'cashback_orders.historical_reconciled' => ['label' => 'Đối soát đơn lịch sử', 'color' => 'info'],
+        'cashback_orders.report_imported' => ['label' => 'Nhập báo cáo đơn hàng', 'color' => 'info'],
+        'cashback_orders.attribution_approved' => ['label' => 'Duyệt ghi nhận đơn hoàn tiền', 'color' => 'success'],
+        'referral.commission_reversed' => ['label' => 'Hoàn tác hoa hồng giới thiệu', 'color' => 'danger'],
+        'referral.referrer_frozen' => ['label' => 'Đóng băng người giới thiệu', 'color' => 'warning'],
+        'referral.referrer_unfrozen' => ['label' => 'Gỡ đóng băng người giới thiệu', 'color' => 'info'],
+        'referral.approved' => ['label' => 'Duyệt lượt giới thiệu', 'color' => 'success'],
+        'referral.rejected_fraud' => ['label' => 'Từ chối lượt giới thiệu do gian lận', 'color' => 'danger'],
+        'referral.tier_overridden' => ['label' => 'Điều chỉnh hạng giới thiệu', 'color' => 'warning'],
+        'referral.matured_released' => ['label' => 'Mở khóa hoa hồng đủ hạn', 'color' => 'success'],
+        'vip.approved' => ['label' => 'Duyệt VIP', 'color' => 'success'],
+        'vip.rejected' => ['label' => 'Từ chối VIP', 'color' => 'danger'],
+        'vip.trial_granted' => ['label' => 'Cấp VIP dùng thử', 'color' => 'success'],
+        'settings.updated' => ['label' => 'Cập nhật cài đặt', 'color' => 'info'],
+        'settings.reset' => ['label' => 'Đặt lại cài đặt', 'color' => 'warning'],
+        'passkey.registered' => ['label' => 'Đăng ký passkey', 'color' => 'info'],
+        'passkey.renamed' => ['label' => 'Đổi tên passkey', 'color' => 'info'],
+        'passkey.revoked' => ['label' => 'Thu hồi passkey', 'color' => 'danger'],
+        'passkey.policy_changed' => ['label' => 'Đổi chính sách passkey', 'color' => 'warning'],
+        'cloudflare_access.changed' => ['label' => 'Đổi cấu hình Cloudflare Access', 'color' => 'warning'],
+        'auth.google_claim' => ['label' => 'Xác minh email Google', 'color' => 'info'],
+        'integration.openrouter_updated' => ['label' => 'Cập nhật OpenRouter', 'color' => 'info'],
+        'integration.openrouter_cleared' => ['label' => 'Xóa cấu hình OpenRouter', 'color' => 'warning'],
+        'affiliate_account.deleted' => ['label' => 'Xóa tài khoản Affiliate', 'color' => 'danger'],
+        'affiliate_account.updated' => ['label' => 'Cập nhật tài khoản Affiliate', 'color' => 'info'],
+        'affiliate_account.activated' => ['label' => 'Kích hoạt tài khoản Affiliate', 'color' => 'info'],
+        'affiliate_account.deactivated' => ['label' => 'Tắt tài khoản Affiliate', 'color' => 'warning'],
+        'flash_campaign.created' => ['label' => 'Tạo chiến dịch Flash', 'color' => 'info'],
+        'flash_campaign.updated' => ['label' => 'Cập nhật chiến dịch Flash', 'color' => 'info'],
+        'flash_campaign.deleted' => ['label' => 'Xóa chiến dịch Flash', 'color' => 'danger'],
+        'mission.created' => ['label' => 'Tạo nhiệm vụ', 'color' => 'info'],
+        'mission.updated' => ['label' => 'Cập nhật nhiệm vụ', 'color' => 'info'],
+        'mission.deleted' => ['label' => 'Xóa nhiệm vụ', 'color' => 'danger'],
+        'promo_code.created' => ['label' => 'Tạo mã khuyến mãi', 'color' => 'info'],
+        'promo_code.updated' => ['label' => 'Cập nhật mã khuyến mãi', 'color' => 'info'],
+        'promo_code.deleted' => ['label' => 'Xóa mã khuyến mãi', 'color' => 'danger'],
+        'vip_plan.created' => ['label' => 'Tạo gói VIP', 'color' => 'info'],
+        'vip_plan.updated' => ['label' => 'Cập nhật gói VIP', 'color' => 'info'],
+        'vip_plan.deleted' => ['label' => 'Xóa gói VIP', 'color' => 'danger'],
+        'user.updated' => ['label' => 'Cập nhật thành viên', 'color' => 'info'],
+    ];
+
     public static function configure(Table $table): Table
     {
         $table = $table
             ->defaultSort('id', 'desc')
             ->deferFilters(true)
-            ->searchPlaceholder('Tìm kiếm')
+            ->searchPlaceholder('Tìm nhật ký')
             ->columns([
-                TextColumn::make('id')
-                    ->label('#')
+                TextColumn::make('action')
+                    ->label('Hành động')
+                    ->formatStateUsing(static fn (string $state): string => self::actionLabel($state))
+                    ->description(static fn (AdminAuditLog $record): string => $record->action)
+                    ->badge()
+                    ->weight('semibold')
+                    ->color(static fn (string $state): string => self::actionColor($state))
+                    ->searchable()
                     ->sortable(),
+
+                TextColumn::make('admin.name')
+                    ->label('Quản trị viên')
+                    ->state(static fn (AdminAuditLog $record): string => $record->admin_id === null
+                        ? 'Không ghi nhận'
+                        : AdminTable::memberLabel($record->admin, $record->admin_id))
+                    ->searchable(),
 
                 TextColumn::make('created_at')
                     ->label('Thời gian')
                     ->dateTime('d/m/Y H:i:s')
                     ->sortable(),
 
-                TextColumn::make('admin.name')
-                    ->label('Quản trị viên')
-                    ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => AdminTable::memberLabel($record->admin, $record->admin_id))
-                    ->placeholder('Hệ thống')
-                    ->searchable(),
-
-                TextColumn::make('action')
-                    ->label('Hành động')
-                    ->badge()
-                    ->color(static fn (string $state): string => self::actionColor($state))
-                    ->searchable()
-                    ->sortable(),
-
                 TextColumn::make('subject_type')
                     ->label('Đối tượng')
                     ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => self::formatSubject($state, $record->subject_id))
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->searchable(['subject_type', 'subject_id']),
 
                 TextColumn::make('diff_preview')
-                    ->label('Trường thay đổi')
+                    ->label('Thay đổi')
                     ->state(static fn (AdminAuditLog $record): string => self::summarizeDiff($record))
                     ->limit(52)
                     ->tooltip(static fn (AdminAuditLog $record): ?string => self::summarizeDiff($record))
@@ -71,6 +122,18 @@ class AdminAuditLogsTable
                     ->placeholder('—')
                     ->searchable()
                     ->toggleable(),
+
+                TextColumn::make('id')
+                    ->label('Mã')
+                    ->formatStateUsing(static fn (int $state): string => "#{$state}")
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->copyableState(static fn (AdminAuditLog $record): string => (string) $record->id)
+                    ->copyMessage('Đã sao chép mã nhật ký')
+                    ->disabledClick()
+                    ->searchable()
+                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('action')
@@ -78,7 +141,8 @@ class AdminAuditLogsTable
                     ->options(static fn (): array => AdminAuditLog::query()
                         ->distinct()
                         ->orderBy('action')
-                        ->pluck('action', 'action')
+                        ->pluck('action')
+                        ->mapWithKeys(static fn (string $action): array => [$action => self::actionLabel($action).' · '.$action])
                         ->all())
                     ->searchable(),
 
@@ -137,27 +201,14 @@ class AdminAuditLogsTable
         );
     }
 
+    public static function actionLabel(string $action): string
+    {
+        return self::ACTION_PRESENTATION[$action]['label'] ?? 'Sự kiện chưa phân loại';
+    }
+
     public static function actionColor(string $action): string
     {
-        $lower = strtolower($action);
-
-        if (str_contains($lower, 'reject') || str_contains($lower, 'revers') || str_contains($lower, 'freeze') || str_contains($lower, 'frozen') || str_contains($lower, 'delete') || str_contains($lower, 'fraud')) {
-            return 'danger';
-        }
-
-        if (str_contains($lower, 'reset') || str_contains($lower, 'flag') || str_contains($lower, 'override')) {
-            return 'warning';
-        }
-
-        if (str_contains($lower, 'approve') || str_contains($lower, 'unfreez') || str_contains($lower, 'grant') || str_contains($lower, 'create') || str_contains($lower, 'release')) {
-            return 'success';
-        }
-
-        if (str_starts_with($lower, 'settings.')) {
-            return 'info';
-        }
-
-        return 'gray';
+        return self::ACTION_PRESENTATION[$action]['color'] ?? 'gray';
     }
 
     public static function formatSubject(?string $subjectType, mixed $subjectId): string

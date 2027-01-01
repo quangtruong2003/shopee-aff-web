@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="shopee-admin-settings">
+    <div @class(['shopee-admin-settings', 'shopee-admin-settings--referral' => $section === 'referral'])>
         @if (! empty($sectionStatusBanner))
             <div class="shopee-admin-settings__status shopee-admin-settings__status--{{ $sectionStatusBanner['tone'] ?? 'neutral' }}" role="status">
                 <div class="shopee-admin-settings__status-header">

@@ -1,0 +1,32 @@
+/* Finance page titles and native actions share a row only when their
+   intrinsic widths fit. At larger typography they wrap without squeezing
+   the heading, the action label, or its touch target. */
+@media (max-width: 639px) {
+    .fi-resource-list-records-page:is(.fi-resource-vip-subscriptions, .fi-resource-import-batches, .fi-resource-vip-plans) .fi-header:has(> .fi-header-actions-ctn),
+    .fi-resource-edit-record-page.fi-resource-vip-plans .fi-header:has(> .fi-header-actions-ctn) {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+    }
+
+    .fi-resource-list-records-page:is(.fi-resource-vip-subscriptions, .fi-resource-import-batches, .fi-resource-vip-plans) .fi-header:has(> .fi-header-actions-ctn) > div:first-child,
+    .fi-resource-edit-record-page.fi-resource-vip-plans .fi-header:has(> .fi-header-actions-ctn) > div:first-child {
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    .fi-resource-list-records-page:is(.fi-resource-vip-subscriptions, .fi-resource-import-batches, .fi-resource-vip-plans) .fi-header-actions-ctn,
+    .fi-resource-edit-record-page.fi-resource-vip-plans .fi-header-actions-ctn {
+        margin-inline-start: auto;
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-edit-record-page.fi-resource-vip-plans .fi-header-actions-ctn :is(a.fi-btn, button.fi-btn) {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}

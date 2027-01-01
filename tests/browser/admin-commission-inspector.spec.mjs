@@ -54,8 +54,8 @@ test('admin commission inspector displays verified account breakdown and separat
 
     await signInAdmin(page, origin, `browser-admin-${testInfo.project.name}@example.test`);
     await page.goto(new URL('/admin/shopee-browser-worker', origin).href);
-    await expect(page.getByRole('button', { name: 'Đăng nhập Shopee (Quét QR)' })).toBeVisible();
-    const cta = page.getByRole('link', { name: 'Mở công cụ kiểm tra hoa hồng' });
+    await expect(page.locator('[data-worker-primary-task]').getByRole('button', { name: 'Quét mã QR để đăng nhập Shopee', exact: true })).toBeVisible();
+    const cta = page.locator('[data-worker-commission-task]').getByRole('link', { name: 'Kiểm tra hoa hồng', exact: true });
     await expect(cta).toBeVisible();
     await cta.click();
     await expect(page).toHaveURL(/\/admin\/shopee-commission-check$/);
@@ -152,4 +152,60 @@ test('admin commission inspector displays verified account breakdown and separat
     await page.goto(new URL('/admin/shopee-commission-check', origin).href);
     await expect(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false })).toBeVisible();
     expect(checks).toBe(4);
+});
+
+test('worker keeps QR and connection controls operable with large Vietnamese text on mobile', async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Narrow large-text mobile geometry');
+    const origin = new URL(baseURL);
+    origin.hostname = 'localhost';
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await signInAdmin(page, origin, 'browser-admin-mobile@example.test');
+    await page.waitForFunction(() => Boolean(window.__ADMIN_PREFS_RUNTIME?.config?.storageKey));
+    await page.evaluate(() => {
+        const key = window.__ADMIN_PREFS_RUNTIME.config.storageKey;
+        const state = JSON.parse(localStorage.getItem(key) || '{}');
+        state.prefs = { ...(state.prefs || {}), fontSize: 20, fontFamily: 'vn', density: 'loose', mode: 'dark', accent: 'clay' };
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.goto(new URL('/admin/shopee-browser-worker', origin).href);
+    await page.waitForFunction(() => document.documentElement.dataset.font === 'vn'
+        && window.getComputedStyle(document.documentElement).fontSize === '20px');
+    await page.evaluate(() => document.fonts.ready);
+
+    const qr = page.locator('[data-worker-primary-task]').getByRole('button', { name: /QR/i });
+    const commission = page.locator('[data-worker-commission-task]').getByRole('link', { name: /Kiểm tra hoa hồng/i });
+    const connect = page.locator('.fi-header-actions-ctn').getByRole('button', { name: /Kết nối worker (Windows|LG)/i });
+    await expect(qr).toBeVisible();
+    await expect(commission).toBeVisible();
+    await expect(connect).toBeVisible();
+    await expect(commission).toHaveAttribute('href', /\/admin\/shopee-commission-check$/);
+    const metrics = await qr.evaluate(el => {
+        const text = el.querySelector('.fi-btn-label') || el;
+        const walker = document.createTreeWalker(text, window.NodeFilter.SHOW_TEXT);
+        const boxes = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent.trim() || node.parentElement.closest('svg,.sr-only,.fi-sr-only')) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            boxes.push(...[...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0));
+        }
+        const rows = [];
+        for (const y of boxes.map(rect => rect.top).sort((a, b) => a - b)) {
+            if (!rows.length || y - rows.at(-1) > 8) rows.push(y);
+        }
+        return { height: el.getBoundingClientRect().height, lineCount: rows.length };
+    });
+    const secondary = await commission.evaluate(el => ({
+        height: el.getBoundingClientRect().height,
+        borderWidth: Number.parseFloat(window.getComputedStyle(el).borderTopWidth),
+        borderStyle: window.getComputedStyle(el).borderTopStyle,
+    }));
+    expect.soft(metrics.height, 'QR touch target at 20px').toBeGreaterThanOrEqual(55);
+    expect.soft(metrics.lineCount, 'QR caption stays on a single visual line').toBe(1);
+    expect.soft((await connect.boundingBox())?.height, 'Worker connection touch target at 20px').toBeGreaterThanOrEqual(55);
+    expect.soft(secondary.height, 'Commission touch target at 20px').toBeGreaterThanOrEqual(55);
+    expect.soft(secondary.borderWidth, 'Visible secondary action boundary').toBeGreaterThanOrEqual(1);
+    expect.soft(secondary.borderStyle, 'Secondary action border style').not.toBe('none');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });

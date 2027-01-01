@@ -11,6 +11,7 @@ use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 
 class AdminAuditLogInfolist
@@ -43,15 +44,20 @@ class AdminAuditLogInfolist
 
                         TextEntry::make('admin.name')
                             ->label('Quản trị viên thực hiện')
-                            ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => AdminTable::memberLabel($record->admin, $record->admin_id))
+                            ->state(static fn (AdminAuditLog $record): string => $record->admin_id === null
+                                ? 'Không ghi nhận'
+                                : AdminTable::memberLabel($record->admin, $record->admin_id))
                             ->url(static fn (AdminAuditLog $record): ?string => self::resolveAdminUrl($record))
                             ->color(static fn (AdminAuditLog $record): ?string => self::resolveAdminUrl($record) !== null ? 'primary' : null)
-                            ->icon(static fn (AdminAuditLog $record): ?Heroicon => self::resolveAdminUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null)
-                            ->placeholder('Hệ thống'),
+                            ->icon(static fn (AdminAuditLog $record): ?Heroicon => self::resolveAdminUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
 
                         TextEntry::make('action')
-                            ->label('Hành động')
-                            ->badge()
+                            ->label('Mã hành động (gốc)')
+                            ->fontFamily(FontFamily::Mono)
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
+                            ->copyable()
+                            ->wrap()
                             ->color(static fn (string $state): string => AdminAuditLogsTable::actionColor($state)),
 
                         TextEntry::make('subject_type')

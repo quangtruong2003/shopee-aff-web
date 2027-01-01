@@ -1,5 +1,7 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
 @import './tools-content.css';
+@import './finance-header-rows.css';
+@import './finance-desktop-table-rows.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
@@ -6993,5 +6995,158 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-input-wrp:has(.fi-se
 
     html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-cashback-orders [class~="fi-ta-cell-user.name"] {
         min-width: 8.5rem;
+    }
+}
+
+/* Wide worklists: keep review/copy actions reachable without hiding native
+   columns. Narrower tables still expose their actual horizontal pan affordance. */
+@media (min-width: 1280px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-privacy-requests, .fi-resource-converted-links) .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-cell) {
+        padding-inline: .45rem !important;
+    }
+}
+
+@media (min-width: 1440px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-privacy-requests, .fi-resource-converted-links) .fi-ta-table .fi-ta-cell-created-at .fi-ta-text-item {
+        white-space: nowrap !important;
+    }
+
+    /* Allow normal wrapping for unexpected text while giving the usual
+       official-link status and its distinct /go reference their own lines. */
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-converted-links .fi-ta-cell-short-link-type {
+        min-width: 13.8rem;
+    }
+}
+
+/* Audit worklist: event identity and the original action code are distinct
+   information, using the same native row horizontally when space permits. */
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table .fi-ta-cell-action .fi-badge-label {
+    font-weight: 600;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table .fi-ta-cell-action :is(.fi-ta-text-description, .fi-ta-text-item-description) {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: max(.79rem, 12px);
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    margin-top: 0;
+    max-width: 100%;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table .fi-ta-cell-action .fi-ta-text-has-descriptions {
+    flex-flow: row wrap !important;
+    align-items: baseline !important;
+    gap: 2px 8px;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table :is(.fi-ta-cell-created-at, .fi-ta-cell-id, .fi-ta-cell-ip-address) {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1280px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page.fi-resource-admin-audit-logs .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-cell) {
+        padding-inline: .45rem !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table .fi-ta-cell-action {
+        width: 20%;
+    }
+}
+
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        align-items: start;
+        column-gap: 6px;
+        row-gap: 0;
+        padding: 8px 11px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-cell-label) {
+        grid-template-columns: minmax(max-content, 30%) minmax(0, 1fr);
+        align-items: baseline;
+        padding-block: 2px !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-action {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 5px !important;
+        margin-bottom: 3px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-reason:has(> .fi-ta-cell-label) {
+        grid-template-columns: max-content minmax(0, 1fr);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile .fi-ta-cell-action .fi-badge-label {
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > :is(.fi-ta-cell-id, .fi-ta-cell-ip-address):has(> .fi-ta-cell-label) {
+        grid-column: span 2;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 4px;
+        align-self: center;
+        border-top: 1px solid var(--line) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-actions) {
+        grid-column: span 2;
+        align-self: stretch;
+        border-top: 1px solid var(--line) !important;
+        margin-top: 0;
+        padding: 2px 0 !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-actions) > .fi-ta-actions {
+        justify-content: flex-end;
+        align-items: center;
+        min-height: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile .fi-ta-cell-id .fi-copyable {
+        min-inline-size: max(44px, 2.75rem);
+    }
+
+    /* One native detail action, not another full-width promotional button.
+       Rectangular hit area stays fully clickable and keyboard focus visible. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn):only-child {
+        width: 100%;
+        white-space: normal;
+        text-align: start;
+        padding-inline: 3px;
+        gap: 4px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        text-decoration-thickness: 1px;
+    }
+}
+
+/* At text enlargement/narrow widths, give a long IP its own native row and
+   keep the two real controls (copy ID and view) together in DOM order. */
+@media (max-width: 359px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-action:has(> .fi-ta-cell-label) {
+        grid-template-columns: minmax(max-content, 27%) minmax(0, 1fr);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-ip-address:has(> .fi-ta-cell-label) {
+        grid-column: 1 / -1;
+        grid-template-columns: minmax(max-content, 30%) minmax(0, 1fr);
+        border-top: 0 !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-id:has(> .fi-ta-cell-label),
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-admin-audit-logs .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-actions) {
+        grid-column: span 3;
     }
 }

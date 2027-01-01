@@ -566,8 +566,75 @@ function bootAdminPreferences(prefsRuntime) {
             }
         });
     }
+    let systemSettingsReveal = null;
+
+    function revealSystemSettingsSubnav() {
+        const nav = document.querySelector('.shopee-system-settings-page .fi-page-sub-navigation-sidebar');
+        if (!(nav instanceof HTMLElement) || !nav.clientWidth || !nav.clientHeight) {
+            systemSettingsReveal?.stop();
+            systemSettingsReveal = null;
+            return;
+        }
+        const path = normalizePath(window.location.pathname);
+        if (systemSettingsReveal?.path === path) return;
+        systemSettingsReveal?.stop();
+
+        const active = nav.querySelector('a.fi-sidebar-item-btn[aria-current="page"]');
+        if (!(active instanceof HTMLElement) || !active.getBoundingClientRect().height) return;
+        const controller = new AbortController();
+        let observer = null;
+        let frame = null;
+        let timer = null;
+        let stopped = false;
+        const stop = () => {
+            if (stopped) return;
+            stopped = true;
+            controller.abort();
+            observer?.disconnect();
+            if (frame !== null) window.cancelAnimationFrame(frame);
+            if (timer !== null) window.clearTimeout(timer);
+        };
+        systemSettingsReveal = { path, stop };
+
+        const reveal = () => {
+            if (stopped || normalizePath(window.location.pathname) !== path || !nav.isConnected) return;
+            const bounds = nav.getBoundingClientRect();
+            const item = active.getBoundingClientRect();
+            const top = Math.max(bounds.top + nav.clientTop, 0);
+            const bottom = Math.min(bounds.top + nav.clientTop + nav.clientHeight, window.innerHeight - 8);
+            if (item.height <= 0 || bottom <= top + item.height) return;
+            if (item.top < top + 8) nav.scrollTop += item.top - top - 8;
+            else if (item.bottom > bottom - 8) nav.scrollTop += item.bottom - bottom + 8;
+        };
+        const schedule = () => {
+            if (stopped || frame !== null) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = null;
+                reveal();
+            });
+        };
+
+        // On a cold document Chromium can rewrap earlier menu labels when
+        // the real webfont/scrollbar arrives. Correct that local geometry
+        // once during initial settling, never after manual interaction.
+        for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+            nav.addEventListener(event, stop, { signal: controller.signal, passive: true });
+        }
+        reveal();
+        if (window.ResizeObserver) {
+            observer = new ResizeObserver(schedule);
+            observer.observe(nav);
+            for (const group of nav.children) observer.observe(group);
+        }
+        document.fonts?.ready.then(schedule);
+        timer = window.setTimeout(() => {
+            reveal();
+            stop();
+        }, 1800);
+    }
 
     function labelSystemSettingsMenu() {
+        revealSystemSettingsSubnav();
         const page = document.querySelector('.shopee-system-settings-page');
         if (!page) return;
         const trigger = page.querySelector('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button');

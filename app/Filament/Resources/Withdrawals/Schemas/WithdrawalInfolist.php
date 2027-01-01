@@ -188,7 +188,9 @@ class WithdrawalInfolist
                     ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
                     ->schema([
                         Actions::make([
-                            WithdrawalResource::makeApproveAction(),
+                            WithdrawalResource::makeApproveAction()
+                                // WebKit may activate a pointer target without focusing it.
+                                ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })'], merge: true),
                             WithdrawalResource::makeRejectAction(),
                         ])
                             ->extraAttributes(['class' => 'admin-withdrawal-decision__actions'])

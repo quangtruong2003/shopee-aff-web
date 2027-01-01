@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <div
-        class="admin-worker-page space-y-6 min-w-0"
+        class="admin-worker-page admin-worker-inspector min-w-0"
         x-data="{
             copiedKey: null,
             copyStatus: '',
@@ -44,94 +44,144 @@
     >
         <span class="fi-sr-only" role="status" aria-live="polite" x-text="copyStatus"></span>
 
-        {{-- 0. Direct Shopee Portal Cookie API Management --}}
+        {{-- Shopee connection inspector: current session, the next task, then supporting controls. --}}
         @php
             $portal = $this->portalCookieSummary;
+            $activeAccount = $this->activeAffiliateAccount;
             $qrPrimary = ! $portal['configured'] || in_array($portal['status'], ['cookie_expired', 'needs_login', 'account_mismatch'], true);
-            $portalNextStep = match ($portal['status']) {
-                'ready' => 'Phiên sẵn sàng. Chỉ làm mới hoặc tạo link thử khi cần.',
-                'cookie_expired', 'needs_login' => 'Đăng nhập lại bằng QR, hoặc nhập Cookie mới nếu không quét được.',
-                'account_mismatch' => 'Đăng nhập đúng tài khoản Affiliate đang hoạt động.',
-                'verification_required', 'rate_limited' => 'Dùng Làm mới phiên khi cần thử lại; theo dõi thông báo xác thực hoặc giới hạn tần suất.',
-                'unverified' => 'Làm mới phiên để xác minh Cookie đã lưu.',
-                'error' => 'Thử làm mới phiên và kiểm tra thông báo lỗi nếu có.',
-                default => 'Quét mã QR rồi xác nhận trong ứng dụng Shopee. Chỉ nhập Cookie thủ công khi không quét được.',
+            $portalStatusLabel = match ($portal['status']) {
+                'ready' => 'Cookie sẵn sàng',
+                'unverified' => 'Cookie chưa xác minh',
+                'error' => 'Có lỗi tạm thời',
+                'verification_required' => 'Shopee yêu cầu xác thực',
+                'rate_limited' => 'Tạm giới hạn tần suất (429)',
+                'cookie_expired' => 'Cookie đã hết hạn',
+                'needs_login' => 'Phiên cần đăng nhập lại',
+                default => $portal['status_label'],
             };
+            $portalNextStep = match ($portal['status']) {
+                'ready' => 'Phiên đã được xác minh. Chỉ kiểm tra lại khi cần.',
+                'cookie_expired' => 'Đăng nhập lại bằng QR. Không quét được thì nhập Cookie mới.',
+                'needs_login' => 'Kiểm tra tự động phát hiện phiên hết hạn. Đăng nhập lại bằng QR hoặc Cookie mới.',
+                'account_mismatch' => 'Đăng nhập đúng tài khoản Affiliate đang hoạt động.',
+                'verification_required' => 'Hoàn tất yêu cầu xác thực của Shopee trước khi thử lại.',
+                'rate_limited' => 'Chờ hết thời gian giới hạn trước khi thử lại.',
+                'unverified' => 'Làm mới phiên để xác minh Cookie đã lưu.',
+                'error' => 'Kiểm tra thông báo lỗi rồi thử làm mới phiên khi cần.',
+                default => 'Quét QR và xác nhận trên ứng dụng Shopee.',
+            };
+            $workerConnectionLabels = [
+                'ready' => 'Đã kết nối',
+                'display_required' => 'Màn hình LG chưa sẵn sàng',
+                'idle' => 'Chưa kết nối',
+                'login_required' => 'Chờ đăng nhập Shopee',
+                'account_mismatch' => 'Sai tài khoản Affiliate',
+                'unsupported_form' => 'Giao diện Shopee chưa tương thích',
+                'operator_required' => 'Cần kiểm tra lại phiên Shopee',
+                'busy' => 'Đang xử lý',
+                'verifying' => 'Đang xác minh link',
+                'diagnostic_failed' => 'Không xác minh được link kiểm thử',
+                'connecting' => 'Đang kết nối',
+                'offline' => 'Chưa kết nối',
+                'not_configured' => 'Chưa kết nối',
+            ];
             $formatWorkerTime = static fn (?string $iso): string => filled($iso)
                 ? \Illuminate\Support\Carbon::parse($iso)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s')
                 : 'Chưa ghi nhận';
         @endphp
-        <x-filament::section icon="heroicon-o-key" icon-color="primary">
-            <x-slot name="heading">Phiên đăng nhập Shopee</x-slot>
-            <x-slot name="description">Quản lý phiên Shopee dùng để tạo link.</x-slot>
+        <x-filament::section icon="heroicon-o-key" icon-color="primary" class="admin-worker-setup-panel">
+            <x-slot name="heading">Phiên Shopee</x-slot>
 
-            <div class="min-w-0 space-y-4">
-                <div class="admin-worker-portal-head flex min-w-0 flex-wrap items-center justify-between gap-3">
-                    <div class="admin-worker-session-state min-w-0">
-                        <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
-                        <x-filament::badge :color="$portal['status_color']">
-                            {{ $portal['status_label'] }}
-                        </x-filament::badge>
+            <div class="admin-worker-panel-body min-w-0">
+                <div class="admin-worker-task-grid">
+                    <div class="admin-worker-portal-head admin-worker-task-session" data-worker-primary-task>
+                        <div class="admin-worker-badges admin-worker-portal-status">
+                            <x-filament::badge :color="$portal['status_color']">{{ $portalStatusLabel }}</x-filament::badge>
+                            @if ($portal['cooldown_seconds'] > 0)
+                                <x-filament::badge color="warning">Còn {{ $portal['cooldown_seconds'] }} giây</x-filament::badge>
+                            @endif
+                        </div>
 
                         @if ($portal['affiliate_id'])
-                            <x-filament::badge color="gray">
-                                Affiliate ID Cookie: {{ $portal['affiliate_id'] }}@if ($portal['user_name']) ({{ $portal['user_name'] }})@endif
-                            </x-filament::badge>
+                            <dl class="admin-worker-portal-identity" aria-label="Tài khoản từ Portal Cookie" data-worker-portal-identity>
+                                <div>
+                                    <dt>Affiliate ID</dt>
+                                    <dd><bdi dir="ltr">{{ $portal['affiliate_id'] }}</bdi></dd>
+                                </div>
+                                @if ($portal['user_name'])
+                                    <div>
+                                        <dt>Tên</dt>
+                                        <dd dir="auto">{{ $portal['user_name'] }}</dd>
+                                    </div>
+                                @endif
+                            </dl>
                         @endif
+                        <p class="admin-worker-next-step">{{ $portalNextStep }}</p>
+
+                        <div class="admin-worker-actions admin-worker-session-actions">
+                            @if ($qrPrimary)
+                                <x-filament::button
+                                    type="button"
+                                    size="sm"
+                                    color="primary"
+                                    icon="heroicon-o-qr-code"
+                                    aria-label="{{ $portal['configured'] ? 'Quét lại QR để đăng nhập Shopee' : 'Quét mã QR để đăng nhập Shopee' }}"
+                                    wire:click="startPortalQrLogin"
+                                    wire:loading.attr="disabled"
+                                    wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                                >
+                                    {{ $portal['configured'] ? 'Quét lại QR' : 'Quét mã QR' }}
+                                </x-filament::button>
+                            @else
+                                <x-filament::button
+                                    type="button"
+                                    size="sm"
+                                    color="primary"
+                                    icon="heroicon-o-arrow-path"
+                                    wire:click="refreshPortalCookie(false)"
+                                    wire:loading.attr="disabled"
+                                    wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                                >
+                                    Làm mới phiên
+                                </x-filament::button>
+                            @endif
                         </div>
                     </div>
 
-                    <div class="admin-worker-actions admin-worker-session-actions flex min-w-0 flex-wrap items-center gap-2">
-                        <x-filament::button
-                            type="button"
-                            size="sm"
-                            :color="$qrPrimary ? 'primary' : 'gray'"
-                            icon="heroicon-o-qr-code"
-                            wire:click="startPortalQrLogin"
-                            wire:loading.attr="disabled"
-                            wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
-                        >
-                            {{ $portal['configured'] ? 'Đăng nhập lại (Quét QR)' : 'Đăng nhập Shopee (Quét QR)' }}
-                        </x-filament::button>
-                        @if ($portal['configured'])
-                            <x-filament::button
-                                type="button"
-                                size="sm"
-                                :color="$qrPrimary ? 'gray' : 'primary'"
-                                icon="heroicon-o-arrow-path"
-                                wire:click="refreshPortalCookie(false)"
-                                wire:loading.attr="disabled"
-                                wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
-                            >
-                                Làm mới phiên
+                    <div class="admin-worker-intro admin-worker-task-commission" data-worker-commission-task>
+                        <h2 class="admin-worker-task-heading">
+                            <x-filament::icon icon="heroicon-o-calculator" aria-hidden="true" />
+                            Hoa hồng sản phẩm
+                        </h2>
+                        <div class="admin-worker-actions">
+                            <x-filament::button tag="a" size="sm" color="gray" outlined :href="\App\Filament\Pages\ShopeeCommissionCheck::getUrl()" icon="heroicon-o-arrow-right" icon-position="after">
+                                Kiểm tra hoa hồng
                             </x-filament::button>
-                            <x-filament::button
-                                type="button"
-                                size="sm"
-                                color="gray"
-                                icon="heroicon-o-beaker"
-                                wire:click="refreshPortalCookie(true)"
-                                wire:loading.attr="disabled"
-                                wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
-                            >
-                                Làm mới &amp; Tạo link thử
-                            </x-filament::button>
-                            <x-filament::button
-                                type="button"
-                                size="sm"
-                                color="danger"
-                                icon="heroicon-o-trash"
-                                wire:click="clearPortalCookie"
-                                wire:confirm="Xóa Cookie Shopee Affiliate đang lưu mã hóa?"
-                                wire:loading.attr="disabled"
-                                wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
-                            >
-                                Xóa Cookie
-                            </x-filament::button>
-                        @endif
+                        </div>
+                        <p class="admin-worker-task-description">Xem giá và hoa hồng theo tài khoản, không tạo link.</p>
                     </div>
-                    <p class="admin-worker-next-step">{{ $portalNextStep }}</p>
                 </div>
+
+                <dl class="admin-worker-connection-context" aria-label="Trạng thái tài khoản và Worker" data-worker-connection-context>
+                    <div>
+                        <dt>Tài khoản tạo link</dt>
+                        <dd>
+                            @if ($activeAccount)
+                                <span>{{ $activeAccount->name }}</span>
+                                <small class="admin-worker-masked-id">ID ••••{{ substr((string) $activeAccount->affiliate_id, -4) }}</small>
+                            @else
+                                <x-filament::badge color="warning">Chưa kích hoạt tài khoản Affiliate</x-filament::badge>
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Worker (tùy chọn)</dt>
+                        <dd>
+                            <x-filament::badge :color="$connectionStatus === 'ready' ? 'success' : 'gray'">{{ $workerConnectionLabels[$connectionStatus] ?? 'Chưa sẵn sàng' }}</x-filament::badge>
+                            <small>{{ $this->active() ? 'Đang bật tạo short link' : 'Chưa bật tạo short link' }}</small>
+                        </dd>
+                    </div>
+                </dl>
 
                 @if ($portalQrImageDataUri || ($portalQrStatus !== 'idle' && $portalQrMessage))
                     <div
@@ -205,7 +255,7 @@
                         </div>
                         @if ($portal['status'] === 'verification_required')
                             <p class="mt-1 text-xs opacity-90">
-                                Khi Shopee tạm bật kiểm tra xác thực, hệ thống tự chuyển sang bước dự phòng kế tiếp trong chuỗi fallback. Bấm <strong>Làm mới phiên</strong> hoặc <strong>Làm mới &amp; Tạo link thử</strong> để xóa khóa tạm và làm mới CSRF token ngay.
+                                Shopee đang yêu cầu xác thực. Hoàn tất yêu cầu xác thực trong Shopee trước khi thử lại. Các nguồn dự phòng đang bật có thể tiếp tục phục vụ tạo link theo thứ tự đã cấu hình; điều đó không xác nhận phiên Portal đã sẵn sàng.
                             </p>
                         @endif
                     </div>
@@ -228,6 +278,62 @@
                         >
                             <span x-text="copiedKey === 'portal-diag' ? 'Đã chép' : 'Sao chép'">Sao chép</span>
                         </x-filament::button>
+                    </div>
+                @endif
+
+                @if ($portal['configured'])
+                    <div class="admin-worker-secondary-actions">
+                        <p class="admin-worker-task-kicker">Tác vụ phiên khác</p>
+                        <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
+                            @if ($qrPrimary)
+                                <x-filament::button
+                                    type="button"
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-o-arrow-path"
+                                    wire:click="refreshPortalCookie(false)"
+                                    wire:loading.attr="disabled"
+                                    wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                                >
+                                    Làm mới phiên
+                                </x-filament::button>
+                            @else
+                                <x-filament::button
+                                    type="button"
+                                    size="sm"
+                                    color="gray"
+                                    icon="heroicon-o-qr-code"
+                                    wire:click="startPortalQrLogin"
+                                    wire:loading.attr="disabled"
+                                    wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                                >
+                                    {{ $portal['configured'] ? 'Đăng nhập lại (Quét QR)' : 'Đăng nhập Shopee (Quét QR)' }}
+                                </x-filament::button>
+                            @endif
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="gray"
+                            icon="heroicon-o-beaker"
+                            wire:click="refreshPortalCookie(true)"
+                            wire:loading.attr="disabled"
+                            wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                        >
+                            Làm mới &amp; Tạo link thử
+                        </x-filament::button>
+                        <x-filament::button
+                            type="button"
+                            size="sm"
+                            color="danger"
+                            icon="heroicon-o-trash"
+                            wire:click="clearPortalCookie"
+                            wire:confirm="Xóa Cookie Shopee Affiliate đang lưu mã hóa?"
+                            wire:loading.attr="disabled"
+                            wire:target="startPortalQrLogin,refreshPortalCookie,savePortalCookie,clearPortalCookie"
+                        >
+                            Xóa Cookie
+                        </x-filament::button>
+                        </div>
                     </div>
                 @endif
 
@@ -272,6 +378,7 @@
                         </summary>
                         <div class="admin-worker-disclosure__body mt-3 min-w-0 space-y-2.5">
                             <p class="text-xs text-gray-600 dark:text-gray-300">Chỉ dùng khi không thể đăng nhập bằng QR.</p>
+                            <label for="portal-cookie-input" class="admin-worker-task-description font-medium">Cookie Shopee Affiliate</label>
                             <textarea
                                 id="portal-cookie-input"
                                 wire:model="portalCookieInput"
@@ -418,31 +525,14 @@
             </div>
         </x-filament::section>
 
-        <x-filament::section>
-            <div class="admin-worker-intro flex min-w-0 flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0 flex-1">
-                    <h2 class="flex items-center gap-2 text-base font-semibold text-gray-950 dark:text-white">
-                        <x-filament::icon icon="heroicon-o-calculator" class="size-5 shrink-0" />
-                        Kiểm tra hoa hồng sản phẩm
-                    </h2>
-                    <p class="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-300">Xem giá và hoa hồng theo tài khoản mà không cần tạo link.</p>
-                </div>
-                <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
-                    <x-filament::button tag="a" color="gray" outlined :href="\App\Filament\Pages\ShopeeCommissionCheck::getUrl()" icon="heroicon-o-arrow-right" icon-position="after">
-                        Mở công cụ kiểm tra hoa hồng
-                    </x-filament::button>
-                </div>
-            </div>
-        </x-filament::section>
-
         {{-- 1. VPS 24/7 Server-side Shortlink Status --}}
-        <x-filament::section icon="heroicon-o-server-stack" icon-color="success">
+        <x-filament::section icon="heroicon-o-server-stack" icon-color="success" class="admin-worker-vps-info">
             <x-slot name="heading">Chế độ link rút gọn VPS 24/7 (không cần Browser Worker)</x-slot>
             <x-slot name="description">Hệ thống tự động tạo link nội bộ <code>/go/{code}</code> chuyển hướng 302 trực tiếp tới <code>s.shopee.vn/an_redir</code>, giữ nguyên Affiliate ID và đầy đủ 5 vị trí Sub ID mà không cần mở máy tính hay chạy worker trình duyệt.</x-slot>
 
             <div class="min-w-0 space-y-3">
                 <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
-                    <x-filament::badge color="success" icon="heroicon-o-check-circle">VPS 24/7 đang hoạt động</x-filament::badge>
+                    <x-filament::badge :color="$this->hasAlwaysAvailableFallback ? 'success' : 'warning'">{{ $this->hasAlwaysAvailableFallback ? 'Có bước dự phòng 24/7 đang bật' : 'Chưa bật bước dự phòng 24/7' }}</x-filament::badge>
                     <x-filament::badge color="info">/go/{code} → 302 s.shopee.vn/an_redir</x-filament::badge>
                     @if ($this->activeAffiliateAccount)
                         <x-filament::badge color="gray">
@@ -453,13 +543,13 @@
                     @endif
                 </div>
                 <p class="text-sm text-gray-600 dark:text-gray-300">
-                    Hệ thống duyệt lần lượt theo <strong>Thứ tự ưu tiên &amp; Fallback</strong> bên dưới: khi LG Browser Worker gặp captcha, mất phiên hoặc quá thời gian chờ, hệ thống tự động chuyển sang bước dự phòng kế tiếp đang bật mà không làm gián đoạn tạo link.
+                    Nếu một nguồn không dùng được, hệ thống thử nguồn dự phòng kế tiếp đang bật theo <strong>Thứ tự ưu tiên &amp; Fallback</strong>. Trạng thái cấu hình dự phòng này không xác nhận phiên Shopee đang hoạt động.
                 </p>
             </div>
         </x-filament::section>
 
         {{-- 2. Configurable Shortlink Fallback Priority Chain --}}
-        <x-filament::section icon="heroicon-o-arrows-up-down" icon-color="primary">
+        <x-filament::section icon="heroicon-o-arrows-up-down" icon-color="primary" class="admin-worker-fallback">
             <x-slot name="heading">Thứ tự ưu tiên &amp; Fallback tạo link rút gọn</x-slot>
             <x-slot name="description">Sắp xếp thứ tự và bật/tắt từng nguồn tạo link cho Shopee Việt Nam. Hệ thống thử từ trên xuống dưới và dừng ở nguồn đầu tiên thành công.</x-slot>
 
@@ -606,25 +696,8 @@
             <x-slot name="heading">Kết nối Shopee Affiliate</x-slot>
             <x-slot name="description">Tùy chọn nâng cao (Legacy Browser Worker — không bắt buộc khi đã dùng chế độ VPS 24/7).</x-slot>
             <div @if ($this->shouldPollLegacyWorker()) wire:poll.5s.keep-alive="refreshConnection" @endif class="min-w-0 space-y-4">
-                @php
-                    $labels = [
-                        'ready' => 'Đã kết nối',
-                        'display_required' => 'Màn hình LG chưa sẵn sàng',
-                        'idle' => 'Chưa kết nối',
-                        'login_required' => 'Chờ đăng nhập Shopee',
-                        'account_mismatch' => 'Sai tài khoản Affiliate',
-                        'unsupported_form' => 'Giao diện Shopee chưa tương thích',
-                        'operator_required' => 'Cần kiểm tra lại phiên Shopee',
-                        'busy' => 'Đang xử lý',
-                        'verifying' => 'Đang xác minh link',
-                        'diagnostic_failed' => 'Không xác minh được link kiểm thử',
-                        'connecting' => 'Đang kết nối',
-                        'offline' => 'Chưa kết nối',
-                        'not_configured' => 'Chưa kết nối',
-                    ];
-                @endphp
                 <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-3">
-                    <x-filament::badge :color="$connectionStatus === 'ready' ? 'success' : 'gray'">{{ $labels[$connectionStatus] ?? 'Chưa sẵn sàng' }}</x-filament::badge>
+                    <x-filament::badge :color="$connectionStatus === 'ready' ? 'success' : 'gray'">{{ $workerConnectionLabels[$connectionStatus] ?? 'Chưa sẵn sàng' }}</x-filament::badge>
                     <x-filament::badge :color="$this->active() ? 'success' : 'gray'">{{ $this->active() ? 'Đang bật tạo short link' : 'Chưa bật tạo short link' }}</x-filament::badge>
                 </div>
                 @if ($this->lgAvailable())
