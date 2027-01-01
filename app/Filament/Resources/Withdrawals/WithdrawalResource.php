@@ -16,6 +16,7 @@ use BackedEnum;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -62,6 +63,17 @@ class WithdrawalResource extends Resource
     public static function canDeleteAny(): bool
     {
         return false;
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return array_map(
+            static fn (NavigationItem $item): NavigationItem => $item->extraAttributes(
+                static fn (): array => WithdrawalsTable::loadingRegion()->navigationAttributes(),
+                merge: true,
+            ),
+            parent::getNavigationItems(),
+        );
     }
 
     public static function getNavigationBadge(): ?string

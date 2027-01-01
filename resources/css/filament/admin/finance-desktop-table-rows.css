@@ -24,16 +24,8 @@
 @media (min-width: 1280px) {
     /* The receiver and risk evidence are more important than decorative
        spacing. The complete bank name, account and holder can wrap naturally. */
-    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table .fi-ta-cell-risk-badges {
-        min-inline-size: 9rem;
-    }
-
-    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table [class~="fi-ta-cell-user.name"] {
-        min-inline-size: 8.6rem;
-    }
-
-    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table .fi-ta-cell-bank-code {
-        min-inline-size: 10.5rem;
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-withdrawals .fi-ta-table [data-admin-loading-min-track] {
+        min-inline-size: var(--admin-loading-min-track);
     }
 
     html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-vip-subscriptions .fi-ta-table [class~="fi-ta-cell-user.name"] {

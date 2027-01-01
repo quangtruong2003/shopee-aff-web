@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Settings\Schemas;
 
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminSettingsLayout;
 use App\Filament\Support\SettingsFieldFactory;
 use App\Models\AppSetting;
 use Closure;
@@ -10,11 +12,43 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 
 class IntegrationsSettingsSchema
 {
+    public const TELEGRAM_HEADER_ACTION_LABEL = 'Gửi tin nhắn test Bot';
+
+    // The static Generate control always has this label and native sizing.
+    // The authorized Action still owns its confirmation and mutation logic.
+    public const TELEGRAM_WEBHOOK_GENERATE_CONTROL = ['size' => 'xs', 'label' => 'Tạo mã', 'keyline' => true];
+
+    /**
+     * Shared inert Telegram action layout. Only the authorized Filament View
+     * uses operations, icons and colors. Loading receives layout geometry.
+     */
+    private const TELEGRAM_ACTION_GROUPS = [
+        'bot' => [
+            'title' => 'Kiểm tra & Menu lệnh',
+            'size' => 'sm',
+            'actions' => [
+                ['operation' => 'testTelegramBot', 'label' => 'Kiểm tra Bot & Lấy Username', 'icon' => 'heroicon-o-signal', 'color' => 'gray', 'width' => 'long', 'keyline' => false],
+                ['operation' => 'syncTelegramCommands', 'label' => 'Đồng bộ Menu lệnh', 'icon' => 'heroicon-o-bars-3-bottom-left', 'color' => 'gray', 'width' => 'medium', 'keyline' => false],
+            ],
+        ],
+        'webhook' => [
+            'title' => 'Quản lý Webhook',
+            'size' => 'sm',
+            'actions' => [
+                ['operation' => 'registerTelegramWebhook', 'label' => 'Đăng ký Webhook (đã lưu)', 'icon' => 'heroicon-o-globe-alt', 'color' => 'info', 'width' => 'long', 'keyline' => true, 'tooltip' => 'Cần lưu cấu hình trước khi đăng ký'],
+                ['operation' => 'checkTelegramWebhook', 'label' => 'Trạng thái Webhook', 'icon' => 'heroicon-o-information-circle', 'color' => 'gray', 'width' => 'medium', 'keyline' => false],
+                ['operation' => 'deleteTelegramWebhook', 'label' => 'Xóa Webhook (Polling)', 'icon' => 'heroicon-o-trash', 'color' => 'danger', 'width' => 'long', 'keyline' => true, 'outlined' => true],
+            ],
+        ],
+    ];
+
     /**
      * @param  Closure(string): string  $secretStatus
      * @param  Closure(string): list<Action>  $clearSecretActions
@@ -220,89 +254,181 @@ class IntegrationsSettingsSchema
         Closure $clearSecretAction,
         Closure $generateWebhookSecretAction,
     ): array {
+        return AdminSettingsLayout::sections(
+            self::telegramLayout(),
+            compact('defaultWebhookUrl', 'secretStatus', 'clearSecretAction', 'generateWebhookSecretAction'),
+        );
+    }
+
+    /**
+     * Export just the layout of the same Sections used by the real form.
+     * Do not build fields, call actions or fill settings while rendering links.
+     */
+    public static function telegramLoadingRegion(): AdminLoadingRegion
+    {
+        return AdminSettingsLayout::loadingRegion(
+            self::telegramLayout(),
+            status: true,
+            headerActionLabel: self::TELEGRAM_HEADER_ACTION_LABEL,
+        );
+    }
+
+    /**
+     * @return list<array{
+     *     heading: string,
+     *     description: string,
+     *     columns: int,
+     *     fields: list<array{
+     *         kind: 'input'|'textarea'|'toggle'|'controls',
+     *         span?: int, label?: string, helperLines?: array{desktop: int, mobile: int}, rows?: int,
+     *         controlTitle?: string, controlLabels?: list<string>, controlWidths?: list<'short'|'medium'|'long'|'control'|'button'>,
+     *         controlSize?: 'xs'|'sm'|'md', controlKeylines?: list<bool>, afterControl?: array{size: 'xs'|'sm'|'md', label: string, keyline: bool},
+     *         build: Closure(array{defaultWebhookUrl: string, secretStatus: Closure(string): string, clearSecretAction: Closure(string): Action, generateWebhookSecretAction: Closure(): Action}, ?string): Component,
+     *     }>,
+     * }>
+     */
+    private static function telegramLayout(): array
+    {
         return [
-            Section::make('Kết nối Bot Telegram')
-                ->description('Dán Bot Token lấy từ @BotFather tại đây (lưu mã hóa trong cơ sở dữ liệu, không cần sửa file .env).')
-                ->columns(2)
-                ->schema([
-                    SettingsFieldFactory::secretKey('telegram_bot_token', 'Telegram Bot Token')
-                        ->placeholder('123…:AA…')
-                        ->helperText(fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.$secretStatus('telegram_bot_token'))
-                        ->maxLength(255)
-                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
-                        ->afterContent([$clearSecretAction('telegram_bot_token')]),
-
-                    TextInput::make('telegram_bot_username')
-                        ->label('Username Bot Telegram')
-                        ->prefix('@')
-                        ->placeholder('YourShopeeCashbackBot')
-                        ->helperText('Tự động điền khi bấm "Kiểm tra Bot & Lấy Username". Không cần nhập ký tự @.')
-                        ->maxLength(100),
-
-                    View::make('filament.partials.telegram-settings-actions')
-                        ->viewData(['group' => 'bot'])
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Webhook Telegram')
-                ->description('Bảo vệ URL webhook và quản lý đăng ký bằng cấu hình đã lưu.')
-                ->columns(2)
-                ->schema([
-                    SettingsFieldFactory::secretKey('telegram_webhook_secret', 'Webhook Secret Token')
-                        ->placeholder('Webhook Secret')
-                        ->helperText(fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.$secretStatus('telegram_webhook_secret'))
-                        ->maxLength(256)
-                        ->regex('/^[A-Za-z0-9_-]*$/')
-                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
-                        ->afterContent([
-                            $generateWebhookSecretAction(),
-                            $clearSecretAction('telegram_webhook_secret'),
-                        ]),
-
-                    TextInput::make('telegram_webhook_url')
-                        ->label('URL Webhook tùy chỉnh (tùy chọn)')
-                        ->placeholder('URL HTTPS')
-                        ->url()
-                        ->maxLength(500)
-                        ->helperText("Để trống sẽ tự dùng: {$defaultWebhookUrl}. Chỉ dùng URL HTTPS công khai khi đăng ký Webhook."),
-
-                    View::make('filament.partials.telegram-settings-actions')
-                        ->viewData(['group' => 'webhook'])
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Thông báo tự động & Liên kết tài khoản Telegram')
-                ->description('Bật/tắt từng loại tin nhắn tự động qua Bot Telegram và thời hạn mã liên kết tài khoản.')
-                ->columns(2)
-                ->schema([
-                    SettingsFieldFactory::duration('telegram_link_token_ttl_minutes', 'Thời hạn mã liên kết Telegram', 'phút', 5, 120)
-                        ->helperText('Thời gian hiệu lực của đường dẫn liên kết Telegram trên trang Hồ sơ. Mặc định: 10 phút.'),
-
-                    SettingsFieldFactory::featureToggle(
-                        'telegram_notify_admin_withdrawal',
-                        'Báo Admin khi có lệnh rút tiền mới',
-                        'Gửi thông báo tới các quản trị viên đã liên kết Telegram ngay khi thành viên tạo lệnh rút.',
-                    ),
-
-                    SettingsFieldFactory::featureToggle(
-                        'telegram_notify_user_unlock',
-                        'Báo khách khi tiền hoàn được cộng ví khả dụng',
-                        'Gửi tin nhắn chúc mừng khi đơn hoàn tiền được chốt kỳ và mở khóa sang ví Khả dụng.',
-                    ),
-
-                    SettingsFieldFactory::featureToggle(
-                        'telegram_notify_user_withdrawal',
-                        'Báo khách khi lệnh rút được duyệt / từ chối',
-                        'Thông báo kết quả chuyển khoản hoặc lý do từ chối lệnh rút trực tiếp qua Bot Telegram.',
-                    ),
-
-                    Textarea::make('telegram_welcome_message')
-                        ->label('Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)')
-                        ->rows(4)
-                        ->helperText('Để trống để dùng mẫu hướng dẫn mặc định. Biến tự động thay thế: {brand} (tên thương hiệu), {code} (mã thành viên u<id>), {name} (tên khách).')
-                        ->maxLength(2000)
-                        ->columnSpanFull(),
-                ]),
+            [
+                'heading' => 'Kết nối Bot Telegram',
+                'description' => 'Dán Bot Token lấy từ @BotFather tại đây (lưu mã hóa trong cơ sở dữ liệu, không cần sửa file .env).',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Telegram Bot Token',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (array $bindings, string $label): TextInput => SettingsFieldFactory::secretKey('telegram_bot_token', $label)
+                            ->placeholder('123…:AA…')
+                            ->helperText(static fn (): string => 'Tạo bot qua @BotFather bằng lệnh /newbot rồi dán token vào đây và bấm Lưu. '.($bindings['secretStatus'])('telegram_bot_token'))
+                            ->maxLength(255)
+                            ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                            ->afterContent([($bindings['clearSecretAction'])('telegram_bot_token')]),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Username Bot Telegram',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('telegram_bot_username')
+                            ->prefix('@')
+                            ->placeholder('YourShopeeCashbackBot')
+                            ->helperText('Tự động điền khi bấm "Kiểm tra Bot & Lấy Username". Không cần nhập ký tự @.')
+                            ->maxLength(100),
+                    ],
+                    [
+                        'kind' => 'controls',
+                        'span' => 2,
+                        'controlTitle' => self::TELEGRAM_ACTION_GROUPS['bot']['title'],
+                        'controlLabels' => array_column(self::TELEGRAM_ACTION_GROUPS['bot']['actions'], 'label'),
+                        'controlWidths' => array_column(self::TELEGRAM_ACTION_GROUPS['bot']['actions'], 'width'),
+                        'controlSize' => self::TELEGRAM_ACTION_GROUPS['bot']['size'],
+                        'controlKeylines' => array_column(self::TELEGRAM_ACTION_GROUPS['bot']['actions'], 'keyline'),
+                        'build' => static fn (): View => View::make('filament.partials.telegram-settings-actions')
+                            ->viewData(['layout' => self::TELEGRAM_ACTION_GROUPS['bot']]),
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Webhook Telegram',
+                'description' => 'Bảo vệ URL webhook và quản lý đăng ký bằng cấu hình đã lưu.',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Webhook Secret Token',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        // The Generate footprint is unconditional; the record-
+                        // dependent clear action remains exclusively in ready rendering.
+                        'afterControl' => self::TELEGRAM_WEBHOOK_GENERATE_CONTROL,
+                        'build' => static fn (array $bindings, string $label): TextInput => SettingsFieldFactory::secretKey('telegram_webhook_secret', $label)
+                            ->placeholder('Webhook Secret')
+                            ->helperText(static fn (): string => 'Bảo vệ endpoint /api/telegram/webhook khỏi request giả mạo (chỉ gồm A-Z, a-z, 0-9, _, -). '.($bindings['secretStatus'])('telegram_webhook_secret'))
+                            ->maxLength(256)
+                            ->regex('/^[A-Za-z0-9_-]*$/')
+                            ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                            ->afterContent([
+                                ($bindings['generateWebhookSecretAction'])(),
+                                ($bindings['clearSecretAction'])('telegram_webhook_secret'),
+                            ]),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'URL Webhook tùy chỉnh (tùy chọn)',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 3],
+                        'build' => static fn (array $bindings): TextInput => TextInput::make('telegram_webhook_url')
+                            ->placeholder('URL HTTPS')
+                            ->url()
+                            ->maxLength(500)
+                            ->helperText('Để trống sẽ tự dùng: '.$bindings['defaultWebhookUrl'].'. Chỉ dùng URL HTTPS công khai khi đăng ký Webhook.'),
+                    ],
+                    [
+                        'kind' => 'controls',
+                        'span' => 2,
+                        'controlTitle' => self::TELEGRAM_ACTION_GROUPS['webhook']['title'],
+                        'controlLabels' => array_column(self::TELEGRAM_ACTION_GROUPS['webhook']['actions'], 'label'),
+                        'controlWidths' => array_column(self::TELEGRAM_ACTION_GROUPS['webhook']['actions'], 'width'),
+                        'controlSize' => self::TELEGRAM_ACTION_GROUPS['webhook']['size'],
+                        'controlKeylines' => array_column(self::TELEGRAM_ACTION_GROUPS['webhook']['actions'], 'keyline'),
+                        'build' => static fn (): View => View::make('filament.partials.telegram-settings-actions')
+                            ->viewData(['layout' => self::TELEGRAM_ACTION_GROUPS['webhook']]),
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Thông báo tự động & Liên kết tài khoản Telegram',
+                'description' => 'Bật/tắt từng loại tin nhắn tự động qua Bot Telegram và thời hạn mã liên kết tài khoản.',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Thời hạn mã liên kết Telegram',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (array $_bindings, string $label): TextInput => SettingsFieldFactory::duration('telegram_link_token_ttl_minutes', $label, 'phút', 5, 120)
+                            ->helperText('Thời gian hiệu lực của đường dẫn liên kết Telegram trên trang Hồ sơ. Mặc định: 10 phút.'),
+                    ],
+                    [
+                        'kind' => 'toggle',
+                        'label' => 'Báo Admin khi có lệnh rút tiền mới',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (array $_bindings, string $label): Toggle => SettingsFieldFactory::featureToggle(
+                            'telegram_notify_admin_withdrawal',
+                            $label,
+                            'Gửi thông báo tới các quản trị viên đã liên kết Telegram ngay khi thành viên tạo lệnh rút.',
+                        ),
+                    ],
+                    [
+                        'kind' => 'toggle',
+                        'label' => 'Báo khách khi tiền hoàn được cộng ví khả dụng',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (array $_bindings, string $label): Toggle => SettingsFieldFactory::featureToggle(
+                            'telegram_notify_user_unlock',
+                            $label,
+                            'Gửi tin nhắn chúc mừng khi đơn hoàn tiền được chốt kỳ và mở khóa sang ví Khả dụng.',
+                        ),
+                    ],
+                    [
+                        'kind' => 'toggle',
+                        'label' => 'Báo khách khi lệnh rút được duyệt / từ chối',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (array $_bindings, string $label): Toggle => SettingsFieldFactory::featureToggle(
+                            'telegram_notify_user_withdrawal',
+                            $label,
+                            'Thông báo kết quả chuyển khoản hoặc lý do từ chối lệnh rút trực tiếp qua Bot Telegram.',
+                        ),
+                    ],
+                    [
+                        'kind' => 'textarea',
+                        'label' => 'Lời chào tùy chỉnh khi khách bấm /start (tùy chọn)',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 3],
+                        'span' => 2,
+                        'rows' => 4,
+                        'build' => static fn (): Textarea => Textarea::make('telegram_welcome_message')
+                            ->helperText('Để trống để dùng mẫu hướng dẫn mặc định. Biến tự động thay thế: {brand} (tên thương hiệu), {code} (mã thành viên u<id>), {name} (tên khách).')
+                            ->maxLength(2000),
+                    ],
+                ],
+            ],
         ];
     }
 

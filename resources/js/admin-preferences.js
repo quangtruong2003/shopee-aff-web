@@ -79,10 +79,15 @@ function bootAdminPreferences(prefsRuntime) {
 
     let state = cloneValue(prefsRuntime.initialState);
     const exposeSavedGetter = () => {
-        if (window.__ADMIN_PREFS_RUNTIME) {
-            window.__ADMIN_PREFS_RUNTIME.getSaved = () => state.prefs;
+        const current = window.__ADMIN_PREFS_RUNTIME;
+        if (current && current.config?.adminId === config.adminId) {
+            current.getSaved = () => state.prefs;
+            current.getTableColumnVisibility = getTableColumnVisibility;
+            current.willRenderBackLink = willRenderBackLink;
         }
         prefsRuntime.getSaved = () => state.prefs;
+        prefsRuntime.getTableColumnVisibility = getTableColumnVisibility;
+        prefsRuntime.willRenderBackLink = willRenderBackLink;
     };
     exposeSavedGetter();
     let draft = null;
@@ -1306,26 +1311,39 @@ function bootAdminPreferences(prefsRuntime) {
         }
     }
 
+    function backLinkContext(target) {
+        let url;
+        try {
+            url = new URL(target, window.location.href);
+        } catch {
+            return null;
+        }
+        if (url.origin !== window.location.origin) return null;
+        const path = normalizePath(url.pathname);
+        if (path === OVERVIEW_PATH || path === SETTINGS_PATH) return null;
+        const context = readReturnContext();
+        const targetPath = context?.targetPath ? normalizePath(context.targetPath) : null;
+        const matchesContextTarget = Boolean(targetPath && (path === targetPath || path.startsWith(`${targetPath}/`)));
+        if (url.searchParams.get('from') !== 'overview' && !matchesContextTarget) return null;
+        return { context, matchesContextTarget };
+    }
+
+    function willRenderBackLink(target) {
+        return backLinkContext(target) !== null;
+    }
+
     function renderBackLink() {
         const slot = document.getElementById('admin-back-overview-slot');
         if (!slot) return;
-        const params = new URLSearchParams(window.location.search);
-        const path = normalizePath(window.location.pathname);
-        const context = readReturnContext();
-        const targetPath = context?.targetPath ? normalizePath(context.targetPath) : null;
-        const matchesContextTarget = Boolean(
-            targetPath
-            && path !== OVERVIEW_PATH
-            && (path === targetPath || path.startsWith(`${targetPath}/`)),
-        );
-        const fromOverview = params.get('from') === 'overview' || matchesContextTarget;
-        if (!fromOverview || path === OVERVIEW_PATH || path === SETTINGS_PATH) {
+        const state = backLinkContext(window.location.href);
+        if (!state) {
             if (!slot.hidden || slot.childNodes.length > 0) {
                 slot.hidden = true;
                 slot.replaceChildren();
             }
             return;
         }
+        const { context, matchesContextTarget } = state;
         const href = context?.url && matchesContextTarget ? context.url : (config.overviewUrl || PANEL_PATH);
         const period = context?.period ? Number(context.period) : null;
         const fullLabel = period ? `Quay lại Tổng quan (kỳ ${period} ngày)` : 'Quay lại Tổng quan';
@@ -2137,13 +2155,45 @@ function bootAdminPreferences(prefsRuntime) {
         });
     }
 
-    function getCurrentTableKey() {
-        const path = normalizePath(window.location.pathname);
+    function getTableKey(pathname) {
+        const path = normalizePath(pathname);
         if (!path.startsWith(`${PANEL_PATH}/`)) return null;
         const rest = path.slice(PANEL_PATH.length + 1);
         if (!rest || rest.includes('/')) return null;
         if (tableKeySet.size > 0 && !tableKeySet.has(rest)) return null;
         return /^[a-z0-9][a-z0-9-]{0,63}$/.test(rest) ? rest : null;
+    }
+
+    function getCurrentTableKey() {
+        return getTableKey(window.location.pathname);
+    }
+
+    function columnVisibility(hidden, visible, key) {
+        if (hidden.has(key)) return false;
+        if (visible.has(key)) return true;
+        return undefined;
+    }
+
+    function getTableColumnVisibility(target, tableKey, keys) {
+        // Presentation only: query allowlisted table preferences already in
+        // memory. This is neither authorization nor another settings store.
+        if (typeof tableKey !== 'string' || !tableKeySet.has(tableKey)
+            || !Array.isArray(keys) || keys.length > 32) return {};
+        try {
+            const url = new URL(target, window.location.href);
+            if (url.origin !== window.location.origin || getTableKey(url.pathname) !== tableKey) return {};
+            const stored = state.tablePrefs?.[tableKey];
+            const hidden = new Set(Array.isArray(stored?.hiddenColumns) ? stored.hiddenColumns : []);
+            const visible = new Set(Array.isArray(stored?.visibleColumns) ? stored.visibleColumns : []);
+            const entries = keys.flatMap((key) => {
+                if (typeof key !== 'string' || !/^[a-z][a-z0-9_.-]{0,63}$/.test(key)) return [];
+                const visibility = columnVisibility(hidden, visible, key);
+                return visibility === undefined ? [] : [[key, visibility]];
+            });
+            return Object.fromEntries(entries);
+        } catch {
+            return {};
+        }
     }
 
     function getTableContainer() {
@@ -2268,17 +2318,27 @@ function bootAdminPreferences(prefsRuntime) {
                 const nextColumns = columns.map((column) => {
                     if (!column || column.isToggleable === false || column.type === 'group') return { ...column };
                     const copy = { ...column };
-                    if (hidden.has(copy.name)) copy.isToggled = false;
-                    else if (visible.has(copy.name)) copy.isToggled = true;
+                    const visibility = columnVisibility(hidden, visible, copy.name);
+                    if (visibility !== undefined) copy.isToggled = visibility;
                     return copy;
                 });
                 if (JSON.stringify(nextColumns) !== JSON.stringify(columns)) {
                     tableRuntime.applying = true;
-                    await wire.call('applyTableColumnManager', nextColumns, false);
-                    window.setTimeout(() => {
-                        if (tableRuntime?.token === token) tableRuntime.applying = false;
-                    }, 280);
+                    let restoreResult = 'failed';
+                    try {
+                        await wire.call('applyTableColumnManager', nextColumns, false);
+                        restoreResult = 'applied';
+                    } finally {
+                        window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, restoreResult);
+                        window.setTimeout(() => {
+                            if (tableRuntime?.token === token) tableRuntime.applying = false;
+                        }, 280);
+                    }
+                } else {
+                    window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, 'applied');
                 }
+            } else {
+                window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, 'applied');
             }
 
             const select = findPageSizeSelects().find((el) => el.options.length > 0);

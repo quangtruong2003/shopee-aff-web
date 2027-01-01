@@ -6,6 +6,7 @@ use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\AdminPasskeys;
 use App\Filament\Pages\AdminSettings;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
 use App\Filament\Support\AdminNavigationGroup;
 use App\Filament\Support\AdminTable;
 use App\Filament\Widgets\DashboardStatsOverview;
@@ -166,6 +167,21 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => view('filament.partials.sidebar-auto-expand'))
             ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn () => view('filament.partials.admin-sidebar-footer'))
             ->renderHook(TablesRenderHook::TOOLBAR_AFTER, fn () => view('filament.partials.table-scroll-hint'))
+            ->renderHook(
+                TablesRenderHook::CONTENT_BEFORE,
+                fn () => view('filament.partials.admin-withdrawals-column-restore'),
+                scopes: ListWithdrawals::class,
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_HEADER_ACTIONS_AFTER,
+                fn () => view('filament.partials.admin-settings-header-loading-slot'),
+                scopes: ManageSettings::class,
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_SUB_NAVIGATION_START_AFTER,
+                fn () => view('filament.partials.admin-settings-pane-loading-slot'),
+                scopes: ManageSettings::class,
+            )
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => view('filament.partials.admin-page-start'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.admin-skeleton'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.partials.livewire-error-handler'))

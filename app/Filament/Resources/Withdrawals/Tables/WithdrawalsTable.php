@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Withdrawals\Tables;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
 use App\Models\AppSetting;
 use App\Models\Referral;
@@ -12,6 +14,7 @@ use App\Models\Withdrawal;
 use App\Services\ReferralFraudService;
 use App\Services\ReferralService;
 use App\Support\VietnamBanks;
+use Closure;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -44,39 +47,144 @@ class WithdrawalsTable
      */
     private static ?WeakMap $pageRiskSummaryCache = null;
 
-    public static function configure(Table $table): Table
+    /**
+     * The authorized link reads only the static structure, never the column
+     * factories, record formatters or the query-backed withdrawal badges.
+     */
+    public static function loadingRegion(): AdminLoadingRegion
     {
-        $table = $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
-                'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked,referred_by_user_id',
-                'user.activeVipSubscription.vipPlan:id,name,priority_withdrawal',
-            ]))
-            ->defaultSort('created_at', 'desc')
-            ->searchDebounce('650ms')
-            ->searchPlaceholder('Tìm lệnh rút')
-            ->columns([
-                TextColumn::make('transfer_code')
-                    ->label('Mã CK')
+        $columns = [];
+
+        foreach (self::columnDefinitions() as $name => $definition) {
+            $shape = [
+                'width' => $definition['width'],
+                'align' => $definition['align'],
+                'label' => $definition['label'],
+                'sortable' => $definition['sortable'],
+                'variant' => $definition['variant'],
+            ];
+            if (isset($definition['minRem'])) {
+                $shape['minRem'] = $definition['minRem'];
+            }
+
+            if ($definition['hiddenByDefault'] ?? false) {
+                $shape['preferenceKey'] = $name;
+                $shape['hiddenByDefault'] = true;
+            }
+
+            $columns[] = $shape;
+        }
+
+        $tabs = ListWithdrawals::tabDefinitions();
+
+        return AdminLoadingRegion::table(
+            $columns,
+            tabs: array_column($tabs, 'width'),
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: 'withdrawals',
+            tabLabels: array_column($tabs, 'label'),
+            afterActions: self::recordActionFactories() !== [],
+        );
+    }
+
+    /**
+     * @return list<TextColumn>
+     */
+    private static function columns(): array
+    {
+        $columns = [];
+
+        foreach (self::columnDefinitions() as $name => $definition) {
+            $attributes = [
+                'data-admin-loading-width' => $definition['width'],
+                'data-admin-loading-align' => $definition['align'],
+                'data-admin-loading-variant' => $definition['variant'],
+            ];
+            if (isset($definition['minRem'])) {
+                $attributes['data-admin-loading-min-track'] = (string) $definition['minRem'];
+            }
+
+            $column = ($definition['column'])($name, $definition['label']);
+
+            if ($definition['sortable']) {
+                $column->sortable();
+            }
+
+            if ($definition['variant'] === 'copy') {
+                $column->copyable();
+            } elseif ($definition['variant'] === 'badge') {
+                $column->badge();
+            }
+
+            if ($definition['align'] === 'end') {
+                $column->alignEnd();
+            }
+
+            if ($definition['hiddenByDefault'] ?? false) {
+                $prefSlot = ['data-admin-loading-preference-column' => $name];
+                $attributes += $prefSlot;
+                $column
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->extraHeaderAttributes($prefSlot, merge: true);
+            }
+
+            $columns[] = $column->extraCellAttributes($attributes, merge: true);
+        }
+
+        return $columns;
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines', hiddenByDefault?: true, minRem?: float|int, column: Closure(string, string): TextColumn}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'transfer_code' => [
+                'label' => 'Mã CK',
+                'sortable' => false,
+                'variant' => 'copy',
+                'width' => 'medium',
+                'align' => 'start',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->searchable()
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
-                    ->copyable()
                     ->disabledClick()
                     ->weight('bold')
                     ->extraCellAttributes(['class' => 'admin-ta-cell-code'])
                     ->extraAttributes(['class' => 'admin-transfer-code']),
+            ],
 
-                AdminTable::vndColumn('amount_vnd', 'Số tiền rút')
-                    ->sortable(),
+            'amount_vnd' => [
+                'label' => 'Số tiền rút',
+                'sortable' => true,
+                'variant' => 'text',
+                'width' => 'short',
+                'align' => 'end',
+                'column' => static fn (string $name, string $label): TextColumn => AdminTable::vndColumn($name, $label),
+            ],
 
-                AdminTable::vndColumn('net_amount_vnd', 'Thực chuyển')
+            'net_amount_vnd' => [
+                'label' => 'Thực chuyển',
+                'sortable' => true,
+                'variant' => 'text',
+                'width' => 'short',
+                'align' => 'end',
+                'column' => static fn (string $name, string $label): TextColumn => AdminTable::vndColumn($name, $label)
                     ->color('success')
-                    ->weight('bold')
-                    ->sortable(),
+                    ->weight('bold'),
+            ],
 
-                TextColumn::make('status')
-                    ->label('Trạng thái')
-                    ->badge()
+            'status' => [
+                'label' => 'Trạng thái',
+                'sortable' => false,
+                'variant' => 'badge',
+                'width' => 'medium',
+                'align' => 'start',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
                     ->color(fn (string $state): string => match ($state) {
                         Withdrawal::STATUS_PENDING => 'warning',
@@ -84,14 +192,21 @@ class WithdrawalsTable
                         Withdrawal::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
+            ],
 
-                TextColumn::make('risk_badges')
-                    ->label('Cảnh báo rủi ro')
+            'risk_badges' => [
+                'label' => 'Cảnh báo rủi ro',
+                'sortable' => false,
+                'variant' => 'badge',
+                'width' => 'long',
+                'align' => 'start',
+                'minRem' => 9,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->disabledClick()
                     ->getStateUsing(function (Withdrawal $record, TextColumn $column): string {
                         $summary = self::riskSummaryFor($record, $column->getTable());
-
                         return match ($summary['level']) {
                             'high' => "Rủi ro cao ({$summary['score']})",
                             'medium' => "Rủi ro TB ({$summary['score']})",
@@ -108,45 +223,114 @@ class WithdrawalsTable
                         if ($summary['level'] === 'low' || $summary['badges'] === []) {
                             return null;
                         }
-
                         return self::renderRiskDisclosure($summary['badges']);
                     })
                     ->tooltip(function (Withdrawal $record, TextColumn $column): ?string {
                         $badges = self::riskSummaryFor($record, $column->getTable())['badges'];
-
                         return $badges !== [] ? implode("\n", $badges) : null;
                     }),
+            ],
 
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
+            'user.name' => [
+                'label' => 'Thành viên',
+                'sortable' => false,
+                'variant' => 'text',
+                'width' => 'long',
+                'align' => 'start',
+                'minRem' => 8.6,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
                     ->description(fn (Withdrawal $record): ?HtmlString => self::hasPriorityVip($record)
                         ? new HtmlString('<span style="display:inline-flex;align-items:center;padding:0.1rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:600;border:1px solid var(--shopee-warning-line);background:var(--shopee-warning-surface);color:var(--shopee-warning-ink);">VIP ưu tiên</span>')
                         : null)
                     ->searchable(),
+            ],
 
-                TextColumn::make('bank_code')
-                    ->label('Ngân hàng thụ hưởng')
+            'bank_code' => [
+                'label' => 'Ngân hàng thụ hưởng',
+                'sortable' => false,
+                'variant' => 'lines',
+                'width' => 'long',
+                'align' => 'start',
+                'minRem' => 10.5,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
                     ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return self::applyBankSearch($query, $search);
                     }),
+            ],
 
-                AdminTable::vndColumn('fee_vnd', 'Phí')
-                    ->toggleable(isToggledHiddenByDefault: true),
+            'fee_vnd' => [
+                'label' => 'Phí',
+                'sortable' => false,
+                'variant' => 'text',
+                'width' => 'short',
+                'align' => 'end',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => AdminTable::vndColumn($name, $label),
+            ],
 
-                TextColumn::make('created_at')
-                    ->label('Ngày tạo')
+            'created_at' => [
+                'label' => 'Ngày tạo',
+                'sortable' => true,
+                'variant' => 'text',
+                'width' => 'medium',
+                'align' => 'start',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i'),
+            ],
+
+            'processed_at' => [
+                'label' => 'Ngày xử lý',
+                'sortable' => false,
+                'variant' => 'text',
+                'width' => 'medium',
+                'align' => 'start',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->sortable(),
+                    ->placeholder('—'),
+            ],
+        ];
+    }
 
-                TextColumn::make('processed_at')
-                    ->label('Ngày xử lý')
-                    ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
+    /**
+     * @return list<Closure(): (Action|ActionGroup)>
+     */
+    private static function recordActionFactories(): array
+    {
+        return [
+            static fn (): Action => WithdrawalResource::makeVietQrApproveAction(),
+            static fn (): ActionGroup => ActionGroup::make([
+                WithdrawalResource::makeRejectAction(),
+                self::makeToggleFreezeReferrerAction(),
+                ViewAction::make(),
             ])
+                ->label('Thao tác')
+                ->icon(Heroicon::OutlinedEllipsisHorizontal)
+                ->color('gray')
+                ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
+                ->button(),
+        ];
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $table = $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
+                'user:id,name,created_at,available_balance,bank_account_hash,referral_frozen,referral_frozen_reason,referral_tier,withdrawal_locked,referred_by_user_id',
+                'user.activeVipSubscription.vipPlan:id,name,priority_withdrawal',
+            ]))
+            ->defaultSort('created_at', 'desc')
+            ->searchDebounce('650ms')
+            ->searchPlaceholder('Tìm lệnh rút')
+            ->columns(self::columns())
+            ->extraAttributes(['data-admin-loading-ready' => 'table'], merge: true)
             ->filters([
                 SelectFilter::make('status')
                     ->label('Trạng thái')
@@ -156,19 +340,10 @@ class WithdrawalsTable
                         Withdrawal::STATUS_REJECTED => 'Đã từ chối',
                     ]),
             ])
-            ->recordActions([
-                WithdrawalResource::makeVietQrApproveAction(),
-                ActionGroup::make([
-                    WithdrawalResource::makeRejectAction(),
-                    self::makeToggleFreezeReferrerAction(),
-                    ViewAction::make(),
-                ])
-                    ->label('Thao tác')
-                    ->icon(Heroicon::OutlinedEllipsisHorizontal)
-                    ->color('gray')
-                    ->extraAttributes(['x-on:click.capture' => 'if ($event.detail > 0) $el.focus({ preventScroll: true })'], merge: true)
-                    ->button(),
-            ]);
+            ->recordActions(array_map(
+                static fn (Closure $factory): Action|ActionGroup => $factory(),
+                self::recordActionFactories(),
+            ));
 
         return AdminTable::applyEmptyState(
             $table,

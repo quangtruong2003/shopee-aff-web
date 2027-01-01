@@ -646,22 +646,29 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         const skelMetrics = await page.evaluate(() => {
             const status = document.getElementById('admin-navigation-status');
             const rect = status?.getBoundingClientRect();
-            const row = status?.querySelector('.admin-navigation-status__row');
+            const announcement = status?.querySelector('.admin-skel-status');
+            const shape = status?.querySelector('[data-admin-loading-shape="table"]');
             return {
                 canvas: window.getComputedStyle(document.body).backgroundColor,
-                text: window.getComputedStyle(row?.querySelector('.admin-skel-status')).color,
+                text: announcement ? window.getComputedStyle(announcement).color : null,
+                statusIsSrOnly: Boolean(announcement?.classList.contains('fi-sr-only')),
+                shapeColumns: shape?.querySelectorAll('thead th').length ?? 0,
+                shapeInteractive: shape?.querySelectorAll('a,button,input,select,textarea,[tabindex]').length ?? -1,
                 innerLeft: rect ? Math.round(rect.left) : -1,
                 innerWidth: rect ? Math.round(rect.width) : -1,
                 position: status ? window.getComputedStyle(status).position : '',
                 inMain: Boolean(status?.closest('main#fi-main-content')),
-                fakeContent: status?.querySelectorAll('.admin-skel-stack,.admin-skel-table-card,.admin-shimmer').length ?? -1,
+                legacyMockup: status?.querySelectorAll('.admin-skel-stack,.admin-skel-table-card,#admin-spa-skeleton-portal').length ?? -1,
             };
         });
         expect(skelMetrics.canvas, 'Actual page canvas must use V2 dark #000').toBe('rgb(0, 0, 0)');
         expect(skelMetrics.text).not.toBe('rgb(35, 34, 32)');
         expect(skelMetrics.inMain).toBe(true);
         expect(skelMetrics.position).not.toMatch(/fixed|absolute/);
-        expect(skelMetrics.fakeContent).toBe(0);
+        expect(skelMetrics.legacyMockup).toBe(0);
+        expect(skelMetrics.shapeColumns, 'Withdrawal occupies its declared column tracks').toBeGreaterThan(1);
+        expect(skelMetrics.shapeInteractive, 'A pre-response table cannot offer fake real actions').toBe(0);
+        expect(skelMetrics.statusIsSrOnly).toBe(true);
 
         gate.release();
         await expect(page).toHaveURL(/\/admin\/withdrawals/, { timeout: 15_000 });
@@ -683,11 +690,11 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         expect(Math.abs(skelMetrics.innerLeft - destMetrics.destLeft), `Skeleton x=${skelMetrics.innerLeft} vs dest x=${destMetrics.destLeft}`).toBeLessThanOrEqual(2);
         expect(Math.abs(skelMetrics.innerWidth - destMetrics.destWidth), `Skeleton w=${skelMetrics.innerWidth} vs dest w=${destMetrics.destWidth}`).toBeLessThanOrEqual(2);
 
-        // Timing: delay >= 100ms before showing skeleton; reveal <= 170ms after navigated.
+        // R5: do not flash early or prolong the animation after data is ready.
         const showDelay = destMetrics.timings.shownAt - destMetrics.timings.navigateAt;
         const revealDuration = Math.max(0, destMetrics.timings.goneAt - destMetrics.timings.navigatedAt);
         expect(showDelay, `Expected >=100ms delay before mounting status, got ${Math.round(showDelay)}ms`).toBeGreaterThanOrEqual(100);
-        expect(revealDuration, `Expected <=170ms reveal after navigated, got ${Math.round(revealDuration)}ms`).toBeLessThanOrEqual(170);
+        expect(revealDuration, `Expected <=150ms reveal after navigated, got ${Math.round(revealDuration)}ms`).toBeLessThanOrEqual(150);
 
         await page.unroute('**/admin/withdrawals*', holdWithdrawals);
 
@@ -704,25 +711,33 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         await page.route('**/admin/admin-settings', instantSettings);
 
         await page.evaluate(() => {
+            const source = document.querySelector('.fi-main > .fi-page');
             window.__fastFlashCount = 0;
+            window.__fastBlankFrames = 0;
             window.__fastObs = new window.MutationObserver(() => {
                 if (document.getElementById('admin-navigation-status')) {
                     window.__fastFlashCount += 1;
+                } else if (source?.isConnected && (source.hidden || window.getComputedStyle(source).opacity === '0')) {
+                    window.__fastBlankFrames += 1;
                 }
             });
-            window.__fastObs.observe(document.documentElement, { childList: true, subtree: true });
+            window.__fastObs.observe(document.documentElement, {
+                childList: true, subtree: true, attributes: true,
+                attributeFilter: ['hidden', 'data-admin-skel-locked', 'data-admin-skel-staging'],
+            });
         });
         await page.locator('a[href$="/admin/admin-settings"]:visible').first().click();
         await expect(page).toHaveURL(/\/admin\/admin-settings$/, { timeout: 10_000 });
         await page.waitForTimeout(250);
-        const fastFlashCount = await page.evaluate(() => {
+        const fastVisuals = await page.evaluate(() => {
             window.__fastObs?.disconnect();
-            return window.__fastFlashCount;
+            return { flashes: window.__fastFlashCount, blanks: window.__fastBlankFrames };
         });
-        expect(fastFlashCount, 'Fast (<100ms) navigation must NOT flash skeleton portal').toBe(0);
+        expect(fastVisuals.flashes, 'Fast (<100ms) navigation must NOT flash skeleton portal').toBe(0);
+        expect(fastVisuals.blanks, 'Busy is immediate, but fast navigation must not blank the outgoing page').toBe(0);
         await page.unroute('**/admin/admin-settings', instantSettings);
 
-        // 3. Never fabricate route-specific content before the server response.
+        // 3. Known regions get inert geometry, not fabricated route values or controls.
         const checkHeldArchetype = async (fromPath, targetPattern, triggerClick) => {
             await gotoAdmin(page, fromPath);
             const g = createGate();
@@ -752,6 +767,9 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
                     subnavRight: subnav ? Math.round(subnav.getBoundingClientRect().right) : -1,
                     inMain: Boolean(p?.closest('main#fi-main-content')),
                     status: p?.querySelector('[role="status"]')?.textContent || '',
+                    statusIsSrOnly: Boolean(p?.querySelector('[role="status"]')?.classList.contains('fi-sr-only')),
+                    shapeSections: p?.querySelectorAll('[data-admin-loading-shape="settings"] .admin-loading-field-section').length ?? 0,
+                    shapeControls: p?.querySelectorAll('[data-admin-loading-shape] :is(button,input,select,textarea,a)').length ?? -1,
                     fakeContent: p?.querySelectorAll('.admin-skel-stack,.admin-shimmer,.admin-skel-table-card').length ?? -1,
                 };
             });
@@ -787,8 +805,10 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         const settingsPaneInfo = await checkHeldArchetype('/admin/manage-settings/general', '**/admin/manage-settings/telegram*', () =>
             page.locator('.fi-page-sub-navigation-sidebar a[href*="/admin/manage-settings/telegram"]:visible').first().click(),
         );
-        expect(settingsPaneInfo.archetype).toBe('status');
-        expect(settingsPaneInfo.fakeContent).toBe(0);
+        expect(settingsPaneInfo.archetype).toBe('settings');
+        expect(settingsPaneInfo.shapeSections).toBeGreaterThan(0);
+        expect(settingsPaneInfo.shapeControls).toBe(0);
+        expect(settingsPaneInfo.statusIsSrOnly).toBe(true);
         expect(settingsPaneInfo.scope).toBe('settings-pane');
         if (settingsPaneInfo.subnavRight > 0) {
             expect(settingsPaneInfo.portalLeft, 'settings-pane portal must NOT cover subnav sidebar').toBeGreaterThanOrEqual(settingsPaneInfo.subnavRight - 2);
@@ -875,6 +895,12 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         const portal = page.locator('#admin-navigation-status');
         await expect(portal).toBeVisible({ timeout: 4_000 });
         await expect(portal.locator('[role="status"]')).toContainText('Đang mở');
+        const pendingTable = portal.locator('[data-admin-loading-shape="table"] .admin-loading-table');
+        await expect(pendingTable.locator('thead > .fi-ta-table-stacked-header-row')).toBeVisible();
+        await expect(pendingTable.locator('thead > tr:not(.fi-ta-table-stacked-header-row)')).toBeHidden();
+        await expect(pendingTable.locator('tbody .admin-loading-table-mobile-label').first()).toBeVisible();
+        await expect(pendingTable.locator('tbody .fi-ta-cell-content .admin-loading-bar').first()).toBeVisible();
+        await expect(pendingTable.locator('thead :is(select, input, button, [role="button"], [tabindex])')).toHaveCount(0);
         await expect(portal.locator('.admin-skel-table-head,.admin-skel-mobile-card,.admin-skel-table-row')).toHaveCount(0);
         await expect(page.locator('main > .fi-page')).toBeHidden();
         g.release();
@@ -912,13 +938,18 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         await expect(portal).toBeVisible({ timeout: 4_000 });
         const reducedStyle = await page.evaluate(() => {
             const p = document.getElementById('admin-navigation-status');
-            const indicator = p?.querySelector('.admin-nav-wait-dot');
+            const shape = p?.querySelector('[data-admin-loading-shape="table"]');
+            const bar = shape?.querySelector('.admin-shimmer');
             return {
-                afterAnim: indicator ? window.getComputedStyle(indicator).animationName : 'missing',
+                shapeAnimation: shape ? window.getComputedStyle(shape).animationName : 'missing',
+                shimmerAnimation: bar ? window.getComputedStyle(bar, '::after').animationName : 'missing',
+                spinnerCount: p?.querySelectorAll('.admin-nav-wait-dot').length ?? -1,
                 portalTransition: p ? Number.parseFloat(window.getComputedStyle(p).transitionDuration) : 0,
             };
         });
-        expect(reducedStyle.afterAnim).toBe('none');
+        expect(reducedStyle.shapeAnimation).toBe('none');
+        expect(reducedStyle.shimmerAnimation).toBe('none');
+        expect(reducedStyle.spinnerCount).toBe(0);
         expect(reducedStyle.portalTransition).toBeLessThanOrEqual(0.001);
         g.release();
         await expect(portal).toHaveCount(0, { timeout: 10_000 });

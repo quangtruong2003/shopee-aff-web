@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Settings\Schemas;
 
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminSettingsLayout;
 use App\Filament\Support\SettingsFieldFactory;
 use App\Models\AppSetting;
 use Filament\Forms\Components\ColorPicker;
@@ -16,92 +18,146 @@ class WebsiteSettingsSchema
      */
     public static function general(): array
     {
+        return AdminSettingsLayout::sections(self::generalLayout());
+    }
+
+    public static function generalLoadingRegion(): AdminLoadingRegion
+    {
+        return AdminSettingsLayout::loadingRegion(self::generalLayout());
+    }
+
+    /**
+     * @return list<array{heading: string, description: string, columns: int, fields: list<array{kind: 'input', label: string, helperLines: array{desktop: int, mobile: int}, span?: int, build: \Closure}>}>
+     */
+    private static function generalLayout(): array
+    {
         return [
-            Section::make('Thương hiệu & Nhận diện')
-                ->description('Tên, khẩu hiệu, màu chủ đạo và logo hiển thị trên website công khai và khu vực quản trị.')
-                ->columns(2)
-                ->schema([
-                    TextInput::make('brand_name')
-                        ->label('Tên thương hiệu')
-                        ->placeholder('Mua Sắm Hoàn Tiền')
-                        ->helperText('Hiển thị trên thanh tiêu đề, trang đăng nhập và thông báo gửi tới thành viên.')
-                        ->required()
-                        ->maxLength(120),
-
-                    TextInput::make('admin_brand_label')
-                        ->label('Nhãn khu vực quản trị')
-                        ->placeholder(AppSetting::DEFAULT_ADMIN_BRAND_LABEL)
-                        ->helperText('Dòng chữ nhỏ hiển thị ngay dưới tên thương hiệu ở góc trên bên trái Admin.')
-                        ->maxLength(40),
-
-                    TextInput::make('brand_slogan')
-                        ->label('Khẩu hiệu (Slogan)')
-                        ->placeholder('Hoàn tiền minh bạch khi mua sắm online — rút tiền nhanh về ngân hàng')
-                        ->helperText('Mô tả ngắn đi kèm tên thương hiệu trên trang công khai.')
-                        ->maxLength(255)
-                        ->columnSpanFull(),
-
-                    TextInput::make('seo_site_name')
-                        ->label('Tên website cho SEO & Chia sẻ mạng xã hội')
-                        ->placeholder('Mua Sắm Hoàn Tiền')
-                        ->helperText('Dùng cho thẻ og:site_name, dữ liệu có cấu trúc Schema.org và tiêu đề RSS.')
-                        ->maxLength(160),
-
-                    ColorPicker::make('brand_primary_color')
-                        ->label('Màu nhấn chủ đạo (Trang công khai)')
-                        ->regex('/^#[0-9a-fA-F]{6}$/')
-                        ->helperText('Mã màu HEX dùng cho nút chính và màu nhấn thương hiệu trên website công khai (mặc định '.AppSetting::DEFAULT_BRAND_PRIMARY_COLOR.'). Khu vực quản trị dùng bảng màu Stone Commerce cố định để đảm bảo tương phản vận hành.'),
-
-                    TextInput::make('brand_logo_url')
-                        ->label('URL ảnh Logo tùy chỉnh (tùy chọn)')
-                        ->placeholder('/brand/logo-mark.svg hoặc https://...')
-                        ->helperText('Chấp nhận đường dẫn tương đối bắt đầu bằng / hoặc URL https://. Để trống để dùng logo mặc định.')
-                        ->maxLength(500),
-
-                    TextInput::make('brand_favicon_url')
-                        ->label('URL biểu tượng Favicon (tùy chọn)')
-                        ->placeholder(AppSetting::DEFAULT_FAVICON_URL)
-                        ->helperText('Biểu tượng hiển thị trên tab trình duyệt. Để trống để dùng /favicon.svg.')
-                        ->maxLength(500),
-                ]),
-
-            Section::make('Liên hệ & Đơn vị vận hành')
-                ->description('Thông tin hiển thị công khai trên trang Liên hệ, Giới thiệu, Chính sách và chân trang.')
-                ->columns(2)
-                ->schema([
-                    TextInput::make('support_url')
-                        ->label('Link CSKH / Báo thiếu đơn')
-                        ->placeholder('https://t.me/your_support_handle')
-                        ->helperText('Đường dẫn hỗ trợ nhanh khi người dùng cần kiểm tra đơn hàng hoặc ví tiền.')
-                        ->url()
-                        ->maxLength(500)
-                        ->columnSpanFull(),
-
-                    TextInput::make('contact_operator_name')
-                        ->label('Tên đơn vị / Người vận hành')
-                        ->placeholder('Nguyễn Quang Trường')
-                        ->helperText('Hiển thị tại mục thông tin chịu trách nhiệm nội dung và trung tâm pháp lý.')
-                        ->maxLength(120),
-
-                    TextInput::make('contact_author_name')
-                        ->label('Tên tác giả mặc định')
-                        ->placeholder('Nguyễn Quang Trường')
-                        ->helperText('Hiển thị cho các bài viết hướng dẫn không chỉ định tác giả riêng.')
-                        ->maxLength(120),
-
-                    TextInput::make('contact_email')
-                        ->label('Email liên hệ công khai')
-                        ->email()
-                        ->placeholder('support@example.com')
-                        ->helperText('Địa chỉ email hiển thị trên trang Liên hệ và tiếp nhận yêu cầu quyền riêng tư.')
-                        ->maxLength(160),
-
-                    TextInput::make('contact_zalo_number')
-                        ->label('Số Zalo hỗ trợ')
-                        ->placeholder('0947890450')
-                        ->helperText('Số điện thoại Zalo hỗ trợ khách hàng (chỉ gồm chữ số).')
-                        ->maxLength(30),
-                ]),
+            [
+                'heading' => 'Thương hiệu & Nhận diện',
+                'description' => 'Tên, khẩu hiệu, màu chủ đạo và logo hiển thị trên website công khai và khu vực quản trị.',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Tên thương hiệu',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('brand_name')
+                            ->placeholder('Mua Sắm Hoàn Tiền')
+                            ->helperText('Hiển thị trên thanh tiêu đề, trang đăng nhập và thông báo gửi tới thành viên.')
+                            ->required()
+                            ->maxLength(120),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Nhãn khu vực quản trị',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('admin_brand_label')
+                            ->placeholder(AppSetting::DEFAULT_ADMIN_BRAND_LABEL)
+                            ->helperText('Dòng chữ nhỏ hiển thị ngay dưới tên thương hiệu ở góc trên bên trái Admin.')
+                            ->maxLength(40),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Khẩu hiệu (Slogan)',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'span' => 2,
+                        'build' => static fn (): TextInput => TextInput::make('brand_slogan')
+                            ->placeholder('Hoàn tiền minh bạch khi mua sắm online — rút tiền nhanh về ngân hàng')
+                            ->helperText('Mô tả ngắn đi kèm tên thương hiệu trên trang công khai.')
+                            ->maxLength(255),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Tên website cho SEO & Chia sẻ mạng xã hội',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('seo_site_name')
+                            ->placeholder('Mua Sắm Hoàn Tiền')
+                            ->helperText('Dùng cho thẻ og:site_name, dữ liệu có cấu trúc Schema.org và tiêu đề RSS.')
+                            ->maxLength(160),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Màu nhấn chủ đạo (Trang công khai)',
+                        'helperLines' => ['desktop' => 3, 'mobile' => 4],
+                        'build' => static fn (): ColorPicker => ColorPicker::make('brand_primary_color')
+                            ->regex('/^#[0-9a-fA-F]{6}$/')
+                            ->helperText('Mã màu HEX dùng cho nút chính và màu nhấn thương hiệu trên website công khai (mặc định '.AppSetting::DEFAULT_BRAND_PRIMARY_COLOR.'). Khu vực quản trị dùng bảng màu Stone Commerce cố định để đảm bảo tương phản vận hành.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'URL ảnh Logo tùy chỉnh (tùy chọn)',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('brand_logo_url')
+                            ->placeholder('/brand/logo-mark.svg hoặc https://...')
+                            ->helperText('Chấp nhận đường dẫn tương đối bắt đầu bằng / hoặc URL https://. Để trống để dùng logo mặc định.')
+                            ->maxLength(500),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'URL biểu tượng Favicon (tùy chọn)',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('brand_favicon_url')
+                            ->placeholder(AppSetting::DEFAULT_FAVICON_URL)
+                            ->helperText('Biểu tượng hiển thị trên tab trình duyệt. Để trống để dùng /favicon.svg.')
+                            ->maxLength(500),
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Liên hệ & Đơn vị vận hành',
+                'description' => 'Thông tin hiển thị công khai trên trang Liên hệ, Giới thiệu, Chính sách và chân trang.',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Link CSKH / Báo thiếu đơn',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'span' => 2,
+                        'build' => static fn (): TextInput => TextInput::make('support_url')
+                            ->placeholder('https://t.me/your_support_handle')
+                            ->helperText('Đường dẫn hỗ trợ nhanh khi người dùng cần kiểm tra đơn hàng hoặc ví tiền.')
+                            ->url()
+                            ->maxLength(500),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Tên đơn vị / Người vận hành',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('contact_operator_name')
+                            ->placeholder('Nguyễn Quang Trường')
+                            ->helperText('Hiển thị tại mục thông tin chịu trách nhiệm nội dung và trung tâm pháp lý.')
+                            ->maxLength(120),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Tên tác giả mặc định',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('contact_author_name')
+                            ->placeholder('Nguyễn Quang Trường')
+                            ->helperText('Hiển thị cho các bài viết hướng dẫn không chỉ định tác giả riêng.')
+                            ->maxLength(120),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Email liên hệ công khai',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'build' => static fn (): TextInput => TextInput::make('contact_email')
+                            ->email()
+                            ->placeholder('support@example.com')
+                            ->helperText('Địa chỉ email hiển thị trên trang Liên hệ và tiếp nhận yêu cầu quyền riêng tư.')
+                            ->maxLength(160),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Số Zalo hỗ trợ',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 1],
+                        'build' => static fn (): TextInput => TextInput::make('contact_zalo_number')
+                            ->placeholder('0947890450')
+                            ->helperText('Số điện thoại Zalo hỗ trợ khách hàng (chỉ gồm chữ số).')
+                            ->maxLength(30),
+                    ],
+                ],
+            ],
         ];
     }
 

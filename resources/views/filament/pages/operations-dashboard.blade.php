@@ -3,6 +3,9 @@
         $vnd = static fn (int|float $amount): string => number_format((int) $amount, 0, ',', '.').' ₫';
         $workErrors = is_array($work) ? ($work['errors'] ?? []) : [];
         $withdrawals = is_array($work['withdrawals'] ?? null) ? $work['withdrawals'] : null;
+        $withdrawalLoadingAttributes = ($withdrawals['accessible'] ?? false)
+            ? new \Illuminate\View\ComponentAttributeBag(\App\Filament\Resources\Withdrawals\Tables\WithdrawalsTable::loadingRegion()->navigationAttributes())
+            : new \Illuminate\View\ComponentAttributeBag;
         $orders = is_array($work['orders'] ?? null) ? $work['orders'] : null;
         $privacy = is_array($work['privacy'] ?? null) ? $work['privacy'] : null;
         $monetization = is_array($work['monetization'] ?? null) ? $work['monetization'] : null;
@@ -97,7 +100,7 @@
                                     <button type="button" class="admin-link-btn" wire:click="$refresh">Thử lại</button>
                                 </div>
                             @elseif ($withdrawals && ($withdrawals['accessible'] ?? false))
-                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'withdrawals']) href="{{ $withdrawals['pendingUrl'] }}" wire:navigate>
+                                <a @class(['admin-task', 'admin-task--priority' => $priorityQueue === 'withdrawals']) href="{{ $withdrawals['pendingUrl'] }}" {{ $withdrawalLoadingAttributes }} wire:navigate>
                                     <span class="admin-task__subject">
                                         <x-filament::icon icon="heroicon-o-banknotes" class="admin-task__icon" />
                                         Lệnh rút chờ duyệt
