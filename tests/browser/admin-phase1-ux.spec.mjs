@@ -1470,10 +1470,25 @@ test('Overview chart labels stay inside signed gutters and short-range date tick
                     }),
                     collision: rects.some((r, index) => index > 0 && r.left < rects[index - 1].right + 3),
                     height: bounds.height,
+                    bounds: [bounds.left, bounds.right, bounds.width],
+                    textBounds: [...axis, ...dates].map(text => {
+                        const rect = text.getBoundingClientRect();
+                        const style = window.getComputedStyle(text);
+                        return {
+                            text: text.textContent,
+                            left: rect.left,
+                            right: rect.right,
+                            advance: text.getComputedTextLength(),
+                            font: style.font,
+                            numeric: style.fontVariantNumeric,
+                            anchor: text.getAttribute('text-anchor'),
+                        };
+                    }),
                 };
             });
-            expect(m.clipped).toBe(false);
-            expect(m.collision).toBe(false);
+            const diagnostic = JSON.stringify({ profile, ...m });
+            expect(m.clipped, diagnostic).toBe(false);
+            expect(m.collision, diagnostic).toBe(false);
             expect(new Set(m.axisLabels).size).toBe(m.axisLabels.length);
             expect(m.values).toContain(0);
             expect(m.dateLabels.at(0)).toBe('24/12');

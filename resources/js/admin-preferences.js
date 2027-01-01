@@ -1798,18 +1798,82 @@ function bootAdminPreferences(prefsRuntime) {
         const axisSize = Math.max(11, Math.min(15, parseFloat(getComputedStyle(document.documentElement).fontSize) * .8));
         const height = 132;
         const svgEl = el.querySelector('.admin-plot__svg');
-        const context = document.createElement('canvas').getContext('2d');
-        context.font = `${axisSize}px ${getComputedStyle(svgEl).fontFamily}`;
-        const measure = (items) => Math.ceil(Math.max(...items.map(item => context.measureText(item).width))) + 16;
-        let tickLabels = ticks.map(formatNumber);
-        const gutterBudget = Math.min(Math.floor(width * .38), width - 120);
-        if (measure(tickLabels) > gutterBudget) tickLabels = ticks.map(plotCompact);
+        const count = values.length;
+        const dates = Array.from({ length: count }, (_, index) => String(labels[index] || '').split(' · ')[0]);
+        const fullTickLabels = ticks.map(formatNumber);
+        const compactTickLabels = ticks.map(plotCompact);
 
-        const left = Math.max(22, measure(tickLabels));
-        const right = Math.max(left + 1, width - 9);
+        // SVG itself uses tabular figures and the active font. Canvas text
+        // widths can differ on another browser/font stack; measure the real
+        // glyph advance and ink bounds with those exact SVG text styles.
+        svgEl.setAttribute('height', String(height));
+        svgEl.setAttribute('width', String(width));
+        svgEl.style.fontSize = `${axisSize}px`;
+        const namespace = 'http://www.w3.org/2000/svg';
+        const measurementGroup = document.createElementNS(namespace, 'g');
+        measurementGroup.setAttribute('visibility', 'hidden');
+        measurementGroup.setAttribute('aria-hidden', 'true');
+        measurementGroup.setAttribute('pointer-events', 'none');
+        const labelNodes = new Map();
+        for (const label of new Set([...fullTickLabels, ...compactTickLabels, ...dates])) {
+            const text = document.createElementNS(namespace, 'text');
+            text.setAttribute('x', '0');
+            text.setAttribute('y', '0');
+            text.setAttribute('text-anchor', 'start');
+            text.textContent = label;
+            measurementGroup.appendChild(text);
+            labelNodes.set(label, text);
+        }
+        svgEl.appendChild(measurementGroup);
+        const metrics = new Map();
+        const canvas = document.createElement('canvas').getContext('2d');
+        try {
+            for (const [label, text] of labelNodes) {
+                let advance;
+                let inkBounds;
+                try {
+                    advance = text.getComputedTextLength();
+                    inkBounds = text.getBBox();
+                } catch {
+                    // SVG text can be unmeasurable if the chart was detached
+                    // between measuring the parent and creating its labels.
+                }
+
+                if (inkBounds && Number.isFinite(advance) && (advance > 0 || label === '')) {
+                    metrics.set(label, {
+                        advance,
+                        left: Math.min(0, inkBounds.x),
+                        right: Math.max(advance, inkBounds.x + inkBounds.width),
+                    });
+                } else {
+                    const style = getComputedStyle(text);
+                    canvas.font = `${style.fontStyle} ${style.fontWeight} ${axisSize}px ${style.fontFamily}`;
+                    advance = canvas.measureText(label).width;
+                    metrics.set(label, { advance, left: -4, right: advance + 4 });
+                }
+            }
+        } finally {
+            measurementGroup.remove();
+        }
+
+        // The value labels are end-anchored. Include both the glyph ink and
+        // layout advance, plus the existing 8px gap on each side of the gutter.
+        const measure = (items) => Math.ceil(Math.max(...items.map(item => {
+            const metric = metrics.get(item);
+            return metric.advance - metric.left;
+        }))) + 16;
+
+        let tickLabels = fullTickLabels;
+        const gutterBudget = Math.min(Math.floor(width * .38), width - 120);
+        if (measure(tickLabels) > gutterBudget) tickLabels = compactTickLabels;
+
+        const firstDate = metrics.get(dates[0]);
+        const lastDate = metrics.get(dates[count - 1]);
+        const left = Math.max(22, measure(tickLabels), Math.ceil(-firstDate.left) + 2);
+        const rightInset = Math.max(9, Math.ceil(lastDate.right - lastDate.advance) + 2);
+        const right = Math.max(left + 1, width - rightInset);
         const top = 12;
         const bottom = height - Math.ceil(axisSize * 1.7) - 7;
-        const count = values.length;
         const colors = plotColors();
         const xAt = (index) => count === 1 ? left + (right - left) / 2 : left + ((right - left) * index) / (count - 1);
         const yValue = (value) => allZero ? bottom : bottom - ((value - lower) / (upper - lower)) * (bottom - top);
@@ -1824,23 +1888,24 @@ function bootAdminPreferences(prefsRuntime) {
         });
         if (allZero) marks += `<text x="${(left + right) / 2}" y="${(top + bottom) / 2}" text-anchor="middle" data-zero-message>Không phát sinh trong kỳ</text>`;
 
-        const dates = Array.from({ length: count }, (_, index) => String(labels[index] || '').split(' · ')[0]);
-        // Canvas measurement is an estimate: reserve a small glyph allowance,
-        // then check the actual anchored tick positions (rounding day indices
-        // makes consecutive intervals uneven, especially in a 7-day range).
-        const dateWidths = dates.map(date => Math.ceil(context.measureText(date).width) + 4);
+        // Compute collision bounds using the actual anchor advance. Keep both
+        // endpoints; only reduce intermediate date labels when spacing requires it.
+        const dateWidths = dates.map(date => {
+            const metric = metrics.get(date);
+            return Math.ceil(metric.right - metric.left) + 4;
+        });
         const dateWidth = Math.max(...dateWidths);
         let tickCount = Math.min(count, Math.max(2, Math.floor((right - left) / Math.max(76, dateWidth * 1.5)) + 1));
         const dateTicks = (total) => Array.from({ length: total }, (_, tick) => {
             const index = Math.round((tick * (count - 1)) / Math.max(1, total - 1));
             const x = xAt(index);
-            const labelWidth = dateWidths[index];
+            const metric = metrics.get(dates[index]);
             const anchor = total === 1 ? 'middle' : tick === 0 ? 'start' : tick === total - 1 ? 'end' : 'middle';
-            const start = anchor === 'start' ? x : anchor === 'end' ? x - labelWidth : x - labelWidth / 2;
-            return { index, x, anchor, start, end: start + labelWidth };
+            const shift = anchor === 'start' ? 0 : anchor === 'end' ? metric.advance : metric.advance / 2;
+            return { index, x, anchor, start: x + metric.left - shift, end: x + metric.right - shift };
         });
         let dateMarks = dateTicks(tickCount);
-        while (tickCount > 1 && dateMarks.some((tick, index) => index > 0 && tick.start < dateMarks[index - 1].end + 4)) {
+        while (tickCount > 2 && dateMarks.some((tick, index) => index > 0 && tick.start < dateMarks[index - 1].end + 4)) {
             dateMarks = dateTicks(--tickCount);
         }
         dateMarks.forEach(({ index, x, anchor }) => {
@@ -1848,9 +1913,6 @@ function bootAdminPreferences(prefsRuntime) {
         });
         const gradientId = `admin-plot-wash-${el.id}`;
         svgEl.innerHTML = `<defs><linearGradient id="${gradientId}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="${colors.line}" stop-opacity="0.24"/><stop offset="100%" stop-color="${colors.line}" stop-opacity="0.02"/></linearGradient></defs>${marks}<path d="${path}L${xAt(count - 1)},${zeroY}H${xAt(0)}Z" fill="url(#${gradientId})"/><path d="${path}" fill="none" stroke="${colors.line}" stroke-width="1.6" stroke-linejoin="round"/><g class="admin-plot__active" hidden><path d="M0,6V${bottom}" stroke="${colors.muted}" stroke-width="1" stroke-dasharray="3 3"/><circle r="4" cx="0" cy="0" stroke="${colors.bg}" stroke-width="2" fill="${colors.line}"/></g>`;
-        svgEl.setAttribute('height', String(height));
-        svgEl.setAttribute('width', String(width));
-        svgEl.style.fontSize = `${axisSize}px`;
         svgEl.style.fill = colors.muted;
         el.dataset.plotLeft = String(left);
         el.dataset.plotRight = String(right);
