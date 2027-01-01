@@ -5838,6 +5838,11 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
         padding: 1rem;
         gap: 1rem;
     }
+
+    /* Keep a wrapped member name in view without shrinking type or copy targets. */
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-view-record-page.fi-resource-withdrawals :is(.admin-withdrawal-section--amounts, .admin-withdrawal-section--risk-status, .admin-withdrawal-section--identity) .fi-section-content {
+        row-gap: .75rem;
+    }
 }
 /* Filament always renders a toolbar action wrapper, even when there are no
    actions or all selection-only actions are hidden by Alpine's x-show.
