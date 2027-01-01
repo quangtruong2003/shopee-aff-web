@@ -173,7 +173,7 @@ class AdminFormUxTest extends TestCase
         Livewire::actingAs($admin, 'admin')
             ->test(ListFlashCampaigns::class)
             ->assertCanSeeTableRecords([$campaign])
-            ->assertSee('Cộng thêm yêu cầu')
+            ->assertSee('Mức cộng yêu cầu')
             ->assertSee('+20%')
             ->assertSee('Trần theo hoàn gốc mặc định +5%')
             ->assertSee('thực tế có thể thấp hơn');
