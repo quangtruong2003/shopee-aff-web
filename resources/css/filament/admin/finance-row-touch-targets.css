@@ -1,0 +1,8 @@
+/* Keep the native grouped row trigger in step with scaled finance controls.
+   Scope the touch height to the actual button on these two list resources. */
+@media (max-width: 639px), (pointer: coarse) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-list-records-page:is(.fi-resource-withdrawals, .fi-resource-referrals) .fi-ta-row .fi-ta-cell .fi-ta-actions > .fi-dropdown > .fi-dropdown-trigger > button.fi-ac-btn-group.fi-btn {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}

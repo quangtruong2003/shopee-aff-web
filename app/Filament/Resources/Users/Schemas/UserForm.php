@@ -30,9 +30,11 @@ class UserForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
+            ->extraAttributes(['class' => 'admin-member-context-grid'])
             ->components([
                 Section::make('Số dư ví hiện tại')
-                    ->description('Số dư chỉ đọc để bảo vệ sổ cái. Mọi điều chỉnh phải kèm lý do.')
+                    ->description('Chỉ đọc để bảo vệ sổ cái. Điều chỉnh phải kèm lý do.')
+                    ->extraAttributes(['class' => 'admin-member-wallet-summary'])
                     ->compact()
                     ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
@@ -55,7 +57,8 @@ class UserForm
                     ]),
 
                 Section::make('Thông tin ngân hàng thụ hưởng (VietQR)')
-                    ->description('Tài khoản ngân hàng do thành viên tự thiết lập và xác minh bảo mật trong hồ sơ cá nhân. Quản trị viên chỉ xem để đối soát chuyển khoản.')
+                    ->description('Thành viên tự thiết lập, xác minh bảo mật trong hồ sơ. Quản trị viên chỉ xem để đối soát chuyển khoản.')
+                    ->extraAttributes(['class' => 'admin-member-bank-summary'])
                     ->compact()
                     ->columns(['default' => 1, 'sm' => 2])
                     ->schema([
@@ -79,7 +82,8 @@ class UserForm
                     ]),
 
                 Section::make('Thông tin tài khoản & Phân quyền')
-                    ->description('Quản lý thông tin định danh, tỷ lệ hoàn VIP, trạng thái khóa rút và quyền quản trị của thành viên.')
+                    ->description('Định danh, tỷ lệ hoàn VIP, khóa rút và quyền quản trị.')
+                    ->extraAttributes(['class' => 'admin-member-identity'])
                     ->compact()
                     ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])

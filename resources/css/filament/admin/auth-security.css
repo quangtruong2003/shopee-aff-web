@@ -1,0 +1,496 @@
+/* Admin sign-in and account security: retain Filament's native forms,
+   auth stages and dialogs; give the real next action a clear hierarchy. */
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-layout {
+    background: var(--dim) !important;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main-ctn {
+    align-items: flex-start;
+    padding-block: clamp(72px, calc(28dvh - 52px), 208px) 1.5rem;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main {
+    box-sizing: border-box;
+    inline-size: min(100%, 29rem);
+    max-inline-size: 29rem;
+    min-inline-size: 0;
+    /* Filament's stock my-16 adds a second viewport-dependent margin. */
+    margin-block: 0;
+    padding: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--line) !important;
+    border-block-start: 3px solid var(--fill) !important;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 3px 16px color-mix(in srgb, var(--ink) 5%, transparent) !important;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-page-content {
+    gap: 1rem;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-header {
+    align-items: flex-start;
+    gap: .7rem;
+    min-inline-size: 0;
+    text-align: start;
+    padding-block-end: .9rem;
+    border-block-end: 1px solid var(--line);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-header-heading {
+    font-size: clamp(1.45rem, 3vw, 1.7rem);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    font-weight: 650;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] :is(.fi-simple-header .fi-logo, .shopee-admin-brand, .shopee-admin-brand__copy) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    block-size: auto;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-header .fi-logo {
+    margin-block-end: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .shopee-admin-brand {
+    align-items: center;
+    margin: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .shopee-admin-brand__name {
+    display: block;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-step {
+    gap: .65rem;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-stage {
+    display: grid;
+    gap: .2rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-stage-title {
+    margin: 0;
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 620;
+    line-height: 1.35;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-security-muted {
+    color: var(--muted);
+    line-height: 1.45;
+    margin-block: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-security-account {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    column-gap: .5rem;
+    row-gap: .25rem;
+    padding: .55rem .65rem;
+    border-color: var(--line);
+    border-radius: var(--radius-md);
+    background: var(--dim);
+    text-align: start;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-account-copy {
+    display: grid;
+    gap: .12rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-account-copy > span {
+    font-size: var(--fs-caption);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-security-account strong {
+    min-inline-size: 0;
+    font-size: var(--fs-ui);
+    font-weight: 550;
+    line-height: 1.36;
+    overflow-wrap: anywhere;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-security-link {
+    justify-self: start;
+    text-align: start;
+    font-size: var(--fs-caption);
+    line-height: 1.35;
+    min-block-size: 36px;
+    padding-inline: .2rem;
+    text-underline-offset: 3px;
+    text-decoration: underline;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-passkey-alt {
+    display: grid;
+    gap: .65rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-passkey-alt > .fi-btn {
+    justify-content: center;
+    inline-size: 100%;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-alternative {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    text-align: center;
+    font-size: var(--fs-caption);
+    color: var(--muted);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-alternative::before,
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-alternative::after {
+    content: '';
+    flex: 1 1 0;
+    border-block-start: 1px solid var(--line);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-security-form {
+    gap: .8rem;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-verification {
+    gap: .3rem;
+    justify-items: start;
+    text-align: start;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-verification .admin-security-icon {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-verification h2 {
+    font-size: 1.06rem;
+    line-height: 1.35;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-step [data-passkey-status] {
+    text-align: start;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] :is(.admin-login-step .fi-btn.fi-outlined, .admin-security-form .fi-btn.fi-outlined),
+body.fi-panel-admin .admin-security-cockpit .fi-btn.fi-outlined,
+body.fi-panel-admin .admin-security-dialog .fi-btn.fi-outlined {
+    border: 1px solid var(--control-edge) !important;
+    color: var(--ink);
+    background: var(--panel);
+    border-radius: var(--radius-md);
+}
+
+body.fi-panel-admin .admin-security-cockpit .fi-btn.fi-outlined.fi-color-danger {
+    border-color: var(--danger-border) !important;
+    color: var(--danger-text);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .admin-login-step .fi-btn.fi-outlined:not(:disabled):hover,
+body.fi-panel-admin .admin-security-cockpit .fi-btn.fi-outlined:not(:disabled):hover,
+body.fi-panel-admin .admin-security-dialog .fi-btn.fi-outlined:not(:disabled):hover {
+    background: var(--over);
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-btn,
+body.fi-panel-admin .admin-security-cockpit .fi-btn,
+body.fi-panel-admin .admin-security-dialog .fi-btn {
+    min-block-size: 38px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-btn .fi-btn-label,
+body.fi-panel-admin .admin-security-cockpit .fi-btn .fi-btn-label,
+body.fi-panel-admin .admin-security-dialog .fi-btn .fi-btn-label {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-input-wrp {
+    min-block-size: 38px;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main input.fi-input {
+    min-block-size: 36px;
+}
+
+body.fi-panel-admin[data-admin-auth="login"] :is(.admin-security-link, .fi-btn):focus-visible,
+body.fi-panel-admin .admin-security-cockpit .fi-btn:focus-visible,
+body.fi-panel-admin .admin-security-dialog .fi-btn:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* The account-owned method is the first task; the panel-wide Access policy is
+   next, and the password explanation is supporting information. */
+body.fi-panel-admin .admin-security-cockpit {
+    grid-template-columns: minmax(0,1fr);
+    align-items: start;
+    gap: .8rem;
+    max-inline-size: 66rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-feature-heading {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    justify-content: stretch;
+    justify-items: stretch;
+    gap: .4rem;
+    padding-block-end: .7rem;
+    border-color: var(--line);
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-feature-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .6rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-feature-title h2 {
+    margin: 0;
+    flex: 1 1 auto;
+    min-inline-size: min-content;
+    font-size: 1.2rem;
+    color: var(--ink);
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-feature-title .admin-security-icon {
+    inline-size: 2.2rem;
+    block-size: 2.2rem;
+    border-radius: var(--radius-md);
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-icon svg {
+    inline-size: 1.2rem;
+    block-size: 1.2rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-badge {
+    max-inline-size: 100%;
+    flex: 0 0 auto;
+    white-space: normal;
+    font-size: var(--fs-caption);
+    line-height: 1.35;
+    padding: .2rem .5rem;
+    border-radius: 999px;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-empty {
+    gap: .7rem;
+    padding-block: .7rem .15rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-task-copy {
+    display: grid;
+    gap: .3rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-muted {
+    color: var(--muted);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
+    margin: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-secondary {
+    grid-template-columns: minmax(0,1fr);
+    gap: .8rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-secondary .fi-section-header {
+    padding-block: .65rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-secondary .fi-section-content {
+    padding-block: .85rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-access .admin-security-form {
+    gap: .55rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-access-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .35rem .5rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-access-summary > p {
+    flex: 1 1 11rem;
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-actions {
+    gap: .5rem;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-key {
+    min-inline-size: 0;
+}
+
+body.fi-panel-admin .admin-security-cockpit .admin-security-key h4 {
+    overflow-wrap: anywhere;
+}
+
+body.fi-panel-admin .admin-security-dialog {
+    box-sizing: border-box;
+    inline-size: min(calc(100% - 24px), 29rem);
+    max-block-size: calc(100dvh - 24px);
+    padding: clamp(.85rem, 4vw, 1.25rem);
+    border-radius: var(--radius-lg);
+}
+
+body.fi-panel-admin .admin-security-dialog .admin-security-dialog-actions {
+    gap: .5rem;
+}
+
+body.fi-panel-admin .admin-security-dialog .admin-security-field {
+    min-inline-size: 0;
+    gap: .35rem;
+}
+
+body.fi-panel-admin .admin-security-dialog .admin-security-field > span {
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 1100px) {
+    body.fi-panel-admin .admin-security-cockpit:not(:has(.admin-security-keys)) {
+        grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
+    }
+
+    body.fi-panel-admin .admin-security-cockpit:has(.admin-security-keys) .admin-security-secondary {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+}
+
+@media (max-width: 639px) {
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main-ctn {
+        padding-block-start: clamp(30px, 12dvh, 100px);
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main {
+        padding: 1.2rem;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-security-account {
+        grid-template-columns: auto minmax(0,1fr);
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-security-account .admin-security-link {
+        grid-column: 2;
+    }
+
+    body.fi-panel-admin .admin-security-cockpit .fi-section-content,
+    body.fi-panel-admin .admin-security-cockpit .admin-security-secondary .fi-section-header {
+        padding-inline: .85rem;
+    }
+
+    body.fi-panel-admin .admin-security-cockpit .admin-security-primary .fi-section-content {
+        padding-block: .85rem;
+    }
+
+    body.fi-panel-admin .admin-security-cockpit .admin-security-access-summary {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    body.fi-panel-admin .admin-security-cockpit .admin-security-access-summary > p {
+        flex: 0 1 auto;
+    }
+}
+
+@media (max-width: 360px) {
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main-ctn {
+        padding-block-start: clamp(18px, 4dvh, 30px);
+        padding-inline: 12px;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main {
+        padding: .85rem;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-page-content {
+        gap: .7rem;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-login-step {
+        gap: .45rem;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-security-account {
+        grid-template-columns: minmax(0,1fr);
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-security-account .admin-security-account-icon {
+        display: none; /* The explicit text label still identifies the account. */
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .admin-security-account .admin-security-link {
+        grid-column: 1;
+    }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+    html body.fi-body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main :is(.fi-btn, input.fi-input, .fi-input-wrp, .admin-security-link),
+    html[data-theme] body.fi-body.fi-panel-admin .fi-page .admin-security-cockpit .fi-btn,
+    html[data-theme] body.fi-body.fi-panel-admin .fi-page .admin-security-dialog :is(.fi-btn, input.fi-input, .fi-input-wrp) {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main :is(.fi-btn, .admin-security-link),
+    body.fi-panel-admin .admin-security-cockpit .fi-btn,
+    body.fi-panel-admin .admin-security-dialog .fi-btn {
+        min-inline-size: 44px;
+    }
+
+    /* Do not enlarge the icon itself: give the native password reveal action an
+       actual touch box, reserving its own space rather than covering the input. */
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-input-wrp:has(input[autocomplete="current-password"]) .fi-input-wrp-suffix {
+        padding-inline: 0;
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-input-wrp:has(input[autocomplete="current-password"]) .fi-input-wrp-suffix .fi-icon-btn {
+        flex: none;
+        margin: 0; /* Native negative icon margins otherwise intrude into the input. */
+        min-inline-size: max(44px, 2.75rem);
+        min-block-size: max(44px, 2.75rem);
+        color: var(--icon);
+    }
+
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-input-wrp:has(input[autocomplete="current-password"]) .fi-input-wrp-suffix .fi-icon-btn:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+        border-radius: var(--radius-sm);
+    }
+}
+
+@media (forced-colors: active) {
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main,
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main .fi-btn.fi-outlined,
+    body.fi-panel-admin .admin-security-cockpit .fi-btn.fi-outlined,
+    body.fi-panel-admin .admin-security-dialog .fi-btn.fi-outlined {
+        border-color: ButtonText !important;
+    }
+}

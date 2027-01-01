@@ -67,6 +67,16 @@ class AdminAccessibilityTranslationsTest extends TestCase
         $this->assertSame('Danh sách', __('filament-panels::resources/pages/list-records.breadcrumb'));
     }
 
+    public function test_vietnamese_required_select_description_preserves_existing_select_copy(): void
+    {
+        app()->setLocale('vi');
+        app('translator')->setFallback('vi');
+
+        $this->assertSame('Chọn một tùy chọn.', __('filament-forms::components.select.required_description'));
+        $this->assertSame('Xóa lựa chọn', __('filament-forms::components.select.actions.clear.label'));
+        $this->assertSame('Chọn một tùy chọn', __('filament-forms::components.select.placeholder'));
+    }
+
     public function test_vietnamese_required_fieldsets_announce_the_required_marker(): void
     {
         app()->setLocale('vi');

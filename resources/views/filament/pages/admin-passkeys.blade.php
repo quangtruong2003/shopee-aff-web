@@ -1,23 +1,23 @@
 <x-filament-panels::page>
-    <div class="admin-security-settings">
+    <div class="admin-security-settings admin-security-cockpit">
         <x-filament::section class="admin-security-primary">
-            <div class="admin-security-panel-heading">
-                <div class="admin-security-identity">
+            <div class="admin-security-panel-heading admin-security-feature-heading">
+                <div class="admin-security-feature-title">
                     <span class="admin-security-icon"><x-filament::icon icon="heroicon-o-key" /></span>
-                    <div>
-                        <h2>Passkey</h2>
-                        <p class="admin-security-muted">Đăng nhập bằng vân tay, khuôn mặt, PIN thiết bị hoặc khóa bảo mật.</p>
-                    </div>
+                    <h2>Passkey</h2>
+                    <span class="admin-security-badge" data-active="{{ $passkeysEnabled ? 'true' : 'false' }}">
+                        {{ $passkeysEnabled ? 'Đang bật' : ($passkeys->isEmpty() ? 'Chưa thiết lập' : 'Đang tắt') }}
+                    </span>
                 </div>
-                <span class="admin-security-badge" data-active="{{ $passkeysEnabled ? 'true' : 'false' }}">
-                    {{ $passkeysEnabled ? 'Đang bật' : ($passkeys->isEmpty() ? 'Chưa thiết lập' : 'Đang tắt') }}
-                </span>
+                <p class="admin-security-muted">Đăng nhập bằng vân tay, khuôn mặt, PIN thiết bị hoặc khóa bảo mật.</p>
             </div>
 
             @if ($passkeys->isEmpty())
                 <div class="admin-security-empty">
-                    <h3>Tạo passkey đầu tiên</h3>
-                    <p class="admin-security-muted">Xác nhận mật khẩu, sau đó chọn nơi lưu passkey trong hộp thoại của thiết bị.</p>
+                    <div class="admin-security-task-copy">
+                        <h3>Tạo passkey đầu tiên</h3>
+                        <p class="admin-security-muted">Xác nhận mật khẩu, sau đó chọn nơi lưu passkey trong hộp thoại của thiết bị.</p>
+                    </div>
                     <x-filament::button type="button" icon="heroicon-o-plus" data-passkey-open="add-passkey" aria-haspopup="dialog">
                         Thêm passkey
                     </x-filament::button>
@@ -124,17 +124,13 @@
         </x-filament::section>
 
         <div class="admin-security-secondary">
-            <x-filament::section heading="Mật khẩu" icon="heroicon-o-lock-closed">
-                <p class="admin-security-muted">Nhập mật khẩu sau bước email. Nếu đang xác minh bằng passkey, chọn “Thử cách khác” để quay lại.</p>
-            </x-filament::section>
-
-            <x-filament::section heading="Cloudflare Access" icon="heroicon-o-shield-check">
+            <x-filament::section class="admin-security-access" heading="Cloudflare Access" icon="heroicon-o-shield-check">
                 <div class="admin-security-form">
-                    <div class="admin-security-row">
-                        <div><p class="admin-security-muted">Xác minh quyền truy cập trước khi vào khu vực quản trị.</p></div>
+                    <div class="admin-security-access-summary">
                         <span class="admin-security-badge" data-active="{{ $accessEnabled === true ? 'true' : 'false' }}">
                             {{ $accessEnabled === true ? 'Đang bật' : ($accessEnabled === false ? 'Đang tắt' : 'Chưa xác minh') }}
                         </span>
+                        <p class="admin-security-muted">Xác minh quyền truy cập trước khi vào toàn bộ khu vực quản trị.</p>
                     </div>
                     @if ($accessManageable && $accessEnabled !== null && (! $recentPasskey || ! $passkeysEnabled))
                         <p class="admin-security-muted">Xác minh bằng passkey trong vòng 5 phút trước khi thay đổi Cloudflare Access.</p>
@@ -151,6 +147,10 @@
                         </x-filament::button>
                     </div>
                 </div>
+            </x-filament::section>
+
+            <x-filament::section class="admin-security-password" heading="Mật khẩu" icon="heroicon-o-lock-closed">
+                <p class="admin-security-muted">Nhập mật khẩu sau bước email. Nếu đang xác minh bằng passkey, chọn “Thử cách khác” để quay lại.</p>
             </x-filament::section>
         </div>
     </div>

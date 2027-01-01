@@ -1,0 +1,30 @@
+/* Member edit: compact only the standard-density mobile context. The
+   read-only balances and verified bank details stay ahead of the identity
+   form; native labels, fields, actions, and spacious density keep their layout. */
+@media (max-width: 639px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-member-context-grid {
+        row-gap: 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin :is(.admin-member-wallet-summary, .admin-member-bank-summary) > .fi-section > .fi-section-header {
+        padding: 6px 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin :is(.admin-member-wallet-summary, .admin-member-bank-summary) > .fi-section > .fi-section-content-ctn > .fi-section-content {
+        padding: 8px 12px !important;
+        row-gap: 6px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-member-wallet-summary > .fi-section > .fi-section-content-ctn > .fi-section-footer {
+        padding: 8px 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-member-identity > .fi-section > .fi-section-header {
+        padding: 8px 12px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .admin-member-identity > .fi-section > .fi-section-content-ctn > .fi-section-content {
+        padding: 10px 12px !important;
+        row-gap: 12px !important;
+    }
+}
