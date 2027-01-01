@@ -47,6 +47,10 @@ $app->booted(function (): void {
         require __DIR__.'/fixtures/shopee-api-offers.php';
     }
 
+    if (($_SERVER['HTTP_X_BROWSER_SHOPEE_API_FIXTURE'] ?? '') === 'report-feed-read-v1') {
+        require __DIR__.'/fixtures/shopee-api-reads.php';
+    }
+
     if (getenv('APP_ENV') === 'testing'
         && getenv('V2_FIXTURE') === '1'
         && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
