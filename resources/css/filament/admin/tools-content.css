@@ -1,3 +1,8 @@
+/* Hide stale values visually and from assistive tech without changing their line boxes. */
+.fi-body.fi-panel-admin [data-admin-pending-value] > .admin-pending-value-hidden {
+    visibility: hidden;
+}
+
 /* Horizontal reports retain one row identity while the reader compares metrics. */
 .shopee-admin-analytics__table .admin-report-identity {
     position: sticky;

@@ -57,11 +57,16 @@
             'account_mismatch' => 'Tài khoản không khớp',
             'operator_required' => 'Cần kiểm tra kết nối',
         ];
+        $hasResult = $result !== null && ! $commissionError;
+        $hasProduct = $hasResult && (($result['product_name'] ?? null) || ($result['item_id'] ?? null));
         $status = $result['status'] ?? null;
         $verified = $status === 'verified' && in_array($result['source'] ?? null, ['portal_cookie', 'lg_worker'], true);
     @endphp
 
-    <div class="admin-commission-inspector" x-data="{ dirty: false }">
+    <div class="admin-commission-inspector" x-data="{
+        dirty: false, checking: false, showPending: false, transportFailed: false, revealTimer: null,
+        destroy() { clearTimeout(this.revealTimer) }
+    }">
         <x-filament::section class="admin-commission-panel">
             <x-slot name="heading">Tra cứu sản phẩm</x-slot>
             <x-slot name="description">Chỉ đọc ưu đãi của tài khoản; không tạo short link hay thay đổi đơn hàng.</x-slot>
@@ -78,7 +83,23 @@
                     <p class="admin-commission-account__caution">Trạng thái phiên không xác nhận ưu đãi của sản phẩm.</p>
                 </div>
 
-                <form wire:submit="testCommission" x-on:submit="dirty = false" class="admin-commission-form">
+                <form x-on:submit.prevent="
+                    if (checking) return
+                    checking = true
+                    transportFailed = false
+                    revealTimer = setTimeout(() => { showPending = true }, 150)
+                    try {
+                        await $wire.testCommission()
+                        dirty = false
+                    } catch {
+                        transportFailed = true
+                    } finally {
+                        clearTimeout(revealTimer)
+                        revealTimer = null
+                        showPending = false
+                        checking = false
+                    }
+                " class="admin-commission-form">
                     <div class="admin-commission-form__field">
                         <label for="commission-product-input" class="block text-sm font-semibold text-gray-950 dark:text-white">Link sản phẩm Shopee</label>
                         <x-filament::input.wrapper :valid="! $errors->has('productInput')">
@@ -88,7 +109,7 @@
                                 wire:model="productInput"
                                 wire:loading.attr="readonly"
                                 wire:target="testCommission"
-                                x-on:input="dirty = true"
+                                x-on:input="dirty = true; transportFailed = false"
                                 inputmode="url"
                                 autocomplete="off"
                                 spellcheck="false"
@@ -102,45 +123,91 @@
                             <p id="commission-input-error" role="alert" class="text-sm font-medium text-danger-600 dark:text-danger-400">{{ $message }}</p>
                         @enderror
                     </div>
-                    <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" class="admin-commission-submit" wire:loading.attr="disabled" wire:target="testCommission">
+                    <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" class="admin-commission-submit" wire:loading.attr="disabled" wire:target="testCommission" x-bind:disabled="checking">
                         Kiểm tra hoa hồng
                     </x-filament::button>
                 </form>
 
-                <div wire:loading wire:target="testCommission" role="status" aria-live="polite" class="admin-commission-result-slot">
-                    <div class="admin-commission-result-notice flex items-center gap-2 rounded-xl border border-gray-200 text-sm text-gray-700 dark:border-white/10 dark:text-gray-200">
-                        <x-filament::loading-indicator class="h-5 w-5 shrink-0 text-primary-600 dark:text-primary-400" />
-                        Đang kiểm tra ưu đãi của tài khoản. Vui lòng chờ kết quả…
-                    </div>
-                </div>
+                <p
+                    role="status"
+                    data-commission-loading-announcement
+                    x-text="checking ? 'Đang tra cứu kết quả hoa hồng.' : ''"
+                    style="position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
+                ></p>
 
-                <div wire:loading.remove wire:target="testCommission" class="admin-commission-result-slot">
-                    <div x-cloak x-show="dirty" role="status" class="admin-commission-result-notice rounded-xl border border-gray-200 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">
+                <div class="admin-commission-result-slot" data-commission-result-slot x-bind:aria-busy="checking ? 'true' : 'false'">
+                    <div x-cloak x-show="dirty && !checking && !transportFailed" role="status" class="admin-commission-result-notice rounded-xl border border-gray-200 text-sm text-gray-600 dark:border-white/10 dark:text-gray-300">
                         Liên kết đã thay đổi. Chọn Kiểm tra hoa hồng để xem kết quả mới.
                     </div>
 
-                    <div x-show="!dirty">
-                        @if ($commissionError)
-                            <div role="alert" class="admin-commission-result-notice rounded-xl border border-danger-300 bg-danger-50 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">
-                                {{ $commissionError }}
-                            </div>
-                        @elseif ($result)
-                            <div class="admin-commission-result" aria-label="Kết quả kiểm tra hoa hồng" role="region" data-commission-result>
-                                <div class="admin-commission-result-summary rounded-xl border {{ $verified ? 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10' : 'border-warning-300 bg-warning-50 dark:border-warning-500/40 dark:bg-warning-500/10' }}">
-                                    <div class="admin-commission-result-lead" role="status">
-                                        <dl class="admin-commission-result-total">
-                                            <dt class="admin-commission-result-label"><span>{{ $verified ? 'Tổng hoa hồng dự kiến' : ($status === 'reference' ? 'Hoa hồng tham khảo' : 'Tổng hoa hồng chưa xác minh') }}</span>@if ($verified)<span class="admin-commission-result-qualifier">, chưa đối soát</span>@elseif ($status === 'reference')<span class="admin-commission-result-qualifier">, chưa đối chiếu tài khoản</span>@endif</dt>
-                                            <dd class="admin-commission-result-amount {{ $verified ? 'text-success-700 dark:text-success-300' : 'text-gray-950 dark:text-white' }} {{ ($verified || $status === 'reference') && ($result['total_commission_vnd'] ?? null) !== null ? '' : 'admin-commission-result-amount--unknown' }}" data-commission-value="total">{{ $money(($verified || $status === 'reference') ? ($result['total_commission_vnd'] ?? null) : null) }}</dd>
-                                        </dl>
-                                        <div class="admin-commission-result-status">
+                    <p x-cloak x-show="transportFailed && !checking" role="alert" class="admin-commission-result-notice rounded-xl border border-danger-300 bg-danger-50 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">Không nhận được kết quả mới. Hãy kiểm tra kết nối rồi thử lại.</p>
+
+                    @unless ($hasResult)
+                        <div x-show="!dirty && !checking && !transportFailed">
+                            @if ($commissionError)
+                                <div role="alert" class="admin-commission-result-notice rounded-xl border border-danger-300 bg-danger-50 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">
+                                    {{ $commissionError }}
+                                </div>
+                            @else
+                                <p class="admin-commission-result-notice rounded-xl border border-dashed border-gray-300 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300" role="status">Chưa kiểm tra sản phẩm nào. Hệ thống chỉ truy vấn khi chọn nút kiểm tra.</p>
+                            @endif
+                        </div>
+                    @endunless
+
+                    <div
+                        wire:key="commission-result-display"
+                        class="admin-commission-result"
+                        x-cloak
+                        x-show="showPending || (!checking && !dirty && !transportFailed && $wire.commissionResult !== null && !$wire.commissionError)"
+                        x-bind:aria-hidden="(checking || dirty || transportFailed) ? 'true' : null"
+                        x-bind:inert="checking || dirty || transportFailed"
+                        @if ($hasResult)
+                            role="region"
+                            aria-label="Kết quả kiểm tra hoa hồng"
+                            data-commission-result
+                        @endif
+                    >
+                        @php
+                            $summaryTone = match (true) {
+                                $hasResult && $verified => 'border-success-300 bg-success-50 dark:border-success-500/40 dark:bg-success-500/10',
+                                $hasResult => 'border-warning-300 bg-warning-50 dark:border-warning-500/40 dark:bg-warning-500/10',
+                                default => 'border-gray-200 dark:border-white/10',
+                            };
+                        @endphp
+                        <div class="admin-commission-result-summary rounded-xl border"
+                             x-bind:class="checking ? 'border-gray-200 dark:border-white/10' : @js($summaryTone)">
+                            <div class="admin-commission-result-lead" role="status">
+                                <dl class="admin-commission-result-total">
+                                    <dt class="admin-commission-result-label">
+                                        <x-admin.pending-value target="testCommission" size="long" pending="checking" visible="showPending">
+                                            @if ($hasResult)
+                                                <span>{{ $verified ? 'Tổng hoa hồng dự kiến' : ($status === 'reference' ? 'Hoa hồng tham khảo' : 'Tổng hoa hồng chưa xác minh') }}</span>@if ($verified)<span class="admin-commission-result-qualifier">, chưa đối soát</span>@elseif ($status === 'reference')<span class="admin-commission-result-qualifier">, chưa đối chiếu tài khoản</span>@endif
+                                            @endif
+                                        </x-admin.pending-value>
+                                    </dt>
+                                    <dd class="admin-commission-result-amount {{ $verified ? 'text-success-700 dark:text-success-300' : 'text-gray-950 dark:text-white' }} {{ $hasResult && (! ($verified || $status === 'reference') || ($result['total_commission_vnd'] ?? null) === null) ? 'admin-commission-result-amount--unknown' : '' }}" data-commission-value="total">
+                                        <x-admin.pending-value target="testCommission" size="short" pending="checking" visible="showPending">
+                                            @if ($hasResult)
+                                                {{ $money(($verified || $status === 'reference') ? ($result['total_commission_vnd'] ?? null) : null) }}
+                                            @endif
+                                        </x-admin.pending-value>
+                                    </dd>
+                                </dl>
+                                <div class="admin-commission-result-status">
+                                    <x-admin.pending-value target="testCommission" size="long" pending="checking" visible="showPending" class="text-xs">
+                                        @if ($hasResult)
                                             <x-filament::badge :color="$verified ? 'success' : 'warning'" :icon="$verified ? 'heroicon-o-check-circle' : 'heroicon-o-information-circle'">
                                                 {{ $verified ? 'Đã đối chiếu với tài khoản' : ($status === 'reference' ? 'Dữ liệu tham khảo' : 'Chưa lấy được dữ liệu tài khoản') }}
                                             </x-filament::badge>
-                                            @if ($result['checked_at'] ?? null)
-                                                <span class="admin-commission-result-checked">Kiểm tra: {{ $result['checked_at'] }}</span>
-                                            @endif
-                                        </div>
-                                    </div>
+                                        @endif
+                                    </x-admin.pending-value>
+                                    @if ($hasResult && ($result['checked_at'] ?? null))
+                                        <span x-show="!checking" class="admin-commission-result-checked">Kiểm tra: {{ $result['checked_at'] }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            @if ($hasResult)
+                                <div x-show="!checking" class="contents">
                                     @if ($verified)
                                         <p class="admin-commission-result-rate">Tổng tỷ lệ: {{ $percent($result['total_rate_percent'] ?? null) }} trước giới hạn trần</p>
                                     @elseif ($status === 'reference' && ($result['total_rate_percent'] ?? null) !== null)
@@ -167,20 +234,36 @@
                                         @endif
                                     @endif
                                 </div>
+                            @endif
+                        </div>
 
-                                <div class="admin-commission-product-summary rounded-xl border border-gray-200 dark:border-white/10">
-                                    @if (($result['product_name'] ?? null) || ($result['item_id'] ?? null))
-                                        <div class="min-w-0">
-                                            <h3 class="break-words text-base font-semibold text-gray-950 dark:text-white">{{ $result['product_name'] ?? 'Sản phẩm đã nhận diện' }}</h3>
-                                            <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">Shop: {{ $result['shop_id'] ?? '—' }} · Sản phẩm: {{ $result['item_id'] ?? '—' }}</p>
-                                        </div>
-                                    @endif
-                                    <dl class="admin-commission-product-price">
-                                        <dt class="text-sm text-gray-600 dark:text-gray-300">Giá sản phẩm ghi nhận</dt>
-                                        <dd class="break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">{{ $money($result['price_vnd'] ?? null) }}</dd>
-                                    </dl>
-                                </div>
+                        <div class="admin-commission-product-summary rounded-xl border border-gray-200 dark:border-white/10">
+                            <div class="min-w-0" @unless ($hasProduct) x-show="showPending" @endunless>
+                                <h3 class="break-words text-base font-semibold text-gray-950 dark:text-white">
+                                    <x-admin.pending-value target="testCommission" size="long" pending="checking" visible="showPending">
+                                        @if ($hasProduct)
+                                            {{ $result['product_name'] ?? 'Sản phẩm đã nhận diện' }}
+                                        @endif
+                                    </x-admin.pending-value>
+                                </h3>
+                                <p class="mt-1 break-all text-xs text-gray-600 dark:text-gray-300">
+                                    <x-admin.pending-value target="testCommission" pending="checking" visible="showPending">
+                                        @if ($hasProduct)
+                                            Shop: {{ $result['shop_id'] ?? '—' }} · Sản phẩm: {{ $result['item_id'] ?? '—' }}
+                                        @endif
+                                    </x-admin.pending-value>
+                                </p>
+                            </div>
+                            <dl class="admin-commission-product-price" @unless ($hasProduct) x-bind:style="showPending ? null : 'grid-column:1/-1'" @endunless>
+                                <dt class="text-sm text-gray-600 dark:text-gray-300">Giá sản phẩm ghi nhận</dt>
+                                <dd class="break-words text-xl font-semibold tabular-nums text-gray-950 dark:text-white" data-commission-value="price">
+                                    <x-admin.pending-value target="testCommission" size="short" pending="checking" visible="showPending">@if ($hasResult){{ $money($result['price_vnd'] ?? null) }}@endif</x-admin.pending-value>
+                                </dd>
+                            </dl>
+                        </div>
 
+                        @if ($hasResult)
+                            <div x-show="!checking" class="contents">
                                 @if ($verified)
                                     <div class="space-y-3" data-commission-breakdown>
                                         <h4 class="text-sm font-semibold text-gray-950 dark:text-white">Chi tiết hoa hồng tài khoản</h4>
@@ -217,8 +300,6 @@
                                     <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">Chưa hiển thị phân bổ hoa hồng sàn/XTRA, trần sàn hay số tiền hoàn vì chưa có căn cứ xác nhận ưu đãi tài khoản.</p>
                                 @endif
                             </div>
-                        @else
-                            <p class="admin-commission-result-notice rounded-xl border border-dashed border-gray-300 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300" role="status">Chưa kiểm tra sản phẩm nào. Hệ thống chỉ truy vấn khi chọn nút kiểm tra.</p>
                         @endif
                     </div>
                 </div>

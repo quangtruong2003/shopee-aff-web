@@ -30,11 +30,17 @@ async function signInAdmin(page, origin, email) {
     if (await nudge.isVisible().catch(() => false)) await nudge.getByRole('button', { name: 'Đóng thông báo' }).click();
 }
 
+async function waitForNotificationHydration(page) {
+    // A deliberate fixture navigation must not abort the panel's unrelated lazy component.
+    await page.waitForFunction(() => window.Livewire?.all().some(component =>
+        component.snapshot.memo.name === 'Filament\\Livewire\\DatabaseNotifications' && component.snapshot.memo.lazyLoaded !== false));
+}
+
 test('admin commission inspector displays verified account breakdown and separates uncertain sources', async ({ page, baseURL }, testInfo) => {
     test.setTimeout(120_000);
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
-    if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 720 });
+    if (testInfo.project.name === 'mobile' && testInfo.project.use.browserName !== 'webkit') await page.setViewportSize({ width: 320, height: 720 });
     await page.emulateMedia({ colorScheme: testInfo.project.name === 'mobile' ? 'dark' : 'light' });
     let checks = 0;
     const pageErrors = [];
@@ -42,6 +48,9 @@ test('admin commission inspector displays verified account breakdown and separat
     let release;
     const waitForLoad = new Promise(resolve => { release = resolve; });
     let delayNext = true;
+    let abortNext = false;
+    let releaseAbortedRequest;
+    const waitForAbort = new Promise(resolve => { releaseAbortedRequest = resolve; });
     await page.route('**/livewire*/update', async route => {
         const req = route.request();
         if (req.method() === 'POST' && req.postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'testCommission'))) {
@@ -49,13 +58,20 @@ test('admin commission inspector displays verified account breakdown and separat
             if (delayNext) {
                 delayNext = false;
                 await waitForLoad;
+            } else if (abortNext) {
+                abortNext = false;
+                await waitForAbort;
+                await route.abort('failed');
+                return;
             }
         }
         await route.continue();
     });
 
     await signInAdmin(page, origin, `browser-admin-${testInfo.project.name}@example.test`);
+    await waitForNotificationHydration(page);
     await page.goto(new URL('/admin/shopee-browser-worker', origin).href);
+    await waitForNotificationHydration(page);
     await expect(page.locator('[data-worker-primary-task]').getByRole('button', { name: 'Quét mã QR để đăng nhập Shopee', exact: true })).toBeVisible();
     const cta = page.locator('[data-worker-commission-task]').getByRole('link', { name: 'Kiểm tra hoa hồng', exact: true });
     await expect(cta).toBeVisible();
@@ -84,22 +100,74 @@ test('admin commission inspector displays verified account breakdown and separat
     await input.fill(fromLg ? lgProduct : validProduct);
     expect(checks).toBe(0);
     const initialTaskGeometry = await controlGeometry();
+    for (const [, , width, height] of initialTaskGeometry) {
+        expect(width).toBeGreaterThanOrEqual(44);
+        expect(height).toBeGreaterThanOrEqual(44);
+    }
+    const beforeShot = testInfo.outputPath('commission-before-' + testInfo.project.name + '.png');
+    await page.screenshot({ path: beforeShot });
+    await testInfo.attach('inspection-before', { path: beforeShot, contentType: 'image/png' });
     await submit.click();
+    const resultSlot = panel.locator('[data-commission-result-slot]');
+    const summary = resultSlot.locator('.admin-commission-result-summary');
+    let pendingSummary;
+    const measureSummary = () => summary.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const task = el.closest('[data-commission-inspector]');
+        const form = task.querySelector('form').getBoundingClientRect();
+        const status = task.querySelector('[data-commission-loading-announcement]');
+        const product = el.parentElement.querySelector('.admin-commission-product-summary').getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, relativeY: rect.y - form.bottom, scrollY: window.scrollY, productY: product.y, productX: product.x, productWidth: product.width,
+            statusDisplay: window.getComputedStyle(status).display, statusPosition: window.getComputedStyle(status).position,
+            statusWidth: status.getBoundingClientRect().width, statusHeight: status.getBoundingClientRect().height,
+            slotY: el.closest('[data-commission-result-slot]').getBoundingClientRect().y };
+    });
+    let pendingSummaryBox;
     try {
-        await expect(panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false })).toBeVisible();
         await expect(submit).toBeDisabled();
         await expect(input).not.toBeEditable();
+        await expect(panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false })).toBeHidden();
+        await expect(resultSlot).toHaveAttribute('aria-busy', 'true');
+        await expect(summary).toBeVisible();
+        const mask = summary.locator('[data-admin-pending-value] > .admin-shimmer[aria-hidden="true"]:visible');
+        await expect(mask).toHaveCount(3);
+        expect(await mask.first().evaluate(el => window.getComputedStyle(el, '::after').animationName), 'Reduced-motion skeleton is static').toBe('none');
+        await expect(panel.getByRole('status')).toHaveCount(1);
+        await expect(panel.locator('[data-commission-loading-announcement]')).toHaveText('Đang tra cứu kết quả hoa hồng.');
+        await expect(submit).toHaveCount(1);
+        expect(await mask.evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().width <= node.parentElement.clientWidth + 1))).toBe(true);
         await expect(result).toBeHidden();
+        pendingSummary = await summary.elementHandle();
+        pendingSummaryBox = await measureSummary();
+        expect(pendingSummaryBox.statusPosition, 'The single live status never adds a visible row').toBe('absolute');
+        expect(pendingSummaryBox.statusWidth).toBeLessThanOrEqual(1);
+        expect(pendingSummaryBox.statusHeight).toBeLessThanOrEqual(1);
         await assertStableTask(initialTaskGeometry);
         expect(checks).toBe(1);
         const loadingShot = testInfo.outputPath('commission-loading-' + testInfo.project.name + '.png');
         await page.screenshot({ path: loadingShot });
         await testInfo.attach('inspection-loading', { path: loadingShot, contentType: 'image/png' });
     } finally {
+        const response = page.waitForResponse(res => res.url().includes('/update') &&
+            res.request().postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'testCommission')));
         release();
+        const received = await response;
+        expect(received.ok(), 'The authorized fixture lookup completed successfully').toBeTruthy();
     }
 
     await expect(result.getByText('Đã đối chiếu với tài khoản')).toBeVisible();
+    await expect(resultSlot).not.toHaveAttribute('aria-busy', 'true');
+    await expect(summary.locator('[data-admin-pending-value] > .admin-shimmer[aria-hidden="true"]:visible')).toHaveCount(0);
+    expect(await summary.evaluate((current, pending) => current === pending, pendingSummary), 'The pending summary must be the actual result card').toBe(true);
+    const readySummaryBox = await measureSummary();
+    await testInfo.attach('commission-summary-geometry', {
+        body: JSON.stringify({ pending: pendingSummaryBox, ready: readySummaryBox }, null, 2),
+        contentType: 'application/json',
+    });
+    await expect(panel.locator('[data-commission-loading-announcement]')).toBeEmpty();
+    for (const dim of ['x', 'y', 'width', 'relativeY', 'productX', 'productWidth']) {
+        expect(Math.abs(readySummaryBox[dim] - pendingSummaryBox[dim]), `Summary ${dim} stays aligned on reveal`).toBeLessThanOrEqual(1);
+    }
     await assertStableTask(initialTaskGeometry);
     await expect(result.getByText('Tài khoản của kết quả: ••••0149')).toBeVisible();
     if (fromLg) await expect(result.getByText('Sử dụng kết quả tài khoản đã xác minh trong bộ nhớ đệm', { exact: false })).toBeVisible();
@@ -129,10 +197,32 @@ test('admin commission inspector displays verified account breakdown and separat
     await page.screenshot({ path: verifiedShot, fullPage: true });
     await testInfo.attach('verified-account', { path: verifiedShot, contentType: 'image/png' });
 
+    // A failed refresh cannot expose another product's prior result or replay the lookup.
+    await input.fill(failedProduct);
+    abortNext = true;
+    await input.press('Enter');
+    try {
+        await expect(resultSlot).toHaveAttribute('aria-busy', 'true');
+        await expect(summary).toBeVisible();
+        await expect.poll(() => result.evaluate(el => el.inert)).toBe(true);
+        await expect(result).toHaveAttribute('aria-hidden', 'true');
+        await expect(input).toBeFocused();
+        await input.press('Enter');
+        expect(checks).toBe(2);
+    } finally {
+        releaseAbortedRequest();
+    }
+    await expect(resultSlot.getByText('Không nhận được kết quả mới.', { exact: false })).toBeVisible();
+    await expect(result).toBeHidden();
+    await expect(resultSlot).not.toHaveAttribute('aria-busy', 'true');
+    await expect(input).toBeEditable();
+    await expect(input).toBeFocused();
+    expect(checks).toBe(2);
+
     await input.fill(refProduct);
     await expect(result).toBeHidden();
     await expect(panel.getByText('Liên kết đã thay đổi.', { exact: false })).toBeVisible();
-    expect(checks).toBe(1);
+    expect(checks).toBe(2);
     await input.press('Enter');
     await expect(result.getByText('Dữ liệu tham khảo')).toBeVisible();
     await expect(result.getByText('Shopee yêu cầu xác minh phiên.', { exact: false })).toBeVisible();
@@ -142,7 +232,7 @@ test('admin commission inspector displays verified account breakdown and separat
     await expect(v('total')).toHaveText('8.375 đ');
     await expect(result.locator('[data-commission-breakdown]')).toHaveCount(0);
     await expect(result.getByText('Đã đối chiếu với tài khoản')).toHaveCount(0);
-    expect(checks).toBe(2);
+    expect(checks).toBe(3);
     const referenceShot = testInfo.outputPath('commission-reference-' + testInfo.project.name + '.png');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: referenceShot, fullPage: true });
@@ -157,7 +247,7 @@ test('admin commission inspector displays verified account breakdown and separat
     await expect(result.getByText('Shopee yêu cầu xác minh phiên.', { exact: false })).toHaveCount(0);
     await expect(v('total')).toHaveText('8.475 đ');
     await expect(result.locator('[data-commission-breakdown]')).toHaveCount(0);
-    expect(checks).toBe(3);
+    expect(checks).toBe(4);
 
     await input.fill(failedProduct);
     await submit.click();
@@ -166,11 +256,13 @@ test('admin commission inspector displays verified account breakdown and separat
     await expect(result.getByText('Shopee yêu cầu xác minh phiên.', { exact: false })).toHaveCount(0);
     await expect(v('total')).toHaveText('Chưa xác định');
     await expect(result.locator('[data-commission-breakdown]')).toHaveCount(0);
-    expect(checks).toBe(4);
+    expect(checks).toBe(5);
 
+    await waitForNotificationHydration(page);
     await page.goto(new URL('/admin/shopee-commission-check', origin).href);
+    await waitForNotificationHydration(page);
     await expect(panel.getByText('Chưa kiểm tra sản phẩm nào.', { exact: false })).toBeVisible();
-    expect(checks).toBe(4);
+    expect(checks).toBe(5);
 
     // An empty local request must be rejected by validation, before the mock lookup.
     await submit.click();
@@ -179,7 +271,7 @@ test('admin commission inspector displays verified account breakdown and separat
     await expect(input).toHaveAttribute('aria-describedby', /commission-input-hint.*commission-input-error/);
     await expect(panel.locator('#commission-input-error')).toHaveAttribute('role', 'alert');
     await expect(result).toHaveCount(0);
-    expect(checks).toBe(5);
+    expect(checks).toBe(6);
     expect(pageErrors, 'Unexpected inspector page errors').toEqual([]);
 });
 
