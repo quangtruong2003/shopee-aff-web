@@ -239,13 +239,17 @@ test('mobile header releases logo space while drawer keeps the authorized home',
         const drawerBrand = page.locator('.admin-drawer-head .admin-drawer-brand');
         await expect(drawerBrand).toBeVisible();
         await expect(drawerBrand).toHaveAttribute('href', /\/admin\/?$/);
-        const topbar = await page.locator('.fi-topbar-ctn').boundingBox();
-        const drawer = await drawerBrand.boundingBox();
-        expect(drawer.y).toBeGreaterThanOrEqual(topbar.y + topbar.height);
-        expect(await drawerBrand.evaluate(el => {
+        // Visibility alone can precede the native slide-in and overlay hit-test readiness.
+        // Require the settled drawer below the header and every interior hit point.
+        await expect.poll(() => drawerBrand.evaluate(el => {
             const box = el.getBoundingClientRect();
-            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-        })).toBe(true);
+            const topbar = document.querySelector('.fi-topbar-ctn').getBoundingClientRect();
+            if (box.top < topbar.bottom || box.width <= 12 || box.height <= 12) return 0;
+            // Inset by the brand's 6px corner radius; include the original centre hit.
+            const xs = [box.left + 6, box.left + box.width / 2, box.right - 6];
+            const ys = [box.top + 6, box.top + box.height / 2, box.bottom - 6];
+            return xs.flatMap(x => ys.map(y => el.contains(document.elementFromPoint(x, y)))).filter(Boolean).length;
+        }), { timeout: 2000 }).toBe(9);
         await drawerBrand.click();
         await expect(page).toHaveURL(/\/admin\/?$/);
     } finally { await context.close(); }
