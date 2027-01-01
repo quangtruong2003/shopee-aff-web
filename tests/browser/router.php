@@ -43,6 +43,10 @@ $app->booted(function (): void {
         });
     }
 
+    if (($_SERVER['HTTP_X_BROWSER_SHOPEE_API_FIXTURE'] ?? '') === 'offers-read-v1') {
+        require __DIR__.'/fixtures/shopee-api-offers.php';
+    }
+
     Http::fake([
         'https://api.telegram.org/bot123456:browser-fixture-token/sendMessage' => Http::response(['ok' => true]),
         'http://127.0.0.1:8766/health' => Http::response(['ok' => false, 'status' => 'idle']),

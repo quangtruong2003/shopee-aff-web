@@ -1,11 +1,13 @@
 @props([
     'target',
     'size' => 'medium',
+    'align' => 'start',
     'pending' => null,
     'visible' => null,
 ])
 
 @php
+    $justifySelf = $align === 'end' ? 'end' : 'start';
     $inlineSize = match ($size) {
         'short' => '4em',
         'long' => '12em',
@@ -32,7 +34,7 @@
             wire:target="{{ $target }}"
         @endif
         class="admin-shimmer rounded-sm"
-        style="grid-area:1/1;align-self:center;justify-self:start;inline-size:{{ $inlineSize }};max-inline-size:100%;block-size:.72em"
+        style="grid-area:1/1;align-self:center;justify-self:{{ $justifySelf }};inline-size:{{ $inlineSize }};max-inline-size:100%;block-size:.72em"
         aria-hidden="true"
     ></span>
 </span>

@@ -37,7 +37,7 @@
         };
     @endphp
 
-    <div class="space-y-4 admin-tool-api-workspace">
+    <div class="space-y-4 admin-tool-api-workspace" x-data="{ adminQueryTasks: {} }">
         <x-filament::section class="admin-tool-connection">
             <x-slot name="heading">Kết nối Shopee</x-slot>
             <div class="admin-tool-connection-summary">
@@ -106,118 +106,139 @@
         <div role="tabpanel" id="api-tabpanel" aria-labelledby="api-tab-{{ $activeTab }}">
             @if ($activeTab === 'offers')
                 <x-filament::section heading="Tra cứu ưu đãi" description="Chọn gian hàng, chiến dịch hoặc sản phẩm. Ưu đãi sản phẩm cần kết nối Worker.">
-                    <form wire:submit="runOffers" class="alt-form admin-task-form">
-                        <div class="alt-filter-grid">
-                            <label class="alt-field">
-                                <span>Nhóm ưu đãi</span>
-                                <span class="admin-tool-select-control">
-                                    <select wire:model="offerType" class="alt-input">
-                                        @foreach ($offerLabels as $value => $label)
-                                            <option value="{{ $value }}">{{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                    <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
-                                </span>
-                            </label>
-                            <label class="alt-field">
-                                <span>Từ khóa (tùy chọn)</span>
-                                <input type="text" wire:model="offerKeyword" maxlength="120" class="alt-input" placeholder="VD: áo dài">
-                            </label>
-                        </div>
-                        @php
-                            $offerAdvanced = collect([filled($offerShopId), $offerPage !== 1, $offerLimit !== 20])->filter()->count();
-                        @endphp
-                        <details class="admin-tool-advanced" @if($offerAdvanced || $errors->hasAny(['offerShopId','offerPage','offerLimit'])) open @endif x-data x-on:invalid.capture="$el.open = true">
-                            <summary><span class="admin-tool-advanced-copy"><span>Bộ lọc bổ sung</span><span class="admin-tool-advanced-meta">{{ $offerAdvanced ? $offerAdvanced.' thay đổi đang dùng' : 'Mặc định · Trang 1 · 20 dòng' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
-                            <div class="admin-tool-advanced-body alt-filter-grid">
-                            <label class="alt-field">
-                                <span>Shop ID (tùy chọn)</span>
-                                <input type="text" wire:model="offerShopId" maxlength="20" inputmode="numeric" class="alt-input" placeholder="VD: 123456">
-                            </label>
-                            <label class="alt-field">
-                                <span>Trang</span>
-                                <input type="number" wire:model.number="offerPage" min="1" max="100" class="alt-input">
-                            </label>
-                            <label class="alt-field">
-                                <span>Số dòng / trang</span>
-                                <input type="number" wire:model.number="offerLimit" min="1" max="50" class="alt-input">
-                            </label>
+                    <x-admin.pending-query target="runOffers" :retain-failure="true" :validation-fields="['offerType', 'offerKeyword', 'offerShopId', 'offerPage', 'offerLimit']" announcement="Đang tải kết quả ưu đãi Shopee.">
+                        <form x-on:submit.prevent="submitQuery()" class="alt-form admin-task-form">
+                            <div class="alt-filter-grid">
+                                <label class="alt-field">
+                                    <span>Nhóm ưu đãi</span>
+                                    <span class="admin-tool-select-control">
+                                        <select wire:model="offerType" x-bind:disabled="checking" class="alt-input">
+                                            @foreach ($offerLabels as $value => $label)
+                                                <option value="{{ $value }}">{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        <x-filament::icon icon="heroicon-o-chevron-down" aria-hidden="true" />
+                                    </span>
+                                </label>
+                                <label class="alt-field">
+                                    <span>Từ khóa (tùy chọn)</span>
+                                    <input type="text" wire:model="offerKeyword" x-bind:readonly="checking" maxlength="120" class="alt-input" placeholder="VD: áo dài">
+                                </label>
                             </div>
-                        </details>
-                        @error('offerType') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                        @error('offerKeyword') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                        @error('offerShopId') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                        @error('offerPage') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                        @error('offerLimit') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
-                        <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="runOffers">
-                            Tra cứu ưu đãi
-                        </x-filament::button>
-                    </form>
+                            @php
+                                $offerAdvanced = collect([filled($offerShopId), $offerPage !== 1, $offerLimit !== 20])->filter()->count();
+                            @endphp
+                            <details class="admin-tool-advanced" @if($offerAdvanced || $errors->hasAny(['offerShopId','offerPage','offerLimit'])) open @endif x-data x-on:invalid.capture="$el.open = true">
+                                <summary><span class="admin-tool-advanced-copy"><span>Bộ lọc bổ sung</span><span class="admin-tool-advanced-meta">{{ $offerAdvanced ? $offerAdvanced.' thay đổi đang dùng' : 'Mặc định · Trang 1 · 20 dòng' }}</span></span><x-filament::icon icon="heroicon-o-chevron-down" class="admin-tool-advanced-chevron" aria-hidden="true" /></summary>
+                                <div class="admin-tool-advanced-body alt-filter-grid">
+                                <label class="alt-field">
+                                    <span>Shop ID (tùy chọn)</span>
+                                    <input type="text" wire:model="offerShopId" x-bind:readonly="checking" maxlength="20" inputmode="numeric" class="alt-input" placeholder="VD: 123456">
+                                </label>
+                                <label class="alt-field">
+                                    <span>Trang</span>
+                                    <input type="number" wire:model.number="offerPage" x-bind:readonly="checking" min="1" max="100" class="alt-input">
+                                </label>
+                                <label class="alt-field">
+                                    <span>Số dòng / trang</span>
+                                    <input type="number" wire:model.number="offerLimit" x-bind:readonly="checking" min="1" max="50" class="alt-input">
+                                </label>
+                                </div>
+                            </details>
+                            @error('offerType') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            @error('offerKeyword') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            @error('offerShopId') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            @error('offerPage') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            @error('offerLimit') <p role="alert" class="text-sm text-danger-600 dark:text-danger-400">{{ $message }}</p> @enderror
+                            <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="runOffers" x-bind:disabled="checking">
+                                Tra cứu ưu đãi
+                            </x-filament::button>
+                        </form>
 
-                    <div wire:loading wire:target="runOffers" class="mt-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                        <x-filament::loading-indicator class="h-5 w-5" /> Đang truy vấn Shopee…
-                    </div>
+                        <div class="mt-4 space-y-3" data-offer-results x-bind:aria-busy="checking ? 'true' : 'false'">
+                            <p x-cloak x-show="transportFailed && !checking" role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">Không nhận được kết quả mới. Hãy kiểm tra kết nối rồi thử lại.</p>
+                            <div x-cloak x-show="!checking && !requestRejected && !!$wire.offerError" role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $offerError }}</div>
+                            <p x-cloak x-show="!$wire.offerResult && !$wire.offerError && ((!checking && !requestRejected) || (checking && retainSettledShape && !showPending))" class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn nhóm ưu đãi, rồi bấm Tra cứu ưu đãi.</p>
 
-                    <div wire:loading.remove wire:target="runOffers" class="mt-4 space-y-3">
-                        @if ($offerError)
-                            <div role="alert" class="rounded-xl border border-danger-300 bg-danger-50 p-4 text-sm text-danger-900 dark:border-danger-500/40 dark:bg-danger-500/10 dark:text-danger-200">{{ $offerError }}</div>
-                        @elseif ($offerResult)
-                            <p class="text-sm text-gray-700 dark:text-gray-200">
-                                {{ $offerLabels[$offerResult['type']] ?? 'Offer' }} · Trang {{ $offerResult['page'] }} · {{ count($offerResult['items']) }} dòng
-                                @if ($offerResult['has_next_page']) · còn trang sau @endif
-                                · {{ $offerResult['checked_at'] }}
+                            <p x-cloak x-show="showPending || (!!$wire.offerResult && !$wire.offerError && (checking ? retainSettledShape : !requestRejected))" class="text-sm text-gray-700 dark:text-gray-200">
+                                <span style="display:grid;grid-template-columns:minmax(0,1fr)">
+                                    <span style="grid-area:1/1;min-inline-size:0">
+                                        <x-admin.pending-value target="runOffers" size="long" pending="checking" visible="showPending && !longPending">
+                                            @if ($offerResult)
+                                                {{ $offerLabels[$offerResult['type']] ?? 'Offer' }} · Trang {{ $offerResult['page'] }} · {{ count($offerResult['items']) }} dòng
+                                                @if ($offerResult['has_next_page']) · còn trang sau @endif
+                                                · {{ $offerResult['checked_at'] }}
+                                            @endif
+                                        </x-admin.pending-value>
+                                    </span>
+                                    <span x-cloak x-show="checking && longPending" aria-hidden="true" style="grid-area:1/1;align-self:center">Vẫn đang chờ dữ liệu…</span>
+                                </span>
                             </p>
-                            @if ($offerResult['items'] === [])
-                                <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Shopee không trả về dữ liệu phù hợp.</p>
-                            @else
-                                <div class="alt-table-wrap overflow-x-auto">
-                                    <table class="alt-table">
-                                        <thead>
+                            <p x-cloak x-show="!checking && !requestRejected && $wire.offerResult?.items?.length === 0 && !$wire.offerError" class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Shopee không trả về dữ liệu phù hợp.</p>
+
+                            {{-- The five fixed columns belong to this actual results table. A cold request
+                                 has one neutral row slot; returned rows always use the same cell markup. --}}
+                            <div wire:key="offer-table-host" data-offer-table-host x-cloak x-show="showPending || ($wire.offerResult?.items?.length > 0 && !$wire.offerError && (checking ? retainSettledShape : !requestRejected))" class="alt-table-wrap overflow-x-auto">
+                                <table class="alt-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Tên / Sản phẩm</th>
+                                            <th scope="col">ID</th>
+                                            <th scope="col" class="num">Giá</th>
+                                            <th scope="col" class="num">Hoa hồng</th>
+                                            <th scope="col">Link</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody x-bind:aria-hidden="(checking || requestRejected) ? 'true' : null" x-bind:inert="checking || requestRejected">
+                                        @foreach (($offerResult['items'] ?? []) ?: [null] as $item)
                                             <tr>
-                                                <th scope="col">Tên / Sản phẩm</th>
-                                                <th scope="col">ID</th>
-                                                <th scope="col" class="num">Giá</th>
-                                                <th scope="col" class="num">Hoa hồng</th>
-                                                <th scope="col">Link</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach ($offerResult['items'] as $item)
-                                                <tr>
-                                                    <td>
-                                                        <div class="flex items-center gap-2">
-                                                            @if (! empty($item['image']))
-                                                                <img src="{{ $item['image'] }}" alt="" width="36" height="36" loading="lazy" class="rounded-md object-cover">
+                                                <td>
+                                                    <x-admin.pending-value target="runOffers" size="long" pending="checking" visible="showPending">
+                                                        @if ($item !== null)
+                                                            <span class="flex items-center gap-2">
+                                                                @if (! empty($item['image']))
+                                                                    <img src="{{ $item['image'] }}" alt="" width="36" height="36" loading="lazy" class="rounded-md object-cover">
+                                                                @endif
+                                                                <span>{{ $item['name'] ?? '—' }}</span>
+                                                            </span>
+                                                            @if (! empty($item['shop_name']))
+                                                                <span class="text-xs text-gray-600 dark:text-gray-300" style="display:block">{{ $item['shop_name'] }}</span>
                                                             @endif
-                                                            <span>{{ $item['name'] ?? '—' }}</span>
-                                                        </div>
-                                                        @if (! empty($item['shop_name']))
-                                                            <div class="text-xs text-gray-600 dark:text-gray-300">{{ $item['shop_name'] }}</div>
                                                         @endif
-                                                    </td>
-                                                    <td class="text-xs">
+                                                    </x-admin.pending-value>
+                                                </td>
+                                                <td class="text-xs">
+                                                    <x-admin.pending-value target="runOffers" pending="checking" visible="showPending">
                                                         @if (! empty($item['item_id'])) SP: {{ $item['item_id'] }}<br>@endif
                                                         @if (! empty($item['shop_id'])) Shop: {{ $item['shop_id'] }}@endif
-                                                    </td>
-                                                    <td class="num">{{ $money($item['price_vnd'] ?? null) }}</td>
-                                                    <td class="num">{{ $percent($item['commission_rate'] ?? null) }}</td>
-                                                    <td>
+                                                    </x-admin.pending-value>
+                                                </td>
+                                                <td class="num">
+                                                    <x-admin.pending-value target="runOffers" size="short" align="end" pending="checking" visible="showPending">
+                                                        @if ($item !== null){{ $money($item['price_vnd'] ?? null) }}@endif
+                                                    </x-admin.pending-value>
+                                                </td>
+                                                <td class="num">
+                                                    <x-admin.pending-value target="runOffers" size="short" align="end" pending="checking" visible="showPending">
+                                                        @if ($item !== null){{ $percent($item['commission_rate'] ?? null) }}@endif
+                                                    </x-admin.pending-value>
+                                                </td>
+                                                <td>
+                                                    <x-admin.pending-value target="runOffers" size="short" pending="checking" visible="showPending">
                                                         @if (! empty($item['link']))
                                                             <a href="{{ $item['link'] }}" target="_blank" rel="noopener noreferrer" class="alt-link">Mở ↗</a>
-                                                        @else
+                                                        @elseif ($item !== null)
                                                             —
                                                         @endif
-                                                    </td>
-                                                </tr>
-                                            @endforeach
-                                        </tbody>
-                                    </table>
-                                </div>
-                            @endif
-                        @else
-                            <p class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600 dark:border-white/15 dark:text-gray-300">Chưa có kết quả. Chọn nhóm ưu đãi, rồi bấm Tra cứu ưu đãi.</p>
-                        @endif
-                    </div>
+                                                    </x-admin.pending-value>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </x-admin.pending-query>
                 </x-filament::section>
             @elseif ($activeTab === 'reports')
                 <x-filament::section heading="Báo cáo chuyển đổi" description="Báo cáo conversionReport / validatedReport theo ngày; tối đa 100 dòng đầu.">

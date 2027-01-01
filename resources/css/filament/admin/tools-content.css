@@ -3,6 +3,12 @@
     visibility: hidden;
 }
 
+/* A long-running real query remains a static skeleton, not an animated error screen. */
+.fi-body.fi-panel-admin [data-admin-query-long="true"] .admin-shimmer::after {
+    animation: none !important;
+    opacity: 0 !important;
+}
+
 /* Horizontal reports retain one row identity while the reader compares metrics. */
 .shopee-admin-analytics__table .admin-report-identity {
     position: sticky;
