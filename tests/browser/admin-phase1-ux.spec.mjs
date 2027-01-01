@@ -427,7 +427,8 @@ test('T3 overview counts match target lists and period scope', async ({ browser 
         await expect(page).toHaveURL(/\/admin\/cashback-orders/);
         await expect(page).toHaveURL(/[?&]tab=ready/);
         await waitRuntime(page);
-        await expect(page.locator('.fi-tabs-item.fi-active')).toContainText('Chờ xác nhận hoa hồng');
+        await expect(page.locator('.fi-tabs-item.fi-active')).toHaveAttribute('aria-label', /^Chờ xác nhận hoa hồng/);
+        await expect(page.locator('.fi-tabs-item.fi-active')).toContainText('Chờ xác nhận');
         await expect(page.locator('.fi-tabs-item.fi-active .fi-badge')).toHaveText('12');
         await expect(page.locator('.fi-ta-row').first()).toBeVisible({ timeout: 15_000 });
         await backToOverview();
@@ -1330,3 +1331,157 @@ test('T8 responsive, font extremes, zoom, keyboard and reduced motion', async ({
     }
 });
 
+test('Overview plots keep exact, distinct signed axes and accessible interactions', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name === 'tablet', 'Desktop and phone acceptance');
+    const mobile = testInfo.project.name === 'mobile';
+    const { context, page } = await openAdminContext(browser, {
+        authState: auth.statePath,
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile: mobile,
+        hasTouch: mobile,
+        colorScheme: 'dark',
+        reducedMotion: 'reduce',
+    });
+    try {
+        await gotoAdmin(page);
+        const plots = page.locator('[data-admin-plot]');
+        await expect(plots).toHaveCount(2);
+        await page.evaluate(() => document.fonts.ready);
+        const initialHeights = await plots.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+        const profiles = [
+            { series: [[0, 0, 0, 0], [0, 21000, 0, 0]], ticks: [[0], [0, 7500, 15000, 22500]] },
+            { series: [[0, 1, 0, 0], [0, 100000000, 0, 0]], ticks: [[0, 1], [0, 25000000, 50000000, 75000000, 100000000]] },
+            { series: [[0, -20000, 30000, 0], [0, 999999999, 0, 0]], ticks: [[-30000, -15000, 0, 15000, 30000], [0, 250000000, 500000000, 750000000, 1000000000]] },
+        ];
+        for (const { series, ticks } of profiles) {
+            // Inject only synthetic presentation data into this isolated fixture browser.
+            // No backend or production records are changed.
+            await plots.evaluateAll((items, values) => {
+                items.forEach((item, index) => {
+                    item.dataset.series = JSON.stringify(values[index]);
+                    item.dataset.labels = JSON.stringify(values[index].map((value, day) =>
+                        `0${day + 1}/12 · ${value.toLocaleString('vi-VN')}${index === 0 ? ' đ' : ' link'}`));
+                    item.dataset.max = String(Math.max(1, ...values[index]));
+                });
+                window.dispatchEvent(new Event('resize'));
+            }, series);
+            for (let index = 0; index < series.length; index++) {
+                const plot = plots.nth(index);
+                const axis = plot.locator('text[data-axis-value]');
+                await expect.poll(() => axis.evaluateAll(items => items.map(item => Number(item.dataset.axisValue)))).toEqual(ticks[index]);
+                const labels = await axis.allTextContents();
+                expect(new Set(labels).size).toBe(labels.length);
+                const data = await plot.evaluate(el => {
+                    const bounds = el.getBoundingClientRect();
+                    const clipped = Array.from(el.querySelectorAll('svg text')).some(text => {
+                        const rect = text.getBoundingClientRect();
+                        return rect.left < bounds.left - 1 || rect.right > bounds.right + 1;
+                    });
+                    return { clipped, height: bounds.height, labels: JSON.parse(el.dataset.labels) };
+                });
+                expect(data.clipped).toBe(false);
+                expectNear(data.height, initialHeights[index], 1, 'Overview plot height remains stable');
+                const active = plot.locator('.admin-plot__active');
+                const tip = plot.locator('.admin-plot__tip');
+                await expect(active).toBeHidden();
+                await expect(plot.locator('[data-zero-message]')).toHaveCount(series[index].every(value => value === 0) ? 1 : 0);
+                await plot.focus();
+                await plot.press('Home');
+                await plot.press('ArrowRight');
+                await expect(active).toBeVisible();
+                await expect(tip).toHaveText(data.labels[1]);
+                await expect(plot).toHaveAttribute('aria-valuetext', data.labels[1]);
+                if (series[index][1] < 0) {
+                    const zeroY = Number(await plot.locator('[data-axis-value="0"]').getAttribute('y')) - 3;
+                    expect(Number(await active.locator('circle').getAttribute('cy'))).toBeGreaterThan(zeroY);
+                }
+                const x = await plot.evaluate(el => Number(el.dataset.plotLeft)
+                    + (Number(el.dataset.plotRight) - Number(el.dataset.plotLeft)) * 2 / 3);
+                if (mobile) await plot.tap({ position: { x, y: 25 } });
+                else await plot.hover({ position: { x, y: 25 } });
+                await expect(tip).toHaveText(data.labels[2]);
+                await expect(plot).toHaveAttribute('aria-valuetext', data.labels[2]);
+                const inside = await plot.evaluate(el => {
+                    const bounds = el.getBoundingClientRect();
+                    const tooltip = el.querySelector('.admin-plot__tip').getBoundingClientRect();
+                    return tooltip.left >= bounds.left - 1 && tooltip.right <= bounds.right + 1;
+                });
+                expect(inside).toBe(true);
+                await plot.blur();
+                await expect(active).toBeHidden();
+                await expect(tip).toBeHidden();
+            }
+            await assertNoOverflow(page, 'Overview plot');
+        }
+    } finally {
+        await context.close();
+    }
+});
+
+test('Overview chart labels stay inside signed gutters and short-range date ticks', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Narrow phone and large-text chart acceptance');
+    const profiles = [
+        { width: 430, height: 932, font: 15, series: [0, 10000, 30000, 22000, 5000, 0, 30000], ticks: [0, 7500, 15000, 22500, 30000] },
+        { width: 430, height: 932, font: 15, series: [-30000, 10000, -50000, 0, 30000, -8000, 45000], ticks: [-50000, -25000, 0, 25000, 50000] },
+        { width: 320, height: 720, font: 20, series: [-2, -5, -11, -2, -3, -4, -1], ticks: [-12, -9, -6, -3, 0] },
+    ];
+    for (const profile of profiles) {
+        const { context, page } = await openAdminContext(browser, {
+            authState: auth.statePath,
+            viewport: { width: profile.width, height: profile.height },
+            isMobile: true,
+            hasTouch: true,
+            colorScheme: 'dark',
+            reducedMotion: 'reduce',
+        });
+        try {
+            await context.addInitScript(font => {
+                const key = 'shopeeAdminPrefs:v1:admin:1';
+                const stored = JSON.parse(localStorage.getItem(key) || '{}');
+                stored.prefs = { ...stored.prefs, fontSize: font, density: 'standard' };
+                localStorage.setItem(key, JSON.stringify(stored));
+            }, profile.font);
+            await gotoAdmin(page);
+            await page.evaluate(() => document.fonts.ready);
+            await expect.poll(() => page.evaluate(() => parseFloat(window.getComputedStyle(document.documentElement).fontSize))).toBe(profile.font);
+            const plot = page.locator('[data-admin-plot]').first();
+            await plot.evaluate((el, series) => {
+                el.dataset.series = JSON.stringify(series);
+                el.dataset.labels = JSON.stringify(series.map((value, index) =>
+                    `${24 + index}/12 · ${value.toLocaleString('vi-VN')} đ`));
+                el.dataset.max = String(Math.max(1, ...series));
+                window.dispatchEvent(new Event('resize'));
+            }, profile.series);
+            await expect.poll(() => plot.locator('text[data-axis-value]').evaluateAll(items => items.map(item => Number(item.dataset.axisValue)))).toEqual(profile.ticks);
+            await expect(plot.locator('svg text').filter({ hasText: '24/12' })).toBeVisible();
+            const m = await plot.evaluate(el => {
+                const svg = el.querySelector('svg');
+                const bounds = svg.getBoundingClientRect();
+                const axis = Array.from(svg.querySelectorAll('text[data-axis-value]'));
+                const dates = Array.from(svg.querySelectorAll('text:not([data-axis-value]):not([data-zero-message])'));
+                const rects = dates.map(text => text.getBoundingClientRect());
+                return {
+                    values: axis.map(text => Number(text.dataset.axisValue)),
+                    axisLabels: axis.map(text => text.textContent),
+                    dateLabels: dates.map(text => text.textContent),
+                    clipped: [...axis, ...dates].some(text => {
+                        const r = text.getBoundingClientRect();
+                        return r.left < bounds.left - .5 || r.right > bounds.right + .5;
+                    }),
+                    collision: rects.some((r, index) => index > 0 && r.left < rects[index - 1].right + 3),
+                    height: bounds.height,
+                };
+            });
+            expect(m.clipped).toBe(false);
+            expect(m.collision).toBe(false);
+            expect(new Set(m.axisLabels).size).toBe(m.axisLabels.length);
+            expect(m.values).toContain(0);
+            expect(m.dateLabels.at(0)).toBe('24/12');
+            expect(m.dateLabels.at(-1)).toBe('30/12');
+            expect(m.height).toBe(132);
+            await assertNoOverflow(page, 'Overview stress chart');
+        } finally {
+            await context.close();
+        }
+    }
+});

@@ -9,6 +9,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 
 class ConvertedLinkInfolist
@@ -27,10 +28,14 @@ class ConvertedLinkInfolist
                                 TextEntry::make('short_code')
                                     ->label('Link rút gọn nội bộ (/go)')
                                     ->formatStateUsing(fn (?string $state, ConvertedLink $record): ?string => $record->shortUrl())
+                                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                    ->iconPosition(IconPosition::After)
                                     ->copyable()
                                     ->placeholder('—'),
                                 TextEntry::make('affiliate_link')
                                     ->label('Link Affiliate hoàn tiền')
+                                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                    ->iconPosition(IconPosition::After)
                                     ->copyable()
                                     ->placeholder('—'),
                             ]),
@@ -59,7 +64,7 @@ class ConvertedLinkInfolist
                             ->label('Tài khoản Affiliate')
                             ->placeholder('—'),
                         IconEntry::make('was_short_link')
-                            ->label('Link rút gọn')
+                            ->label('Đầu vào là link rút gọn')
                             ->boolean(),
                         TextEntry::make('created_at')
                             ->label('Tạo lúc')
@@ -100,10 +105,14 @@ class ConvertedLinkInfolist
                     ->schema([
                         TextEntry::make('raw_input')
                             ->label('Link đầu vào')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->placeholder('—'),
                         TextEntry::make('clean_landing_url')
                             ->label('Link sản phẩm gốc đã làm sạch')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->placeholder('—'),
                     ]),

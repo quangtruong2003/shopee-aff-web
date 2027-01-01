@@ -24,11 +24,10 @@ class CommerceSettingsSchema
                         ->required()
                         ->helperText('Ví dụ: 70 nghĩa là hoàn 70% hoa hồng ròng Shopee cho thành viên (trừ tài khoản có tỷ lệ VIP riêng).'),
 
-                    SettingsFieldFactory::featureToggle(
-                        'auto_unlock_completed',
-                        'Tự động mở khóa tiền khi đơn Hoàn thành (luôn áp dụng)',
-                        'Hệ thống luôn tự chuyển phần hoàn tiền còn thiếu sang ví Khả dụng khi đơn hoàn thành và hoa hồng ròng đã được xác nhận. Công tắc cũ chỉ giữ để tương thích, không chặn quy trình tự động.',
-                    ),
+                    Placeholder::make('auto_unlock_completed_policy')
+                        ->label('Tự động mở khóa tiền khi đơn Hoàn thành')
+                        ->content('Luôn áp dụng: tự chuyển phần hoàn tiền còn thiếu sang ví Khả dụng khi đơn hoàn thành và hoa hồng ròng đã được xác nhận.')
+                        ->dehydrated(false),
                 ]),
 
             Section::make('Nhãn theo dõi mặc định (Sub ID)')

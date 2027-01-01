@@ -23,13 +23,13 @@ class MissionForm
     {
         return $schema
             ->components([
-                Section::make('Thông tin nhiệm vụ')
-                    ->description('Cấu hình các nhiệm vụ có mục tiêu rõ ràng để thúc đẩy thành viên liên kết Telegram, mua đơn đầu tiên hoặc mời bạn bè.')
-                    ->columns(2)
+                Section::make('Nhiệm vụ & phần thưởng')
+                    ->columnSpanFull()
+                    ->columns(['md' => 2, 'xl' => 3])
                     ->schema([
                         TextInput::make('title')
                             ->label('Tên nhiệm vụ')
-                            ->placeholder('Ví dụ: Đơn hàng hoàn tiền đầu tiên')
+                            ->placeholder('Đơn hoàn tiền đầu tiên')
                             ->required()
                             ->maxLength(140)
                             ->live(onBlur: true)
@@ -39,27 +39,7 @@ class MissionForm
                                 }
                             }),
 
-                        TextInput::make('key')
-                            ->label('Khóa định danh (key)')
-                            ->placeholder('first-unlocked-order')
-                            ->required()
-                            ->maxLength(48)
-                            ->regex('/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/D')
-                            ->unique(ignoreRecord: true)
-                            ->helperText('Chỉ dùng chữ thường không dấu, số, dấu gạch ngang hoặc gạch dưới.'),
-
-                        Textarea::make('description')
-                            ->label('Mô tả điều kiện & phần thưởng')
-                            ->rows(3)
-                            ->maxLength(500)
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Điều kiện hoàn thành & Chu kỳ')
-                    ->columns(3)
-                    ->schema([
                         Select::make('mission_type')
-                            ->columnSpan(2)
                             ->label('Loại nhiệm vụ')
                             ->options([
                                 Mission::TYPE_LINK_TELEGRAM => 'Liên kết Telegram',
@@ -78,45 +58,7 @@ class MissionForm
                             ->default(1)
                             ->required(),
 
-                        MoneyInput::make('min_net_commission_vnd')
-                            ->label('Hoa hồng ròng tối thiểu (VNĐ)')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(0)
-                            ->maxValue(1_000_000_000)
-                            ->default(0)
-                            ->suffix('đ')
-                            ->required(),
-
-                        Select::make('period')
-                            ->label('Chu kỳ nhận thưởng')
-                            ->options([
-                                Mission::PERIOD_ONCE => 'Một lần duy nhất',
-                                Mission::PERIOD_MONTHLY => 'Hàng tháng',
-                            ])
-                            ->default(Mission::PERIOD_ONCE)
-                            ->required(),
-
-                        TextInput::make('sort_order')
-                            ->label('Thứ tự hiển thị')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(0)
-                            ->maxValue(65535)
-                            ->default(0)
-                            ->required(),
-
-                        Toggle::make('is_active')
-                            ->label('Đang kích hoạt')
-                            ->default(true)
-                            ->inline(false),
-                    ]),
-
-                Section::make('Phần thưởng nhiệm vụ')
-                    ->columns(3)
-                    ->schema([
                         Select::make('reward_type')
-                            ->columnSpan(2)
                             ->label('Loại phần thưởng')
                             ->options([
                                 Mission::REWARD_WALLET_BONUS => 'Thưởng tiền vào ví (VNĐ)',
@@ -187,6 +129,62 @@ class MissionForm
                             ->suffix('giờ')
                             ->visible(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET)
                             ->required(fn (Get $get): bool => $get('reward_type') === Mission::REWARD_BOOST_TICKET),
+                    ]),
+
+                Section::make('Điều kiện & chu kỳ')
+                    ->columns(2)
+                    ->schema([
+                        Select::make('period')
+                            ->label('Chu kỳ nhận thưởng')
+                            ->options([
+                                Mission::PERIOD_ONCE => 'Một lần duy nhất',
+                                Mission::PERIOD_MONTHLY => 'Hàng tháng',
+                            ])
+                            ->default(Mission::PERIOD_ONCE)
+                            ->required(),
+
+                        MoneyInput::make('min_net_commission_vnd')
+                            ->label('Hoa hồng ròng tối thiểu (VNĐ)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(1_000_000_000)
+                            ->default(0)
+                            ->suffix('đ')
+                            ->required(),
+
+                        Toggle::make('is_active')
+                            ->label('Đang kích hoạt')
+                            ->default(true)
+                            ->inline(false),
+                    ]),
+
+                Section::make('Hiển thị nhiệm vụ')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('key')
+                            ->label('Khóa định danh (key)')
+                            ->placeholder('first-unlocked-order')
+                            ->required()
+                            ->maxLength(48)
+                            ->regex('/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/D')
+                            ->unique(ignoreRecord: true)
+                            ->helperText('Tự tạo khi thêm mới. Dùng chữ thường không dấu, số, - hoặc _.'),
+
+                        TextInput::make('sort_order')
+                            ->label('Thứ tự hiển thị')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(65535)
+                            ->default(0)
+                            ->required(),
+
+                        Textarea::make('description')
+                            ->label('Mô tả điều kiện & phần thưởng')
+                            ->rows(3)
+                            ->maxLength(500)
+                            ->columnSpanFull(),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

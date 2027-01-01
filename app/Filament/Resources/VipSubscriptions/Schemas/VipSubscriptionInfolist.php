@@ -3,12 +3,14 @@
 namespace App\Filament\Resources\VipSubscriptions\Schemas;
 
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Support\AdminTable;
 use App\Models\User;
 use App\Models\VipSubscription;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 
 class VipSubscriptionInfolist
@@ -21,17 +23,11 @@ class VipSubscriptionInfolist
                     ->columnSpanFull()
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
-                        TextEntry::make('user.name')
-                            ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, VipSubscription $record): string => AdminTable::memberLabel($record->user, $record->user_id))
-                            ->url(fn (VipSubscription $record): ?string => self::resolveUserUrl($record->user))
-                            ->color(fn (VipSubscription $record): ?string => self::resolveUserUrl($record->user) !== null ? 'primary' : null)
-                            ->icon(fn (VipSubscription $record): ?Heroicon => self::resolveUserUrl($record->user) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
-
-                        TextEntry::make('plan.name')
-                            ->label('Gói VIP')
-                            ->weight('bold')
-                            ->placeholder('—'),
+                        TextEntry::make('paid_amount_vnd')
+                            ->label('Tiền thanh toán')
+                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                            ->color('success')
+                            ->weight('bold'),
 
                         TextEntry::make('status')
                             ->label('Trạng thái')
@@ -45,7 +41,7 @@ class VipSubscriptionInfolist
                             }),
 
                         TextEntry::make('payment_method')
-                            ->label('Phương thức thanh toán')
+                            ->label('Thanh toán qua')
                             ->badge()
                             ->formatStateUsing(fn (string $state, VipSubscription $record): string => $record->paymentMethodLabel())
                             ->color(fn (string $state): string => match ($state) {
@@ -57,15 +53,23 @@ class VipSubscriptionInfolist
                             }),
 
                         TextEntry::make('transfer_code')
-                            ->label('Mã chuyển khoản VietQR')
+                            ->label('Mã VietQR')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->placeholder('—'),
 
-                        TextEntry::make('promoCode.code')
-                            ->label('Mã khuyến mãi áp dụng')
-                            ->badge()
-                            ->color('info')
-                            ->placeholder('Không dùng'),
+                        TextEntry::make('user.name')
+                            ->label('Thành viên')
+                            ->formatStateUsing(fn (?string $state, VipSubscription $record): string => AdminTable::memberLabel($record->user, $record->user_id))
+                            ->url(fn (VipSubscription $record): ?string => self::resolveUserUrl($record->user))
+                            ->color(fn (VipSubscription $record): ?string => self::resolveUserUrl($record->user) !== null ? 'primary' : null)
+                            ->icon(fn (VipSubscription $record): ?Heroicon => self::resolveUserUrl($record->user) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
+
+                        TextEntry::make('plan.name')
+                            ->label('Gói VIP')
+                            ->weight('bold')
+                            ->placeholder('—'),
 
                         TextEntry::make('price_vnd')
                             ->label('Giá gốc gói')
@@ -75,11 +79,16 @@ class VipSubscriptionInfolist
                             ->label('Tổng giảm giá')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
 
-                        TextEntry::make('paid_amount_vnd')
-                            ->label('Số tiền thực thanh toán')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                            ->color('success')
-                            ->weight('bold'),
+                        TextEntry::make('promoCode.code')
+                            ->label('Mã ưu đãi')
+                            ->badge()
+                            ->color('info')
+                            ->placeholder('Không dùng'),
+                    ])
+                    ->key('vip-payment-evidence')
+                    ->footerActions([
+                        VipSubscriptionResource::makeApproveVietQrAction(),
+                        VipSubscriptionResource::makeRejectVietQrAction(),
                     ]),
 
                 Section::make('Quyền lợi đã chốt & Hiệu lực')
@@ -87,13 +96,13 @@ class VipSubscriptionInfolist
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
                     ->schema([
                         TextEntry::make('cashback_boost_percent_snapshot')
-                            ->label('Tăng thưởng hoàn tiền')
+                            ->label('Thưởng hoàn tiền')
                             ->badge()
                             ->color('primary')
                             ->formatStateUsing(fn (int $state): string => "+{$state}%"),
 
                         TextEntry::make('monthly_boost_usage')
-                            ->label('Đã dùng / Hạn mức tháng')
+                            ->label('Đã dùng / Hạn mức')
                             ->state(fn (VipSubscription $record): string => number_format((int) $record->boost_used_this_month_vnd, 0, ',', '.').'đ / '.number_format((int) $record->monthly_boost_cap_vnd_snapshot, 0, ',', '.').'đ'),
 
                         TextEntry::make('boost_month_key')
@@ -111,11 +120,11 @@ class VipSubscriptionInfolist
                             ->placeholder('Chờ kích hoạt'),
 
                         TextEntry::make('approver.name')
-                            ->label('Quản trị viên duyệt')
+                            ->label('Người duyệt')
                             ->placeholder('Tự động / Chưa duyệt'),
 
                         TextEntry::make('approved_at')
-                            ->label('Thời điểm duyệt')
+                            ->label('Duyệt lúc')
                             ->dateTime('d/m/Y H:i:s')
                             ->placeholder('—'),
 

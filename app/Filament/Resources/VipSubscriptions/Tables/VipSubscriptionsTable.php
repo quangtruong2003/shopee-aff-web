@@ -6,6 +6,7 @@ use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Support\AdminTable;
 use App\Models\VipSubscription;
 use Filament\Actions\ViewAction;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -24,23 +25,13 @@ class VipSubscriptionsTable
                     ->formatStateUsing(fn (?string $state, VipSubscription $record): string => AdminTable::memberLabel($record->user, $record->user_id))
                     ->searchable(),
 
-                TextColumn::make('plan.name')
-                    ->label('Gói VIP')
-                    ->weight('medium')
-                    ->description(fn (VipSubscription $record): ?string => $record->promoCode !== null ? "Mã KM: {$record->promoCode->code}" : null)
-                    ->searchable(),
-
-                TextColumn::make('payment_method')
-                    ->label('Thanh toán')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state, VipSubscription $record): string => $record->paymentMethodLabel())
-                    ->color(fn (string $state): string => match ($state) {
-                        VipSubscription::METHOD_VIETQR => 'warning',
-                        VipSubscription::METHOD_WALLET => 'info',
-                        VipSubscription::METHOD_ADMIN_GRANT => 'primary',
-                        VipSubscription::METHOD_MISSION_REWARD => 'success',
-                        default => 'gray',
-                    }),
+                AdminTable::vndColumn('paid_amount_vnd', 'Thực trả')
+                    ->weight('bold')
+                    ->color('success')
+                    ->description(fn (VipSubscription $record): ?string => (int) $record->discount_vnd > 0
+                        ? 'Giảm '.number_format((int) $record->discount_vnd, 0, ',', '.').'đ'
+                        : null)
+                    ->sortable(),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
@@ -55,18 +46,31 @@ class VipSubscriptionsTable
                     })
                     ->sortable(),
 
-                AdminTable::vndColumn('paid_amount_vnd', 'Thực trả')
-                    ->weight('bold')
-                    ->color('success')
-                    ->description(fn (VipSubscription $record): ?string => (int) $record->discount_vnd > 0
-                        ? 'Giảm '.number_format((int) $record->discount_vnd, 0, ',', '.').'đ'
-                        : null)
-                    ->sortable(),
-
                 TextColumn::make('transfer_code')
                     ->label('Mã CK')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->placeholder('—')
+                    ->searchable(),
+
+                TextColumn::make('payment_method')
+                    ->label('Thanh toán')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, VipSubscription $record): string => $record->paymentMethodLabel())
+                    ->color(fn (string $state): string => match ($state) {
+                        VipSubscription::METHOD_VIETQR => 'warning',
+                        VipSubscription::METHOD_WALLET => 'info',
+                        VipSubscription::METHOD_ADMIN_GRANT => 'primary',
+                        VipSubscription::METHOD_MISSION_REWARD => 'success',
+                        default => 'gray',
+                    }),
+
+                TextColumn::make('plan.name')
+                    ->label('Gói VIP')
+                    ->weight('medium')
+                    ->description(fn (VipSubscription $record): ?string => $record->promoCode !== null ? "Mã KM: {$record->promoCode->code}" : null)
                     ->searchable(),
 
                 TextColumn::make('cashback_boost_percent_snapshot')
@@ -123,9 +127,9 @@ class VipSubscriptionsTable
                     ]),
             ])
             ->recordActions([
+                ViewAction::make(),
                 VipSubscriptionResource::makeApproveVietQrAction(),
                 VipSubscriptionResource::makeRejectVietQrAction(),
-                ViewAction::make(),
             ]);
 
         return AdminTable::applyEmptyState(

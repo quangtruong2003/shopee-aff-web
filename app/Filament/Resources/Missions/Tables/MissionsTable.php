@@ -19,7 +19,7 @@ class MissionsTable
     {
         $table = $table
             ->defaultSort('sort_order', 'asc')
-            ->searchPlaceholder('Tìm tên nhiệm vụ, khóa định danh...')
+            ->searchPlaceholder('Tìm kiếm')
             ->columns([
                 TextColumn::make('title')
                     ->label('Nhiệm vụ')
@@ -35,19 +35,16 @@ class MissionsTable
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray')
                     ->sortable(),
 
-                TextColumn::make('mission_type')
-                    ->label('Loại nhiệm vụ')
-                    ->badge()
-                    ->color('info')
-                    ->formatStateUsing(fn (string $state, Mission $record): string => $record->missionTypeLabel()),
-
-                TextColumn::make('target_count')
-                    ->label('Mục tiêu')
-                    ->numeric()
+                TextColumn::make('reward_value')
+                    ->label('Phần thưởng')
+                    ->weight('bold')
                     ->alignEnd()
-                    ->description(fn (Mission $record): ?string => (int) $record->min_net_commission_vnd > 0
-                        ? 'HH ròng ≥ '.number_format((int) $record->min_net_commission_vnd, 0, ',', '.').'đ'
-                        : null),
+                    ->description(fn (Mission $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
+                    ->formatStateUsing(fn (int $state, Mission $record): string => match ($record->reward_type) {
+                        Mission::REWARD_BOOST_TICKET => "+{$state}% ({$record->boost_ticket_ttl_hours}h)",
+                        Mission::REWARD_VIP_TRIAL_DAYS => "{$state} ngày VIP",
+                        default => number_format($state, 0, ',', '.').'đ',
+                    }),
 
                 TextColumn::make('reward_type')
                     ->label('Loại thưởng')
@@ -61,16 +58,19 @@ class MissionsTable
                     })
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('reward_value')
-                    ->label('Phần thưởng')
-                    ->weight('bold')
+                TextColumn::make('target_count')
+                    ->label('Mục tiêu')
+                    ->numeric()
                     ->alignEnd()
-                    ->description(fn (Mission $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
-                    ->formatStateUsing(fn (int $state, Mission $record): string => match ($record->reward_type) {
-                        Mission::REWARD_BOOST_TICKET => "+{$state}% ({$record->boost_ticket_ttl_hours}h)",
-                        Mission::REWARD_VIP_TRIAL_DAYS => "{$state} ngày VIP",
-                        default => number_format($state, 0, ',', '.').'đ',
-                    }),
+                    ->description(fn (Mission $record): ?string => (int) $record->min_net_commission_vnd > 0
+                        ? 'HH ròng ≥ '.number_format((int) $record->min_net_commission_vnd, 0, ',', '.').'đ'
+                        : null),
+
+                TextColumn::make('mission_type')
+                    ->label('Loại nhiệm vụ')
+                    ->badge()
+                    ->color('info')
+                    ->formatStateUsing(fn (string $state, Mission $record): string => $record->missionTypeLabel()),
 
                 TextColumn::make('period')
                     ->label('Chu kỳ')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Articles\Schemas;
 
+use App\Models\Article;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -10,15 +11,40 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
 
 class ArticleForm
 {
+    private const STATUS_OPTIONS = [
+        'draft' => 'Bản nháp',
+        'in_review' => 'Chờ duyệt',
+        'scheduled' => 'Lên lịch',
+        'published' => 'Xuất bản',
+        'archived' => 'Lưu trữ',
+    ];
+
+    private static function editorContextData(?Article $record, bool $returnOnly = false): array
+    {
+        return [
+            'statusLabels' => self::STATUS_OPTIONS,
+            'savedStatus' => $record?->status,
+            'savedReviewed' => $record?->reviewed,
+            'returnOnly' => $returnOnly,
+        ];
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
+            View::make('filament.partials.article-editor-context')
+                ->viewData(fn (?Article $record): array => self::editorContextData($record))
+                ->columnSpanFull(),
+
             Section::make('Nội dung bài viết')
+                ->id('article-content')
+                ->extraAttributes(['tabindex' => '-1', 'class' => 'admin-article-anchor'])
                 ->description('Soạn thảo nội dung hướng dẫn, chia sẻ kinh nghiệm săn deal và hoàn tiền bằng định dạng Markdown.')
                 ->columns(2)
                 ->schema([
@@ -47,11 +73,11 @@ class ArticleForm
                         ->relationship('category', 'name')
                         ->searchable()
                         ->preload()
-                        ->placeholder('Chọn danh mục bài viết'),
+                        ->placeholder('Chọn danh mục'),
 
                     TextInput::make('author_name')
                         ->label('Tên tác giả công khai')
-                        ->placeholder('Để trống sẽ dùng tên tác giả mặc định trong Cài đặt')
+                        ->helperText('Để trống để dùng tên tác giả mặc định trong Cài đặt.')
                         ->maxLength(120),
 
                     Textarea::make('summary')
@@ -72,6 +98,8 @@ class ArticleForm
                 ]),
 
             Section::make('Xuất bản & Kiểm duyệt')
+                ->id('article-publication')
+                ->extraAttributes(['tabindex' => '-1', 'class' => 'admin-article-anchor'])
                 ->description('Bài viết chỉ hiển thị công khai khi đã chọn trạng thái Xuất bản/Lên lịch, có thời gian xuất bản và được đánh dấu đã kiểm duyệt.')
                 ->columns(2)
                 ->schema([
@@ -80,13 +108,7 @@ class ArticleForm
                         ->required()
                         ->default('draft')
                         ->live()
-                        ->options([
-                            'draft' => 'Bản nháp',
-                            'in_review' => 'Chờ duyệt',
-                            'scheduled' => 'Lên lịch',
-                            'published' => 'Xuất bản',
-                            'archived' => 'Lưu trữ',
-                        ]),
+                        ->options(self::STATUS_OPTIONS),
 
                     DateTimePicker::make('published_at')
                         ->label('Thời gian xuất bản')
@@ -97,6 +119,10 @@ class ArticleForm
                         ->default(false)
                         ->inline(false)
                         ->helperText('Khi chỉnh sửa nội dung bài đã duyệt, hệ thống tự thu hồi trạng thái duyệt để đảm bảo kiểm tra lại trước khi công khai.')
+                        ->columnSpanFull(),
+
+                    View::make('filament.partials.article-editor-context')
+                        ->viewData(fn (?Article $record): array => self::editorContextData($record, true))
                         ->columnSpanFull(),
                 ]),
 

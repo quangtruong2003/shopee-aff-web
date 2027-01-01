@@ -747,7 +747,7 @@ class AdminHardeningTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewVipSubscription::class, ['record' => $order->getKey()])
-            ->callAction('approveVietQr', data: [
+            ->callAction(TestAction::make('approveVietQr')->schemaComponent('vip-payment-evidence', schema: 'infolist'), data: [
                 'confirmation_password' => 'password',
                 'note' => 'Đã đối chiếu sao kê, khách chuyển trước hạn.',
             ])

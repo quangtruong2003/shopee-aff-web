@@ -88,7 +88,8 @@ class SettingsFieldFactory
     {
         $toggle = Toggle::make($name)
             ->label($label)
-            ->inline(false);
+            ->inline(false)
+            ->extraFieldWrapperAttributes(['class' => 'admin-setting-binary-row'], merge: true);
 
         if ($helperText !== null) {
             $toggle->helperText($helperText);

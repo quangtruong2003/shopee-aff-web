@@ -1,7 +1,7 @@
 @php
     $seoTabs = [
         'overview' => 'Tổng quan & Tích hợp',
-        'google' => 'Báo cáo Google (GSC / GA4)',
+        'google' => 'Google GSC / GA4',
         'audit' => 'Kiểm toán & Sitemap',
         'content' => 'Nội dung & Từ khóa',
     ];
@@ -12,7 +12,6 @@
         class="shopee-admin-seo"
         wire:init="loadSeoCenter"
         x-data="{
-            pendingTab: @js($activeTab),
             onTabKeydown(e) {
                 const tabs = Array.from($el.querySelectorAll('[role=tab]:not(:disabled)'));
                 const idx = tabs.indexOf(e.target);
@@ -45,182 +44,35 @@
                     aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
                     tabindex="{{ $activeTab === $tabKey ? '0' : '-1' }}"
                     wire:click="setTab('{{ $tabKey }}')"
-                    x-on:click="pendingTab = '{{ $tabKey }}'"
                     wire:loading.attr="disabled"
                     wire:target="syncGoogleReport"
-                    class="alt-tab {{ $activeTab === $tabKey ? 'is-active' : '' }}"
+                    class="alt-tab admin-retain-tab-text {{ $activeTab === $tabKey ? 'is-active' : '' }}"
                 >
-                    {{ $tabLabel }}
+                    <span class="admin-btn-inline">
+                        <span class="admin-btn-inline__spinner" wire:loading.inline-flex wire:target="setTab('{{ $tabKey }}')" aria-hidden="true"></span>
+                        <span class="admin-btn-inline__label">{{ $tabLabel }}</span>
+                    </span>
                 </button>
             @endforeach
         </div>
 
-        <div wire:loading.block.delay.short wire:target="setTab" role="status" aria-busy="true" data-seo-tab-skeleton="true">
-            <div class="shopee-admin-seo admin-skel-region">
-                <span class="fi-sr-only">Đang tải dữ liệu phân mục Trung tâm SEO…</span>
-
-                <div aria-hidden="true" class="shopee-admin-seo" x-show="pendingTab === 'overview'">
-                    <x-filament::section heading="Trạng thái SEO tổng quan">
-                        <div class="shopee-admin-seo__metrics">
-                            @foreach (['w-24', 'w-28', 'w-32', 'w-36'] as $width)
-                                <div class="shopee-admin-seo__metric admin-shimmer--card">
-                                    <span class="admin-shimmer h-3.5 {{ $width }}"></span>
-                                    <span class="admin-shimmer h-7 w-16 rounded-md"></span>
-                                </div>
-                            @endforeach
-                        </div>
-                        <div class="mt-4 admin-shimmer h-3.5 w-2/3 max-w-lg"></div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="AI Content Engine · OpenRouter">
-                        <div class="space-y-3">
-                            <div class="admin-shimmer h-4 w-56"></div>
-                            <div class="admin-shimmer h-3.5 w-full max-w-2xl"></div>
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="Tích hợp tìm kiếm & quy trình kiểm duyệt">
-                        <div class="space-y-2">
-                            @foreach (['w-52', 'w-36', 'w-20', 'w-24', 'w-40'] as $width)
-                                <div class="shopee-admin-seo__integration-row">
-                                    <span class="admin-shimmer h-4 {{ $width }}"></span>
-                                    <span class="admin-shimmer admin-shimmer--pill h-6 w-24 shrink-0"></span>
-                                </div>
-                            @endforeach
-                        </div>
-                    </x-filament::section>
-                </div>
-
-                <div aria-hidden="true" class="shopee-admin-seo" x-show="pendingTab === 'google'" x-cloak>
-                    <x-filament::section heading="Google Search Console & GA4 — báo cáo thực tế">
-                        <div class="space-y-4">
-                            @for ($src = 0; $src < 2; $src++)
-                                <div class="shopee-admin-seo__integration-row">
-                                    <span class="admin-shimmer h-4 w-44"></span>
-                                    <span class="admin-shimmer admin-shimmer--pill h-6 w-28 shrink-0"></span>
-                                </div>
-                            @endfor
-                            <div class="shopee-admin-seo__metrics">
-                                @for ($m = 0; $m < 4; $m++)
-                                    <div class="shopee-admin-seo__metric admin-shimmer--card">
-                                        <span class="admin-shimmer h-3.5 w-20"></span>
-                                        <span class="admin-shimmer h-7 w-16 rounded-md"></span>
-                                    </div>
-                                @endfor
-                            </div>
-                            <div class="space-y-2.5 rounded-lg border border-gray-200/70 p-3 dark:border-white/10">
-                                @for ($row = 0; $row < 4; $row++)
-                                    <div class="grid grid-cols-5 gap-3">
-                                        <div class="col-span-2 admin-shimmer h-4 w-4/5"></div>
-                                        <div class="admin-shimmer h-4 w-12"></div>
-                                        <div class="admin-shimmer h-4 w-12"></div>
-                                        <div class="admin-shimmer h-4 w-12"></div>
-                                    </div>
-                                @endfor
-                            </div>
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="Xu hướng tìm kiếm & trang đích">
-                        <div class="space-y-3">
-                            <div class="admin-shimmer h-3.5 w-2/3 max-w-xl"></div>
-                            <div class="space-y-2.5 rounded-lg border border-gray-200/70 p-3 dark:border-white/10">
-                                @for ($row = 0; $row < 4; $row++)
-                                    <div class="grid grid-cols-4 gap-3">
-                                        <div class="admin-shimmer h-4 w-28"></div>
-                                        <div class="col-span-2 admin-shimmer h-4 w-full"></div>
-                                        <div class="admin-shimmer h-4 w-14"></div>
-                                    </div>
-                                @endfor
-                            </div>
-                        </div>
-                    </x-filament::section>
-                </div>
-
-                <div aria-hidden="true" class="shopee-admin-seo" x-show="pendingTab === 'audit'" x-cloak>
-                    <x-filament::section heading="Kiểm toán SEO định kỳ">
-                        <div class="space-y-3">
-                            <div class="admin-shimmer h-3.5 w-80 max-w-full"></div>
-                            <div class="space-y-2.5 rounded-lg border border-gray-200/70 p-3 dark:border-white/10">
-                                @for ($row = 0; $row < 4; $row++)
-                                    <div class="grid grid-cols-4 gap-3">
-                                        <div class="col-span-2 admin-shimmer h-4 w-11/12"></div>
-                                        <div class="admin-shimmer h-4 w-12"></div>
-                                        <div class="admin-shimmer h-4 w-24"></div>
-                                    </div>
-                                @endfor
-                            </div>
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="Chất lượng sản phẩm & ngân sách đồng bộ">
-                        <div class="space-y-2.5">
-                            <div class="admin-shimmer h-4 w-3/4 max-w-xl"></div>
-                            <div class="admin-shimmer h-3.5 w-full max-w-2xl"></div>
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="URL đủ điều kiện sitemap">
-                        <div class="shopee-admin-seo__url-list">
-                            @foreach (['w-2/3', 'w-3/4', 'w-1/2', 'w-4/5', 'w-3/5'] as $width)
-                                <div class="shopee-admin-seo__url">
-                                    <div class="admin-shimmer h-3.5 {{ $width }}"></div>
-                                </div>
-                            @endforeach
-                        </div>
-                    </x-filament::section>
-                </div>
-
-                <div aria-hidden="true" class="shopee-admin-seo" x-show="pendingTab === 'content'" x-cloak>
-                    <x-filament::section heading="Kế hoạch kiểm duyệt & làm mới nội dung">
-                        <div class="space-y-3">
-                            <div class="admin-shimmer h-3.5 w-2/3 max-w-lg"></div>
-                            <div class="admin-shimmer h-4 w-64"></div>
-                            <div class="admin-shimmer h-4 w-56"></div>
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="Từ khóa ưu tiên">
-                        <div class="space-y-2.5 rounded-lg border border-gray-200/70 p-3 dark:border-white/10">
-                            @for ($row = 0; $row < 4; $row++)
-                                <div class="grid grid-cols-3 gap-4">
-                                    <div class="admin-shimmer h-4 w-36"></div>
-                                    <div class="admin-shimmer h-4 w-28"></div>
-                                    <div class="admin-shimmer h-4 w-44"></div>
-                                </div>
-                            @endfor
-                        </div>
-                    </x-filament::section>
-
-                    <x-filament::section heading="Bộ từ khóa SEO theo nhóm">
-                        <div class="space-y-2">
-                            @foreach (['w-52', 'w-44', 'w-60'] as $width)
-                                <div class="shopee-admin-seo__integration-row">
-                                    <span class="admin-shimmer h-4 {{ $width }}"></span>
-                                    <span class="admin-shimmer admin-shimmer--pill h-5 w-20 shrink-0"></span>
-                                </div>
-                            @endforeach
-                        </div>
-                    </x-filament::section>
-                </div>
-            </div>
-        </div>
+        <span wire:loading.delay.short wire:target="setTab" class="fi-sr-only" role="status" data-seo-tab-pending>Đang mở phân mục Trung tâm SEO…</span>
 
         <div
             role="tabpanel"
             id="seo-tabpanel"
             aria-labelledby="seo-tab-{{ $activeTab }}"
-            wire:loading.remove.delay.short
+            wire:loading.attr="aria-busy"
             wire:target="setTab"
         >
-            @if (! $readyToLoad)
+            @if (! $readyToLoad && $activeTab === 'overview')
                 <div class="shopee-admin-seo admin-skel-region" role="status" aria-busy="true" data-seo-initial-skeleton="true">
                     <span class="fi-sr-only">Đang tải số liệu và báo cáo Trung tâm SEO…</span>
 
                     <x-filament::section heading="Trạng thái SEO tổng quan">
                         <div class="shopee-admin-seo__metrics">
                             @foreach (['URL sitemap', 'Bài đã xuất bản', 'Sản phẩm đủ dữ liệu', 'Metadata / Redirect 301'] as $metricLabel)
-                                <div class="shopee-admin-seo__metric admin-shimmer--card">
+                                <div class="shopee-admin-seo__metric">
                                     <span class="shopee-admin-seo__metric-label">{{ $metricLabel }}</span>
                                     <span aria-hidden="true" class="admin-shimmer h-7 w-16 rounded-md"></span>
                                 </div>
@@ -244,18 +96,48 @@
                             <a href="{{ $seoSettingsUrl }}" wire:navigate class="alt-link">Mở Cài đặt SEO →</a> ·
                             <a href="{{ $analyticsSettingsUrl }}" wire:navigate class="alt-link">Mở Cài đặt Đo lường →</a>
                         </p>
-                        <div aria-hidden="true" class="shopee-admin-seo__integrations">
-                            @foreach (['w-52', 'w-36', 'w-20', 'w-24', 'w-40'] as $width)
+                        <dl class="shopee-admin-seo__integrations">
+                            @foreach ($integrationLabels as $label)
                                 <div class="shopee-admin-seo__integration-row">
-                                    <span class="admin-shimmer h-4 {{ $width }}"></span>
-                                    <span class="admin-shimmer admin-shimmer--pill h-6 w-24 shrink-0"></span>
+                                    <dt>{{ $label }}</dt>
+                                    <dd><span class="admin-shimmer admin-shimmer--pill h-6 w-24 shrink-0" aria-hidden="true"></span></dd>
                                 </div>
                             @endforeach
-                        </div>
+                        </dl>
                     </x-filament::section>
                 </div>
+            @elseif (! $readyToLoad)
+                <div class="shopee-admin-seo" aria-busy="true" data-seo-initial-skeleton="true">
+                    <span class="fi-sr-only" role="status">Đang tải dữ liệu phân mục Trung tâm SEO.</span>
+                    @switch($activeTab)
+                        @case('google')
+                            <x-filament::section heading="Google Search Console & GA4 — báo cáo thực tế">
+                                @foreach (['Google Search Console', 'GA4 Organic Search'] as $sourceLabel)
+                                    <div class="shopee-admin-seo__integration-row">
+                                        <span>{{ $sourceLabel }}</span>
+                                        <span class="admin-shimmer admin-shimmer--pill h-6 w-24" aria-hidden="true"></span>
+                                    </div>
+                                @endforeach
+                            </x-filament::section>
+                            <x-filament::section heading="Xu hướng tìm kiếm & trang đích">
+                                <div class="admin-shimmer h-20 w-full" aria-hidden="true"></div>
+                            </x-filament::section>
+                            <x-filament::section heading="Cơ hội cải thiện thứ hạng"><div class="admin-shimmer h-20 w-full" aria-hidden="true"></div></x-filament::section>
+                            @break
+                        @case('audit')
+                            @foreach (['Kiểm toán SEO định kỳ', 'Chất lượng sản phẩm & ngân sách đồng bộ', 'URL đủ điều kiện sitemap'] as $heading)
+                                <x-filament::section :heading="$heading"><div class="admin-shimmer h-20 w-full" aria-hidden="true"></div></x-filament::section>
+                            @endforeach
+                            @break
+                        @case('content')
+                            @foreach (['Kế hoạch kiểm duyệt & làm mới nội dung', 'Từ khóa ưu tiên', 'Bộ từ khóa SEO theo nhóm'] as $heading)
+                                <x-filament::section :heading="$heading"><div class="admin-shimmer h-20 w-full" aria-hidden="true"></div></x-filament::section>
+                            @endforeach
+                            @break
+                    @endswitch
+                </div>
             @else
-                <div class="shopee-admin-seo admin-shimmer-fade-in">
+                <div class="shopee-admin-seo" wire:loading.attr="inert" wire:target="setTab">
                     @if ($activeTab === 'overview')
                         <x-filament::section heading="Trạng thái SEO tổng quan">
                             <div class="shopee-admin-seo__metrics">

@@ -31,10 +31,6 @@
     align-items: center;
 }
 @media (max-width: 47.99rem) {
-    /* The full identifiers, routing and copyable URL remain in the native View action. */
-    .fi-page.fi-resource-converted-links .fi-ta-table-stacked-on-mobile tr.fi-ta-row > td:is(.fi-ta-cell-source, .fi-ta-cell-item-id, .fi-ta-cell-shortlink-provider, .fi-ta-cell-affiliate-link) {
-        display: none !important;
-    }
     .fi-page:is(.fi-resource-article-categories, .fi-resource-privacy-requests) .fi-ta-actions .fi-link {
         min-block-size: 2.75rem;
     }
@@ -142,4 +138,412 @@
     .admin-report-neutral-plot { min-block-size: 144px; }
     .admin-report-plot > svg :is(polyline, line) { vector-effect: non-scaling-stroke; }
     [data-profit-report] .shopee-admin-analytics__presets .fi-btn { white-space: normal; }
+}
+
+/* Existing native copy controls: visible icon and full pointer/keyboard target, no extra copy action. */
+body.fi-panel-admin :is(.fi-in-entry, .fi-ta-cell) .fi-copyable {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: .35rem;
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+body.fi-panel-admin :is(.fi-in-entry, .fi-ta-cell) .fi-copyable[role="button"] { border-radius: 2px; }
+body.fi-panel-admin :is(.fi-in-entry, .fi-ta-cell) .fi-copyable > svg {
+    flex: none;
+    align-self: center;
+}
+@media (max-width: 767px), (pointer: coarse) {
+    body.fi-panel-admin :is(.fi-in-entry, .fi-ta-cell) .fi-copyable {
+        min-block-size: max(44px, 2.75rem);
+        min-inline-size: 44px;
+    }
+}
+.fi-resource-converted-links .fi-ta-cell-short-link-type :is(.fi-badge, .fi-badge-label, .fi-ta-text-item-label) {
+    white-space: normal;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* Keep adjacent outcome type text readable inside the native desktop table rail. */
+@media (min-width: 768px) {
+    html[data-theme] body.fi-panel-admin .fi-resource-converted-links .fi-ta-cell-short-link-type {
+        min-inline-size: 10rem;
+    }
+    html[data-theme] body.fi-panel-admin .fi-resource-converted-links .fi-ta-cell-short-link-type :is(.fi-badge, .fi-badge-label, .fi-ta-text-item-label) {
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+    html[data-theme] body.fi-panel-admin .fi-resource-privacy-requests .fi-ta-cell-kind {
+        min-inline-size: 10rem;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+}
+
+/* Native optional tool controls: no duplicate fields or custom expand/collapse mechanism. */
+.admin-tool-advanced {
+    min-inline-size: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--panel);
+}
+.admin-tool-advanced > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .55rem;
+    list-style: none;
+    min-block-size: max(44px, 2.75rem);
+    padding: .6rem .8rem;
+    cursor: pointer;
+    color: var(--ink);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.admin-tool-advanced > summary:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    border-radius: var(--radius-md);
+}
+.admin-tool-advanced > summary::-webkit-details-marker { display: none; }
+.admin-tool-advanced-copy { display: grid; gap: 2px; min-inline-size: 0; }
+.admin-tool-advanced-chevron { flex: none; width: 1rem; height: 1rem; color: var(--muted); }
+.admin-tool-advanced[open] > summary .admin-tool-advanced-chevron { transform: rotate(180deg); }
+.admin-tool-advanced-meta { color: var(--muted); font-size: var(--fs-caption); font-weight: 400; }
+.admin-tool-advanced-body { padding: .75rem; border-top: 1px solid var(--line); }
+.admin-tool-advanced-note { color: var(--mid); font-size: var(--fs-caption); margin: .5rem .8rem; }
+.admin-tool-connection-summary { display: grid; gap: .35rem .75rem; min-inline-size: 0; }
+.admin-tool-connection-info, .admin-tool-connection-status, .admin-tool-connection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .65rem;
+    min-inline-size: 0;
+}
+.admin-tool-connection-warning { color: var(--muted); font-size: var(--fs-caption); line-height: 1.4; }
+.admin-tool-connection-detail > summary {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-block-size: max(44px, 2.75rem);
+    list-style: none;
+    cursor: pointer;
+    color: var(--mid);
+    font-size: var(--fs-caption);
+}
+.admin-tool-connection-detail > summary::-webkit-details-marker { display: none; }
+.admin-tool-connection-detail[open] > summary .admin-tool-advanced-chevron { transform: rotate(180deg); }
+.admin-tool-connection-detail > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.admin-tool-connection-actions .admin-tool-manage-link { align-items: center; gap: .35rem; line-height: 1.35; }
+.admin-tool-connection-actions .admin-tool-manage-link .fi-icon { align-self: center; flex: none; margin: 0; vertical-align: middle; }
+.admin-tool-connection-actions .admin-tool-manage-link .fi-link-label { align-self: center; }
+.admin-tool-report-form { container-type: inline-size; }
+.admin-tool-report-dates { display: grid; grid-template-columns: minmax(0,1fr); gap: .5rem; min-width: 0; }
+@container (min-width: 19rem) {
+    .admin-tool-report-dates { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1024px) {
+    .admin-tool-connection-summary { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+    .admin-tool-connection-actions { grid-column: 2; grid-row: 1 / span 2; }
+    .admin-tool-report-grid { grid-template-columns: minmax(180px,.85fr) minmax(0,1.15fr); }
+}
+.admin-tool-manage-link, .admin-task-jump { display: inline-flex; align-items: center; min-block-size: max(44px, 2.75rem); }
+.admin-task-anchor { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+@media (max-width: 639px) {
+    .admin-task-form { gap: .65rem; }
+    .admin-task-form > .fi-btn, .admin-task-form > .alt-form-footer > .fi-btn { inline-size: 100%; justify-content: center; }
+    .admin-tool-connection .fi-section-header { padding-block: .6rem; }
+    .admin-tool-connection .fi-section-content { padding-block: .6rem; }
+    .admin-tool-connection-summary { gap: .25rem; }
+    .admin-task-form .alt-checkbox { min-block-size: max(44px, 2.75rem); }
+}
+
+/* Existing custom read-only detail values; forms and dashboard KPIs are deliberately excluded. */
+.admin-readonly-pairs > div { display: inline-flex; align-items: baseline; gap: .3rem; min-inline-size: 0; }
+.admin-readonly-pairs dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+    .admin-readonly-pairs { display: grid; gap: .3rem; min-inline-size: 0; }
+    .admin-readonly-pairs > div,
+    .admin-security-key-dates > div,
+    .admin-worker-timestamps > div {
+        display: grid;
+        grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
+        gap: .4rem;
+        align-items: start;
+        min-inline-size: 0;
+    }
+    :is(.admin-readonly-pairs,.admin-security-key-dates,.admin-worker-timestamps) dt {
+        min-inline-size: 0;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+        text-align: start;
+    }
+    :is(.admin-readonly-pairs,.admin-security-key-dates,.admin-worker-timestamps) dd {
+        margin-block: 0;
+        min-inline-size: 0;
+        text-align: end;
+        overflow-wrap: anywhere;
+    }
+    :is(.admin-security-key-dates, .admin-worker-timestamps, .admin-commission-detail-grid) dt::after { content: ':'; }
+    .admin-security-identity > div { flex: 1; min-inline-size: 0; }
+    .admin-security-key-dates { display: grid; gap: .3rem; }
+    .admin-commission-detail-grid > div {
+        display: grid;
+        grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+        align-items: baseline;
+        gap: .3rem .5rem;
+        padding: .65rem .75rem;
+    }
+    .admin-commission-detail-grid > div > dt { min-inline-size: 0; overflow-wrap: anywhere; }
+    .admin-commission-detail-grid > div > dd:first-of-type { margin-block: 0; min-inline-size: 0; text-align: end; overflow-wrap: anywhere; }
+    .admin-commission-detail-grid > div > dd:not(:first-of-type) { grid-column: 1 / -1; margin-block: 0; }
+    .admin-commission-detail-subpair { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .admin-commission-detail-subpair > :last-child { min-inline-size: 0; text-align: end; overflow-wrap: anywhere; }
+}
+
+@media (min-width: 640px) {
+    .admin-task-form > .fi-btn { align-self: flex-start; inline-size: auto; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+    .admin-task-form .alt-input,
+    .shopee-admin-import__form .alt-input { min-block-size: max(44px, 2.75rem); }
+    .shopee-admin-import__form .alt-checkbox { min-block-size: max(44px, 2.75rem); }
+    :is(.alt-tools-page, .admin-tool-api-workspace) > .alt-tabs .alt-tab { min-block-size: max(44px, 2.75rem); }
+}
+
+/* Preserve actual bounded link/reference text and its existing full-value clipboard action.
+   Only desktop tables expand intrinsically; their native local scroll remains available. */
+@media (min-width: 768px) {
+    html[data-theme] body.fi-panel-admin :is(.fi-resource-converted-links .fi-ta-cell-affiliate-link, .fi-resource-privacy-requests .fi-ta-cell-reference) .fi-copyable[role="button"] {
+        min-inline-size: max-content;
+        max-inline-size: none;
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+    html[data-theme] body.fi-panel-admin :is(.fi-resource-converted-links .fi-ta-cell-affiliate-link, .fi-resource-privacy-requests .fi-ta-cell-reference) .fi-copyable[role="button"] > svg {
+        flex: none;
+        align-self: center;
+    }
+}
+
+/* Native tool selects share the same input surface while keeping the platform picker. */
+.admin-task-form :is(input, select, textarea).alt-input:not(:disabled):not([aria-invalid="true"]) {
+    border-color: var(--control-edge);
+}
+.admin-tool-select-control {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+.admin-tool-select-control > select.alt-input {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    inline-size: 100%;
+    padding-inline-end: max(2rem, 32px);
+    background-color: var(--shopee-paper);
+}
+.admin-tool-select-control > svg {
+    position: absolute;
+    inset-inline-end: .65rem;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inline-size: 1rem;
+    block-size: 1rem;
+    pointer-events: none;
+    color: var(--muted);
+}
+@media (forced-colors: active) {
+    .admin-tool-select-control > select.alt-input {
+        appearance: auto;
+        -webkit-appearance: auto;
+        padding-inline-end: .7rem;
+    }
+    .admin-tool-select-control > svg { display: none; }
+}
+
+/* Actual native mobile actions retain their existing labels and state. */
+@media (max-width: 767px), (pointer: coarse) {
+    body.fi-panel-admin .admin-formgrid .admin-savebar :is(.admin-btn, .admin-savebar__reset),
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main :is(button[type="submit"], .admin-login-step .fi-btn),
+    .shopee-admin-import__mode-tabs > .alt-tab {
+        min-block-size: max(44px, 2.75rem);
+        min-inline-size: 44px;
+    }
+}
+
+/* Native checkbox retains its associated label and full visible glyph at every width. */
+.shopee-admin-import__form .alt-checkbox > input[type="checkbox"] {
+    flex: 0 0 auto;
+    inline-size: max(16px, 1rem);
+    block-size: max(16px, 1rem);
+    min-inline-size: max(16px, 1rem);
+}
+.shopee-admin-import__form .alt-checkbox > span { min-inline-size: 0; }
+
+/* Preserve the native data format and shared control size for raw Cookie entry. */
+.admin-worker-page textarea#portal-cookie-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Real copy targets expose the existing action and preserve exact endpoint payload. */
+.admin-worker-page .admin-worker-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    min-block-size: 24px;
+    min-inline-size: 24px;
+}
+.admin-worker-page .admin-worker-copy-icon { flex: none; inline-size: 1rem; block-size: 1rem; }
+@media (max-width: 767px), (pointer: coarse) {
+    .admin-worker-page :is(.admin-worker-copy-btn, .admin-worker-clipboard-action, .admin-worker-actions .fi-btn) {
+        min-block-size: max(44px, 2.75rem);
+        min-inline-size: 44px;
+    }
+}
+
+/* This is the native live switch state, not a second independent value. */
+.fi-resource-seo-metadata .admin-indexing-toggle {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .4rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+.fi-resource-seo-metadata .admin-indexing-toggle:has(> [role="switch"][aria-checked="true"])::after {
+    content: 'Đang ẩn (noindex)';
+    color: var(--mid);
+}
+.fi-resource-seo-metadata .admin-indexing-toggle:has(> [role="switch"][aria-checked="false"])::after {
+    content: 'Cho phép lập chỉ mục';
+    color: var(--mid);
+}
+
+/* Native copy identity and true touch targets. Column visibility stays owned by the column manager. */
+@media (min-width: 768px) {
+    body.fi-panel-admin .fi-resource-referrals .fi-ta-cell-referral-code-used .fi-copyable {
+        min-inline-size: max-content;
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+}
+@media (max-width: 767px), (pointer: coarse) {
+    body.fi-panel-admin[data-admin-auth="login"] .fi-simple-main :is(.fi-input-wrp, input.fi-input) {
+        min-block-size: max(44px, 2.75rem);
+    }
+    body.fi-panel-admin .admin-indexing-toggle > .fi-toggle[role="switch"] {
+        --track-w: 2.75rem;
+        --track-h: 1.5rem;
+        position: relative;
+        isolation: isolate;
+        align-items: center;
+        inline-size: max(44px, var(--track-w));
+        block-size: max(44px, var(--track-h));
+        padding-inline: calc((max(44px, var(--track-w)) - var(--track-w)) / 2 + 2px);
+        border-radius: 0;
+        border: 0;
+        background-color: transparent;
+    }
+    body.fi-panel-admin .admin-indexing-toggle > .fi-toggle[role="switch"]::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        margin: auto;
+        inline-size: var(--track-w);
+        block-size: var(--track-h);
+        border-radius: 999px;
+        background: var(--switch-track);
+        pointer-events: none;
+    }
+}
+
+/* The session operator sees one real next action; history and technical recovery remain native details. */
+.admin-worker-session-state { flex: 1 1 16rem; min-inline-size: 0; }
+.admin-worker-next-step { flex: 1 1 100%; margin: 0; color: var(--mid); font-size: var(--fs-caption); line-height: 1.45; }
+.admin-worker-session-actions { justify-content: flex-start; }
+.admin-worker-page .admin-worker-disclosure__summary { min-block-size: max(44px, 2.75rem); flex-wrap: wrap; }
+.admin-worker-page .admin-worker-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; inline-size: 100%; font-size: inherit; font-weight: 600; }
+.admin-worker-page .admin-worker-chevron { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+.admin-worker-page .admin-worker-disclosure[open] > summary .admin-worker-chevron { transform: rotate(180deg); }
+.admin-worker-page .admin-worker-disclosure__summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 767px) {
+    .admin-worker-portal-head { flex-direction: column; align-items: stretch; gap: .6rem; }
+    .admin-worker-session-state { flex-basis: auto; }
+    .admin-worker-session-details .admin-worker-disclosure,
+    .admin-worker-endpoint-details { padding-block: .4rem; padding-inline: .75rem; }
+}
+
+/* The form uses Filament's existing unsaved-data hash and real in-page section destinations. */
+.admin-article-editor-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem .75rem;
+    padding: .75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--panel);
+    min-inline-size: 0;
+}
+.admin-article-editor-state { display: grid; gap: .3rem; min-inline-size: 0; }
+.admin-article-editor-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .45rem; font-size: .9rem; }
+.admin-article-editor-current strong { color: var(--ink); font-weight: 600; }
+.admin-article-editor-caption { color: var(--muted); font-size: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
+.admin-article-editor-dirty { color: var(--mid); font-size: .8rem; font-weight: 550; }
+.admin-article-editor-dirty[data-dirty="true"] { color: var(--ink); }
+.admin-article-jump { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 32px; color: var(--blue); font-size: .86rem; font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
+.admin-article-jump > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.admin-article-jump:focus-visible, .admin-article-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.admin-article-anchor { scroll-margin-top: calc(var(--topbar-h, 64px) + 12px); }
+@media (max-width: 767px), (pointer: coarse) {
+    .admin-article-jump { min-block-size: max(44px, 2.75rem); }
+}
+
+/* Import starts with the chosen manual task; real schedule/status and details remain reachable. */
+.admin-import-sync-note { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .65rem; min-inline-size: 0; }
+.admin-import-sync-link { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 32px; color: var(--blue); font-size: .86rem; font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
+.admin-import-sync-link > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.admin-import-sync-alert { color: var(--bad); font-size: .86rem; }
+.admin-import-sync-link:focus-visible, .admin-import-sync-anchor:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.admin-import-sync-anchor { scroll-margin-top: calc(var(--topbar-h, 64px) + 12px); }
+@media (max-width: 767px), (pointer: coarse) {
+    .admin-import-sync-link { min-block-size: max(44px, 2.75rem); }
+}
+@media (max-width: 767px) {
+    .shopee-admin-import__mode-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .shopee-admin-import__mode-tabs > .alt-tab { min-inline-size: 0; text-align: center; justify-content: center; white-space: normal; }
+}
+
+/* Keep the same form status/jump in flow, including the publication destination. */
+.admin-article-publication-context { padding: 0; border: 0; background: transparent; }
+@media (max-width: 767px) {
+    .admin-article-editor-context {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: .15rem .5rem;
+        padding-block: .5rem;
+    }
+    .admin-article-editor-state { display: contents; }
+    .admin-article-editor-current,
+    .admin-article-editor-state > p.admin-article-editor-caption { grid-column: 1 / -1; }
+    .admin-article-editor-dirty { grid-column: 1; align-self: center; }
+    .admin-article-editor-context > .admin-article-jump { grid-column: 2; justify-self: end; }
+}
+
+@media (max-width: 767px) {
+    .admin-article-publication-context { padding: 0; }
 }

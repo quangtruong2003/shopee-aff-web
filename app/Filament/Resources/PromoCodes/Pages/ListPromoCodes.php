@@ -13,7 +13,9 @@ class ListPromoCodes extends AdminListRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make(),
+            CreateAction::make()
+                ->label('Tạo mã')
+                ->extraAttributes(['aria-label' => 'Tạo mã khuyến mãi'], merge: true),
         ];
     }
 }

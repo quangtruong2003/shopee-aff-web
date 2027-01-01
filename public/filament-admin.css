@@ -2583,6 +2583,10 @@ html.fi[data-theme='dark'] {
     pointer-events: none;
 }
 
+html[data-admin-skel-progress-suppressed="true"] body.fi-panel-admin #nprogress {
+    display: none !important;
+}
+
 #nprogress .bar {
     height: 2.5px;
     z-index: 9999;
@@ -2721,7 +2725,104 @@ html.dark:not([data-theme='light']) .fi-body.fi-panel-admin {
     }
 }
 
-/* SPA Portal: aligned 1:1 with .fi-main / .fi-page padding, max-width (1620px), and V2 tokens */
+/* The current controller places navigation feedback in the real content
+   landmark. The outgoing page stays inert and is excluded from the flow only
+   while pending; the server supplies the destination structure. */
+.fi-panel-admin [data-admin-skel-locked="true"] {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.fi-panel-admin [data-admin-skel-locked="true"][hidden] {
+    display: none !important;
+}
+
+/* A denied/expired session requires a fresh document authorization. Do not
+   paint previously authorized business data or appear to offer stale actions. */
+html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin :is(main.fi-main > .fi-page, .fi-main-sidebar, .admin-topbar-left, .fi-topbar-database-notifications-btn, .admin-topbar-gear) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin :is(.admin-command-dialog, .fi-modal, .fi-dropdown-panel, .admin-drawer-backdrop, .fi-sidebar-close-overlay, .admin-livewire-error-toast, .fi-no-notifications) {
+    display: none !important;
+}
+
+html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin {
+    overflow: auto !important;
+}
+
+html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
+    display: none !important;
+}
+
+#admin-navigation-status {
+    position: relative;
+    width: 100%;
+    max-width: 1620px;
+    min-width: 0;
+    margin-inline: auto;
+    color: var(--admin-skel-ink);
+    outline: none;
+}
+
+#admin-navigation-status[data-admin-skeleton-scope="settings-pane"] {
+    flex: 1 1 0;
+    margin: 0;
+    max-width: none;
+}
+
+.admin-navigation-status__row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--admin-skel-line);
+}
+
+.admin-navigation-status__row .admin-skel-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--admin-skel-ink);
+    overflow-wrap: anywhere;
+    font-size: 0.94rem;
+    line-height: 1.45;
+}
+
+.admin-nav-wait-dot {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+    border: 2px solid var(--admin-skel-line);
+    border-top-color: var(--blue, #005bcc);
+    border-radius: 50%;
+    animation: admin-nav-wait 800ms linear infinite;
+}
+
+@keyframes admin-nav-wait { to { transform: rotate(360deg); } }
+
+#admin-navigation-status .admin-navigation-status__cancel {
+    flex: 0 0 auto;
+    min-height: 44px;
+    min-width: 44px;
+}
+
+@media (pointer: coarse) {
+    #admin-navigation-status .admin-skel-recovery__btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+
+#admin-navigation-status[data-admin-skel-long="true"] .admin-nav-wait-dot { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    #admin-navigation-status .admin-nav-wait-dot { animation: none; }
+}
+
+/* Legacy already-open documents may still mount their old-version portal
+   until the versioned controller reloads. No current route uses this layer. */
 #admin-spa-skeleton-portal {
     position: fixed;
     z-index: 25;
@@ -3400,52 +3501,154 @@ html.dark:not([data-theme='light']) .fi-body.fi-panel-admin {
     }
 }
 
-/* In-Page Filament Table Body Skeleton (single-layer, density-matched, preserves search/filter focus) */
+/* Native Filament table skeleton: in-cell data only, never the real labels,
+   column headings, filter/search controls or a detached overlay. */
 .fi-panel-admin .fi-ta-content-loading {
     --loading-skeleton-bg: var(--admin-skel-base);
     --loading-skeleton-border-radius: 0.375rem;
     --loading-skeleton-animation: none;
 }
 
-.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] {
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input) {
+    color: transparent !important;
+    text-shadow: none !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input) > * {
+    opacity: 0 !important;
+}
+
+/* Native text-mask sizing follows the existing cell. Multiline descriptions
+   retain their height but use line-height bars, not one opaque rectangle. */
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-text {
     position: relative;
 }
 
-/* Suppress competing Filament built-in cell skeletons & spinner while custom overlay is active */
-.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"].fi-ta-content-loading > .fi-ta-table > .fi-ta-records > .fi-ta-row :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input)::after,
-.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"].fi-ta-content-loading > .fi-ta-content :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input)::after,
-.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"].fi-ta-content-loading .fi-ta-content-loading-indicator {
-    display: none !important;
-    animation: none !important;
-}
-
-.admin-ta-skeleton-overlay {
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-text::after {
+    content: '';
+    display: block;
     position: absolute;
-    z-index: 6;
-    overflow: hidden;
-    background: var(--admin-skel-paper);
-    opacity: 1;
-    transition: opacity 120ms ease-out;
+    inset-inline: 0.75rem;
+    top: 50%;
+    height: 0.75em;
+    transform: translateY(-50%);
+    border-radius: 0.375rem;
+    background-color: var(--admin-skel-base);
 }
 
-.admin-ta-skeleton-overlay.is-leaving {
-    opacity: 0;
-    pointer-events: none;
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-text:is(.fi-wrapped, .fi-ta-text-has-descriptions, .fi-ta-text-has-line-breaks, .fi-ta-text-list-limited, .fi-ta-text-has-line-clamp)::after {
+    inset-block: 0.8rem;
+    height: auto;
+    transform: none;
+    background: repeating-linear-gradient(to bottom, var(--admin-skel-base) 0 0.72em, transparent 0.72em 1.38em);
 }
 
-.admin-ta-skeleton-divider {
-    position: absolute;
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-text.fi-inline::after {
     inset-inline: 0;
-    height: 1px;
-    background: var(--admin-skel-line);
 }
 
-.admin-ta-skeleton-pending {
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-text.fi-inline:is(.fi-wrapped, .fi-ta-text-has-descriptions, .fi-ta-text-has-line-breaks, .fi-ta-text-list-limited, .fi-ta-text-has-line-clamp)::after {
+    inset-block: 0;
+}
+
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-table-stacked-on-mobile .fi-ta-text::after {
+        inset-inline: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-table-stacked-on-mobile .fi-ta-text:is(.fi-wrapped, .fi-ta-text-has-descriptions, .fi-ta-text-has-line-breaks, .fi-ta-text-list-limited, .fi-ta-text-has-line-clamp)::after {
+        inset-block: 0;
+    }
+}
+
+/* Keep record action dimensions while removing stale text, icon, status
+   color and selection feedback. Other table toolbar controls stay native. */
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-actions :is(.fi-icon-btn, .fi-btn, .fi-link) {
+    color: transparent !important;
+    background: var(--admin-skel-base) !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-actions :is(.fi-icon-btn, .fi-btn, .fi-link) > * {
+    opacity: 0 !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] :is(.fi-ta-records, .fi-ta-content) .fi-ta-record-checkbox {
+    background-color: var(--admin-skel-base) !important;
+    background-image: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Fallback for custom cell or grouped content not using native column
+   components. This is a placeholder on the real value slot, not a table overlay. */
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-cell-content:not(:has(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input)) {
+    position: relative;
+    color: transparent !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-cell-content:not(:has(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input)) > * {
+    opacity: 0 !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-cell-content:not(:has(.fi-ta-text, .fi-ta-icon, .fi-ta-image, .fi-ta-color, .fi-ta-select, .fi-ta-toggle, .fi-ta-text-input))::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    width: min(80%, 7.5rem);
+    top: 50%;
+    height: 0.75em;
+    transform: translateY(-50%);
+    background-color: var(--admin-skel-base);
+    border-radius: 0.375rem;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-main:has(> .fi-ta-content-ctn[data-admin-ta-skel="visible"]) > .fi-ta-empty-state-ctn {
+    position: relative;
+    visibility: hidden;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-main:has(> .fi-ta-content-ctn[data-admin-ta-skel="visible"]) > .fi-ta-empty-state-ctn::after {
+    content: '';
     position: absolute;
     inset: 50% auto auto 50%;
-    transform: translate(-50%, -50%);
     width: min(8rem, 60%);
-    height: .75rem;
+    height: 0.75rem;
+    transform: translate(-50%, -50%);
+    border-radius: 0.375rem;
+    background: var(--admin-skel-base);
+    visibility: visible;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-main:has(> .fi-ta-content-ctn[data-admin-ta-skel="visible"]) .fi-pagination-overview {
+    position: relative;
+    color: transparent !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-main:has(> .fi-ta-content-ctn[data-admin-ta-skel="visible"]) .fi-pagination-overview::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    width: min(100%, 8rem);
+    top: 50%;
+    height: 0.75em;
+    transform: translateY(-50%);
+    border-radius: 0.375rem;
+    background: var(--admin-skel-base);
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-group-header > div {
+    color: transparent !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-group-header > div > *,
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-group-header > .fi-icon-btn {
+    opacity: 0 !important;
+}
+
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn[data-admin-ta-skel="visible"] .fi-ta-content-loading-indicator {
+    display: none !important;
 }
 
 /* In-Page Async Tool Skeletons (ManageSettings / ImportShopeeReport / AddLiveTagTools) */

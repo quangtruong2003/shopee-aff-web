@@ -8,6 +8,7 @@ use App\Models\Referral;
 use App\Models\ReferralCommission;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -47,23 +48,13 @@ class ReferralsTable
                     ->formatStateUsing(fn (?string $state, Referral $record): string => AdminTable::memberLabel($record->referredUser, $record->referred_user_id))
                     ->searchable(),
 
-                TextColumn::make('referral_code_used')
-                    ->label('Mã giới thiệu')
+                TextColumn::make('fraud_score')
+                    ->label('Điểm rủi ro')
                     ->badge()
-                    ->color('gray')
-                    ->copyable()
-                    ->searchable(),
-
-                TextColumn::make('source')
-                    ->label('Nguồn')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state): string => ReferralResource::sourceLabel($state))
-                    ->color(fn (?string $state): string => match (strtolower(trim((string) $state))) {
-                        'telegram' => 'info',
-                        'google' => 'primary',
-                        'manual' => 'warning',
-                        default => 'gray',
-                    }),
+                    ->numeric()
+                    ->alignEnd()
+                    ->color(fn (int $state): string => $state >= 50 ? 'danger' : ($state >= 25 ? 'warning' : 'gray'))
+                    ->sortable(),
 
                 TextColumn::make('status')
                     ->label('Trạng thái')
@@ -103,13 +94,26 @@ class ReferralsTable
                     })
                     ->sortable(),
 
-                TextColumn::make('fraud_score')
-                    ->label('Điểm rủi ro')
+                TextColumn::make('referral_code_used')
+                    ->label('Mã giới thiệu')
                     ->badge()
-                    ->numeric()
-                    ->alignEnd()
-                    ->color(fn (int $state): string => $state >= 50 ? 'danger' : ($state >= 25 ? 'warning' : 'gray'))
-                    ->sortable(),
+                    ->color('gray')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->disabledClick()
+                    ->searchable(),
+
+                TextColumn::make('source')
+                    ->label('Nguồn')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => ReferralResource::sourceLabel($state))
+                    ->color(fn (?string $state): string => match (strtolower(trim((string) $state))) {
+                        'telegram' => 'info',
+                        'google' => 'primary',
+                        'manual' => 'warning',
+                        default => 'gray',
+                    }),
 
                 TextColumn::make('qualified_at')
                     ->label('Đủ điều kiện')

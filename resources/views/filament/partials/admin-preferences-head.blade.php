@@ -1,6 +1,13 @@
+@php
+    $cspNonce = \Illuminate\Support\Facades\Vite::cspNonce();
+@endphp
+<script @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+    document.documentElement.toggleAttribute('data-admin-ios-input',
+        /iPhone|iPad|iPod/.test(window.navigator.userAgent) ||
+        (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1));
+</script>
 @if (filament()->auth()->check())
     @php
-        $cspNonce = \Illuminate\Support\Facades\Vite::cspNonce();
         try {
             $adminPrefsConfig = \App\Support\AdminPreferences::build();
         } catch (\Throwable) {
@@ -350,7 +357,10 @@
                 const sidebarOpenValue = state.prefs.sidebarDesktop === 'collapsed' ? 'false' : 'true';
                 writeStorage('filament:sidebar:desktop_open', sidebarOpenValue);
                 writeStorage('filament:sidebar:open', sidebarOpenValue);
-                writeStorage('filament:sidebar:collapsed_groups', JSON.stringify(Array.isArray(state.collapsedGroups) ? state.collapsedGroups : []));
+                const nativeCollapsedGroups = state.prefs.groupBehavior === 'expand_all'
+                    ? []
+                    : (Array.isArray(state.collapsedGroups) ? state.collapsedGroups : []);
+                writeStorage('filament:sidebar:collapsed_groups', JSON.stringify(nativeCollapsedGroups));
             }
 
             let redirected = false;

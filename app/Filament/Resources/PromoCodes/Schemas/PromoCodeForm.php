@@ -22,9 +22,9 @@ class PromoCodeForm
     {
         return $schema
             ->components([
-                Section::make('Nhận diện chương trình')
-                    ->description('Mã thành viên nhập khi đổi ưu đãi và tên hiển thị của chương trình.')
-                    ->columns(2)
+                Section::make('Mã khuyến mãi & phần thưởng')
+                    ->columnSpanFull()
+                    ->columns(['md' => 2, 'xl' => 4])
                     ->schema([
                         TextInput::make('code')
                             ->label('Mã khuyến mãi')
@@ -38,20 +38,10 @@ class PromoCodeForm
 
                         TextInput::make('name')
                             ->label('Tên chương trình')
-                            ->placeholder('Ví dụ: Ưu đãi ngày đôi 12.12')
+                            ->placeholder('Ưu đãi 12.12')
                             ->required()
                             ->maxLength(120),
 
-                        Textarea::make('description')
-                            ->label('Mô tả ngắn')
-                            ->rows(3)
-                            ->maxLength(500)
-                            ->columnSpanFull(),
-                    ]),
-
-                Section::make('Phần thưởng và ngân sách')
-                    ->columns(2)
-                    ->schema([
                         Select::make('reward_type')
                             ->label('Loại phần thưởng')
                             ->options([
@@ -118,6 +108,15 @@ class PromoCodeForm
                             ->suffix('đ')
                             ->helperText('Áp dụng cho vé tăng hoàn hoặc mã giảm giá VIP. Để trống nếu dùng mặc định.'),
 
+                        MoneyInput::make('budget_cap_vnd')
+                            ->label('Ngân sách riêng của mã')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(2_000_000_000)
+                            ->suffix('đ')
+                            ->helperText('Để trống để dùng ngân sách khuyến mãi chung.'),
+
                         MoneyInput::make('min_commission_vnd')
                             ->label('Hoa hồng ròng tối thiểu')
                             ->numeric()
@@ -138,15 +137,6 @@ class PromoCodeForm
                             ->suffix('giờ')
                             ->visible(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET)
                             ->required(fn (Get $get): bool => ($get('reward_type') ?? PromoCode::REWARD_CASHBACK_BOOST_TICKET) === PromoCode::REWARD_CASHBACK_BOOST_TICKET),
-
-                        MoneyInput::make('budget_cap_vnd')
-                            ->label('Ngân sách riêng của mã')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(0)
-                            ->maxValue(2_000_000_000)
-                            ->suffix('đ')
-                            ->helperText('Để trống để dùng ngân sách khuyến mãi chung.'),
                     ]),
 
                 Section::make('Đối tượng và lượt dùng')
@@ -179,8 +169,8 @@ class PromoCodeForm
                             ->inline(false),
                     ]),
 
-                Section::make('Lịch áp dụng')
-                    ->description('Mã chỉ có hiệu lực khi đang bật và trong thời gian áp dụng.')
+                Section::make('Lịch áp dụng & mô tả')
+                    ->description('Mã áp dụng khi đang bật và trong thời gian đã chọn.')
                     ->columns(2)
                     ->schema([
                         DateTimePicker::make('starts_at')
@@ -197,6 +187,12 @@ class PromoCodeForm
                             ->label('Đang kích hoạt')
                             ->default(true)
                             ->inline(false),
+
+                        Textarea::make('description')
+                            ->label('Mô tả ngắn')
+                            ->rows(3)
+                            ->maxLength(500)
+                            ->columnSpanFull(),
                     ]),
 
                 AdminStepUp::operationalPasswordField()->columnSpanFull(),

@@ -418,7 +418,7 @@ html[data-theme] .fi-body.fi-panel-admin .fi-topbar-open-collapse-sidebar-btn {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    padding: 0 17px;
+    padding: 0 17px 0 15px;
     border-right: 1px solid var(--line);
     overflow: hidden;
     transition: width 140ms ease;
@@ -1078,6 +1078,13 @@ html[data-theme] .fi-body.fi-panel-admin .fi-main-sidebar .fi-sidebar-group > .f
     list-style: none;
 }
 
+/* The unlabeled group contains top-level navigation, not child rows. */
+html[data-theme] .fi-body.fi-panel-admin .fi-main-sidebar .fi-sidebar-group[data-group-label=''] > .fi-sidebar-group-items {
+    margin: 0;
+    padding: 0;
+    border-left: 0;
+}
+
 html[data-theme] .fi-body.fi-panel-admin .fi-main-sidebar .fi-sidebar-item {
     margin: 0;
     padding: 0;
@@ -1561,7 +1568,7 @@ body.admin-drawer-open {
 @media (max-width: 1000px) {
     html[data-theme] .fi-body.fi-panel-admin .admin-brand-box {
         width: auto;
-        padding: 0 3px;
+        padding: 0 3px 0 8px;
         border-right: 0;
         gap: 0;
     }
@@ -1572,7 +1579,7 @@ body.admin-drawer-open {
 
     html[data-theme] .fi-body.fi-panel-admin .admin-mobile-menu {
         display: inline-flex;
-        margin-left: 12px;
+        margin-left: 8px;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .admin-topbar-left {
@@ -1602,10 +1609,11 @@ body.admin-drawer-open {
     html[data-theme] .fi-body.fi-panel-admin .fi-sidebar,
     html[data-theme] .fi-body.fi-panel-admin .fi-sidebar:not(.fi-sidebar-open) {
         position: fixed !important;
-        top: 0 !important;
+        /* Keep the real drawer header and close button below the fixed topbar. */
+        top: var(--height) !important;
         left: 0 !important;
         bottom: 0 !important;
-        height: 100dvh !important;
+        height: calc(100dvh - var(--height)) !important;
         width: min(332px, 88vw) !important;
         max-width: none !important;
         transform: translateX(-105%) !important;
@@ -1634,6 +1642,7 @@ body.admin-drawer-open {
     html[data-theme] .fi-body.fi-panel-admin .fi-sidebar-nav {
         padding: 0 10px 11px;
         overflow-y: auto;
+        scroll-padding-block-start: 63px;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-sidebar-close-overlay {
@@ -1651,6 +1660,12 @@ body.admin-drawer-open {
 
     html[data-theme] .fi-body.fi-panel-admin .admin-drawer-head {
         display: flex;
+        /* Keep home and close within the visible drawer while its menu scrolls. */
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        flex: 0 0 auto;
+        background: var(--bg);
         align-items: center;
         justify-content: space-between;
         min-height: 52px;
@@ -1676,6 +1691,7 @@ body.admin-drawer-open {
         height: 40px;
         min-width: 40px;
         min-height: 40px;
+        border-radius: 0 !important;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .admin-sidebar-search .admin-command-trigger {
@@ -1714,6 +1730,14 @@ body.admin-drawer-open {
     }
 
     html[data-theme] .fi-body.fi-panel-admin .admin-sidebar-footer__toggle {
+        display: none !important;
+    }
+}
+
+/* The phone header is navigation, not a second brand banner. The drawer's
+   separate home link remains visible and the menu keeps its full touch target. */
+@media (max-width: 767px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-topbar .admin-brand-box {
         display: none !important;
     }
 }
@@ -2589,7 +2613,9 @@ html.dark:not([data-theme='light']) .admin-seg-btn[aria-pressed='true'] {
     font-size: .85rem;
     box-shadow: 0 2px 12px #0001;
     pointer-events: none;
-    white-space: nowrap;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .admin-plot__active {
@@ -3301,6 +3327,32 @@ html[data-theme] .fi-body.fi-panel-admin .fi-section-header-description {
     color: var(--blue) !important;
 }
 
+/* One type scale for editable native controls. At the default 15px
+   preference the form uses 14px; explicit 16px+ choices remain exact.
+   This is independent of the native hit area. */
+.fi-body.fi-panel-admin {
+    --admin-form-font: min(1rem, max(14px, calc(2rem - 16px)));
+    --admin-native-control-font: var(--admin-form-font);
+    --admin-focused-control-font: var(--admin-form-font);
+    --admin-editable-line-height: 1.4;
+}
+
+/* Keep values and labels compact at rest. Actual editable controls on iOS
+   use a 16px focus floor without changing their line box or touch target. */
+html[data-admin-ios-input] .fi-body.fi-panel-admin {
+    --admin-focused-control-font: max(16px, var(--admin-form-font));
+    --admin-editable-line-height: calc(max(16px, var(--admin-form-font)) * 1.4);
+}
+
+@supports (-webkit-touch-callout: none) {
+    @media (pointer: coarse) {
+        .fi-body.fi-panel-admin {
+            --admin-focused-control-font: max(16px, var(--admin-form-font));
+            --admin-editable-line-height: calc(max(16px, var(--admin-form-font)) * 1.4);
+        }
+    }
+}
+
 .fi-body.fi-panel-admin .fi-input-wrp {
     border-radius: 6px;
     background: var(--bg);
@@ -3321,10 +3373,63 @@ html[data-theme] .fi-body.fi-panel-admin .fi-section-header-description {
     outline-offset: -1px;
 }
 
-.fi-body.fi-panel-admin .fi-input-wrp .fi-input,
-.fi-body.fi-panel-admin .fi-input-wrp .fi-select-input {
+.fi-body.fi-panel-admin .fi-input-wrp :is(.fi-input, .fi-select-input, .fi-select-input-btn, .fi-fo-date-time-picker-trigger, textarea) {
     color: var(--ink);
-    font-size: .92rem;
+}
+
+html :is(.fi-body.fi-panel-admin[data-admin-auth='login'], .fi-body.fi-panel-admin) :is(
+    .fi-input,
+    .fi-select-input,
+    .fi-select-input-btn,
+    .fi-select-input-value-label,
+    .fi-select-input-placeholder,
+    .fi-select-input-option[role='option'],
+    .fi-select-input-option[role='option'] > span,
+    .fi-select-input-search-ctn input,
+    .fi-fo-date-time-picker-trigger,
+    .fi-textarea,
+    textarea,
+    input[type=file],
+    .admin-input,
+    .admin-select,
+    .alt-input,
+    .admin-operations__range select,
+    .admin-command-search input,
+    .shopee-settings-jump select
+) {
+    font-size: var(--admin-native-control-font) !important;
+    line-height: 1.4;
+}
+
+html :is(.fi-body.fi-panel-admin[data-admin-auth='login'], .fi-body.fi-panel-admin) :is(
+    input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=button], [type=submit], [type=reset], [type=range], [type=color]),
+    select,
+    textarea
+) {
+    line-height: var(--admin-editable-line-height) !important;
+}
+
+html :is(.fi-body.fi-panel-admin[data-admin-auth='login'], .fi-body.fi-panel-admin) :is(
+    input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=button], [type=submit], [type=reset], [type=range], [type=color]),
+    select,
+    textarea
+):focus {
+    font-size: var(--admin-focused-control-font) !important;
+}
+
+.fi-body.fi-panel-admin :is(input, textarea)::placeholder {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.fi-body.fi-panel-admin input[type=file]::file-selector-button {
+    font: inherit;
+}
+
+@media (min-width: 640px) and (pointer: fine) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-input-wrp :is(input.fi-input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), select.fi-select-input, button.fi-select-input-btn, .fi-fo-date-time-picker-trigger) {
+        min-block-size: max(34px, 2.25rem);
+    }
 }
 
 .fi-body.fi-panel-admin .fi-input-wrp :is(input, textarea)::placeholder {
@@ -3338,8 +3443,9 @@ html[data-theme] .fi-body.fi-panel-admin .fi-section-header-description {
 
 .fi-body.fi-panel-admin .fi-fo-field-label-content {
     color: var(--ink);
-    font-size: .92rem;
+    font-size: var(--admin-form-font);
     font-weight: 500;
+    line-height: 1.4;
 }
 
 .fi-body.fi-panel-admin .fi-fo-field-wrp-helper-text {
@@ -3401,8 +3507,10 @@ html[data-theme] .fi-body.fi-panel-admin .fi-ta-row {
     border-color: var(--line) !important;
 }
 
-html[data-theme] .fi-body.fi-panel-admin .fi-ta-row:hover td {
-    background: var(--over) !important;
+@media (hover: hover) and (pointer: fine) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-row:hover td {
+        background: var(--over) !important;
+    }
 }
 
 html[data-theme] .fi-body.fi-panel-admin .fi-ta-row > .fi-ta-cell {
@@ -3701,17 +3809,68 @@ html.dark:not([data-theme='light']) .fi-body.fi-panel-admin .fi-simple-main,
     width: auto;
 }
 
-/* Keep the page title as the destination, and label the native mobile menu by its action. */
-.shopee-settings-nav-switch {
-    display: none;
+/* Keep the native active section visible, with a short switch-menu action hint. */
+.shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-trigger .fi-btn {
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    text-align: left;
+    white-space: normal;
 }
 
-.fi-page-sub-navigation-dropdown .fi-dropdown-trigger .shopee-settings-nav-title {
-    display: none;
+.shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-trigger .fi-btn::before {
+    content: 'Đổi mục:';
+    font-size: .86em;
+    color: var(--muted);
+    font-weight: 430;
+    flex-shrink: 0;
 }
 
-.fi-page-sub-navigation-dropdown .fi-dropdown-trigger .shopee-settings-nav-switch {
-    display: inline;
+.shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-trigger .fi-btn > svg {
+    margin-inline-start: auto;
+    flex-shrink: 0;
+}
+
+/* Only opt-in system setting switches use side-by-side label/helper and switch.
+   Keep native DOM order and fall back to stacked fields in narrow/large-font columns. */
+.shopee-admin-settings__form .fi-sc-component:has(> .admin-setting-binary-row) {
+    container-type: inline-size;
+    container-name: settings-binary-row;
+}
+
+@container settings-binary-row (min-width: 17rem) {
+    .shopee-admin-settings__form .admin-setting-binary-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 12px;
+        row-gap: 4px;
+    }
+
+    .shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-label-col {
+        grid-area: 1 / 1;
+        min-width: 0;
+    }
+
+    .shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-content-col {
+        display: contents;
+    }
+
+    .shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-content-col > .fi-toggle {
+        grid-area: 1 / 2 / span 2 / 3;
+        align-self: start;
+        justify-self: end;
+    }
+
+    .shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-content-col > [id$="helper-text"] {
+        grid-area: 2 / 1;
+        min-width: 0;
+    }
+
+    .shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-content-col > :is([data-validation-error], .fi-fo-field-wrp-error-list, .fi-fo-field-wrp-error-message, .fi-fo-field-content-slot) {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
 }
 
 .shopee-settings-jump {
@@ -4195,8 +4354,8 @@ html.dark:not([data-theme='light']) .fi-body.fi-panel-admin .fi-simple-main,
         min-height: 44px;
     }
 
-    html[data-theme] .fi-body.fi-panel-admin :is(.admin-input, .admin-select, input, select) {
-        font-size: max(16px, 1rem);
+    html[data-theme] .fi-body.fi-panel-admin :is(.admin-input, .admin-select, input[type=text], input[type=email], input[type=password], input[type=search], input[type=number], input[type=url], input[type=date], input[type=datetime-local], select, textarea) {
+        font-size: var(--admin-native-control-font);
     }
 
     .admin-pinline__unpin {
@@ -4496,7 +4655,6 @@ html[data-theme] .fi-body.fi-panel-admin .fi-page:has(.fi-ta) .fi-ta-search-fiel
 }
 
 html[data-theme] .fi-body.fi-panel-admin .fi-page:has(.fi-ta) .fi-ta-search-field .fi-input {
-    font-size: .92rem;
     color: var(--ink);
     min-height: 33px;
     padding-block: 4px;
@@ -4598,8 +4756,10 @@ html[data-theme] .fi-body.fi-panel-admin .fi-ta-row {
     background: transparent !important;
 }
 
-html[data-theme] .fi-body.fi-panel-admin .fi-ta-row:hover > .fi-ta-cell {
-    background: var(--over) !important;
+@media (hover: hover) and (pointer: fine) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-row:hover > .fi-ta-cell {
+        background: var(--over) !important;
+    }
 }
 
 html[data-theme] .fi-body.fi-panel-admin .fi-ta-row > .fi-ta-cell {
@@ -4949,10 +5109,6 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination-records-per-page-select-
     margin-right: 2px;
 }
 
-html[data-theme] .fi-body.fi-panel-admin .fi-pagination-records-per-page-select-ctn > .fi-pagination-records-per-page-select:not(.fi-compact) {
-    display: none !important;
-}
-
 html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-input-wrp {
     min-height: 30px;
     border-radius: 6px;
@@ -5020,14 +5176,32 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
 }
 
 @media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-content-ctn:has(.fi-ta-table-stacked-on-mobile) {
+        border: 0 !important;
+        border-radius: 0;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > thead {
+        margin-bottom: 8px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > thead > tr {
+        background: transparent !important;
+    }
+
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row {
         display: block;
         padding: 8px 12px;
-        border-top: 1px solid var(--line);
+        border: 1px solid var(--line) !important;
+        border-radius: 8px;
+        margin-bottom: 8px;
+        background: var(--panel) !important;
     }
 
-    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:first-child {
-        border-top: 0;
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:last-child {
+        margin-bottom: 0;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:not(.fi-ta-selection-cell) {
@@ -5036,11 +5210,15 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
         border-top: 0 !important;
     }
 
+    /* One real field per row: native labels stay beside their values, even while loading.
+       Do not use !important on display; user-hidden Filament columns must remain hidden. */
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-cell-label) {
         display: grid;
-        grid-template-columns: minmax(94px, 37%) minmax(0, 1fr);
-        align-items: baseline;
-        gap: 2px 10px;
+        grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+        align-content: start;
+        align-items: start;
+        gap: 2px 8px;
+        min-width: 0;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:has(> .fi-ta-selection-cell) > .fi-ta-cell:nth-child(2) {
@@ -5051,15 +5229,59 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
         padding: 0 !important;
         margin: 0 !important;
         font-size: max(12px, .79rem);
-        line-height: 1.35;
+        line-height: 1.4;
         font-weight: 500;
         color: var(--muted);
+        align-self: start;
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell > .fi-ta-cell-label::after {
+        content: ':';
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell > .fi-ta-cell-content {
+        width: 100%;
         min-width: 0;
+        max-width: 100%;
         font-size: .88rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell :is(.fi-ta-col, .fi-ta-text, .fi-ta-text-item, .fi-ta-text-item-label, .fi-ta-text-item-description, .fi-badge, .fi-badge-label) {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell > .fi-ta-cell-content,
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell :is(.fi-ta-text, .fi-ta-text-item) {
+        align-items: flex-start !important;
+        text-align: start !important;
+        justify-content: flex-start;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile :is(.fi-ta-cell-order-id, .fi-ta-cell-item-name, .fi-ta-cell-filename, .fi-ta-cell-code, .fi-ta-cell-name) .fi-ta-text-item-label {
+        font-size: 1rem;
+        font-weight: 600;
         line-height: 1.35;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile :is(.fi-ta-cell-cashback-amount-vnd, .fi-ta-cell-paid-amount-vnd, .fi-ta-cell-net-amount-vnd, .fi-ta-cell-reward-value, .fi-ta-cell-commission-vnd, .fi-ta-cell-cashback-delta-vnd, .fi-ta-cell-net-delta-vnd) .fi-ta-text-item-label {
+        font-size: 1.06rem;
+        font-weight: 650;
+        line-height: 1.35;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > :is(.fi-ta-cell-filename, .fi-ta-cell-code) + .fi-ta-cell {
+        border-top: 1px solid var(--line) !important;
+        margin-top: 3px;
+        padding-top: 5px !important;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell.fi-ta-cell-risk-badges {
@@ -5069,14 +5291,38 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(.fi-ta-actions) {
         display: block;
-        margin-top: 6px;
-        padding-top: 8px !important;
+        margin-top: 5px;
+        padding-top: 5px !important;
         border-top: 1px solid var(--line) !important;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(.fi-ta-actions) > .fi-ta-actions {
+        display: flex;
+        flex-wrap: wrap;
         justify-content: flex-start;
         gap: 8px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: max(44px, 2.75rem);
+        min-width: 44px;
+        padding: 0 10px;
+        gap: 6px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font-size: max(.88rem, 13px);
+        line-height: 1.3;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn):only-child {
+        width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn).fi-color-danger {
+        border-color: transparent;
     }
 
     html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-risk-disclosure__summary {
@@ -5191,15 +5437,38 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
     text-underline-offset: 2px;
 }
 
-@media (max-width: 639px) {
+.shopee-admin-settings .fi-select-input-value-remove-btn {
+    width: 24px;
+    height: 24px;
+    inset-inline-end: 28px;
+    mask-position: center;
+    mask-size: 15px 15px;
+    mask-repeat: no-repeat;
+}
+
+.shopee-admin-settings .fi-select-input-ctn-clearable .fi-select-input-btn:not(:disabled) {
+    padding-inline-end: 60px;
+}
+
+@media (max-width: 639px), (pointer: coarse) {
     .shopee-admin-settings .fi-select-input-value-remove-btn {
-        width: 36px;
+        width: 44px;
         height: 44px;
         inset-inline-end: 24px;
-        mask-position: center;
-        mask-size: 15px 15px;
-        mask-repeat: no-repeat;
     }
+
+    .shopee-admin-settings .fi-select-input-ctn-clearable .fi-select-input-btn:not(:disabled) {
+        padding-inline-end: 76px;
+        min-height: max(44px, 2.75rem);
+    }
+
+    .shopee-admin-settings .fi-select-input-ctn-clearable .fi-select-input-value-label {
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+}
+
+@media (max-width: 639px) {
     .admin-worker-intro {
         flex-direction: column;
         align-items: stretch;
@@ -5412,11 +5681,49 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
         height: 44px !important;
     }
 
-    html[data-theme] .fi-body.fi-panel-admin :is(.admin-command-search input, .fi-ta-search-field input, .fi-ta-search-field input[type="search"], .fi-input, .fi-select-input, .fi-textarea, .admin-input, .admin-select) {
-        font-size: 16px !important;
+
+}
+
+/* Real touch hit areas, keeping the user font preference and wrapping pagination. */
+@media (pointer: coarse) and (max-width: 760px) {
+    html[data-theme] .fi-body.fi-panel-admin {
+        --admin-touch-target: max(44px, 2.75rem);
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page :is(input.fi-input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), select.fi-select-input, button.fi-select-input-btn, .fi-fo-date-time-picker-trigger, textarea) {
+        min-block-size: var(--admin-touch-target) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page .fi-ta-header-toolbar .fi-ta-search-field .fi-input-wrp,
+    html[data-theme] .fi-body.fi-panel-admin .fi-page .fi-pagination .fi-input-wrp {
+        min-block-size: var(--admin-touch-target) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-items {
+        display: flex !important;
+        flex-wrap: wrap;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        justify-content: flex-start;
+        margin-left: 0;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item {
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination :is(.fi-pagination-item-btn, button, a) {
+        min-inline-size: var(--admin-touch-target) !important;
+        min-block-size: var(--admin-touch-target) !important;
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
     }
 }
 
+/* This common tablet-width promotion list fits without cutting off real row actions.
+   Preserve the native horizontal scroll on smaller or deliberately spacious tables. */
+@media (min-width: 761px) and (max-width: 1000px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-page.fi-resource-promo-codes .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-cell) {
+        padding-inline: 11px !important;
+    }
+}
 @media (max-width: 1000px) {
     body.admin-drawer-open .admin-drawer-backdrop:not([hidden]) {
         display: block;
@@ -5508,7 +5815,7 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
 
     html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-referrals, .fi-resource-referral-commissions, .fi-resource-withdrawals, .fi-resource-cashback-orders, .fi-resource-wallet-transactions, .fi-resource-vip-subscriptions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(.fi-ta-actions) {
         margin-top: 4px;
-        padding-top: 6px !important;
+        padding-top: 5px !important;
     }
 
     html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-view-record-page:is(.fi-resource-referrals, .fi-resource-referral-commissions, .fi-resource-withdrawals, .fi-resource-cashback-orders, .fi-resource-wallet-transactions, .fi-resource-vip-subscriptions) .fi-section-header {
@@ -5539,76 +5846,1146 @@ html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-pagination-item.fi-d
     }
 }
 
-/* Native stacked resource cards: neighboring, semantically related values only.
-   Full-width fallbacks preserve user columns, keyboard order, loose density,
-   and larger text. No hidden/reordered cells or extra states. */
-@media (min-width: 360px) and (max-width: 639px) {
-    @supports (container-type: inline-size) {
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody {
-            container: admin-compact-resource-list / inline-size;
-        }
+/* Native resource cards keep every selected field in its original DOM order.
+   Group the adjacent, visible order identity only when the actual three cells exist. */
+.admin-table-select-all-label, .admin-record-selection-hit { display: none; }
+@media (max-width: 639px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-cell-label) {
+        padding-block: 1px !important;
     }
 
-    @container admin-compact-resource-list (min-width: calc(20rem + 36px)) {
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(:has(> .fi-ta-selection-cell)) {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            column-gap: 12px;
-        }
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile :is(.fi-ta-cell-label, .fi-ta-text-item, .fi-ta-text-item-label, .fi-ta-text-item-description) {
+        line-height: 1.3;
+    }
 
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(:has(> .fi-ta-selection-cell)) > .fi-ta-cell {
-            grid-column: 1 / -1;
-            min-width: 0;
-        }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table-stacked-on-mobile > tbody > tr.admin-order-card-identity {
+        display: grid;
+        grid-template-columns: 42px minmax(0, 1fr);
+        column-gap: 10px;
+        grid-auto-flow: row;
+        align-items: start;
+    }
 
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(:has(> .fi-ta-selection-cell)) > .fi-ta-cell:is(
-            .fi-resource-vip-plans .fi-ta-cell-name:has(+ .fi-ta-cell-is-active),
-            .fi-resource-vip-plans .fi-ta-cell-name + .fi-ta-cell-is-active,
-            .fi-resource-vip-plans .fi-ta-cell-cashback-boost-percent:has(+ .fi-ta-cell-monthly-boost-cap-vnd),
-            .fi-resource-vip-plans .fi-ta-cell-cashback-boost-percent + .fi-ta-cell-monthly-boost-cap-vnd,
-            .fi-resource-referrals .fi-ta-cell-referrer\.name:has(+ .fi-ta-cell-referred-user\.name),
-            .fi-resource-referrals .fi-ta-cell-referrer\.name + .fi-ta-cell-referred-user\.name,
-            .fi-resource-referrals .fi-ta-cell-referral-code-used:has(+ .fi-ta-cell-source),
-            .fi-resource-referrals .fi-ta-cell-referral-code-used + .fi-ta-cell-source,
-            .fi-resource-referrals .fi-ta-cell-fraud-score:has(+ .fi-ta-cell-created-at),
-            .fi-resource-referrals .fi-ta-cell-fraud-score + .fi-ta-cell-created-at,
-            .fi-resource-promo-codes .fi-ta-cell-reward-type:has(+ .fi-ta-cell-reward-value),
-            .fi-resource-promo-codes .fi-ta-cell-reward-type + .fi-ta-cell-reward-value,
-            .fi-resource-promo-codes .fi-ta-cell-used-count:has(+ .fi-ta-cell-budget-spent-vnd),
-            .fi-resource-promo-codes .fi-ta-cell-used-count + .fi-ta-cell-budget-spent-vnd,
-            .fi-resource-promo-codes .fi-ta-cell-is-active:has(+ .fi-ta-cell-ends-at),
-            .fi-resource-promo-codes .fi-ta-cell-is-active + .fi-ta-cell-ends-at,
-            .fi-resource-promo-codes .fi-ta-cell-starts-at:has(+ .fi-ta-cell-ends-at),
-            .fi-resource-promo-codes .fi-ta-cell-starts-at + .fi-ta-cell-ends-at,
-            .fi-resource-flash-campaigns .fi-ta-cell-boost-percent:has(+ .fi-ta-cell-max-bonus-per-order-vnd),
-            .fi-resource-flash-campaigns .fi-ta-cell-boost-percent + .fi-ta-cell-max-bonus-per-order-vnd,
-            .fi-resource-flash-campaigns .fi-ta-cell-claimed-count:has(+ .fi-ta-cell-budget-spent-vnd),
-            .fi-resource-flash-campaigns .fi-ta-cell-claimed-count + .fi-ta-cell-budget-spent-vnd,
-            .fi-resource-flash-campaigns .fi-ta-cell-starts-at:has(+ .fi-ta-cell-ends-at),
-            .fi-resource-flash-campaigns .fi-ta-cell-starts-at + .fi-ta-cell-ends-at,
-            .fi-resource-missions .fi-ta-cell-title:has(+ .fi-ta-cell-is-active),
-            .fi-resource-missions .fi-ta-cell-title + .fi-ta-cell-is-active,
-            .fi-resource-missions .fi-ta-cell-mission-type:has(+ .fi-ta-cell-target-count),
-            .fi-resource-missions .fi-ta-cell-mission-type + .fi-ta-cell-target-count,
-            .fi-resource-missions .fi-ta-cell-reward-type:has(+ .fi-ta-cell-reward-value),
-            .fi-resource-missions .fi-ta-cell-reward-type + .fi-ta-cell-reward-value,
-            .fi-resource-missions .fi-ta-cell-period:has(+ .fi-ta-cell-claims-count),
-            .fi-resource-missions .fi-ta-cell-period + .fi-ta-cell-claims-count
-        ) {
-            grid-column: auto;
-            grid-template-columns: minmax(0, 1fr);
-            align-content: start;
-            align-items: start;
-            gap: 3px;
-        }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table-stacked-on-mobile > tbody > tr.admin-order-card-identity > .fi-ta-cell:not(.fi-ta-selection-cell) {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
 
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(:has(> .fi-ta-selection-cell)) > .fi-ta-cell > .fi-ta-cell-content {
-            min-width: 0;
-        }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table-stacked-on-mobile > tbody > tr.admin-order-card-identity > .fi-ta-cell.fi-ta-cell-group-image-url {
+        grid-column: 1;
+        grid-row: 1;
+        display: block;
+        padding: 2px 0 !important;
+    }
 
-        html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-vip-plans, .fi-resource-referrals, .fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(:has(> .fi-ta-selection-cell)) .fi-ta-cell.fi-align-end .fi-ta-text {
-            align-items: flex-start;
-            text-align: start;
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders tr.admin-order-card-identity > .fi-ta-cell-group-image-url > .fi-ta-cell-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table-stacked-on-mobile > tbody > tr.admin-order-card-identity > .fi-ta-cell.fi-ta-cell-order-id {
+        grid-column: 2 / -1;
+        grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+        gap: 2px 6px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders tr.admin-order-card-identity:has(> .fi-ta-selection-cell) > .fi-ta-cell-order-id {
+        padding-inline-end: calc(max(44px, 2.75rem) + 12px) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders tr.admin-order-card-identity > .fi-ta-cell.fi-ta-cell-order-id { grid-row: 1; }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table-stacked-on-mobile > tbody > tr.admin-order-card-identity > .fi-ta-cell.fi-ta-cell-item-name {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+        gap: 2px 8px;
+        padding-inline-end: 0 !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders tr.admin-order-card-identity > .fi-ta-cell-item-name + .fi-ta-cell {
+        border-top: 1px solid var(--line) !important;
+        margin-top: 3px;
+        padding-top: 5px !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-cell:has(> .fi-ta-cell-content .fi-copyable[role="button"]) > :is(.fi-ta-cell-label, .fi-ta-cell-content) {
+        align-self: first baseline !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 44px;
+        width: 100%;
+        background: transparent !important;
+        padding: 0 12px;
+    }
+
+    .admin-table-select-all-label {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        font-size: .86rem;
+        color: var(--muted);
+        cursor: pointer;
+    }
+
+    /* A real label expands the native checkbox hit area, without changing its glyph. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-row > .fi-ta-selection-cell:has(> .admin-record-selection-hit) {
+        width: max(44px, 2.75rem) !important;
+        min-width: max(44px, 2.75rem);
+        height: max(44px, 2.75rem);
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        padding: 0 !important;
+        border: 0 !important;
+        touch-action: manipulation;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-row .admin-record-selection-hit {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        display: block;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .fi-ta-selection-cell:has(> .admin-record-selection-hit) > .fi-ta-record-checkbox {
+        position: relative;
+        z-index: 2;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:not(.admin-order-card-identity):has(> .fi-ta-selection-cell > .admin-record-selection-hit) > .fi-ta-cell:nth-child(2) {
+        padding-inline-end: calc(max(44px, 2.75rem) + 12px) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination-records-per-page-select-ctn > .fi-pagination-records-per-page-select.fi-compact {
+        display: none !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination-records-per-page-select-ctn > .fi-pagination-records-per-page-select:not(.fi-compact) {
+        display: inline-flex !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-header-toolbar > div:has(> .fi-ta-search-field) > .fi-ta-search-field {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-header-toolbar > div:has(> .fi-ta-search-field) > :is(.fi-ta-filters-dropdown, .fi-ta-col-manager-dropdown) {
+        flex: 0 0 auto;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-header-toolbar :is(.fi-ta-filters-dropdown, .fi-ta-col-manager-dropdown) > .fi-dropdown-trigger :is(button, .fi-icon-btn) {
+        min-width: max(44px, 2.75rem);
+        min-height: max(44px, 2.75rem);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-users .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-users .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn) {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal !important;
+        padding-inline: 6px;
+        text-align: center;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-users .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > .fi-color-warning {
+        color: var(--ink) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-users .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > .fi-color-warning svg {
+        color: var(--muted) !important;
+    }
+}
+
+/* Four real cashback states remain visible instead of using a truncated/offscreen rail. */
+@media (max-width: 430px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-tabs {
+        width: 100% !important;
+        min-width: 0;
+        max-width: 100%;
+        flex: 1 1 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-tabs > .fi-sc-tabs-tablist {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        width: 100%;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-tabs .fi-tabs-item {
+        min-width: 0;
+        min-height: max(44px, 2.75rem);
+        padding: 5px 8px !important;
+        justify-content: space-between;
+        align-items: center;
+        gap: 4px;
+        white-space: normal;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-tabs .fi-tabs-item-label {
+        white-space: normal !important;
+        min-width: 0;
+        overflow-wrap: normal;
+        text-align: start;
+        line-height: 1.25;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-tabs .fi-badge { flex: 0 0 auto; }
+}
+/* Keep accessible native import search and profit controls on mobile. */
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-list-records-page.fi-resource-import-batches .fi-ta-search-field :is(.fi-input-wrp, .fi-input) {
+        min-height: max(44px, 2.75rem);
+    }
+
+    .admin-profitbox {
+        padding: 10px 12px;
+        gap: 4px 12px;
+    }
+
+    .admin-profitbox .admin-jump--inline {
+        font-size: max(.84rem, 12px);
+        min-height: 44px;
+    }
+}
+
+
+/* Real report layout remains in flow; only its pending values/plot are masked. */
+:is([data-analytics-report], [data-profit-report]) .admin-report-data-swap {
+    display: grid;
+    min-width: 0;
+}
+:is([data-analytics-report], [data-profit-report]) .admin-report-data-swap > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+:is([data-analytics-report], [data-profit-report]) .admin-report-data-hidden {
+    visibility: hidden;
+    pointer-events: none;
+}
+:is([data-analytics-report], [data-profit-report], [data-import-preview]) .admin-report-value {
+    display: inline-block;
+    max-width: 100%;
+}
+:is([data-analytics-report], [data-profit-report], [data-import-preview]) .admin-report-value-loading {
+    position: relative;
+    /* Preserve the loaded inline-block baseline; clip just the painted shimmer. */
+    overflow: visible;
+    clip-path: inset(0 round 4px);
+    border-radius: 4px;
+    background: var(--admin-skel-base) !important;
+}
+:is([data-analytics-report], [data-profit-report], [data-import-preview]) .admin-report-value-loading > span {
+    visibility: hidden;
+}
+:is([data-analytics-report], [data-profit-report], [data-import-preview]) .admin-report-value-loading::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--admin-skel-highlight), transparent);
+    animation: admin-shimmer-sweep 1.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is([data-analytics-report], [data-profit-report], [data-import-preview]) .admin-report-value-loading::after {
+        animation: none;
+    }
+}
+
+/* Native report values retain the same line boxes before, during and after loading. */
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-value {
+    display: flex;
+    align-items: center;
+    min-block-size: 1.3em;
+}
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-value > span {
+    min-width: 0;
+}
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-value > .admin-shimmer {
+    height: 1em;
+    vertical-align: baseline;
+}
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-previous {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
+    gap: 2px 4px;
+}
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-previous > span:nth-of-type(1) {
+    height: auto;
+    line-height: 1.5;
+    min-block-size: 1.5em;
+    align-self: start;
+    justify-self: start;
+    max-inline-size: 100%;
+}
+[data-analytics-report] [data-analytics-metrics] .shopee-admin-analytics__metric-previous > span:nth-of-type(2) {
+    grid-column: 1 / -1;
+    justify-self: start;
+    align-self: start;
+    margin-inline-start: 0;
+    font-size: .72rem;
+    line-height: 1.5;
+    padding: .1rem .45rem;
+    height: auto;
+    min-block-size: 1.28rem;
+    box-sizing: border-box;
+    max-inline-size: 100%;
+}
+[data-profit-report] .admin-report-neutral-plot { aspect-ratio: 680 / 218; }
+@media (min-width: 1100px) {
+    [data-analytics-report] [data-analytics-metrics] { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    [data-analytics-report] [data-analytics-metrics] > .shopee-admin-analytics__metric:nth-child(-n+4) { grid-column: span 3; }
+    [data-analytics-report] [data-analytics-metrics] > .shopee-admin-analytics__metric:nth-child(n+5) { grid-column: span 4; }
+    [data-profit-report] .admin-profit-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+    [data-analytics-report] [data-analytics-metrics] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+    [data-analytics-report] [data-analytics-metrics] > .shopee-admin-analytics__metric:last-child { grid-column: 1 / -1; }
+    :is([data-analytics-report], [data-profit-report]) .shopee-admin-analytics__metric .fi-section-content { padding: 14px 16px; }
+}
+@media (min-width: 640px) {
+    :is([data-analytics-report], [data-profit-report]) .shopee-admin-analytics__metric .fi-section-content { padding: 18px 20px; }
+}
+
+/* Loading controls keep the actual action text in place. Indicator uses its corner, not the label. */
+:is(.admin-retain-tab-text, [data-analytics-report] .shopee-admin-analytics__presets > .fi-btn, [data-profit-report] .shopee-admin-analytics__presets > .fi-btn) {
+    position: relative;
+}
+:is(.admin-retain-tab-text, [data-analytics-report] .shopee-admin-analytics__presets > .fi-btn, [data-profit-report] .shopee-admin-analytics__presets > .fi-btn) .admin-btn-inline {
+    position: static;
+}
+:is(.admin-retain-tab-text, [data-analytics-report] .shopee-admin-analytics__presets > .fi-btn, [data-profit-report] .shopee-admin-analytics__presets > .fi-btn) .admin-btn-inline__label {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+:is(.admin-retain-tab-text, [data-analytics-report] .shopee-admin-analytics__presets > .fi-btn, [data-profit-report] .shopee-admin-analytics__presets > .fi-btn) .admin-btn-inline__spinner {
+    inset: 3px 4px auto auto;
+    margin: 0;
+    width: .65rem;
+    height: .65rem;
+    border-width: 1.5px;
+}
+
+/* Import preview preserves real table header and row geometry while only data cells are masked. */
+[data-import-preview] .admin-import-preview-rows-loading > tr > td {
+    color: transparent !important;
+    background-image: linear-gradient(90deg, var(--admin-skel-base), var(--admin-skel-highlight), var(--admin-skel-base));
+    background-repeat: no-repeat;
+    background-size: min(65%, 6rem) .8rem;
+    background-position: 12px center;
+}
+[data-import-preview] .admin-import-preview-rows-loading > tr > td.num { background-position: right 12px center; }
+[data-import-preview] .admin-import-preview-rows-loading > tr > td > * { visibility: hidden; }
+
+
+/* Read-only native Infolist entries share a real term/definition rail on phones.
+   Complex evidence (lists, custom views, long notes) retains its full-width layout. */
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry:has(> .fi-in-entry-label-col > .fi-in-entry-label-ctn > .fi-in-entry-label:not(.fi-sr-only)):has(> .fi-in-entry-content-col > .fi-in-entry-content-ctn > .fi-in-entry-content > :is(.fi-in-text, .fi-in-icon, .fi-in-image)):not(.admin-infolist-full-width):not(:has(.fi-prose, .admin-withdrawal-risk-reasons, .fi-in-repeatable, .fi-in-key-value, .fi-in-entry-content-slot)) {
+        display: grid;
+        grid-template-columns: minmax(0, var(--admin-infolist-label-rail, 40%)) minmax(0, 1fr);
+        align-items: start;
+        gap: 2px 8px;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry:has(> .fi-in-entry-label-col > .fi-in-entry-label-ctn > .fi-in-entry-label:not(.fi-sr-only)):has(> .fi-in-entry-content-col > .fi-in-entry-content-ctn > .fi-in-entry-content > :is(.fi-in-text, .fi-in-icon, .fi-in-image)):not(.admin-infolist-full-width):not(:has(.fi-prose, .admin-withdrawal-risk-reasons, .fi-in-repeatable, .fi-in-key-value, .fi-in-entry-content-slot)) > .fi-in-entry-label-col {
+        grid-column: 1;
+        align-self: start;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry:has(> .fi-in-entry-label-col > .fi-in-entry-label-ctn > .fi-in-entry-label:not(.fi-sr-only)):has(> .fi-in-entry-content-col > .fi-in-entry-content-ctn > .fi-in-entry-content > :is(.fi-in-text, .fi-in-icon, .fi-in-image)):not(.admin-infolist-full-width):not(:has(.fi-prose, .admin-withdrawal-risk-reasons, .fi-in-repeatable, .fi-in-key-value, .fi-in-entry-content-slot)):has(.fi-copyable[role="button"]) > :is(.fi-in-entry-label-col, .fi-in-entry-content-col) {
+        align-self: first baseline;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry:has(> .fi-in-entry-label-col > .fi-in-entry-label-ctn > .fi-in-entry-label:not(.fi-sr-only)):has(> .fi-in-entry-content-col > .fi-in-entry-content-ctn > .fi-in-entry-content > :is(.fi-in-text, .fi-in-icon, .fi-in-image)):not(.admin-infolist-full-width):not(:has(.fi-prose, .admin-withdrawal-risk-reasons, .fi-in-repeatable, .fi-in-key-value, .fi-in-entry-content-slot)) > .fi-in-entry-content-col {
+        grid-column: 2;
+        min-width: 0;
+        max-width: 100%;
+        align-self: start;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry-label-col .fi-in-entry-label:not(.fi-sr-only) {
+        color: var(--muted);
+        font-size: max(12px, .82rem);
+        line-height: 1.35;
+        overflow-wrap: break-word;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry-label-col .fi-in-entry-label:not(.fi-sr-only)::after { content: ':'; }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry :is(.fi-in-entry-content-ctn, .fi-in-entry-content, .fi-in-text, .fi-in-text-item, .fi-badge, .fi-badge-label, .fi-in-placeholder) {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry :is(.fi-badge, .fi-badge-label) {
+        white-space: normal !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry .fi-in-entry-content {
+        text-align: start;
+        line-height: 1.4;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-section-content .fi-grid:has(> .fi-grid-col .fi-in-entry) {
+        row-gap: 8px !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-section-content:has(.fi-in-entry) {
+        gap: 8px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-section:has(.fi-in-entry):not(:has(.fi-fo-field-wrp)) > .fi-section-content-ctn > .fi-section-content {
+        padding-inline: 12px !important;
+    }
+
+    .fi-body.fi-panel-admin .fi-modal-window .fi-modal-header > .fi-modal-close-btn {
+        border-radius: 0 !important;
+    }
+}
+
+
+@media (max-width: 359px) {
+    html[data-theme] .fi-body.fi-panel-admin {
+        --admin-infolist-label-rail: 43%;
+    }
+}
+
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin a.fi-in-entry-content > .fi-in-text-item:has(> svg):not(:has(.fi-copyable, .fi-badge)) {
+        display: flex;
+        align-items: flex-start;
+        gap: .25em;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin a.fi-in-entry-content > .fi-in-text-item:has(> svg):not(:has(.fi-copyable, .fi-badge)) > svg {
+        flex: 0 0 auto;
+        margin-top: .16em;
+    }
+
+    /* Native sort has enough real text width even with the user's 20px setting.
+       It remains a labeled native select; direction gets its own complete row. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-header-cell:has(> .fi-ta-table-stacked-sorting) {
+        padding: 0 !important;
+        background: transparent !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-sorting {
+        padding: 4px 0 !important;
+        gap: 6px;
+        flex-wrap: wrap;
+        background: transparent !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-sorting > label {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-sorting .fi-input-wrp-prefix {
+        padding-inline: 8px !important;
+        white-space: nowrap;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-sorting .fi-select-input {
+        padding-inline-start: 8px !important;
+        padding-inline-end: 32px !important;
+    }
+}
+
+
+/* Keep scalar ledger money intact; the native table owns any necessary rail. */
+@media (min-width: 640px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-wallet-transactions .fi-ta-table :is(.fi-ta-cell-balance-before, .fi-ta-cell-balance-after, .fi-ta-cell-amount-vnd) .fi-ta-text-item.fi-numeric {
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
+        word-break: normal !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-cashback-orders .fi-ta-table .fi-ta-cell-cashback-amount-vnd .fi-ta-text-item-description {
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+}
+
+
+@media (min-width: 640px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-cashback-orders .fi-ta-table :is(.fi-ta-cell-order-id, th.admin-ledger-identity) {
+        min-width: max(10rem, 150px) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-cashback-orders .fi-ta-table .fi-ta-cell-order-id :is(.fi-ta-col, .fi-ta-text, .fi-ta-text-item, .fi-copyable) {
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
+        word-break: normal !important;
+    }
+}
+
+
+/* System settings retain the native current-section menu and form jump.
+   Use one compact contextual title row when width permits; keep the native
+   full-width menu at very narrow widths and leave the desktop sidebar alone. */
+@media (max-width: 767px) {
+    html[data-theme] .fi-body.fi-panel-admin .shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-panel {
+        width: min(20rem, calc(100dvw - 32px)) !important;
+        min-width: 0 !important;
+        max-width: calc(100dvw - 32px) !important;
+        max-height: min(65dvh, calc(100dvh - 120px));
+        overflow-y: auto;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .shopee-admin-settings {
+        gap: 12px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .shopee-admin-settings__status {
+        padding: 10px 12px !important;
+        gap: 4px !important;
+    }
+
+    .shopee-system-settings-page .shopee-settings-jump {
+        padding-block: 2px;
+    }
+
+    .shopee-system-settings-page .shopee-settings-jump select {
+        min-height: max(44px, 2.75rem);
+    }
+}
+
+@media (min-width: 360px) and (max-width: 767px) {
+    .shopee-system-settings-page > .fi-page-header-main-ctn {
+        --settings-switch-width: max(106px, 7.1rem);
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) var(--settings-switch-width);
+        align-items: start;
+        gap: 0 8px;
+    }
+
+    .shopee-system-settings-page > .fi-page-header-main-ctn > .fi-header {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        min-width: 0;
+    }
+
+    .shopee-system-settings-page > .fi-page-header-main-ctn > .fi-page-sub-navigation-dropdown {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: start;
+        position: relative;
+        z-index: 4;
+        min-width: 0;
+    }
+
+    .shopee-system-settings-page > .fi-page-header-main-ctn > .fi-page-main {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    .shopee-system-settings-page .fi-header-heading {
+        padding-inline-end: calc(var(--settings-switch-width) + 8px);
+        min-height: max(44px, 2.75rem);
+        align-content: center;
+        overflow-wrap: break-word;
+    }
+
+    .shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-trigger .fi-btn {
+        min-height: max(44px, 2.75rem);
+        width: 100%;
+        padding-inline: 8px !important;
+        gap: 4px;
+        justify-content: space-between;
+    }
+
+    .shopee-system-settings-page .fi-page-sub-navigation-dropdown .fi-dropdown-trigger .fi-btn::before {
+        content: none !important;
+    }
+}
+
+@media (max-width: 639px) {
+    html:not([data-density="loose"]) .fi-body.fi-panel-admin .shopee-admin-settings__form .fi-section-header {
+        padding: 12px !important;
+    }
+
+    html:not([data-density="loose"]) .fi-body.fi-panel-admin .shopee-admin-settings__form .fi-section-content-ctn > .fi-section-content {
+        padding-inline: 12px !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-in-entry .fi-copyable.admin-copy-multiline[role="button"] {
+        align-items: first baseline !important;
+    }
+
+    /* The actual SEO tablist remains keyboard-native and equally balanced.
+       Both ready and pending metric slots use the same responsive grid. */
+    .shopee-admin-seo:has(> .shopee-admin-seo__tabs) {
+        container-type: inline-size;
+        container-name: admin-seo-layout;
+        gap: 10px !important;
+    }
+
+    .shopee-admin-seo__tabs {
+        gap: 6px !important;
+        padding-bottom: 8px !important;
+    }
+
+    .shopee-admin-seo__tabs .alt-tab {
+        min-height: max(44px, 2.75rem);
+        white-space: normal !important;
+        min-width: 0;
+        padding: 6px 8px !important;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .shopee-admin-seo__tabs .admin-btn-inline__label {
+        white-space: normal !important;
+        overflow-wrap: normal;
+        text-align: center;
+    }
+
+    .shopee-admin-seo__metric {
+        padding: 10px 12px !important;
+        grid-template-rows: auto minmax(1.75rem, auto);
+        gap: 3px !important;
+    }
+
+    .shopee-admin-seo .fi-section-content:has(> .shopee-admin-seo__metrics) {
+        container-type: inline-size;
+        container-name: admin-seo-metrics;
+    }
+
+    .shopee-admin-seo .fi-section:has(.shopee-admin-seo__metrics) > .fi-section-header {
+        padding: 10px 12px !important;
+    }
+
+    .shopee-admin-seo .fi-section:has(.shopee-admin-seo__metrics) > .fi-section-content-ctn > .fi-section-content {
+        padding: 12px !important;
+    }
+
+    .fi-header:has(+ .fi-page-main .shopee-admin-seo) {
+        gap: 10px !important;
+    }
+}
+
+@container admin-seo-layout (min-width: 14rem) {
+    .shopee-admin-seo__tabs {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container admin-seo-metrics (min-width: 13rem) {
+    .shopee-admin-seo__metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+}
+
+
+@container admin-seo-metrics (min-width: 13rem) and (max-width: 17rem) {
+    .shopee-admin-seo__metric {
+        padding-inline: 8px !important;
+    }
+
+    .shopee-admin-seo__metric-label {
+        overflow-wrap: break-word;
+    }
+}
+
+
+/* Applied period and its native form anchor stay above the genuine report
+   metrics. The editable date form remains one complete accessibly focused section. */
+.admin-report-range-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding-block: 4px;
+}
+
+.admin-report-range-context .shopee-admin-analytics__note {
+    min-width: 0;
+    margin: 0 !important;
+}
+
+.admin-report-range-jump {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    min-height: 44px;
+    padding-inline: 6px;
+    white-space: nowrap;
+}
+
+.admin-report-range-anchor {
+    scroll-margin-top: calc(var(--height, 52px) + 12px);
+}
+
+.admin-report-range-anchor:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+    [data-analytics-report],
+    [data-profit-report] {
+        gap: 12px !important;
+    }
+
+    .admin-report-range-jump {
+        min-height: max(44px, 2.75rem);
+    }
+}
+
+/* Routine telemetry remains discoverable without hiding setup or errors.
+   The native summary owns the full rectangular hit area. */
+.fi-panel-admin .shopee-admin-settings .shopee-admin-settings__telemetry > summary {
+    cursor: pointer;
+    min-height: 24px;
+    min-block-size: 24px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    padding-block: 4px;
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.shopee-admin-settings__telemetry > summary::-webkit-details-marker { display: none; }
+.shopee-admin-settings__telemetry-chevron { flex: none; width: 1rem; height: 1rem; }
+.shopee-admin-settings__telemetry[open] .shopee-admin-settings__telemetry-chevron { transform: rotate(90deg); }
+.shopee-admin-settings__telemetry > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+.shopee-admin-settings__telemetry[open] > div { margin-block-start: 6px; }
+
+@media (max-width: 767px), (pointer: coarse) {
+    .fi-panel-admin .shopee-admin-settings .shopee-admin-settings__telemetry > summary {
+        min-height: max(44px, 2.75rem);
+        min-block-size: max(44px, 2.75rem);
+        line-height: 1.4;
+        padding-block: 10px;
+    }
+
+    /* Reserve two digits at the intentionally larger iOS focus font. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-select-input {
+        min-inline-size: max(55px, calc(35px + 1.25 * var(--admin-focused-control-font)));
+    }
+}
+
+/* Decision-first mobile worklists. Real column order comes from Filament;
+   these styles only group the visible native rows and their own descriptions. */
+@media (max-width: 639px) {
+    .fi-resource-list-records-page:is(.fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions, .fi-resource-cashback-orders) .fi-header:has(> .fi-header-actions-ctn) {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+    }
+
+    .fi-resource-list-records-page:is(.fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions, .fi-resource-cashback-orders) .fi-header:has(> .fi-header-actions-ctn) > div:first-child {
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    .fi-resource-list-records-page:is(.fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions, .fi-resource-cashback-orders) .fi-header-actions-ctn {
+        margin-inline-start: auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell.admin-task-primary > .fi-ta-cell-label {
+        font-weight: 550;
+        color: var(--mid);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell.admin-task-secondary-start {
+        border-top: 1px solid var(--line) !important;
+        margin-top: 2px;
+        padding-top: 4px !important;
+    }
+
+    /* Short metric context uses the same value rail and wraps naturally
+       when a real number or description is too long, including large text. */
+    html[data-theme] .fi-body.fi-panel-admin :is(.fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile
+        :is(.fi-ta-cell-reward-value, .fi-ta-cell-used-count, .fi-ta-cell-budget-spent-vnd, .fi-ta-cell-claimed-count, .fi-ta-cell-target-count) .fi-ta-text-has-descriptions {
+        display: flex !important;
+        flex-flow: row wrap !important;
+        align-items: baseline !important;
+        gap: 3px 8px !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin :is(.fi-resource-promo-codes, .fi-resource-flash-campaigns, .fi-resource-missions) .fi-ta-table-stacked-on-mobile
+        :is(.fi-ta-cell-reward-value, .fi-ta-cell-used-count, .fi-ta-cell-budget-spent-vnd, .fi-ta-cell-claimed-count, .fi-ta-cell-target-count) .fi-ta-text-has-descriptions > :is(.fi-ta-text-item, .fi-ta-text-description) {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+}
+
+@media (min-width: 360px) and (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-users .fi-ta-table-stacked-on-mobile > tbody > tr.admin-user-card-identity {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 8px;
+        align-items: start;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-users .fi-ta-table-stacked-on-mobile > tbody > tr.admin-user-card-identity > .fi-ta-cell {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-users .fi-ta-table-stacked-on-mobile > tbody > tr.admin-user-card-identity > .fi-ta-cell-name {
+        grid-column: 1;
+        grid-row: 1;
+        align-self: center;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 5px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-users .fi-ta-table-stacked-on-mobile > tbody > tr.admin-user-card-identity > .fi-ta-cell-id {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: center;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 5px;
+    }
+
+    .fi-resource-users tr.admin-user-card-identity > .fi-ta-cell-id .fi-copyable { max-inline-size: 100%; }
+}
+
+/* Native short date/time tokens may wrap between date and time, never
+   through arbitrary mid-digit breaks. Keep the desktop table's real rail. */
+html[data-theme] .fi-body.fi-panel-admin .fi-ta-table
+    :is(.fi-ta-cell-created-at, .fi-ta-cell-updated-at, .fi-ta-cell-starts-at, .fi-ta-cell-ends-at, .fi-ta-cell-ordered-at,
+        .fi-ta-cell-processed-at, .fi-ta-cell-last-synced-at, .fi-ta-cell-last-reconciled-checked-at, .fi-ta-cell-hold-until, .fi-ta-cell-qualified-at)
+    :is(.fi-ta-text-item, .fi-ta-text-item-label) {
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+}
+
+
+/* Keep native keyboard focus visible even where the pagination rail owns
+   a separate control border. Inset outline does not change layout. */
+html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-input-wrp:has(.fi-select-input:focus-visible) {
+    outline: 2px solid var(--blue) !important;
+    outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination .fi-input-wrp:has(.fi-select-input:focus-visible) {
+        outline: 2px solid Highlight !important;
+        outline-offset: -1px;
+    }
+}
+
+/* Actual native filter/selection state and actions share a readable task
+   region. Use wrapping, not duplicate controls or visual-only reordering. */
+@media (max-width: 767px), (pointer: coarse) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-list-records-page .fi-header-actions-ctn :is(a.fi-btn, button.fi-btn) {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-selection-indicator {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px 8px;
+        padding: 6px 12px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-selection-indicator > div {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-selection-indicator-actions-ctn,
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators-badges-ctn {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators,
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators > div {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin :is(.fi-ta-selection-indicator-actions-ctn, .fi-ta-filter-indicators) :is(button, a) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: max(44px, 2.75rem);
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+        white-space: normal;
+        text-align: center;
+        border-radius: 2px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge {
+        min-height: max(44px, 2.75rem);
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        align-items: center;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin :is(.fi-ta-selection-indicator-actions-ctn, .fi-ta-filter-indicators) :is(button, a):focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: -1px;
+    }
+
+    /* Reserve room for the actual filter count without shifting search or
+       clipping the native icon/badge. The paired column control stays equal. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-header-toolbar :is(.fi-ta-filters-dropdown, .fi-ta-col-manager-dropdown) > .fi-dropdown-trigger :is(button, .fi-icon-btn) {
+        min-width: max(52px, 2.75rem) !important;
+        min-inline-size: max(52px, 2.75rem) !important;
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}
+
+@media (max-width: 639px) {
+    /* The one existing associated label is the full select-page target.
+       The native checkbox stays exposed and in its original DOM position. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container {
+        position: relative;
+        min-height: max(44px, 2.75rem);
+        touch-action: manipulation;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container > .admin-table-select-all-label {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        padding-inline: 12px calc(max(44px, 2.75rem) + 12px);
+        touch-action: manipulation;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container > .fi-ta-page-checkbox {
+        position: relative;
+        z-index: 2;
+        margin-inline-start: auto;
+    }
+
+    .admin-table-select-all-container:has(> .fi-ta-page-checkbox:focus-visible) > .admin-table-select-all-label {
+        outline: 2px solid var(--blue);
+        outline-offset: -1px;
+    }
+
+    @media (forced-colors: active) {
+        .admin-table-select-all-container:has(> .fi-ta-page-checkbox:focus-visible) > .admin-table-select-all-label {
+            outline-color: Highlight;
         }
+    }
+}
+
+
+/* Preserve Filament's own one desktop page-size control. Mobile keeps the
+   full-label native variant below its existing breakpoint. */
+@media (min-width: 640px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-pagination-records-per-page-select-ctn > .fi-pagination-records-per-page-select:not(.fi-compact) {
+        display: inline-flex;
+    }
+}
+
+@media (max-width: 430px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-cashback-orders .fi-page-content > .fi-grid.fi-sc > .fi-grid-col:has(> .fi-sc-component > .fi-sc-tabs > .fi-tabs) {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        max-width: 100%;
+        min-width: 0;
+        align-self: stretch;
+    }
+}
+
+/* A stacked table can put its native sort and select-page checkbox in the
+   same header cell. Keep sort first (the first focusable control in DOM)
+   and its own row; the associated select-page label occupies only row two. */
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container:has(> .fi-ta-table-stacked-sorting) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 4px;
+        align-items: center;
+        min-width: 0;
+        padding-inline: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container:has(> .fi-ta-table-stacked-sorting) > .fi-ta-table-stacked-sorting {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        width: 100%;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container:has(> .fi-ta-table-stacked-sorting) > .admin-table-select-all-label {
+        position: relative;
+        inset: auto;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        min-height: max(44px, 2.75rem);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-table-stacked-on-mobile .admin-table-select-all-container:has(> .fi-ta-table-stacked-sorting) > .fi-ta-page-checkbox {
+        grid-column: 2;
+        grid-row: 2;
+        margin-inline-end: 12px;
+        justify-self: end;
+    }
+}
+
+/* Native filter badge text must remain complete at large text sizes.
+   Remove the component's compact truncate/negative-margin behavior only
+   for applied filter controls, not status or value badges elsewhere. */
+@media (max-width: 767px), (pointer: coarse) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators > :first-child {
+        flex: 1 1 auto;
+        align-items: flex-start;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-ta-filter-indicators-label {
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge {
+        display: inline-flex;
+        justify-content: flex-start;
+        align-items: center;
+        min-width: 0;
+        max-width: 100%;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: normal !important;
+        gap: 6px;
+        padding-inline: 8px 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge-label-ctn {
+        flex: 1 1 auto;
+        min-width: 0;
+        align-self: center;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge-label {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        overflow-wrap: break-word;
+        word-break: normal;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge-delete-btn {
+        flex: 0 0 auto;
+        width: max(44px, 2.75rem);
+        height: max(44px, 2.75rem);
+        margin: 0 !important;
+        padding: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-filter-indicators .fi-badge-delete-btn-icon {
+        width: 1rem;
+        height: 1rem;
+        color: var(--mid);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin :is(.fi-ta-selection-indicator-actions-ctn, .fi-ta-filter-indicators) .fi-link > .fi-link-label {
+        align-self: center;
+    }
+
+    /* Larger associated labels, not larger decorative padding: the existing
+       checkbox owns the actual action and optional reorder handles stay separate. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager .fi-ta-col-manager-items {
+        margin-top: 0;
+        row-gap: 4px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager .fi-ta-col-manager-item {
+        padding-top: 0;
+        min-height: max(44px, 2.75rem);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager .fi-ta-col-manager-label {
+        min-height: max(44px, 2.75rem);
+        min-block-size: max(44px, 2.75rem);
+        min-width: 0;
+        align-items: center;
+        overflow-wrap: break-word;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager :is(.fi-ta-col-manager-header button, .fi-ta-col-manager-actions-ctn button, .fi-ta-col-manager-reorder-handle) {
+        min-width: max(44px, 2.75rem);
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager .fi-ta-col-manager-header .fi-link-label {
+        align-self: center;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-ta-col-manager .fi-ta-col-manager-actions-ctn {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        background: var(--panel);
+        padding-block: 4px;
+        border-top: 1px solid var(--line);
+    }
+}
+
+/* Dense desktop worklists: give column space to readable data instead of
+   repeated gutters. The spacious preference and mobile card layout stay native. */
+@media (min-width: 1280px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-list-records-page:is(.fi-resource-flash-campaigns, .fi-resource-missions, .fi-resource-cashback-orders) .fi-ta-table :is(.fi-ta-header-cell, .fi-ta-cell) {
+        padding-inline: .35rem !important;
+    }
+}
+
+@media (min-width: 1440px) {
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-flash-campaigns .fi-ta-table :is(.fi-ta-cell-starts-at, .fi-ta-cell-ends-at) .fi-ta-text-item {
+        white-space: nowrap !important;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-flash-campaigns .fi-ta-cell-budget-spent-vnd {
+        min-width: 11.5rem;
+    }
+
+    html[data-theme]:not([data-density='loose']) .fi-body.fi-panel-admin .fi-resource-cashback-orders [class~="fi-ta-cell-user.name"] {
+        min-width: 8.5rem;
     }
 }

@@ -8,18 +8,28 @@
                         <span class="shopee-admin-settings__time">{{ $sectionStatusBanner['meta'] }}</span>
                     @endif
                 </div>
-                @if (! empty($sectionStatusBanner['detail']))
-                    <div>{{ $sectionStatusBanner['detail'] }}</div>
+                @if ($section === 'shopee' && ($sectionStatusBanner['compactDetail'] ?? false))
+                    <details class="shopee-admin-settings__telemetry">
+                        <summary>
+                            <x-filament::icon icon="heroicon-m-chevron-right" class="shopee-admin-settings__telemetry-chevron" aria-hidden="true" />
+                            <span>Chi tiết đồng bộ</span>
+                        </summary>
+                        <div>{{ $sectionStatusBanner['detail'] }}</div>
+                        @if ($lastReconciledAt)
+                            <div><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</div>
+                        @endif
+                    </details>
+                @else
+                    @if (! empty($sectionStatusBanner['detail']))
+                        <div>{{ $sectionStatusBanner['detail'] }}</div>
+                    @endif
+                    @if ($section === 'shopee' && $lastReconciledAt)
+                        <div><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</div>
+                    @endif
                 @endif
                 @if (! empty($sectionStatusBanner['error']))
                     <div class="shopee-admin-settings__error">{{ $sectionStatusBanner['error'] }}</div>
                 @endif
-            </div>
-        @endif
-
-        @if ($section === 'shopee' && $lastReconciledAt)
-            <div class="shopee-admin-settings__status shopee-admin-settings__status--success" role="status">
-                <span><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</span>
             </div>
         @endif
 
@@ -157,6 +167,27 @@
                         window.scrollBy({ top: field.bottom + 12 - edge.top, behavior: 'instant' })
                     }
                 },
+                focusDomainError(event) {
+                    let owner = this.$el
+                    while (owner && !owner.hasAttribute('wire:id')) owner = owner.parentElement
+                    if (event.detail.livewireId !== owner?.getAttribute('wire:id')) return
+                    this.$nextTick(() => {
+                        // Filament first expands the invalid field's schema and scrolls after 200ms.
+                        // Focus the real control once that native reveal has completed.
+                        setTimeout(() => {
+                            const error = this.$el.querySelector('[data-validation-error]')
+                            if (!error?.isConnected) return
+                            const wrapper = error.closest('[data-field-wrapper]')
+                            const control = wrapper?.querySelector(':is(input, select, textarea, button, [role=switch], [role=combobox])[aria-invalid=true]:not([disabled])')
+                                || wrapper?.querySelector('[role=switch]:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [role=combobox]:not([aria-disabled=true])')
+                            const target = control?.getClientRects().length ? control : error
+                            if (!target.matches('button,input,select,textarea,[tabindex]')) target.tabIndex = -1
+                            target.focus({ preventScroll: true })
+                            target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+                            this.$nextTick(() => this.keepFocusedControlVisible())
+                        }, 250)
+                    })
+                },
                 permitNavigation(event) {
                     if (event.defaultPrevented || !this.dirty) return
                     if (this.$el.dataset.approvedTraversal === String(event.detail?.url)) {
@@ -173,6 +204,7 @@
             x-on:livewire:navigate.document.capture="permitNavigation($event)"
             x-on:beforeunload.window="if (dirty) { $event.preventDefault(); $event.returnValue = '' }"
             x-on:settings-saved.window="$nextTick(() => baseline = JSON.stringify($wire.data))"
+            x-on:settings-domain-validation-error.window="focusDomainError($event)"
             x-on:submit.capture="if (!dirty) { $event.preventDefault(); $event.stopImmediatePropagation() }"
         >
             {{ $this->form }}

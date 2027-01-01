@@ -6,8 +6,11 @@ use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\ManageSettings;
 use App\Models\AppSetting;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Field;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -355,9 +358,62 @@ class AdminSecretFieldsTest extends TestCase
             ->mountFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token');
         $this->assertStringContainsString('Sau khi xoá, tính năng này sẽ chưa được cấu hình.', (string) $page->instance()->getMountedAction()->getModalDescription());
 
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'stored-data-key-to-clear']);
         $page = Livewire::actingAs($this->admin, 'admin')->test(ManageSettings::class, ['section' => 'shopee'])
             ->mountFormComponentAction('shopee_data_api_key', 'clear_shopee_data_api_key');
         $this->assertStringContainsString('Sau khi xoá, hệ thống sẽ dùng key trong .env.', (string) $page->instance()->getMountedAction()->getModalDescription());
+    }
+
+    public function test_only_persisted_credentials_offer_clear_and_corrupt_storage_is_recoverable(): void
+    {
+        config(['services.telegram.bot_token' => 'env-only-fixture']);
+        AppSetting::current(fresh: true)->update(['telegram_bot_token' => null]);
+        $envOnly = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->assertSee('Đang dùng key từ .env')
+            ->assertDontSee('Xoá key đã lưu');
+        $envOnly->mountAction(TestAction::make('clear_telegram_bot_token')->schemaComponent('telegram_bot_token'));
+        $this->assertSame([], $envOnly->instance()->mountedActions);
+        $this->assertNull(AppSetting::current(fresh: true)->getRawOriginal('telegram_bot_token'));
+        config(['services.telegram.bot_token' => null]);
+        Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->assertSee('Chưa cấu hình')
+            ->assertDontSee('Xoá key đã lưu');
+
+        // A persisted but unreadable encrypted value is not the same as absence.
+        DB::table('app_settings')->update(['telegram_bot_token' => 'invalid-encrypted-test-value']);
+        AppSetting::clearCache();
+        $page = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'telegram'])
+            ->assertSee('Không đọc được key đã lưu')
+            ->assertDontSee('invalid-encrypted-test-value')
+            ->assertActionVisible(TestAction::make('clear_telegram_bot_token')->schemaComponent('telegram_bot_token'));
+        $page->callFormComponentAction('telegram_bot_token', 'clear_telegram_bot_token', data: ['confirmation_password' => 'password'])
+            ->assertHasNoFormComponentActionErrors();
+        $this->assertNull(AppSetting::current(fresh: true)->getRawOriginal('telegram_bot_token'));
+    }
+
+    public function test_corrupt_vip_bank_account_clear_is_native_after_content_and_password_protected(): void
+    {
+        $setting = AppSetting::current(fresh: true);
+        $setting->forceFill(['extra_settings' => array_merge((array) $setting->extra_settings, [AppSetting::VIP_BANK_ACCOUNT_ENCRYPTED_KEY => 'invalid-vip-cipher-fixture'])])->save();
+        $page = Livewire::actingAs($this->admin, 'admin')
+            ->test(ManageSettings::class, ['section' => 'vip_membership'])
+            ->assertSee('Không đọc được số tài khoản đã lưu')
+            ->assertDontSee('invalid-vip-cipher-fixture');
+        $action = TestAction::make('clear_vip_receiving_bank_account')->schemaComponent('vip_receiving_bank_account');
+        $page->assertActionVisible($action);
+        $field = $page->instance()->getSchema('form')->getComponentByStatePath('vip_receiving_bank_account');
+        $slot = $field->getChildSchema(Field::AFTER_CONTENT_SCHEMA_KEY);
+        $this->assertNotNull($slot);
+        $this->assertSame($field, $slot->getComponents()[0]->getSchemaComponent());
+        $page->callFormComponentAction('vip_receiving_bank_account', 'clear_vip_receiving_bank_account', data: ['confirmation_password' => 'wrong'])
+            ->assertHasFormComponentActionErrors(['confirmation_password' => 'current_password']);
+        $this->assertTrue(AppSetting::current(fresh: true)->hasPersistedVipReceivingBankAccount());
+        $page->callFormComponentAction('vip_receiving_bank_account', 'clear_vip_receiving_bank_account', data: ['confirmation_password' => 'password'])
+            ->assertHasNoFormComponentActionErrors();
+        $this->assertFalse(AppSetting::current(fresh: true)->hasPersistedVipReceivingBankAccount());
     }
 
     public function test_secret_status_helper_three_states_for_accessor_fields(): void

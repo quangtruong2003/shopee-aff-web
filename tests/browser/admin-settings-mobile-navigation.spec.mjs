@@ -38,7 +38,7 @@ test('jumping between settings groups moves focus without changing the URL or lo
 
         await field.fill(originalValue);
         await expect(save).toBeDisabled();
-        await page.getByRole('button', { name: 'Đổi mục cài đặt', exact: true }).click();
+        await page.getByRole('button', { name: 'Đổi mục cài đặt: Giới thiệu & CTV', exact: true }).click();
         await expect(page.getByRole('menuitem', { name: 'Giới thiệu & CTV', exact: true })).toHaveAttribute('aria-current', 'page');
         await page.getByRole('menuitem', { name: 'Thương hiệu', exact: true }).click();
         const siteName = page.getByRole('textbox', { name: /Tên (website|thương hiệu)/i }).first();
@@ -248,6 +248,123 @@ test('mobile settings expose the single native Save while dirty, without coverin
             }
         }
     } finally {
+        auth.cleanup();
+    }
+});
+
+test('settings navigation renders plain active labels and a native accessible mobile switch', async ({ browser, isMobile }, testInfo) => {
+    test.skip(testInfo.project.name === 'tablet', 'Desktop and mobile are covered explicitly.');
+    const existingState = process.env.BROWSER_TEST_ADMIN_FIXTURE_STATE;
+    const auth = existingState ? { statePath: existingState, cleanup() {} } : await createV2AuthState(browser);
+    const { context, page } = await openAdminContext(browser, {
+        authState: auth.statePath,
+        viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile,
+        hasTouch: isMobile,
+        reducedMotion: 'reduce',
+    });
+    try {
+        await gotoAdmin(page, '/admin/manage-settings/general');
+        const active = page.locator('.fi-page-sub-navigation-sidebar .fi-sidebar-item-btn[aria-current="page"]');
+        await expect(active).toHaveCount(1);
+        await expect(active.locator('.fi-sidebar-item-label')).toHaveText('Thương hiệu');
+        if (isMobile) {
+            const trigger = page.locator('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button');
+            await expect(trigger).toHaveAccessibleName('Đổi mục cài đặt: Thương hiệu');
+            await expect(trigger).toBeVisible();
+            expect(await trigger.evaluate(el => el.innerText.trim())).toBe('Thương hiệu');
+            await trigger.click();
+            await expect(page.getByRole('menuitem', { name: 'Thương hiệu', exact: true })).toHaveAttribute('aria-current', 'page');
+            await page.getByRole('menuitem', { name: 'Bảo mật & xác minh', exact: true }).click();
+            await expect(trigger).toHaveAccessibleName('Đổi mục cài đặt: Bảo mật & xác minh');
+            await expect(active.locator('.fi-sidebar-item-label')).toHaveText('Bảo mật & xác minh');
+        } else {
+            await expect(active).toBeVisible();
+            await page.locator('.fi-page-sub-navigation-sidebar .fi-sidebar-item-btn[href$="/admin/manage-settings/security"]').click();
+            await expect(active.locator('.fi-sidebar-item-label')).toHaveText('Bảo mật & xác minh');
+        }
+    } finally {
+        await context.close();
+        auth.cleanup();
+    }
+});
+
+test('system settings toggle rows compact only when the native controls and helpers have enough space', async ({ browser, isMobile }, testInfo) => {
+    test.skip(testInfo.project.name === 'tablet', 'Desktop and mobile are covered explicitly.');
+    const existingState = process.env.BROWSER_TEST_ADMIN_FIXTURE_STATE;
+    const auth = existingState ? { statePath: existingState, cleanup() {} } : await createV2AuthState(browser);
+    const { context, page } = await openAdminContext(browser, {
+        authState: auth.statePath,
+        viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+        isMobile,
+        hasTouch: isMobile,
+        reducedMotion: 'reduce',
+    });
+    try {
+        await gotoAdmin(page, '/admin/manage-settings/security');
+        const google = page.getByRole('switch', { name: 'Xác minh qua Google', exact: true });
+        const telegram = page.getByRole('switch', { name: 'Xác minh qua Telegram OTP', exact: true });
+        await expect(google).toBeVisible();
+        const metrics = () => google.evaluate(el => {
+            const row = el.closest('.fi-fo-field');
+            const label = row.querySelector('.fi-fo-field-label-col');
+            const content = row.querySelector('.fi-fo-field-content-col');
+            const helper = row.querySelector('[id$="helper-text"]');
+            const a = el.getBoundingClientRect(), b = label.getBoundingClientRect();
+            const h = helper?.getBoundingClientRect();
+            const x = a.x + a.width / 2, y = a.y + a.height / 2;
+            const hits = [[-20, -20], [20, -20], [-20, 20], [20, 20]].map(([dx, dy]) => {
+                const hit = document.elementFromPoint(x + dx, y + dy);
+                return hit === el || el.contains(hit);
+            });
+            return {
+                marked: row.classList.contains('admin-setting-binary-row'),
+                compact: window.getComputedStyle(content).display === 'contents',
+                switchRight: a.left >= b.right - 1,
+                switchTop: a.top,
+                labelTop: b.top,
+                labelBottom: b.bottom,
+                helperVisible: Boolean(h && h.width > 0 && h.height > 0),
+                helperBelow: Boolean(h && h.y >= b.bottom - 1),
+                described: Boolean(helper && (el.getAttribute('aria-describedby') || '').split(/\s+/).includes(helper.id)),
+                checked: el.getAttribute('aria-checked'),
+                overflow: document.documentElement.scrollWidth - window.innerWidth,
+                hits,
+            };
+        });
+        await google.scrollIntoViewIfNeeded();
+        const before = await metrics();
+        expect(before.marked).toBe(true);
+        expect(before.compact).toBe(true);
+        expect(before.switchRight).toBe(true);
+        expect(Math.abs(before.switchTop - before.labelTop)).toBeLessThanOrEqual(2);
+        expect(before.helperVisible && before.helperBelow && before.described).toBe(true);
+        expect(before.overflow).toBeLessThanOrEqual(1);
+        if (isMobile) expect(before.hits).toEqual([true, true, true, true]);
+        await expect(page.getByText('Giữ ít nhất một kênh để thành viên xác minh khi rút tiền hoặc đổi tài khoản nhận.', { exact: true })).toBeVisible();
+
+        await google.focus();
+        await page.keyboard.press('Tab');
+        await expect(telegram).toBeFocused();
+        await expect(google).toHaveAttribute('aria-checked', before.checked);
+
+        if (isMobile) {
+            await page.setViewportSize({ width: 320, height: 844 });
+            await page.evaluate(() => {
+                document.documentElement.style.setProperty('font-size', '125%', 'important');
+                document.documentElement.style.setProperty('--base-size', '20px');
+                document.documentElement.dataset.density = 'loose';
+            });
+            await expect.poll(() => page.evaluate(() => window.getComputedStyle(document.documentElement).fontSize)).toBe('20px');
+            const fallback = await metrics();
+            expect(fallback.compact).toBe(false);
+            expect(fallback.switchTop).toBeGreaterThanOrEqual(fallback.labelBottom - 1);
+            expect(fallback.helperVisible && fallback.described).toBe(true);
+            expect(fallback.overflow).toBeLessThanOrEqual(1);
+            await expect(google).toHaveAttribute('aria-checked', before.checked);
+        }
+    } finally {
+        await context.close();
         auth.cleanup();
     }
 });

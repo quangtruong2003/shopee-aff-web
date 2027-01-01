@@ -4,6 +4,7 @@ namespace App\Filament\Resources\FlashCampaigns\Tables;
 
 use App\Filament\Resources\FlashCampaigns\FlashCampaignResource;
 use App\Filament\Support\AdminTable;
+use App\Models\AppSetting;
 use App\Models\FlashCampaign;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -18,7 +19,7 @@ class FlashCampaignsTable
     {
         $table = $table
             ->defaultSort('starts_at', 'desc')
-            ->searchPlaceholder('Tìm tiêu đề, slug, ngành hàng mục tiêu...')
+            ->searchPlaceholder('Tìm kiếm')
             ->columns([
                 TextColumn::make('title')
                     ->label('Chiến dịch')
@@ -35,42 +36,6 @@ class FlashCampaignsTable
                     ->color('gray')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('boost_percent')
-                    ->label('Tăng hoàn')
-                    ->badge()
-                    ->color('primary')
-                    ->formatStateUsing(fn (int $state): string => "+{$state}%")
-                    ->sortable(),
-
-                AdminTable::vndColumn('max_bonus_per_order_vnd', 'Trần/đơn')
-                    ->sortable(),
-
-                TextColumn::make('claimed_count')
-                    ->label('Suất đã dùng')
-                    ->alignEnd()
-                    ->formatStateUsing(fn (int $state, FlashCampaign $record): string => $record->max_claims !== null
-                        ? number_format($state, 0, ',', '.').' / '.number_format((int) $record->max_claims, 0, ',', '.')
-                        : number_format($state, 0, ',', '.').' / ∞')
-                    ->description(function (FlashCampaign $record): ?string {
-                        $remaining = $record->remainingSlots();
-
-                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').' suất' : null;
-                    })
-                    ->sortable(),
-
-                TextColumn::make('budget_spent_vnd')
-                    ->label('Ngân sách đã chi')
-                    ->alignEnd()
-                    ->formatStateUsing(fn (int $state, FlashCampaign $record): string => $record->budget_cap_vnd !== null
-                        ? number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->budget_cap_vnd, 0, ',', '.').'đ'
-                        : number_format($state, 0, ',', '.').'đ / ∞')
-                    ->description(function (FlashCampaign $record): ?string {
-                        $remaining = $record->remainingBudgetVnd();
-
-                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').'đ' : null;
-                    })
-                    ->sortable(),
 
                 TextColumn::make('is_active')
                     ->label('Trạng thái')
@@ -98,6 +63,43 @@ class FlashCampaignsTable
                         }
 
                         return $record->hasCapacity() ? 'success' : 'warning';
+                    })
+                    ->sortable(),
+
+                TextColumn::make('boost_percent')
+                    ->label('Mức cộng yêu cầu')
+                    ->formatStateUsing(fn (int $state): string => "+{$state}%")
+                    ->color(fn (int $state): string => $state > AppSetting::current()->flashBoostCeilingFromDefaultCashbackPercent() ? 'warning' : 'gray')
+                    ->description(static fn (): string => 'Trần theo hoàn gốc mặc định +'.AppSetting::current()->flashBoostCeilingFromDefaultCashbackPercent().'%; thực tế có thể thấp hơn.')
+                    ->wrap()
+                    ->sortable(),
+
+                AdminTable::vndColumn('max_bonus_per_order_vnd', 'Trần/đơn')
+                    ->sortable(),
+
+                TextColumn::make('claimed_count')
+                    ->label('Suất đã dùng')
+                    ->alignEnd()
+                    ->formatStateUsing(fn (int $state, FlashCampaign $record): string => $record->max_claims !== null
+                        ? number_format($state, 0, ',', '.').' / '.number_format((int) $record->max_claims, 0, ',', '.')
+                        : number_format($state, 0, ',', '.').' / ∞')
+                    ->description(function (FlashCampaign $record): ?string {
+                        $remaining = $record->remainingSlots();
+
+                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').' suất' : null;
+                    })
+                    ->sortable(),
+
+                TextColumn::make('budget_spent_vnd')
+                    ->label('Chi / ngân sách')
+                    ->alignEnd()
+                    ->formatStateUsing(fn (int $state, FlashCampaign $record): string => $record->budget_cap_vnd !== null
+                        ? number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->budget_cap_vnd, 0, ',', '.').'đ'
+                        : number_format($state, 0, ',', '.').'đ / ∞')
+                    ->description(function (FlashCampaign $record): ?string {
+                        $remaining = $record->remainingBudgetVnd();
+
+                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').'đ' : null;
                     })
                     ->sortable(),
 

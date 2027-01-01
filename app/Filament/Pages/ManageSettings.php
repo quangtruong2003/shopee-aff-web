@@ -29,11 +29,13 @@ use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
@@ -92,7 +94,7 @@ class ManageSettings extends Page
             'label' => 'API Shopee',
             'group' => 'Tích hợp & API',
             'icon' => Heroicon::OutlinedShoppingBag,
-            'subheading' => 'Khóa API AddLiveTag (chia tải), lịch đồng bộ đơn hàng tự động, link rút gọn s.shopee.vn và Shopee Open API.',
+            'subheading' => 'Khóa AddLiveTag (chia tải), đồng bộ đơn, link rút gọn s.shopee.vn và Shopee Open API.',
             'keywords' => 'shopee api addlivetag key shortlink open api cache timeout affiliate dong bo don tu dong sync',
         ],
         'telegram' => [
@@ -242,11 +244,7 @@ class ManageSettings extends Page
         foreach (self::SECTION_META as $section => $meta) {
             $groupLabel = $meta['group'];
             $grouped[$groupLabel] ??= [];
-            $grouped[$groupLabel][] = NavigationItem::make(
-                $this->section === $section
-                    ? view('filament.pages.partials.settings-navigation-label', ['label' => $meta['label']])
-                    : $meta['label']
-            )
+            $grouped[$groupLabel][] = NavigationItem::make($meta['label'])
                 ->icon($meta['icon'])
                 ->url(static::getUrl(['section' => $section]))
                 ->isActiveWhen(fn (): bool => $this->section === $section);
@@ -260,6 +258,12 @@ class ManageSettings extends Page
         }
 
         return $navigation;
+    }
+
+    #[Unexposed]
+    public function getPageClasses(): array
+    {
+        return [...parent::getPageClasses(), 'shopee-system-settings-page'];
     }
 
     public function getTitle(): string
@@ -305,22 +309,22 @@ class ManageSettings extends Page
     }
 
     /**
-     * @return array{tone: string, title: string, detail?: string, meta?: string, error?: string}|null
+     * @return array{tone: string, title: string, detail?: string, meta?: string, error?: string, compactDetail?: bool}|null
      */
     private function buildSectionStatusBanner(AppSetting $setting): ?array
     {
         return match ($this->section) {
             'shopee' => $this->buildShopeeStatusBanner($setting),
             'telegram' => [
-                'tone' => $setting->isTelegramConfigured() ? 'success' : 'neutral',
+                'tone' => 'neutral',
                 'title' => $setting->isTelegramConfigured()
-                    ? 'Bot Telegram đã sẵn sàng'.($setting->effectiveTelegramBotUsername() ? ' (@'.$setting->effectiveTelegramBotUsername().')' : '')
+                    ? 'Đã cấu hình Bot Telegram'.($setting->effectiveTelegramBotUsername() ? ' (@'.$setting->effectiveTelegramBotUsername().')' : '')
                     : 'Chưa cấu hình Bot Telegram',
                 'detail' => 'Webhook mặc định: '.$setting->effectiveTelegramWebhookUrl(),
             ],
             'google' => [
-                'tone' => $setting->isGoogleConfigured() ? 'success' : 'neutral',
-                'title' => $setting->isGoogleConfigured() ? 'Đăng nhập Google OAuth đang hoạt động' : 'Google OAuth chưa được kích hoạt',
+                'tone' => 'neutral',
+                'title' => $setting->isGoogleConfigured() ? 'Đã cấu hình Google OAuth' : 'Google OAuth chưa được kích hoạt',
                 'detail' => 'Callback URI: '.$setting->effectiveGoogleRedirectUri(),
             ],
             'vouchers' => [
@@ -330,9 +334,9 @@ class ManageSettings extends Page
                     .' · AddLiveTag Voucher: '.($setting->effectiveAddLiveTagVouchersEnabled() ? 'Đang bật' : 'Đang tắt'),
             ],
             'ai' => [
-                'tone' => $setting->isOpenRouterConfigured() ? 'success' : 'neutral',
+                'tone' => 'neutral',
                 'title' => $setting->isOpenRouterConfigured()
-                    ? 'OpenRouter AI sẵn sàng · Model: '.$setting->effectiveOpenRouterModel()
+                    ? 'Đã cấu hình OpenRouter AI · Model: '.$setting->effectiveOpenRouterModel()
                     : 'Chưa cấu hình OpenRouter AI',
                 'detail' => 'Giới hạn hiện tại: '.$setting->effectiveOpenRouterDailyLimit().' bài nháp / 24 giờ · tối đa '.number_format($setting->effectiveOpenRouterMaxTokens(), 0, ',', '.').' tokens.',
             ],
@@ -391,7 +395,7 @@ class ManageSettings extends Page
     }
 
     /**
-     * @return array{tone: string, title: string, detail: string, meta: string, error?: string}
+     * @return array{tone: string, title: string, detail: string, meta: string, compactDetail: bool, error?: string}
      */
     private function buildShopeeStatusBanner(AppSetting $setting): array
     {
@@ -406,28 +410,28 @@ class ManageSettings extends Page
         $providerLabel = $setting->shopeeOrderSyncProviderLabel($provider);
 
         $connectionTitle = match (true) {
-            $hasOpenApi && $hasDataApi => 'Đang kết nối Shopee Open API + AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' key)',
-            $hasDataApi => 'Đang kết nối AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' API key hoạt động)',
-            $hasOpenApi => 'Đang kết nối Shopee Affiliate Open API',
-            $hasLgWorker => 'Đang kết nối LG Shopee Worker cục bộ',
+            $hasOpenApi && $hasDataApi => 'Đã cấu hình Shopee Open API + AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' key)',
+            $hasDataApi => 'Đã cấu hình AddLiveTag ('.count($setting->effectiveShopeeDataApiKeys()).' khóa API)',
+            $hasOpenApi => 'Đã cấu hình Shopee Affiliate Open API',
+            $hasLgWorker => 'Đã cấu hình LG Shopee Worker cục bộ',
             default => 'Chưa cấu hình khóa API dữ liệu Shopee',
         };
 
         $autoSyncState = ! $syncEnabled
-            ? 'Tự động đồng bộ: Đang tạm dừng'
+            ? 'Tự động: Tạm dừng'
             : ($canAutoSync
-                ? "Tự động đồng bộ: Đang bật ({$intervalLabel})"
-                : 'Tự động đồng bộ: Thiếu khóa API cho nguồn đã chọn');
+                ? "Tự động: Bật ({$intervalLabel})"
+                : 'Tự động: Thiếu khóa API cho nguồn đã chọn');
 
         $lastRunAt = $this->formatTelemetryTimestamp($telemetry['last_run_at'] ?? $telemetry['last_conversion_sync_at']);
         $meta = $lastRunAt !== null
             ? "Đồng bộ gần nhất: {$lastRunAt}"
             : 'Chưa chạy đồng bộ tự động';
 
-        $providerReadyText = $canAutoSync ? 'Sẵn sàng' : 'Chưa đủ khóa API';
+        $providerReadyText = $canAutoSync ? 'Đã cấu hình' : 'Chưa đủ khóa API';
         $detailParts = [
-            "Nguồn đồng bộ: {$providerLabel} ({$providerReadyText})",
-            "Quét định kỳ {$setting->effectiveShopeeOrderSyncLookbackDays()} ngày · Đối soát sâu {$setting->effectiveShopeeOrderSyncReconcileDays()} ngày",
+            "Nguồn: {$providerLabel} ({$providerReadyText})",
+            "Quét {$setting->effectiveShopeeOrderSyncLookbackDays()} ngày · Đối soát {$setting->effectiveShopeeOrderSyncReconcileDays()} ngày",
         ];
 
         $lastStatus = $telemetry['last_status'];
@@ -447,7 +451,7 @@ class ManageSettings extends Page
 
         $tone = match (true) {
             $lastStatus === 'error' => 'error',
-            $syncEnabled && $canAutoSync => 'success',
+            $syncEnabled && $canAutoSync && in_array($lastStatus, ['ok', 'empty'], true) => 'success',
             $hasDataApi || $hasOpenApi => 'neutral',
             default => 'neutral',
         };
@@ -457,6 +461,9 @@ class ManageSettings extends Page
             'title' => "{$connectionTitle} · {$autoSyncState}",
             'meta' => $meta,
             'detail' => implode(' · ', $detailParts).'.',
+            // Missing credentials and sync failures are immediately actionable,
+            // not routine telemetry that can be collapsed.
+            'compactDetail' => ($hasDataApi || $hasOpenApi) && (! $syncEnabled || $canAutoSync) && $lastStatus !== 'error',
         ];
 
         if ($lastStatus === 'error') {
@@ -495,10 +502,17 @@ class ManageSettings extends Page
 
     private function secretStatus(string $field): string
     {
-        $source = AppSetting::current()->secretSource($field);
+        $setting = AppSetting::current();
+        $source = $setting->secretSource($field);
 
         if ($source === null) {
             return '';
+        }
+
+        if ($source['db'] === '' && $setting->hasPersistedSecret($field)) {
+            return $source['env'] !== ''
+                ? 'Không đọc được key đã lưu. Hiện đang dùng key từ .env; có thể xoá key lỗi và nhập lại.'
+                : 'Không đọc được key đã lưu. Có thể xoá key lỗi và nhập lại.';
         }
 
         return $source['db'] !== ''
@@ -523,6 +537,7 @@ class ManageSettings extends Page
     {
         return Action::make('clear_'.$field)
             ->label('Xoá key đã lưu')
+            ->visible(fn (): bool => AppSetting::current()->hasPersistedSecret($field))
             ->color('danger')
             ->icon(Heroicon::OutlinedTrash)
             ->button()
@@ -533,7 +548,13 @@ class ManageSettings extends Page
             ->modalDescription(fn (): string => 'Key trong admin sẽ bị xoá. '.$this->clearConsequence($field))
             ->schema(fn (): array => AppSetting::current()->operationalReauthRequired() ? [AdminStepUp::passwordField()] : [])
             ->action(function () use ($field): void {
+                abort_unless(static::canAccess(), 403);
                 $setting = AppSetting::current(fresh: true);
+                if (! $setting->hasPersistedSecret($field)) {
+                    Notification::make()->title('Không còn key đã lưu để xoá.')->info()->send();
+
+                    return;
+                }
                 $setting->forceFill([$field => null])->save();
                 $fresh = AppSetting::current(fresh: true);
                 $this->fillFormFromSetting($fresh);
@@ -559,8 +580,13 @@ class ManageSettings extends Page
 
     private function vipBankAccountStatus(): string
     {
-        return AppSetting::current()->hasVipReceivingBankAccount()
-            ? 'Đã lưu mã hóa tại admin. Để trống khi lưu để giữ nguyên số tài khoản hiện tại.'
+        $setting = AppSetting::current();
+        if ($setting->hasVipReceivingBankAccount()) {
+            return 'Đã lưu mã hóa tại admin. Để trống khi lưu để giữ nguyên số tài khoản hiện tại.';
+        }
+
+        return $setting->hasPersistedVipReceivingBankAccount()
+            ? 'Không đọc được số tài khoản đã lưu. Có thể xoá dữ liệu lỗi và nhập lại.'
             : 'Chưa cấu hình số tài khoản ngân hàng nhận thanh toán VIP.';
     }
 
@@ -572,6 +598,7 @@ class ManageSettings extends Page
         return [
             Action::make('clear_vip_receiving_bank_account')
                 ->label('Xoá STK đã lưu')
+                ->visible(fn (): bool => AppSetting::current()->hasPersistedVipReceivingBankAccount())
                 ->color('danger')
                 ->icon(Heroicon::OutlinedTrash)
                 ->button()
@@ -585,7 +612,12 @@ class ManageSettings extends Page
                     abort_unless(static::canAccess(), 403);
 
                     $setting = AppSetting::current(fresh: true);
-                    $hadAccount = $setting->hasVipReceivingBankAccount();
+                    $hadAccount = $setting->hasPersistedVipReceivingBankAccount();
+                    if (! $hadAccount) {
+                        Notification::make()->title('Không còn số tài khoản đã lưu để xoá.')->info()->send();
+
+                        return;
+                    }
                     $setting->clearVipReceivingBankAccount();
                     $fresh = AppSetting::current(fresh: true);
                     $this->fillFormFromSetting($fresh);
@@ -629,13 +661,13 @@ class ManageSettings extends Page
     private function openRouterTestAction(): Action
     {
         return Action::make('testOpenRouterKey')
-            ->label('Kiểm tra')
+            ->label('Kiểm tra key')
             ->icon(Heroicon::OutlinedSignal)
             ->color('gray')
             ->button()
             ->outlined()
             ->size('xs')
-            ->tooltip('Xác minh khóa OpenRouter, không lưu cấu hình và không tiêu token')
+            ->tooltip('Kiểm tra key vừa nhập; để trống để kiểm tra key đang dùng. Không lưu cấu hình và không tiêu token.')
             ->action(function (): void {
                 abort_unless(static::canAccess(), 403);
 
@@ -873,13 +905,15 @@ class ManageSettings extends Page
     private function dataKeyTestAction(): Action
     {
         return Action::make('testDataKey')
-            ->label('Kiểm tra')
+            ->label('Kiểm tra key')
             ->icon(Heroicon::OutlinedSignal)
             ->color('gray')
             ->button()
             ->outlined()
             ->size('xs')
-            ->tooltip('Kiểm tra riêng key này, không lưu cấu hình')
+            ->tooltip(fn (Action $action): string => $action->getSchemaComponent()?->getName() === 'shopee_data_api_key'
+                ? 'Kiểm tra key vừa nhập; để trống để kiểm tra key đang dùng. Không lưu cấu hình.'
+                : 'Kiểm tra riêng key vừa nhập, không lưu cấu hình.')
             ->action(function (Action $action): void {
                 $component = $action->getSchemaComponent();
 
@@ -975,8 +1009,26 @@ class ManageSettings extends Page
     public function requestSave(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->form->validate();
+        $state = $this->settingsPayload(shouldCallHooksBefore: false);
+        try {
+            AppSetting::currentForValidation()->assertSectionPayloadValid($this->section, $state);
+        } catch (ValidationException $exception) {
+            $this->reportSettingsDomainValidation($exception);
+
+            throw $exception;
+        }
         $this->mountAction('confirmSettings', ['operation' => 'save']);
+    }
+
+    private function reportSettingsDomainValidation(ValidationException $exception, bool $closeConfirmation = false): void
+    {
+        if ($closeConfirmation && $this->getMountedAction()?->getName() === 'confirmSettings') {
+            $this->unmountAction(cancelParentActions: false);
+        }
+
+        $this->onValidationError($exception);
+        $this->dispatch('form-validation-error', livewireId: $this->getId());
+        $this->dispatch('settings-domain-validation-error', livewireId: $this->getId());
     }
 
     public function save(): void
@@ -1368,21 +1420,39 @@ class ManageSettings extends Page
         ];
     }
 
-    private function persistSettings(): AppSetting
+    /**
+     * @return array<string, mixed>
+     */
+    private function settingsPayload(bool $shouldCallHooksBefore = true): array
     {
-        try {
-            $state = array_intersect_key($this->form->getState(), array_flip(AppSetting::sectionFields($this->section)));
-        } finally {
-            $this->data['confirmation_password'] = null;
-        }
+        $state = array_intersect_key($this->form->getState(shouldCallHooksBefore: $shouldCallHooksBefore), array_flip(AppSetting::sectionFields($this->section)));
 
         if ($this->section === 'promotions_missions' && is_array($state['checkin_streak_rewards'] ?? null)) {
             $state['checkin_streak_rewards'] = $this->normalizeCheckinStreakFormInput($state['checkin_streak_rewards']);
         }
 
+        return $state;
+    }
+
+    private function persistSettings(): AppSetting
+    {
+        try {
+            $state = $this->settingsPayload();
+        } finally {
+            $this->data['confirmation_password'] = null;
+        }
+
         $setting = AppSetting::current(fresh: true);
         $before = $this->auditSnapshotForSection($setting, $this->section);
-        $result = $setting->applySectionPayload($this->section, $state);
+        try {
+            $result = $setting->applySectionPayload($this->section, $state);
+        } catch (ValidationException $exception) {
+            // A concurrent domain constraint changed after preflight. This is not a password error:
+            // end the confirmation modal and return the unchanged draft to its invalid field.
+            $this->reportSettingsDomainValidation($exception, closeConfirmation: true);
+
+            throw $exception;
+        }
         $fresh = AppSetting::current(fresh: true);
         $after = $this->auditSnapshotForSection($fresh, $this->section);
         [$oldDiff, $newDiff] = $this->diffAuditSnapshots($before, $after, $result['saved_secrets']);

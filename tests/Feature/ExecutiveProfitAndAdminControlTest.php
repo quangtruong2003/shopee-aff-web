@@ -666,14 +666,14 @@ class ExecutiveProfitAndAdminControlTest extends TestCase
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewVipSubscription::class, ['record' => $pendingApprove->getKey()])
-            ->callAction('approveVietQr', data: ['note' => 'Đã khớp sao kê'])
+            ->callAction(TestAction::make('approveVietQr')->schemaComponent('vip-payment-evidence', schema: 'infolist'), data: ['note' => 'Đã khớp sao kê'])
             ->assertHasNoActionErrors();
 
         $this->assertSame(VipSubscription::STATUS_ACTIVE, $pendingApprove->fresh()->status);
 
         Livewire::actingAs($this->admin, 'admin')
             ->test(ViewVipSubscription::class, ['record' => $pendingReject->getKey()])
-            ->callAction('rejectVietQr', data: ['reason' => 'Khách không chuyển khoản'])
+            ->callAction(TestAction::make('rejectVietQr')->schemaComponent('vip-payment-evidence', schema: 'infolist'), data: ['reason' => 'Khách không chuyển khoản'])
             ->assertHasNoActionErrors();
 
         $this->assertSame(VipSubscription::STATUS_REJECTED, $pendingReject->fresh()->status);

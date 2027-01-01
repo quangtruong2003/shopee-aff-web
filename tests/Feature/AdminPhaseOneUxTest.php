@@ -26,6 +26,7 @@ use Filament\Facades\Filament;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -63,6 +64,59 @@ class AdminPhaseOneUxTest extends TestCase
             'bank_account_number' => '123400009999',
             'bank_account_name' => 'NGUYEN VAN THANH',
         ]);
+    }
+
+    public function test_cashback_navigation_badges_count_owner_order_groups_without_hydrating_orders(): void
+    {
+        AdminNavigationBadgeService::flush();
+        $zero = [
+            'all' => 0,
+            'pending' => 0,
+            'ready' => 0,
+            'confirmed' => 0,
+            'review' => 0,
+            'clawback' => 0,
+            'unattributed' => 0,
+        ];
+        $this->assertSame($zero, AdminNavigationBadgeService::cashbackOrderTabCounts());
+
+        $other = User::factory()->create();
+        $this->makeOrder('GROUP-A-READY-1', 'SHARED-ORDER', '1', $this->member->id, CashbackOrder::PAYOUT_READY);
+        $this->makeOrder('GROUP-A-READY-2', 'SHARED-ORDER', '2', $this->member->id, CashbackOrder::PAYOUT_READY);
+        $this->makeOrder('GROUP-A-CLAW', 'SHARED-ORDER', '3', $this->member->id, CashbackOrder::PAYOUT_CLAWBACK, ['has_clawback' => true]);
+        $this->makeOrder('GROUP-B-PENDING', 'SHARED-ORDER', '4', $other->id, CashbackOrder::PAYOUT_PENDING);
+        $this->makeOrder('GROUP-B-UNLOCKED', 'SHARED-ORDER', '5', $other->id, CashbackOrder::PAYOUT_UNLOCKED);
+        $this->makeOrder('UNOWNED-REVIEW', 'SHARED-ORDER', '6', null, CashbackOrder::PAYOUT_PENDING, ['attribution_review' => true]);
+        $unowned = $this->makeOrder('UNOWNED-READY', 'SHARED-ORDER', '7', null, CashbackOrder::PAYOUT_READY);
+        $this->makeOrder('CANCELLED-ONLY', 'OTHER-ORDER', '8', $this->member->id, CashbackOrder::PAYOUT_CANCELLED);
+
+        $hydrated = 0;
+        Event::listen('eloquent.retrieved: '.CashbackOrder::class, function () use (&$hydrated): void {
+            $hydrated++;
+        });
+
+        AdminNavigationBadgeService::flush();
+        $expected = [
+            'all' => 5,
+            'pending' => 2,
+            'ready' => 2,
+            'confirmed' => 1,
+            'review' => 1,
+            'clawback' => 1,
+            'unattributed' => 2,
+        ];
+        $this->assertSame($expected, AdminNavigationBadgeService::cashbackOrderTabCounts());
+        $this->assertSame(0, $hydrated, 'Badge aggregates must not hydrate cashback-order models.');
+
+        // A fresh request receives the same cached totals.
+        $this->app->forgetInstance(AdminNavigationBadgeService::class);
+        $this->assertSame($expected, AdminNavigationBadgeService::cashbackOrderTabCounts());
+
+        // Normal model changes still invalidate the existing badge cache.
+        $unowned->update(['payout_status' => CashbackOrder::PAYOUT_CANCELLED]);
+        $expected['ready'] = 1;
+        $this->assertSame($expected, AdminNavigationBadgeService::cashbackOrderTabCounts());
+        $this->assertSame(1, AdminNavigationBadgeService::readyCashbackOrdersCount());
     }
 
     public function test_dashboard_aggregates_work_with_matching_scope_and_clear_counts(): void

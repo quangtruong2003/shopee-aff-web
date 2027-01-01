@@ -74,6 +74,8 @@ class AddLiveTagIntegrationTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['is_admin' => true]));
         Http::preventStrayRequests();
+        // Clear is available only for a persisted credential, while the blank-keep form stays masked.
+        AppSetting::current(fresh: true)->update(['shopee_data_api_key' => 'stored-native-main-fixture', 'shopee_data_api_extra_keys' => ['stored-native-extra-fixture']]);
 
         $page = Livewire::test(ManageSettings::class, ['section' => 'shopee'])
             ->set('data.shopee_data_api_extra_keys', [['key' => '']]);

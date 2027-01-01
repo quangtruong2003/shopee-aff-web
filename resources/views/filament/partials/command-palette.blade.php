@@ -372,6 +372,7 @@
             this._uninertedAncestors = []
         },
         open() {
+            if (document.documentElement.dataset.adminAuthQuarantine === 'true') return
             if (this.$refs.dialog?.open) return
             if (!window.__adminPaletteReturnFocus) window.__adminPaletteReturnFocus = document.activeElement
             this.query = ''; this.selected = 0

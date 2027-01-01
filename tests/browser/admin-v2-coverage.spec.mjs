@@ -220,7 +220,7 @@ test('T10 lists search, filter, sort, columns, pagination, row actions and bulk 
         await expect(page).toHaveURL(/tab=all|filters/, { timeout: 10_000 });
         await expect(rows).toHaveCount(1);
         await expect(rows.first()).toContainText('WD-PAID-001');
-        const resetFilter = page.locator('.fi-ta-header-toolbar button[aria-label="Lọc"]').first();
+        const resetFilter = page.locator('.fi-ta-header-toolbar').getByRole('button', { name: /^Lọc(?: \(\d+\))?$/ }).first();
         await resetFilter.click();
         await page.waitForTimeout(250);
         const resetPanel = page.locator('.fi-dropdown-panel:visible').last();
@@ -423,7 +423,7 @@ test('T13 Shopee tools, SEO tabs, reports, copy and console remain interactive',
         }
 
         await gotoAdmin(page, '/admin/seo-center');
-        for (const name of ['Tổng quan & Tích hợp', 'Báo cáo Google (GSC / GA4)', 'Kiểm toán & Sitemap', 'Nội dung & Từ khóa']) {
+        for (const name of ['Tổng quan & Tích hợp', 'Google GSC / GA4', 'Kiểm toán & Sitemap', 'Nội dung & Từ khóa']) {
             const tab = page.getByRole('tab', { name }).first();
             await tab.click();
             await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });

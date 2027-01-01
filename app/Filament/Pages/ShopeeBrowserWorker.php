@@ -1192,7 +1192,9 @@ class ShopeeBrowserWorker extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('connect')->label(fn (): string => $this->lgAvailable() ? 'Kết nối trên LG' : 'Kết nối')->icon('heroicon-o-link')
+            Action::make('connect')->label(fn (): string => $this->lgAvailable() ? 'Kết nối worker LG' : 'Kết nối worker Windows')->icon('heroicon-o-link')
+                ->color('gray')
+                ->outlined()
                 ->visible(fn (): bool => ($this->lgAvailable() && $this->workerProvider() !== 'lg') || ((! $this->active() || $this->connectionStatus !== 'ready') && ! in_array($this->connectionStatus, ['busy', 'verifying'], true)))
                 ->action(function (): void {
                     abort_unless(static::canAccess(), 403);

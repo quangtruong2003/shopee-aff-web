@@ -303,7 +303,8 @@ class MonetizationSettingsSchema
                         ->placeholder('Nhập STK mới để cập nhật (để trống nếu giữ nguyên)')
                         ->maxLength(32)
                         ->helperText(fn (): string => $vipBankAccountStatus())
-                        ->hintActions($clearVipBankAccountActions()),
+                        ->extraFieldWrapperAttributes(['class' => 'admin-credential-field'], merge: true)
+                        ->afterContent($clearVipBankAccountActions()),
 
                     TextInput::make('vip_receiving_bank_name')
                         ->label('Tên chủ tài khoản nhận VIP')
@@ -383,7 +384,7 @@ class MonetizationSettingsSchema
                 ->description('Khi quỹ nhiệm vụ ngày hết, hệ thống tự chuyển thưởng điểm danh sang Vé tăng hoàn +3% (24 giờ) để không vượt trần chi tiền mặt.')
                 ->columns(3)
                 ->schema([
-                    SettingsFieldFactory::moneyVnd('missions_daily_budget_vnd', 'Ngân sách điểm danh & nhiệm vụ / ngày', 0, 50000000)
+                    SettingsFieldFactory::moneyVnd('missions_daily_budget_vnd', 'Ngân sách nhiệm vụ/ngày', 0, 50000000)
                         ->required()
                         ->helperText('Ngân sách riêng mỗi ngày cho điểm danh & nhiệm vụ (không được vượt quá Ngân sách khuyến mãi mỗi ngày và được tính chung trong tổng quỹ khuyến mãi ngày/tháng). Mặc định: 200.000đ.'),
 

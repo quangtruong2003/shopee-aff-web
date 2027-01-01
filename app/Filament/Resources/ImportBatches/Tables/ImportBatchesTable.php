@@ -17,10 +17,10 @@ class ImportBatchesTable
     {
         $table = $table
             ->defaultSort('id', 'desc')
-            ->searchPlaceholder('Tìm tên tệp báo cáo, người tải lên...')
+            ->searchPlaceholder('Tìm báo cáo')
             ->columns([
                 TextColumn::make('id')
-                    ->label('#')
+                    ->label('Mã đợt')
                     ->sortable(),
 
                 TextColumn::make('created_at')
@@ -30,6 +30,7 @@ class ImportBatchesTable
 
                 TextColumn::make('filename')
                     ->label('Tên tệp')
+                    ->weight('semibold')
                     ->limit(38)
                     ->tooltip(fn (ImportBatch $record): string => $record->filename)
                     ->searchable(),

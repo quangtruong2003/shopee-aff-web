@@ -18,6 +18,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -52,41 +53,36 @@ class WithdrawalsTable
             ]))
             ->defaultSort('created_at', 'desc')
             ->searchDebounce('650ms')
-            ->searchPlaceholder('Tìm mã CK, thành viên, ngân hàng, STK, chủ TK...')
+            ->searchPlaceholder('Tìm lệnh rút')
             ->columns([
                 TextColumn::make('transfer_code')
                     ->label('Mã CK')
                     ->searchable()
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->weight('bold')
                     ->extraCellAttributes(['class' => 'admin-ta-cell-code'])
                     ->extraAttributes(['class' => 'admin-transfer-code']),
 
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
-                    ->description(fn (Withdrawal $record): ?HtmlString => self::hasPriorityVip($record)
-                        ? new HtmlString('<span style="display:inline-flex;align-items:center;padding:0.1rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:600;border:1px solid var(--shopee-warning-line);background:var(--shopee-warning-surface);color:var(--shopee-warning-ink);">VIP ưu tiên</span>')
-                        : null)
-                    ->searchable(),
-
                 AdminTable::vndColumn('amount_vnd', 'Số tiền rút')
                     ->sortable(),
-
-                AdminTable::vndColumn('fee_vnd', 'Phí')
-                    ->toggleable(isToggledHiddenByDefault: true),
 
                 AdminTable::vndColumn('net_amount_vnd', 'Thực chuyển')
                     ->color('success')
                     ->weight('bold')
                     ->sortable(),
 
-                TextColumn::make('bank_code')
-                    ->label('Ngân hàng thụ hưởng')
-                    ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
-                    ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
-                    ->searchable(query: function (Builder $query, string $search): Builder {
-                        return self::applyBankSearch($query, $search);
+                TextColumn::make('status')
+                    ->label('Trạng thái')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
+                    ->color(fn (string $state): string => match ($state) {
+                        Withdrawal::STATUS_PENDING => 'warning',
+                        Withdrawal::STATUS_PAID => 'success',
+                        Withdrawal::STATUS_REJECTED => 'danger',
+                        default => 'gray',
                     }),
 
                 TextColumn::make('risk_badges')
@@ -121,16 +117,24 @@ class WithdrawalsTable
                         return $badges !== [] ? implode("\n", $badges) : null;
                     }),
 
-                TextColumn::make('status')
-                    ->label('Trạng thái')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
-                    ->color(fn (string $state): string => match ($state) {
-                        Withdrawal::STATUS_PENDING => 'warning',
-                        Withdrawal::STATUS_PAID => 'success',
-                        Withdrawal::STATUS_REJECTED => 'danger',
-                        default => 'gray',
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                    ->description(fn (Withdrawal $record): ?HtmlString => self::hasPriorityVip($record)
+                        ? new HtmlString('<span style="display:inline-flex;align-items:center;padding:0.1rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:600;border:1px solid var(--shopee-warning-line);background:var(--shopee-warning-surface);color:var(--shopee-warning-ink);">VIP ưu tiên</span>')
+                        : null)
+                    ->searchable(),
+
+                TextColumn::make('bank_code')
+                    ->label('Ngân hàng thụ hưởng')
+                    ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
+                    ->description(fn (Withdrawal $record): string => "{$record->bank_account_number} · {$record->bank_account_name}")
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return self::applyBankSearch($query, $search);
                     }),
+
+                AdminTable::vndColumn('fee_vnd', 'Phí')
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
                     ->label('Ngày tạo')

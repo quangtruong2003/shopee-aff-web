@@ -276,7 +276,7 @@ class ExecutiveProfitService
         $orderStats = CashbackOrder::query()
             ->toBase()
             ->where('payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
-            ->whereRaw('COALESCE(ordered_at, created_at) >= ? AND COALESCE(ordered_at, created_at) <= ?', [$rangeStartStr, $rangeEndStr])
+            ->whereRaw('((ordered_at >= ? AND ordered_at <= ?) OR (ordered_at IS NULL AND created_at >= ? AND created_at <= ?))', [$rangeStartStr, $rangeEndStr, $rangeStartStr, $rangeEndStr])
             ->selectRaw('COALESCE(SUM(order_amount_vnd), 0) as shopee_gmv_vnd')
             ->selectRaw('COALESCE(SUM(net_commission_vnd), 0) as shopee_net_commission_vnd')
             ->selectRaw('COALESCE(SUM(CASE WHEN user_id IS NULL THEN net_commission_vnd ELSE 0 END), 0) as guest_100pct_commission_vnd')
@@ -495,8 +495,8 @@ class ExecutiveProfitService
             ->where('referrals.status', '!=', Referral::STATUS_REJECTED_FRAUD)
             ->where('cashback_orders.payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
             ->whereRaw(
-                'COALESCE(cashback_orders.ordered_at, cashback_orders.created_at) >= ? AND COALESCE(cashback_orders.ordered_at, cashback_orders.created_at) <= ?',
-                [$rangeStartStr, $rangeEndStr],
+                '((cashback_orders.ordered_at >= ? AND cashback_orders.ordered_at <= ?) OR (cashback_orders.ordered_at IS NULL AND cashback_orders.created_at >= ? AND cashback_orders.created_at <= ?))',
+                [$rangeStartStr, $rangeEndStr, $rangeStartStr, $rangeEndStr],
             )
             ->select('referrals.referrer_id')
             ->selectRaw('COALESCE(SUM(cashback_orders.order_amount_vnd), 0) as referred_gmv')
@@ -651,7 +651,7 @@ class ExecutiveProfitService
         $orderFunnel = CashbackOrder::query()
             ->toBase()
             ->where('payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
-            ->whereRaw('COALESCE(ordered_at, created_at) >= ? AND COALESCE(ordered_at, created_at) <= ?', [$rangeStartStr, $rangeEndStr])
+            ->whereRaw('((ordered_at >= ? AND ordered_at <= ?) OR (ordered_at IS NULL AND created_at >= ? AND created_at <= ?))', [$rangeStartStr, $rangeEndStr, $rangeStartStr, $rangeEndStr])
             ->selectRaw('COUNT(*) as verified_orders')
             ->selectRaw(
                 'COALESCE(SUM(CASE WHEN payout_status = ? AND has_clawback = 0 THEN 1 ELSE 0 END), 0) as unlocked_orders',
@@ -873,7 +873,7 @@ class ExecutiveProfitService
         $orderDaily = CashbackOrder::query()
             ->toBase()
             ->where('payout_status', '!=', CashbackOrder::PAYOUT_CANCELLED)
-            ->whereRaw('COALESCE(ordered_at, created_at) >= ? AND COALESCE(ordered_at, created_at) <= ?', [$rangeStartStr, $rangeEndStr])
+            ->whereRaw('((ordered_at >= ? AND ordered_at <= ?) OR (ordered_at IS NULL AND created_at >= ? AND created_at <= ?))', [$rangeStartStr, $rangeEndStr, $rangeStartStr, $rangeEndStr])
             ->selectRaw('DATE(COALESCE(ordered_at, created_at)) as day_key')
             ->selectRaw('COALESCE(SUM(order_amount_vnd), 0) as gmv_vnd')
             ->selectRaw('COALESCE(SUM(net_commission_vnd), 0) as net_comm_vnd')

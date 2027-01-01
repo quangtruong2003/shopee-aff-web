@@ -7,6 +7,7 @@ use App\Filament\Support\AdminTable;
 use App\Models\PromoCode;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -19,12 +20,15 @@ class PromoCodesTable
     {
         $table = $table
             ->defaultSort('id', 'desc')
-            ->searchPlaceholder('Tìm mã khuyến mãi, tên chương trình...')
+            ->searchPlaceholder('Tìm mã KM')
             ->columns([
                 TextColumn::make('code')
                     ->label('Mã KM')
                     ->weight('bold')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
+                    ->disabledClick()
                     ->description(fn (PromoCode $record, TextColumn $column): ?string => $column->getTable()->getColumn('name')?->isToggledHidden() ? $record->name : null)
                     ->searchable(['code', 'name'])
                     ->sortable(),
@@ -34,53 +38,6 @@ class PromoCodesTable
                     ->limit(36)
                     ->tooltip(fn (PromoCode $record): string => $record->name)
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('reward_type')
-                    ->label('Loại ưu đãi')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state, PromoCode $record): string => $record->rewardTypeLabel())
-                    ->color(fn (string $state): string => match ($state) {
-                        PromoCode::REWARD_CASHBACK_BOOST_TICKET => 'primary',
-                        PromoCode::REWARD_FIXED_WALLET_BONUS => 'success',
-                        PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'warning',
-                        default => 'gray',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('reward_value')
-                    ->label('Giá trị ưu đãi')
-                    ->weight('bold')
-                    ->alignEnd()
-                    ->description(fn (PromoCode $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
-                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->reward_type === PromoCode::REWARD_FIXED_WALLET_BONUS
-                        ? number_format($state, 0, ',', '.').'đ'
-                        : ($record->reward_type === PromoCode::REWARD_CASHBACK_BOOST_TICKET ? "+{$state}%" : "-{$state}%")),
-
-                TextColumn::make('used_count')
-                    ->label('Lượt dùng')
-                    ->alignEnd()
-                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->max_total_uses !== null
-                        ? number_format($state, 0, ',', '.').' / '.number_format((int) $record->max_total_uses, 0, ',', '.')
-                        : number_format($state, 0, ',', '.').' / ∞')
-                    ->description(function (PromoCode $record): ?string {
-                        $remaining = $record->remainingUses();
-
-                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').' lượt' : null;
-                    })
-                    ->sortable(),
-
-                TextColumn::make('budget_spent_vnd')
-                    ->label('Ngân sách đã chi')
-                    ->alignEnd()
-                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->budget_cap_vnd !== null
-                        ? number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->budget_cap_vnd, 0, ',', '.').'đ'
-                        : number_format($state, 0, ',', '.').'đ / ∞')
-                    ->description(function (PromoCode $record): ?string {
-                        $remaining = $record->remainingBudgetVnd();
-
-                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').'đ' : null;
-                    })
-                    ->sortable(),
 
                 TextColumn::make('is_active')
                     ->label('Trạng thái')
@@ -98,6 +55,53 @@ class PromoCodesTable
                         }
 
                         return $record->isLiveNow() ? 'success' : 'warning';
+                    })
+                    ->sortable(),
+
+                TextColumn::make('reward_value')
+                    ->label('Ưu đãi')
+                    ->weight('bold')
+                    ->alignEnd()
+                    ->description(fn (PromoCode $record, TextColumn $column): ?string => $column->getTable()->getColumn('reward_type')?->isToggledHidden() ? $record->rewardTypeLabel() : null)
+                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->reward_type === PromoCode::REWARD_FIXED_WALLET_BONUS
+                        ? number_format($state, 0, ',', '.').'đ'
+                        : ($record->reward_type === PromoCode::REWARD_CASHBACK_BOOST_TICKET ? "+{$state}%" : "-{$state}%")),
+
+                TextColumn::make('reward_type')
+                    ->label('Loại ưu đãi')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, PromoCode $record): string => $record->rewardTypeLabel())
+                    ->color(fn (string $state): string => match ($state) {
+                        PromoCode::REWARD_CASHBACK_BOOST_TICKET => 'primary',
+                        PromoCode::REWARD_FIXED_WALLET_BONUS => 'success',
+                        PromoCode::REWARD_VIP_DISCOUNT_PERCENT => 'warning',
+                        default => 'gray',
+                    })
+                    ->toggleable(isToggledHiddenByDefault: true),
+
+                TextColumn::make('used_count')
+                    ->label('Lượt dùng')
+                    ->alignEnd()
+                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->max_total_uses !== null
+                        ? number_format($state, 0, ',', '.').' / '.number_format((int) $record->max_total_uses, 0, ',', '.')
+                        : number_format($state, 0, ',', '.').' / ∞')
+                    ->description(function (PromoCode $record): ?string {
+                        $remaining = $record->remainingUses();
+
+                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').' lượt' : null;
+                    })
+                    ->sortable(),
+
+                TextColumn::make('budget_spent_vnd')
+                    ->label('Chi / ngân sách')
+                    ->alignEnd()
+                    ->formatStateUsing(fn (int $state, PromoCode $record): string => $record->budget_cap_vnd !== null
+                        ? number_format($state, 0, ',', '.').'đ / '.number_format((int) $record->budget_cap_vnd, 0, ',', '.').'đ'
+                        : number_format($state, 0, ',', '.').'đ / ∞')
+                    ->description(function (PromoCode $record): ?string {
+                        $remaining = $record->remainingBudgetVnd();
+
+                        return $remaining !== null ? 'Còn '.number_format($remaining, 0, ',', '.').'đ' : null;
                     })
                     ->sortable(),
 

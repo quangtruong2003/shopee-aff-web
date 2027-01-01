@@ -10,6 +10,7 @@ use App\Models\User;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 
 class ReferralInfolist
@@ -78,6 +79,8 @@ class ReferralInfolist
 
                         TextEntry::make('referral_code_used')
                             ->label('Mã giới thiệu đã dùng')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
                             ->copyable()
                             ->badge()
                             ->color('gray'),

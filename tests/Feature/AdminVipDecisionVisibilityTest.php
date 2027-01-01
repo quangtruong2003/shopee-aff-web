@@ -47,11 +47,12 @@ class AdminVipDecisionVisibilityTest extends TestCase
         $walletDetail = Livewire::actingAs($admin, 'admin')->test(ViewVipSubscription::class, ['record' => $wallet->getKey()]);
         $bankDetail = Livewire::actingAs($admin, 'admin')->test(ViewVipSubscription::class, ['record' => $bank->getKey()]);
 
+        $bankDetail->assertSeeInOrder(['Tiền thanh toán', 'Thanh toán qua', 'Mã VietQR', 'Duyệt VietQR', 'Từ chối VietQR']);
         foreach (['approveVietQr', 'rejectVietQr'] as $decision) {
             $list->assertActionHidden(TestAction::make($decision)->table($wallet))
                 ->assertActionVisible(TestAction::make($decision)->table($bank));
-            $walletDetail->assertActionHidden($decision);
-            $bankDetail->assertActionVisible($decision);
+            $walletDetail->assertActionDoesNotExist(TestAction::make($decision)->schemaComponent('vip-payment-evidence', schema: 'infolist'));
+            $bankDetail->assertActionVisible(TestAction::make($decision)->schemaComponent('vip-payment-evidence', schema: 'infolist'));
         }
     }
 }

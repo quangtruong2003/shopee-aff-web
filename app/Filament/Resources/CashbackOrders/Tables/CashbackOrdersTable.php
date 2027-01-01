@@ -17,6 +17,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -34,7 +35,7 @@ class CashbackOrdersTable
     {
         $table = $table
             ->defaultSort('id', 'desc')
-            ->searchPlaceholder('Tìm mã đơn, mã SP, tên sản phẩm, thành viên...')
+            ->searchPlaceholder('Tìm đơn hàng')
             ->searchUsing(fn (Builder $query, string $search): Builder => self::applyGroupSearch($query, $search))
             ->columns([
                 ImageColumn::make('group_image_url')
@@ -51,8 +52,11 @@ class CashbackOrdersTable
                     ->extraCellAttributes(['class' => 'admin-ledger-identity'])
                     ->label('Mã đơn')
                     ->searchable()
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
                     ->copyable()
-                    ->weight('medium')
+                    ->disabledClick()
+                    ->weight('semibold')
                     ->description(fn (CashbackOrder $record): ?string => self::groupCountDescription($record)),
 
                 TextColumn::make('item_name')
@@ -61,6 +65,28 @@ class CashbackOrdersTable
                     ->tooltip(fn (CashbackOrder $record): ?string => $record->item_name)
                     ->placeholder('—')
                     ->searchable(),
+
+                TextColumn::make('payout_status')
+                    ->label('Trạng thái hoàn')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
+                        ? 'Nhiều trạng thái'
+                        : $record->buyerPayoutLabel())
+                    ->color(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
+                        ? 'gray'
+                        : match ($record->payout_status) {
+                            CashbackOrder::PAYOUT_PENDING => 'warning',
+                            CashbackOrder::PAYOUT_READY => 'info',
+                            CashbackOrder::PAYOUT_UNLOCKED => 'success',
+                            CashbackOrder::PAYOUT_CLAWBACK => 'danger',
+                            default => 'gray',
+                        }),
+
+                TextColumn::make('cashback_amount_vnd')
+                    ->label('Tiền hoàn')
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
+                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
+                    ->weight('bold'),
 
                 TextColumn::make('user.name')
                     ->label('Thành viên')
@@ -87,22 +113,6 @@ class CashbackOrdersTable
                     ->placeholder('—')
                     ->color(fn (?string $state): string => filled($state) ? self::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray')
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('payout_status')
-                    ->label('Trạng thái hoàn')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
-                        ? 'Nhiều trạng thái'
-                        : $record->buyerPayoutLabel())
-                    ->color(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
-                        ? 'gray'
-                        : match ($record->payout_status) {
-                            CashbackOrder::PAYOUT_PENDING => 'warning',
-                            CashbackOrder::PAYOUT_READY => 'info',
-                            CashbackOrder::PAYOUT_UNLOCKED => 'success',
-                            CashbackOrder::PAYOUT_CLAWBACK => 'danger',
-                            default => 'gray',
-                        }),
 
                 TextColumn::make('commission_certainty')
                     ->label('Xác nhận hoa hồng')
@@ -173,12 +183,6 @@ class CashbackOrdersTable
                     ->formatStateUsing(fn (int $state): string => "{$state}%")
                     ->alignEnd()
                     ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('cashback_amount_vnd')
-                    ->label('Tiền hoàn')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
-                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
-                    ->weight('bold'),
 
                 TextColumn::make('boost_amount_vnd')
                     ->label('Thưởng Boost')

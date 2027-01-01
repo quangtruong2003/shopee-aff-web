@@ -299,7 +299,9 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
 
     // 3. Tables: URL history Back/Forward on tabs & filters + filtered empty state + Xóa bộ lọc.
     const allTab = page.locator('.fi-tabs-item').filter({ hasText: 'Tất cả' }).first();
-    const readyTab = page.locator('.fi-tabs-item').filter({ hasText: 'Chờ xác nhận hoa hồng' }).first();
+    const readyTab = page.locator('.fi-tabs-item[data-tab-key="ready"]').first();
+    await expect(readyTab).toHaveAttribute('aria-label', /^Chờ xác nhận hoa hồng/);
+    await expect(readyTab).toContainText('Chờ xác nhận');
     await readyTab.click();
     await expect(page).toHaveURL(/[?&]tab=ready/);
     await expect(readyTab).toHaveClass(/fi-active/);
@@ -356,7 +358,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/cashback-orders$/);
     await expect(page.getByRole('heading', { name: 'Đơn hoàn tiền', level: 1 })).toBeVisible();
-    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
     await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
     await expect(page.locator('.fi-ta-row').first()).toBeVisible();
     await expect(page.getByText('ORD-001').first()).toBeVisible();
@@ -413,7 +415,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/users$/);
     await expect(page.getByRole('heading', { name: /Thành Viên/i, level: 1 })).toBeVisible();
-    await expect(page.locator('#admin-spa-skeleton-portal')).toHaveCount(0);
+    await expect(page.locator('#admin-spa-skeleton-portal, #admin-navigation-status')).toHaveCount(0);
     await expect(page.locator('.fi-ta-content-loading')).toHaveCount(0);
     await expect(page.locator('.fi-ta-row').first()).toBeVisible();
     await assertSpaAlive('users edit -> users back');
@@ -440,7 +442,7 @@ test('admin SPA, async UX, skeleton/empty/error states, URL history, and respons
     await navigateViaPalette('trung tam seo', /Trung tâm SEO/, /\/admin\/seo-center/, 'Trung tâm SEO');
     await assertNoHorizontalOverflow(page, `${testInfo.project.name} seo-center`);
     const seoOverviewTab = page.getByRole('tab', { name: 'Tổng quan & Tích hợp' });
-    const seoGoogleTab = page.getByRole('tab', { name: 'Báo cáo Google (GSC / GA4)' });
+    const seoGoogleTab = page.getByRole('tab', { name: 'Google GSC / GA4' });
     const seoAuditTab = page.getByRole('tab', { name: 'Kiểm toán & Sitemap' });
     await expect(seoOverviewTab).toHaveAttribute('aria-selected', 'true');
     await seoOverviewTab.focus();

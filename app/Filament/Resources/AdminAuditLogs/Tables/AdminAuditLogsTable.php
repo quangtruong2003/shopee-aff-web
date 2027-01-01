@@ -23,7 +23,7 @@ class AdminAuditLogsTable
         $table = $table
             ->defaultSort('id', 'desc')
             ->deferFilters(true)
-            ->searchPlaceholder('Tìm hành động, lý do, IP, quản trị viên...')
+            ->searchPlaceholder('Tìm kiếm')
             ->columns([
                 TextColumn::make('id')
                     ->label('#')
@@ -53,7 +53,7 @@ class AdminAuditLogsTable
                     ->placeholder('—'),
 
                 TextColumn::make('diff_preview')
-                    ->label('Thay đổi (Old / New)')
+                    ->label('Trường thay đổi')
                     ->state(static fn (AdminAuditLog $record): string => self::summarizeDiff($record))
                     ->limit(52)
                     ->tooltip(static fn (AdminAuditLog $record): ?string => self::summarizeDiff($record))

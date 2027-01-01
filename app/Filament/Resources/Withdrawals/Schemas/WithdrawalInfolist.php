@@ -12,6 +12,7 @@ use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\HtmlString;
 use WeakMap;
@@ -27,55 +28,6 @@ class WithdrawalInfolist
     {
         return $schema
             ->components([
-                Section::make('Mã lệnh & Thành viên')
-                    ->extraAttributes([
-                        'class' => 'admin-withdrawal-section admin-withdrawal-section--identity',
-                        'data-withdrawal-step' => 'identity',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
-                    ->schema([
-                        TextEntry::make('transfer_code')
-                            ->label('Mã chuyển khoản')
-                            ->copyable()
-                            ->weight('bold')
-                            ->extraAttributes(['class' => 'admin-withdrawal-code']),
-
-                        TextEntry::make('user.name')
-                            ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
-                            ->url(fn (Withdrawal $record): ?string => self::resolveUserUrl($record))
-                            ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
-                            ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
-
-                        TextEntry::make('created_at')
-                            ->label('Thời điểm tạo lệnh')
-                            ->dateTime('d/m/Y H:i:s'),
-                    ]),
-
-                Section::make('Người nhận & Tài khoản ngân hàng')
-                    ->extraAttributes([
-                        'class' => 'admin-withdrawal-section admin-withdrawal-section--beneficiary',
-                        'data-withdrawal-step' => 'beneficiary',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 3])
-                    ->schema([
-                        TextEntry::make('bank_account_name')
-                            ->label('Chủ tài khoản')
-                            ->copyable()
-                            ->weight('bold'),
-
-                        TextEntry::make('bank_code')
-                            ->label('Ngân hàng')
-                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
-                            ->weight('bold'),
-
-                        TextEntry::make('bank_account_number')
-                            ->label('Số tài khoản')
-                            ->copyable()
-                            ->weight('bold')
-                            ->extraAttributes(['class' => 'admin-withdrawal-mono']),
-                    ]),
-
                 Section::make('Số tiền rút, phí & Thực chuyển')
                     ->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--amounts',
@@ -84,7 +36,7 @@ class WithdrawalInfolist
                     ->columns(['default' => 1, 'sm' => 3])
                     ->schema([
                         TextEntry::make('amount_vnd')
-                            ->label('Số tiền yêu cầu rút')
+                            ->label('Yêu cầu rút')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
 
                         TextEntry::make('fee_vnd')
@@ -92,7 +44,7 @@ class WithdrawalInfolist
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
 
                         TextEntry::make('net_amount_vnd')
-                            ->label('Số tiền thực chuyển')
+                            ->label('Thực chuyển')
                             ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
                             ->color('success')
                             ->weight('bold')
@@ -107,7 +59,7 @@ class WithdrawalInfolist
                     ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
                     ->schema([
                         TextEntry::make('risk_level')
-                            ->label('Cảnh báo rủi ro')
+                            ->label('Mức rủi ro')
                             ->badge()
                             ->state(function (Withdrawal $record): string {
                                 $summary = self::riskSummaryFor($record);
@@ -140,7 +92,7 @@ class WithdrawalInfolist
                             ->placeholder('Chưa xử lý'),
 
                         TextEntry::make('processed_at')
-                            ->label('Thời điểm xử lý')
+                            ->label('Xử lý lúc')
                             ->dateTime('d/m/Y H:i:s')
                             ->placeholder('Chưa xử lý'),
 
@@ -156,7 +108,63 @@ class WithdrawalInfolist
                             ->columnSpanFull(),
                     ]),
 
+                Section::make('Mã lệnh & Thành viên')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--identity',
+                        'data-withdrawal-step' => 'identity',
+                    ])
+                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                    ->schema([
+                        TextEntry::make('transfer_code')
+                            ->label('Mã chuyển khoản')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
+                            ->copyable()
+                            ->weight('bold')
+                            ->extraAttributes(['class' => 'admin-withdrawal-code']),
+
+                        TextEntry::make('user.name')
+                            ->label('Thành viên')
+                            ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                            ->url(fn (Withdrawal $record): ?string => self::resolveUserUrl($record))
+                            ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                            ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
+
+                        TextEntry::make('created_at')
+                            ->label('Tạo lúc')
+                            ->dateTime('d/m/Y H:i:s'),
+                    ]),
+
+                Section::make('Người nhận & Tài khoản ngân hàng')
+                    ->extraAttributes([
+                        'class' => 'admin-withdrawal-section admin-withdrawal-section--beneficiary',
+                        'data-withdrawal-step' => 'beneficiary',
+                    ])
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->schema([
+                        TextEntry::make('bank_account_name')
+                            ->label('Chủ tài khoản')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
+                            ->copyable()
+                            ->weight('bold'),
+
+                        TextEntry::make('bank_code')
+                            ->label('Ngân hàng')
+                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
+                            ->weight('bold'),
+
+                        TextEntry::make('bank_account_number')
+                            ->label('Số tài khoản')
+                            ->icon(Heroicon::OutlinedDocumentDuplicate)
+                            ->iconPosition(IconPosition::After)
+                            ->copyable()
+                            ->weight('bold')
+                            ->extraAttributes(['class' => 'admin-withdrawal-mono']),
+                    ]),
+
                 Section::make('Mã VietQR & Thông tin chuyển khoản')
+                    ->columnSpanFull()
                     ->description('Quét mã VietQR bằng ứng dụng ngân hàng hoặc đối chiếu và sao chép trực tiếp số tài khoản, tên chủ tài khoản, số tiền thực chuyển và nội dung CK.')
                     ->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--vietqr',
@@ -170,6 +178,7 @@ class WithdrawalInfolist
                     ]),
 
                 Section::make('Quyết định duyệt lệnh')
+                    ->columnSpanFull()
                     ->description('Đối chiếu đủ thông tin người nhận, ngân hàng, số tài khoản, số tiền thực chuyển và cảnh báo rủi ro trước khi xác nhận thao tác.')
                     ->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-decision',

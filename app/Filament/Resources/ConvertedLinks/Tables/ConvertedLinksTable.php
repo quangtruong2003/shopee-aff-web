@@ -14,6 +14,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -29,74 +30,16 @@ class ConvertedLinksTable
             ->defaultSort('created_at', 'desc')
             ->searchPlaceholder('Tìm link…')
             ->columns([
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
-                    ->formatStateUsing(fn (?string $state, ConvertedLink $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
-                    ->placeholder('Khách vãng lai')
-                    ->searchable(),
-                TextColumn::make('source')
-                    ->label('Nguồn')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
-                        default => 'Web',
-                    })
-                    ->color(fn (?string $state): string => match ($state) {
-                        ConvertedLink::SOURCE_TELEGRAM => 'success',
-                        default => 'info',
-                    }),
-                TextColumn::make('cashback_rate_snapshot')
-                    ->label('Tỷ lệ khóa')
-                    ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')
-                    ->placeholder('—')
-                    ->alignEnd()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('country')
-                    ->label('Quốc gia')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state): string => strtoupper($state))
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('shop_id')
-                    ->label('Mã gian hàng')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('item_id')
-                    ->label('Mã sản phẩm')
-                    ->searchable(),
-                TextColumn::make('product_name')
-                    ->label('Sản phẩm')
+                TextColumn::make('affiliate_link')
+                    ->label('Link Affiliate')
                     ->limit(36)
-                    ->placeholder('—')
-                    ->searchable()
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->copyableState(fn (ConvertedLink $record): ?string => $record->affiliate_link)
+                    ->disabledClick()
+                    ->copyMessage('Đã sao chép link affiliate')
                     ->toggleable(),
-                TextColumn::make('category_name')
-                    ->label('Danh mục')
-                    ->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_xtra')
-                    ->label('Shopee Xtra')
-                    ->boolean()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('sub_id')
-                    ->label('Sub ID')
-                    ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('affiliate_id')
-                    ->label('Affiliate ID')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('shortlink_provider')
-                    ->label('Phương thức')
-                    ->badge()
-                    ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
-                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor()),
                 TextColumn::make('short_link_type')
                     ->label('Loại link ngắn')
                     ->badge()
@@ -130,11 +73,77 @@ class ConvertedLinksTable
                         return Heroicon::OutlinedLink;
                     })
                     ->description(static fn (ConvertedLink $record): ?string => $record->short_code ? '/go/'.$record->short_code : null),
-                TextColumn::make('affiliate_link')
-                    ->label('Link Affiliate')
+                TextColumn::make('shortlink_provider')
+                    ->label('Phương thức')
+                    ->badge()
+                    ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
+                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor())
+                    ->toggleable(),
+                TextColumn::make('product_name')
+                    ->label('Sản phẩm')
                     ->limit(36)
-                    ->copyable()
-                    ->copyMessage('Đã sao chép link affiliate'),
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(),
+                TextColumn::make('item_id')
+                    ->label('Mã sản phẩm')
+                    ->searchable()
+                    ->toggleable(),
+                TextColumn::make('user.name')
+                    ->label('Thành viên')
+                    ->formatStateUsing(fn (?string $state, ConvertedLink $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
+                    ->placeholder('Khách vãng lai')
+                    ->searchable(),
+                TextColumn::make('created_at')
+                    ->label('Thời gian')
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable(),
+                TextColumn::make('source')
+                    ->label('Nguồn')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
+                        default => 'Web',
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        ConvertedLink::SOURCE_TELEGRAM => 'success',
+                        default => 'info',
+                    })
+                    ->toggleable(),
+                TextColumn::make('cashback_rate_snapshot')
+                    ->label('Tỷ lệ khóa')
+                    ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')
+                    ->placeholder('—')
+                    ->alignEnd()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('country')
+                    ->label('Quốc gia')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => strtoupper($state))
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('shop_id')
+                    ->label('Mã gian hàng')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('category_name')
+                    ->label('Danh mục')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                IconColumn::make('is_xtra')
+                    ->label('Shopee Xtra')
+                    ->boolean()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('sub_id')
+                    ->label('Sub ID')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('affiliate_id')
+                    ->label('Affiliate ID')
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('was_short_link')
                     ->label('Link rút gọn')
                     ->boolean()

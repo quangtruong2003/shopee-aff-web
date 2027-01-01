@@ -47,17 +47,28 @@
         {{-- 0. Direct Shopee Portal Cookie API Management --}}
         @php
             $portal = $this->portalCookieSummary;
+            $qrPrimary = ! $portal['configured'] || in_array($portal['status'], ['cookie_expired', 'needs_login', 'account_mismatch'], true);
+            $portalNextStep = match ($portal['status']) {
+                'ready' => 'Phiên sẵn sàng. Chỉ làm mới hoặc tạo link thử khi cần.',
+                'cookie_expired', 'needs_login' => 'Đăng nhập lại bằng QR, hoặc nhập Cookie mới nếu không quét được.',
+                'account_mismatch' => 'Đăng nhập đúng tài khoản Affiliate đang hoạt động.',
+                'verification_required', 'rate_limited' => 'Dùng Làm mới phiên khi cần thử lại; theo dõi thông báo xác thực hoặc giới hạn tần suất.',
+                'unverified' => 'Làm mới phiên để xác minh Cookie đã lưu.',
+                'error' => 'Thử làm mới phiên và kiểm tra thông báo lỗi nếu có.',
+                default => 'Quét mã QR rồi xác nhận trong ứng dụng Shopee. Chỉ nhập Cookie thủ công khi không quét được.',
+            };
             $formatWorkerTime = static fn (?string $iso): string => filled($iso)
                 ? \Illuminate\Support\Carbon::parse($iso)->timezone('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s')
                 : 'Chưa ghi nhận';
         @endphp
         <x-filament::section icon="heroicon-o-key" icon-color="primary">
             <x-slot name="heading">Phiên đăng nhập Shopee</x-slot>
-            <x-slot name="description">Kiểm tra phiên đang dùng để tạo link. Nếu phiên hết hạn, đăng nhập lại bằng mã QR.</x-slot>
+            <x-slot name="description">Quản lý phiên Shopee dùng để tạo link.</x-slot>
 
             <div class="min-w-0 space-y-4">
                 <div class="admin-worker-portal-head flex min-w-0 flex-wrap items-center justify-between gap-3">
-                    <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
+                    <div class="admin-worker-session-state min-w-0">
+                        <div class="admin-worker-badges flex min-w-0 flex-wrap items-center gap-2">
                         <x-filament::badge :color="$portal['status_color']">
                             {{ $portal['status_label'] }}
                         </x-filament::badge>
@@ -67,14 +78,14 @@
                                 Affiliate ID Cookie: {{ $portal['affiliate_id'] }}@if ($portal['user_name']) ({{ $portal['user_name'] }})@endif
                             </x-filament::badge>
                         @endif
-
+                        </div>
                     </div>
 
-                    <div class="admin-worker-actions flex min-w-0 flex-wrap items-center gap-2">
+                    <div class="admin-worker-actions admin-worker-session-actions flex min-w-0 flex-wrap items-center gap-2">
                         <x-filament::button
                             type="button"
                             size="sm"
-                            color="primary"
+                            :color="$qrPrimary ? 'primary' : 'gray'"
                             icon="heroicon-o-qr-code"
                             wire:click="startPortalQrLogin"
                             wire:loading.attr="disabled"
@@ -86,7 +97,7 @@
                             <x-filament::button
                                 type="button"
                                 size="sm"
-                                color="gray"
+                                :color="$qrPrimary ? 'gray' : 'primary'"
                                 icon="heroicon-o-arrow-path"
                                 wire:click="refreshPortalCookie(false)"
                                 wire:loading.attr="disabled"
@@ -97,7 +108,7 @@
                             <x-filament::button
                                 type="button"
                                 size="sm"
-                                color="success"
+                                color="gray"
                                 icon="heroicon-o-beaker"
                                 wire:click="refreshPortalCookie(true)"
                                 wire:loading.attr="disabled"
@@ -119,6 +130,7 @@
                             </x-filament::button>
                         @endif
                     </div>
+                    <p class="admin-worker-next-step">{{ $portalNextStep }}</p>
                 </div>
 
                 @if ($portalQrImageDataUri || ($portalQrStatus !== 'idle' && $portalQrMessage))
@@ -210,6 +222,8 @@
                             size="xs"
                             color="success"
                             icon="heroicon-o-clipboard-document"
+                            class="admin-worker-clipboard-action"
+                            aria-label="Sao chép link kiểm thử"
                             x-on:click="copyValue('portal-diag', @js($portalDiagnosticLink), 'link kiểm thử')"
                         >
                             <span x-text="copiedKey === 'portal-diag' ? 'Đã chép' : 'Sao chép'">Sao chép</span>
@@ -217,14 +231,14 @@
                     </div>
                 @endif
 
-                {{-- Session card first: status, timestamps, operator steps, manual cookie fallback --}}
-                <div class="admin-worker-card min-w-0 space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-gray-900">
-                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white">Phiên Cookie Shopee Affiliate</h3>
-                        <span class="text-xs text-gray-500 dark:text-gray-400">
-                            Cập nhật: {{ $formatWorkerTime($portal['last_refreshed_at'] ?? $portal['updated_at']) }}
-                        </span>
-                    </div>
+                {{-- Historical session facts and the manual fallback are distinct native disclosures. --}}
+                <div class="admin-worker-session-details min-w-0 space-y-2">
+                    <details class="admin-worker-disclosure min-w-0 rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900" data-worker-session-details>
+                        <summary class="admin-worker-disclosure__summary">
+                            <h3 class="admin-worker-summary-heading">Phiên Cookie Shopee Affiliate<x-filament::icon icon="heroicon-o-chevron-down" class="admin-worker-chevron" aria-hidden="true" /></h3>
+                        </summary>
+                        <div class="admin-worker-disclosure__body">
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Cập nhật: {{ $formatWorkerTime($portal['last_refreshed_at'] ?? $portal['updated_at']) }}</p>
 
                     <dl class="admin-worker-timestamps grid min-w-0 gap-2 sm:grid-cols-3">
                         <div class="admin-worker-timestamp-item min-w-0 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-white/5">
@@ -241,10 +255,6 @@
                         </div>
                     </dl>
 
-                    <p class="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                        Bấm <strong>{{ $portal['configured'] ? 'Đăng nhập lại (Quét QR)' : 'Đăng nhập Shopee (Quét QR)' }}</strong> rồi xác nhận trên ứng dụng Shopee. Nếu Shopee yêu cầu xác thực lại, chọn <strong>Làm mới phiên</strong>.
-                    </p>
-
                     @if (count($portal['cookie_names']) > 0)
                         <div class="admin-worker-cookie-list min-w-0 break-words rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-white/5 dark:text-gray-300">
                             <span class="font-medium">Cookie đang lưu (đã mã hóa):</span>
@@ -252,11 +262,16 @@
                         </div>
                     @endif
 
-                    <details class="admin-worker-disclosure min-w-0 rounded-lg border border-dashed border-gray-200 p-3 dark:border-white/10">
-                        <summary class="admin-worker-disclosure__summary cursor-pointer select-none text-xs font-medium text-gray-700 hover:text-primary-600 dark:text-gray-300 dark:hover:text-primary-400">
-                            Nhập Cookie thủ công (dự phòng khi không quét QR)
+                        </div>
+                    </details>
+
+                    <details class="admin-worker-disclosure min-w-0 rounded-xl border border-gray-200 bg-white p-3 dark:border-white/10 dark:bg-gray-900" @if (filled($portalCookieInput) || $errors->has('portalCookieInput')) open @endif>
+                        <summary class="admin-worker-disclosure__summary">
+                            <span>Nhập Cookie thủ công (dự phòng)</span>
+                            <x-filament::icon icon="heroicon-o-chevron-down" class="admin-worker-chevron" aria-hidden="true" />
                         </summary>
                         <div class="admin-worker-disclosure__body mt-3 min-w-0 space-y-2.5">
+                            <p class="text-xs text-gray-600 dark:text-gray-300">Chỉ dùng khi không thể đăng nhập bằng QR.</p>
                             <textarea
                                 id="portal-cookie-input"
                                 wire:model="portalCookieInput"
@@ -264,7 +279,7 @@
                                 autocomplete="off"
                                 spellcheck="false"
                                 placeholder="Dán chuỗi Cookie (SPC_EC=...; SPC_ST=...), lệnh cURL, hoặc JSON từ Cookie-Editor..."
-                                class="block w-full min-w-0 rounded-lg border-gray-300 bg-white font-mono text-xs text-gray-950 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/15 dark:bg-gray-950 dark:text-white"
+                                class="block w-full min-w-0 rounded-lg border-gray-300 bg-white font-mono text-gray-950 shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:border-white/15 dark:bg-gray-950 dark:text-white"
                             ></textarea>
                             <div class="admin-worker-actions flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <x-filament::button
@@ -307,6 +322,7 @@
                         <x-filament::badge :color="$portal['has_api_token'] ? 'success' : 'gray'">
                             {{ $portal['has_api_token'] ? 'Đã cấp Bearer Token' : 'Chưa bật Token' }}
                         </x-filament::badge>
+                        <x-filament::icon icon="heroicon-o-chevron-down" class="admin-worker-chevron" aria-hidden="true" />
                     </summary>
 
                     <div class="admin-worker-disclosure__body mt-3 min-w-0 space-y-3">
@@ -335,7 +351,8 @@
                                 >
                                     <code class="whitespace-nowrap">POST {{ $portal['api_endpoint_url'] }}</code>
                                 </div>
-                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-url', @js($portal['api_endpoint_url']), 'URL API')">
+                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" aria-label="Sao chép URL API tạo Short Link" x-on:click="copyValue('api-url', @js($portal['api_endpoint_url']), 'URL API')">
+                                    <x-filament::icon icon="heroicon-o-document-duplicate" class="admin-worker-copy-icon" aria-hidden="true" />
                                     <span x-text="copiedKey === 'api-url' ? 'Đã chép' : 'Chép'">Chép</span>
                                 </button>
                             </div>
@@ -350,7 +367,8 @@
                                 >
                                     <code class="whitespace-nowrap">POST {{ $portal['api_refresh_url'] }}</code>
                                 </div>
-                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" x-on:click="copyValue('api-refresh-url', @js($portal['api_refresh_url']), 'URL Làm mới API')">
+                                <button type="button" class="admin-worker-copy-btn shrink-0 font-sans font-medium text-primary-600 hover:underline dark:text-primary-400" aria-label="Sao chép URL API làm mới phiên" x-on:click="copyValue('api-refresh-url', @js($portal['api_refresh_url']), 'URL Làm mới API')">
+                                    <x-filament::icon icon="heroicon-o-document-duplicate" class="admin-worker-copy-icon" aria-hidden="true" />
                                     <span x-text="copiedKey === 'api-refresh-url' ? 'Đã chép' : 'Chép'">Chép</span>
                                 </button>
                             </div>
@@ -364,7 +382,7 @@
                             <div class="min-w-0 rounded-lg border border-primary-300/70 bg-primary-50 p-2.5 text-xs text-primary-950 dark:border-primary-500/40 dark:bg-primary-500/10 dark:text-primary-100">
                                 <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
                                     <span class="font-semibold">Bearer Token mới (chỉ hiển thị 1 lần):</span>
-                                    <button type="button" class="font-semibold text-primary-700 underline dark:text-primary-300" x-on:click="copyValue('api-token', @js($generatedPortalApiToken), 'API Token')">
+                                    <button type="button" class="admin-worker-copy-btn font-semibold text-primary-700 underline dark:text-primary-300" aria-label="Sao chép API Token" x-on:click="copyValue('api-token', @js($generatedPortalApiToken), 'API Token')">
                                         <span x-text="copiedKey === 'api-token' ? 'Đã chép' : 'Sao chép Token'">Sao chép Token</span>
                                     </button>
                                 </div>
