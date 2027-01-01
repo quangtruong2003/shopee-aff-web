@@ -1,3 +1,5 @@
+import { bindAdminLoginFocus, cancelAdminLoginFocus, promoteUnsupportedPasswordFocus } from './admin-login-focus.js';
+
 const FETCH_TIMEOUT_MS = 30_000;
 
 class RequestTimeoutError extends Error {
@@ -292,9 +294,11 @@ function bindLoginRoot() {
     if (!loginRoot || observedLoginRoots.has(loginRoot)) return;
 
     observedLoginRoots.add(loginRoot);
+    bindAdminLoginFocus(loginRoot);
     let loginForm;
     const syncLogin = () => {
         if (!loginRoot.isConnected) {
+            cancelAdminLoginFocus(loginRoot);
             pendingForms.get(loginForm)?.abort();
             loginForm = undefined;
             observer.disconnect();
@@ -309,8 +313,10 @@ function bindLoginRoot() {
         if (!form) return;
 
         if (supportsPasskeys('login')) {
+            cancelAdminLoginFocus(loginRoot);
             void run(form);
         } else {
+            promoteUnsupportedPasswordFocus(loginRoot);
             setStatus(form, 'Trình duyệt này chưa hỗ trợ passkey. Đang chuyển sang mật khẩu…');
             const $wire = window.Livewire?.find(loginRoot.getAttribute('wire:id'));
             if ($wire) void $wire.$call('usePassword', true);

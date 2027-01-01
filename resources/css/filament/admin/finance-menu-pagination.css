@@ -1,0 +1,21 @@
+/* Keep the financially consequential native withdrawal actions readable in the existing anchored menu. */
+html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-list-records-page.fi-resource-withdrawals .fi-ta-actions > .fi-dropdown > .fi-dropdown-panel .fi-dropdown-list-item-label {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow: visible;
+    text-overflow: clip;
+}
+/* The generic coarse-pointer rule is important; retain the scaled native target at larger text sizes. */
+@media (max-width: 639px), (pointer: coarse) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-list-records-page.fi-resource-withdrawals .fi-ta-actions > .fi-dropdown > .fi-dropdown-panel .fi-dropdown-list-item {
+        min-height: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}
+/* Recover the small intrinsic gap at 320px without shrinking the native select or forcing a row. */
+@media (max-width: 359px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-list-records-page:is(.fi-resource-cashback-orders,.fi-resource-wallet-transactions,.fi-resource-users) .fi-ta .fi-pagination {
+        column-gap: 8px;
+    }
+}

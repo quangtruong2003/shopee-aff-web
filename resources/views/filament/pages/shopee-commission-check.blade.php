@@ -61,32 +61,26 @@
         $verified = $status === 'verified' && in_array($result['source'] ?? null, ['portal_cookie', 'lg_worker'], true);
     @endphp
 
-    <div class="space-y-6" x-data="{ dirty: false }">
-        <x-filament::section icon="heroicon-o-calculator" icon-color="primary">
-            <x-slot name="heading">Tra cứu hoa hồng sản phẩm</x-slot>
-            <x-slot name="description">Đối chiếu mức hoa hồng của đúng sản phẩm với tài khoản Shopee Affiliate đang sử dụng. Công cụ chỉ đọc dữ liệu ưu đãi, không tạo short link hay thay đổi đơn hàng.</x-slot>
+    <div class="admin-commission-inspector" x-data="{ dirty: false }">
+        <x-filament::section class="admin-commission-panel">
+            <x-slot name="heading">Tra cứu sản phẩm</x-slot>
+            <x-slot name="description">Chỉ đọc ưu đãi của tài khoản; không tạo short link hay thay đổi đơn hàng.</x-slot>
 
-            <div class="space-y-4" data-commission-inspector>
-                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-white/10 dark:bg-white/5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <p class="text-sm font-semibold text-gray-950 dark:text-white">Tài khoản đối chiếu</p>
+            <div class="admin-commission-panel-body" data-commission-inspector>
+                <div class="admin-commission-account" data-commission-context>
+                    <div class="admin-commission-account__headline">
+                        <p class="admin-commission-account__label">Tài khoản đối chiếu</p>
+                        <p class="admin-commission-account__identity">
+                            <bdi>{{ $account['affiliate_masked'] ?? 'Chưa xác định Affiliate ID' }}</bdi>{{ ($account['account_kind'] ?? null) === 'fallback' ? ' · Tài khoản dự phòng' : '' }}
+                        </p>
                         <x-filament::badge color="gray">{{ $sessionLabels[$account['session_status'] ?? ''] ?? 'Chưa có trạng thái phiên' }}</x-filament::badge>
                     </div>
-                    <p class="mt-2 break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ $account['affiliate_masked'] ?? 'Chưa xác định Affiliate ID' }}{{ ($account['account_kind'] ?? null) === 'fallback' ? ' · Tài khoản dự phòng' : '' }}</p>
-                    <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
-                        @if ($account['last_checked_at'] ?? null)
-                            Trạng thái lần trước: {{ $account['last_checked_at'] }}.
-                        @else
-                            Chưa ghi nhận lần xác minh gần nhất.
-                        @endif
-                        Trạng thái này không xác nhận rằng ưu đãi của sản phẩm hiện có thể truy cập.
-                    </p>
-                    <x-filament::link color="gray" icon="heroicon-o-arrow-right" class="mt-2" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">Quản lý kết nối Shopee</x-filament::link>
+                    <p class="admin-commission-account__caution">Trạng thái phiên không xác nhận ưu đãi của sản phẩm.</p>
                 </div>
 
-                <form wire:submit="testCommission" x-on:submit="dirty = false" class="space-y-3">
-                    <div>
-                        <label for="commission-product-input" class="mb-2 block text-sm font-semibold text-gray-950 dark:text-white">Link sản phẩm Shopee</label>
+                <form wire:submit="testCommission" x-on:submit="dirty = false" class="admin-commission-form">
+                    <div class="admin-commission-form__field">
+                        <label for="commission-product-input" class="block text-sm font-semibold text-gray-950 dark:text-white">Link sản phẩm Shopee</label>
                         <x-filament::input.wrapper :valid="! $errors->has('productInput')">
                             <x-filament::input
                                 id="commission-product-input"
@@ -98,21 +92,32 @@
                                 inputmode="url"
                                 autocomplete="off"
                                 spellcheck="false"
-                                placeholder="https://shopee.vn/product/..."
+                                placeholder="Link Shopee đầy đủ"
                                 maxlength="2048"
                                 aria-describedby="commission-input-hint{{ $errors->has('productInput') ? ' commission-input-error' : '' }}"
                                 :aria-invalid="$errors->has('productInput') ? 'true' : 'false'"
                             />
                         </x-filament::input.wrapper>
-                        <p id="commission-input-hint" class="mt-2 text-xs text-gray-600 dark:text-gray-300">Dán link đầy đủ của sản phẩm Shopee Việt Nam. Nếu đang có link rút gọn, hãy mở trên Shopee rồi sao chép địa chỉ sản phẩm đầy đủ.</p>
                         @error('productInput')
-                            <p id="commission-input-error" role="alert" class="mt-2 text-sm font-medium text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                            <p id="commission-input-error" role="alert" class="text-sm font-medium text-danger-600 dark:text-danger-400">{{ $message }}</p>
                         @enderror
                     </div>
-                    <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" wire:loading.attr="disabled" wire:target="testCommission">
+                    <x-filament::button type="submit" icon="heroicon-o-magnifying-glass" class="admin-commission-submit" wire:loading.attr="disabled" wire:target="testCommission">
                         Kiểm tra hoa hồng
                     </x-filament::button>
+                    <p id="commission-input-hint" class="admin-commission-form__hint">Dán link đầy đủ của sản phẩm Shopee Việt Nam. Với link rút gọn, mở Shopee rồi sao chép địa chỉ sản phẩm đầy đủ.</p>
                 </form>
+
+                <div class="admin-commission-connection" data-commission-connection>
+                    <p class="admin-commission-connection__timestamp">
+                        @if ($account['last_checked_at'] ?? null)
+                            Trạng thái lần trước: <bdi>{{ $account['last_checked_at'] }}</bdi>.
+                        @else
+                            Chưa ghi nhận lần xác minh gần nhất.
+                        @endif
+                    </p>
+                    <x-filament::button tag="a" color="gray" outlined icon="heroicon-o-arrow-right" icon-position="after" class="admin-commission-connect" :href="\App\Filament\Pages\ShopeeBrowserWorker::getUrl()">Quản lý kết nối Shopee</x-filament::button>
+                </div>
 
                 <div wire:loading wire:target="testCommission" role="status" aria-live="polite" class="w-full">
                     <div class="flex items-center gap-2 rounded-xl border border-gray-200 p-4 text-sm text-gray-700 dark:border-white/10 dark:text-gray-200">
