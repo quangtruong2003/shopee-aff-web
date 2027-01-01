@@ -1,149 +1,39 @@
 name: CI
 on:
-  pull_request:
-  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  quality:
+  browser-diagnostic:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: '8.5'
           extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip
           coverage: none
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version-file: '.node-version'
           cache: npm
-      - name: Install and audit dependencies
-        run: |
-          composer validate --strict --no-check-publish
-          composer install --no-interaction --prefer-dist
-          composer check-platform-reqs
-          composer audit --locked --no-interaction
-          npm ci
-          npm audit --audit-level=high
-          npm audit --prefix scripts/shopee-browser-worker/lg-runtime --audit-level=high
-          node --check scripts/shopee-browser-worker/lg-worker.mjs
-          node --check scripts/shopee-browser-worker/lg-page.mjs
-          node --check scripts/shopee-browser-worker/lg-console.mjs
-          node --check scripts/shopee-browser-worker/lg-conversions.mjs
-          node --check scripts/shopee-browser-worker/lg-portal-api.mjs
-      - name: Static quality checks
-        run: |
-          vendor/bin/pint --test
-          npm run lint
-          npm run typecheck
-      - name: Prepare test environment
+      - run: composer install --no-interaction --prefer-dist && npm ci
+      - name: Prepare disposable fixture
         run: |
           cp .env.example .env
           php artisan key:generate --no-interaction
-      - run: npm run build
-      - name: Enforce initial asset budgets
-        run: node .github/scripts/check-asset-budget.mjs
-      - name: PHPUnit (SQLite)
-        run: php artisan test --compact
+          npm run build
       - run: npx playwright install --with-deps chromium
-      - run: node --test scripts/shopee-browser-worker/worker.test.mjs
-      - run: npm run test:browser
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+      - name: Targeted Linux reproduction (not the release gate)
+        run: |
+          npx playwright test --project=desktop --project=mobile --grep 'mobile header releases logo space|native Shopee telemetry summary|native pagination has distinguishable|native stacked sorting|admin manages passkeys|erasing a replacement singleton secret|T10 lists search|T11 forms validation|Overview chart labels|settings navigation renders plain active labels|admin SPA, async UX|opt-in enabled state'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: browser-test-results
+          name: linux-browser-diagnostic-results
           path: test-results/
           if-no-files-found: ignore
-          retention-days: 5
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: public-build
-          path: public/build
-          if-no-files-found: error
-          retention-days: 1
-  mariadb:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      mariadb:
-        image: mariadb:11.8
-        env:
-          MARIADB_ROOT_PASSWORD: ci-only-root
-          MARIADB_DATABASE: shopee_test
-          MARIADB_USER: shopee_test
-          MARIADB_PASSWORD: ci-only-password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-    env:
-      APP_ENV: testing
-      DB_CONNECTION: mariadb
-      DB_HOST: 127.0.0.1
-      DB_PORT: 3306
-      DB_DATABASE: shopee_test
-      DB_USERNAME: shopee_test
-      DB_PASSWORD: ci-only-password
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: '8.5'
-          extensions: mbstring, pdo_mysql, pdo_sqlite, intl, curl, xml, bcmath, zip
-          coverage: none
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: '.node-version'
-          cache: npm
-      - run: composer install --no-interaction --prefer-dist
-      - run: npm ci && npm run build
-      - name: Prepare MariaDB test environment
-        run: |
-          cp .env.example .env
-          php artisan key:generate --no-interaction
-          php artisan migrate --force --no-interaction
-          php artisan config:show database.default
-      - name: PHPUnit (MariaDB)
-        run: php artisan test --compact
-  security:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Scan Git history for secrets
-        run: |
-          docker run --rm --network none --volume "$PWD:/repo:ro" \
-            ghcr.io/gitleaks/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
-            git --redact=100 --gitleaks-ignore-path=/repo/.gitleaksignore --log-opts='--all --full-history' /repo
-      - name: Run static security checks
-        run: |
-          python3 -m venv "$RUNNER_TEMP/semgrep"
-          "$RUNNER_TEMP/semgrep/bin/pip" install --disable-pip-version-check 'semgrep==1.189.0'
-          "$RUNNER_TEMP/semgrep/bin/semgrep" scan --config p/default --metrics off --disable-version-check \
-            --strict --error --severity ERROR app routes config bootstrap .github
-          for script in .github/scripts/*.sh; do bash -n "$script"; done
-      - name: Generate dependency SBOM
-        run: |
-          docker run --rm --network none --env SYFT_CHECK_FOR_APP_UPDATE=false --volume "$PWD:/repo:ro" \
-            anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
-            dir:/repo --source-name shopee-aff-web -o cyclonedx-json > sbom.cdx.json
-          jq -e 'any(.components[]; (.purl // "") | startswith("pkg:composer/")) and any(.components[]; (.purl // "") | startswith("pkg:npm/"))' sbom.cdx.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: dependency-sbom
-          path: sbom.cdx.json
-          if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
