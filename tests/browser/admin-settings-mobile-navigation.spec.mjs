@@ -325,6 +325,8 @@ test('system settings toggle rows compact only when the native controls and help
             return {
                 marked: row.classList.contains('admin-setting-binary-row'),
                 compact: window.getComputedStyle(content).display === 'contents',
+                rootFont: window.getComputedStyle(document.documentElement).fontSize,
+                rootDensity: document.documentElement.dataset.density,
                 switchRight: a.left >= b.right - 1,
                 switchTop: a.top,
                 labelTop: b.top,
@@ -354,18 +356,38 @@ test('system settings toggle rows compact only when the native controls and help
         await expect(google).toHaveAttribute('aria-checked', before.checked);
 
         if (isMobile) {
-            await page.setViewportSize({ width: 320, height: 844 });
-            await page.evaluate(() => {
-                document.documentElement.style.setProperty('font-size', '125%', 'important');
-                document.documentElement.style.setProperty('--base-size', '20px');
-                document.documentElement.dataset.density = 'loose';
+            // The responsive runtime reapplies the saved browser preferences on resize.
+            // Exercise the real preference controls instead of a transient root-style override.
+            await gotoAdmin(page, '/admin/admin-settings');
+            const fontSize = page.locator('#admin-font-size-value');
+            const increase = page.getByRole('button', { name: 'Tăng cỡ chữ', exact: true });
+            await expect(fontSize).toHaveText('15 px');
+            for (let next = 16; next <= 20; next++) {
+                await increase.click();
+                await expect(fontSize).toHaveText(`${next} px`);
+            }
+            const spacious = page.getByRole('button', { name: 'Thoáng', exact: true });
+            await spacious.click();
+            await expect(spacious).toHaveAttribute('aria-pressed', 'true');
+            const savePrefs = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
+            await savePrefs.click();
+            await expect(savePrefs).toBeDisabled();
+            await expect.poll(() => page.evaluate(() => window.__ADMIN_PREFS_RUNTIME.getSaved())).toMatchObject({
+                fontSize: 20, density: 'loose',
             });
+
+            await gotoAdmin(page, '/admin/manage-settings/security');
+            await page.setViewportSize({ width: 320, height: 844 });
+            await google.scrollIntoViewIfNeeded();
             await expect.poll(() => page.evaluate(() => window.getComputedStyle(document.documentElement).fontSize)).toBe('20px');
             const fallback = await metrics();
+            expect(fallback.rootFont).toBe('20px');
+            expect(fallback.rootDensity).toBe('loose');
             expect(fallback.compact).toBe(false);
             expect(fallback.switchTop).toBeGreaterThanOrEqual(fallback.labelBottom - 1);
             expect(fallback.helperVisible && fallback.described).toBe(true);
             expect(fallback.overflow).toBeLessThanOrEqual(1);
+            expect(fallback.hits).toEqual([true, true, true, true]);
             await expect(google).toHaveAttribute('aria-checked', before.checked);
         }
     } finally {

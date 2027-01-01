@@ -916,29 +916,84 @@ test('native stacked sorting and associated page selection are distinct at both 
             await page.keyboard.press('Escape');
             const next = await sort.locator('option').evaluateAll(items => items.find(option => !option.disabled && option.value && option.value !== option.parentElement.value)?.value);
             expect(next).toBeTruthy();
-            await sort.selectOption(next);
+            // The Alpine select value changes before the Livewire sort request.
+            // Hold that real request to exercise the native busy protection, then
+            // require the committed table's newly rendered checkbox before tapping.
+            const previousKey = await checkbox.getAttribute('wire:key');
+            const isLivewireUrl = url => url.pathname.startsWith('/livewire');
+            const isSortUpdate = request => {
+                if (request.method() !== 'POST' || !isLivewireUrl(new URL(request.url()))) return false;
+                try {
+                    return request.postDataJSON()?.components?.some(component =>
+                        typeof component.updates?.tableSort === 'string' &&
+                        component.updates.tableSort.startsWith(`${next}:`)) === true;
+                } catch { return false; }
+            };
+            let releaseSort;
+            const heldSort = new Promise(resolve => { releaseSort = resolve; });
+            const holdSortRoute = async route => {
+                if (isSortUpdate(route.request())) await heldSort;
+                await route.continue();
+            };
+            await page.route(isLivewireUrl, holdSortRoute);
+            const sortRequest = page.waitForRequest(isSortUpdate, { timeout: 20000 });
+            const sortResponse = page.waitForResponse(response => isSortUpdate(response.request()), { timeout: 20000 });
+            // If an assertion fails before either await, closing the isolated page
+            // must not leave an unhandled rejected network listener.
+            sortRequest.catch(() => {});
+            sortResponse.catch(() => {});
+            try {
+                await sort.selectOption(next);
+                await expect(sort).toHaveValue(next);
+                await sortRequest;
+                await expect(checkbox).toBeDisabled({ timeout: 20000 });
+                await expect(checkbox).toHaveAttribute('wire:key', previousKey);
+                await expect.poll(() => label.evaluate(el =>
+                    el.control === document.querySelector('main .fi-ta-page-checkbox') &&
+                    el.control?.isConnected && el.control.disabled)).toBe(true);
+                await label.scrollIntoViewIfNeeded();
+                const disabledRect = await label.boundingBox();
+                await page.touchscreen.tap(disabledRect.x + 8, disabledRect.y + disabledRect.height / 2);
+                await expect(checkbox).not.toBeChecked();
+            } finally { releaseSort(); }
+            const response = await sortResponse;
+            expect(response.ok()).toBe(true);
+            await response.finished();
+            await page.unroute(isLivewireUrl, holdSortRoute);
+            await expect.poll(() => checkbox.getAttribute('wire:key'), { timeout: 20000 }).not.toBe(previousKey);
             await expect(sort).toHaveValue(next);
-            // Native wire:loading disables/rekeys selection during the sort morph.
-            // Wait for the actual associated checkbox to be ready before selecting.
-            await expect(checkbox).toBeEnabled({ timeout: 20000 });
-            await expect.poll(() => label.evaluate(el => Boolean(el.control && !el.control.disabled && el.control.isConnected))).toBe(true);
             await expect(checkbox).not.toBeChecked();
-            await label.scrollIntoViewIfNeeded();
-            const rect = await label.boundingBox();
+
+            const settledSelectionLabel = async () => {
+                await expect(checkbox).toBeEnabled({ timeout: 20000 });
+                await label.scrollIntoViewIfNeeded();
+                await expect.poll(() => label.evaluate((el, minimumHeight) => {
+                    const input = el.control;
+                    if (!input || input !== document.querySelector('main .fi-ta-page-checkbox') ||
+                        !input.isConnected || input.disabled) return false;
+                    const r = el.getBoundingClientRect();
+                    return r.height >= minimumHeight &&
+                        [r.left + 1, r.left + r.width / 2, r.right - 1].every(x =>
+                            [r.top + 1, r.top + r.height / 2, r.bottom - 1].every(y => {
+                                const hit = document.elementFromPoint(x, y);
+                                return el.contains(hit) || hit === input;
+                            }));
+                }, profile.font === 20 ? 55 : 44)).toBe(true);
+                return label.boundingBox();
+            };
+            const rect = await settledSelectionLabel();
+            const sortedGroup = await page.locator('.fi-ta-table-stacked-sorting:visible').first().boundingBox();
+            expect(sortedGroup.y + sortedGroup.height).toBeLessThanOrEqual(rect.y + 1);
             await page.touchscreen.tap(rect.x + 8, rect.y + rect.height / 2);
             await expect(checkbox).toBeChecked();
-            // The selected-record controls appear above the native selection row;
-            // remeasure the associated label rather than tapping its previous location.
-            await expect(checkbox).toBeEnabled({ timeout: 20000 });
-            await expect.poll(() => label.evaluate(el => Boolean(el.control && !el.control.disabled && el.control.isConnected))).toBe(true);
-            await label.scrollIntoViewIfNeeded();
-            await expect.poll(() => label.evaluate(el => {
-                const r = el.getBoundingClientRect();
-                return el.contains(document.elementFromPoint(r.x + 8, r.y + r.height / 2));
-            })).toBe(true);
-            const updated = await label.boundingBox();
+            const selection = page.locator('.fi-ta-selection-indicator:visible').first();
+            await expect(selection).toBeVisible();
+            // The selected-record controls can move the native selection row.
+            // Recheck the current association, full hit area, and bounding box.
+            const updated = await settledSelectionLabel();
             await page.touchscreen.tap(updated.x + 8, updated.y + updated.height / 2);
             await expect(checkbox).not.toBeChecked();
+            await expect(selection).toBeHidden();
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         } finally { await context.close(); }
     }
