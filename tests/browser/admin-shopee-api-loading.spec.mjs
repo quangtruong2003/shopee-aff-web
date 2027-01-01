@@ -104,6 +104,49 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
         });
     };
     const assertHeaders = async () => expect(table.locator('thead th')).toHaveText(headingNames);
+    const columnGeometry = () => table.locator('thead th, tbody tr:first-child td').evaluateAll(nodes => nodes.map(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y + window.scrollY, width: r.width, height: r.height };
+    }));
+    const assertWarmColumns = async expected => {
+        const actual = await columnGeometry();
+        await testInfo.attach('offer-warm-actual-column-geometry', {
+            body: JSON.stringify({ expected, actual }), contentType: 'application/json',
+        });
+        expect(actual).toHaveLength(expected.length);
+        actual.forEach((cell, i) => {
+            for (const dim of ['x','y','width','height']) {
+                expect(Math.abs(cell[dim] - expected[i][dim]), 'Offer warm column ' + i + ' ' + dim).toBeLessThanOrEqual(1);
+            }
+        });
+    };
+    const assertNeutralBounds = async label => {
+        const values = await mask.evaluateAll(decorations => decorations.map(decoration => {
+            const host = decoration.parentElement, h = host.getBoundingClientRect(), r = decoration.getBoundingClientRect();
+            const end = !!host.closest('td.num');
+            return {
+                position: window.getComputedStyle(decoration).position,
+                pointerEvents: window.getComputedStyle(decoration).pointerEvents,
+                realVisibility: window.getComputedStyle(host.firstElementChild).visibility,
+                width: r.width, height: r.height,
+                within: r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1,
+                alignedError: end ? Math.abs(h.right - r.right) : Math.abs(r.left - h.left),
+                centerError: Math.abs((r.top + r.bottom - h.top - h.bottom) / 2),
+            };
+        }));
+        await testInfo.attach('offer-' + label + '-neutral-decoration', { body: JSON.stringify(values), contentType: 'application/json' });
+        expect(values).toHaveLength(5);
+        for (const value of values) {
+            expect(value.position).toBe('absolute');
+            expect(value.pointerEvents).toBe('none');
+            expect(value.realVisibility).toBe('hidden');
+            expect(value.width).toBeGreaterThan(0);
+            expect(value.height).toBeGreaterThan(0);
+            expect(value.within).toBe(true);
+            expect(value.alignedError).toBeLessThanOrEqual(1);
+            expect(value.centerError).toBeLessThanOrEqual(1);
+        }
+    };
     const assertNumericMaskAlignment = async () => {
         const offsets = await table.locator('tbody td.num [data-admin-pending-value]').evaluateAll(nodes => nodes.map(el => ({
             textAlign: window.getComputedStyle(el.closest('td')).textAlign,
@@ -138,6 +181,7 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
         await assertHeaders();
         await expect(mask).toHaveCount(5);
         await assertNumericMaskAlignment();
+        await assertNeutralBounds('cold');
         expect(await mask.first().evaluate(el => window.getComputedStyle(el, '::after').animationName)).toBe('none');
         await expect(table.locator('tbody')).toHaveAttribute('aria-hidden', 'true');
         await expect.poll(() => table.locator('tbody').evaluate(el => el.inert)).toBe(true);
@@ -166,6 +210,7 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
     expect(checks).toBe(1);
 
     await keyword.fill('fixture-offer-beta');
+    const warmColumns = await columnGeometry();
     const warm = holdNext(true);
     await keyword.press('Enter');
     try {
@@ -173,6 +218,8 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
         await expect(result).toHaveAttribute('aria-busy', 'true');
         await expect(mask).toHaveCount(5);
         await assertNumericMaskAlignment();
+        await assertWarmColumns(warmColumns);
+        await assertNeutralBounds('warm');
         await expect(table.getByText('Sản phẩm kiểm thử Alpha')).toBeHidden();
         await expect(table.getByRole('link')).toHaveCount(0);
         await expect(keyword).toBeFocused();
@@ -188,6 +235,15 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
     await expect(submit).toBeEnabled();
     await expect(result).not.toHaveAttribute('aria-busy','true');
     expect(checks).toBe(2);
+    const toast = page.locator('#admin-livewire-error-toast');
+    await expect(toast).toBeVisible();
+    await expect(toast.getByText('Không thể kết nối máy chủ', { exact: true })).toBeVisible();
+    const closeError = toast.getByRole('button', { name: 'Đóng thông báo lỗi' });
+    await expect(closeError).toBeEnabled();
+    await closeError.click();
+    await expect(toast).toBeHidden();
+    await expect.poll(() => page.evaluate(() => !window.document.getElementById('admin-livewire-error-toast')?.contains(window.document.activeElement))).toBe(true);
+    await expect(table).toBeHidden();
 
     // A failed query must remain rejected when the tab's actual component remounts.
     const reports = tabs.locator('#api-tab-reports');

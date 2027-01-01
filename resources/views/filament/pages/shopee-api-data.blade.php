@@ -193,7 +193,7 @@
                                         @foreach (($offerResult['items'] ?? []) ?: [null] as $item)
                                             <tr>
                                                 <td>
-                                                    <x-admin.pending-value target="runOffers" size="long" pending="checking" visible="showPending">
+                                                    <x-admin.pending-value target="runOffers" :intrinsic-neutral="true" size="long" pending="checking" visible="showPending">
                                                         @if ($item !== null)
                                                             <span class="flex items-center gap-2">
                                                                 @if (! empty($item['image']))
@@ -208,23 +208,23 @@
                                                     </x-admin.pending-value>
                                                 </td>
                                                 <td class="text-xs">
-                                                    <x-admin.pending-value target="runOffers" pending="checking" visible="showPending">
+                                                    <x-admin.pending-value target="runOffers" :intrinsic-neutral="true" pending="checking" visible="showPending">
                                                         @if (! empty($item['item_id'])) SP: {{ $item['item_id'] }}<br>@endif
                                                         @if (! empty($item['shop_id'])) Shop: {{ $item['shop_id'] }}@endif
                                                     </x-admin.pending-value>
                                                 </td>
                                                 <td class="num">
-                                                    <x-admin.pending-value target="runOffers" size="short" align="end" pending="checking" visible="showPending">
+                                                    <x-admin.pending-value target="runOffers" :intrinsic-neutral="true" size="short" align="end" pending="checking" visible="showPending">
                                                         @if ($item !== null){{ $money($item['price_vnd'] ?? null) }}@endif
                                                     </x-admin.pending-value>
                                                 </td>
                                                 <td class="num">
-                                                    <x-admin.pending-value target="runOffers" size="short" align="end" pending="checking" visible="showPending">
+                                                    <x-admin.pending-value target="runOffers" :intrinsic-neutral="true" size="short" align="end" pending="checking" visible="showPending">
                                                         @if ($item !== null){{ $percent($item['commission_rate'] ?? null) }}@endif
                                                     </x-admin.pending-value>
                                                 </td>
                                                 <td>
-                                                    <x-admin.pending-value target="runOffers" size="short" pending="checking" visible="showPending">
+                                                    <x-admin.pending-value target="runOffers" :intrinsic-neutral="true" size="short" pending="checking" visible="showPending">
                                                         @if (! empty($item['link']))
                                                             <a href="{{ $item['link'] }}" target="_blank" rel="noopener noreferrer" class="alt-link">Mở ↗</a>
                                                         @elseif ($item !== null)
