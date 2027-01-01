@@ -269,6 +269,8 @@ $extra = array_merge($extra, [
 $setting->forceFill([
     'extra_settings' => $extra,
     'shopee_data_api_key' => 'fixture-shopee-data-api-key',
+    // Exercise clearing a persisted Google credential, not the environment-only fallback.
+    'google_client_secret' => 'fixture-persisted-google-client-secret',
 ])->save();
 $setting->updateShopeePortalCookieMeta([
     'status' => 'cookie_expired',
