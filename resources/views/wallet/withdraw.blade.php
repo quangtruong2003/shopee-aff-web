@@ -7,7 +7,6 @@
     $fee = $eligibility['fee_vnd'];
     $money = static fn (int $amount) => number_format($amount, 0, ',', '.').'đ';
     $bankLogo = $user->hasBankInfo() ? \App\Support\VietnamBanks::logoUrl($user->bank_code) : null;
-    $bankColor = $user->hasBankInfo() ? \App\Support\VietnamBanks::brandColor($user->bank_code) : null;
     $bankUrl = route('profile.edit', ['section' => 'bank']);
     $connectionsUrl = route('profile.edit', ['section' => 'connections']);
     $supportUrl = trim((string) ($appSetting->support_url ?? ''));
@@ -139,7 +138,7 @@
                     <div class="withdrawal-destination">
                         <div class="withdrawal-destination-main">
                             @if($bankLogo)
-                                <span class="bank-logo-box bank-logo-box--sm" style="--bank-brand: {{ $bankColor }};" aria-hidden="true">
+                                <span class="bank-logo-box bank-logo-box--sm" data-bank-code="{{ strtoupper(trim((string) $user->bank_code)) }}" aria-hidden="true">
                                     <img src="{{ $bankLogo }}" alt="" width="36" height="22" class="bank-logo-img" loading="lazy" decoding="async" data-image-fallback>
                                     <span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr((string) $user->bank_code, 0, 4) }}</span>
                                 </span>

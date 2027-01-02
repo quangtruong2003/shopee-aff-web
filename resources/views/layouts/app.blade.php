@@ -1,4 +1,5 @@
 @php
+    $cspNonce = \Illuminate\Support\Facades\Vite::cspNonce();
     $setting = $appSetting ?? \App\Models\AppSetting::current();
     $brandName = $setting->brand_name ?: config('seo.site_name', 'Mua Sắm Hoàn Tiền');
     $brandSlogan = $setting->brand_slogan ?: 'Đổi link mua sắm, theo dõi đơn và rút tiền về ngân hàng.';
@@ -63,7 +64,7 @@
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @if($customPrimaryColor !== \App\Models\AppSetting::DEFAULT_BRAND_PRIMARY_COLOR)
-        <style>:root{--primary:{{ $customPrimaryColor }};--brand:{{ $customPrimaryColor }};}</style>
+        <style @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>:root{--primary:{{ $customPrimaryColor }};--brand:{{ $customPrimaryColor }};}</style>
     @endif
     @stack('head')
 </head>

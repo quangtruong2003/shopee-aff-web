@@ -421,6 +421,7 @@
     transition: border-color 140ms;
 }
 .result-thumb:hover { border-color: var(--primary); }
+.result-thumb.shimmer { border: 0; }
 .result-thumb > img { width: 100%; height: 100%; object-fit: cover; grid-area: 1 / 1; }
 .result-thumb > div { grid-area: 1 / 1; }
 
@@ -793,6 +794,7 @@
     color: var(--sp-muted);
 }
 .recent-link-image img { width: 100%; height: 100%; object-fit: cover; }
+.recent-link-image.shimmer { border: 0; }
 .recent-link-details { min-width: 0; }
 .recent-link-title {
     display: -webkit-box;

@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#181716" media="(prefers-color-scheme: dark)">
     <title>@yield('title') | {{ config('seo.site_name', 'Mua Sắm Hoàn Tiền') }}</title>
-    <style>
+    @php($cspNonce = \Illuminate\Support\Facades\Vite::cspNonce())
+    <style @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
         :root {
             color-scheme: light;
             --bg: #fafaf9;

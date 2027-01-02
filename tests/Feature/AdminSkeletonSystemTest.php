@@ -68,21 +68,19 @@ class AdminSkeletonSystemTest extends TestCase
 
     public function test_admin_skeleton_script_respects_vite_csp_nonce(): void
     {
-        Vite::useCspNonce('test-admin-skel-nonce');
+        $response = $this->actingAsVerifiedAdmin($this->admin)
+            ->get('/admin')
+            ->assertOk();
 
-        try {
-            $html = $this->actingAsVerifiedAdmin($this->admin)
-                ->get('/admin')
-                ->assertOk()
-                ->getContent();
+        $csp = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertSame(1, preg_match("/'nonce-([A-Za-z0-9+\\/=]+)'/", $csp, $match));
+        $nonce = $match[1];
 
-            $this->assertMatchesRegularExpression(
-                '/<script[^>]+nonce="test-admin-skel-nonce"[^>]*>[\s\S]*window\.__shopeeAdminSkeletonBound/',
-                $html,
-            );
-        } finally {
-            Vite::useCspNonce(null);
-        }
+        $this->assertSame($nonce, Vite::cspNonce());
+        $this->assertMatchesRegularExpression(
+            '/<script[^>]+nonce="'.preg_quote($nonce, '/').'"[^>]*>[\s\S]*window\.__shopeeAdminSkeletonBound/',
+            $response->getContent(),
+        );
     }
 
     public function test_warm_spa_reuses_only_matching_feedback_capability_and_keeps_real_authorized_page(): void
@@ -114,7 +112,11 @@ class AdminSkeletonSystemTest extends TestCase
         $this->assertLessThan(700_000, strlen($fullHtml), 'Cold Import must not ship the obsolete route-proxy registry.');
         $this->assertGreaterThan(45_000, strlen($fullHtml) - strlen($warm->getContent()), 'Warm request still omits the versioned controller.');
         $this->assertStringContainsString('no-store', (string) $warm->headers->get('Cache-Control'));
-        $this->assertSame($full->headers->get('Content-Security-Policy'), $warm->headers->get('Content-Security-Policy'));
+        $normalizeCsp = static fn (?string $csp): string => (string) preg_replace("/'nonce-[^']+'/", "'nonce-{nonce}'", (string) $csp);
+        $this->assertSame(
+            $normalizeCsp($full->headers->get('Content-Security-Policy')),
+            $normalizeCsp($warm->headers->get('Content-Security-Policy')),
+        );
     }
 
     public function test_skeleton_full_fallback_on_direct_missing_stale_or_malformed_capability(): void

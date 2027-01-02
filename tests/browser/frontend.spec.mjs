@@ -522,7 +522,7 @@ test('voucher filters, load more, copy and Back preserve state', async ({ page, 
     page.on('console', message => {
         if (message.type() === 'error' && message.text().includes('Content Security Policy')) cspErrors.push(message.text());
     });
-    await page.route('https://example.test/voucher-artwork-*.png', route => route.fulfill({
+    await page.route('https://cf.shopee.vn/voucher-artwork-*.png', route => route.fulfill({
         contentType: 'image/png',
         body: 'invalid artwork',
     }));

@@ -1130,6 +1130,18 @@ html:has(.settings-connection-dialog[open]) { overflow: hidden; }
     .page-loading-shell .wallet-threshold-meta { min-height: 44px; }
 }
 .page-skel-value { display: flex; align-items: center; }
+.shimmer.skel-pill, .shimmer-soft.skel-pill { border-radius: 999px; }
+.shimmer.skel-chip, .shimmer-soft.skel-chip { border-radius: 2px; }
+.shimmer.skel-circle, .shimmer-soft.skel-circle { border-radius: 999px; }
+.shimmer.skel-media { width: 100%; height: 100%; border-radius: 0; }
+.shimmer.skel-r6, .shimmer-soft.skel-r6 { border-radius: 6px; }
+.shimmer.skel-r8, .shimmer-soft.skel-r8 { border-radius: 8px; }
+.page-skel-line.skel-title-lg { width: 180px; height: 1.25rem; }
+.page-skel-value.skel-min-64 { min-height: 64px; }
+.page-skel-amount.wallet-skel-amount { height: 2rem; }
+.shimmer-soft.skel-input { height: 46px; border-radius: var(--radius-control); }
+.shimmer-soft.skel-min-46 { min-height: 46px; }
+.growth-qr-frame.skel-qr { width: 148px; height: 148px; }
 .page-skel-profile-email { height: 14px; width: 180px; max-width: 100%; margin-top: 6px; }
 .page-skel-voucher-brand { background: var(--muted); }
 .page-skel-panel { display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 2vw, 24px); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }

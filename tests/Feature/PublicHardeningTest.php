@@ -422,8 +422,10 @@ class PublicHardeningTest extends TestCase
 
         $robots = app(SeoController::class)->robots(app(SeoManager::class));
         $this->assertSame(200, $robots->getStatusCode());
-        $this->assertStringContainsString('Sitemap: https://new.example.test/sitemap.xml', (string) $robots->getContent());
-        $this->assertStringContainsString('Disallow: /admin', (string) $robots->getContent());
+        $robotsBody = (string) $robots->getContent();
+        $this->assertStringContainsString('Allow: /', $robotsBody);
+        $this->assertStringNotContainsString('Disallow:', $robotsBody);
+        $this->assertStringContainsString('Sitemap: https://new.example.test/sitemap.xml', $robotsBody);
     }
 
     public function test_sitemap_group_entries_are_cached(): void

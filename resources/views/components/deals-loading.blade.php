@@ -7,18 +7,18 @@
     @for ($i = 0; $i < $renderCount; $i++)
         <div class="sp-card sp-card--skel">
             <div class="sp-card-media">
-                <div class="shimmer" style="width: 100%; height: 100%; border-radius: 0;"></div>
+                <div class="shimmer skel-media"></div>
             </div>
             <div class="sp-card-body">
                 <div class="sp-skel-title">
-                    <div class="shimmer" style="height: 12px; width: 94%;"></div>
-                    <div class="shimmer-soft" style="height: 12px; width: 66%;"></div>
+                    <div class="shimmer h-3 w-[94%]"></div>
+                    <div class="shimmer-soft h-3 w-[66%]"></div>
                 </div>
-                <div class="sp-price shimmer" style="height: 1.35rem; width: 76px;"></div>
-                <div class="sp-card-tags"><div class="shimmer-soft" style="height: 24px; width: 96px; max-width: 100%; border-radius: 6px;"></div></div>
-                <div class="sp-card-meta"><div class="shimmer-soft" style="height: 12px; width: 80px; max-width: 100%;"></div></div>
+                <div class="sp-price shimmer h-[1.35rem] w-[76px]"></div>
+                <div class="sp-card-tags"><div class="shimmer-soft skel-r6 h-6 w-24 max-w-full"></div></div>
+                <div class="sp-card-meta"><div class="shimmer-soft h-3 w-20 max-w-full"></div></div>
             </div>
-            <div class="sp-card-price-row"><span class="sp-card-price-link"><span class="shimmer-soft" style="height: 12px; width: 88px; display: inline-block;"></span></span></div>
+            <div class="sp-card-price-row"><span class="sp-card-price-link"><span class="shimmer-soft inline-block h-3 w-[88px]"></span></span></div>
             <div class="sp-card-foot sp-skel-card-foot">
                 <button type="button" class="sp-open-btn" disabled>Mở Shopee <x-ui-icon name="external" /></button>
                 <button type="button" class="sp-copy-btn" disabled><x-ui-icon name="copy" /></button>
@@ -34,20 +34,20 @@
         <div class="sp-ticket sp-ticket--skel">
             <div class="sp-ticket-stub">
                 <div class="sp-ticket-icon-box">
-                    <div class="shimmer" style="width: 44px; height: 44px; border-radius: 8px;"></div>
+                    <div class="shimmer skel-r8 h-11 w-11"></div>
                 </div>
             </div>
             <div class="sp-ticket-body">
                 <div class="sp-ticket-top">
-                    <div class="shimmer-soft" style="height: 20px; width: 86px; border-radius: 999px;"></div>
-                    <div class="shimmer-soft" style="height: 12px; width: 72px;"></div>
+                    <div class="shimmer-soft skel-pill h-5 w-[86px]"></div>
+                    <div class="shimmer-soft h-3 w-[72px]"></div>
                 </div>
-                <div class="grid gap-1.5" style="min-height: 2.35rem; align-content: start;">
-                    <div class="shimmer" style="height: 13px; width: 94%;"></div>
-                    <div class="shimmer-soft" style="height: 13px; width: 68%;"></div>
+                <div class="grid min-h-[2.35rem] content-start gap-1.5">
+                    <div class="shimmer h-[13px] w-[94%]"></div>
+                    <div class="shimmer-soft h-[13px] w-[68%]"></div>
                 </div>
                 <div class="sp-ticket-foot">
-                    <div class="shimmer-soft" style="height: 12px; width: 66px;"></div>
+                    <div class="shimmer-soft h-3 w-[66px]"></div>
                     <div class="sp-ticket-actions">
                         <button type="button" class="sp-ticket-open" disabled>Mở Shopee <x-ui-icon name="external" /></button>
                         <button type="button" class="sp-ticket-copy" disabled><x-ui-icon name="copy" /></button>
@@ -64,10 +64,10 @@
     @for ($i = 0; $i < $renderCount; $i++)
         <div class="sp-shop-card">
             <div class="sp-shop-top">
-                <div class="sp-shop-avatar shimmer" style="border: 0;"></div>
-                <div class="grid gap-1.5 min-w-0">
-                    <div class="shimmer" style="height: 14px; width: 85%;"></div>
-                    <div class="shimmer-soft" style="height: 11px; width: 64%;"></div>
+                <div class="sp-shop-avatar shimmer"></div>
+                <div class="grid min-w-0 gap-1.5">
+                    <div class="shimmer h-[14px] w-[85%]"></div>
+                    <div class="shimmer-soft h-[11px] w-[64%]"></div>
                 </div>
             </div>
             <div class="sp-shop-foot">
