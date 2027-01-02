@@ -59,6 +59,21 @@ final readonly class AdminLoadingRegion
     }
 
     /**
+     * Bounded structural layout of the read-only operations dashboard.
+     * It carries only fixed landmark counts, never overview metrics or queues.
+     */
+    public static function overview(): self
+    {
+        return new self('overview', [
+            'workRows' => 7,
+            'plots' => 2,
+            'serviceRows' => 6,
+            'balanceRows' => 3,
+            'quickLinks' => 5,
+        ]);
+    }
+
+    /**
      * @param  array<string, mixed>  $layout
      */
     private function __construct(

@@ -6,6 +6,7 @@ use App\Filament\Pages\AdminPasskeys;
 use App\Filament\Pages\GmailSmtpSettings;
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Pages\ShopeeBrowserWorker;
 use App\Filament\Resources\AdminAuditLogs\Tables\AdminAuditLogsTable;
 use App\Filament\Resources\AffiliateAccounts\Tables\AffiliateAccountsTable;
@@ -38,6 +39,7 @@ final class AdminLoadingRegionRegistry
     public static function encoded(): array
     {
         $regions = [
+            '/admin' => OperationsDashboard::loadingRegion(),
             '/admin/admin-audit-logs' => AdminAuditLogsTable::loadingRegion(),
             '/admin/affiliate-accounts' => AffiliateAccountsTable::loadingRegion(),
             '/admin/article-categories' => ArticleCategoryResource::loadingRegion(),

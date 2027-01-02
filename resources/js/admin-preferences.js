@@ -1352,6 +1352,7 @@ function bootAdminPreferences(prefsRuntime) {
         if (existing) {
             if (existing.getAttribute('href') !== resolvedHref) existing.setAttribute('href', resolvedHref);
             existing.dataset.adminAction = 'back-to-overview';
+            existing.dataset.adminLoadingRegionRef = '/admin';
             if (existing.getAttribute('aria-label') !== fullLabel) existing.setAttribute('aria-label', fullLabel);
             if (existing.getAttribute('title') !== fullLabel) existing.setAttribute('title', fullLabel);
             if (!existing.querySelector('span')) {
@@ -1364,6 +1365,7 @@ function bootAdminPreferences(prefsRuntime) {
         link.className = 'admin-back-link';
         link.href = resolvedHref;
         link.dataset.adminAction = 'back-to-overview';
+        link.dataset.adminLoadingRegionRef = '/admin';
         link.innerHTML = `${svgIcon('arrowLeft')}<span>Quay lại</span>`;
         link.setAttribute('aria-label', fullLabel);
         link.setAttribute('title', fullLabel);

@@ -7,6 +7,7 @@ use App\Filament\Pages\AdminSettings;
 use App\Filament\Pages\GmailSmtpSettings;
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Pages\ShopeeApiData;
 use App\Filament\Pages\ShopeeBrowserWorker;
 use App\Filament\Support\AdminLoadingRegion;
@@ -85,10 +86,16 @@ class AdminFullSkeletonNavigationTest extends TestCase
             GmailSmtpSettings::class => fn (): AdminLoadingRegion => GmailSmtpSettings::loadingRegion(),
             ImportShopeeReport::class => fn (): AdminLoadingRegion => ImportShopeeReport::loadingRegion(),
             ManageSettings::class => fn (): AdminLoadingRegion => ManageSettings::loadingRegionFor('general'),
+            OperationsDashboard::class => fn (): AdminLoadingRegion => OperationsDashboard::loadingRegion(),
             ShopeeBrowserWorker::class => fn (): AdminLoadingRegion => ShopeeBrowserWorker::loadingRegion(),
         ];
 
         $registry = AdminLoadingRegionRegistry::encoded();
+        self::assertArrayHasKey('/admin', $registry);
+        self::assertSame(
+            OperationsDashboard::loadingRegion()->navigationAttributes()['data-admin-loading-region'],
+            $registry['/admin'],
+        );
 
         foreach ($pageRegions as $page => $regionFactory) {
             $items = $page::getNavigationItems();

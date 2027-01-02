@@ -124,6 +124,17 @@
                     return null;
                 }
                 if (region?.v !== 2) return null;
+                if (region.kind === 'overview') {
+                    const keys = ['v', 'kind', 'workRows', 'plots', 'serviceRows', 'balanceRows', 'quickLinks'];
+                    return Object.keys(region).length === keys.length
+                        && keys.every(key => Object.prototype.hasOwnProperty.call(region, key))
+                        && Number.isInteger(region.workRows) && region.workRows >= 1 && region.workRows <= 10
+                        && Number.isInteger(region.plots) && region.plots >= 1 && region.plots <= 4
+                        && Number.isInteger(region.serviceRows) && region.serviceRows >= 1 && region.serviceRows <= 10
+                        && Number.isInteger(region.balanceRows) && region.balanceRows >= 1 && region.balanceRows <= 6
+                        && Number.isInteger(region.quickLinks) && region.quickLinks >= 1 && region.quickLinks <= 10
+                        ? region : null;
+                }
                 const isLayoutText = (value, max = 70) => typeof value === 'string' && value.length >= 1
                     && Array.from(value).length <= max && !/[\u0000-\u001f\u007f<>]/u.test(value);
                 const optionalLayoutText = (value, max) => value === null || isLayoutText(value, max);
@@ -301,7 +312,8 @@
                     const region = readLoadingRegion(encoded);
                     if (region) return region;
                 }
-                return null;
+                const fallback = loadingRegionRegistry[normalizePath(targetUrl)] || '';
+                return readLoadingRegion(fallback);
             };
 
             const visibleLoadingRegion = (region, targetUrl) => {
@@ -603,7 +615,187 @@
                 return outer;
             };
 
+            const renderOverviewRegion = (region) => {
+                const root = loadingPart('div', 'admin-loading-shape admin-skel-overview');
+                root.dataset.adminLoadingShape = 'overview';
+                root.setAttribute('aria-hidden', 'true');
+                root.inert = true;
+                const overview = loadingPart('div', 'admin-overview');
+                const cols = loadingPart('div', 'admin-ov-cols');
+                const main = loadingPart('div', 'admin-ov-main');
+
+                const head = loadingPart('div', 'admin-page-head admin-ov-head');
+                const headMain = loadingPart('div', 'admin-page-head__main');
+                const title = loadingPart('h1', 'admin-page-title');
+                title.append(intrinsicLoadingLabel('Tổng quan vận hành', 'long'));
+                const meta = loadingPart('div', 'admin-page-meta admin-ov-meta');
+                const metaLabel = loadingPart('span', 'admin-loading-layout-label admin-loading-overview-meta');
+                metaLabel.append(loadingBar('medium'));
+                const refresh = loadingPart('span', 'admin-ico-btn admin-refresh-btn admin-loading-overview-refresh');
+                refresh.append(loadingPart('span', 'admin-shimmer admin-loading-overview-refresh-mark'));
+                meta.append(metaLabel, refresh);
+                headMain.append(title, meta);
+                head.append(headMain);
+
+                const notice = loadingPart('div', 'admin-notice admin-skel-notice-slot');
+                notice.append(
+                    loadingPart('span', 'admin-shimmer admin-loading-overview-notice-icon'),
+                    loadingPart('span', 'admin-shimmer admin-loading-bar admin-loading-bar--long'),
+                    loadingPart('span', 'admin-shimmer admin-loading-bar admin-loading-bar--short admin-loading-overview-notice-link'),
+                );
+
+                const work = loadingPart('section', 'admin-work-section');
+                const workHead = loadingPart('div', 'admin-sectionhead between');
+                const workTitle = loadingPart('h2');
+                workTitle.append(intrinsicLoadingLabel('Việc cần xử lý', 'medium'));
+                const workJump = loadingPart('span', 'admin-jump admin-jump--inline');
+                workJump.append(loadingBar('short'));
+                workHead.append(workTitle, workJump);
+
+                const tasks = loadingPart('div', 'admin-sheet admin-tasks');
+                const taskHead = loadingPart('div', 'admin-task admin-task--hdr');
+                taskHead.append(
+                    intrinsicLoadingLabel('Công việc', 'medium'),
+                    intrinsicLoadingLabel('Số lượng', 'short'),
+                    intrinsicLoadingLabel('Chi tiết', 'medium'),
+                    loadingPart('span'),
+                );
+                tasks.append(taskHead);
+                const subjectWidths = ['long', 'medium', 'long', 'medium', 'long', 'medium', 'long'];
+                for (let index = 0; index < region.workRows; index += 1) {
+                    const row = loadingPart('div', 'admin-task admin-loading-overview-task');
+                    const subject = loadingPart('span', 'admin-task__subject');
+                    subject.append(
+                        loadingPart('span', 'admin-task__icon admin-shimmer admin-loading-overview-icon'),
+                        loadingBar(subjectWidths[index % subjectWidths.length]),
+                    );
+                    const quantity = loadingPart('span', 'admin-task__quantity');
+                    quantity.append(loadingBar(index % 2 === 0 ? 'short' : 'medium'));
+                    const detail = loadingPart('span', 'admin-task__detail');
+                    detail.append(loadingBar(index === 0 ? 'medium' : 'long'));
+                    const arrow = loadingPart('span', 'admin-task__arr admin-shimmer admin-loading-overview-chevron');
+                    row.append(subject, quantity, detail, arrow);
+                    tasks.append(row);
+                }
+                const more = loadingPart('div', 'admin-morelist');
+                const moreLine = loadingPart('div', 'admin-skel-disclosure');
+                moreLine.append(
+                    loadingPart('span', 'admin-shimmer admin-loading-overview-more-chevron'),
+                    loadingBar('medium'),
+                );
+                more.append(moreLine);
+                tasks.append(more);
+                work.append(workHead, tasks);
+
+                const report = loadingPart('section', 'admin-report');
+                const reportBar = loadingPart('div', 'admin-reportbar');
+                const reportTitle = loadingPart('h2');
+                reportTitle.append(intrinsicLoadingLabel('Hoạt động', 'medium'));
+                const segment = loadingPart('div', 'admin-segment admin-period-segment admin-loading-overview-segment');
+                for (let index = 0; index < 4; index += 1) {
+                    const button = loadingPart('span', 'admin-seg-btn');
+                    button.append(loadingBar(index === 2 ? 'medium' : 'short'));
+                    segment.append(button);
+                }
+                reportBar.append(reportTitle, segment);
+                const reportDates = loadingPart('div', 'admin-report__dates between muted small');
+                reportDates.append(loadingBar('medium'), loadingBar('short'));
+
+                const body = loadingPart('div', 'admin-report__body');
+                for (let index = 0; index < region.plots; index += 1) {
+                    const plotBox = loadingPart('div', 'admin-sheet admin-plotbox');
+                    const metric = loadingPart('div', 'admin-plotbox__metric');
+                    const metricLabel = loadingPart('div', 'admin-small admin-mid');
+                    metricLabel.append(loadingBar('short'));
+                    const metricValue = loadingPart('div', 'admin-metric');
+                    metricValue.append(loadingBar('medium'));
+                    metric.append(metricLabel, metricValue);
+                    const plot = loadingPart('div', 'admin-plot admin-loading-overview-plot');
+                    plot.append(loadingPart('span', 'admin-shimmer admin-loading-overview-chart'));
+                    plotBox.append(metric, plot);
+                    body.append(plotBox);
+                }
+                const profit = loadingPart('div', 'admin-sheet admin-profitbox between');
+                const profitMain = loadingPart('div');
+                const profitLabel = loadingPart('span', 'admin-small admin-mid');
+                profitLabel.append(loadingBar('short'));
+                const profitValue = loadingPart('div', 'admin-metric');
+                profitValue.append(loadingBar('medium'));
+                profitMain.append(profitLabel, profitValue);
+                const profitJump = loadingPart('span', 'admin-jump admin-jump--inline');
+                profitJump.append(loadingBar('short'));
+                profit.append(profitMain, profitJump);
+                body.append(profit);
+                report.append(reportBar, reportDates, body);
+
+                main.append(head, notice, work, report);
+
+                const rail = loadingPart('aside', 'admin-rail');
+                const addRailSection = (heading, width = 'medium') => {
+                    const section = loadingPart('section');
+                    const titleNode = loadingPart('h2');
+                    titleNode.append(intrinsicLoadingLabel(heading, width));
+                    section.append(titleNode);
+                    rail.append(section);
+                    return section;
+                };
+
+                const services = addRailSection('Trạng thái dịch vụ', 'medium');
+                for (let index = 0; index < region.serviceRows; index += 1) {
+                    const stat = loadingPart('div', 'admin-rail-stat');
+                    stat.append(loadingBar(index % 2 === 0 ? 'short' : 'medium'), loadingBar(index === 0 ? 'short' : 'medium'));
+                    services.append(stat);
+                }
+                const statusInfo = loadingPart('div', 'admin-statusinfo');
+                statusInfo.append(loadingBar('long'));
+                services.append(statusInfo);
+                const serviceLinkWrap = loadingPart('div', 'admin-space');
+                const serviceLink = loadingPart('span', 'admin-jump');
+                serviceLink.append(loadingBar('medium'));
+                serviceLinkWrap.append(serviceLink);
+                services.append(serviceLinkWrap);
+
+                const balances = addRailSection('Số dư ví thành viên', 'medium');
+                for (let index = 0; index < region.balanceRows; index += 1) {
+                    const stat = loadingPart('div', 'admin-rail-stat');
+                    stat.append(loadingBar('short'), loadingBar('medium'));
+                    balances.append(stat);
+                }
+                const balanceLinkWrap = loadingPart('div', 'admin-space');
+                const balanceLink = loadingPart('span', 'admin-jump admin-jump--inline');
+                balanceLink.append(loadingBar('medium'));
+                balanceLinkWrap.append(balanceLink);
+                balances.append(balanceLinkWrap);
+
+                const quick = addRailSection('Truy cập nhanh', 'short');
+                for (let index = 0; index < region.quickLinks; index += 1) {
+                    const item = loadingPart('div', 'admin-jump admin-jump--quick');
+                    item.append(
+                        loadingPart('span', 'admin-jump__lead admin-shimmer'),
+                        loadingBar(index % 2 === 0 ? 'long' : 'medium'),
+                        loadingPart('span', 'admin-jump__tail admin-shimmer'),
+                    );
+                    quick.append(item);
+                }
+
+                const privacy = addRailSection('Thời hạn phản hồi', 'medium');
+                const privacyText = loadingPart('p', 'admin-small admin-mid');
+                privacyText.append(loadingBar('long'));
+                privacy.append(privacyText);
+                const privacyLinkWrap = loadingPart('div', 'admin-space');
+                const privacyLink = loadingPart('span', 'admin-jump admin-jump--inline');
+                privacyLink.append(loadingBar('medium'));
+                privacyLinkWrap.append(privacyLink);
+                privacy.append(privacyLinkWrap);
+
+                cols.append(main, rail);
+                overview.append(cols);
+                root.append(overview);
+                return root;
+            };
+
             const renderLoadingRegion = (region, includeTableControls = false, includeTableHead = includeTableControls, includeBack = false) => {
+                if (region.kind === 'overview') return renderOverviewRegion(region);
                 if (region.kind === 'schema') return renderResourceSchemaRegion(region, includeTableControls, includeBack);
                 const root = loadingPart('div', 'admin-loading-shape');
                 root.dataset.adminLoadingShape = region.kind;

@@ -3196,7 +3196,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     }
 }
 
-#admin-navigation-status:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"]) {
+#admin-navigation-status:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"], [data-admin-skeleton-archetype="overview"]) {
     display: grid;
     align-items: start;
 }
@@ -3226,7 +3226,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     margin-inline-end: 0.25rem;
 }
 
-#admin-navigation-status[data-admin-skel-long="true"]:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"]) > .admin-skel-status {
+#admin-navigation-status[data-admin-skel-long="true"]:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"], [data-admin-skeleton-archetype="overview"]) > .admin-skel-status {
     grid-area: 1 / 1;
     z-index: 1;
     max-width: calc(100% - 5.25rem);
@@ -3237,6 +3237,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
 #admin-navigation-status[data-admin-skel-long="true"] :is(
     .admin-loading-table-heading,
     .admin-loading-settings-status,
+    .admin-skel-overview .admin-page-title,
     .admin-loading-shape:not(:has(> .admin-loading-settings-status))
         > .admin-loading-settings-form .admin-loading-setting-sections
         > .fi-grid-col:first-child > .admin-loading-field-section > .admin-loading-field-header
@@ -5532,6 +5533,30 @@ html.dark .admin-livewire-error-toast {
 .admin-skel-overview .admin-seg-btn { display:inline-flex; align-items:center; justify-content:center; }
 .admin-skel-overview .admin-ov-cols > *, .admin-skel-api-page .alt-tab { min-width:0; }
 .admin-skel-overview .admin-skel-ink { display:inline; }
+.admin-skel-overview .admin-loading-overview-refresh { display:inline-flex; align-items:center; justify-content:center; }
+.admin-skel-overview .admin-loading-overview-refresh-mark { width:15px; height:15px; border-radius:.25rem; }
+.admin-skel-overview .admin-page-title > .admin-loading-layout-label { display:inline-block; inline-size:min(13rem,58vw); }
+.admin-skel-overview .admin-page-title .admin-loading-bar { inline-size:100%; height:.8em; }
+.admin-skel-overview .admin-loading-overview-meta { inline-size:min(8rem,45vw); }
+.admin-skel-overview .admin-loading-overview-meta > .admin-loading-bar { inline-size:100%; }
+.admin-skel-overview .admin-loading-overview-notice-icon { inline-size:18px; block-size:18px; flex:0 0 auto; border-radius:.35rem; }
+.admin-skel-overview .admin-skel-notice-slot .admin-loading-bar--long { flex:0 1 15rem; }
+.admin-skel-overview .admin-loading-overview-notice-link { margin-inline-start:auto; }
+.admin-skel-overview .admin-task__subject .admin-loading-bar { inline-size:min(72%,14rem); }
+.admin-skel-overview .admin-task__quantity .admin-loading-bar { inline-size:min(80%,4.5rem); }
+.admin-skel-overview .admin-task__detail .admin-loading-bar { inline-size:min(90%,9rem); margin-inline-start:auto; }
+.admin-skel-overview .admin-loading-overview-icon { inline-size:16px; block-size:16px; border-radius:.3rem; flex:0 0 auto; }
+.admin-skel-overview .admin-loading-overview-chevron { inline-size:15px; block-size:15px; border-radius:.25rem; flex:0 0 auto; }
+.admin-skel-overview .admin-loading-overview-more-chevron { inline-size:14px; block-size:14px; border-radius:.25rem; flex:0 0 auto; }
+.admin-skel-overview .admin-loading-overview-chart { display:block; inline-size:100%; block-size:100%; border-radius:.375rem; }
+.admin-skel-overview .admin-period-segment .admin-seg-btn { min-inline-size:3.9rem; }
+.admin-skel-overview .admin-rail-stat { align-items:center; min-block-size:1.45rem; }
+.admin-skel-overview .admin-rail-stat .admin-loading-bar { flex:0 1 auto; }
+.admin-skel-overview .admin-rail-stat .admin-loading-bar:last-child { margin-inline-start:auto; }
+.admin-skel-overview .admin-statusinfo .admin-loading-bar { inline-size:min(85%,10rem); }
+.admin-skel-overview .admin-space .admin-jump { pointer-events:none; }
+.admin-skel-overview .admin-jump--quick .admin-jump__lead,
+.admin-skel-overview .admin-jump--quick .admin-jump__tail { border-radius:.25rem; }
 .admin-skel-preferences { gap:0; }
 .admin-skel-pref-control { height:2.3rem; width:min(14rem,100%); }
 .admin-skel-preview-input { display:flex; align-items:center; width:100%; }

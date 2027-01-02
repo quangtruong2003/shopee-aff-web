@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Services\AdminOverviewService;
 use BackedEnum;
 use Filament\Pages\Dashboard;
@@ -14,6 +16,19 @@ use Throwable;
 class OperationsDashboard extends Dashboard
 {
     protected static ?string $slug = 'dashboard';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => self::loadingRegion(),
+        );
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminLoadingRegion::overview();
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
 
