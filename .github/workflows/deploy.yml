@@ -23,6 +23,16 @@ jobs:
           persist-credentials: false
 
       # PR CI already passed quality, mariadb and security before merge.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip
+          coverage: none
+
+      - name: Install Composer production dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts
+
       - name: Setup Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
