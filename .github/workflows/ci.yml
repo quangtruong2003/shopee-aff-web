@@ -53,6 +53,7 @@ jobs:
         run: node .github/scripts/check-asset-budget.mjs
       - name: PHPUnit (SQLite)
         run: php artisan test --compact
+      - run: npx playwright install --with-deps chromium
       - run: node --test scripts/shopee-browser-worker/worker.test.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -91,7 +92,10 @@ jobs:
           npm run build
       - run: npx playwright install --with-deps chromium
       - name: Run Playwright ${{ matrix.project }} shard ${{ matrix.shard }}/2
-        run: npm run test:browser -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2 --output=test-results
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:browser -- --project="$PROJECT" --shard="$SHARD/2" --output=test-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
@@ -107,9 +111,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Require verify and browser matrix
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
         run: |
-          test "${{ needs.verify.result }}" = "success"
-          test "${{ needs.browser.result }}" = "success"
+          test "$VERIFY_RESULT" = "success"
+          test "$BROWSER_RESULT" = "success"
 
   mariadb:
     runs-on: ubuntu-latest
