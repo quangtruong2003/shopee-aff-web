@@ -70,7 +70,7 @@
                 <span
                     data-bank-trigger-logo
                     class="bank-logo-box bank-logo-box--sm {{ $selectedBank ? '' : 'hidden' }}"
-                    @if ($selectedBank) style="--bank-brand: {{ $selectedBank['color'] }};" @endif
+                    @if ($selectedBank) data-bank-code="{{ $selectedBank['code'] }}" @endif
                     aria-hidden="true"
                 >
                     @if ($selectedBank)

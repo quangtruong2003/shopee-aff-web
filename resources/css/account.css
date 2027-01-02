@@ -121,7 +121,55 @@
 .bank-trigger { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
 .bank-trigger-main { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
 /* Light surface keeps dark VietQR bank wordmarks crisp in dark mode */
-.bank-logo-box { display: inline-grid; width: 56px; height: 32px; flex: none; place-items: center; overflow: hidden; padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--bank-logo-surface); }
+.bank-logo-box { --bank-brand: #ee4d2d; display: inline-grid; width: 56px; height: 32px; flex: none; place-items: center; overflow: hidden; padding: 3px 5px; border: 1px solid var(--border); border-radius: 6px; background: var(--bank-logo-surface); }
+.bank-logo-box[data-bank-code="VCB"] { --bank-brand: #006838; }
+.bank-logo-box[data-bank-code="TCB"] { --bank-brand: #c4141b; }
+.bank-logo-box[data-bank-code="MB"] { --bank-brand: #141ed2; }
+.bank-logo-box[data-bank-code="BIDV"] { --bank-brand: #005aab; }
+.bank-logo-box[data-bank-code="ICB"] { --bank-brand: #00529c; }
+.bank-logo-box[data-bank-code="VBA"] { --bank-brand: #ae1c3f; }
+.bank-logo-box[data-bank-code="ACB"] { --bank-brand: #0055a5; }
+.bank-logo-box[data-bank-code="VPB"] { --bank-brand: #00753a; }
+.bank-logo-box[data-bank-code="TPB"] { --bank-brand: #5c2d91; }
+.bank-logo-box[data-bank-code="STB"] { --bank-brand: #0068b7; }
+.bank-logo-box[data-bank-code="HDB"] { --bank-brand: #c8102e; }
+.bank-logo-box[data-bank-code="VIB"] { --bank-brand: #0066b3; }
+.bank-logo-box[data-bank-code="SHB"] { --bank-brand: #b84a0b; }
+.bank-logo-box[data-bank-code="MSB"] { --bank-brand: #c80025; }
+.bank-logo-box[data-bank-code="OCB"] { --bank-brand: #007236; }
+.bank-logo-box[data-bank-code="SEAB"] { --bank-brand: #c8102e; }
+.bank-logo-box[data-bank-code="LPB"] { --bank-brand: #a84e00; }
+.bank-logo-box[data-bank-code="EIB"] { --bank-brand: #0069ad; }
+.bank-logo-box[data-bank-code="SCB"] { --bank-brand: #004b93; }
+.bank-logo-box[data-bank-code="NAB"] { --bank-brand: #8a6100; }
+.bank-logo-box[data-bank-code="BAB"] { --bank-brand: #b8440b; }
+.bank-logo-box[data-bank-code="ABB"] { --bank-brand: #006d77; }
+.bank-logo-box[data-bank-code="BVB"] { --bank-brand: #005a9c; }
+.bank-logo-box[data-bank-code="VCCB"] { --bank-brand: #0054a6; }
+.bank-logo-box[data-bank-code="PGB"] { --bank-brand: #b84a0b; }
+.bank-logo-box[data-bank-code="KLB"] { --bank-brand: #006d6d; }
+.bank-logo-box[data-bank-code="SGB"] { --bank-brand: #0054a6; }
+.bank-logo-box[data-bank-code="VAB"] { --bank-brand: #005baa; }
+.bank-logo-box[data-bank-code="NCB"] { --bank-brand: #005baa; }
+.bank-logo-box[data-bank-code="OJB"] { --bank-brand: #0069ad; }
+.bank-logo-box[data-bank-code="GPB"] { --bank-brand: #006838; }
+.bank-logo-box[data-bank-code="VBB"] { --bank-brand: #0054a6; }
+.bank-logo-box[data-bank-code="CBB"] { --bank-brand: #0069ad; }
+.bank-logo-box[data-bank-code="PVCB"] { --bank-brand: #8a6100; }
+.bank-logo-box[data-bank-code="COOPBANK"] { --bank-brand: #0054a6; }
+.bank-logo-box[data-bank-code="CAKE"] { --bank-brand: #c2146c; }
+.bank-logo-box[data-bank-code="UBANK"] { --bank-brand: #a84e00; }
+.bank-logo-box[data-bank-code="TIMO"] { --bank-brand: #6c3ce9; }
+.bank-logo-box[data-bank-code="SHBVN"] { --bank-brand: #0046ff; }
+.bank-logo-box[data-bank-code="WVN"] { --bank-brand: #0067ac; }
+.bank-logo-box[data-bank-code="HSBC"] { --bank-brand: #c80010; }
+.bank-logo-box[data-bank-code="CIMB"] { --bank-brand: #c4141b; }
+.bank-logo-box[data-bank-code="UOB"] { --bank-brand: #00377b; }
+.bank-logo-box[data-bank-code="PBVN"] { --bank-brand: #c8161d; }
+.bank-logo-box[data-bank-code="HLBVN"] { --bank-brand: #002d62; }
+.bank-logo-box[data-bank-code="IVB"] { --bank-brand: #0054a6; }
+.bank-logo-box[data-bank-code="VRB"] { --bank-brand: #005baa; }
+.bank-logo-box[data-bank-code="SCVN"] { --bank-brand: #0069ad; }
 .bank-logo-box--sm { width: 44px; height: 26px; padding: 2px 4px; border-radius: 5px; }
 .bank-logo-img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .bank-logo-fallback { display: grid; width: 100%; height: 100%; place-items: center; border-radius: 3px; background: var(--bank-brand, var(--primary)); color: var(--primary-foreground); font-size: .62rem; font-weight: 800; letter-spacing: .01em; line-height: 1; }

@@ -112,6 +112,7 @@ jobs:
           rsync -az \
             --exclude '/bootstrap/cache/*' \
             --exclude '/database/*.sqlite*' \
+            --exclude '/public/.htaccess' \
             --exclude '/public/hot' \
             --exclude '/public/storage' \
             app artisan bootstrap composer.json composer.lock config database lang public resources routes \

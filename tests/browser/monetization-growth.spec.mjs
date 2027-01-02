@@ -542,8 +542,8 @@ test.describe.serial('monetization & growth E2E (default OFF + opt-in ON, deskto
         await captureShot(page, testInfo, isMobile ? 'mobile-deals.png' : 'desktop-deals.png');
         await page.unroute(dealsPartialPattern);
 
-        // 3. /ma-giam-gia clean rendering (stub fixture example.test artwork so CI never hits external DNS)
-        const voucherArtworkPattern = 'https://example.test/voucher-artwork-*.png';
+        // 3. /ma-giam-gia clean rendering (stub fixture cf.shopee.vn artwork so CI never hits external DNS)
+        const voucherArtworkPattern = 'https://cf.shopee.vn/voucher-artwork-*.png';
         const transparentPng = Buffer.from(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
             'base64',

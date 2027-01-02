@@ -2,9 +2,9 @@
 @if($user->hasBankInfo())
     @php
         $bankLogo = \App\Support\VietnamBanks::logoUrl($user->bank_code);
-        $bankColor = \App\Support\VietnamBanks::brandColor($user->bank_code);
+        $bankCode = strtoupper(trim((string) $user->bank_code));
     @endphp
-    <div class="settings-bank-preview"><span class="bank-logo-box" style="--bank-brand: {{ $bankColor }};" aria-hidden="true"><img src="{{ $bankLogo }}" alt="" width="46" height="26" class="bank-logo-img" loading="lazy" decoding="async" data-image-fallback><span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr((string) $user->bank_code, 0, 4) }}</span></span><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>
+    <div class="settings-bank-preview"><span class="bank-logo-box" data-bank-code="{{ $bankCode }}" aria-hidden="true"><img src="{{ $bankLogo }}" alt="" width="46" height="26" class="bank-logo-img" loading="lazy" decoding="async" data-image-fallback><span class="bank-logo-fallback" data-image-placeholder hidden>{{ mb_substr((string) $user->bank_code, 0, 4) }}</span></span><div><strong>{{ \App\Support\VietnamBanks::labelFor($user->bank_code) }}</strong><p class="num-tabular">{{ \App\Services\WalletHistoryService::mask($user->bank_account_number) }}</p><p>{{ $user->bank_account_name }}</p></div></div>
     @if($user->bankInCooldown())
         <p class="account-notice" data-tone="warning"><x-ui-icon name="clock" /><span>Tài khoản ngân hàng mới lưu đang trong thời gian chờ bảo mật và sẽ khả dụng để rút tiền từ <strong>{{ $user->bankCooldownEndsAt() }}</strong>.</span></p>
     @endif

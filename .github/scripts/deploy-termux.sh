@@ -14,6 +14,7 @@ mkdir -p "$app"/storage/{app/public,app/private,framework/cache/data,framework/s
 cd "$release"
 ln -sfnT "$app/.env" .env
 ln -sfnT "$app/storage" storage
+rm -f "$release/public/.htaccess"
 
 composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
 composer check-platform-reqs --no-dev
@@ -54,6 +55,7 @@ if grep -Eq '^GA4_ENABLED=true$' "$app/.env"; then
 else
     printf 'GA4 disabled; skipping Measurement Protocol validation.\n'
 fi
+bash "$release/ops/harden-caddy-security.sh"
 bash "$release/ops/activate-release.sh" "$release_id"
 touch "$release/.deployed"
 

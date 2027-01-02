@@ -1,3 +1,5 @@
+import './admin-csp-scripts.js';
+
 const runtime = window.__ADMIN_PREFS_RUNTIME;
 
 if (runtime) {

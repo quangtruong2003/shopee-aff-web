@@ -7,11 +7,21 @@ use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
 use App\Services\AdminNotificationService;
+use App\Support\Filament\Assets\NeutralAlpineComponent;
+use App\Support\Filament\Assets\NeutralCss;
+use App\Support\Filament\Assets\NeutralFont;
+use App\Support\Filament\Assets\NeutralJs;
+use App\Support\HtmlSecuritySanitizer;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
+use Filament\Support\Assets\AlpineComponent;
+use Filament\Support\Assets\Css;
+use Filament\Support\Assets\Font;
+use Filament\Support\Assets\Js;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Carbon;
@@ -31,6 +41,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Replace package-version query strings (e.g. ?v=5.12.5.0) with an opaque asset token.
+        $this->app->bind(Js::class, NeutralJs::class);
+        $this->app->bind(Css::class, NeutralCss::class);
+        $this->app->bind(Font::class, NeutralFont::class);
+        $this->app->bind(AlpineComponent::class, NeutralAlpineComponent::class);
         Passkeys::ignoreRoutes();
         $this->app->scoped(AdminNavigationBadgeService::class);
         $this->app->bind(LoginResponse::class, SafeAdminLoginResponse::class);
@@ -65,6 +80,30 @@ class AppServiceProvider extends ServiceProvider
             $request = $this->app->make('request');
             if ($request instanceof Request && $request->hasSession()) {
                 $request->session()->put('auth_epoch', (int) ($event->user->getAttribute('session_epoch') ?? 0));
+            }
+        });
+
+        // Livewire injects its scripts on RequestHandled; sanitize versioned URLs and
+        // ensure every admin inline script receives the per-request CSP nonce.
+        Event::listen(RequestHandled::class, function (RequestHandled $event): void {
+            $nonce = $event->request->attributes->get('csp_nonce');
+            $response = $event->response;
+
+            if (! is_string($nonce) || $nonce === ''
+                || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html')
+                || $response->headers->has('Content-Encoding')) {
+                return;
+            }
+
+            $content = $response->getContent();
+            if (! is_string($content) || $content === '') {
+                return;
+            }
+
+            $isAdminPanel = $event->request->routeIs('filament.*') || $event->request->is('admin*');
+            $sanitized = HtmlSecuritySanitizer::sanitize($content, $nonce, $isAdminPanel);
+            if ($sanitized !== $content) {
+                $response->setContent($sanitized);
             }
         });
 

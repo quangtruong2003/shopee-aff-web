@@ -156,7 +156,7 @@ class HostHeaderInjectionTest extends TestCase
         $home = $this->withHeader('X-Forwarded-Host', 'evil.example')
             ->get('https://hoantienshopee.online/')
             ->assertOk();
-        $home->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        $home->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
 
         $this->withHeader('X-Forwarded-Host', 'evil.example')
             ->get('https://hoantienshopee.online/sitemap.xml')

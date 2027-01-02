@@ -94,10 +94,10 @@ class SeoFoundationTest extends TestCase
         $this->production();
         $this->get('https://hoantienshopee.online/')->assertOk()
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         $response = $this->get('https://hoantienshopee.online/login')->assertOk()
             ->assertHeader('Referrer-Policy', 'no-referrer')
-            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         $this->assertStringContainsString("default-src 'self'", $response->headers->get('Content-Security-Policy') ?? '');
         $response->assertHeaderMissing('Content-Security-Policy-Report-Only');
     }
@@ -240,12 +240,8 @@ class SeoFoundationTest extends TestCase
             ? (string) $robotsResponse->getContent()
             : (string) app(SeoController::class)->robots(app(SeoManager::class))->getContent();
         $this->assertNotSame('', $robots);
-        foreach (['/admin', '/api/', '/auth/', '/deals/go', '/go/', '/product-history/', '/recent-links', '/analytics/', '/orders', '/wallet', '/profile', '/quyen-rieng-tu/', '/phap-ly/', '/san-deal?*', '/ma-giam-gia?*', '/ma-giam-gia/*?*'] as $disallowed) {
-            $this->assertStringContainsString('Disallow: '.$disallowed, $robots);
-        }
-        $this->assertStringNotContainsString("Disallow: /san-deal\n", $robots);
-        $this->assertStringNotContainsString("Disallow: /ma-giam-gia\n", $robots);
-        $this->assertStringNotContainsString('Disallow: /login', $robots);
+        $this->assertStringContainsString("User-agent: *\nAllow: /", $robots);
+        $this->assertStringNotContainsString('Disallow:', $robots);
         $this->assertStringContainsString('Sitemap: https://hoantienshopee.online/sitemap.xml', $robots);
 
         $ico = file_get_contents(public_path('favicon.ico'));

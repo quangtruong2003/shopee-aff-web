@@ -64,10 +64,10 @@
                     </div>
                 </section>
                 <section class="cashback-faq" aria-labelledby="lookup-faq-heading">
-                    <div class="shimmer page-skel-line" style="width: 180px; height: 1.25rem;"></div>
+                    <div class="shimmer page-skel-line skel-title-lg"></div>
                     <div class="faq-list">
-                        <div class="faq-item" style="padding: 14px 16px;"><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
-                        <div class="faq-item" style="padding: 14px 16px;"><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
+                        <div class="faq-item px-4 py-[14px]"><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
+                        <div class="faq-item px-4 py-[14px]"><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
                     </div>
                     <p class="field-hint">Mua Sắm Hoàn Tiền là nền tảng độc lập, không phải website chính thức của sàn đối tác.</p>
                 </section>
@@ -168,9 +168,9 @@
                 <p class="field-hint"><span class="shimmer-soft order-skel-line w-48"></span></p>
                 <section class="order-detail-item">
                     <div class="order-detail-item-head">
-                        <div class="order-detail-thumb"><span class="shimmer-soft" style="width:100%;height:100%;display:block;"></span></div>
+                        <div class="order-detail-thumb"><span class="shimmer-soft block h-full w-full"></span></div>
                         <div class="order-detail-item-title">
-                            <div class="order-detail-badges"><span class="shimmer-soft" style="width:96px;height:24px;border-radius:999px;"></span><span class="shimmer-soft" style="width:112px;height:24px;border-radius:999px;"></span></div>
+                            <div class="order-detail-badges"><span class="shimmer-soft skel-pill h-6 w-24"></span><span class="shimmer-soft skel-pill h-6 w-28"></span></div>
                             <h3 class="shimmer page-skel-line w-4/5"></h3>
                         </div>
                     </div>
@@ -194,10 +194,10 @@
                 <div class="withdrawal-card" aria-hidden="true">
                     <div class="commerce-form withdrawal-step">
                         <h2>Thông tin rút tiền</h2>
-                        <div class="form-field"><span>Số tiền rút</span><div class="withdrawal-amount"><div class="field-input page-skel-value" style="min-height:64px;"><div class="shimmer page-skel-amount"></div></div><span aria-hidden="true">đ</span></div><div class="shimmer-soft order-skel-line w-36"></div><div class="wallet-quick-amounts">@for($i=0;$i<3;$i++)<button type="button" class="btn btn-secondary" disabled><span class="shimmer-soft page-skel-count"></span></button>@endfor</div></div>
+                        <div class="form-field"><span>Số tiền rút</span><div class="withdrawal-amount"><div class="field-input page-skel-value skel-min-64"><div class="shimmer page-skel-amount"></div></div><span aria-hidden="true">đ</span></div><div class="shimmer-soft order-skel-line w-36"></div><div class="wallet-quick-amounts">@for($i=0;$i<3;$i++)<button type="button" class="btn btn-secondary" disabled><span class="shimmer-soft page-skel-count"></span></button>@endfor</div></div>
                         <div class="withdrawal-destination">
                             <div class="withdrawal-destination-main">
-                                <span class="bank-logo-box bank-logo-box--sm"><span class="shimmer-soft" style="width:100%;height:100%;display:block;"></span></span>
+                                <span class="bank-logo-box bank-logo-box--sm"><span class="shimmer-soft block h-full w-full"></span></span>
                                 <div class="withdrawal-destination-info"><p class="field-hint">Tài khoản nhận tiền</p><div class="shimmer order-skel-line w-40"></div><div class="shimmer-soft order-skel-line w-48"></div></div>
                             </div>
                             <span class="text-link">Thay đổi</span>
@@ -222,7 +222,7 @@
             <div class="order-detail-stack"><div class="wallet-detail-content order-detail-content" aria-hidden="true">
                 <div class="order-detail-item">
                     <div class="order-detail-id"><div><p class="field-hint">Mã lệnh rút</p><div class="shimmer order-skel-line w-36 mt-1"></div></div><button type="button" class="btn btn-ghost btn-icon" disabled><x-ui-icon name="copy" /></button></div>
-                    <div class="wallet-receive"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount mt-1" style="height:2rem;"></div></div>
+                    <div class="wallet-receive"><div class="shimmer-soft order-skel-line w-28"></div><div class="shimmer page-skel-amount wallet-skel-amount mt-1"></div></div>
                     <dl class="order-detail-values">@foreach(['Ngân hàng','Số tài khoản','Chủ tài khoản','Phí rút','Số tiền sau phí'] as $dt)<div><dt>{{ $dt }}</dt><dd><span class="shimmer-soft page-skel-time"></span></dd></div>@endforeach</dl>
                     <ol class="order-timeline">@foreach(['Đã gửi yêu cầu','Trạng thái xử lý'] as $stepLabel)<li data-stage="waiting"><span class="order-timeline-dot"><x-ui-icon name="clock" /></span><div><strong>{{ $stepLabel }}</strong><p class="field-hint shimmer-soft order-skel-line w-28"></p></div></li>@endforeach</ol>
                 </div>
@@ -257,7 +257,7 @@
             <div class="growth-two-col">
                 <section class="sp-panel-card growth-promo-card" aria-hidden="true">
                     <div class="sp-panel-head"><div><h2 class="section-title">Nhập mã khuyến mãi</h2><p class="field-hint mt-1">Đổi mã thưởng tiền ví hoặc vé tăng hoàn tiền trực tiếp vào tài khoản của bạn.</p></div></div>
-                    <div class="commerce-form"><div class="form-field"><span>Mã khuyến mãi</span><div class="shimmer-soft" style="height:46px;border-radius:var(--radius-control);"></div></div><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
+                    <div class="commerce-form"><div class="form-field"><span>Mã khuyến mãi</span><div class="shimmer-soft skel-input"></div></div><div class="shimmer-soft page-skel-line page-skel-short"></div></div>
                 </section>
                 <section class="sp-panel-card" aria-hidden="true">
                     <div class="sp-panel-head"><div><h2 class="section-title">Vé tăng hoàn tiền của bạn</h2><p class="field-hint mt-1">Các vé đang hiệu lực sẽ được cộng thêm vào tiền hoàn của đơn mua sắm.</p></div></div>
@@ -289,14 +289,14 @@
                             <div><h2 id="ref-share-heading" class="section-title">Link mời của bạn</h2><p class="field-hint mt-1">Gửi link hoặc mã mời cho bạn bè trước khi họ tạo tài khoản.</p></div>
                             <span class="btn btn-secondary btn-sm growth-code-pill">Mã mời: <span class="shimmer-soft page-skel-count"></span></span>
                         </div>
-                        <div class="form-field"><span>Đường dẫn mời cá nhân</span><div class="field-input shimmer-soft" style="min-height:46px;"></div></div>
+                        <div class="form-field"><span>Đường dẫn mời cá nhân</span><div class="field-input shimmer-soft skel-min-46"></div></div>
                         <div class="growth-share-actions" role="group" aria-label="Chia sẻ link mời">
                             <span class="btn btn-primary"><x-ui-icon name="copy" /> Sao chép link mời</span>
                             <span class="btn btn-secondary"><x-ui-icon name="share" /> Chia sẻ</span>
                         </div>
                     </div>
                     <aside class="growth-qr-box" aria-label="Mã QR link mời">
-                        <div class="growth-qr-frame shimmer-soft" style="width:148px;height:148px;" role="img" aria-label="Đang tạo mã QR"></div>
+                        <div class="growth-qr-frame shimmer-soft skel-qr" role="img" aria-label="Đang tạo mã QR"></div>
                     </aside>
                 </section>
                 <section class="sp-panel-card growth-tier-panel" aria-hidden="true">
@@ -406,7 +406,7 @@
                     <nav aria-label="Mục lục" class="legal-toc">
                         <h2 class="section-title legal-toc-heading">Mục lục</h2>
                         <button type="button" class="legal-toc-toggle" aria-expanded="false"><span><strong>Mục lục</strong></span><x-ui-icon name="chevron" /></button>
-                        <ol id="legal-toc-list" aria-hidden="true">@for($i=0;$i<8;$i++)<li style="min-height:44px;display:flex;align-items:center;"><span class="shimmer-soft page-skel-line"></span></li>@endfor</ol>
+                        <ol id="legal-toc-list" aria-hidden="true">@for($i=0;$i<8;$i++)<li class="flex min-h-11 items-center"><span class="shimmer-soft page-skel-line"></span></li>@endfor</ol>
                     </nav>
                     <div class="space-y-7 min-w-0">
                         @if($firstHeading)
@@ -483,7 +483,7 @@
                     </details>
                 </nav>
                 <div class="editorial-reader-body min-w-0 space-y-8">
-                    <div class="article-copy" aria-hidden="true">@for($i=0;$i<4;$i++)<p><span class="shimmer-soft page-skel-line" style="display:block;"></span><span class="shimmer-soft page-skel-line" style="display:block;"></span><span class="shimmer-soft page-skel-line page-skel-short" style="display:block;"></span></p>@endfor</div>
+                    <div class="article-copy" aria-hidden="true">@for($i=0;$i<4;$i++)<p><span class="shimmer-soft page-skel-line block"></span><span class="shimmer-soft page-skel-line block"></span><span class="shimmer-soft page-skel-line page-skel-short block"></span></p>@endfor</div>
                     <aside class="legal-panel space-y-2 bg-[var(--muted)]" aria-hidden="true"><div class="shimmer-soft page-skel-line"></div><div class="shimmer-soft page-skel-line page-skel-short"></div></aside>
                 </div>
             </div>

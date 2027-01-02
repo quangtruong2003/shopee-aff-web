@@ -8,7 +8,8 @@
     <meta name="theme-color" content="#181716" media="(prefers-color-scheme: dark)">
     <title>Đăng nhập Shopee trên LG</title>
     @vite('resources/js/lg-console.js')
-    <style>
+    @php($cspNonce = \Illuminate\Support\Facades\Vite::cspNonce())
+    <style @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
         :root {
             color-scheme: light dark;
             --wc-bg: #fafaf9;
