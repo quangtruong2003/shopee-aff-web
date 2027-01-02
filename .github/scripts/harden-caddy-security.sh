@@ -13,8 +13,6 @@ verify_edge() {
     done
 }
 if grep -q '^    # BEGIN SECURITY HARDENING$' "$config"; then verify_edge; exit 0; fi
-# Only patch the known loopback site block. Never overwrite an unknown layout.
-[[ "$(grep -cx ':8080 {' "$config")" == 1 ]]
 tmp="$(mktemp "$config.security.XXXXXX")"
 backup="$(mktemp "$config.backup.XXXXXX")"
 trap 'rm -f "$tmp" "$backup"' EXIT
@@ -26,6 +24,11 @@ $output = getenv('OUTPUT_PATH');
 $text = file_get_contents($source);
 if ($text === false) {
     fwrite(STDERR, "Unable to read Caddyfile\n");
+    exit(1);
+}
+$normalized = str_replace(["\r\n", "\r"], "\n", $text);
+if (preg_match_all('/^:8080 \{[ \t]*$/m', $normalized) !== 1) {
+    fwrite(STDERR, "Expected exactly one :8080 site block\n");
     exit(1);
 }
 $block = <<<'BLOCK'
@@ -42,13 +45,13 @@ $block = <<<'BLOCK'
     # END SECURITY HARDENING
 
 BLOCK;
-$needle = ":8080 {\n";
-if (substr_count($text, $needle) !== 1) {
-    fwrite(STDERR, "Expected exactly one :8080 site block\n");
-    exit(1);
-}
-$patched = str_replace($needle, $needle.$block, $text);
-if (file_put_contents($output, $patched) === false) {
+$patched = preg_replace_callback(
+    '/^:8080 \{[ \t]*$/m',
+    static fn (): string => ":8080 {\n".$block,
+    $normalized,
+    1,
+);
+if ($patched === null || file_put_contents($output, $patched) === false) {
     fwrite(STDERR, "Unable to write patched Caddyfile\n");
     exit(1);
 }
