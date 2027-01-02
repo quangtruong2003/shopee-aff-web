@@ -28,8 +28,12 @@ export async function waitRuntime(page) {
 
 export async function closePasskeyNudge(page) {
     const nudge = page.locator('.fi-no-notification', { hasText: 'Đăng nhập an toàn hơn với passkey' });
+    if (!(await nudge.isVisible().catch(() => false))) {
+        await nudge.waitFor({ state: 'visible', timeout: 800 }).catch(() => {});
+    }
     if (await nudge.isVisible().catch(() => false)) {
         await nudge.getByRole('button', { name: 'Đóng thông báo' }).click().catch(() => {});
+        await nudge.waitFor({ state: 'hidden', timeout: 2000 }).catch(() => {});
     }
 }
 
@@ -60,6 +64,7 @@ export async function loginAdmin(page, email, password = FIXTURE_PASSWORD) {
 }
 
 export async function logoutAdmin(page) {
+    await closePasskeyNudge(page);
     await page.locator('.fi-user-menu-trigger').click();
     const logout = page.locator('.fi-dropdown-panel button:visible', { hasText: 'Đăng xuất' }).last();
     await expect(logout).toBeVisible();

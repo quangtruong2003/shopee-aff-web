@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 
 const actions = ['runReport', 'runFeeds', 'runFeedData'];
 const fixtureHeader = 'X-Browser-Shopee-Api-Fixture';
@@ -13,6 +14,7 @@ function deferred() {
 async function openApiRead(page, baseURL, projectName, tab) {
     const origin = new URL(baseURL);
     origin.hostname = 'localhost';
+    const fixtureClient = '2001:db8:0:0:' + randomBytes(8).toString('hex').match(/.{4}/g).join(':');
     const errors = [];
     const counts = Object.fromEntries(actions.map(action => [action, 0]));
     const held = new Map();
@@ -36,7 +38,7 @@ async function openApiRead(page, baseURL, projectName, tab) {
                 }
             }
         }
-        return route.continue({ headers: { ...request.headers(), [fixtureHeader]: fixtureName } });
+        return route.continue({ headers: { ...request.headers(), [fixtureHeader]: fixtureName, 'x-browser-fixture-client': fixtureClient } });
     });
 
     await page.goto(new URL('/admin/login', origin).href);

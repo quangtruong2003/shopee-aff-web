@@ -1096,10 +1096,13 @@ test('T7 states, loading, read-only overview and no external side effects', asyn
             await route.continue();
         };
         await page.route('**/livewire-*/update', handler);
+        const report = page.locator('#admin-report');
         const seven = page.locator('.admin-period-segment button', { hasText: '7 ngày' });
         await seven.click();
         await expect(seven).toBeDisabled({ timeout: 3000 });
-        await expect(page.locator('.admin-report__body')).toHaveClass(/admin-loading-dim/, { timeout: 3000 });
+        await expect(report).toHaveAttribute('aria-busy', 'true', { timeout: 3000 });
+        await expect(report.locator('.admin-plot').first()).toHaveAttribute('aria-hidden', 'true', { timeout: 3000 });
+        await expect.poll(() => report.locator('.admin-plot').first().evaluate((el) => el.inert)).toBe(true);
         await expect(page).toHaveURL(/[?&]days=7/, { timeout: 10_000 });
         await expect(seven).toBeEnabled({ timeout: 10_000 });
         expect(heldPeriodUpdates).toBeGreaterThan(0);

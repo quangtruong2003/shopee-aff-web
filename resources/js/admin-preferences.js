@@ -2636,7 +2636,8 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function onNavigating(event) {
-        saveReturnContext();
+        if (!pendingNavigationTarget) saveReturnContext();
+        pendingNavigationTarget = null;
         closeMobileDrawer(false);
         toggleThemeMenu(false);
         hideMobileContextMenu();
@@ -2649,6 +2650,7 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function onNavigated() {
+        pendingNavigationTarget = null;
         rememberHistoryEntry();
         clearTableSyncTimers();
         if (tableInitTimer) {

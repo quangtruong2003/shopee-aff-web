@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
 
 const fixtureHeader = 'X-Browser-Shopee-Api-Fixture';
+
+function fixtureClient() {
+    return '2001:db8:0:0:' + randomBytes(8).toString('hex').match(/.{4}/g).join(':');
+}
 
 async function openOfferPage(page, origin, projectName) {
     await page.goto(new URL('/admin/login', origin).href);
@@ -39,6 +44,7 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
     let replayCachedNext = false;
     let cachedResponse;
     let cachedDeliveries = 0;
+    const client = fixtureClient();
     const holdNext = (abort = false) => {
         const observed = deferred();
         const gate = deferred();
@@ -53,7 +59,7 @@ test('Shopee API offer skeleton uses actual table cells and only current result'
         if (! ['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== origin.port) {
             return route.abort('blockedbyclient');
         }
-        const headers = { ...req.headers(), [fixtureHeader]: 'offers-read-v1' };
+        const headers = { ...req.headers(), [fixtureHeader]: 'offers-read-v1', 'x-browser-fixture-client': client };
         if (req.method() === 'POST' && url.pathname.includes('/livewire') &&
             req.postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'runOffers'))) {
             checks++;
@@ -368,6 +374,7 @@ test('Shopee API offer validation cannot expose a previous successful result', a
     origin.hostname = 'localhost';
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    const client = fixtureClient();
     let attempts = 0;
     const isOffer = request => request.method() === 'POST' && request.url().includes('/livewire') &&
         request.postDataJSON()?.components?.some(component => component.calls?.some(call => call.method === 'runOffers'));
@@ -376,7 +383,7 @@ test('Shopee API offer validation cannot expose a previous successful result', a
         const url = new URL(request.url());
         if (! ['localhost','127.0.0.1'].includes(url.hostname) || url.port !== origin.port) return route.abort('blockedbyclient');
         if (isOffer(request)) attempts++;
-        return route.continue({ headers: { ...request.headers(), [fixtureHeader]: 'offers-read-v1' } });
+        return route.continue({ headers: { ...request.headers(), [fixtureHeader]: 'offers-read-v1', 'x-browser-fixture-client': client } });
     });
     await openOfferPage(page, origin, testInfo.project.name);
     const panel = page.getByRole('tabpanel');

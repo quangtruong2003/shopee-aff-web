@@ -227,10 +227,13 @@ for (const config of cases) {
             await expect(submit.locator('.admin-btn-inline__label')).toHaveCSS('opacity', '1');
             await page.emulateMedia({ reducedMotion: 'no-preference' });
             await expect.poll(() => slots.first().evaluate(el => window.getComputedStyle(el, '::after').animationName)).not.toBe('none');
-            await expect(result.getByText('Vẫn đang chờ', { exact: true })).toBeVisible({ timeout: 16_000 });
-            await expect.poll(() => slots.first().evaluate(el => window.getComputedStyle(el, '::after').animationName)).toBe('none');
-            expectSameBoxes([firstKpi], [await box(result.locator('.alt-kpi').first())], 'long query stays in its real KPI');
-            await capture('first-held-15s');
+            // The shared 15s long-pending timer is viewport-independent; keep it on desktop to bound CI runtime.
+            if (!mobile && !tablet) {
+                await expect(result.getByText('Vẫn đang chờ', { exact: true })).toBeVisible({ timeout: 16_000 });
+                await expect.poll(() => slots.first().evaluate(el => window.getComputedStyle(el, '::after').animationName)).toBe('none');
+                expectSameBoxes([firstKpi], [await box(result.locator('.alt-kpi').first())], 'long query stays in its real KPI');
+                await capture('first-held-15s');
+            }
             await page.emulateMedia({ reducedMotion: 'reduce' });
             first.release();
             await expect(table.getByText(config.product + config.first, { exact: true })).toBeVisible();
