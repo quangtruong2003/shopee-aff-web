@@ -769,6 +769,8 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
                     status: p?.querySelector('[role="status"]')?.textContent || '',
                     statusIsSrOnly: Boolean(p?.querySelector('[role="status"]')?.classList.contains('fi-sr-only')),
                     shapeSections: p?.querySelectorAll('[data-admin-loading-shape="settings"] .admin-loading-field-section').length ?? 0,
+                    overviewShapes: p?.querySelectorAll('[data-admin-loading-shape="overview"]').length ?? 0,
+                    legacyPlaceholders: p?.querySelectorAll('.admin-skel-stack,.admin-skel-table-card,.admin-skel-kpi-grid,.admin-skel-chart-bars').length ?? 0,
                     shapeControls: p?.querySelectorAll('[data-admin-loading-shape] :is(button,input,select,textarea,a)').length ?? -1,
                     fakeContent: p?.querySelectorAll('.admin-skel-stack,.admin-shimmer,.admin-skel-table-card').length ?? -1,
                 };
@@ -791,8 +793,10 @@ test('A4 (R4/R5) in-flow navigation timing, actual content alignment, static lab
         const dashboardInfo = await checkHeldArchetype('/admin/admin-settings', '**/admin', () =>
             page.locator('.fi-main-sidebar a[href$="/admin"]:visible').first().click(),
         );
-        expect(dashboardInfo.archetype).toBe('status');
-        expect(dashboardInfo.fakeContent).toBe(0);
+        expect(dashboardInfo.archetype).toBe('overview');
+        expect(dashboardInfo.overviewShapes).toBe(1);
+        expect(dashboardInfo.legacyPlaceholders).toBe(0);
+        expect(dashboardInfo.shapeControls).toBe(0);
         expect(dashboardInfo.hasKpiGrid, 'V2 dashboard skeleton must NOT show 4 fake KPI cards').toBe(false);
         expect(dashboardInfo.hasChartBars, 'V2 dashboard skeleton must NOT show fake bar chart').toBe(false);
 

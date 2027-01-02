@@ -6,6 +6,7 @@ use App\Filament\Pages\AdminPasskeys;
 use App\Filament\Pages\GmailSmtpSettings;
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Pages\Settings\Schemas\IntegrationsSettingsSchema;
 use App\Filament\Pages\ShopeeBrowserWorker;
 use App\Filament\Resources\AdminAuditLogs\Schemas\AdminAuditLogInfolist;
@@ -447,6 +448,24 @@ final class AdminFullSkeletonProjectionTest extends TestCase
             self::assertSafeProjection($raw, $class);
             self::assertSchemaProjection(self::decodeRaw($raw), 'edit', $class);
         }
+    }
+
+    public function test_overview_dashboard_projects_bounded_landmark_layout(): void
+    {
+        $raw = OperationsDashboard::loadingRegion()->navigationAttributes()['data-admin-loading-region'];
+
+        self::assertLessThanOrEqual(32000, strlen($raw));
+        self::assertSafeProjection($raw, 'overview');
+        self::assertSame([
+            'v' => 2,
+            'kind' => 'overview',
+            'workRows' => 7,
+            'plots' => 2,
+            'serviceRows' => 6,
+            'balanceRows' => 3,
+            'quickLinks' => 5,
+        ], self::decodeRaw($raw));
+        self::assertSame(['data-admin-loading-region-ref' => '/admin'], AdminLoadingRegion::referenceAttributes('/admin'));
     }
 
     public function test_settings_and_schema_extensions_fail_closed_for_invalid_shapes(): void
