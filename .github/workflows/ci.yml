@@ -5,10 +5,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  quality:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -52,20 +55,79 @@ jobs:
         run: php artisan test --compact
       - run: npx playwright install --with-deps chromium
       - run: node --test scripts/shopee-browser-worker/worker.test.mjs
-      - run: npm run test:browser
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
-        with:
-          name: browser-test-results
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 5
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: public-build
           path: public/build
           if-no-files-found: error
           retention-days: 1
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: desktop, shard: 1, shards: 6 }
+          - { project: desktop, shard: 2, shards: 6 }
+          - { project: desktop, shard: 3, shards: 6 }
+          - { project: desktop, shard: 4, shards: 6 }
+          - { project: desktop, shard: 5, shards: 6 }
+          - { project: desktop, shard: 6, shards: 6 }
+          - { project: tablet, shard: 1, shards: 2 }
+          - { project: tablet, shard: 2, shards: 2 }
+          - { project: mobile, shard: 1, shards: 2 }
+          - { project: mobile, shard: 2, shards: 2 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, pdo_sqlite, intl, curl, xml, bcmath, zip
+          coverage: none
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+      - name: Install dependencies and build assets
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          npm ci
+          npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run Playwright ${{ matrix.project }} shard ${{ matrix.shard }}/${{ matrix.shards }}
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: npm run test:browser -- --project="$PROJECT" --shard="$SHARD/$SHARDS" --output=test-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: browser-test-results-${{ matrix.project }}-${{ matrix.shard }}-${{ matrix.shards }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 5
+
+  quality:
+    needs: [verify, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require verify and browser matrix
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          test "$VERIFY_RESULT" = "success"
+          test "$BROWSER_RESULT" = "success"
+
   mariadb:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -115,6 +177,7 @@ jobs:
           php artisan config:show database.default
       - name: PHPUnit (MariaDB)
         run: php artisan test --compact
+
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15
