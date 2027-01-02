@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Filament\Pages\Settings\Schemas\IntegrationsSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\WebsiteSettingsSchema;
+use App\Filament\Resources\WalletTransactions\Tables\WalletTransactionsTable;
 use App\Filament\Resources\Withdrawals\Tables\WithdrawalsTable;
 use PHPUnit\Framework\TestCase;
 
@@ -17,11 +18,12 @@ final class AdminLoadingRegionProjectionTest extends TestCase
         $encoded = $region->navigationAttributes()['data-admin-loading-region'];
         $payload = json_decode(base64_decode($encoded, strict: true), true, flags: JSON_THROW_ON_ERROR);
 
-        self::assertSame(['v', 'kind', 'columns', 'tabs', 'tabLabels', 'tabBadges', 'afterActions', 'toolbar', 'preferencesKey'], array_keys($payload));
+        self::assertSame(['v', 'kind', 'columns', 'tabs', 'tabLabels', 'tabBadges', 'afterActions', 'toolbar', 'preferencesKey', 'densityFamily'], array_keys($payload));
         self::assertSame(2, $payload['v']);
         self::assertSame('table', $payload['kind']);
         self::assertCount(10, $payload['columns']);
         self::assertSame('withdrawals', $payload['preferencesKey']);
+        self::assertSame('finance', $payload['densityFamily']);
         self::assertSame([null, null, null, null, null, null, null, 'fee_vnd', null, 'processed_at'], array_column($payload['columns'], 'preferenceKey'));
         self::assertSame([false, false, false, false, false, false, false, true, false, true], array_column($payload['columns'], 'hiddenByDefault'));
         self::assertSame(['start', 'end', 'end', 'start', 'start', 'start', 'start', 'end', 'start', 'start'], array_column($payload['columns'], 'align'));
@@ -40,6 +42,53 @@ final class AdminLoadingRegionProjectionTest extends TestCase
         foreach ($payload['columns'] as $column) {
             self::assertSame(['width', 'align', 'minRem', 'label', 'sortable', 'variant', 'preferenceKey', 'hiddenByDefault'], array_keys($column));
         }
+    }
+
+    public function test_wallet_ledger_projects_only_static_tracks_from_actual_shared_definitions(): void
+    {
+        $region = WalletTransactionsTable::loadingRegion();
+        $encoded = $region->navigationAttributes()['data-admin-loading-region'];
+        $payload = json_decode(base64_decode($encoded, strict: true), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame(['v', 'kind', 'columns', 'tabs', 'tabLabels', 'tabBadges', 'afterActions', 'toolbar', 'preferencesKey', 'densityFamily'], array_keys($payload));
+        self::assertSame('table', $payload['kind']);
+        self::assertSame('wallet-transactions', $payload['preferencesKey']);
+        self::assertSame('finance', $payload['densityFamily']);
+        self::assertCount(10, $payload['columns']);
+        self::assertSame(['#', 'Thời gian', 'Thành viên', 'Nghiệp vụ', 'Loại ví', 'Biến động', 'Trước GD', 'Sau GD', 'Ghi chú', 'Thực hiện bởi'], array_column($payload['columns'], 'label'));
+        self::assertSame([null, null, null, null, null, null, 'balance_before', null, null, 'creator.name'], array_column($payload['columns'], 'preferenceKey'));
+        self::assertSame([false, false, false, false, false, false, true, false, false, true], array_column($payload['columns'], 'hiddenByDefault'));
+        self::assertSame(['text', 'text', 'text', 'badge', 'badge', 'text', 'text', 'text', 'text', 'text'], array_column($payload['columns'], 'variant'));
+        self::assertSame([true, true, false, false, false, true, false, true, false, false], array_column($payload['columns'], 'sortable'));
+        self::assertSame(['start', 'start', 'start', 'start', 'start', 'end', 'end', 'end', 'start', 'start'], array_column($payload['columns'], 'align'));
+        self::assertSame([], $payload['tabs']);
+        self::assertSame([], $payload['tabLabels']);
+        self::assertSame([], $payload['tabBadges']);
+        self::assertSame(['long', 'control', 'control'], $payload['toolbar']);
+        self::assertTrue($payload['afterActions']);
+        self::assertSame($region->navigationAttributes()['data-admin-loading-region'], $region->slotAttributes()['data-admin-loading-slot']);
+    }
+
+    public function test_google_projects_neutral_layout_without_secret_state_or_conditional_clear_action(): void
+    {
+        $region = IntegrationsSettingsSchema::googleLoadingRegion();
+        $encoded = $region->navigationAttributes()['data-admin-loading-region'];
+        $payload = json_decode(base64_decode($encoded, strict: true), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame('settings', $payload['kind']);
+        self::assertTrue($payload['status']);
+        self::assertNull($payload['headerActionLabel']);
+        self::assertCount(1, $payload['sections']);
+        $section = $payload['sections'][0];
+        self::assertSame('Đăng nhập Google OAuth (tùy chọn)', $section['heading']);
+        self::assertSame(2, $section['columns']);
+        self::assertSame(['Google Client ID', 'Google Client Secret', 'Authorized Redirect URI (tùy chọn)'], array_column($section['fields'], 'label'));
+        self::assertSame(['input', 'input', 'input'], array_column($section['fields'], 'kind'));
+        self::assertSame([1, 1, 2], array_column($section['fields'], 'span'));
+        self::assertSame([['desktop' => 2, 'mobile' => 3], ['desktop' => 1, 'mobile' => 2], ['desktop' => 1, 'mobile' => 3]], array_column($section['fields'], 'helperLines'));
+        self::assertSame([null, null, null], array_column($section['fields'], 'afterControl'));
+        self::assertSame([null, null, null], array_column($section['fields'], 'controlLabels'));
+        self::assertSame($region->navigationAttributes()['data-admin-loading-region'], $region->slotAttributes()['data-admin-loading-slot']);
     }
 
     public function test_telegram_geometry_does_not_boot_settings_or_create_live_fields_and_actions(): void

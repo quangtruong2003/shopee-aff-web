@@ -2,6 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminRegionNode;
+use App\Filament\Support\AdminTableLayout;
 use App\Http\Middleware\AdminSessionSecurity;
 use App\Services\CloudflareAdminAccess;
 use BackedEnum;
@@ -24,6 +27,52 @@ class AdminPasskeys extends Page
     protected static string|\UnitEnum|null $navigationGroup = 'Cài đặt & Hệ thống';
 
     protected static ?int $navigationSort = 3;
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => self::loadingRegion(),
+        );
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminLoadingRegion::schema('edit', [
+            AdminRegionNode::grid(
+                columns: ['default' => 1],
+                variant: 'schema-root',
+                children: [
+                    AdminRegionNode::section(
+                        heading: 'Passkey',
+                        description: 'Đăng nhập bằng vân tay, khuôn mặt, PIN thiết bị hoặc khóa bảo mật.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::entry('text', 'Passkey đã đăng ký'),
+                            AdminRegionNode::entry('text', 'Ngày tạo'),
+                            AdminRegionNode::entry('text', 'Dùng gần nhất'),
+                        ],
+                    ),
+                    AdminRegionNode::section(
+                        heading: 'Cloudflare Access',
+                        description: 'Xác minh quyền truy cập trước khi vào toàn bộ khu vực quản trị.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::entry('badge', 'Trạng thái Cloudflare Access'),
+                        ],
+                    ),
+                    AdminRegionNode::section(
+                        heading: 'Mật khẩu',
+                        description: 'Nhập mật khẩu sau bước email.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::entry('text', 'Phương thức đăng nhập dự phòng'),
+                        ],
+                    ),
+                ],
+            ),
+        ]);
+    }
 
     public function getSubheading(): ?string
     {

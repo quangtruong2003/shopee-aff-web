@@ -24,7 +24,8 @@ class ListCashbackOrders extends AdminListRecords
                 ->label('Import báo cáo Shopee')
                 ->icon(Heroicon::OutlinedArrowUpTray)
                 ->color('primary')
-                ->url(ImportShopeeReport::getUrl()),
+                ->url(ImportShopeeReport::getUrl())
+                ->extraAttributes(ImportShopeeReport::loadingRegion()->navigationAttributes(), merge: true),
         ];
     }
 

@@ -531,8 +531,17 @@ test('commission inspector keeps the real result and complete status beside the 
         await submit.click();
         if (i === 0) {
             try {
-                const loading = panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false });
+                const loading = panel.locator('[data-commission-result-slot]');
+                const summary = loading.locator('.admin-commission-result-summary');
                 await assertNext(loading, 'real held result');
+                await expect(loading).toHaveAttribute('aria-busy', 'true');
+                await expect(summary).toBeVisible();
+                await expect(summary.locator('[data-admin-pending-value] > .admin-shimmer[aria-hidden="true"]:visible')).toHaveCount(3);
+                const display = loading.locator('.admin-commission-result');
+                await expect(display).toHaveAttribute('aria-hidden', 'true');
+                await expect.poll(() => display.evaluate(el => el.inert)).toBe(true);
+                await expect(panel.getByRole('status').filter({ hasText: 'Đang tra cứu kết quả hoa hồng.' })).toHaveCount(1);
+                await expect(panel.getByText('Đang kiểm tra ưu đãi của tài khoản.', { exact: false })).toBeHidden();
                 await expect(submit).toBeDisabled();
                 await expect(input).not.toBeEditable();
                 await expect(result).toBeHidden();

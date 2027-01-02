@@ -9,6 +9,7 @@ use App\Models\AppSetting;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 
 class WebsiteSettingsSchema
@@ -166,86 +167,182 @@ class WebsiteSettingsSchema
      */
     public static function storefront(): array
     {
+        return AdminSettingsLayout::sections(self::storefrontLayout());
+    }
+
+    public static function storefrontLoadingRegion(): AdminLoadingRegion
+    {
+        return AdminSettingsLayout::loadingRegion(self::storefrontLayout());
+    }
+
+    /**
+     * @return list<array{heading: string, description: string, columns: int, fields: list<array{kind: 'input'|'textarea'|'toggle', label: string, helperLines: array{desktop: int, mobile: int}, rows?: int, span?: int, build: \Closure}>}>
+     */
+    private static function storefrontLayout(): array
+    {
         return [
-            Section::make('Thông báo đầu trang (Announcement Banner)')
-                ->description('Hiển thị thanh thông báo nổi bật trên cùng website công khai khi có khuyến mãi, bảo trì hoặc lưu ý quan trọng.')
-                ->columns(2)
-                ->schema([
-                    SettingsFieldFactory::featureToggle(
-                        'announcement_enabled',
-                        'Bật thanh thông báo đầu trang',
-                        'Khi bật và có nội dung bên dưới, thanh thông báo sẽ xuất hiện ở đầu các trang công khai.',
-                    )->columnSpanFull(),
-
-                    TextInput::make('announcement_text')
-                        ->label('Nội dung thông báo')
-                        ->placeholder('Nội dung thông báo')
-                        ->helperText('Nên viết ngắn gọn 1–2 câu để hiển thị đẹp trên cả điện thoại. Ví dụ: Hệ thống đang đồng bộ đơn hàng ngày sale 12.12 — vui lòng chờ 15 phút.')
-                        ->maxLength(280)
-                        ->columnSpanFull(),
-
-                    TextInput::make('announcement_url')
-                        ->label('Đường dẫn khi bấm vào thông báo (tùy chọn)')
-                        ->placeholder('/huong-dan hoặc https://...')
-                        ->helperText('Để trống nếu chỉ hiển thị thông báo dạng văn bản thuần.')
-                        ->maxLength(500)
-                        ->columnSpanFull(),
-                ]),
-
-            Section::make('Nội dung Trang chủ & Chân trang')
-                ->description('Tùy chỉnh câu tiêu đề chính của công cụ đổi link và phần giới thiệu / miễn trừ trách nhiệm ở chân trang.')
-                ->columns(1)
-                ->schema([
-                    TextInput::make('home_hero_title')
-                        ->label('Tiêu đề chính trang chủ')
-                        ->placeholder(AppSetting::DEFAULT_HOME_HERO_TITLE)
-                        ->helperText('Dòng tiêu đề lớn hiển thị ngay trên ô dán link sản phẩm ở trang chủ.')
-                        ->maxLength(180),
-
-                    Textarea::make('home_hero_subtitle')
-                        ->label('Mô tả ngắn dưới tiêu đề trang chủ')
-                        ->rows(2)
-                        ->placeholder(AppSetting::DEFAULT_HOME_HERO_SUBTITLE)
-                        ->helperText('Giải thích ngắn gọn giá trị công cụ cho khách mới ghé thăm.')
-                        ->maxLength(400),
-
-                    Textarea::make('footer_description')
-                        ->label('Mô tả thương hiệu ở chân trang')
-                        ->rows(2)
-                        ->placeholder(AppSetting::DEFAULT_FOOTER_DESCRIPTION)
-                        ->maxLength(400),
-
-                    Textarea::make('footer_disclosure')
-                        ->label('Tuyên bố tiếp thị liên kết ở chân trang')
-                        ->rows(2)
-                        ->placeholder(AppSetting::DEFAULT_FOOTER_DISCLOSURE)
-                        ->helperText('Nội dung minh bạch khẳng định nền tảng độc lập với sàn thương mại điện tử đối tác.')
-                        ->maxLength(500),
-                ]),
-
-            Section::make('Phân trang & Giới hạn hiển thị')
-                ->description('Điều chỉnh số lượng mục hiển thị trên mỗi trang ở website người dùng để cân bằng tốc độ tải và trải nghiệm duyệt.')
-                ->columns(3)
-                ->schema([
-                    SettingsFieldFactory::count('deals_per_page', 'Deal mỗi trang', 'sản phẩm', 4, 60)
-                        ->helperText('Mặc định: 25 sản phẩm.'),
-                    SettingsFieldFactory::count('deals_filtered_limit', 'Giới hạn deal khi lọc', 'sản phẩm', 12, 120)
-                        ->helperText('Mặc định: 50 sản phẩm.'),
-                    SettingsFieldFactory::count('deals_campaigns_per_page', 'Chiến dịch deal / trang', 'chiến dịch', 4, 48)
-                        ->helperText('Mặc định: 18 chiến dịch.'),
-                    SettingsFieldFactory::count('vouchers_per_page', 'Voucher mỗi trang', 'mã', 6, 60)
-                        ->helperText('Mặc định: 24 mã.'),
-                    SettingsFieldFactory::count('articles_per_page', 'Bài viết mỗi trang', 'bài', 6, 48)
-                        ->helperText('Mặc định: 20 bài.'),
-                    SettingsFieldFactory::count('price_history_per_page', 'Lịch sử giá / trang', 'sản phẩm', 6, 100)
-                        ->helperText('Mặc định: 50 sản phẩm.'),
-                    SettingsFieldFactory::count('recent_links_limit', 'Link gần đây ở trang chủ', 'link', 3, 50)
-                        ->helperText('Mặc định: 5 link gần nhất.'),
-                    SettingsFieldFactory::count('orders_per_page', 'Đơn hàng mỗi trang', 'đơn', 5, 100)
-                        ->helperText('Mặc định: 10 đơn.'),
-                    SettingsFieldFactory::count('wallet_per_page', 'Giao dịch ví / trang', 'dòng', 5, 100)
-                        ->helperText('Mặc định: 10 giao dịch.'),
-                ]),
+            [
+                'heading' => 'Thông báo đầu trang (Announcement Banner)',
+                'description' => 'Hiển thị thanh thông báo nổi bật trên cùng website công khai khi có khuyến mãi, bảo trì hoặc lưu ý quan trọng.',
+                'columns' => 2,
+                'fields' => [
+                    [
+                        'kind' => 'toggle',
+                        'label' => 'Bật thanh thông báo đầu trang',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 3],
+                        'span' => 2,
+                        'build' => static fn (): Toggle => SettingsFieldFactory::featureToggle(
+                            'announcement_enabled',
+                            'Bật thanh thông báo đầu trang',
+                            'Khi bật và có nội dung bên dưới, thanh thông báo sẽ xuất hiện ở đầu các trang công khai.',
+                        ),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Nội dung thông báo',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 4],
+                        'span' => 2,
+                        'build' => static fn (): TextInput => TextInput::make('announcement_text')
+                            ->label('Nội dung thông báo')
+                            ->placeholder('Nội dung thông báo')
+                            ->helperText('Nên viết ngắn gọn 1–2 câu để hiển thị đẹp trên cả điện thoại. Ví dụ: Hệ thống đang đồng bộ đơn hàng ngày sale 12.12 — vui lòng chờ 15 phút.')
+                            ->maxLength(280),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Đường dẫn khi bấm vào thông báo (tùy chọn)',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'span' => 2,
+                        'build' => static fn (): TextInput => TextInput::make('announcement_url')
+                            ->label('Đường dẫn khi bấm vào thông báo (tùy chọn)')
+                            ->placeholder('/huong-dan hoặc https://...')
+                            ->helperText('Để trống nếu chỉ hiển thị thông báo dạng văn bản thuần.')
+                            ->maxLength(500),
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Nội dung Trang chủ & Chân trang',
+                'description' => 'Tùy chỉnh câu tiêu đề chính của công cụ đổi link và phần giới thiệu / miễn trừ trách nhiệm ở chân trang.',
+                'columns' => 1,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Tiêu đề chính trang chủ',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 3],
+                        'build' => static fn (): TextInput => TextInput::make('home_hero_title')
+                            ->label('Tiêu đề chính trang chủ')
+                            ->placeholder(AppSetting::DEFAULT_HOME_HERO_TITLE)
+                            ->helperText('Dòng tiêu đề lớn hiển thị ngay trên ô dán link sản phẩm ở trang chủ.')
+                            ->maxLength(180),
+                    ],
+                    [
+                        'kind' => 'textarea',
+                        'label' => 'Mô tả ngắn dưới tiêu đề trang chủ',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'rows' => 2,
+                        'build' => static fn (): Textarea => Textarea::make('home_hero_subtitle')
+                            ->label('Mô tả ngắn dưới tiêu đề trang chủ')
+                            ->rows(2)
+                            ->placeholder(AppSetting::DEFAULT_HOME_HERO_SUBTITLE)
+                            ->helperText('Giải thích ngắn gọn giá trị công cụ cho khách mới ghé thăm.')
+                            ->maxLength(400),
+                    ],
+                    [
+                        'kind' => 'textarea',
+                        'label' => 'Mô tả thương hiệu ở chân trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'rows' => 2,
+                        'build' => static fn (): Textarea => Textarea::make('footer_description')
+                            ->label('Mô tả thương hiệu ở chân trang')
+                            ->rows(2)
+                            ->placeholder(AppSetting::DEFAULT_FOOTER_DESCRIPTION)
+                            ->maxLength(400),
+                    ],
+                    [
+                        'kind' => 'textarea',
+                        'label' => 'Tuyên bố tiếp thị liên kết ở chân trang',
+                        'helperLines' => ['desktop' => 2, 'mobile' => 2],
+                        'rows' => 2,
+                        'build' => static fn (): Textarea => Textarea::make('footer_disclosure')
+                            ->label('Tuyên bố tiếp thị liên kết ở chân trang')
+                            ->rows(2)
+                            ->placeholder(AppSetting::DEFAULT_FOOTER_DISCLOSURE)
+                            ->helperText('Nội dung minh bạch khẳng định nền tảng độc lập với sàn thương mại điện tử đối tác.')
+                            ->maxLength(500),
+                    ],
+                ],
+            ],
+            [
+                'heading' => 'Phân trang & Giới hạn hiển thị',
+                'description' => 'Điều chỉnh số lượng mục hiển thị trên mỗi trang ở website người dùng để cân bằng tốc độ tải và trải nghiệm duyệt.',
+                'columns' => 3,
+                'fields' => [
+                    [
+                        'kind' => 'input',
+                        'label' => 'Deal mỗi trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('deals_per_page', 'Deal mỗi trang', 'sản phẩm', 4, 60)
+                            ->helperText('Mặc định: 25 sản phẩm.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Giới hạn deal khi lọc',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('deals_filtered_limit', 'Giới hạn deal khi lọc', 'sản phẩm', 12, 120)
+                            ->helperText('Mặc định: 50 sản phẩm.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Chiến dịch deal / trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('deals_campaigns_per_page', 'Chiến dịch deal / trang', 'chiến dịch', 4, 48)
+                            ->helperText('Mặc định: 18 chiến dịch.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Voucher mỗi trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('vouchers_per_page', 'Voucher mỗi trang', 'mã', 6, 60)
+                            ->helperText('Mặc định: 24 mã.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Bài viết mỗi trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('articles_per_page', 'Bài viết mỗi trang', 'bài', 6, 48)
+                            ->helperText('Mặc định: 20 bài.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Lịch sử giá / trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('price_history_per_page', 'Lịch sử giá / trang', 'sản phẩm', 6, 100)
+                            ->helperText('Mặc định: 50 sản phẩm.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Link gần đây ở trang chủ',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('recent_links_limit', 'Link gần đây ở trang chủ', 'link', 3, 50)
+                            ->helperText('Mặc định: 5 link gần nhất.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Đơn hàng mỗi trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('orders_per_page', 'Đơn hàng mỗi trang', 'đơn', 5, 100)
+                            ->helperText('Mặc định: 10 đơn.'),
+                    ],
+                    [
+                        'kind' => 'input',
+                        'label' => 'Giao dịch ví / trang',
+                        'helperLines' => ['desktop' => 1, 'mobile' => 2],
+                        'build' => static fn (): TextInput => SettingsFieldFactory::count('wallet_per_page', 'Giao dịch ví / trang', 'dòng', 5, 100)
+                            ->helperText('Mặc định: 10 giao dịch.'),
+                    ],
+                ],
+            ],
         ];
     }
 }

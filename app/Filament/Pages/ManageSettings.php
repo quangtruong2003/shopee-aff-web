@@ -215,6 +215,7 @@ class ManageSettings extends Page
                 ->icon(static::getNavigationIcon())
                 ->sort(static::getNavigationSort())
                 ->url(static::getUrl())
+                ->extraAttributes(AdminLoadingRegion::referenceAttributes('/admin/manage-settings'), merge: true)
                 ->activeWhen(fn (): bool => request()->routeIs(static::getRouteName())),
         ];
     }
@@ -267,12 +268,25 @@ class ManageSettings extends Page
         return $navigation;
     }
 
-    private static function loadingRegionFor(string $section): ?AdminLoadingRegion
+    public static function loadingRegionFor(string $section): AdminLoadingRegion
     {
         return match ($section) {
             'general' => WebsiteSettingsSchema::generalLoadingRegion(),
+            'storefront' => WebsiteSettingsSchema::storefrontLoadingRegion(),
+            'cashback' => CommerceSettingsSchema::cashbackLoadingRegion(),
+            'withdrawals' => CommerceSettingsSchema::withdrawalsLoadingRegion(),
+            'shopee' => IntegrationsSettingsSchema::shopeeLoadingRegion(),
             'telegram' => IntegrationsSettingsSchema::telegramLoadingRegion(),
-            default => null,
+            'google' => IntegrationsSettingsSchema::googleLoadingRegion(),
+            'vouchers' => IntegrationsSettingsSchema::vouchersLoadingRegion(),
+            'seo' => GrowthSettingsSchema::seoLoadingRegion(),
+            'analytics' => GrowthSettingsSchema::analyticsLoadingRegion(),
+            'ai' => GrowthSettingsSchema::aiLoadingRegion(),
+            'security' => SecuritySettingsSchema::securityLoadingRegion(),
+            'margin_guardrails' => MonetizationSettingsSchema::marginGuardrailsLoadingRegion(),
+            'referral' => MonetizationSettingsSchema::referralLoadingRegion(),
+            'vip_membership' => MonetizationSettingsSchema::vipMembershipLoadingRegion(),
+            'promotions_missions' => MonetizationSettingsSchema::promotionsMissionsLoadingRegion(),
         };
     }
 

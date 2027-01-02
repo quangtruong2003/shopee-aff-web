@@ -28,9 +28,10 @@ app()->bind(AddLiveTagClient::class, function () {
             return ['ok' => false, 'error' => 'Không tải được dữ liệu thử.'];
         }
         $empty = $keyword === 'fixture-empty';
+
         return [
             'ok' => true, 'query' => ['raw' => $keyword],
-            'market' => ['totalProducts' => (int) !$empty, 'totalShops' => (int) !$empty,
+            'market' => ['totalProducts' => (int) ! $empty, 'totalShops' => (int) ! $empty,
                 'sellThroughRate' => 0.5, 'totalRevenue' => 160000, 'totalSold' => 4, 'avgPrice' => 40000,
                 'minPrice' => 40000, 'maxPrice' => 41000, 'avgCommissionRate' => 0.025,
                 'maxCommissionRate' => 0.065, 'hhi' => 0.2, 'blueOceanScore' => 48],
@@ -51,8 +52,9 @@ app()->bind(AddLiveTagClient::class, function () {
             return ['ok' => false, 'error' => 'Không tải được dữ liệu thử.'];
         }
         $empty = $keyword === 'fixture-empty';
+
         return [
-            'ok' => true, 'count' => (int) !$empty, 'shops' => (int) !$empty, 'poolSize' => 15,
+            'ok' => true, 'count' => (int) ! $empty, 'shops' => (int) ! $empty, 'poolSize' => 15,
             'dataAsOf' => '01/01/2027 04:30',
             'chunks' => $empty ? [] : [['https://example.test/fixture-live']],
             'items' => $empty ? [] : [[
@@ -72,9 +74,10 @@ app()->bind(AddLiveTagClient::class, function () {
         }
         $empty = $input === '81003';
         $stale = in_array($input, ['81001', '81002'], true);
+
         return [
-            'ok' => true, 'requested' => 1, 'returned' => (int) !$empty,
-            'summary' => ['fromCache' => (int) !$empty, 'fromApi' => 0, 'stale' => (int) $stale,
+            'ok' => true, 'requested' => 1, 'returned' => (int) ! $empty,
+            'summary' => ['fromCache' => (int) ! $empty, 'fromApi' => 0, 'stale' => (int) $stale,
                 'skipped' => 0, 'notFound' => (int) $empty, 'invalid' => 0],
             'limits' => ['apiRemaining' => 20, 'dbRemaining' => 100],
             'products' => $empty ? [] : [[
@@ -85,5 +88,6 @@ app()->bind(AddLiveTagClient::class, function () {
             ]],
         ];
     });
+
     return $client;
 });

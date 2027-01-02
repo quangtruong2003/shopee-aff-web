@@ -8,6 +8,8 @@ use App\Filament\Resources\FlashCampaigns\Pages\EditFlashCampaign;
 use App\Filament\Resources\FlashCampaigns\Pages\ListFlashCampaigns;
 use App\Filament\Resources\FlashCampaigns\Schemas\FlashCampaignForm;
 use App\Filament\Resources\FlashCampaigns\Tables\FlashCampaignsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\FlashCampaign;
 use App\Models\User;
@@ -113,6 +115,14 @@ class FlashCampaignResource extends Resource
                     reason: "Xóa chiến dịch Flash Boost {$record->title} ({$record->slug})",
                 );
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => FlashCampaignsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

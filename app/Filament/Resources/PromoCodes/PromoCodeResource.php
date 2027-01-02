@@ -8,6 +8,8 @@ use App\Filament\Resources\PromoCodes\Pages\EditPromoCode;
 use App\Filament\Resources\PromoCodes\Pages\ListPromoCodes;
 use App\Filament\Resources\PromoCodes\Schemas\PromoCodeForm;
 use App\Filament\Resources\PromoCodes\Tables\PromoCodesTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\PromoCode;
 use App\Models\User;
@@ -112,6 +114,14 @@ class PromoCodeResource extends Resource
                     reason: "Xóa mã khuyến mãi {$record->code}",
                 );
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => PromoCodesTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

@@ -4,9 +4,11 @@ namespace App\Filament\Resources\Withdrawals\Tables;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
+use App\Filament\Resources\Withdrawals\Schemas\WithdrawalInfolist;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
 use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\Referral;
 use App\Models\User;
@@ -42,6 +44,8 @@ use WeakMap;
 
 class WithdrawalsTable
 {
+    private const LAYOUT_OWNER = 'withdrawals';
+
     /**
      * @var WeakMap<object, array<int, array{score: int, level: string, badges: array<int, string>}>>|null
      */
@@ -53,37 +57,16 @@ class WithdrawalsTable
      */
     public static function loadingRegion(): AdminLoadingRegion
     {
-        $columns = [];
-
-        foreach (self::columnDefinitions() as $name => $definition) {
-            $shape = [
-                'width' => $definition['width'],
-                'align' => $definition['align'],
-                'label' => $definition['label'],
-                'sortable' => $definition['sortable'],
-                'variant' => $definition['variant'],
-            ];
-            if (isset($definition['minRem'])) {
-                $shape['minRem'] = $definition['minRem'];
-            }
-
-            if ($definition['hiddenByDefault'] ?? false) {
-                $shape['preferenceKey'] = $name;
-                $shape['hiddenByDefault'] = true;
-            }
-
-            $columns[] = $shape;
-        }
-
         $tabs = ListWithdrawals::tabDefinitions();
 
-        return AdminLoadingRegion::table(
-            $columns,
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
             tabs: array_column($tabs, 'width'),
             toolbar: ['long', 'control', 'control'],
-            preferencesKey: 'withdrawals',
+            preferencesKey: self::LAYOUT_OWNER,
             tabLabels: array_column($tabs, 'label'),
             afterActions: self::recordActionFactories() !== [],
+            densityFamily: 'finance',
         );
     }
 
@@ -92,46 +75,7 @@ class WithdrawalsTable
      */
     private static function columns(): array
     {
-        $columns = [];
-
-        foreach (self::columnDefinitions() as $name => $definition) {
-            $attributes = [
-                'data-admin-loading-width' => $definition['width'],
-                'data-admin-loading-align' => $definition['align'],
-                'data-admin-loading-variant' => $definition['variant'],
-            ];
-            if (isset($definition['minRem'])) {
-                $attributes['data-admin-loading-min-track'] = (string) $definition['minRem'];
-            }
-
-            $column = ($definition['column'])($name, $definition['label']);
-
-            if ($definition['sortable']) {
-                $column->sortable();
-            }
-
-            if ($definition['variant'] === 'copy') {
-                $column->copyable();
-            } elseif ($definition['variant'] === 'badge') {
-                $column->badge();
-            }
-
-            if ($definition['align'] === 'end') {
-                $column->alignEnd();
-            }
-
-            if ($definition['hiddenByDefault'] ?? false) {
-                $prefSlot = ['data-admin-loading-preference-column' => $name];
-                $attributes += $prefSlot;
-                $column
-                    ->toggleable(isToggledHiddenByDefault: true)
-                    ->extraHeaderAttributes($prefSlot, merge: true);
-            }
-
-            $columns[] = $column->extraCellAttributes($attributes, merge: true);
-        }
-
-        return $columns;
+        return AdminTableLayout::columns(self::columnDefinitions());
     }
 
     /**
@@ -207,6 +151,7 @@ class WithdrawalsTable
                     ->disabledClick()
                     ->getStateUsing(function (Withdrawal $record, TextColumn $column): string {
                         $summary = self::riskSummaryFor($record, $column->getTable());
+
                         return match ($summary['level']) {
                             'high' => "Rủi ro cao ({$summary['score']})",
                             'medium' => "Rủi ro TB ({$summary['score']})",
@@ -223,10 +168,12 @@ class WithdrawalsTable
                         if ($summary['level'] === 'low' || $summary['badges'] === []) {
                             return null;
                         }
+
                         return self::renderRiskDisclosure($summary['badges']);
                     })
                     ->tooltip(function (Withdrawal $record, TextColumn $column): ?string {
                         $badges = self::riskSummaryFor($record, $column->getTable())['badges'];
+
                         return $badges !== [] ? implode("\n", $badges) : null;
                     }),
             ],
@@ -309,7 +256,8 @@ class WithdrawalsTable
             static fn (): ActionGroup => ActionGroup::make([
                 WithdrawalResource::makeRejectAction(),
                 self::makeToggleFreezeReferrerAction(),
-                ViewAction::make(),
+                ViewAction::make()
+                    ->extraAttributes(static fn (): array => WithdrawalInfolist::loadingRegion()->navigationAttributes(), merge: true),
             ])
                 ->label('Thao tác')
                 ->icon(Heroicon::OutlinedEllipsisHorizontal)
@@ -330,7 +278,7 @@ class WithdrawalsTable
             ->searchDebounce('650ms')
             ->searchPlaceholder('Tìm lệnh rút')
             ->columns(self::columns())
-            ->extraAttributes(['data-admin-loading-ready' => 'table'], merge: true)
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('status')
                     ->label('Trạng thái')

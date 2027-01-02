@@ -269,8 +269,9 @@ $extra = array_merge($extra, [
 $setting->forceFill([
     'extra_settings' => $extra,
     'shopee_data_api_key' => 'fixture-shopee-data-api-key',
-    // Exercise clearing a persisted Google credential, not the environment-only fallback.
-    'google_client_secret' => 'fixture-persisted-google-client-secret',
+    // Default still exercises clearing a dummy persisted credential; the
+    // isolated layout fixture can explicitly select the environment-only state.
+    'google_client_secret' => getenv('BROWSER_TEST_V2_GOOGLE_SECRET_MISSING') === '1' ? null : 'fixture-persisted-google-client-secret',
 ])->save();
 $setting->updateShopeePortalCookieMeta([
     'status' => 'cookie_expired',

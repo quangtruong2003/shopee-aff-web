@@ -4,6 +4,7 @@ namespace App\Filament\Resources\PromoCodes\Pages;
 
 use App\Filament\Resources\Pages\AdminListRecords;
 use App\Filament\Resources\PromoCodes\PromoCodeResource;
+use App\Filament\Resources\PromoCodes\Schemas\PromoCodeForm;
 use Filament\Actions\CreateAction;
 
 class ListPromoCodes extends AdminListRecords
@@ -15,7 +16,7 @@ class ListPromoCodes extends AdminListRecords
         return [
             CreateAction::make()
                 ->label('Tạo mã')
-                ->extraAttributes(['aria-label' => 'Tạo mã khuyến mãi'], merge: true),
+                ->extraAttributes(static fn (): array => ['aria-label' => 'Tạo mã khuyến mãi'] + PromoCodeForm::loadingRegion('create')->navigationAttributes(), merge: true),
         ];
     }
 }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\ShopeePortalApiClient;
+
 // Explicit browser-only fixture. The client below never constructs a real transport.
 $fixtureDatabase = (string) getenv('DB_DATABASE');
 if (
@@ -13,7 +15,7 @@ if (
     throw new RuntimeException('Refusing report/feed fixture outside the disposable browser harness.');
 }
 
-$api = Mockery::mock(\App\Services\ShopeePortalApiClient::class);
+$api = Mockery::mock(ShopeePortalApiClient::class);
 $api->shouldReceive('available')->andReturn(false);
 $api->shouldReceive('workerAvailable')->andReturn(false);
 $calls = 0;
@@ -42,6 +44,7 @@ $api->shouldReceive('conversionReport')->andReturnUsing(function (array $params)
         '2026-01-03' => [],
         default => throw new RuntimeException('Unexpected conversion period in fixture.'),
     };
+
     return ['ok' => true, 'status' => 'fixture', 'data' => ['list' => $rows, 'total_count' => count($rows)]];
 });
 $api->shouldReceive('validatedReport')->andReturnUsing(function (array $params) use ($oneCall): array {
@@ -50,6 +53,7 @@ $api->shouldReceive('validatedReport')->andReturnUsing(function (array $params) 
         throw new RuntimeException('Unexpected validated period in fixture.');
     }
     $rows = [['validationId' => 'fixture-validation-beta', 'settlementAmount' => 2500]];
+
     return ['ok' => true, 'status' => 'fixture', 'data' => ['list' => $rows, 'total_count' => 1]];
 });
 $api->shouldReceive('listItemFeeds')->andReturnUsing(function (array $params) use ($oneCall): array {
@@ -67,6 +71,7 @@ $api->shouldReceive('listItemFeeds')->andReturnUsing(function (array $params) us
         3 => [],
         default => throw new RuntimeException('Unexpected product feed page in fixture.'),
     };
+
     return ['ok' => true, 'status' => 'fixture', 'data' => ['list' => $rows, 'total_count' => count($rows)]];
 });
 $api->shouldReceive('getItemFeedData')->andReturnUsing(function (string $id) use ($oneCall): array {
@@ -80,6 +85,7 @@ $api->shouldReceive('getItemFeedData')->andReturnUsing(function (string $id) use
         'fixture_EMPTY' => [],
         default => throw new RuntimeException('Unexpected feed ID in fixture.'),
     };
+
     return ['ok' => true, 'status' => 'fixture', 'links' => $links, 'amount' => count($links)];
 });
-app()->instance(\App\Services\ShopeePortalApiClient::class, $api);
+app()->instance(ShopeePortalApiClient::class, $api);

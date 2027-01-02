@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\SeoMetadata;
 
 use App\Filament\Resources\SeoMetadata\Pages\ManageSeoMetadata;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoMetadata;
 use BackedEnum;
+use Closure;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -21,6 +24,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -32,9 +36,9 @@ class SeoMetadataResource extends Resource
 {
     protected static ?string $model = SeoMetadata::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
+
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
 
     protected static ?int $navigationSort = 3;
 
@@ -43,6 +47,99 @@ class SeoMetadataResource extends Resource
     protected static ?string $modelLabel = 'Metadata SEO';
 
     protected static ?string $pluralModelLabel = 'Metadata SEO';
+
+    private const LAYOUT_OWNER = 'seo-metadata';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(parent::getNavigationItems(), static fn (): AdminLoadingRegion => self::loadingRegion());
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'route_name' => [
+                'label' => 'Trang áp dụng',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
+                    ->description(fn (SeoMetadata $record): ?string => SeoPageOptions::pagePath($record->route_name))
+                    ->weight('medium')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $matches = collect(SeoPageOptions::pageKeyOptions())
+                            ->filter(static fn (string $label): bool => mb_stripos($label, $search) !== false)
+                            ->keys();
+
+                        return $query->where(static fn (Builder $nested): Builder => $nested
+                            ->where('route_name', 'like', "%{$search}%")
+                            ->orWhereIn('route_name', $matches));
+                    }),
+            ],
+            'title' => [
+                'label' => 'Tiêu đề SEO',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->limit(60)
+                    ->placeholder('Dùng mặc định')
+                    ->searchable(),
+            ],
+            'description' => [
+                'label' => 'Mô tả SEO',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->limit(60)
+                    ->placeholder('Dùng mặc định'),
+            ],
+            'noindex' => [
+                'label' => 'Ẩn khỏi tìm kiếm',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'toggle',
+                'column' => static fn (string $name, string $label): ToggleColumn => ToggleColumn::make($name)
+                    ->label($label)
+                    ->extraAttributes(['class' => 'admin-indexing-toggle'])
+                    ->disabledClick()
+                    ->onColor('warning')
+                    ->offColor('success')
+                    ->authorize(fn (SeoMetadata $record): bool => self::canEdit($record))
+                    ->disabled(fn (SeoMetadata $record): bool => ! self::canEdit($record))
+                    ->afterStateUpdated(function (SeoMetadata $record, mixed $state): void {
+                        Notification::make()
+                            ->title((bool) $state ? 'Đã bật ẩn khỏi tìm kiếm (noindex)' : 'Đã cho phép lập chỉ mục')
+                            ->body(SeoPageOptions::pageKeyLabel($record->route_name))
+                            ->success()
+                            ->send();
+                    }),
+            ],
+        ];
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -81,48 +178,8 @@ class SeoMetadataResource extends Resource
     {
         $table = $table
             ->searchPlaceholder('Tìm trang áp dụng hoặc tiêu đề SEO...')
-            ->columns([
-                TextColumn::make('route_name')
-                    ->label('Trang áp dụng')
-                    ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
-                    ->description(fn (SeoMetadata $record): ?string => SeoPageOptions::pagePath($record->route_name))
-                    ->weight('medium')
-                    ->searchable(query: function (Builder $query, string $search): Builder {
-                        $matches = collect(SeoPageOptions::pageKeyOptions())
-                            ->filter(static fn (string $label): bool => mb_stripos($label, $search) !== false)
-                            ->keys();
-
-                        return $query->where(static fn (Builder $nested): Builder => $nested
-                            ->where('route_name', 'like', "%{$search}%")
-                            ->orWhereIn('route_name', $matches));
-                    })
-                    ->sortable(),
-                TextColumn::make('title')
-                    ->label('Tiêu đề SEO')
-                    ->limit(60)
-                    ->placeholder('Dùng mặc định')
-                    ->searchable(),
-                TextColumn::make('description')
-                    ->label('Mô tả SEO')
-                    ->limit(60)
-                    ->placeholder('Dùng mặc định')
-                    ->toggleable(isToggledHiddenByDefault: true),
-                ToggleColumn::make('noindex')
-                    ->label('Ẩn khỏi tìm kiếm')
-                    ->extraAttributes(['class' => 'admin-indexing-toggle'])
-                    ->disabledClick()
-                    ->onColor('warning')
-                    ->offColor('success')
-                    ->authorize(fn (SeoMetadata $record): bool => self::canEdit($record))
-                    ->disabled(fn (SeoMetadata $record): bool => ! self::canEdit($record))
-                    ->afterStateUpdated(function (SeoMetadata $record, mixed $state): void {
-                        Notification::make()
-                            ->title((bool) $state ? 'Đã bật ẩn khỏi tìm kiếm (noindex)' : 'Đã cho phép lập chỉ mục')
-                            ->body(SeoPageOptions::pageKeyLabel($record->route_name))
-                            ->success()
-                            ->send();
-                    }),
-            ])
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 TernaryFilter::make('noindex')
                     ->label('Trạng thái lập chỉ mục')

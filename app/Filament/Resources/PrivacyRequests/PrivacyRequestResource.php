@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\PrivacyRequests;
 
 use App\Filament\Resources\PrivacyRequests\Pages\ManagePrivacyRequests;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\PrivacyRequest;
 use App\Services\AdminNavigationBadgeService;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
@@ -17,6 +20,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -29,9 +33,9 @@ class PrivacyRequestResource extends Resource
 {
     protected static ?string $model = PrivacyRequest::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Pháp lý & Riêng tư';
 
     protected static ?int $navigationSort = 2;
 
@@ -40,6 +44,8 @@ class PrivacyRequestResource extends Resource
     protected static ?string $modelLabel = 'Yêu cầu & Khiếu nại';
 
     protected static ?string $pluralModelLabel = 'Yêu cầu & Khiếu nại';
+
+    private const LAYOUT_OWNER = 'privacy-requests';
 
     public static function getNavigationBadge(): ?string
     {
@@ -53,14 +59,37 @@ class PrivacyRequestResource extends Resource
         return AdminNavigationBadgeService::hasOverduePrivacyRequests() ? 'danger' : 'warning';
     }
 
-    public static function table(Table $table): Table
+    public static function getNavigationItems(): array
     {
-        $table = $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name'))
-            ->searchPlaceholder('Tìm mã yêu cầu hoặc tên thành viên...')
-            ->columns([
-                TextColumn::make('reference')
-                    ->label('Mã yêu cầu')
+        return AdminTableLayout::attachToNavigationItems(parent::getNavigationItems(), static fn (): AdminLoadingRegion => self::loadingRegion());
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            tabs: ['short', 'short', 'short', 'short'],
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            tabLabels: ['Tất cả', 'Đang mở', 'Quá hạn', 'Đã đóng'],
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'reference' => [
+                'label' => 'Mã yêu cầu',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'copy',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (string $state): string => strlen($state) > 13
                         ? substr($state, 0, 8).'…'.substr($state, -4)
                         : $state)
@@ -71,8 +100,15 @@ class PrivacyRequestResource extends Resource
                     ->copyable()
                     ->copyableState(fn (PrivacyRequest $record): string => $record->reference)
                     ->disabledClick(),
-                TextColumn::make('status')
-                    ->label('Trạng thái')
+            ],
+            'status' => [
+                'label' => 'Trạng thái',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (string $state): string => PrivacyRequest::STATUSES[$state] ?? $state)
                     ->color(fn (string $state): string => match ($state) {
                         'received' => 'warning',
@@ -82,38 +118,87 @@ class PrivacyRequestResource extends Resource
                         default => 'gray',
                     })
                     ->badge(),
-                TextColumn::make('response_due_at')
-                    ->label('Mốc phản hồi nội bộ')
+            ],
+            'response_due_at' => [
+                'label' => 'Mốc phản hồi nội bộ',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
                     ->color(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'danger' : null)
                     ->weight(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'bold' : null)
-                    ->description(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'Quá mốc phản hồi' : null)
-                    ->sortable(),
-                TextColumn::make('completion_due_at')
-                    ->label('Mốc hoàn tất nội bộ')
+                    ->description(fn (PrivacyRequest $record): ?string => self::isOverdue($record) ? 'Quá mốc phản hồi' : null),
+            ],
+            'completion_due_at' => [
+                'label' => 'Mốc hoàn tất nội bộ',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(),
-                TextColumn::make('kind')
-                    ->label('Loại yêu cầu')
+                    ->placeholder('—'),
+            ],
+            'kind' => [
+                'label' => 'Loại yêu cầu',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (string $state): string => PrivacyRequest::KINDS[$state] ?? $state)
                     ->wrap(),
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
+            ],
+            'user.name' => [
+                'label' => 'Thành viên',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (?string $state, PrivacyRequest $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "u{$record->user_id}")
                     ->placeholder('—')
                     ->searchable(),
-                TextColumn::make('first_response_at')
-                    ->label('Phản hồi đầu tiên')
+            ],
+            'first_response_at' => [
+                'label' => 'Phản hồi đầu tiên',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('Chưa phản hồi')
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('created_at')
-                    ->label('Tiếp nhận')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
-            ])
+                    ->placeholder('Chưa phản hồi'),
+            ],
+            'created_at' => [
+                'label' => 'Tiếp nhận',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i'),
+            ],
+        ];
+    }
+
+    public static function table(Table $table): Table
+    {
+        $table = $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name'))
+            ->searchPlaceholder('Tìm mã yêu cầu hoặc tên thành viên...')
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('status')
                     ->label('Trạng thái')

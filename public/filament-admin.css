@@ -3005,13 +3005,53 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
 }
 
 @media (min-width: 1280px) {
+    .fi-panel-admin [data-admin-loading-min-track="6.5"] { --admin-loading-min-track: 6.5rem; }
     .fi-panel-admin [data-admin-loading-min-track="8.6"] { --admin-loading-min-track: 8.6rem; }
     .fi-panel-admin [data-admin-loading-min-track="9"] { --admin-loading-min-track: 9rem; }
+    .fi-panel-admin [data-admin-loading-min-track="9.5"] { --admin-loading-min-track: 9.5rem; }
+    .fi-panel-admin [data-admin-loading-min-track="10.2"] { --admin-loading-min-track: 10.2rem; }
     .fi-panel-admin [data-admin-loading-min-track="10.5"] { --admin-loading-min-track: 10.5rem; }
 
     html[data-theme]:not([data-density="loose"]) .fi-panel-admin .admin-loading-table-cell[data-admin-loading-min-track] {
         min-width: var(--admin-loading-min-track);
     }
+}
+
+.admin-loading-thumb {
+    display: block;
+    inline-size: 44px;
+    block-size: 44px;
+    border-radius: 0.375rem;
+}
+
+.admin-loading-entry-panel {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.875rem;
+    border: 1px solid var(--admin-skel-line);
+    border-radius: 0.625rem;
+    background: var(--admin-skel-subtle);
+}
+
+.admin-loading-repeater {
+    display: flex;
+    align-items: center;
+    min-block-size: max(38px, var(--admin-component-control-size, 2.375rem));
+    padding: 0.5rem 0.75rem;
+    border: 1px dashed var(--admin-skel-line);
+    border-radius: 0.5rem;
+}
+
+.admin-loading-fieldset {
+    padding: 1.5rem;
+    border: 1px solid var(--admin-skel-line);
+    border-radius: 0.625rem;
+}
+
+.admin-loading-fieldset .fi-fo-field-label-col {
+    display: flex;
+    align-items: center;
+    min-block-size: 1.25rem;
 }
 
 .admin-loading-field-header .fi-section-header-description > .admin-loading-layout-label {
@@ -3020,7 +3060,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     white-space: normal;
 }
 
-.shopee-admin-settings--telegram .shopee-admin-settings__status-detail {
+:is(.shopee-admin-settings--telegram, .shopee-admin-settings--google, .admin-loading-settings-status) .shopee-admin-settings__status-detail {
     min-block-size: 1lh;
 }
 
@@ -3038,7 +3078,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
 }
 
 @media (max-width: 760px) {
-    .shopee-admin-settings--telegram .shopee-admin-settings__status-detail {
+    :is(.shopee-admin-settings--telegram, .shopee-admin-settings--google, .admin-loading-settings-status) .shopee-admin-settings__status-detail {
         min-block-size: 2lh;
     }
 
@@ -3050,6 +3090,40 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
 .admin-loading-field .admin-loading-settings-control {
     display: flex;
     align-items: stretch;
+}
+
+.shopee-admin-settings__form .admin-setting-binary-row > .fi-fo-field-content-col > .admin-loading-settings-helper {
+    grid-area: 2 / 1;
+    min-width: 0;
+}
+
+@media (pointer: coarse) {
+    .fi-body.fi-panel-admin .admin-loading-settings-toggle {
+        --track-w: 2.75rem;
+        --track-h: 1.5rem;
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        inline-size: max(44px, var(--track-w));
+        block-size: max(44px, var(--track-h));
+        padding: 0;
+        border-radius: 0;
+        background-color: transparent;
+    }
+
+    .fi-body.fi-panel-admin .admin-loading-settings-toggle::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        margin: auto;
+        inline-size: var(--track-w);
+        block-size: var(--track-h);
+        border-radius: 999px;
+        background: var(--control-edge);
+    }
 }
 
 .admin-loading-native-input-slot {
@@ -3080,6 +3154,31 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     margin-block-start: 0.375lh;
 }
 
+/* Native resource helper retains its authored static line wrapping. */
+.admin-loading-resource-helper > div,
+.admin-loading-resource-helper .fi-sc-component {
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+
+.admin-loading-resource-helper .admin-loading-layout-label {
+    display: block;
+    max-inline-size: 100%;
+    white-space: normal;
+}
+
+.admin-loading-entry-copy-line {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    gap: 0.375rem;
+}
+
+.admin-loading-entry-icon {
+    flex: 0 0 auto;
+    border-radius: 0.25rem;
+}
+
 .admin-loading-field-commands .admin-loading-layout-label:has(> .admin-loading-layout-measure) {
     inline-size: auto;
 }
@@ -3097,7 +3196,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     }
 }
 
-#admin-navigation-status:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"]) {
+#admin-navigation-status:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"]) {
     display: grid;
     align-items: start;
 }
@@ -3127,7 +3226,7 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     margin-inline-end: 0.25rem;
 }
 
-#admin-navigation-status[data-admin-skel-long="true"]:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"]) > .admin-skel-status {
+#admin-navigation-status[data-admin-skel-long="true"]:is([data-admin-skeleton-archetype="table"], [data-admin-skeleton-archetype="settings"], [data-admin-skeleton-archetype="schema"]) > .admin-skel-status {
     grid-area: 1 / 1;
     z-index: 1;
     max-width: calc(100% - 5.25rem);
@@ -3145,8 +3244,59 @@ html[data-admin-auth-quarantine="true"] .fi-body.fi-panel-admin::after {
     visibility: hidden;
 }
 
+.fi-panel-admin .fi-main[data-admin-table-column-restore="admin-audit-logs"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="admin-audit-logs"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="admin-audit-logs"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
 .fi-panel-admin .fi-main[data-admin-table-column-restore="withdrawals"]
-.fi-ta[data-admin-loading-ready="table"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="withdrawals"])
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="withdrawals"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="withdrawals"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="wallet-transactions"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="wallet-transactions"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="wallet-transactions"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="cashback-orders"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="cashback-orders"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="cashback-orders"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="users"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="users"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="users"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="affiliate-accounts"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="affiliate-accounts"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="affiliate-accounts"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="converted-links"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="converted-links"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="converted-links"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="referrals"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="referrals"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="referrals"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="referral-commissions"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="referral-commissions"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="referral-commissions"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="vip-plans"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="vip-plans"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="vip-plans"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="vip-subscriptions"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="vip-subscriptions"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="vip-subscriptions"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="promo-codes"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="promo-codes"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="promo-codes"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="flash-campaigns"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="flash-campaigns"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="flash-campaigns"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="missions"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="missions"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="missions"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="articles"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="articles"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="articles"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="import-batches"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="import-batches"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="import-batches"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="privacy-requests"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="privacy-requests"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="privacy-requests"])
+> .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn),
+.fi-panel-admin .fi-main[data-admin-table-column-restore="seo-metadata"]
+.fi-ta[data-admin-loading-ready="table"][data-admin-loading-owner="seo-metadata"]:has(> .fi-ta-ctn > .fi-ta-main > [data-admin-table-column-restore-slot="seo-metadata"])
 > .fi-ta-ctn > .fi-ta-main > :is(.fi-ta-content-ctn, .fi-ta-empty-state, .fi-ta-empty-state-ctn) {
     display: none !important;
 }

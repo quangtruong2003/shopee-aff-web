@@ -7,6 +7,8 @@ use App\Filament\Resources\Referrals\Pages\ListReferrals;
 use App\Filament\Resources\Referrals\Pages\ViewReferral;
 use App\Filament\Resources\Referrals\Schemas\ReferralInfolist;
 use App\Filament\Resources\Referrals\Tables\ReferralsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\Referral;
 use App\Models\User;
@@ -378,6 +380,14 @@ class ReferralResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => ReferralsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

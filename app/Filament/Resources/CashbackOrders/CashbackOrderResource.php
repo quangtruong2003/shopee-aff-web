@@ -7,6 +7,8 @@ use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
 use App\Filament\Resources\CashbackOrders\Pages\ViewCashbackOrder;
 use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
 use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\CashbackOrder;
 use App\Models\User;
 use App\Services\AdminNavigationBadgeService;
@@ -294,6 +296,14 @@ class CashbackOrderResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => CashbackOrdersTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

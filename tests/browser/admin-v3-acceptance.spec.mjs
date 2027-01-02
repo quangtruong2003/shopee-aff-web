@@ -1105,6 +1105,7 @@ test('A5 (R6/R7) zero toolbar/header/tab overlap across 8 widths, single-line tr
         for (const reportPath of ['/admin/executive-profit', '/admin/analytics']) {
             await gotoAdmin(page, reportPath);
             // Analytics loads its real report in a separate wire:init request. Measure the report, not its placeholder.
+            await expect(page.locator('[data-analytics-skeleton="initial"]')).toHaveCount(0, { timeout: 15_000 });
             await expect(page.locator('.shopee-admin-analytics__table-wrap').first()).toBeAttached({ timeout: 15_000 });
             await assertNoOverflow(page, `mobile ${reportPath}`);
             const summary = page.locator('details.shopee-admin-analytics__details summary').first();

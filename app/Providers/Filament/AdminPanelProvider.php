@@ -6,7 +6,25 @@ use App\Filament\Auth\AdminLogin;
 use App\Filament\Pages\AdminPasskeys;
 use App\Filament\Pages\AdminSettings;
 use App\Filament\Pages\ManageSettings;
+use App\Filament\Resources\AdminAuditLogs\Pages\ListAdminAuditLogs;
+use App\Filament\Resources\AffiliateAccounts\Pages\ListAffiliateAccounts;
+use App\Filament\Resources\Articles\Pages\ListArticles;
+use App\Filament\Resources\CashbackOrders\Pages\ListCashbackOrders;
+use App\Filament\Resources\ConvertedLinks\Pages\ListConvertedLinks;
+use App\Filament\Resources\FlashCampaigns\Pages\ListFlashCampaigns;
+use App\Filament\Resources\ImportBatches\Pages\ListImportBatches;
+use App\Filament\Resources\Missions\Pages\ListMissions;
+use App\Filament\Resources\PrivacyRequests\Pages\ManagePrivacyRequests;
+use App\Filament\Resources\PromoCodes\Pages\ListPromoCodes;
+use App\Filament\Resources\ReferralCommissions\Pages\ListReferralCommissions;
+use App\Filament\Resources\Referrals\Pages\ListReferrals;
+use App\Filament\Resources\SeoMetadata\Pages\ManageSeoMetadata;
+use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Filament\Resources\VipPlans\Pages\ListVipPlans;
+use App\Filament\Resources\VipSubscriptions\Pages\ListVipSubscriptions;
+use App\Filament\Resources\WalletTransactions\Pages\ListWalletTransactions;
 use App\Filament\Resources\Withdrawals\Pages\ListWithdrawals;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminNavigationGroup;
 use App\Filament\Support\AdminTable;
 use App\Filament\Widgets\DashboardStatsOverview;
@@ -63,9 +81,34 @@ class AdminPanelProvider extends PanelProvider
         950 => '#5a170c',
     ];
 
+    /**
+     * Native list pages that own optional column preferences and their
+     * static column-restore slots rendered before the table content.
+     *
+     * @var array<class-string, string>
+     */
+    private const COLUMN_RESTORE_PAGES = [
+        ListAdminAuditLogs::class => 'admin-audit-logs',
+        ListAffiliateAccounts::class => 'affiliate-accounts',
+        ListArticles::class => 'articles',
+        ListCashbackOrders::class => 'cashback-orders',
+        ListConvertedLinks::class => 'converted-links',
+        ListFlashCampaigns::class => 'flash-campaigns',
+        ListImportBatches::class => 'import-batches',
+        ListMissions::class => 'missions',
+        ManagePrivacyRequests::class => 'privacy-requests',
+        ListPromoCodes::class => 'promo-codes',
+        ListReferralCommissions::class => 'referral-commissions',
+        ListReferrals::class => 'referrals',
+        ManageSeoMetadata::class => 'seo-metadata',
+        ListUsers::class => 'users',
+        ListVipPlans::class => 'vip-plans',
+        ListVipSubscriptions::class => 'vip-subscriptions',
+    ];
+
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        $panel = $panel
             ->default()
             ->id('admin')
             ->path('admin')
@@ -155,11 +198,13 @@ class AdminPanelProvider extends PanelProvider
                     ->label('Bảo mật tài khoản')
                     ->icon(Heroicon::OutlinedShieldCheck)
                     ->url(fn (): string => AdminPasskeys::getUrl())
+                    ->extraAttributes(AdminLoadingRegion::referenceAttributes('/admin/passkeys'), merge: true)
                     ->sort(-20),
                 'systemSettings' => Action::make('systemSettings')
                     ->label('Cài đặt hệ thống')
                     ->icon(Heroicon::OutlinedCog6Tooth)
                     ->url(fn (): string => ManageSettings::getUrl())
+                    ->extraAttributes(AdminLoadingRegion::referenceAttributes('/admin/manage-settings'), merge: true)
                     ->sort(-10),
             ])
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.partials.admin-topbar-brand'))
@@ -169,8 +214,13 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(TablesRenderHook::TOOLBAR_AFTER, fn () => view('filament.partials.table-scroll-hint'))
             ->renderHook(
                 TablesRenderHook::CONTENT_BEFORE,
-                fn () => view('filament.partials.admin-withdrawals-column-restore'),
+                fn () => view('filament.partials.admin-withdrawals-column-restore', ['ownerKey' => 'withdrawals']),
                 scopes: ListWithdrawals::class,
+            )
+            ->renderHook(
+                TablesRenderHook::CONTENT_BEFORE,
+                fn () => view('filament.partials.admin-withdrawals-column-restore', ['ownerKey' => 'wallet-transactions']),
+                scopes: ListWalletTransactions::class,
             )
             ->renderHook(
                 PanelsRenderHook::PAGE_HEADER_ACTIONS_AFTER,
@@ -225,6 +275,16 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
                 AdminSessionSecurity::class,
             ], isPersistent: true);
+
+        foreach (self::COLUMN_RESTORE_PAGES as $page => $ownerKey) {
+            $panel->renderHook(
+                TablesRenderHook::CONTENT_BEFORE,
+                fn () => view('filament.partials.admin-withdrawals-column-restore', ['ownerKey' => $ownerKey]),
+                scopes: $page,
+            );
+        }
+
+        return $panel;
     }
 
     private static function resolveBrandName(): string

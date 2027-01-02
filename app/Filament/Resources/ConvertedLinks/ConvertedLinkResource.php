@@ -6,6 +6,8 @@ use App\Filament\Resources\ConvertedLinks\Pages\ListConvertedLinks;
 use App\Filament\Resources\ConvertedLinks\Pages\ViewConvertedLink;
 use App\Filament\Resources\ConvertedLinks\Schemas\ConvertedLinkInfolist;
 use App\Filament\Resources\ConvertedLinks\Tables\ConvertedLinksTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\ConvertedLink;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -68,6 +70,14 @@ class ConvertedLinkResource extends Resource
     public static function table(Table $table): Table
     {
         return ConvertedLinksTable::configure($table);
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => ConvertedLinksTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

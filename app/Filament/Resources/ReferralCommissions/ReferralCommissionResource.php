@@ -7,6 +7,8 @@ use App\Filament\Resources\ReferralCommissions\Pages\ListReferralCommissions;
 use App\Filament\Resources\ReferralCommissions\Pages\ViewReferralCommission;
 use App\Filament\Resources\ReferralCommissions\Schemas\ReferralCommissionInfolist;
 use App\Filament\Resources\ReferralCommissions\Tables\ReferralCommissionsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\ReferralCommission;
 use App\Models\User;
@@ -253,6 +255,14 @@ class ReferralCommissionResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => ReferralCommissionsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

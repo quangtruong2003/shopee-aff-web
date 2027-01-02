@@ -11,13 +11,14 @@ use Filament\Schemas\Components\Section;
  * the bound field factories.
  *
  * @phpstan-type Field array{
- *     kind: 'input'|'textarea'|'toggle'|'select'|'help'|'controls', span?: int,
- *     label?: string, helperLines?: array{desktop: int, mobile: int}, rows?: int,
+ *     kind: 'input'|'textarea'|'toggle'|'select'|'help'|'controls'|'repeater'|'fieldset', span?: int,
+ *     label?: string, hiddenLabel?: bool, helperLines?: array{desktop: int, mobile: int}, rows?: int,
+ *     fieldsetColumns?: int, fieldsetCount?: int, fieldsetDefaultColumns?: int,
  *     controlTitle?: string, controlLabels?: list<string>, controlWidths?: list<'short'|'medium'|'long'|'control'|'button'>,
  *     controlSize?: 'xs'|'sm'|'md', controlKeylines?: list<bool>, afterControl?: array{size: 'xs'|'sm'|'md', label: string, keyline: bool},
  *     build: Closure
  * }
- * @phpstan-type Group array{heading: string, description: string, columns: int, fields: list<Field>}
+ * @phpstan-type Group array{heading: string, description: string, columns: int, collapsed?: bool, fields: list<Field>}
  */
 final class AdminSettingsLayout
 {
@@ -36,15 +37,23 @@ final class AdminSettingsLayout
             foreach ($definition['fields'] as $field) {
                 $component = ($field['build'])($bindings, $field['label'] ?? null);
 
-                if (isset($field['label'])) {
+                if (is_array($component)) {
+                    foreach ($component as $item) {
+                        $fields[] = $item;
+                    }
+
+                    continue;
+                }
+
+                if (isset($field['label']) && ! ($field['hiddenLabel'] ?? false) && method_exists($component, 'label')) {
                     $component->label($field['label']);
                 }
 
-                if (isset($field['rows'])) {
+                if (isset($field['rows']) && method_exists($component, 'rows')) {
                     $component->rows($field['rows']);
                 }
 
-                if (isset($field['helperLines'])) {
+                if (isset($field['helperLines']) && method_exists($component, 'extraFieldWrapperAttributes')) {
                     $component->extraFieldWrapperAttributes([
                         'data-admin-loading-helper-desktop' => (string) $field['helperLines']['desktop'],
                         'data-admin-loading-helper-mobile' => (string) $field['helperLines']['mobile'],
@@ -62,10 +71,16 @@ final class AdminSettingsLayout
                 $fields[] = $component;
             }
 
-            $sections[] = Section::make($definition['heading'])
+            $section = Section::make($definition['heading'])
                 ->description($definition['description'])
                 ->columns($definition['columns'])
                 ->schema($fields);
+
+            if ($definition['collapsed'] ?? false) {
+                $section->collapsible()->collapsed();
+            }
+
+            $sections[] = $section;
         }
 
         return $sections;
@@ -79,25 +94,34 @@ final class AdminSettingsLayout
         $sections = [];
 
         foreach ($definitions as $definition) {
+            $collapsed = (bool) ($definition['collapsed'] ?? false);
             $fields = [];
 
-            foreach ($definition['fields'] as $field) {
-                $shape = ['kind' => $field['kind'], 'span' => $field['span'] ?? 1];
-                foreach (['label', 'helperLines', 'rows', 'controlTitle', 'controlLabels', 'controlWidths', 'controlSize', 'controlKeylines', 'afterControl'] as $key) {
-                    if (isset($field[$key])) {
-                        $shape[$key] = $field[$key];
+            if (! $collapsed) {
+                foreach ($definition['fields'] as $field) {
+                    $shape = ['kind' => $field['kind'], 'span' => $field['span'] ?? 1];
+                    foreach (['label', 'helperLines', 'rows', 'fieldsetColumns', 'fieldsetCount', 'fieldsetDefaultColumns', 'controlTitle', 'controlLabels', 'controlWidths', 'controlSize', 'controlKeylines', 'afterControl'] as $key) {
+                        if (isset($field[$key])) {
+                            $shape[$key] = $field[$key];
+                        }
                     }
-                }
 
-                $fields[] = $shape;
+                    $fields[] = $shape;
+                }
             }
 
-            $sections[] = [
+            $section = [
                 'columns' => $definition['columns'],
                 'heading' => $definition['heading'],
                 'description' => $definition['description'],
                 'fields' => $fields,
             ];
+
+            if ($collapsed) {
+                $section['collapsed'] = true;
+            }
+
+            $sections[] = $section;
         }
 
         return AdminLoadingRegion::settings($sections, status: $status, headerActionLabel: $headerActionLabel);

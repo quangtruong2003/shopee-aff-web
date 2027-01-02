@@ -7,6 +7,7 @@
         $skeletonVersion = hash('sha256', implode(':', [
             hash_file('sha256', resource_path('views/filament/partials/admin-skeleton.blade.php')),
             hash_file('sha256', app_path('Filament/Support/AdminLoadingRegion.php')),
+            hash_file('sha256', app_path('Filament/Support/AdminLoadingRegionRegistry.php')),
             \Illuminate\Support\Facades\Vite::manifestHash() ?? 'hot',
         ]));
         $skeletonCapability = (string) request()->header('X-Admin-Skeleton-Capability', '');
@@ -15,7 +16,10 @@
             && preg_match('/\A([a-f0-9]{64}):([a-f0-9]{32})\z/', $skeletonCapability, $capabilityParts) === 1
             && hash_equals($skeletonVersion, $capabilityParts[1]);
         $skeletonInstance = $reuseSkeleton ? $capabilityParts[2] : bin2hex(random_bytes(16));
+        $loadingRegionRegistry = \App\Filament\Support\AdminLoadingRegionRegistry::encoded();
     @endphp
+
+    <template id="admin-loading-region-registry">{!! json_encode($loadingRegionRegistry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) !!}</template>
 
     {{-- Only neutral navigation feedback and recovery are persisted by version. --}}
     <template id="admin-spa-skeleton-templates" data-admin-skeleton-version="{{ $skeletonVersion }}" data-admin-skeleton-instance="{{ $skeletonInstance }}" data-admin-native-sort-label="{{ __('filament-tables::table.sorting.fields.column.label') }}" x-persist="admin-skeleton-{{ $skeletonInstance }}">
@@ -129,9 +133,11 @@
                 const validControlSlots = (slots, low = 0, high = 16) => Array.isArray(slots)
                     && slots.length >= low && slots.length <= high
                     && slots.every(width => ['short', 'medium', 'long', 'control', 'button'].includes(width));
+                const tablePreferences = @js(\App\Filament\Support\AdminLoadingRegion::tablePreferenceColumns());
                 if (region.kind === 'table') {
                     if (!Array.isArray(region.columns) || !region.columns.length || region.columns.length > 32
-                        || ![null, 'withdrawals'].includes(region.preferencesKey)
+                        || !(region.preferencesKey === null || Object.prototype.hasOwnProperty.call(tablePreferences, region.preferencesKey))
+                        || ![null, 'finance'].includes(region.densityFamily)
                         || !validControlSlots(region.tabs) || !validControlSlots(region.toolbar)
                         || !Array.isArray(region.tabLabels)
                         || (region.tabLabels.length !== 0 && region.tabLabels.length !== region.tabs.length)
@@ -142,12 +148,11 @@
                         || typeof region.afterActions !== 'boolean'
                         || !region.columns.every(column => ['short', 'medium', 'long'].includes(column?.width)
                             && ['start', 'end'].includes(column?.align)
-                            && (column.minRem === null || [8.6, 9, 10.5].includes(column.minRem))
+                            && (column.minRem === null || [6.5, 8.6, 9, 9.5, 10.2, 10.5].includes(column.minRem))
                             && optionalLayoutText(column.label, 96)
                             && typeof column.sortable === 'boolean'
-                            && ['text', 'badge', 'copy', 'lines'].includes(column.variant)
-                            && (column.preferenceKey === null || (region.preferencesKey === 'withdrawals'
-                                && ['fee_vnd', 'processed_at'].includes(column.preferenceKey)))
+                            && ['text', 'badge', 'copy', 'lines', 'icon', 'image', 'toggle'].includes(column.variant)
+                            && (column.preferenceKey === null || (tablePreferences[region.preferencesKey] ?? []).includes(column.preferenceKey))
                             && typeof column.hiddenByDefault === 'boolean'
                             && (!column.hiddenByDefault || column.preferenceKey !== null))) return null;
                     return region;
@@ -158,16 +163,26 @@
                         || !Array.isArray(region.sections) || !region.sections.length || region.sections.length > 16
                         || !region.sections.every(section => Number.isInteger(section?.columns)
                             && section.columns >= 1 && section.columns <= 4
+                            && (section.collapsed === undefined || section.collapsed === true)
                             && optionalLayoutText(section.heading, 96)
                             && optionalLayoutText(section.description, 280)
-                            && Array.isArray(section.fields) && section.fields.length
+                            && Array.isArray(section.fields)
+                            && (section.collapsed ? section.fields.length === 0 : section.fields.length >= 1)
                             && section.fields.length <= 32 && section.fields.every(field =>
-                                ['input', 'textarea', 'toggle', 'select', 'help', 'controls'].includes(field?.kind)
+                                ['input', 'textarea', 'toggle', 'select', 'help', 'controls', 'repeater', 'fieldset'].includes(field?.kind)
                                 && Number.isInteger(field.span) && field.span >= 1 && field.span <= section.columns
                                 && optionalLayoutText(field.label, 96)
                                 && validHelperLines(field.helperLines)
                                 && (field.rows === null || (field.kind === 'textarea' && Number.isInteger(field.rows)
                                     && field.rows >= 1 && field.rows <= 24))
+                                && (field.kind === 'fieldset'
+                                    ? Number.isInteger(field.fieldsetColumns) && field.fieldsetColumns >= 1 && field.fieldsetColumns <= 7
+                                        && Number.isInteger(field.fieldsetCount) && field.fieldsetCount >= 1 && field.fieldsetCount <= 12
+                                        && (field.fieldsetDefaultColumns === undefined
+                                            || (Number.isInteger(field.fieldsetDefaultColumns)
+                                                && field.fieldsetDefaultColumns >= 1 && field.fieldsetDefaultColumns <= 7))
+                                    : field.fieldsetColumns === undefined && field.fieldsetCount === undefined
+                                        && field.fieldsetDefaultColumns === undefined)
                                 && (field.kind === 'controls' ? field.label === null && field.helperLines === null
                                     && validControlSlots(field.controlWidths, 1, 6)
                                     && optionalLayoutText(field.controlTitle, 96)
@@ -189,16 +204,101 @@
                                     && typeof field.afterControl.keyline === 'boolean'))))) return null;
                     return region;
                 }
+                if (region.kind === 'schema') {
+                    const purpose = region.purpose;
+                    const exactKeys = (value, names) => value !== null && typeof value === 'object'
+                        && !Array.isArray(value) && Object.keys(value).length === names.length
+                        && names.every(name => Object.prototype.hasOwnProperty.call(value, name));
+                    const points = ['default', 'sm', 'md', 'lg', 'xl', '2xl'];
+                    const validTracks = (tracks, span) => {
+                        if (Array.isArray(tracks)) return span && tracks.length === 0;
+                        if (!tracks || typeof tracks !== 'object') return false;
+                        const names = Object.keys(tracks);
+                        if (!names.length || names.length > points.length || (!span && !names.includes('default'))) return false;
+                        return names.every(key => points.includes(key)
+                            && ((span && tracks[key] === 'full')
+                                || (Number.isInteger(tracks[key]) && tracks[key] >= 1 && tracks[key] <= 12)));
+                    };
+                    const text = (value, max, helper = false) => typeof value === 'string'
+                        && value.length >= 1 && Array.from(value).length <= max
+                        && !/[\u0000-\u001f\u007f<>]/u.test(helper ? value.replaceAll('u<id>', 'uid') : value);
+                    const rootVariants = ['schema-root', 'affiliate-edit-root', 'member-edit-root'];
+                    const editOnlyVariants = [
+                        'affiliate-edit-root', 'affiliate-edit-section',
+                        'member-edit-root', 'member-wallet-section', 'member-bank-section', 'member-identity-section',
+                    ];
+                    const sectionVariants = [
+                        null, 'affiliate-edit-section', 'collapsed-section', 'compact-section',
+                        'member-wallet-section', 'member-bank-section', 'member-identity-section',
+                    ];
+                    let remaining = 96;
+                    const validNode = (node, depth = 0) => {
+                        if (!node || typeof node !== 'object' || Array.isArray(node) || --remaining < 0 || depth > 6) return false;
+                        const kind = node.kind;
+                        if (!Object.prototype.hasOwnProperty.call(node, 'variant') || !validTracks(node.span, true)) return false;
+                        const variant = node.variant;
+                        if (depth === 0) {
+                            if (kind !== 'grid' || !rootVariants.includes(variant)
+                                || !Array.isArray(node.span) || node.span.length !== 0) return false;
+                        } else if (rootVariants.includes(variant)) return false;
+                        if (editOnlyVariants.includes(variant) && purpose !== 'edit') return false;
+                        if (variant === 'collapsed-section' && !['create', 'detail'].includes(purpose)) return false;
+
+                        if (kind === 'field') {
+                            return purpose !== 'detail'
+                                && exactKeys(node, ['kind','type','label','helper','rows','span','variant'])
+                                && variant === null && ['input','toggle','select','textarea','datetime','repeater'].includes(node.type)
+                                && text(node.label, 96) && (node.helper === null || text(node.helper, 280, true))
+                                && (node.rows === null || (node.type === 'textarea' && Number.isInteger(node.rows)
+                                    && node.rows >= 1 && node.rows <= 24));
+                        }
+                        if (kind === 'entry') {
+                            return ['detail', 'edit'].includes(purpose)
+                                && exactKeys(node, ['kind','type','label','span','variant'])
+                                && variant === null && ['text','copy','badge','icon','panel'].includes(node.type)
+                                && (node.label === null ? node.type === 'panel' : text(node.label, 96));
+                        }
+                        if (kind === 'grid') {
+                            if (!exactKeys(node, ['kind','columns','span','variant','children'])
+                                || ![null, ...rootVariants].includes(variant)) return false;
+                        } else if (kind === 'section') {
+                            if (!exactKeys(node, ['kind','heading','description','columns','span','variant','children'])
+                                || !sectionVariants.includes(variant)
+                                || !text(node.heading,96) || (node.description !== null && !text(node.description,280))) return false;
+                        } else return false;
+
+                        if (!validTracks(node.columns,false) || !Array.isArray(node.children) || node.children.length > 32) return false;
+                        if (variant === 'collapsed-section') return node.children.length === 0;
+                        return node.children.length > 0 && node.children.every(child => validNode(child,depth+1));
+                    };
+                    if (!exactKeys(region, ['v','kind','purpose','nodes']) || !['create','edit','detail'].includes(purpose)
+                        || !Array.isArray(region.nodes) || region.nodes.length !== 1 || !validNode(region.nodes[0])) return null;
+                    return region;
+                }
                 return null;
             };
+
+            const loadingRegionRegistry = (() => {
+                const node = document.getElementById('admin-loading-region-registry');
+                if (! node?.content) return {};
+                try {
+                    const parsed = JSON.parse(node.content.textContent || '{}');
+                    return parsed && typeof parsed === 'object' && ! Array.isArray(parsed) ? parsed : {};
+                } catch {
+                    return {};
+                }
+            })();
 
             const loadingRegionForLink = (targetUrl) => {
                 if (!safeAdminUrl(targetUrl)) return null;
                 const uri = normalizeUri(targetUrl);
-                for (const owner of document.querySelectorAll('[data-admin-loading-region]')) {
+                for (const owner of document.querySelectorAll('[data-admin-loading-region], [data-admin-loading-region-ref]')) {
                     const link = owner.matches('a[href]') ? owner : owner.querySelector(':scope > a[href]');
                     if (!link || !safeAdminUrl(link.href) || normalizeUri(link.href) !== uri) continue;
-                    const region = readLoadingRegion(owner.dataset.adminLoadingRegion);
+                    const encoded = owner.dataset.adminLoadingRegion
+                        || loadingRegionRegistry[owner.dataset.adminLoadingRegionRef || '']
+                        || '';
+                    const region = readLoadingRegion(encoded);
                     if (region) return region;
                 }
                 return null;
@@ -284,19 +384,234 @@
                 return headRow;
             };
 
-            const setLoadingGrid = (grid, columns) => {
-                grid.style.setProperty('--cols-default', 'repeat(1, minmax(0, 1fr))');
+            const setLoadingGrid = (grid, columns, defaultColumns = 1) => {
+                grid.style.setProperty('--cols-default', 'repeat(' + defaultColumns + ', minmax(0, 1fr))');
                 grid.style.setProperty('--cols-lg', 'repeat(' + columns + ', minmax(0, 1fr))');
             };
 
+            // Pure renderer draft: consumes only validated AdminRegionNode payloads.
+            // All DOM elements below are presentational, inert and non-interactive.
+            const resourceSchemaBreakpoints = ['default', 'sm', 'md', 'lg', 'xl', '2xl'];
+
+            const resourceGridTracks = (grid, columns) => {
+                for (const point of resourceSchemaBreakpoints) {
+                    if (!Object.prototype.hasOwnProperty.call(columns, point)) continue;
+                    const count = columns[point];
+                    if (point !== 'default') grid.classList.add(point + ':fi-grid-cols');
+                    else if (count > 1) grid.classList.add('fi-grid-cols');
+                    grid.style.setProperty('--cols-' + point, 'repeat(' + count + ', minmax(0, 1fr))');
+                }
+            };
+
+            const resourceNodeSpan = (column, span) => {
+                for (const point of resourceSchemaBreakpoints) {
+                    if (!Object.prototype.hasOwnProperty.call(span, point)) continue;
+                    const amount = span[point];
+                    if (point !== 'default') column.classList.add(point + ':fi-grid-col-span');
+                    column.style.setProperty('--col-span-' + point, amount === 'full' ? '1 / -1' : 'span ' + amount + ' / span ' + amount);
+                }
+            };
+
+            const nativeResourceField = node => {
+                const field = loadingPart('div', 'fi-fo-field admin-loading-resource-field');
+                field.dataset.adminLoadingField = node.type;
+                const labelColumn = loadingPart('div', 'fi-fo-field-label-col');
+                const labelContainer = loadingPart('div', 'fi-fo-field-label-ctn');
+                const label = loadingPart('span', 'fi-fo-field-label');
+                const labelContent = loadingPart('span', 'fi-fo-field-label-content');
+                labelContent.append(intrinsicLoadingLabel(node.label, 'medium'));
+                label.append(labelContent);
+                labelContainer.append(label);
+                labelColumn.append(labelContainer);
+                field.append(labelColumn);
+                const content = loadingPart('div', 'fi-fo-field-content-col');
+                const fieldContainer = loadingPart('div', 'fi-fo-field-content-ctn');
+                const fieldContent = loadingPart('div', 'fi-fo-field-content');
+                if (node.type === 'toggle') {
+                    const toggle = loadingPart('span', 'fi-toggle admin-loading-settings-toggle admin-loading-native-toggle-slot');
+                    toggle.append(loadingBar('short'));
+                    fieldContent.append(toggle);
+                } else if (node.type === 'repeater') {
+                    const repeater = loadingPart('div', 'admin-loading-repeater');
+                    repeater.append(loadingBar('medium'));
+                    fieldContent.append(repeater);
+                } else {
+                    const wrapper = loadingPart('div', 'fi-input-wrp admin-loading-settings-control');
+                    if (node.type === 'input' || node.type === 'datetime') wrapper.classList.add('fi-fo-text-input');
+                    if (node.type === 'select') wrapper.classList.add('fi-fo-select');
+                    const inputContent = loadingPart('div', 'fi-input-wrp-content-ctn');
+                    const input = loadingPart('span', 'fi-input admin-loading-native-input-slot');
+                    if (node.type === 'textarea') {
+                        wrapper.style.setProperty('--admin-loading-textarea-rows', String(node.rows ?? 3));
+                    }
+                    input.append(loadingBar('field'));
+                    inputContent.append(input);
+                    wrapper.append(inputContent);
+                    fieldContent.append(wrapper);
+                }
+                fieldContainer.append(fieldContent);
+                content.append(fieldContainer);
+                if (node.helper) {
+                    const helper = loadingPart('div', 'fi-sc fi-inline fi-sc-has-gap fi-sc-dense admin-loading-settings-helper admin-loading-resource-helper');
+                    const wrapper = loadingPart('div');
+                    const component = loadingPart('div', 'fi-sc-component');
+                    component.append(intrinsicLoadingLabel(node.helper, 'long'));
+                    wrapper.append(component);
+                    helper.append(wrapper);
+                    content.append(helper);
+                }
+                field.append(content);
+                return field;
+            };
+
+            const nativeResourceEntry = node => {
+                const entry = loadingPart('div', 'fi-in-entry admin-loading-resource-entry');
+                entry.dataset.adminLoadingEntry = node.type;
+                if (node.label !== null) {
+                    const labelColumn = loadingPart('div', 'fi-in-entry-label-col');
+                    const labelContainer = loadingPart('div', 'fi-in-entry-label-ctn');
+                    const label = loadingPart('span', 'fi-in-entry-label');
+                    label.append(intrinsicLoadingLabel(node.label, 'medium'));
+                    labelContainer.append(label);
+                    labelColumn.append(labelContainer);
+                    entry.append(labelColumn);
+                }
+                const contentColumn = loadingPart('div', 'fi-in-entry-content-col');
+                const container = loadingPart('div', 'fi-in-entry-content-ctn');
+                const content = loadingPart('div', 'fi-in-entry-content');
+                if (node.type === 'panel') {
+                    const panel = loadingPart('div', 'admin-loading-entry-panel');
+                    panel.append(loadingBar('long'), loadingBar('medium'));
+                    content.append(panel);
+                } else {
+                    const value = loadingPart('div', 'fi-in-text');
+                    const item = loadingPart('span', 'fi-in-text-item fi-size-sm');
+                    if (node.type === 'badge') {
+                        value.classList.add('fi-in-text-has-badges');
+                        const badge = loadingPart('span','fi-badge');
+                        badge.append(loadingBar('short'));
+                        item.append(badge);
+                    } else if (node.type === 'icon') {
+                        item.append(loadingPart('span', 'fi-icon fi-size-sm admin-shimmer admin-loading-entry-icon'));
+                    } else if (node.type === 'copy') {
+                        const line = loadingPart('span', 'admin-loading-entry-copy-line');
+                        line.append(loadingBar('long'), loadingPart('span', 'fi-icon fi-size-sm admin-shimmer admin-loading-entry-icon'));
+                        item.append(line);
+                    } else {
+                        item.append(loadingBar('medium'));
+                    }
+                    value.append(item);
+                    content.append(value);
+                }
+                container.append(content);
+                contentColumn.append(container);
+                entry.append(contentColumn);
+                return entry;
+            };
+
+            const renderResourceSchemaGrid = (node, isSectionContent = false) => {
+                const grid = loadingPart('div', (isSectionContent ? 'fi-section-content ' : '') + 'fi-sc fi-sc-has-gap fi-grid');
+                resourceGridTracks(grid, node.columns);
+                if (node.variant === 'affiliate-edit-root') grid.classList.add('admin-affiliate-edit-grid');
+                if (node.variant === 'member-edit-root') grid.classList.add('admin-member-context-grid');
+                for (const child of node.children) {
+                    const column = loadingPart('div', 'fi-grid-col');
+                    resourceNodeSpan(column, child.span);
+                    const holder = loadingPart('div', 'fi-sc-component');
+
+                    if (child.kind === 'grid') {
+                        const nativeGridWrapper = loadingPart('div');
+                        nativeGridWrapper.append(renderResourceSchemaGrid(child));
+                        holder.append(nativeGridWrapper);
+                    } else if (child.kind === 'section') {
+                        const sectionWrapper = loadingPart('div', 'fi-sc-section');
+                        if (child.variant === 'affiliate-edit-section') sectionWrapper.classList.add('admin-affiliate-edit-section');
+                        if (child.variant === 'member-wallet-section') sectionWrapper.classList.add('admin-member-wallet-summary');
+                        if (child.variant === 'member-bank-section') sectionWrapper.classList.add('admin-member-bank-summary');
+                        if (child.variant === 'member-identity-section') sectionWrapper.classList.add('admin-member-identity');
+                        const section = loadingPart('section', 'fi-section fi-section-has-header admin-loading-field-section');
+                        if (['compact-section', 'member-wallet-section', 'member-bank-section', 'member-identity-section'].includes(child.variant)) {
+                            section.classList.add('fi-compact');
+                        }
+                        const header = loadingPart('div', 'fi-section-header admin-loading-field-header');
+                        const headerContent = loadingPart('div', 'fi-section-header-content fi-section-header-content-has-heading');
+                        const textContainer = loadingPart('div', 'fi-section-header-text-ctn');
+                        const heading = loadingPart('h2', 'fi-section-header-heading');
+                        heading.append(intrinsicLoadingLabel(child.heading, 'long'));
+                        textContainer.append(heading);
+                        if (child.description) {
+                            const description = loadingPart('p', 'fi-section-header-description');
+                            description.append(intrinsicLoadingLabel(child.description, 'long'));
+                            textContainer.append(description);
+                        }
+                        headerContent.append(textContainer);
+                        header.append(headerContent);
+                        section.append(header);
+                        if (child.variant === 'collapsed-section') {
+                            section.classList.add('fi-collapsible', 'fi-collapsed');
+                            header.append(loadingPart('span', 'fi-section-collapse-btn fi-icon fi-size-sm admin-shimmer admin-loading-entry-icon'));
+                        } else {
+                            const contents = loadingPart('div', 'fi-section-content-ctn');
+                            contents.append(renderResourceSchemaGrid(child, true));
+                            section.append(contents);
+                        }
+                        sectionWrapper.append(section);
+                        holder.append(sectionWrapper);
+                    } else if (child.kind === 'field') {
+                        holder.append(nativeResourceField(child));
+                    } else {
+                        holder.append(nativeResourceEntry(child));
+                    }
+                    column.append(holder);
+                    grid.append(column);
+                }
+                return grid;
+            };
+
+            const renderResourceSchemaRegion = (region, includePageChrome = false, includeBack = false) => {
+                const outer = loadingPart('div', 'admin-loading-shape admin-loading-resource-route');
+                outer.setAttribute('aria-hidden', 'true');
+                outer.inert = true;
+                const schema = renderResourceSchemaGrid(region.nodes[0]);
+                schema.dataset.adminLoadingShape = 'schema';
+                schema.dataset.adminLoadingSchemaPurpose = region.purpose;
+                if (!includePageChrome) {
+                    outer.append(schema);
+                    return outer;
+                }
+                if (includeBack) {
+                    const back = loadingPart('div', 'admin-back-slot');
+                    const slot = loadingPart('span', 'admin-back-link');
+                    slot.append(loadingBar('short'));
+                    back.append(slot);
+                    outer.append(back);
+                }
+                const shell = loadingPart('div', 'fi-page-header-main-ctn');
+                const header = loadingPart('div', 'fi-header admin-loading-table-heading');
+                const headingGroup = loadingPart('div');
+                const heading = loadingPart('div', 'fi-header-heading');
+                // The record title/subheading will be supplied by the authorized result.
+                heading.append(intrinsicLoadingLabel(' ', 'long'));
+                headingGroup.append(heading);
+                header.append(headingGroup);
+                const main = loadingPart('div','fi-page-main');
+                const content = loadingPart('div','fi-page-content');
+                content.append(schema);
+                main.append(content);
+                shell.append(header,main);
+                outer.append(shell);
+                return outer;
+            };
+
             const renderLoadingRegion = (region, includeTableControls = false, includeTableHead = includeTableControls, includeBack = false) => {
+                if (region.kind === 'schema') return renderResourceSchemaRegion(region, includeTableControls, includeBack);
                 const root = loadingPart('div', 'admin-loading-shape');
                 root.dataset.adminLoadingShape = region.kind;
                 root.setAttribute('aria-hidden', 'true');
                 root.inert = true;
 
                 if (region.kind === 'table') {
-                    if (region.preferencesKey === 'withdrawals') {
+                    if (region.densityFamily === 'finance') {
                         root.classList.add('admin-loading-shape--finance-table');
                     }
                     let dataHost = root;
@@ -393,18 +708,28 @@
                             const mobileLabel = loadingPart('span', 'fi-ta-cell-label admin-loading-table-mobile-label');
                             mobileLabel.append(intrinsicLoadingLabel(column.label ?? ' ', 'medium'));
                             const content = loadingPart('div', 'fi-ta-cell-content admin-loading-cell-value');
-                            const value = loadingPart('div', 'fi-ta-text');
-                            const item = loadingPart('span', 'fi-ta-text-item');
-                            if (column.variant === 'copy') item.classList.add('admin-loading-copy-envelope');
-                            if (column.variant === 'badge') item.classList.add('fi-badge');
-                            item.append(loadingBar(column.width));
-                            value.append(item);
-                            if (column.variant === 'lines') {
-                                const secondary = loadingPart('span', 'fi-ta-text-item-description');
-                                secondary.append(loadingBar('long'));
-                                value.append(secondary);
+                            if (column.variant === 'image') {
+                                content.append(loadingPart('span', 'admin-shimmer admin-loading-thumb'));
+                            } else if (column.variant === 'icon') {
+                                content.append(loadingPart('span', 'fi-icon fi-size-sm admin-shimmer admin-loading-entry-icon'));
+                            } else if (column.variant === 'toggle') {
+                                const toggle = loadingPart('span', 'fi-toggle admin-loading-settings-toggle');
+                                toggle.append(loadingBar('short'));
+                                content.append(toggle);
+                            } else {
+                                const value = loadingPart('div', 'fi-ta-text');
+                                const item = loadingPart('span', 'fi-ta-text-item');
+                                if (column.variant === 'copy') item.classList.add('admin-loading-copy-envelope');
+                                if (column.variant === 'badge') item.classList.add('fi-badge');
+                                item.append(loadingBar(column.width));
+                                value.append(item);
+                                if (column.variant === 'lines') {
+                                    const secondary = loadingPart('span', 'fi-ta-text-item-description');
+                                    secondary.append(loadingBar('long'));
+                                    value.append(secondary);
+                                }
+                                content.append(value);
                             }
-                            content.append(value);
                             cell.append(mobileLabel, content);
                             row.append(cell);
                         }
@@ -465,6 +790,15 @@
                     headerContent.append(textContainer);
                     header.append(headerContent);
 
+                    if (section.collapsed) {
+                        box.classList.add('fi-collapsible', 'fi-collapsed');
+                        header.append(loadingPart('span', 'fi-section-collapse-btn fi-icon fi-size-sm admin-shimmer admin-loading-entry-icon'));
+                        box.append(header);
+                        sectionSlot.append(box);
+                        sectionGrid.append(sectionSlot);
+                        continue;
+                    }
+
                     const sectionContent = loadingPart('div', 'fi-section-content-ctn');
                     const fields = loadingPart('div', 'fi-section-content fi-sc fi-sc-has-gap fi-grid lg:fi-grid-cols admin-loading-field-grid');
                     setLoadingGrid(fields, section.columns);
@@ -486,32 +820,89 @@
                                 ));
                             });
                             node.append(title, controls);
+                        } else if (field.kind === 'fieldset') {
+                            const fieldset = loadingPart('fieldset', 'fi-fieldset admin-loading-fieldset');
+                            const legend = loadingPart('legend', 'fi-fieldset-label');
+                            legend.append(intrinsicLoadingLabel(field.label ?? ' ', 'long'));
+                            const innerGrid = loadingPart('div', 'fi-sc fi-sc-has-gap fi-grid lg:fi-grid-cols admin-loading-field-grid');
+                            setLoadingGrid(
+                                innerGrid,
+                                Math.min(field.fieldsetColumns ?? 4, 7),
+                                Math.min(field.fieldsetDefaultColumns ?? 1, 7),
+                            );
+                            for (let i = 0; i < (field.fieldsetCount ?? 4); i++) {
+                                const subCol = loadingPart('div', 'fi-grid-col');
+                                const subField = loadingPart('div', 'fi-fo-field');
+                                const subLabelCol = loadingPart('div', 'fi-fo-field-label-col');
+                                subLabelCol.append(loadingBar('short'));
+                                const subWrap = loadingPart('span', 'fi-input-wrp admin-loading-settings-control');
+                                const subInput = loadingPart('span', 'fi-input admin-loading-native-input-slot');
+                                subInput.append(loadingBar('field'));
+                                subWrap.append(subInput);
+                                subField.append(subLabelCol, subWrap);
+                                subCol.append(subField);
+                                innerGrid.append(subCol);
+                            }
+                            fieldset.append(legend, innerGrid);
+                            node.append(fieldset);
                         } else {
                             node.classList.add('fi-fo-field');
                             if (field.afterControl) node.classList.add('admin-credential-field');
-                            const labelCol = loadingPart('div', 'fi-fo-field-label-col');
-                            const label = loadingPart('span', 'fi-fo-field-label');
-                            const labelContent = loadingPart('span', 'fi-fo-field-label-content');
-                            labelContent.append(intrinsicLoadingLabel(field.label ?? ' ', field.kind === 'help' ? 'long' : 'short'));
-                            label.append(labelContent);
-                            labelCol.append(label);
-                            node.append(labelCol);
-                            if (field.kind !== 'help') {
+                            if (field.label !== null || field.kind !== 'help') {
+                                const labelCol = loadingPart('div', 'fi-fo-field-label-col');
+                                const label = loadingPart('span', 'fi-fo-field-label');
+                                const labelContent = loadingPart('span', 'fi-fo-field-label-content');
+                                labelContent.append(intrinsicLoadingLabel(field.label ?? ' ', field.kind === 'help' ? 'long' : 'short'));
+                                label.append(labelContent);
+                                labelCol.append(label);
+                                node.append(labelCol);
+                            }
+                            if (field.kind === 'help') {
+                                const content = loadingPart('div', 'fi-fo-field-content-col');
+                                const helper = loadingPart('div', 'fi-sc fi-inline fi-sc-has-gap fi-sc-dense admin-loading-settings-helper');
+                                helper.style.setProperty('--admin-loading-helper-desktop', String(field.helperLines?.desktop ?? 1));
+                                helper.style.setProperty('--admin-loading-helper-mobile', String(field.helperLines?.mobile ?? 2));
+                                helper.append(loadingBar('long'));
+                                content.append(helper);
+                                node.append(content);
+                            } else if (field.kind === 'repeater') {
+                                const content = loadingPart('div', 'fi-fo-field-content-col');
+                                const repeater = loadingPart('div', 'admin-loading-repeater');
+                                repeater.append(loadingBar('medium'));
+                                content.append(repeater);
+                                if (field.helperLines) {
+                                    const helper = loadingPart('div', 'fi-sc fi-inline fi-sc-has-gap fi-sc-dense admin-loading-settings-helper');
+                                    helper.style.setProperty('--admin-loading-helper-desktop', String(field.helperLines.desktop));
+                                    helper.style.setProperty('--admin-loading-helper-mobile', String(field.helperLines.mobile));
+                                    helper.append(loadingBar('long'));
+                                    content.append(helper);
+                                }
+                                node.append(content);
+                            } else if (field.kind === 'toggle') {
+                                node.classList.add('admin-setting-binary-row');
+                                const content = loadingPart('div', 'fi-fo-field-content-col');
+                                const wrapper = loadingPart('span', 'fi-toggle admin-loading-settings-toggle');
+                                wrapper.append(loadingBar('short'));
+                                content.append(wrapper);
+                                if (field.helperLines) {
+                                    const helper = loadingPart('div', 'fi-sc fi-inline fi-sc-has-gap fi-sc-dense admin-loading-settings-helper');
+                                    helper.style.setProperty('--admin-loading-helper-desktop', String(field.helperLines.desktop));
+                                    helper.style.setProperty('--admin-loading-helper-mobile', String(field.helperLines.mobile));
+                                    helper.append(loadingBar('long'));
+                                    content.append(helper);
+                                }
+                                node.append(content);
+                            } else {
                                 const content = loadingPart('div', 'fi-fo-field-content-col');
                                 const fieldContainer = loadingPart('div', 'fi-fo-field-content-ctn');
                                 const fieldContent = loadingPart('div', 'fi-fo-field-content');
-                                const wrapper = loadingPart('span', field.kind === 'toggle'
-                                    ? 'fi-toggle admin-loading-settings-toggle' : 'fi-input-wrp admin-loading-settings-control');
+                                const wrapper = loadingPart('span', 'fi-input-wrp admin-loading-settings-control');
                                 if (field.rows !== null) wrapper.style.setProperty('--admin-loading-textarea-rows', String(field.rows));
-                                if (field.kind === 'toggle') {
-                                    wrapper.append(loadingBar('short'));
-                                } else {
-                                    const inputContent = loadingPart('span', 'fi-input-wrp-content-ctn');
-                                    const input = loadingPart('span', 'fi-input admin-loading-native-input-slot');
-                                    input.append(loadingBar('field'));
-                                    inputContent.append(input);
-                                    wrapper.append(inputContent);
-                                }
+                                const inputContent = loadingPart('span', 'fi-input-wrp-content-ctn');
+                                const input = loadingPart('span', 'fi-input admin-loading-native-input-slot');
+                                input.append(loadingBar('field'));
+                                inputContent.append(input);
+                                wrapper.append(inputContent);
                                 fieldContent.append(wrapper);
                                 fieldContainer.append(fieldContent);
                                 if (field.afterControl) {
@@ -536,7 +927,13 @@
                                 node.append(content);
                             }
                         }
-                        column.append(node);
+                        if (field.kind === 'toggle') {
+                            const component = loadingPart('div', 'fi-sc-component');
+                            component.append(node);
+                            column.append(component);
+                        } else {
+                            column.append(node);
+                        }
                         fields.append(column);
                     }
                     sectionContent.append(fields);
@@ -574,11 +971,38 @@
                 return available.every(key => actual.has(key) === expected.has(key));
             };
 
+            const REGISTERED_COLUMN_RESTORE_KEYS = new Set(Object.keys(@js(\App\Filament\Support\AdminLoadingRegion::tablePreferenceColumns())));
+            const COLUMN_RESTORE_LABELS = {
+                'admin-audit-logs': 'Danh sách nhật ký kiểm toán',
+                'affiliate-accounts': 'Danh sách tài khoản Affiliate',
+                articles: 'Danh sách bài viết',
+                'cashback-orders': 'Danh sách đơn hoàn tiền',
+                'converted-links': 'Lịch sử đổi link',
+                'flash-campaigns': 'Danh sách chiến dịch Giờ vàng',
+                'import-batches': 'Lịch sử đợt Import',
+                missions: 'Danh sách nhiệm vụ',
+                'privacy-requests': 'Danh sách yêu cầu riêng tư',
+                'promo-codes': 'Danh sách mã khuyến mãi',
+                'referral-commissions': 'Danh sách hoa hồng giới thiệu',
+                referrals: 'Danh sách lượt giới thiệu',
+                'seo-metadata': 'Danh sách Metadata SEO',
+                users: 'Danh sách thành viên',
+                'vip-plans': 'Danh sách gói VIP',
+                'vip-subscriptions': 'Danh sách đơn nâng cấp VIP',
+                'wallet-transactions': 'Danh sách giao dịch ví',
+                withdrawals: 'Danh sách lệnh rút tiền',
+            };
+
             const getLiveColumnRestoreOwner = (main, key) => {
-                if (!main.isConnected || key !== 'withdrawals') return null;
-                const host = main.querySelector('[data-admin-table-column-restore-slot="withdrawals"]');
-                const table = host?.closest('.fi-ta[data-admin-loading-ready="table"]');
-                return table?.isConnected && host.isConnected && host.parentElement?.classList.contains('fi-ta-main')
+                if (!main.isConnected || !REGISTERED_COLUMN_RESTORE_KEYS.has(key)) return null;
+                const hosts = main.querySelectorAll('[data-admin-table-column-restore-slot]');
+                // Only an actual unique native registered index table can carry
+                // this lease. Do not suppress unrelated lists or relation managers.
+                if (hosts.length !== 1 || hosts[0].dataset.adminTableColumnRestoreSlot !== key) return null;
+                const host = hosts[0];
+                const table = host.closest('.fi-ta[data-admin-loading-ready="table"]');
+                return table?.isConnected && host.isConnected && table.dataset.adminLoadingOwner === key
+                    && host.parentElement?.classList.contains('fi-ta-main')
                     ? { host, table } : null;
             };
 
@@ -661,7 +1085,7 @@
                 // Only the equivalent data region is busy. Keep the sibling
                 // live status outside this region and leave the toolbar usable.
                 mount.setAttribute('role', 'region');
-                mount.setAttribute('aria-label', 'Danh sách lệnh rút tiền');
+                mount.setAttribute('aria-label', COLUMN_RESTORE_LABELS[pending.key] ?? 'Danh sách dữ liệu');
                 mount.setAttribute('aria-busy', 'true');
                 mount.append(renderLoadingRegion(pending.projected, false, true));
                 const status = loadingPart('span', 'admin-table-column-restore-status fi-sr-only');
@@ -1168,7 +1592,8 @@
 
                 if (route.loadingRegion) {
                     const model = state.activeIntent?.loadingProjection ?? route.loadingRegion;
-                    const shape = renderLoadingRegion(model, model.kind === 'table', model.kind === 'table', state.activeIntent?.loadingBack === true);
+                    const shape = renderLoadingRegion(model, ['table', 'schema'].includes(model.kind),
+                        model.kind === 'table', state.activeIntent?.loadingBack === true);
                     prepareSettingsHeader(route);
                     const actions = loadingPart('div', 'admin-navigation-loading-actions');
                     actions.append(cancel);
@@ -1425,6 +1850,12 @@
                         && state.phase === 'fetching'
                         && state.activeIntent.uri === uri
                     );
+
+                    // Hovering or focusing the already active link after arrival
+                    // must not issue a second request for the committed page.
+                    if (! matchesActiveIntent && uri === normalizeUri(window.location.href)) {
+                        return Promise.reject(makeAbortError('Skipped current-page prefetch'));
+                    }
 
                     // A failed bound prefetch may try another fetch even though
                     // its intent has been abandoned, or a new same-URI intent exists.

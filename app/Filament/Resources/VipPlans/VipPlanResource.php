@@ -8,6 +8,8 @@ use App\Filament\Resources\VipPlans\Pages\EditVipPlan;
 use App\Filament\Resources\VipPlans\Pages\ListVipPlans;
 use App\Filament\Resources\VipPlans\Schemas\VipPlanForm;
 use App\Filament\Resources\VipPlans\Tables\VipPlansTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\VipPlan;
@@ -124,6 +126,14 @@ class VipPlanResource extends Resource
                     reason: "Xóa gói VIP {$record->name} ({$record->slug})",
                 );
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => VipPlansTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

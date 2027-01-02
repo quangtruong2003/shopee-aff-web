@@ -6,6 +6,8 @@ use App\Filament\Resources\ImportBatches\Pages\ListImportBatches;
 use App\Filament\Resources\ImportBatches\Pages\ViewImportBatch;
 use App\Filament\Resources\ImportBatches\Schemas\ImportBatchInfolist;
 use App\Filament\Resources\ImportBatches\Tables\ImportBatchesTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\ImportBatch;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -70,6 +72,14 @@ class ImportBatchResource extends Resource
     public static function table(Table $table): Table
     {
         return ImportBatchesTable::configure($table);
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => ImportBatchesTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

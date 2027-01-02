@@ -8,6 +8,8 @@ use App\Filament\Resources\AffiliateAccounts\Pages\EditAffiliateAccount;
 use App\Filament\Resources\AffiliateAccounts\Pages\ListAffiliateAccounts;
 use App\Filament\Resources\AffiliateAccounts\Schemas\AffiliateAccountForm;
 use App\Filament\Resources\AffiliateAccounts\Tables\AffiliateAccountsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AffiliateAccount;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -102,6 +104,14 @@ class AffiliateAccountResource extends Resource
         return [
             //
         ];
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => AffiliateAccountsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

@@ -1,1 +1,1 @@
-<div wire:key="admin-withdrawals-column-restore" wire:ignore data-admin-table-column-restore-slot="withdrawals" hidden></div>
+<div wire:key="admin-{{ $ownerKey }}-column-restore" wire:ignore data-admin-table-column-restore-slot="{{ $ownerKey }}" hidden></div>

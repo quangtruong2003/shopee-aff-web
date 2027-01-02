@@ -7,6 +7,8 @@ use App\Filament\Resources\VipSubscriptions\Pages\ListVipSubscriptions;
 use App\Filament\Resources\VipSubscriptions\Pages\ViewVipSubscription;
 use App\Filament\Resources\VipSubscriptions\Schemas\VipSubscriptionInfolist;
 use App\Filament\Resources\VipSubscriptions\Tables\VipSubscriptionsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Models\VipSubscription;
@@ -398,6 +400,14 @@ class VipSubscriptionResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => VipSubscriptionsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

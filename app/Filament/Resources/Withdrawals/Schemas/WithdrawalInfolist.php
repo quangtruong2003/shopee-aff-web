@@ -4,6 +4,10 @@ namespace App\Filament\Resources\Withdrawals\Schemas;
 
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\Withdrawals\WithdrawalResource;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminResourceLayout;
+use App\Filament\Support\AdminResourceLayoutNode as Node;
+use App\Filament\Support\AdminResourceTracks as Tracks;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Services\ReferralFraudService;
@@ -26,177 +30,257 @@ class WithdrawalInfolist
 
     public static function configure(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Section::make('Số tiền rút, phí & Thực chuyển')
-                    ->extraAttributes([
+        return self::layout()->apply($schema);
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return self::layout()->loadingRegion('detail');
+    }
+
+    private static function layout(): AdminResourceLayout
+    {
+        $full = Tracks::fixed('full');
+
+        return new AdminResourceLayout(
+            rootColumns: Tracks::fixed(2),
+            children: [
+                Node::section(
+                    heading: 'Số tiền rút, phí & Thực chuyển',
+                    description: null,
+                    columns: Tracks::fixed(['default' => 1, 'sm' => 3]),
+                    configureReady: static fn (Section $section): Section => $section->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--amounts',
                         'data-withdrawal-step' => 'amounts',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 3])
-                    ->schema([
-                        TextEntry::make('amount_vnd')
-                            ->label('Yêu cầu rút')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
-
-                        TextEntry::make('fee_vnd')
-                            ->label('Phí rút')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
-
-                        TextEntry::make('net_amount_vnd')
-                            ->label('Thực chuyển')
-                            ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
-                            ->color('success')
-                            ->weight('bold')
-                            ->extraAttributes(['class' => 'admin-withdrawal-net']),
                     ]),
-
-                Section::make('Rủi ro & Trạng thái xử lý')
-                    ->extraAttributes([
+                    children: [
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Yêu cầu rút',
+                            make: static fn (string $label): TextEntry => TextEntry::make('amount_vnd')
+                                ->label($label)
+                                ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Phí rút',
+                            make: static fn (string $label): TextEntry => TextEntry::make('fee_vnd')
+                                ->label($label)
+                                ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ'),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Thực chuyển',
+                            make: static fn (string $label): TextEntry => TextEntry::make('net_amount_vnd')
+                                ->label($label)
+                                ->formatStateUsing(fn (int $state): string => number_format($state, 0, ',', '.').'đ')
+                                ->color('success')
+                                ->weight('bold')
+                                ->extraAttributes(['class' => 'admin-withdrawal-net']),
+                        ),
+                    ],
+                ),
+                Node::section(
+                    heading: 'Rủi ro & Trạng thái xử lý',
+                    description: null,
+                    columns: Tracks::fixed(['default' => 1, 'sm' => 2, 'lg' => 4]),
+                    configureReady: static fn (Section $section): Section => $section->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--risk-status',
                         'data-withdrawal-step' => 'risk-status',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
-                    ->schema([
-                        TextEntry::make('risk_level')
-                            ->label('Mức rủi ro')
-                            ->badge()
-                            ->state(function (Withdrawal $record): string {
-                                $summary = self::riskSummaryFor($record);
-
-                                return match ($summary['level']) {
-                                    'high' => "Rủi ro cao ({$summary['score']})",
-                                    'medium' => "Rủi ro TB ({$summary['score']})",
-                                    default => 'Chưa ghi nhận rủi ro',
-                                };
-                            })
-                            ->color(fn (Withdrawal $record): string => match (self::riskSummaryFor($record)['level']) {
-                                'high' => 'danger',
-                                'medium' => 'warning',
-                                default => 'success',
-                            }),
-
-                        TextEntry::make('status')
-                            ->label('Trạng thái')
-                            ->badge()
-                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
-                            ->color(fn (string $state): string => match ($state) {
-                                Withdrawal::STATUS_PENDING => 'warning',
-                                Withdrawal::STATUS_PAID => 'success',
-                                Withdrawal::STATUS_REJECTED => 'danger',
-                                default => 'gray',
-                            }),
-
-                        TextEntry::make('processor.name')
-                            ->label('Người xử lý')
-                            ->placeholder('Chưa xử lý'),
-
-                        TextEntry::make('processed_at')
-                            ->label('Xử lý lúc')
-                            ->dateTime('d/m/Y H:i:s')
-                            ->placeholder('Chưa xử lý'),
-
-                        TextEntry::make('risk_reasons')
-                            ->label('Chi tiết dấu hiệu rủi ro')
-                            ->visible(fn (Withdrawal $record): bool => self::riskSummaryFor($record)['badges'] !== [])
-                            ->state(fn (Withdrawal $record): HtmlString => self::renderRiskReasons(self::riskSummaryFor($record)['badges']))
-                            ->columnSpanFull(),
-
-                        TextEntry::make('admin_note')
-                            ->label('Ghi chú Admin / Lý do từ chối')
-                            ->placeholder('—')
-                            ->columnSpanFull(),
                     ]),
+                    children: [
+                        Node::entry(
+                            kind: 'badge',
+                            label: 'Mức rủi ro',
+                            make: static fn (string $label): TextEntry => TextEntry::make('risk_level')
+                                ->label($label)
+                                ->badge()
+                                ->state(function (Withdrawal $record): string {
+                                    $summary = self::riskSummaryFor($record);
 
-                Section::make('Mã lệnh & Thành viên')
-                    ->extraAttributes([
+                                    return match ($summary['level']) {
+                                        'high' => "Rủi ro cao ({$summary['score']})",
+                                        'medium' => "Rủi ro TB ({$summary['score']})",
+                                        default => 'Chưa ghi nhận rủi ro',
+                                    };
+                                })
+                                ->color(fn (Withdrawal $record): string => match (self::riskSummaryFor($record)['level']) {
+                                    'high' => 'danger',
+                                    'medium' => 'warning',
+                                    default => 'success',
+                                }),
+                        ),
+                        Node::entry(
+                            kind: 'badge',
+                            label: 'Trạng thái',
+                            make: static fn (string $label): TextEntry => TextEntry::make('status')
+                                ->label($label)
+                                ->badge()
+                                ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->statusLabel())
+                                ->color(fn (string $state): string => match ($state) {
+                                    Withdrawal::STATUS_PENDING => 'warning',
+                                    Withdrawal::STATUS_PAID => 'success',
+                                    Withdrawal::STATUS_REJECTED => 'danger',
+                                    default => 'gray',
+                                }),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Người xử lý',
+                            make: static fn (string $label): TextEntry => TextEntry::make('processor.name')
+                                ->label($label)
+                                ->placeholder('Chưa xử lý'),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Xử lý lúc',
+                            make: static fn (string $label): TextEntry => TextEntry::make('processed_at')
+                                ->label($label)
+                                ->dateTime('d/m/Y H:i:s')
+                                ->placeholder('Chưa xử lý'),
+                        ),
+                        Node::readyOnly(
+                            make: static fn (): TextEntry => TextEntry::make('risk_reasons')
+                                ->label('Chi tiết dấu hiệu rủi ro')
+                                ->visible(fn (Withdrawal $record): bool => self::riskSummaryFor($record)['badges'] !== [])
+                                ->state(fn (Withdrawal $record): HtmlString => self::renderRiskReasons(self::riskSummaryFor($record)['badges']))
+                                ->columnSpanFull(),
+                            span: $full,
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Ghi chú Admin / Lý do từ chối',
+                            span: $full,
+                            make: static fn (string $label): TextEntry => TextEntry::make('admin_note')
+                                ->label($label)
+                                ->placeholder('—')
+                                ->columnSpanFull(),
+                        ),
+                    ],
+                ),
+                Node::section(
+                    heading: 'Mã lệnh & Thành viên',
+                    description: null,
+                    columns: Tracks::fixed(['default' => 1, 'sm' => 2, 'lg' => 3]),
+                    configureReady: static fn (Section $section): Section => $section->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--identity',
                         'data-withdrawal-step' => 'identity',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
-                    ->schema([
-                        TextEntry::make('transfer_code')
-                            ->label('Mã chuyển khoản')
-                            ->icon(Heroicon::OutlinedDocumentDuplicate)
-                            ->iconPosition(IconPosition::After)
-                            ->copyable()
-                            ->weight('bold')
-                            ->extraAttributes(['class' => 'admin-withdrawal-code']),
-
-                        TextEntry::make('user.name')
-                            ->label('Thành viên')
-                            ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
-                            ->url(fn (Withdrawal $record): ?string => self::resolveUserUrl($record))
-                            ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
-                            ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
-
-                        TextEntry::make('created_at')
-                            ->label('Tạo lúc')
-                            ->dateTime('d/m/Y H:i:s'),
                     ]),
-
-                Section::make('Người nhận & Tài khoản ngân hàng')
-                    ->extraAttributes([
+                    children: [
+                        Node::entry(
+                            kind: 'copy',
+                            label: 'Mã chuyển khoản',
+                            make: static fn (string $label): TextEntry => TextEntry::make('transfer_code')
+                                ->label($label)
+                                ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                ->iconPosition(IconPosition::After)
+                                ->copyable()
+                                ->weight('bold')
+                                ->extraAttributes(['class' => 'admin-withdrawal-code']),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Thành viên',
+                            make: static fn (string $label): TextEntry => TextEntry::make('user.name')
+                                ->label($label)
+                                ->formatStateUsing(fn (?string $state, Withdrawal $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : "#{$record->user_id}")
+                                ->url(fn (Withdrawal $record): ?string => self::resolveUserUrl($record))
+                                ->color(fn (Withdrawal $record): ?string => self::resolveUserUrl($record) !== null ? 'primary' : null)
+                                ->icon(fn (Withdrawal $record): ?Heroicon => self::resolveUserUrl($record) !== null ? Heroicon::OutlinedArrowTopRightOnSquare : null),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Tạo lúc',
+                            make: static fn (string $label): TextEntry => TextEntry::make('created_at')
+                                ->label($label)
+                                ->dateTime('d/m/Y H:i:s'),
+                        ),
+                    ],
+                ),
+                Node::section(
+                    heading: 'Người nhận & Tài khoản ngân hàng',
+                    description: null,
+                    columns: Tracks::fixed(['default' => 1, 'sm' => 3]),
+                    configureReady: static fn (Section $section): Section => $section->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--beneficiary',
                         'data-withdrawal-step' => 'beneficiary',
-                    ])
-                    ->columns(['default' => 1, 'sm' => 3])
-                    ->schema([
-                        TextEntry::make('bank_account_name')
-                            ->label('Chủ tài khoản')
-                            ->icon(Heroicon::OutlinedDocumentDuplicate)
-                            ->iconPosition(IconPosition::After)
-                            ->copyable()
-                            ->weight('bold'),
-
-                        TextEntry::make('bank_code')
-                            ->label('Ngân hàng')
-                            ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
-                            ->weight('bold'),
-
-                        TextEntry::make('bank_account_number')
-                            ->label('Số tài khoản')
-                            ->icon(Heroicon::OutlinedDocumentDuplicate)
-                            ->iconPosition(IconPosition::After)
-                            ->copyable()
-                            ->weight('bold')
-                            ->extraAttributes(['class' => 'admin-withdrawal-mono']),
                     ]),
-
-                Section::make('Mã VietQR & Thông tin chuyển khoản')
-                    ->columnSpanFull()
-                    ->description('Quét mã VietQR bằng ứng dụng ngân hàng hoặc đối chiếu và sao chép trực tiếp số tài khoản, tên chủ tài khoản, số tiền thực chuyển và nội dung CK.')
-                    ->extraAttributes([
+                    children: [
+                        Node::entry(
+                            kind: 'copy',
+                            label: 'Chủ tài khoản',
+                            make: static fn (string $label): TextEntry => TextEntry::make('bank_account_name')
+                                ->label($label)
+                                ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                ->iconPosition(IconPosition::After)
+                                ->copyable()
+                                ->weight('bold'),
+                        ),
+                        Node::entry(
+                            kind: 'text',
+                            label: 'Ngân hàng',
+                            make: static fn (string $label): TextEntry => TextEntry::make('bank_code')
+                                ->label($label)
+                                ->formatStateUsing(fn (string $state, Withdrawal $record): string => $record->bankName())
+                                ->weight('bold'),
+                        ),
+                        Node::entry(
+                            kind: 'copy',
+                            label: 'Số tài khoản',
+                            make: static fn (string $label): TextEntry => TextEntry::make('bank_account_number')
+                                ->label($label)
+                                ->icon(Heroicon::OutlinedDocumentDuplicate)
+                                ->iconPosition(IconPosition::After)
+                                ->copyable()
+                                ->weight('bold')
+                                ->extraAttributes(['class' => 'admin-withdrawal-mono']),
+                        ),
+                    ],
+                ),
+                Node::section(
+                    heading: 'Mã VietQR & Thông tin chuyển khoản',
+                    description: 'Quét mã VietQR bằng ứng dụng ngân hàng hoặc đối chiếu và sao chép trực tiếp số tài khoản, tên chủ tài khoản, số tiền thực chuyển và nội dung CK.',
+                    columns: Tracks::fixed(1),
+                    span: $full,
+                    configureReady: static fn (Section $section): Section => $section->extraAttributes([
                         'class' => 'admin-withdrawal-section admin-withdrawal-section--vietqr',
                         'data-withdrawal-step' => 'vietqr',
-                    ])
-                    ->schema([
-                        ViewEntry::make('vietqr_preview')
-                            ->hiddenLabel()
-                            ->view('filament.partials.vietqr-preview')
-                            ->columnSpanFull(),
                     ]),
-
-                Section::make('Quyết định duyệt lệnh')
-                    ->columnSpanFull()
-                    ->description('Đối chiếu đủ thông tin người nhận, ngân hàng, số tài khoản, số tiền thực chuyển và cảnh báo rủi ro trước khi xác nhận thao tác.')
-                    ->extraAttributes([
-                        'class' => 'admin-withdrawal-section admin-withdrawal-decision',
-                        'data-withdrawal-step' => 'decision',
-                        'data-withdrawal-decision' => 'true',
-                    ])
-                    ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
-                    ->schema([
-                        Actions::make([
-                            WithdrawalResource::makeApproveAction()
-                                // WebKit may activate a pointer target without focusing it.
-                                ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })'], merge: true),
-                            WithdrawalResource::makeRejectAction(),
+                    children: [
+                        Node::entry(
+                            kind: 'panel',
+                            label: null,
+                            span: $full,
+                            make: static fn (?string $label): ViewEntry => ViewEntry::make('vietqr_preview')
+                                ->hiddenLabel()
+                                ->view('filament.partials.vietqr-preview')
+                                ->columnSpanFull(),
+                        ),
+                    ],
+                ),
+                Node::readyOnly(
+                    make: static fn (): Section => Section::make('Quyết định duyệt lệnh')
+                        ->columnSpanFull()
+                        ->description('Đối chiếu đủ thông tin người nhận, ngân hàng, số tài khoản, số tiền thực chuyển và cảnh báo rủi ro trước khi xác nhận thao tác.')
+                        ->extraAttributes([
+                            'class' => 'admin-withdrawal-section admin-withdrawal-decision',
+                            'data-withdrawal-step' => 'decision',
+                            'data-withdrawal-decision' => 'true',
                         ])
-                            ->extraAttributes(['class' => 'admin-withdrawal-decision__actions'])
-                            ->alignStart(),
-                    ]),
-            ]);
+                        ->visible(fn (Withdrawal $record): bool => $record->status === Withdrawal::STATUS_PENDING)
+                        ->schema([
+                            Actions::make([
+                                WithdrawalResource::makeApproveAction()
+                                    ->extraAttributes(['x-on:click.capture' => '$el.focus({ preventScroll: true })'], merge: true),
+                                WithdrawalResource::makeRejectAction(),
+                            ])
+                                ->extraAttributes(['class' => 'admin-withdrawal-decision__actions'])
+                                ->alignStart(),
+                        ]),
+                    span: $full,
+                ),
+            ],
+        );
     }
 
     /**

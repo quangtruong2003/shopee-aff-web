@@ -3,6 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Exceptions\ShopeeLinkException;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminRegionNode;
+use App\Filament\Support\AdminTableLayout;
 use App\Http\Controllers\ShopeeWorkerPairController;
 use App\Models\AffiliateAccount;
 use App\Models\AppSetting;
@@ -38,6 +41,51 @@ class ShopeeBrowserWorker extends Page
     protected static ?string $navigationLabel = 'Shopee Browser Worker';
 
     protected static ?string $title = 'Shopee Browser Worker';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => self::loadingRegion(),
+        );
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminLoadingRegion::schema('edit', [
+            AdminRegionNode::grid(
+                columns: ['default' => 1],
+                variant: 'schema-root',
+                children: [
+                    AdminRegionNode::section(
+                        heading: 'Phiên Shopee',
+                        description: null,
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::field('input', 'Trạng thái kết nối Shopee', helper: 'Cookie phiên và tài khoản Affiliate đang hoạt động.'),
+                            AdminRegionNode::field('input', 'Tài khoản tạo link', helper: 'Phiên đã được xác minh. Chỉ kiểm tra lại khi cần.'),
+                        ],
+                    ),
+                    AdminRegionNode::section(
+                        heading: 'Chế độ link rút gọn VPS 24/7 (không cần Browser Worker)',
+                        description: 'Hệ thống tự động tạo link nội bộ /go/{code} chuyển hướng 302 trực tiếp tới s.shopee.vn/an_redir.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::field('input', 'Bước dự phòng 24/7', helper: 'Trạng thái cấu hình dự phòng không xác nhận phiên Shopee đang hoạt động.'),
+                        ],
+                    ),
+                    AdminRegionNode::section(
+                        heading: 'Thứ tự ưu tiên & Fallback tạo link rút gọn',
+                        description: 'Sắp xếp thứ tự và bật/tắt từng nguồn tạo link cho Shopee Việt Nam. Hệ thống thử từ trên xuống dưới và dừng ở nguồn đầu tiên thành công.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::entry('panel', 'Danh sách thứ tự ưu tiên fallback'),
+                        ],
+                    ),
+                ],
+            ),
+        ]);
+    }
 
     public function getBreadcrumbs(): array
     {

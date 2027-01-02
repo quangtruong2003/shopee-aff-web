@@ -3,9 +3,12 @@
 namespace App\Filament\Resources\LegalDocuments;
 
 use App\Filament\Resources\LegalDocuments\Pages\ManageLegalDocuments;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\LegalDocument;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
@@ -21,6 +24,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -46,6 +50,79 @@ class LegalDocumentResource extends Resource
     protected static ?string $pluralModelLabel = 'Tài liệu pháp lý';
 
     private const string FOCUS_ON_TRUSTED_POINTER = 'if ($event.isTrusted && $event.detail > 0) $el.focus({ preventScroll: true })';
+
+    private const LAYOUT_OWNER = 'legal-documents';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(parent::getNavigationItems(), static fn (): AdminLoadingRegion => self::loadingRegion());
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'title' => [
+                'label' => 'Tiêu đề',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->searchable()
+                    ->weight('semibold')
+                    ->wrap(),
+            ],
+            'effective_at' => [
+                'label' => 'Trạng thái / hiệu lực',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->state(static fn (LegalDocument $record): string => self::publicationLabel($record))
+                    ->badge()
+                    ->color(static fn (string $state): string => $state === 'Bản nháp' ? 'warning' : 'success')
+                    ->description(static fn (LegalDocument $record): ?string => self::effectiveDateDescription($record)),
+            ],
+            'kind' => [
+                'label' => 'Loại tài liệu',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => self::kindLabel($state))
+                    ->color(fn (string $state): string => $state === 'privacy' ? 'success' : 'info'),
+            ],
+            'version' => [
+                'label' => 'Phiên bản',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->badge()
+                    ->color('gray'),
+            ],
+        ];
+    }
 
     public static function draftCreateAction(CreateAction $action): CreateAction
     {
@@ -120,29 +197,8 @@ class LegalDocumentResource extends Resource
     {
         $table = $table
             ->searchPlaceholder('Tìm tiêu đề tài liệu pháp lý...')
-            ->columns([
-                TextColumn::make('title')
-                    ->label('Tiêu đề')
-                    ->searchable()
-                    ->weight('semibold')
-                    ->wrap(),
-                TextColumn::make('effective_at')
-                    ->label('Trạng thái / hiệu lực')
-                    ->state(static fn (LegalDocument $record): string => self::publicationLabel($record))
-                    ->badge()
-                    ->color(static fn (string $state): string => $state === 'Bản nháp' ? 'warning' : 'success')
-                    ->description(static fn (LegalDocument $record): ?string => self::effectiveDateDescription($record))
-                    ->sortable(),
-                TextColumn::make('kind')
-                    ->label('Loại tài liệu')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state): string => self::kindLabel($state))
-                    ->color(fn (string $state): string => $state === 'privacy' ? 'success' : 'info'),
-                TextColumn::make('version')
-                    ->label('Phiên bản')
-                    ->badge()
-                    ->color('gray'),
-            ])
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('kind')
                     ->label('Loại tài liệu')

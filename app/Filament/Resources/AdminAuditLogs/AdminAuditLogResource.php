@@ -6,6 +6,8 @@ use App\Filament\Resources\AdminAuditLogs\Pages\ListAdminAuditLogs;
 use App\Filament\Resources\AdminAuditLogs\Pages\ViewAdminAuditLog;
 use App\Filament\Resources\AdminAuditLogs\Schemas\AdminAuditLogInfolist;
 use App\Filament\Resources\AdminAuditLogs\Tables\AdminAuditLogsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AdminAuditLog;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -70,6 +72,14 @@ class AdminAuditLogResource extends Resource
     public static function table(Table $table): Table
     {
         return AdminAuditLogsTable::configure($table);
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => AdminAuditLogsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

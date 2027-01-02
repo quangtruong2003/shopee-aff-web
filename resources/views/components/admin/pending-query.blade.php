@@ -1,11 +1,25 @@
 @props([
     'target',
     'alternate' => null,
+    'allowedArguments' => null,
     'retainFailure' => false,
     'validationFields' => [],
     'alternateValidationFields' => null,
     'announcement' => 'Đang tra cứu dữ liệu.',
 ])
+
+@php
+    if ($allowedArguments !== null) {
+        if (! is_array($allowedArguments) || ! array_is_list($allowedArguments)
+            || $allowedArguments === [] || count($allowedArguments) > 16
+            || collect($allowedArguments)->contains(fn ($argument) => ! is_string($argument)
+                || strlen($argument) < 1 || strlen($argument) > 32
+                || preg_match('/[[:cntrl:]]/', $argument) === 1)
+            || count(array_unique($allowedArguments, SORT_STRING)) !== count($allowedArguments)) {
+            throw new InvalidArgumentException('A pending query requires a bounded, unique static argument allowlist.');
+        }
+    }
+@endphp
 
 {{-- The task owns one explicit Livewire action. Its optional parent memory survives native tab remounts. --}}
 <div {{ $attributes }} x-data="{
@@ -56,9 +70,16 @@
         arm('revealTimer', 'showPending', 150);
         arm('longTimer', 'longPending', 15000);
     },
-    async submitQuery(method = @js($target)) {
+    async submitQuery(method = @js($target), ...args) {
         const state = this.taskState;
-        if (state.checking || typeof method !== 'string' || ! [@js($target), @js($alternate)].includes(method)) return;
+        const primary = @js($target);
+        const alternate = @js($alternate);
+        const allowed = @js($allowedArguments);
+        const exactPrimary = method === primary && (allowed === null
+            ? args.length === 0
+            : args.length === 1 && typeof args[0] === 'string' && allowed.includes(args[0]));
+        const exactAlternate = typeof alternate === 'string' && method === alternate && args.length === 0;
+        if (state.checking || typeof method !== 'string' || !(exactPrimary || exactAlternate)) return;
         const token = ++state.sequence;
         state.retainSettledShape = !state.requestRejected;
         state.requestRejected = true;
@@ -75,7 +96,7 @@
             removeObserver = wire.$interceptMessage(method, ({ onSuccess }) => {
                 onSuccess(({ onSync }) => { onSync(() => { merged = true; }); });
             });
-            await wire[method]();
+            await wire[method](...args);
             if (state.sequence !== token) return;
             const fields = method === @js($target) ? @js($validationFields) : @js($alternateValidationFields ?? $validationFields);
             const invalid = wire.$errors.keys().some(key => fields.some(field =>

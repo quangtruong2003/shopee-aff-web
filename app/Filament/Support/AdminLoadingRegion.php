@@ -14,6 +14,50 @@ final readonly class AdminLoadingRegion
 
     private const CONTROL_SIZES = ['xs', 'sm', 'md'];
 
+    // Static optional columns published by their authorized index owners.
+    // This allowlist is geometry metadata only; the native resource policy and
+    // existing admin preferences runtime continue to own authorization/state.
+    private const TABLE_PREFERENCE_COLUMNS = [
+        'admin-audit-logs' => ['ip_address'],
+        'affiliate-accounts' => ['default_sub1', 'default_sub2', 'default_sub3', 'created_at', 'updated_at'],
+        'articles' => ['category.name', 'updated_at'],
+        'cashback-orders' => [
+            'shopee_item_status', 'commission_certainty', 'sync_source', 'attribution_review', 'has_clawback',
+            'gross_commission_vnd', 'shopee_commission_vnd', 'xtra_commission_vnd', 'mcn_fee_vnd',
+            'cashback_rate_percent', 'boost_amount_vnd', 'ordered_at', 'last_synced_at', 'last_reconciled_checked_at',
+        ],
+        'converted-links' => [
+            'affiliate_link', 'shortlink_provider', 'product_name', 'item_id', 'source',
+            'cashback_rate_snapshot', 'country', 'shop_id', 'category_name', 'is_xtra',
+            'sub_id', 'affiliate_id', 'was_short_link', 'ip_address',
+        ],
+        'flash-campaigns' => ['slug'],
+        'import-batches' => ['uploader.name', 'cancelled_rows', 'skipped_rows'],
+        'missions' => ['reward_type', 'sort_order'],
+        'privacy-requests' => ['completion_due_at', 'first_response_at'],
+        'promo-codes' => ['name', 'reward_type', 'starts_at', 'ends_at'],
+        'referral-commissions' => ['margin_guardrail_applied', 'reversal_reason', 'created_at'],
+        'referrals' => ['qualified_at'],
+        'seo-metadata' => ['description'],
+        'users' => [
+            'withdrawal_locked', 'email', 'referral_code', 'referral_tier', 'active_vip',
+            'referral_frozen', 'telegram_username', 'custom_cashback_rate', 'is_admin',
+        ],
+        'vip-plans' => [
+            'duration_days', 'subscriptions_count', 'zero_withdrawal_fee',
+            'is_popular', 'badge_text', 'slug', 'sort_order',
+        ],
+        'vip-subscriptions' => ['cashback_boost_percent_snapshot', 'boost_used_this_month_vnd', 'starts_at', 'created_at'],
+        'wallet-transactions' => ['balance_before', 'creator.name'],
+        'withdrawals' => ['fee_vnd', 'processed_at'],
+    ];
+
+    /** @return array<string, list<string>> */
+    public static function tablePreferenceColumns(): array
+    {
+        return self::TABLE_PREFERENCE_COLUMNS;
+    }
+
     /**
      * @param  array<string, mixed>  $layout
      */
@@ -23,7 +67,7 @@ final readonly class AdminLoadingRegion
     ) {}
 
     /**
-     * @param  list<array{width: 'short'|'medium'|'long', align?: 'start'|'end', minRem?: 8.6|9|10.5, label?: string, sortable?: bool, variant?: 'text'|'badge'|'copy'|'lines', preferenceKey?: 'fee_vnd'|'processed_at', hiddenByDefault?: bool}>  $columns
+     * @param  list<array{width: 'short'|'medium'|'long', align?: 'start'|'end', minRem?: 6.5|8.6|9|9.5|10.2|10.5, label?: string, sortable?: bool, variant?: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', preferenceKey?: string, hiddenByDefault?: bool}>  $columns
      * @param  bool|list<string>  $tabs
      * @param  bool|list<string>  $toolbar
      * @param  list<string>  $tabLabels  Existing, unconditionally rendered labels for intrinsic layout only.
@@ -37,10 +81,11 @@ final readonly class AdminLoadingRegion
         array $tabLabels = [],
         bool $afterActions = false,
         array $tabBadges = [],
-    ): self
-    {
+        ?string $densityFamily = null,
+    ): self {
         if (! array_is_list($columns) || count($columns) < 1 || count($columns) > 32
-            || ! in_array($preferencesKey, [null, 'withdrawals'], true)) {
+            || ! in_array($densityFamily, [null, 'finance'], true)
+            || ($preferencesKey !== null && ! array_key_exists($preferencesKey, self::TABLE_PREFERENCE_COLUMNS))) {
             throw new InvalidArgumentException('Invalid admin table loading columns.');
         }
 
@@ -68,12 +113,11 @@ final readonly class AdminLoadingRegion
 
                 if (! in_array($width, ['short', 'medium', 'long'], true)
                     || ! in_array($align, ['start', 'end'], true)
-                    || ($minRem !== null && ! in_array($minRem, [8.6, 9, 10.5], true))
+                    || ($minRem !== null && ! in_array($minRem, [6.5, 8.6, 9, 9.5, 10.2, 10.5], true))
                     || ($label !== null && ! is_string($label))
                     || ! is_bool($sortable)
-                    || ! in_array($variant, ['text', 'badge', 'copy', 'lines'], true)
-                    || ($preferenceKey !== null && ($preferencesKey !== 'withdrawals'
-                        || ! in_array($preferenceKey, ['fee_vnd', 'processed_at'], true)))
+                    || ! in_array($variant, ['text', 'badge', 'copy', 'lines', 'icon', 'image', 'toggle'], true)
+                    || ($preferenceKey !== null && ! in_array($preferenceKey, self::TABLE_PREFERENCE_COLUMNS[$preferencesKey] ?? [], true))
                     || ! is_bool($hiddenByDefault)
                     || ($hiddenByDefault && $preferenceKey === null)) {
                     throw new InvalidArgumentException('Invalid admin table loading track.');
@@ -96,6 +140,7 @@ final readonly class AdminLoadingRegion
             'afterActions' => $afterActions,
             'toolbar' => self::slotWidths($toolbar, ['control', 'button']),
             'preferencesKey' => $preferencesKey,
+            'densityFamily' => $densityFamily,
         ]);
     }
 
@@ -125,10 +170,11 @@ final readonly class AdminLoadingRegion
 
     /**
      * @param  list<array{
-     *     columns: int, heading?: string, description?: string,
+     *     columns: int, heading?: string, description?: string, collapsed?: bool,
      *     fields: list<array{
-     *         kind: 'input'|'textarea'|'toggle'|'select'|'help'|'controls', span?: int,
+     *         kind: 'input'|'textarea'|'toggle'|'select'|'help'|'controls'|'repeater'|'fieldset', span?: int,
      *         label?: string, helperLines?: array{desktop: int, mobile: int}, rows?: int,
+     *         fieldsetColumns?: int, fieldsetCount?: int, fieldsetDefaultColumns?: int,
      *         controlWidths?: list<string>, controlTitle?: string, controlLabels?: list<string>,
      *         controlSize?: 'xs'|'sm'|'md', controlKeylines?: list<bool>,
      *         afterControl?: array{size: 'xs'|'sm'|'md', label: string, keyline: bool}
@@ -149,19 +195,21 @@ final readonly class AdminLoadingRegion
                 $fields = $section['fields'] ?? null;
                 $heading = $section['heading'] ?? null;
                 $description = $section['description'] ?? null;
+                $collapsed = $section['collapsed'] ?? false;
 
                 if (! is_int($columns) || $columns < 1 || $columns > 4 || ! is_array($fields)
-                    || ! array_is_list($fields) || count($fields) < 1 || count($fields) > 32
+                    || ! array_is_list($fields) || (! $collapsed && count($fields) < 1) || count($fields) > 32
+                    || ! is_bool($collapsed)
                     || ($heading !== null && ! is_string($heading))
                     || ($description !== null && ! is_string($description))) {
                     throw new InvalidArgumentException('Invalid admin settings loading grid.');
                 }
 
-                return [
+                $projectedSection = [
                     'columns' => $columns,
                     'heading' => $heading === null ? null : self::layoutLabel($heading, 96),
                     'description' => $description === null ? null : self::layoutLabel($description, 280),
-                    'fields' => array_map(static function (array $field) use ($columns): array {
+                    'fields' => $collapsed ? [] : array_map(static function (array $field) use ($columns): array {
                         $kind = $field['kind'] ?? null;
                         $span = $field['span'] ?? 1;
                         $controls = $field['controlWidths'] ?? null;
@@ -173,8 +221,11 @@ final readonly class AdminLoadingRegion
                         $label = $field['label'] ?? null;
                         $helperLines = $field['helperLines'] ?? null;
                         $rows = $field['rows'] ?? null;
+                        $fieldsetColumns = $field['fieldsetColumns'] ?? null;
+                        $fieldsetCount = $field['fieldsetCount'] ?? null;
+                        $fieldsetDefaultColumns = $field['fieldsetDefaultColumns'] ?? null;
 
-                        if (! in_array($kind, ['input', 'textarea', 'toggle', 'select', 'help', 'controls'], true)
+                        if (! in_array($kind, ['input', 'textarea', 'toggle', 'select', 'help', 'controls', 'repeater', 'fieldset'], true)
                             || ! is_int($span) || $span < 1 || $span > $columns
                             || ($controls !== null && ($kind !== 'controls' || ! is_array($controls)
                                 || count($controls) < 1 || count($controls) > 6))
@@ -192,11 +243,16 @@ final readonly class AdminLoadingRegion
                             || ($helperLines !== null && ($kind === 'controls' || ! is_array($helperLines)
                                 || count($helperLines) !== 2 || ! self::validLineCount($helperLines['desktop'] ?? null)
                                 || ! self::validLineCount($helperLines['mobile'] ?? null)))
-                            || ($rows !== null && ($kind !== 'textarea' || ! is_int($rows) || $rows < 1 || $rows > 24))) {
+                            || ($rows !== null && ($kind !== 'textarea' || ! is_int($rows) || $rows < 1 || $rows > 24))
+                            || ($kind === 'fieldset' && (! is_int($fieldsetColumns) || $fieldsetColumns < 1 || $fieldsetColumns > 7
+                                || ! is_int($fieldsetCount) || $fieldsetCount < 1 || $fieldsetCount > 12
+                                || ($fieldsetDefaultColumns !== null && (! is_int($fieldsetDefaultColumns)
+                                    || $fieldsetDefaultColumns < 1 || $fieldsetDefaultColumns > 7))))
+                            || ($kind !== 'fieldset' && ($fieldsetColumns !== null || $fieldsetCount !== null || $fieldsetDefaultColumns !== null))) {
                             throw new InvalidArgumentException('Invalid admin settings loading field.');
                         }
 
-                        return [
+                        $projectedField = [
                             'kind' => $kind,
                             'span' => $span,
                             'label' => $label === null ? null : self::layoutLabel($label, 96),
@@ -215,10 +271,45 @@ final readonly class AdminLoadingRegion
                                 'keyline' => $afterControl['keyline'],
                             ],
                         ];
+
+                        if ($kind === 'fieldset') {
+                            $projectedField['fieldsetColumns'] = $fieldsetColumns;
+                            $projectedField['fieldsetCount'] = $fieldsetCount;
+                            if ($fieldsetDefaultColumns !== null) {
+                                $projectedField['fieldsetDefaultColumns'] = $fieldsetDefaultColumns;
+                            }
+                        }
+
+                        return $projectedField;
                     }, $fields),
                 ];
+
+                if ($collapsed) {
+                    $projectedSection['collapsed'] = true;
+                }
+
+                return $projectedSection;
             }, $sections),
         ]);
+    }
+
+    /** @param list<AdminRegionNode> $nodes */
+    public static function schema(string $purpose, array $nodes): self
+    {
+        if (! in_array($purpose, ['create', 'edit', 'detail'], true)
+            || ! array_is_list($nodes) || count($nodes) !== 1
+            || ! $nodes[0] instanceof AdminRegionNode) {
+            throw new InvalidArgumentException('Invalid admin schema loading root.');
+        }
+
+        $remaining = 96;
+        $projected = [$nodes[0]->project($purpose, $remaining)];
+        $region = new self('schema', ['purpose' => $purpose, 'nodes' => $projected]);
+        if (strlen($region->encode()) > 32000) {
+            throw new InvalidArgumentException('Admin schema loading projection exceeds bound.');
+        }
+
+        return $region;
     }
 
     private static function validLineCount(mixed $count): bool
@@ -240,6 +331,20 @@ final readonly class AdminLoadingRegion
     public function navigationAttributes(): array
     {
         return ['data-admin-loading-region' => $this->encode()];
+    }
+
+    /**
+     * Compact reference into the shared per-document region registry.
+     *
+     * @return array<string, string>
+     */
+    public static function referenceAttributes(string $key): array
+    {
+        if (preg_match('/\A\/admin(?:\/[a-z0-9-]+)*\z/', $key) !== 1) {
+            throw new InvalidArgumentException('Invalid admin loading region reference.');
+        }
+
+        return ['data-admin-loading-region-ref' => $key];
     }
 
     /** @return array<string, string> */

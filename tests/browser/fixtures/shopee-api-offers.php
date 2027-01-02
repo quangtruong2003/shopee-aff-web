@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\ShopeePortalApiClient;
+
 // Browser-only fixture. Refuse the explicit fixture marker unless the local disposable DB is in use.
 $fixtureDatabase = (string) getenv('DB_DATABASE');
 if (
@@ -13,7 +15,7 @@ if (
     throw new RuntimeException('Refusing offer fixture outside the disposable browser harness.');
 }
 
-$api = Mockery::mock(\App\Services\ShopeePortalApiClient::class);
+$api = Mockery::mock(ShopeePortalApiClient::class);
 $api->shouldReceive('available')->andReturn(false);
 $api->shouldReceive('workerAvailable')->andReturn(false);
 $calls = 0;
@@ -34,4 +36,4 @@ $api->shouldReceive('productOffers')->andReturnUsing(function (array $params) us
 
     return ['ok' => true, 'status' => 'fixture', 'items' => $items, 'page' => 1, 'limit' => 20, 'has_next_page' => false];
 });
-app()->instance(\App\Services\ShopeePortalApiClient::class, $api);
+app()->instance(ShopeePortalApiClient::class, $api);
