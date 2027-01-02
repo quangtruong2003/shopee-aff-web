@@ -9,6 +9,7 @@ use App\Filament\Pages\Settings\Schemas\IntegrationsSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\MonetizationSettingsSchema;
 use App\Filament\Pages\Settings\Schemas\SecuritySettingsSchema;
 use App\Filament\Pages\Settings\Schemas\WebsiteSettingsSchema;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Models\AppSetting;
 use App\Models\CashbackOrderEvent;
 use App\Models\User;
@@ -214,6 +215,7 @@ class ManageSettings extends Page
                 ->icon(static::getNavigationIcon())
                 ->sort(static::getNavigationSort())
                 ->url(static::getUrl())
+                ->extraAttributes(AdminLoadingRegion::referenceAttributes('/admin/manage-settings'), merge: true)
                 ->activeWhen(fn (): bool => request()->routeIs(static::getRouteName())),
         ];
     }
@@ -244,10 +246,16 @@ class ManageSettings extends Page
         foreach (self::SECTION_META as $section => $meta) {
             $groupLabel = $meta['group'];
             $grouped[$groupLabel] ??= [];
-            $grouped[$groupLabel][] = NavigationItem::make($meta['label'])
+            $item = NavigationItem::make($meta['label'])
                 ->icon($meta['icon'])
                 ->url(static::getUrl(['section' => $section]))
                 ->isActiveWhen(fn (): bool => $this->section === $section);
+
+            if (($region = self::loadingRegionFor($section)) !== null) {
+                $item->extraAttributes($region->navigationAttributes(), merge: true);
+            }
+
+            $grouped[$groupLabel][] = $item;
         }
 
         $navigation = [];
@@ -258,6 +266,28 @@ class ManageSettings extends Page
         }
 
         return $navigation;
+    }
+
+    public static function loadingRegionFor(string $section): AdminLoadingRegion
+    {
+        return match ($section) {
+            'general' => WebsiteSettingsSchema::generalLoadingRegion(),
+            'storefront' => WebsiteSettingsSchema::storefrontLoadingRegion(),
+            'cashback' => CommerceSettingsSchema::cashbackLoadingRegion(),
+            'withdrawals' => CommerceSettingsSchema::withdrawalsLoadingRegion(),
+            'shopee' => IntegrationsSettingsSchema::shopeeLoadingRegion(),
+            'telegram' => IntegrationsSettingsSchema::telegramLoadingRegion(),
+            'google' => IntegrationsSettingsSchema::googleLoadingRegion(),
+            'vouchers' => IntegrationsSettingsSchema::vouchersLoadingRegion(),
+            'seo' => GrowthSettingsSchema::seoLoadingRegion(),
+            'analytics' => GrowthSettingsSchema::analyticsLoadingRegion(),
+            'ai' => GrowthSettingsSchema::aiLoadingRegion(),
+            'security' => SecuritySettingsSchema::securityLoadingRegion(),
+            'margin_guardrails' => MonetizationSettingsSchema::marginGuardrailsLoadingRegion(),
+            'referral' => MonetizationSettingsSchema::referralLoadingRegion(),
+            'vip_membership' => MonetizationSettingsSchema::vipMembershipLoadingRegion(),
+            'promotions_missions' => MonetizationSettingsSchema::promotionsMissionsLoadingRegion(),
+        };
     }
 
     #[Unexposed]
@@ -639,11 +669,11 @@ class ManageSettings extends Page
     private function generateWebhookSecretAction(): Action
     {
         return Action::make('generateWebhookSecret')
-            ->label('Tạo mã')
+            ->label(IntegrationsSettingsSchema::TELEGRAM_WEBHOOK_GENERATE_CONTROL['label'])
             ->icon(Heroicon::OutlinedSparkles)
             ->button()
-            ->outlined()
-            ->size('xs')
+            ->outlined(IntegrationsSettingsSchema::TELEGRAM_WEBHOOK_GENERATE_CONTROL['keyline'])
+            ->size(IntegrationsSettingsSchema::TELEGRAM_WEBHOOK_GENERATE_CONTROL['size'])
             ->requiresConfirmation()
             ->modalHeading('Tạo secret webhook mới?')
             ->modalDescription('Secret cũ sẽ ngừng hoạt động sau khi lưu. Sau khi lưu phải đăng ký lại webhook.')
@@ -1349,7 +1379,7 @@ class ManageSettings extends Page
 
         return [
             Action::make('sendTestTelegram')
-                ->label('Gửi tin nhắn test Bot')
+                ->label(IntegrationsSettingsSchema::TELEGRAM_HEADER_ACTION_LABEL)
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->color('gray')
                 ->requiresConfirmation()

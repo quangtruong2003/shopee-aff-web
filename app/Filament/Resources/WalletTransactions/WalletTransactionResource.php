@@ -8,6 +8,7 @@ use App\Filament\Resources\WalletTransactions\Schemas\WalletTransactionInfolist;
 use App\Filament\Resources\WalletTransactions\Tables\WalletTransactionsTable;
 use App\Models\WalletTransaction;
 use BackedEnum;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -50,6 +51,17 @@ class WalletTransactionResource extends Resource
     public static function canDeleteAny(): bool
     {
         return false;
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return array_map(
+            static fn (NavigationItem $item): NavigationItem => $item->extraAttributes(
+                static fn (): array => WalletTransactionsTable::loadingRegion()->navigationAttributes(),
+                merge: true,
+            ),
+            parent::getNavigationItems(),
+        );
     }
 
     /**

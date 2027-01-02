@@ -7,6 +7,8 @@ use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Tables\UsersTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Filament\Support\MoneyInput;
 use App\Models\User;
 use App\Models\WalletTransaction;
@@ -149,6 +151,14 @@ class UserResource extends Resource
                     $action->halt();
                 }
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => UsersTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

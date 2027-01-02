@@ -1,3 +1,14 @@
+/* Hide stale values visually and from assistive tech without changing their line boxes. */
+.fi-body.fi-panel-admin [data-admin-pending-value] > .admin-pending-value-hidden {
+    visibility: hidden;
+}
+
+/* A long-running real query remains a static skeleton, not an animated error screen. */
+.fi-body.fi-panel-admin [data-admin-query-long="true"] .admin-shimmer::after {
+    animation: none !important;
+    opacity: 0 !important;
+}
+
 /* Horizontal reports retain one row identity while the reader compares metrics. */
 .shopee-admin-analytics__table .admin-report-identity {
     position: sticky;
@@ -942,5 +953,150 @@ html[data-theme] .fi-body.fi-panel-admin .admin-commission-inspector .admin-comm
     }
     .admin-commission-inspector .admin-commission-detail-grid > div > dd:first-of-type {
         text-align: start;
+    }
+}
+
+/* Commission result: the actual response belongs directly to its submitting
+   task. Keep the same reading/DOM order, distinguish estimates from references,
+   and let long localized status labels wrap instead of silently truncating. */
+.admin-commission-inspector :is(.admin-commission-result-slot, .admin-commission-form__hint) {
+    min-inline-size: 0;
+    inline-size: 100%;
+    max-inline-size: 56rem;
+}
+.admin-commission-inspector .admin-commission-result-notice {
+    margin: 0;
+    padding: .65rem .75rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-result {
+    display: grid;
+    gap: .75rem;
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-result-summary {
+    min-inline-size: 0;
+    padding: .65rem .75rem;
+}
+.admin-commission-inspector .admin-commission-result-lead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+    align-items: start;
+    gap: .5rem 1rem;
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-result-total {
+    display: grid;
+    gap: .15rem;
+    min-inline-size: 0;
+    margin: 0;
+}
+.admin-commission-inspector .admin-commission-result-label {
+    margin: 0;
+    min-inline-size: 0;
+    font-size: .9rem;
+    line-height: 1.35;
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-result-qualifier {
+    color: var(--ink);
+    font-size: inherit;
+    font-weight: 500;
+}
+.admin-commission-inspector .admin-commission-result-amount {
+    margin: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    font-size: clamp(1.65rem, 3vw, 2.15rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-result-amount--unknown {
+    font-size: 1.3rem;
+    line-height: 1.2;
+}
+.admin-commission-inspector .admin-commission-result-status {
+    display: grid;
+    gap: .25rem;
+    justify-items: start;
+    justify-self: end;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+.admin-commission-inspector .admin-commission-result-status :is(.fi-badge, .fi-badge-label-ctn) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: visible !important;
+    white-space: normal !important;
+}
+.admin-commission-inspector .admin-commission-result-status .fi-badge {
+    align-items: flex-start;
+    text-overflow: clip;
+}
+.admin-commission-inspector .admin-commission-result-status .fi-badge > svg {
+    flex: none;
+    margin-block-start: .12em;
+}
+.admin-commission-inspector .admin-commission-result-status .fi-badge-label {
+    min-inline-size: 0;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+    text-align: start;
+}
+.admin-commission-inspector :is(.admin-commission-result-checked, .admin-commission-result-rate) {
+    min-inline-size: 0;
+    margin: 0;
+    color: var(--mid);
+    font-size: max(.85rem, 12px);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.admin-commission-inspector .admin-commission-result-rate {
+    margin-block-start: .35rem;
+}
+.admin-commission-inspector .admin-commission-product-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .7fr);
+    gap: .5rem 1rem;
+    align-items: start;
+    padding: .65rem .75rem;
+    min-inline-size: 0;
+}
+.admin-commission-inspector .admin-commission-product-summary > :only-child {
+    grid-column: 1 / -1;
+}
+.admin-commission-inspector .admin-commission-product-price {
+    display: grid;
+    gap: .15rem;
+    min-inline-size: 0;
+    margin: 0;
+}
+.admin-commission-inspector .admin-commission-product-price dd {
+    margin: 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+    .admin-commission-inspector :is(.admin-commission-result-lead, .admin-commission-product-summary) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .admin-commission-inspector .admin-commission-result-status {
+        justify-self: start;
+    }
+}
+@media (max-width: 359px) {
+    .admin-commission-inspector .admin-commission-result-summary {
+        padding-block: .55rem;
+    }
+    .admin-commission-inspector .admin-commission-result-total {
+        gap: .1rem;
     }
 }

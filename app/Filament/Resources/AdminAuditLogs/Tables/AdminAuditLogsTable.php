@@ -2,14 +2,19 @@
 
 namespace App\Filament\Resources\AdminAuditLogs\Tables;
 
+use App\Filament\Resources\AdminAuditLogs\Schemas\AdminAuditLogInfolist;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AdminAuditLog;
 use App\Models\User;
 use Carbon\Carbon;
+use Closure;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\Indicator;
@@ -19,6 +24,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AdminAuditLogsTable
 {
+    private const LAYOUT_OWNER = 'admin-audit-logs';
+
     /** @var array<string, array{label: string, color: string}> */
     private const ACTION_PRESENTATION = [
         'withdrawal.approved' => ['label' => 'Duyệt lệnh rút', 'color' => 'success'],
@@ -54,7 +61,7 @@ class AdminAuditLogsTable
         'affiliate_account.activated' => ['label' => 'Kích hoạt tài khoản Affiliate', 'color' => 'info'],
         'affiliate_account.deactivated' => ['label' => 'Tắt tài khoản Affiliate', 'color' => 'warning'],
         'flash_campaign.created' => ['label' => 'Tạo chiến dịch Flash', 'color' => 'info'],
-        'flash_campaign.updated' => ['label' => 'Cập nhật chiến dịch Flash', 'color' => 'info'],
+        'flash_campaign.updated' => ['label' => 'Cập nhật chiến dịch Flash', 'color' => 'warning'],
         'flash_campaign.deleted' => ['label' => 'Xóa chiến dịch Flash', 'color' => 'danger'],
         'mission.created' => ['label' => 'Tạo nhiệm vụ', 'color' => 'info'],
         'mission.updated' => ['label' => 'Cập nhật nhiệm vụ', 'color' => 'info'],
@@ -68,63 +75,118 @@ class AdminAuditLogsTable
         'user.updated' => ['label' => 'Cập nhật thành viên', 'color' => 'info'],
     ];
 
-    public static function configure(Table $table): Table
+    public static function loadingRegion(): AdminLoadingRegion
     {
-        $table = $table
-            ->defaultSort('id', 'desc')
-            ->deferFilters(true)
-            ->searchPlaceholder('Tìm nhật ký')
-            ->columns([
-                TextColumn::make('action')
-                    ->label('Hành động')
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'action' => [
+                'label' => 'Hành động',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(static fn (string $state): string => self::actionLabel($state))
                     ->description(static fn (AdminAuditLog $record): string => $record->action)
                     ->badge()
                     ->weight('semibold')
                     ->color(static fn (string $state): string => self::actionColor($state))
-                    ->searchable()
-                    ->sortable(),
-
-                TextColumn::make('admin.name')
-                    ->label('Quản trị viên')
+                    ->searchable(),
+            ],
+            'admin.name' => [
+                'label' => 'Quản trị viên',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->state(static fn (AdminAuditLog $record): string => $record->admin_id === null
                         ? 'Không ghi nhận'
                         : AdminTable::memberLabel($record->admin, $record->admin_id))
                     ->searchable(),
-
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i:s')
-                    ->sortable(),
-
-                TextColumn::make('subject_type')
-                    ->label('Đối tượng')
+            ],
+            'created_at' => [
+                'label' => 'Thời gian',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i:s'),
+            ],
+            'subject_type' => [
+                'label' => 'Đối tượng',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(static fn (?string $state, AdminAuditLog $record): string => self::formatSubject($state, $record->subject_id))
                     ->placeholder('—')
                     ->searchable(['subject_type', 'subject_id']),
-
-                TextColumn::make('diff_preview')
-                    ->label('Thay đổi')
+            ],
+            'diff_preview' => [
+                'label' => 'Thay đổi',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->state(static fn (AdminAuditLog $record): string => self::summarizeDiff($record))
                     ->limit(52)
                     ->tooltip(static fn (AdminAuditLog $record): ?string => self::summarizeDiff($record))
                     ->placeholder('—'),
-
-                TextColumn::make('reason')
-                    ->label('Lý do')
+            ],
+            'reason' => [
+                'label' => 'Lý do',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->limit(45)
                     ->tooltip(static fn (AdminAuditLog $record): ?string => $record->reason)
                     ->placeholder('—')
                     ->searchable(),
-
-                TextColumn::make('ip_address')
-                    ->label('IP')
+            ],
+            'ip_address' => [
+                'label' => 'IP',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(),
-
-                TextColumn::make('id')
-                    ->label('Mã')
+                    ->searchable(),
+            ],
+            'id' => [
+                'label' => 'Mã',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'copy',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(static fn (int $state): string => "#{$state}")
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
@@ -132,9 +194,19 @@ class AdminAuditLogsTable
                     ->copyableState(static fn (AdminAuditLog $record): string => (string) $record->id)
                     ->copyMessage('Đã sao chép mã nhật ký')
                     ->disabledClick()
-                    ->searchable()
-                    ->sortable(),
-            ])
+                    ->searchable(),
+            ],
+        ];
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $table = $table
+            ->defaultSort('id', 'desc')
+            ->deferFilters(true)
+            ->searchPlaceholder('Tìm nhật ký')
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('action')
                     ->label('Hành động')
@@ -145,7 +217,6 @@ class AdminAuditLogsTable
                         ->mapWithKeys(static fn (string $action): array => [$action => self::actionLabel($action).' · '.$action])
                         ->all())
                     ->searchable(),
-
                 SelectFilter::make('admin_id')
                     ->label('Quản trị viên')
                     ->options(static fn (): array => User::query()
@@ -155,7 +226,6 @@ class AdminAuditLogsTable
                         ->mapWithKeys(static fn (User $admin): array => [$admin->id => AdminTable::memberLabel($admin)])
                         ->all())
                     ->searchable(),
-
                 Filter::make('created_at')
                     ->label('Khoảng ngày ghi nhận')
                     ->schema([
@@ -190,7 +260,8 @@ class AdminAuditLogsTable
                     }),
             ])
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->extraAttributes(static fn (): array => AdminAuditLogInfolist::loadingRegion()->navigationAttributes(), merge: true),
             ]);
 
         return AdminTable::applyEmptyState(

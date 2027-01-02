@@ -3,6 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Auth\AdminStepUp;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminRegionNode;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
@@ -33,6 +36,36 @@ class GmailSmtpSettings extends Page
     protected static ?string $slug = 'gmail-smtp';
 
     protected string $view = 'filament.pages.gmail-smtp-settings';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => self::loadingRegion(),
+        );
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminLoadingRegion::schema('edit', [
+            AdminRegionNode::grid(
+                columns: ['default' => 1],
+                variant: 'schema-root',
+                children: [
+                    AdminRegionNode::section(
+                        heading: 'Địa chỉ gửi qua Gmail',
+                        description: 'Gửi thư kiểm tra về chính địa chỉ này. Chỉ lưu cấu hình khi Gmail chấp nhận thư.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::field('input', 'Địa chỉ Gmail gửi'),
+                            AdminRegionNode::field('input', 'App Password', helper: 'Dùng 16 ký tự Google cấp, có thể giữ dấu cách. Không dùng mật khẩu tài khoản Google.'),
+                            AdminRegionNode::field('input', 'Mật khẩu quản trị hiện tại', helper: 'Xác nhận bằng mật khẩu quản trị trước khi thay địa chỉ hoặc thông tin gửi thư.'),
+                        ],
+                    ),
+                ],
+            ),
+        ]);
+    }
 
     public string $email = '';
 

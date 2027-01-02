@@ -79,10 +79,15 @@ function bootAdminPreferences(prefsRuntime) {
 
     let state = cloneValue(prefsRuntime.initialState);
     const exposeSavedGetter = () => {
-        if (window.__ADMIN_PREFS_RUNTIME) {
-            window.__ADMIN_PREFS_RUNTIME.getSaved = () => state.prefs;
+        const current = window.__ADMIN_PREFS_RUNTIME;
+        if (current && current.config?.adminId === config.adminId) {
+            current.getSaved = () => state.prefs;
+            current.getTableColumnVisibility = getTableColumnVisibility;
+            current.willRenderBackLink = willRenderBackLink;
         }
         prefsRuntime.getSaved = () => state.prefs;
+        prefsRuntime.getTableColumnVisibility = getTableColumnVisibility;
+        prefsRuntime.willRenderBackLink = willRenderBackLink;
     };
     exposeSavedGetter();
     let draft = null;
@@ -498,6 +503,52 @@ function bootAdminPreferences(prefsRuntime) {
         return (h1?.textContent || '').replace(/\s+/g, ' ').trim();
     }
 
+    function compactTopbarContext(path, entry) {
+        if (entry?.key === 'affiliate-accounts' && path.endsWith('/edit')) {
+            return { kind: 'affiliate-edit', label: 'Sửa Affiliate' };
+        }
+        if (entry?.key === 'shopee-commission-check') {
+            return { kind: 'commission', label: 'Tra hoa hồng' };
+        }
+        if (entry?.key === 'privacy-requests') {
+            return { kind: 'privacy', label: 'Yêu cầu, khiếu nại' };
+        }
+        return null;
+    }
+
+    function appendTopbarCurrent(crumb, heading, { visualLabel = heading, compact = null } = {}) {
+        const current = document.createElement('span');
+        current.className = 'admin-crumb-current';
+        current.title = heading;
+        current.setAttribute('aria-current', 'page');
+
+        // One exact page name in the accessibility tree. The visual variants
+        // share that identity, and CSS responds to the actual available width.
+        const full = document.createElement('span');
+        full.className = 'fi-sr-only';
+        full.textContent = heading;
+        current.appendChild(full);
+
+        const visual = document.createElement('span');
+        visual.className = 'admin-crumb-visual--full';
+        visual.dataset.adminCrumbVisual = 'full';
+        visual.setAttribute('aria-hidden', 'true');
+        visual.textContent = visualLabel;
+        current.appendChild(visual);
+
+        if (compact) {
+            current.dataset.adminCompact = compact.kind;
+            const alias = document.createElement('span');
+            alias.className = 'admin-crumb-visual--compact';
+            alias.dataset.adminCrumbVisual = 'compact';
+            alias.setAttribute('aria-hidden', 'true');
+            alias.textContent = compact.label;
+            current.appendChild(alias);
+        }
+
+        crumb.appendChild(current);
+    }
+
     function updateTopbarContext() {
         const crumb = document.querySelector('[data-admin-breadcrumb]');
         const pinBtn = document.querySelector('[data-admin-action="toggle-pin"]');
@@ -509,11 +560,8 @@ function bootAdminPreferences(prefsRuntime) {
             const icon = document.createElement('span');
             icon.className = 'admin-crumb-icon';
             icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>';
-            const current = document.createElement('span');
-            current.className = 'admin-crumb-current';
-            current.textContent = 'Tổng quan';
             crumb.appendChild(icon);
-            crumb.appendChild(current);
+            appendTopbarCurrent(crumb, getPageHeadingText() || 'Tổng quan', { visualLabel: 'Tổng quan' });
         } else {
             const entry = findEntryForPath(path, true) || findEntryForPath(path, false);
             const pinEntry = resolvePinEntryForPath(path);
@@ -538,11 +586,7 @@ function bootAdminPreferences(prefsRuntime) {
                 crumb.appendChild(parent);
                 crumb.appendChild(sep);
             }
-            const current = document.createElement('span');
-            current.className = 'admin-crumb-current';
-            current.textContent = document.querySelector('.shopee-system-settings-page') && window.innerWidth < 768 ? 'Cài đặt' : heading;
-            current.title = heading;
-            crumb.appendChild(current);
+            appendTopbarCurrent(crumb, heading, { compact: compactTopbarContext(path, entry) });
         }
         updateDocumentTitle();
     }
@@ -1267,26 +1311,39 @@ function bootAdminPreferences(prefsRuntime) {
         }
     }
 
+    function backLinkContext(target) {
+        let url;
+        try {
+            url = new URL(target, window.location.href);
+        } catch {
+            return null;
+        }
+        if (url.origin !== window.location.origin) return null;
+        const path = normalizePath(url.pathname);
+        if (path === OVERVIEW_PATH || path === SETTINGS_PATH) return null;
+        const context = readReturnContext();
+        const targetPath = context?.targetPath ? normalizePath(context.targetPath) : null;
+        const matchesContextTarget = Boolean(targetPath && (path === targetPath || path.startsWith(`${targetPath}/`)));
+        if (url.searchParams.get('from') !== 'overview' && !matchesContextTarget) return null;
+        return { context, matchesContextTarget };
+    }
+
+    function willRenderBackLink(target) {
+        return backLinkContext(target) !== null;
+    }
+
     function renderBackLink() {
         const slot = document.getElementById('admin-back-overview-slot');
         if (!slot) return;
-        const params = new URLSearchParams(window.location.search);
-        const path = normalizePath(window.location.pathname);
-        const context = readReturnContext();
-        const targetPath = context?.targetPath ? normalizePath(context.targetPath) : null;
-        const matchesContextTarget = Boolean(
-            targetPath
-            && path !== OVERVIEW_PATH
-            && (path === targetPath || path.startsWith(`${targetPath}/`)),
-        );
-        const fromOverview = params.get('from') === 'overview' || matchesContextTarget;
-        if (!fromOverview || path === OVERVIEW_PATH || path === SETTINGS_PATH) {
+        const state = backLinkContext(window.location.href);
+        if (!state) {
             if (!slot.hidden || slot.childNodes.length > 0) {
                 slot.hidden = true;
                 slot.replaceChildren();
             }
             return;
         }
+        const { context, matchesContextTarget } = state;
         const href = context?.url && matchesContextTarget ? context.url : (config.overviewUrl || PANEL_PATH);
         const period = context?.period ? Number(context.period) : null;
         const fullLabel = period ? `Quay lại Tổng quan (kỳ ${period} ngày)` : 'Quay lại Tổng quan';
@@ -2098,13 +2155,45 @@ function bootAdminPreferences(prefsRuntime) {
         });
     }
 
-    function getCurrentTableKey() {
-        const path = normalizePath(window.location.pathname);
+    function getTableKey(pathname) {
+        const path = normalizePath(pathname);
         if (!path.startsWith(`${PANEL_PATH}/`)) return null;
         const rest = path.slice(PANEL_PATH.length + 1);
         if (!rest || rest.includes('/')) return null;
         if (tableKeySet.size > 0 && !tableKeySet.has(rest)) return null;
         return /^[a-z0-9][a-z0-9-]{0,63}$/.test(rest) ? rest : null;
+    }
+
+    function getCurrentTableKey() {
+        return getTableKey(window.location.pathname);
+    }
+
+    function columnVisibility(hidden, visible, key) {
+        if (hidden.has(key)) return false;
+        if (visible.has(key)) return true;
+        return undefined;
+    }
+
+    function getTableColumnVisibility(target, tableKey, keys) {
+        // Presentation only: query allowlisted table preferences already in
+        // memory. This is neither authorization nor another settings store.
+        if (typeof tableKey !== 'string' || !tableKeySet.has(tableKey)
+            || !Array.isArray(keys) || keys.length > 32) return {};
+        try {
+            const url = new URL(target, window.location.href);
+            if (url.origin !== window.location.origin || getTableKey(url.pathname) !== tableKey) return {};
+            const stored = state.tablePrefs?.[tableKey];
+            const hidden = new Set(Array.isArray(stored?.hiddenColumns) ? stored.hiddenColumns : []);
+            const visible = new Set(Array.isArray(stored?.visibleColumns) ? stored.visibleColumns : []);
+            const entries = keys.flatMap((key) => {
+                if (typeof key !== 'string' || !/^[a-z][a-z0-9_.-]{0,63}$/.test(key)) return [];
+                const visibility = columnVisibility(hidden, visible, key);
+                return visibility === undefined ? [] : [[key, visibility]];
+            });
+            return Object.fromEntries(entries);
+        } catch {
+            return {};
+        }
     }
 
     function getTableContainer() {
@@ -2229,17 +2318,27 @@ function bootAdminPreferences(prefsRuntime) {
                 const nextColumns = columns.map((column) => {
                     if (!column || column.isToggleable === false || column.type === 'group') return { ...column };
                     const copy = { ...column };
-                    if (hidden.has(copy.name)) copy.isToggled = false;
-                    else if (visible.has(copy.name)) copy.isToggled = true;
+                    const visibility = columnVisibility(hidden, visible, copy.name);
+                    if (visibility !== undefined) copy.isToggled = visibility;
                     return copy;
                 });
                 if (JSON.stringify(nextColumns) !== JSON.stringify(columns)) {
                     tableRuntime.applying = true;
-                    await wire.call('applyTableColumnManager', nextColumns, false);
-                    window.setTimeout(() => {
-                        if (tableRuntime?.token === token) tableRuntime.applying = false;
-                    }, 280);
+                    let restoreResult = 'failed';
+                    try {
+                        await wire.call('applyTableColumnManager', nextColumns, false);
+                        restoreResult = 'applied';
+                    } finally {
+                        window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, restoreResult);
+                        window.setTimeout(() => {
+                            if (tableRuntime?.token === token) tableRuntime.applying = false;
+                        }, 280);
+                    }
+                } else {
+                    window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, 'applied');
                 }
+            } else {
+                window.__shopeeAdminSkeleton?.finishPreferredColumns?.(tableEl, 'applied');
             }
 
             const select = findPageSizeSelects().find((el) => el.options.length > 0);
@@ -2537,7 +2636,8 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function onNavigating(event) {
-        saveReturnContext();
+        if (!pendingNavigationTarget) saveReturnContext();
+        pendingNavigationTarget = null;
         closeMobileDrawer(false);
         toggleThemeMenu(false);
         hideMobileContextMenu();
@@ -2550,6 +2650,7 @@ function bootAdminPreferences(prefsRuntime) {
     }
 
     function onNavigated() {
+        pendingNavigationTarget = null;
         rememberHistoryEntry();
         clearTableSyncTimers();
         if (tableInitTimer) {

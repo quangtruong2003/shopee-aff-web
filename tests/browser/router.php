@@ -16,10 +16,9 @@ if (getenv('APP_ENV') !== 'testing') {
     return;
 }
 
-// The disposable V2 harness can model separate clients while preserving real rate limits.
+// The disposable test harness can model separate clients while preserving real rate limits.
 $fixtureClient = $_SERVER['HTTP_X_BROWSER_FIXTURE_CLIENT'] ?? '';
-if (getenv('V2_FIXTURE') === '1'
-    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+if (in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
     && preg_match('/\A2001:db8:0:0:(?:[0-9a-f]{4}:){3}[0-9a-f]{4}\z/', $fixtureClient) === 1) {
     $_SERVER['REMOTE_ADDR'] = $fixtureClient;
 }
@@ -41,6 +40,21 @@ $app->booted(function (): void {
 
             return redirect('/admin/shopee-worker-console');
         });
+    }
+
+    if (($_SERVER['HTTP_X_BROWSER_SHOPEE_API_FIXTURE'] ?? '') === 'offers-read-v1') {
+        require __DIR__.'/fixtures/shopee-api-offers.php';
+    }
+
+    if (($_SERVER['HTTP_X_BROWSER_SHOPEE_API_FIXTURE'] ?? '') === 'report-feed-read-v1') {
+        require __DIR__.'/fixtures/shopee-api-reads.php';
+    }
+
+    if (getenv('APP_ENV') === 'testing'
+        && getenv('V2_FIXTURE') === '1'
+        && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && hash_equals('pending-slots-v1', $_SERVER['HTTP_X_BROWSER_ADDLIVETAG_FIXTURE'] ?? '')) {
+        require __DIR__.'/addlivetag-pending-fixture.php';
     }
 
     Http::fake([

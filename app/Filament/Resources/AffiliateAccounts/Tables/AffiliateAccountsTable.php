@@ -4,10 +4,14 @@ namespace App\Filament\Resources\AffiliateAccounts\Tables;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\AffiliateAccounts\AffiliateAccountResource;
+use App\Filament\Resources\AffiliateAccounts\Schemas\AffiliateAccountForm;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AffiliateAccount;
 use App\Models\User;
 use App\Services\AdminAuditLogService;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -15,6 +19,7 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -23,54 +28,128 @@ use Throwable;
 
 class AffiliateAccountsTable
 {
-    public static function configure(Table $table): Table
+    private const LAYOUT_OWNER = 'affiliate-accounts';
+
+    public static function loadingRegion(): AdminLoadingRegion
     {
-        $table = $table
-            ->defaultSort('is_active', 'desc')
-            ->searchPlaceholder('Tìm tên tài khoản, Shopee Affiliate ID hoặc Sub ID...')
-            ->columns([
-                TextColumn::make('name')
-                    ->label('Tên tài khoản')
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'name' => [
+                'label' => 'Tên tài khoản',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->weight('medium')
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('affiliate_id')
-                    ->label('Shopee Affiliate ID')
+                    ->searchable(),
+            ],
+            'affiliate_id' => [
+                'label' => 'Shopee Affiliate ID',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'copy',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
                     ->copyable()
                     ->disabledClick()
                     ->searchable(),
-                TextColumn::make('default_sub1')
-                    ->label('Sub1 mặc định')
+            ],
+            'default_sub1' => [
+                'label' => 'Sub1 mặc định',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('default_sub2')
-                    ->label('Sub2 mặc định')
+                    ->searchable(),
+            ],
+            'default_sub2' => [
+                'label' => 'Sub2 mặc định',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('default_sub3')
-                    ->label('Sub3 mặc định')
+                    ->searchable(),
+            ],
+            'default_sub3' => [
+                'label' => 'Sub3 mặc định',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_active')
-                    ->label('Đang kích hoạt')
-                    ->boolean()
-                    ->sortable(),
-                TextColumn::make('created_at')
-                    ->label('Ngày tạo')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('updated_at')
-                    ->label('Cập nhật lúc')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-            ])
+                    ->searchable(),
+            ],
+            'is_active' => [
+                'label' => 'Đang kích hoạt',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'icon',
+                'column' => static fn (string $name, string $label): IconColumn => IconColumn::make($name)
+                    ->label($label)
+                    ->boolean(),
+            ],
+            'created_at' => [
+                'label' => 'Ngày tạo',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i'),
+            ],
+            'updated_at' => [
+                'label' => 'Cập nhật lúc',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i'),
+            ],
+        ];
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $table = $table
+            ->defaultSort('is_active', 'desc')
+            ->extraRecordLinkAttributes(static fn (): array => AffiliateAccountForm::loadingRegion('edit')->navigationAttributes(), merge: true)
+            ->searchPlaceholder('Tìm tên tài khoản, Shopee Affiliate ID hoặc Sub ID...')
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 //
             ])
@@ -140,7 +219,8 @@ class AffiliateAccountsTable
                             ->success()
                             ->send();
                     }),
-                EditAction::make(),
+                EditAction::make()
+                    ->extraAttributes(static fn (): array => AffiliateAccountForm::loadingRegion('edit')->navigationAttributes(), merge: true),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -212,6 +292,7 @@ class AffiliateAccountsTable
                     ->label('Tạo tài khoản Affiliate')
                     ->icon(Heroicon::OutlinedPlus)
                     ->url(fn (): string => AffiliateAccountResource::getUrl('create'))
+                    ->extraAttributes(static fn (): array => AffiliateAccountForm::loadingRegion('create')->navigationAttributes(), merge: true)
                     ->visible(fn (): bool => AffiliateAccountResource::canCreate()),
             ],
         );

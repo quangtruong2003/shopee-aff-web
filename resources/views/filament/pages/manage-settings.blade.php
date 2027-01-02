@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div @class(['shopee-admin-settings', 'shopee-admin-settings--referral' => $section === 'referral'])>
+    <div @class(['shopee-admin-settings', 'shopee-admin-settings--referral' => $section === 'referral', 'shopee-admin-settings--telegram' => $section === 'telegram', 'shopee-admin-settings--google' => $section === 'google'])>
         @if (! empty($sectionStatusBanner))
             <div class="shopee-admin-settings__status shopee-admin-settings__status--{{ $sectionStatusBanner['tone'] ?? 'neutral' }}" role="status">
                 <div class="shopee-admin-settings__status-header">
@@ -21,7 +21,7 @@
                     </details>
                 @else
                     @if (! empty($sectionStatusBanner['detail']))
-                        <div>{{ $sectionStatusBanner['detail'] }}</div>
+                        <div @if (in_array($section, ['telegram', 'google'], true)) class="shopee-admin-settings__status-detail" @endif>{{ $sectionStatusBanner['detail'] }}</div>
                     @endif
                     @if ($section === 'shopee' && $lastReconciledAt)
                         <div><strong>Lần đối soát báo cáo Shopee gần nhất:</strong> {{ $lastReconciledAt }}</div>
@@ -93,6 +93,7 @@
         <form
             wire:submit="requestSave"
             class="shopee-admin-settings__form"
+            data-admin-loading-ready="settings"
             data-nullable-text-fields="{{ json_encode($this->getNullableTextFields(), JSON_THROW_ON_ERROR) }}"
             data-blank-keep-secret-fields="{{ json_encode($this->getBlankKeepSecretFields(), JSON_THROW_ON_ERROR) }}"
             x-data="{

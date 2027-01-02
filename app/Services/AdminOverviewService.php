@@ -16,6 +16,7 @@ use App\Filament\Resources\CashbackOrders\Tables\CashbackOrdersTable;
 use App\Filament\Resources\ConvertedLinks\ConvertedLinkResource;
 use App\Filament\Resources\PrivacyRequests\PrivacyRequestResource;
 use App\Filament\Resources\Referrals\ReferralResource;
+use App\Filament\Resources\Users\Tables\UsersTable;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\VipSubscriptions\VipSubscriptionResource;
 use App\Filament\Resources\WalletTransactions\WalletTransactionResource;
@@ -458,12 +459,12 @@ class AdminOverviewService
     }
 
     /**
-     * @return list<array{label: string, url: string, icon: string}>
+     * @return list<array{label: string, url: string, icon: string, attributes: array<string, string>}>
      */
     public function quickAccessData(): array
     {
         $links = [];
-        $add = function (string $label, string $resourceOrPage, string $icon = 'heroicon-o-arrow-up-right') use (&$links): void {
+        $add = function (string $label, string $resourceOrPage, string $icon = 'heroicon-o-arrow-up-right', array $attributes = []) use (&$links): void {
             try {
                 if (! class_exists($resourceOrPage)) {
                     return;
@@ -476,17 +477,17 @@ class AdminOverviewService
                 }
                 $url = $resourceOrPage::getUrl();
                 if (is_string($url) && $url !== '') {
-                    $links[] = ['label' => $label, 'url' => $url, 'icon' => $icon];
+                    $links[] = ['label' => $label, 'url' => $url, 'icon' => $icon, 'attributes' => $attributes];
                 }
             } catch (Throwable) {
                 // Skip links the current admin cannot resolve.
             }
         };
 
-        $add('Import & Đồng bộ đơn', ImportShopeeReport::class, 'heroicon-o-arrow-up-tray');
+        $add('Import & Đồng bộ đơn', ImportShopeeReport::class, 'heroicon-o-arrow-up-tray', ImportShopeeReport::loadingRegion()->navigationAttributes());
         $add('Kiểm tra hoa hồng', ShopeeCommissionCheck::class, 'heroicon-o-magnifying-glass');
         $add('API & Dữ liệu Shopee', ShopeeApiData::class, 'heroicon-o-cloud');
-        $add('Thành viên', UserResource::class, 'heroicon-o-users');
+        $add('Thành viên', UserResource::class, 'heroicon-o-users', UsersTable::loadingRegion()->navigationAttributes());
         $add('Báo cáo lợi nhuận', ExecutiveProfit::class, 'heroicon-o-chart-bar');
 
         return $links;

@@ -7,6 +7,8 @@ use App\Filament\Resources\Articles\Pages\EditArticle;
 use App\Filament\Resources\Articles\Pages\ListArticles;
 use App\Filament\Resources\Articles\Schemas\ArticleForm;
 use App\Filament\Resources\Articles\Tables\ArticlesTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\Article;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -48,6 +50,14 @@ class ArticleResource extends Resource
         return [
             //
         ];
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => ArticlesTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

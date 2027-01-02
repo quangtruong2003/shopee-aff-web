@@ -1,0 +1,170 @@
+/* Legal-document admin management only. Native Filament actions and form controls remain intact. */
+html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-cell-effective-at .fi-ta-text-has-descriptions {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+}
+html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-cell-effective-at .fi-ta-text-description {
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .admin-legal-title-entry {
+    font-size: 1.08rem;
+    font-weight: 650;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-in-repeatable .fi-in-entry-content {
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 1280px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-row > td:has(.fi-ta-actions) {
+        min-inline-size: clamp(240px, 18rem, 320px);
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-actions {
+        display: flex;
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: flex-end;
+        width: max-content;
+        max-width: 100%;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 639px) {
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-header {
+        display: flex;
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > :is(.fi-ta-cell-title, .fi-ta-cell-effective-at) {
+        display: block;
+        margin-block: 0 4px;
+    }
+    /* Titles and explicit status/date values are visible in full. Redundant column labels
+       remain in the accessibility tree instead of consuming half the mobile card width. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents :is(.fi-ta-cell-title, .fi-ta-cell-effective-at) > .fi-ta-cell-label {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(100%);
+        white-space: nowrap;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents :is(.fi-ta-cell-title, .fi-ta-cell-effective-at) > .fi-ta-cell-content {
+        display: block;
+        inline-size: 100%;
+        min-inline-size: 0;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-cell-title .fi-ta-col {
+        inline-size: 100%;
+        text-align: start;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-cell-title .fi-ta-text-item {
+        font-size: 1rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-page.fi-resource-legal-documents .fi-ta-cell-effective-at .fi-ta-col {
+        text-align: start;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-modal-window-ctn:has(> [data-admin-legal-modal]) {
+        padding: 8px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin .fi-modal-window[data-admin-legal-modal] {
+        --admin-legal-touch: max(44px, 2.75rem);
+        inline-size: calc(100vw - 16px);
+        max-inline-size: calc(100vw - 16px);
+        max-block-size: calc(100dvh - 16px);
+        overflow-y: auto;
+        scroll-padding-block: 5rem;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal] .fi-modal-header {
+        padding: 12px calc(var(--admin-legal-touch) + 20px) 12px 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="publish"] .fi-modal-header {
+        padding-inline: 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal] .fi-modal-content {
+        padding: 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal] .fi-modal-footer {
+        padding: 8px 12px;
+    }
+    /* Legal modal actions alone must retain the scaled touch minimum when the
+       shared mobile Filament button rules apply their compact physical sizing. */
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal] :is(.fi-modal-close-btn, .fi-modal-footer .fi-btn, .fi-fo-repeater-item-header .fi-icon-btn, .fi-fo-repeater-item-header button, [data-admin-legal-repeater-add], [data-admin-legal-repeater-all]) {
+        min-width: var(--admin-legal-touch) !important;
+        min-height: var(--admin-legal-touch) !important;
+        min-inline-size: var(--admin-legal-touch) !important;
+        min-block-size: var(--admin-legal-touch) !important;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="publish"] .fi-modal-footer .fi-btn {
+        inline-size: 100%;
+    }
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-modal-footer-actions {
+        display: flex;
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 6px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-modal-content .fi-sc {
+        gap: 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-fo-repeater-item .fi-sc {
+        padding: 12px;
+        gap: 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-fo-repeater-item-header {
+        padding: 8px;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-fo-repeater-item-header-label {
+        flex: 1 1 auto;
+        min-inline-size: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-section-header {
+        padding: 10px 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-section-content {
+        padding: 12px;
+        gap: 12px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-in-repeatable-item {
+        padding: 10px;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-in-repeatable .fi-in-entry {
+        display: block;
+    }
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="view"] .fi-in-repeatable .fi-in-entry-content {
+        display: block;
+        inline-size: 100%;
+    }
+}
+
+@media (max-width: 355px) {
+    html[data-theme] .fi-body.fi-panel-admin :is([data-admin-legal-modal="create"], [data-admin-legal-modal="edit"]) .fi-fo-repeater-item-header-label {
+        flex: 1 0 100%;
+        order: -1;
+    }
+}
+
+@media (max-width: 319px) {
+    /* Three create actions can wrap at exceptionally narrow widths. Do not pin that tall footer. */
+    html[data-theme] .fi-body.fi-panel-admin [data-admin-legal-modal="create"] .fi-modal-footer {
+        position: static;
+    }
+}

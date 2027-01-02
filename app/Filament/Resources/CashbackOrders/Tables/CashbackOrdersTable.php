@@ -5,12 +5,16 @@ namespace App\Filament\Resources\CashbackOrders\Tables;
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Pages\ImportShopeeReport;
 use App\Filament\Resources\CashbackOrders\CashbackOrderResource;
+use App\Filament\Resources\CashbackOrders\Schemas\CashbackOrderInfolist;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\CashbackOrder;
 use App\Models\CashbackOrderEvent;
 use App\Models\User;
 use App\Services\OrderImageResolver;
 use App\Services\WalletService;
+use Closure;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -19,6 +23,7 @@ use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -31,26 +36,51 @@ use Throwable;
 
 class CashbackOrdersTable
 {
-    public static function configure(Table $table): Table
+    private const LAYOUT_OWNER = 'cashback-orders';
+
+    public static function loadingRegion(): AdminLoadingRegion
     {
-        $table = $table
-            ->defaultSort('id', 'desc')
-            ->searchPlaceholder('Tìm đơn hàng')
-            ->searchUsing(fn (Builder $query, string $search): Builder => self::applyGroupSearch($query, $search))
-            ->columns([
-                ImageColumn::make('group_image_url')
-                    ->label('Ảnh')
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            tabs: ['short', 'medium', 'medium', 'medium'],
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            tabLabels: ['Tất cả', 'Chờ xác nhận', 'Cần đối soát', 'Có truy thu'],
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'group_image_url' => [
+                'label' => 'Ảnh',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'image',
+                'column' => static fn (string $name, string $label): ImageColumn => ImageColumn::make($name)
+                    ->label($label)
                     ->square()
                     ->imageSize(44)
                     ->extraAttributes(['class' => 'shopee-order-thumb'])
                     ->state(fn (CashbackOrder $record): ?string => OrderImageResolver::sanitizeUrl(
                         is_string($record->getAttribute('group_image_url')) ? $record->getAttribute('group_image_url') : (is_string($record->item_image_url) ? $record->item_image_url : null)
                     )),
-
-                TextColumn::make('order_id')
+            ],
+            'order_id' => [
+                'label' => 'Mã đơn',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'copy',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
                     ->extraHeaderAttributes(['class' => 'admin-ledger-identity'])
                     ->extraCellAttributes(['class' => 'admin-ledger-identity'])
-                    ->label('Mã đơn')
+                    ->label($label)
                     ->searchable()
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
@@ -58,16 +88,28 @@ class CashbackOrdersTable
                     ->disabledClick()
                     ->weight('semibold')
                     ->description(fn (CashbackOrder $record): ?string => self::groupCountDescription($record)),
-
-                TextColumn::make('item_name')
-                    ->label('Sản phẩm')
+            ],
+            'item_name' => [
+                'label' => 'Sản phẩm',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->limit(36)
                     ->tooltip(fn (CashbackOrder $record): ?string => $record->item_name)
                     ->placeholder('—')
                     ->searchable(),
-
-                TextColumn::make('payout_status')
-                    ->label('Trạng thái hoàn')
+            ],
+            'payout_status' => [
+                'label' => 'Trạng thái hoàn',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (string $state, CashbackOrder $record): string => self::groupMixedPayout($record)
                         ? 'Nhiều trạng thái'
@@ -81,21 +123,39 @@ class CashbackOrdersTable
                             CashbackOrder::PAYOUT_CLAWBACK => 'danger',
                             default => 'gray',
                         }),
-
-                TextColumn::make('cashback_amount_vnd')
-                    ->label('Tiền hoàn')
+            ],
+            'cashback_amount_vnd' => [
+                'label' => 'Tiền hoàn',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_cashback_total'))
-                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
+                    ->description(fn (CashbackOrder $record): string => 'Đã cộng: '.self::formatGroupVnd($record, 'group_unlocked_total').' · Còn chờ: '.self::formatGroupVnd($record, 'group_remaining_total'))
                     ->weight('bold'),
-
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
+            ],
+            'user.name' => [
+                'label' => 'Thành viên',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
                     ->placeholder('Khách vãng lai')
                     ->searchable(),
-
-                TextColumn::make('shopee_status')
-                    ->label('Trạng thái Shopee')
+            ],
+            'shopee_status' => [
+                'label' => 'Trạng thái Shopee',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => self::groupMixedShopee($record)
                         ? 'Nhiều trạng thái'
@@ -105,17 +165,30 @@ class CashbackOrdersTable
                         ? 'gray'
                         : self::filamentColorForTone($record->shopeeStatusTone()))
                     ->description(fn (CashbackOrder $record): ?string => self::groupMixedShopee($record) ? null : self::distinctItemStatusNote($record)),
-
-                TextColumn::make('shopee_item_status')
-                    ->label('Trạng thái SP')
+            ],
+            'shopee_item_status' => [
+                'label' => 'Trạng thái SP',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->itemStatusLabel() ?? '—')
                     ->placeholder('—')
-                    ->color(fn (?string $state): string => filled($state) ? self::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('commission_certainty')
-                    ->label('Xác nhận hoa hồng')
+                    ->color(fn (?string $state): string => filled($state) ? self::filamentColorForTone(CashbackOrder::toneForShopeeStatus($state)) : 'gray'),
+            ],
+            'commission_certainty' => [
+                'label' => 'Xác nhận hoa hồng',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->commissionCertaintyLabel())
                     ->color(fn (?string $state): string => match ($state) {
@@ -124,11 +197,17 @@ class CashbackOrdersTable
                         CashbackOrder::CERTAINTY_CONFLICTING => 'danger',
                         default => 'gray',
                     })
-                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('sync_source')
-                    ->label('Nguồn đồng bộ')
+                    ->description(fn (CashbackOrder $record): ?string => self::certaintyDescription($record)),
+            ],
+            'sync_source' => [
+                'label' => 'Nguồn đồng bộ',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (?string $state, CashbackOrder $record): string => $record->syncSourceLabel() ?? '—')
                     ->placeholder('—')
@@ -136,80 +215,159 @@ class CashbackOrdersTable
                         CashbackOrderEvent::SOURCE_ADDLIVETAG_API => 'info',
                         CashbackOrderEvent::SOURCE_SHOPEE_OPEN_API => 'success',
                         default => 'gray',
-                    })
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('attribution_review')
-                    ->label('Cần đối soát')
+                    }),
+            ],
+            'attribution_review' => [
+                'label' => 'Cần đối soát',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_review_count ?? 0) > 0 ? 'Cần xác minh' : '—')
-                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_review_count ?? 0) > 0 ? 'warning' : 'gray')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('has_clawback')
-                    ->label('Truy thu')
+                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_review_count ?? 0) > 0 ? 'warning' : 'gray'),
+            ],
+            'has_clawback' => [
+                'label' => 'Truy thu',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_clawback_count ?? 0) > 0 ? 'Có truy thu' : '—')
-                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_clawback_count ?? 0) > 0 ? 'danger' : 'gray')
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('gross_commission_vnd')
-                    ->label('Tổng HH')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_gross_total'))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('shopee_commission_vnd')
-                    ->label('Shopee')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_shopee_total'))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('xtra_commission_vnd')
-                    ->label('Xtra')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_xtra_total'))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('mcn_fee_vnd')
-                    ->label('Phí MCN')
-                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_mcn_total'))
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('net_commission_vnd')
-                    ->label('Hoa hồng ròng')
+                    ->color(fn (bool $state, CashbackOrder $record): string => (int) ($record->group_clawback_count ?? 0) > 0 ? 'danger' : 'gray'),
+            ],
+            'gross_commission_vnd' => [
+                'label' => 'Tổng HH',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_gross_total')),
+            ],
+            'shopee_commission_vnd' => [
+                'label' => 'Shopee',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_shopee_total')),
+            ],
+            'xtra_commission_vnd' => [
+                'label' => 'Xtra',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_xtra_total')),
+            ],
+            'mcn_fee_vnd' => [
+                'label' => 'Phí MCN',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_mcn_total')),
+            ],
+            'net_commission_vnd' => [
+                'label' => 'Hoa hồng ròng',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_net_total')),
-
-                TextColumn::make('cashback_rate_percent')
-                    ->label('Tỷ lệ hoàn')
+            ],
+            'cashback_rate_percent' => [
+                'label' => 'Tỷ lệ hoàn',
+                'width' => 'short',
+                'align' => 'end',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->numeric()
-                    ->formatStateUsing(fn (int $state): string => "{$state}%")
-                    ->alignEnd()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('boost_amount_vnd')
-                    ->label('Thưởng Boost')
+                    ->formatStateUsing(fn (int $state): string => "{$state}%"),
+            ],
+            'boost_amount_vnd' => [
+                'label' => 'Thưởng Boost',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn ($state, CashbackOrder $record): string => self::formatGroupVnd($record, 'group_boost_total'))
-                    ->description(fn (CashbackOrder $record): ?string => $record->boostSourceLabel())
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('ordered_at')
-                    ->label('Ngày đặt')
+                    ->description(fn (CashbackOrder $record): ?string => $record->boostSourceLabel()),
+            ],
+            'ordered_at' => [
+                'label' => 'Ngày đặt',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('last_synced_at')
-                    ->label('Đồng bộ lúc')
+                    ->placeholder('—'),
+            ],
+            'last_synced_at' => [
+                'label' => 'Đồng bộ lúc',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('last_reconciled_checked_at')
-                    ->label('Kiểm tra gần nhất')
+                    ->placeholder('—'),
+            ],
+            'last_reconciled_checked_at' => [
+                'label' => 'Kiểm tra gần nhất',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->dateTime('d/m/Y H:i')
-                    ->placeholder('Chưa kiểm tra')
-                    ->toggleable(isToggledHiddenByDefault: true),
-            ])
+                    ->placeholder('Chưa kiểm tra'),
+            ],
+        ];
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $table = $table
+            ->defaultSort('id', 'desc')
+            ->searchPlaceholder('Tìm đơn hàng')
+            ->searchUsing(fn (Builder $query, string $search): Builder => self::applyGroupSearch($query, $search))
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('payout_status')
                     ->label('Trạng thái hoàn')
@@ -221,7 +379,6 @@ class CashbackOrdersTable
                         CashbackOrder::PAYOUT_CLAWBACK => 'Thu hồi',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => self::applyGroupPayoutFilter($query, $data['value'] ?? null)),
-
                 SelectFilter::make('commission_certainty')
                     ->label('Xác nhận hoa hồng')
                     ->options([
@@ -231,7 +388,6 @@ class CashbackOrdersTable
                         CashbackOrder::CERTAINTY_CONFLICTING => 'Sai lệch dữ liệu',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => self::applyGroupExactFilter($query, 'commission_certainty', $data['value'] ?? null)),
-
                 SelectFilter::make('shopee_status')
                     ->label('Trạng thái Shopee')
                     ->options([
@@ -243,7 +399,6 @@ class CashbackOrdersTable
                         'invalid' => 'Không hợp lệ',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => self::applyGroupNormalizedStatusFilter($query, 'shopee_status', $data['value'] ?? null)),
-
                 SelectFilter::make('shopee_item_status')
                     ->label('Trạng thái sản phẩm')
                     ->options([
@@ -256,7 +411,6 @@ class CashbackOrdersTable
                         'returned' => 'Hoàn / trả hàng',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => self::applyGroupNormalizedStatusFilter($query, 'shopee_item_status', $data['value'] ?? null)),
-
                 SelectFilter::make('sync_source')
                     ->label('Nguồn đồng bộ')
                     ->options([
@@ -268,14 +422,12 @@ class CashbackOrdersTable
                         CashbackOrderEvent::SOURCE_HISTORICAL_RECONCILE => 'Đối soát lịch sử',
                     ])
                     ->query(fn (Builder $query, array $data): Builder => self::applyGroupExactFilter($query, 'sync_source', $data['value'] ?? null)),
-
                 TernaryFilter::make('attribution_review')
                     ->label('Cần đối soát người nhận')
                     ->queries(
                         true: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'attribution_review', true, ['user_id' => null]),
                         false: fn (Builder $query): Builder => self::applyGroupBooleanFilter($query, 'attribution_review', false, ['user_id' => null]),
                     ),
-
                 TernaryFilter::make('has_clawback')
                     ->label('Cảnh báo truy thu')
                     ->trueLabel('Chỉ đơn có truy thu')
@@ -286,7 +438,8 @@ class CashbackOrdersTable
                     ),
             ])
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->extraAttributes(static fn (): array => CashbackOrderInfolist::loadingRegion()->navigationAttributes(), merge: true),
                 ActionGroup::make([
                     CashbackOrderResource::makeReviewAttributionAction(),
                     CashbackOrderResource::makeUnlockOrderAction(),
@@ -364,7 +517,8 @@ class CashbackOrdersTable
                     ->label('Import báo cáo Shopee')
                     ->icon(Heroicon::OutlinedArrowUpTray)
                     ->color('primary')
-                    ->url(ImportShopeeReport::getUrl()),
+                    ->url(ImportShopeeReport::getUrl())
+                    ->extraAttributes(ImportShopeeReport::loadingRegion()->navigationAttributes(), merge: true),
             ],
         );
     }
@@ -538,7 +692,7 @@ class CashbackOrdersTable
         });
     }
 
-    private static function applyGroupExists(Builder $query, \Closure $constraint): Builder
+    private static function applyGroupExists(Builder $query, Closure $constraint): Builder
     {
         $outerTable = $query->getModel()->getTable();
 
@@ -548,7 +702,7 @@ class CashbackOrdersTable
         });
     }
 
-    private static function applyGroupNotExists(Builder $query, \Closure $constraint): Builder
+    private static function applyGroupNotExists(Builder $query, Closure $constraint): Builder
     {
         $outerTable = $query->getModel()->getTable();
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createV2AuthState, gotoAdmin, openAdminContext } from './admin-v2-helpers.mjs';
+import { createV2AuthState, gotoAdmin, openAdminContext, waitRuntime } from './admin-v2-helpers.mjs';
 
 let auth;
 test.beforeAll(async ({ browser }) => { auth = await createV2AuthState(browser); });
@@ -88,6 +88,7 @@ test('inline cancellation and authorization errors never expose a fabricated or 
         await expect(oldPage).toBeVisible();
         await expect(page.locator('html')).not.toHaveAttribute('data-admin-auth-quarantine', 'true');
         await expect(page.locator('#admin-spa-skeleton-templates')).not.toHaveAttribute('data-admin-skeleton-instance', currentInstance);
+        await waitRuntime(page);
 
         await page.route('**/admin/unknown-audit-record', async route => {
             if (route.request().headers()['x-livewire-navigate'] !== '1') return route.continue();

@@ -1,0 +1,111 @@
+/* Article categories: compact the real worklist without changing the
+   underlying rows, actions, sorting, search fields, or slug copy payload. */
+html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-cell-slug .fi-copyable svg {
+    inline-size: max(18px, 1rem);
+    block-size: max(18px, 1rem);
+    flex-shrink: 0;
+    stroke-width: 1.75;
+}
+
+@media (max-width: 639px) {
+    .fi-resource-article-categories .fi-header:has(> .fi-header-actions-ctn) {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+    }
+
+    .fi-resource-article-categories .fi-header:has(> .fi-header-actions-ctn) > div:first-child {
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    .fi-resource-article-categories .fi-header-actions-ctn {
+        margin-inline-start: auto;
+        min-width: 0;
+        max-width: 100%;
+        flex: 0 1 auto;
+    }
+
+    /* Keep name and slug in native DOM order. Only reflow the footer when
+       the native Edit action exists; permissions and hidden cells still work. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row:has(> .fi-ta-cell > .fi-ta-actions > :is(.fi-link, .fi-btn)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+        align-items: start;
+        gap: 0 8px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-name .fi-ta-text-item {
+        font-weight: 600;
+        color: var(--ink);
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-articles-count:has(> .fi-ta-cell-label) {
+        grid-column: 1;
+        grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+        align-items: center;
+        align-content: center;
+        align-self: stretch;
+        gap: 4px 8px;
+        margin-top: 3px;
+        padding-top: 5px !important;
+        padding-bottom: 0 !important;
+        border-top: 1px solid var(--line) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-actions) {
+        grid-column: 2;
+        align-self: stretch;
+        margin-top: 3px;
+        padding-top: 5px !important;
+        padding-bottom: 0 !important;
+        border-top: 1px solid var(--line) !important;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:has(> .fi-ta-actions) > .fi-ta-actions {
+        justify-content: flex-end;
+        align-items: center;
+        min-height: 100%;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile .fi-ta-row .fi-ta-actions > :is(.fi-link, .fi-btn):only-child {
+        width: auto !important;
+        min-inline-size: max(44px, 2.75rem);
+        min-block-size: max(44px, 2.75rem);
+        padding-inline: 8px;
+        white-space: normal;
+        gap: 6px;
+        text-align: center;
+    }
+}
+
+@media (max-width: 359px) {
+    .fi-resource-article-categories .fi-header-actions-ctn {
+        margin-inline-start: 0;
+    }
+
+    /* A lengthy slug cannot fit a 320px label rail. Retain the visible
+       label and all characters; the existing native copy target fills it. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-slug.admin-category-long-slug:has(> .fi-ta-cell-label) {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 3px;
+    }
+
+    html[data-theme] .fi-body.fi-panel-admin .fi-resource-article-categories .fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell-slug.admin-category-long-slug:has(> .fi-ta-cell-label) > :is(.fi-ta-cell-label, .fi-ta-cell-content) {
+        align-self: start !important;
+    }
+
+    /* Apply the user's larger touch scale only to these native dialogs. */
+    html[data-theme] .fi-body.fi-panel-admin .fi-modal-window.admin-category-action-modal .fi-modal-header > .fi-modal-close-btn,
+    html[data-theme] .fi-body.fi-panel-admin .fi-modal-window.admin-category-action-modal .fi-modal-footer-actions > :is(.fi-btn, .fi-link, .fi-icon-btn) {
+        min-inline-size: max(44px, 2.75rem) !important;
+        min-block-size: max(44px, 2.75rem) !important;
+    }
+}

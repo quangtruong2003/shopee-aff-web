@@ -44,28 +44,41 @@ class ListWithdrawals extends AdminListRecords
     }
 
     /**
+     * Unbound layout for the native tabs; badges are populated only on the
+     * actual list page, not while describing an authorized link.
+     *
+     * @return array<string, array{label: string, status: ?string, color: string, width: 'short'|'medium'|'long'}>
+     */
+    public static function tabDefinitions(): array
+    {
+        return [
+            'pending' => ['label' => 'Chờ duyệt', 'status' => Withdrawal::STATUS_PENDING, 'color' => 'warning', 'width' => 'medium'],
+            'paid' => ['label' => 'Đã chuyển khoản', 'status' => Withdrawal::STATUS_PAID, 'color' => 'success', 'width' => 'long'],
+            'rejected' => ['label' => 'Đã từ chối', 'status' => Withdrawal::STATUS_REJECTED, 'color' => 'danger', 'width' => 'long'],
+            'all' => ['label' => 'Tất cả', 'status' => null, 'color' => 'gray', 'width' => 'short'],
+        ];
+    }
+
+    /**
      * @return array<string, Tab>
      */
     public function getTabs(): array
     {
         $counts = AdminNavigationBadgeService::withdrawalTabCounts();
+        $tabs = [];
 
-        return [
-            'pending' => Tab::make('Chờ duyệt')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PENDING))
-                ->badge($counts['pending'] > 0 ? (string) $counts['pending'] : null)
-                ->badgeColor('warning'),
-            'paid' => Tab::make('Đã chuyển khoản')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_PAID))
-                ->badge($counts['paid'] > 0 ? (string) $counts['paid'] : null)
-                ->badgeColor('success'),
-            'rejected' => Tab::make('Đã từ chối')
-                ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('status', Withdrawal::STATUS_REJECTED))
-                ->badge($counts['rejected'] > 0 ? (string) $counts['rejected'] : null)
-                ->badgeColor('danger'),
-            'all' => Tab::make('Tất cả')
-                ->badge($counts['all'] > 0 ? (string) $counts['all'] : null)
-                ->badgeColor('gray'),
-        ];
+        foreach (self::tabDefinitions() as $key => $definition) {
+            $tab = Tab::make($definition['label'])
+                ->badge($counts[$key] > 0 ? (string) $counts[$key] : null)
+                ->badgeColor($definition['color']);
+
+            if (($status = $definition['status']) !== null) {
+                $tab->modifyQueryUsing(static fn (Builder $query): Builder => $query->where('status', $status));
+            }
+
+            $tabs[$key] = $tab;
+        }
+
+        return $tabs;
     }
 }

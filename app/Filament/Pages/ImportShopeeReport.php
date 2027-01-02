@@ -4,6 +4,9 @@ namespace App\Filament\Pages;
 
 use App\Filament\Auth\AdminStepUp;
 use App\Filament\Resources\ImportBatches\ImportBatchResource;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminRegionNode;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\CashbackOrderEvent;
 use App\Models\ImportBatch;
@@ -42,6 +45,42 @@ class ImportShopeeReport extends Page
     protected static ?string $slug = 'import-shopee-report';
 
     protected string $view = 'filament.pages.import-shopee-report';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => self::loadingRegion(),
+        );
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminLoadingRegion::schema('edit', [
+            AdminRegionNode::grid(
+                columns: ['default' => 1],
+                variant: 'schema-root',
+                children: [
+                    AdminRegionNode::section(
+                        heading: 'Cách 1: Tải lên tệp báo cáo hoa hồng Shopee (CSV / XLSX)',
+                        description: 'Chấp nhận file .csv hoặc .xlsx xuất từ affiliate.shopee.vn (Tiếng Việt & Tiếng Anh). Hệ thống luôn chạy đối soát thử (Dry-run) trước khi ghi dữ liệu.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::field('input', 'Tệp báo cáo (.csv hoặc .xlsx)', helper: 'Tệp được lưu tạm trên ổ đĩa riêng tư, tự động xóa ngay sau khi xác nhận ghi và tối đa 24 giờ nếu không ghi.'),
+                        ],
+                    ),
+                    AdminRegionNode::section(
+                        heading: 'Bước 2: Kết quả đối soát thử',
+                        description: 'Chưa có dữ liệu nào được ghi vào cơ sở dữ liệu.',
+                        columns: ['default' => 1],
+                        children: [
+                            AdminRegionNode::entry('panel', null),
+                        ],
+                    ),
+                ],
+            ),
+        ]);
+    }
 
     #[Url(as: 'mode', except: 'file', history: true)]
     public string $activeMode = 'file';

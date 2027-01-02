@@ -86,6 +86,9 @@ class ShopeeApiData extends Page
     #[Locked]
     public ?string $feedError = null;
 
+    #[Locked]
+    public ?string $feedDataError = null;
+
     // Shortlinks
     public string $shortUrl = '';
 
@@ -295,7 +298,7 @@ class ShopeeApiData extends Page
             'datafeedId.regex' => 'Datafeed ID chỉ gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.',
         ]);
 
-        $this->runGuarded('feedDataResult', 'feedError', function (): array {
+        $this->runGuarded('feedDataResult', 'feedDataError', function (): array {
             $result = app(ShopeePortalApiClient::class)->getItemFeedData(trim($this->datafeedId));
             if (! $result['ok']) {
                 throw new \RuntimeException($this->friendlyError($result));

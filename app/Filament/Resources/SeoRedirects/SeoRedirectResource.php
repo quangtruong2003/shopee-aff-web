@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\SeoRedirects;
 
 use App\Filament\Resources\SeoRedirects\Pages\ManageSeoRedirects;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Filament\Support\SeoPageOptions;
 use App\Models\SeoRedirect;
 use BackedEnum;
+use Closure;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -17,6 +20,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -25,9 +29,9 @@ class SeoRedirectResource extends Resource
 {
     protected static ?string $model = SeoRedirect::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowRightCircle;
+
+    protected static string|UnitEnum|null $navigationGroup = 'SEO & Tăng trưởng';
 
     protected static ?int $navigationSort = 4;
 
@@ -36,6 +40,58 @@ class SeoRedirectResource extends Resource
     protected static ?string $modelLabel = 'Chuyển hướng 301';
 
     protected static ?string $pluralModelLabel = 'Chuyển hướng 301';
+
+    private const LAYOUT_OWNER = 'seo-redirects';
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(parent::getNavigationItems(), static fn (): AdminLoadingRegion => self::loadingRegion());
+    }
+
+    public static function loadingRegion(): AdminLoadingRegion
+    {
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'source_path' => [
+                'label' => 'Đường dẫn cũ',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'copy',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->weight('medium')
+                    ->icon(Heroicon::OutlinedDocumentDuplicate)
+                    ->iconPosition(IconPosition::After)
+                    ->copyable()
+                    ->disabledClick()
+                    ->searchable(),
+            ],
+            'target_route' => [
+                'label' => 'Trang đích',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'lines',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
+                    ->description(fn (SeoRedirect $record): ?string => SeoPageOptions::pagePath($record->target_route))
+                    ->searchable(),
+            ],
+        ];
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -63,22 +119,8 @@ class SeoRedirectResource extends Resource
     {
         $table = $table
             ->searchPlaceholder('Tìm đường dẫn cũ hoặc trang đích...')
-            ->columns([
-                TextColumn::make('source_path')
-                    ->label('Đường dẫn cũ')
-                    ->weight('medium')
-                    ->icon(Heroicon::OutlinedDocumentDuplicate)
-                    ->iconPosition(IconPosition::After)
-                    ->copyable()
-                    ->disabledClick()
-                    ->searchable()
-                    ->sortable(),
-                TextColumn::make('target_route')
-                    ->label('Trang đích')
-                    ->formatStateUsing(fn (string $state): string => SeoPageOptions::pageKeyLabel($state))
-                    ->description(fn (SeoRedirect $record): ?string => SeoPageOptions::pagePath($record->target_route))
-                    ->searchable(),
-            ])
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->recordActions([
                 EditAction::make(),
                 ActionGroup::make([DeleteAction::make()])

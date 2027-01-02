@@ -3,10 +3,14 @@
 namespace App\Filament\Resources\ConvertedLinks\Tables;
 
 use App\Exceptions\ShopeeLinkException;
+use App\Filament\Resources\ConvertedLinks\Schemas\ConvertedLinkInfolist;
+use App\Filament\Support\AdminLoadingRegion;
 use App\Filament\Support\AdminTable;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\ConvertedLink;
 use App\Services\ManualShortlinkService;
 use App\Services\ShopeeAffiliateService;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\TextInput;
@@ -16,6 +20,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -24,24 +29,49 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class ConvertedLinksTable
 {
-    public static function configure(Table $table): Table
+    private const LAYOUT_OWNER = 'converted-links';
+
+    public static function loadingRegion(): AdminLoadingRegion
     {
-        $table = $table
-            ->defaultSort('created_at', 'desc')
-            ->searchPlaceholder('Tìm link…')
-            ->columns([
-                TextColumn::make('affiliate_link')
-                    ->label('Link Affiliate')
+        return AdminTableLayout::loadingRegion(
+            self::columnDefinitions(),
+            toolbar: ['long', 'control', 'control'],
+            preferencesKey: self::LAYOUT_OWNER,
+            afterActions: true,
+        );
+    }
+
+    /**
+     * @return array<string, array{width: 'short'|'medium'|'long', align: 'start'|'end', label: string, sortable: bool, variant: 'text'|'badge'|'copy'|'lines'|'icon'|'image'|'toggle', toggleable?: bool, hiddenByDefault?: true, column: Closure(string, string): Column}>
+     */
+    private static function columnDefinitions(): array
+    {
+        return [
+            'affiliate_link' => [
+                'label' => 'Link Affiliate',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'copy',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->limit(36)
                     ->icon(Heroicon::OutlinedDocumentDuplicate)
                     ->iconPosition(IconPosition::After)
                     ->copyable()
                     ->copyableState(fn (ConvertedLink $record): ?string => $record->affiliate_link)
                     ->disabledClick()
-                    ->copyMessage('Đã sao chép link affiliate')
-                    ->toggleable(),
-                TextColumn::make('short_link_type')
-                    ->label('Loại link ngắn')
+                    ->copyMessage('Đã sao chép link affiliate'),
+            ],
+            'short_link_type' => [
+                'label' => 'Loại link ngắn',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->getStateUsing(static function (ConvertedLink $record): string {
                         if ($record->hasExternalShortLink()) {
@@ -73,33 +103,75 @@ class ConvertedLinksTable
                         return Heroicon::OutlinedLink;
                     })
                     ->description(static fn (ConvertedLink $record): ?string => $record->short_code ? '/go/'.$record->short_code : null),
-                TextColumn::make('shortlink_provider')
-                    ->label('Phương thức')
+            ],
+            'shortlink_provider' => [
+                'label' => 'Phương thức',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->getStateUsing(static fn (ConvertedLink $record): string => $record->shortlinkProviderLabel())
-                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor())
-                    ->toggleable(),
-                TextColumn::make('product_name')
-                    ->label('Sản phẩm')
+                    ->color(static fn (ConvertedLink $record): string => $record->shortlinkProviderColor()),
+            ],
+            'product_name' => [
+                'label' => 'Sản phẩm',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->limit(36)
                     ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(),
-                TextColumn::make('item_id')
-                    ->label('Mã sản phẩm')
-                    ->searchable()
-                    ->toggleable(),
-                TextColumn::make('user.name')
-                    ->label('Thành viên')
+                    ->searchable(),
+            ],
+            'item_id' => [
+                'label' => 'Mã sản phẩm',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->searchable(),
+            ],
+            'user.name' => [
+                'label' => 'Thành viên',
+                'width' => 'long',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (?string $state, ConvertedLink $record): string => $record->user ? "{$record->user->name} (u{$record->user_id})" : 'Khách vãng lai')
                     ->placeholder('Khách vãng lai')
                     ->searchable(),
-                TextColumn::make('created_at')
-                    ->label('Thời gian')
-                    ->dateTime('d/m/Y H:i')
-                    ->sortable(),
-                TextColumn::make('source')
-                    ->label('Nguồn')
+            ],
+            'created_at' => [
+                'label' => 'Thời gian',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => true,
+                'variant' => 'text',
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->dateTime('d/m/Y H:i'),
+            ],
+            'source' => [
+                'label' => 'Nguồn',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'toggleable' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (?string $state): string => match ($state) {
                         ConvertedLink::SOURCE_TELEGRAM => 'Telegram',
@@ -108,50 +180,121 @@ class ConvertedLinksTable
                     ->color(fn (?string $state): string => match ($state) {
                         ConvertedLink::SOURCE_TELEGRAM => 'success',
                         default => 'info',
-                    })
-                    ->toggleable(),
-                TextColumn::make('cashback_rate_snapshot')
-                    ->label('Tỷ lệ khóa')
+                    }),
+            ],
+            'cashback_rate_snapshot' => [
+                'label' => 'Tỷ lệ khóa',
+                'width' => 'short',
+                'align' => 'end',
+                'sortable' => true,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : '—')
-                    ->placeholder('—')
-                    ->alignEnd()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('country')
-                    ->label('Quốc gia')
+                    ->placeholder('—'),
+            ],
+            'country' => [
+                'label' => 'Quốc gia',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'badge',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => strtoupper($state))
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('shop_id')
-                    ->label('Mã gian hàng')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('category_name')
-                    ->label('Danh mục')
+                    ->searchable(),
+            ],
+            'shop_id' => [
+                'label' => 'Mã gian hàng',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->searchable(),
+            ],
+            'category_name' => [
+                'label' => 'Danh mục',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->placeholder('—'),
+            ],
+            'is_xtra' => [
+                'label' => 'Shopee Xtra',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'icon',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): IconColumn => IconColumn::make($name)
+                    ->label($label)
+                    ->boolean(),
+            ],
+            'sub_id' => [
+                'label' => 'Sub ID',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
                     ->placeholder('—')
-                    ->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('is_xtra')
-                    ->label('Shopee Xtra')
-                    ->boolean()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('sub_id')
-                    ->label('Sub ID')
-                    ->placeholder('—')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('affiliate_id')
-                    ->label('Affiliate ID')
-                    ->searchable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                IconColumn::make('was_short_link')
-                    ->label('Link rút gọn')
-                    ->boolean()
-                    ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('ip_address')
-                    ->label('Địa chỉ IP')
-                    ->toggleable(isToggledHiddenByDefault: true),
-            ])
+                    ->searchable(),
+            ],
+            'affiliate_id' => [
+                'label' => 'Affiliate ID',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label)
+                    ->searchable(),
+            ],
+            'was_short_link' => [
+                'label' => 'Link rút gọn',
+                'width' => 'short',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'icon',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): IconColumn => IconColumn::make($name)
+                    ->label($label)
+                    ->boolean(),
+            ],
+            'ip_address' => [
+                'label' => 'Địa chỉ IP',
+                'width' => 'medium',
+                'align' => 'start',
+                'sortable' => false,
+                'variant' => 'text',
+                'hiddenByDefault' => true,
+                'column' => static fn (string $name, string $label): TextColumn => TextColumn::make($name)
+                    ->label($label),
+            ],
+        ];
+    }
+
+    public static function configure(Table $table): Table
+    {
+        $table = $table
+            ->defaultSort('created_at', 'desc')
+            ->extraRecordLinkAttributes(static fn (): array => ConvertedLinkInfolist::loadingRegion()->navigationAttributes(), merge: true)
+            ->searchPlaceholder('Tìm link…')
+            ->columns(AdminTableLayout::columns(self::columnDefinitions()))
+            ->extraAttributes(AdminTableLayout::readyAttributes(self::LAYOUT_OWNER), merge: true)
             ->filters([
                 SelectFilter::make('source')
                     ->label('Nguồn đổi link')
@@ -165,7 +308,9 @@ class ConvertedLinksTable
             ])
             ->recordActions([
                 self::makeAssignOfficialShortLinkAction(),
-                ViewAction::make()->label('Chi tiết link'),
+                ViewAction::make()
+                    ->label('Chi tiết link')
+                    ->extraAttributes(static fn (): array => ConvertedLinkInfolist::loadingRegion()->navigationAttributes(), merge: true),
             ]);
 
         return AdminTable::applyEmptyState(

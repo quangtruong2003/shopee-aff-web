@@ -12,6 +12,6 @@ class ManageLegalDocuments extends AdminManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return [LegalDocumentResource::draftCreateAction(CreateAction::make())];
     }
 }

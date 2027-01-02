@@ -8,6 +8,8 @@ use App\Filament\Resources\Missions\Pages\EditMission;
 use App\Filament\Resources\Missions\Pages\ListMissions;
 use App\Filament\Resources\Missions\Schemas\MissionForm;
 use App\Filament\Resources\Missions\Tables\MissionsTable;
+use App\Filament\Support\AdminLoadingRegion;
+use App\Filament\Support\AdminTableLayout;
 use App\Models\AppSetting;
 use App\Models\Mission;
 use App\Models\MissionClaim;
@@ -118,6 +120,14 @@ class MissionResource extends Resource
                     reason: "Xóa nhiệm vụ {$record->title} ({$record->key})",
                 );
             });
+    }
+
+    public static function getNavigationItems(): array
+    {
+        return AdminTableLayout::attachToNavigationItems(
+            parent::getNavigationItems(),
+            static fn (): AdminLoadingRegion => MissionsTable::loadingRegion(),
+        );
     }
 
     public static function getPages(): array

@@ -127,6 +127,41 @@ class ShopeeApiDataPageTest extends TestCase
         Http::assertSentCount(3);
     }
 
+    public function test_feed_read_failures_keep_the_other_successful_read_independent(): void
+    {
+        Http::fake([
+            'https://affiliate.shopee.vn/api/v1/datafeed/list*' => Http::sequence()
+                ->push(['code' => 0, 'data' => ['total_count' => 1, 'list' => [['feed_id' => 'fixture-feed-alpha']]]])
+                ->push(['code' => 1, 'msg' => 'Fixture list failure.']),
+            'https://affiliate.shopee.vn/api/v1/datafeed/link*' => Http::sequence()
+                ->push(['code' => 1, 'msg' => 'Fixture download failure.'])
+                ->push(['code' => 0, 'data' => ['link' => ['https://example.test/data/beta.csv'], 'amount' => 1]]),
+        ]);
+
+        Livewire::actingAs($this->admin(), 'admin')->test(ShopeeApiData::class)
+            ->call('setTab', 'feeds')
+            ->call('runFeeds')
+            ->assertSet('feedResult.rows.0.feed_id', 'fixture-feed-alpha')
+            ->assertSet('feedError', null)
+            ->set('datafeedId', 'fixture_ALPHA')
+            ->call('runFeedData')
+            ->assertSet('feedResult.rows.0.feed_id', 'fixture-feed-alpha')
+            ->assertSet('feedError', null)
+            ->assertSet('feedDataResult', null)
+            ->assertSet('feedDataError', 'Shopee trả về lỗi (1): Fixture download failure.')
+            ->set('datafeedId', 'fixture_BETA')
+            ->call('runFeedData')
+            ->assertSet('feedDataError', null)
+            ->assertSet('feedDataResult.links.0', 'https://example.test/data/beta.csv')
+            ->call('runFeeds')
+            ->assertSet('feedResult', null)
+            ->assertSet('feedError', 'Shopee trả về lỗi (1): Fixture list failure.')
+            ->assertSet('feedDataError', null)
+            ->assertSet('feedDataResult.links.0', 'https://example.test/data/beta.csv');
+
+        Http::assertSentCount(4);
+    }
+
     public function test_offer_shop_id_filter_is_passed_to_product_offer_worker(): void
     {
         $tokenFile = tempnam(sys_get_temp_dir(), 'api-page-token-');
